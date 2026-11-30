@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, vi } from 'vitest'
 import { decode } from '@toon-format/toon'
 import inventory from '../../tools/inventories/ado-axi.json' with { type: 'json' }
+import { rewriteSuggestions } from '../../src/cli/rewrite.js'
 import { loginResponseSchema } from '../../src/shared/api.js'
 import { createApp } from '../../src/server/app.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
@@ -206,6 +207,13 @@ test('established routes, aliases and defaults dispatch through the pinned binar
         const result = await runPinned(runner, port, await adapter(false).prepare(args, reference))
         expect(result.exitCode, result.stdout).toBe(0)
         expect(result.stdout).toContain(args[0] === 'api' ? 'Raw Azure DevOps REST escape hatch' : args.includes('--help') ? 'ado-axi' : '0.5.2')
+        if (args[0] === 'api') {
+          const managed = rewriteSuggestions(result.stdout, 'ado-axi')
+          expect(managed).toContain('artium-axi ado-axi api')
+          expect(managed).toContain('--paginate follows continuation tokens')
+          expect(managed).toContain('require allowWrites')
+          expect(managed).not.toMatch(/--input\b|<path\|url>|\bADO_AXI_WRITES\b/)
+        }
       }
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([])
     } finally { await runner.shutdown() }
