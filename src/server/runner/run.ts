@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { createHash } from 'node:crypto'
 import { validateFileInput } from '../../shared/file-input.js'
 import { decode, encode } from '@toon-format/toon'
-import { runInputSchema, runRequestSchema } from '../../shared/api.js'
+import { inputLimits, runInputSchema, runRequestSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
@@ -99,7 +99,13 @@ export async function runTool<Credential>(
       readOnly = principal?.delegation?.readOnly ?? false
       checkToolPolicy(db, userId, adapter.name)
       const parsed = runRequestSchema.safeParse(request)
-      if (!parsed.success || parsed.data.instance !== undefined && adapter.prepareForCaller) throw new ArtiumError('INVALID_INPUT')
+      if (!parsed.success) {
+        const oversized = apiArgs?.findIndex(arg => Buffer.byteLength(arg) > inputLimits.argumentBytes) ?? -1
+        if (oversized < 0) throw new ArtiumError('INVALID_INPUT')
+        throw new ArtiumError('INVALID_INPUT', `Argument ${oversized + 1} is ${Buffer.byteLength(apiArgs![oversized])} bytes, over the ${inputLimits.argumentBytes}-byte (${inputLimits.argumentBytes / 1024} KiB) limit.`,
+          'Shorten that argument and run the command again.')
+      }
+      if (parsed.data.instance !== undefined && adapter.prepareForCaller) throw new ArtiumError('INVALID_INPUT')
       instance = parsed.data.instance
       args = parsed.data.args
       input = { stdin: parsed.data.stdin, files: parsed.data.files }

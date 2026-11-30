@@ -126,6 +126,35 @@ test('read-only instance refuses raw writes before credential preparation', asyn
   expect((await run(['work-item', 'delete', '--help'])).json()).toMatchObject({ exitCode: 0 })
 })
 
+test.each([
+  ['api', 'POST', '_apis/wit/workitems/42', '--help'],
+  ['api', '_apis/wit/workitems/42', '--method', 'POST', '--help'],
+].map(args => [args]))('%j reaches native help without the write switch while writes and raw API are off', async args => {
+  db.exec("UPDATE tools SET native_settings = '{}', raw_api_mode = 'off' WHERE name = 'ado-axi'")
+  const result = await run(args)
+  expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null}\n' })
+})
+
+test('a malformed raw API body names invalid JSON and its position without echoing the body', async () => {
+  const body = '{\n  "title": "CANARY-ado-body"\n  "state": "Active"\n}'
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT',
+    message: `--body is not valid JSON at position ${body.indexOf('"state"')} (line 3 column 3).` } })
+  expect(result.body).not.toContain('CANARY-ado-body')
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+})
+
+test('an oversized raw API body names the 64 KiB limit without echoing the body', async () => {
+  const body = JSON.stringify({ title: 'CANARY-ado-body'.padEnd(64 * 1024, '.') })
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT',
+    message: `Argument 5 is ${Buffer.byteLength(body)} bytes, over the 65536-byte (64 KiB) limit.` } })
+  expect(result.body).not.toContain('CANARY-ado-body')
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+})
+
 test('raw API calls follow the tool mode and role grant, are audited as denials, and never block help or named commands', async () => {
   const read = ['api', '_apis/wit/workitems/42']
   const write = ['api', '_apis/wit/workitems/42', '--method', 'PATCH', '--body', '[]']

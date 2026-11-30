@@ -98,6 +98,8 @@ Writes require the [supported write permissions](safety.md#write-gates-by-tool) 
 The path is relative to the managed organization and selected project, or organization only with `--no-project`.
 Writes refuse `--host` and `--query`; use `--api-version` for the REST version.
 The required `--body` must be valid JSON within [the adapter's `ADO_API_BODY_MAX_BYTES` limit](../src/server/adapters/ado-api.ts), measured in UTF-8 bytes including whitespace.
+A malformed body is refused before any request with `INVALID_INPUT` naming the JSON position, line and column, never the body text, and an oversized body names the byte limit.
+`artium-axi ado-axi api <METHOD> <path> --help` shows the native API help as a read, without a body or write route.
 `--content-type` accepts `json`, `json-patch` or `merge-patch`, or their media types `application/json`, `application/json-patch+json` or `application/merge-patch+json`.
 GET refuses `--body` and `--content-type`, and continues to accept `--host` and `--query`.
 See [audit decision records](admin-guide.md#audit-screen-and-api) for mutation journaling.

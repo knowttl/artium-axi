@@ -48,11 +48,49 @@ test.each([
 })
 
 test.each([
-  ['api', '_apis/projects', '--method=GET', '--method=DELETE'], ['api', '_apis/projects', '--raw', '--raw'],
-  ['project', 'list', '--limit'], ['project', 'list', '--unknown'], ['project', 'list', '--body', '{}'],
-  ['project', 'list', 'ignored'], ['project', 'list', '--limit=1', '--limit=2'], ['project', 'list', '--full=maybe'],
-].map(args => [args]))('refuses malformed or repeated flags: %j', async args => {
-  await expect(adapter().prepare(args, reference)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  { args: ['api', '_apis/projects', '--method=GET', '--method=DELETE'],
+    message: 'Flag --method was given more than once for ado-axi.', next: 'Pass --method once.' },
+  { args: ['api', '_apis/projects', '--raw', '--raw'], message: 'Flag --raw was given more than once for ado-axi.', next: 'Pass --raw once.' },
+  { args: ['project', 'list', '--limit=1', '--limit=2'], message: 'Flag --limit was given more than once for ado-axi.', next: 'Pass --limit once.' },
+  { args: ['project', 'list', '--limit'], message: 'Flag --limit needs a value for ado-axi.',
+    next: 'Pass a value after --limit, or use --limit=<value>.' },
+  { args: ['project', 'list', '--full=maybe'], message: 'Flag --full accepts only true or false for ado-axi.',
+    next: 'Pass --full alone, or use --full=true or --full=false.' },
+  { args: ['project', 'list', 'ignored'], message: 'Too many arguments for ado-axi project list.',
+    next: 'Run artium-axi ado-axi project list --help for its usage.' },
+  { args: ['api'], message: 'ado-axi api needs one path, optionally after the method.',
+    next: 'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.' },
+  { args: ['api', '_apis/projects', '_apis/teams'], message: 'ado-axi api needs one path, optionally after the method.',
+    next: 'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.' },
+  { args: ['project', 'list', '--unknown'], message: 'Unknown flag --unknown for ado-axi.' },
+  { args: ['project', 'list', '--body', '{}'], message: 'Unknown flag --body for ado-axi project list.' },
+])('refuses malformed or repeated flags with a specific reason: $args', async ({ args, ...reason }) => {
+  await expect(adapter().prepare(args, reference)).rejects.toMatchObject({ code: 'INVALID_INPUT', ...reason })
+})
+
+test.each([
+  { body: 'notjson', position: 1, line: 1, column: 2 },
+  { body: '{"title":"CANARY-ado-body",}', position: 27, line: 1, column: 28 },
+  { body: '{\n  "title": "CANARY-ado-body"\n  "state": "Active"\n}', position: 33, line: 3, column: 3 },
+  { body: '{"title":"CANARY-ado-body\u0001"}', position: 25, line: 1, column: 26 },
+  { body: '[{"title":"CANARY-ado-body"}', position: 28, line: 1, column: 29 },
+  { body: '{"title":"CANARY-ado-body"} []', position: 28, line: 1, column: 29 },
+  { body: '', position: 0, line: 1, column: 1 },
+  { body: '['.repeat(60000), position: 60000, line: 1, column: 60001 },
+])('names invalid JSON and its position for a malformed api body without echoing it: $position', async ({ body, position, line, column }) => {
+  const error = await adapter(true).prepare(['api', 'POST', '_apis/projects', '--body', body], reference).catch(error => error)
+  expect(error).toMatchObject({ code: 'INVALID_INPUT', message: `--body is not valid JSON at position ${position} (line ${line} column ${column}).` })
+  expect(JSON.stringify({ message: error.message, next: error.next })).not.toContain('CANARY-ado-body')
+})
+
+test.each([
+  ['api', 'POST', '_apis/projects', '--help'], ['api', '_apis/projects', '--method', 'PATCH', '--help'],
+  ['api', 'DELETE', '_apis/projects', '--body', 'notjson', '--help'],
+].map(args => [args]))('passes api help for a write method to native help as a read: %j', async args => {
+  const call = await adapter().prepare(args, reference)
+  expect(call).toMatchObject({ effect: 'read', invocation: { command: 'api', help: true } })
+  expect(call.args).toContain('--help')
+  expect(adapter().classify(args)).toMatchObject({ command: 'api', effect: 'read' })
 })
 
 test.each([

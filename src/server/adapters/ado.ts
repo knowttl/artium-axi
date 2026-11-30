@@ -52,10 +52,13 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
     const [, name, inline] = match
     if (!Object.hasOwn(knownFlags, name)) throw new ArtiumError('INVALID_INPUT', `Unknown flag --${name} for ado-axi.`,
       'Run artium-axi ado-axi --help for managed command guidance.')
-    if (flags.has(name)) throw new ArtiumError('INVALID_INPUT')
+    if (flags.has(name)) throw new ArtiumError('INVALID_INPUT', `Flag --${name} was given more than once for ado-axi.`, `Pass --${name} once.`)
     const boolean = knownFlags[name] === 'boolean'
     const value = inline ?? (boolean ? ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true' : args[++index])
-    if (value === undefined || boolean && !['true', 'false'].includes(value)) throw new ArtiumError('INVALID_INPUT')
+    if (value === undefined) throw new ArtiumError('INVALID_INPUT', `Flag --${name} needs a value for ado-axi.`, `Pass a value after --${name}, or use --${name}=<value>.`)
+    if (boolean && !['true', 'false'].includes(value)) {
+      throw new ArtiumError('INVALID_INPUT', `Flag --${name} accepts only true or false for ado-axi.`, `Pass --${name} alone, or use --${name}=true or --${name}=false.`)
+    }
     flags.set(name, value)
   }
   const aliases: Record<string, string> = inventory.aliases
@@ -82,13 +85,15 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
     if (!Object.hasOwn(routeFlags, name)) throw new ArtiumError('INVALID_INPUT', `Unknown flag --${name} for ado-axi ${command}.`,
       `Valid flags: ${Object.keys(routeFlags).filter(flag => !adoManifest.unsafeOverrides.includes(flag)).map(flag => `--${flag}`).join(', ')}.`)
   }
-  if (rest.length > route.positionals) throw new ArtiumError('INVALID_INPUT')
+  if (rest.length > route.positionals) {
+    throw new ArtiumError('INVALID_INPUT', `Too many arguments for ado-axi ${command}.`, `Run artium-axi ado-axi ${command} --help for its usage.`)
+  }
   if (command.startsWith('wiki page') && flags.has('file')) throw new ArtiumError('FLAG_BLOCKED')
   if (route.effect === 'write' && command.startsWith('wiki page') && !flags.has('help') && !(flags.has('wiki') && flags.has('path'))) {
     throw new ArtiumError('INVALID_INPUT', 'Wiki page writes require --wiki and --path.')
   }
   let effect = route.effect
-  if (command === 'api') {
+  if (command === 'api' && flags.get('help') !== 'true') {
     const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(rest[0] ?? '') ? rest[0].toUpperCase() : undefined
     const path = rest[verb ? 1 : 0]
     const method = flags.get('method')?.toUpperCase() ?? verb ?? 'GET'
@@ -104,7 +109,10 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
       flags.set('method', method)
       effect = 'write'
     }
-    if (!flags.has('help') && (!path || rest.length !== (verb ? 2 : 1))) throw new ArtiumError('INVALID_INPUT')
+    if (!path || rest.length !== (verb ? 2 : 1)) {
+      throw new ArtiumError('INVALID_INPUT', 'ado-axi api needs one path, optionally after the method.',
+        'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.')
+    }
   }
   // Put positionals before flags so upstream's greedy boolean parser cannot
   // consume a command or ID as a flag value. SDK help detection needs --help.
@@ -210,7 +218,7 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
       const result = classifyCommand(inventory.commands, (a, i) => {
         const call = adoArguments(a, i)
         const method = call.flags.get('method') ?? (/^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(call.positionals[0] ?? '') ? call.positionals[0] : 'GET')
-        apiWrite = call.command === 'api' && method.toUpperCase() !== 'GET'
+        apiWrite = call.command === 'api' && !call.invocation.help && method.toUpperCase() !== 'GET'
         return call.invocation
       }, args, input)
       return apiWrite ? { ...result, effect: 'write' } : result

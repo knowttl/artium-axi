@@ -201,10 +201,11 @@ test('established routes, aliases and defaults dispatch through the pinned binar
         await expect(adapter(true).prepare(route.command.split(' '), reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
       }
       for (const args of [['--help'], ['home', '--help'], ['--project', 'Other Project', '--help'],
-        ['--help', '--project=Other Project'], ['--version'], ['-v'], ['pr', 'reviewer', '--help'], ['pr', 'update', '42', '--help']]) {
+        ['--help', '--project=Other Project'], ['--version'], ['-v'], ['pr', 'reviewer', '--help'], ['pr', 'update', '42', '--help'],
+        ['api', 'POST', '_apis/projects', '--help']]) {
         const result = await runPinned(runner, port, await adapter(false).prepare(args, reference))
         expect(result.exitCode, result.stdout).toBe(0)
-        expect(result.stdout).toContain(args.includes('--help') ? 'ado-axi' : '0.5.2')
+        expect(result.stdout).toContain(args[0] === 'api' ? 'Raw Azure DevOps REST escape hatch' : args.includes('--help') ? 'ado-axi' : '0.5.2')
       }
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([])
     } finally { await runner.shutdown() }
