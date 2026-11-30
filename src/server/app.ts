@@ -482,7 +482,7 @@ export function createApp(options: {
     if (attempt) audit.record({ ...attempt, event: 'protected-result-take', requestId: request.id, clientAddress: request.ip,
       outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
   })
-  for (const tool of ['technitium-axi', 'awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi'] as const) app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, async (request, reply) => {
+  for (const tool of ['technitium-axi', 'awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi'] as const) app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, { exposeHeadRoute: false }, async (request, reply) => {
     const attempt: ResultTake = { tool, targetId: request.params.id, userId: null, delegationId: null }
     resultTakes.set(request, attempt)
     if (tool === 'awx-axi' && !['token-create', 'stdout-download'].includes(request.params.operation)) throw new ArtiumError('NOT_FOUND')

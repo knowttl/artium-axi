@@ -30,7 +30,8 @@ const download = async () => {
   const project = requireProject(profile, 'pipeline runs artifact download');
   const bytes = await auditRequest(profile, { path: '_apis/build/builds/' + run + '/artifacts', project,
     query: { artifactName: name, $format: 'zip' }, accept: 'application/zip', binaryMaxBytes: limit });
-  writeFileSync(resultFile, bytes, { mode: 0o600, flag: 'wx' });
+  try { writeFileSync(resultFile, bytes, { mode: 0o600, flag: 'wx' }); }
+  catch { return fail('The protected artifact could not be saved.', 'TEMP_UNAVAILABLE'); }
   process.stdout.write(encode({ artifact: { run, name, bytes: bytes.length, 'max-bytes': limit },
     help: ['The ZIP is available once, unextracted, through the protected result path below'] }) + '\\n');
 };

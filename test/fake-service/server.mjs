@@ -7,7 +7,7 @@ const { hybridResponse } = await import(existsSync(new URL('./hybrid.js', import
 const { beyondtrustResponse } = await import(existsSync(new URL('./beyondtrust.js', import.meta.url)) ? './beyondtrust.js' : './beyondtrust.ts')
 const { checkpointResponse } = await import(existsSync(new URL('./checkpoint.js', import.meta.url)) ? './checkpoint.js' : './checkpoint.ts')
 import { shodanWrites } from './shodan-writes.mjs'
-import { adoArtifactZip } from './ado-artifact.mjs'
+import { adoArtifactZip, adoLargeArtifactBytes } from './ado-artifact.mjs'
 const { kubernetesBytes } = await import(existsSync(new URL('./kubernetes-bytes.js', import.meta.url))
   ? './kubernetes-bytes.js' : './kubernetes-bytes.ts')
 const { unifiController } = await import(existsSync(new URL('./unifi.js', import.meta.url)) ? './unifi.js' : './unifi.ts')
@@ -1001,7 +1001,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
       } else if (apiPath === '/_apis/build/builds/8/logs/1' && req.method === 'GET') {
         res.end('Synthetic build log')
       } else if (apiPath === '/_apis/build/builds/8/artifacts' && req.method === 'GET') {
-        const artifacts = { drop: adoArtifactZip, large: Buffer.alloc(4 * 1024 * 1024 + 1, 0x41) }
+        const artifacts = { drop: adoArtifactZip, large: Buffer.alloc(adoLargeArtifactBytes, 0x41) }
         if (url.searchParams.get('artifactName') === null) {
           res.end(JSON.stringify({ count: 2, value: Object.entries(artifacts).map(([name, bytes], index) => ({ id: index + 1, name,
             resource: { type: 'Container', data: '#/1/' + name, url: `https://dev.azure.com/synthetic-org/_apis/resources/Containers/1?itemPath=${name}`,

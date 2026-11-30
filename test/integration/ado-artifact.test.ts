@@ -6,7 +6,6 @@ import { decode } from '@toon-format/toon'
 import { expect, test } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
-import { protectedResultLimits } from '../../src/server/config.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -14,7 +13,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { loadTrustedCa } from '../../src/server/trusted-ca.js'
-import { adoArtifactZip } from '../fake-service/ado-artifact.mjs'
+import { adoArtifactZip, adoLargeArtifactBytes } from '../fake-service/ado-artifact.mjs'
 import { withFakeService } from '../fake-service/fixture.js'
 import { grantToolAccess, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
@@ -26,7 +25,7 @@ async function withAdoService(check: (context: {
   app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string },
   run: (args: string[]) => Promise<Awaited<ReturnType<ReturnType<typeof createApp>['inject']>>>,
   requests: () => Promise<{ host: string, path: string, query: Record<string, string> }[]>, lines: string[], directory: string,
-}) => Promise<void>) {
+}) => Promise<void>, { occupyResultPath = false } = {}) {
   await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
     const db = openStore(join(directory, 'artium.db'), provider)
@@ -44,7 +43,9 @@ async function withAdoService(check: (context: {
       if (call.executable !== process.execPath) return { ...call, environment, executable: process.execPath, args: ['--import', transport, pinned, ...call.args] }
       const args = ['--import', transport, ...call.args]
       args[args.indexOf('-e') + 2] = installed
-      return { ...call, environment, args }
+      const files = occupyResultPath && call.protectedResult?.source === 'file'
+        ? [...call.files, { name: call.protectedResult.name, content: 'synthetic occupied destination' }] : call.files
+      return { ...call, environment, args, files }
     }
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     const lines: string[] = []
@@ -74,6 +75,8 @@ test('an ADO pipeline artifact downloads once as a protected result of the exact
     const other = await app.inject({ method: 'GET', url: output.result.path,
       headers: { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-other-user')}` } })
     expect(other.statusCode).toBe(404)
+    const probe = await app.inject({ method: 'HEAD', url: output.result.path, headers })
+    expect(probe.statusCode).toBe(404)
     const downloaded = await app.inject({ method: 'GET', url: output.result.path, headers })
     expect(downloaded.statusCode, downloaded.body).toBe(200)
     expect(downloaded.rawPayload.equals(adoArtifactZip)).toBe(true)
@@ -91,10 +94,19 @@ test('an ADO pipeline artifact over the protected result limit fails with SIZE_L
     const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', 'large'])
     expect(response.json(), response.body).toMatchObject({ exitCode: 1 })
     expect(decode(response.json().stdout)).toMatchObject({ code: 'SIZE_LIMIT',
-      error: `artifact exceeds the managed download limit of ${protectedResultLimits.bytes} bytes` })
+      error: 'artifact exceeds the managed download limit of 4194304 bytes' })
     expect(response.json().stdout).not.toContain('/v1/results/')
     expect(db.prepare("SELECT COUNT(*) AS count FROM audit WHERE event = 'protected-result'").get()).toEqual({ count: 0 })
   })
+}, 60_000)
+
+test('an ADO artifact write failure returns a fixed diagnostic without a private path', async () => {
+  await withAdoService(async ({ run, directory }) => {
+    const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', 'drop'])
+    expect(response.json(), response.body).toMatchObject({ exitCode: 1, stderr: '' })
+    expect(decode(response.json().stdout)).toEqual({ code: 'TEMP_UNAVAILABLE', error: 'The protected artifact could not be saved.' })
+    expect(readdirSync(join(directory, 'calls'))).toEqual([])
+  }, { occupyResultPath: true })
 }, 60_000)
 
 test.each([
@@ -112,7 +124,7 @@ test.each([[], ['--full']])('ADO artifact list %j never prints a signed URL (#59
     const response = await run(['pipeline', 'runs', 'artifact', 'list', '8', ...flags])
     expect(response.json(), response.body).toMatchObject({ exitCode: 0 })
     expect(decode(response.json().stdout)).toMatchObject({ artifacts: [{ name: 'drop', bytes: String(adoArtifactZip.length) },
-      { name: 'large', bytes: String(protectedResultLimits.bytes + 1) }] })
+      { name: 'large', bytes: String(adoLargeArtifactBytes) }] })
     expect(response.body).not.toMatch(/CANARY-signed|sig=|artifacts\.dev\.azure\.com/)
   })
 }, 60_000)
