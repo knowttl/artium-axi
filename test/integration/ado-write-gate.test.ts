@@ -50,7 +50,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const run = (args: string[], extra = {}) => app.inject({ method: 'POST', url: '/v1/tools/ado-axi/run', headers,
+const run = (args: (string | null)[], extra = {}) => app.inject({ method: 'POST', url: '/v1/tools/ado-axi/run', headers,
   payload: { args, ...extra } })
 
 test.each(['project list', 'query run synthetic-query', 'area list', 'iteration list', 'work-item link types',
@@ -156,9 +156,13 @@ test.each(['--method=CANARY-ado-body', '--query=CANARY-ado-body'])('a flag-like 
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
 })
 
-test('an oversized raw API body names the 64 KiB limit without echoing the body', async () => {
+test.each([
+  { scenario: 'on its own', trailingArgs: [] },
+  { scenario: 'with a trailing null argument', trailingArgs: [null] },
+])('an oversized raw API body $scenario names the 64 KiB limit without echoing the body', async ({ trailingArgs }) => {
   const body = JSON.stringify({ title: 'CANARY-ado-body'.padEnd(64 * 1024, '.') })
-  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body, ...trailingArgs])
+  expect(result.statusCode).toBe(400)
   expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT',
     message: `Argument 5 is ${Buffer.byteLength(body)} bytes, over the 65536-byte (64 KiB) limit.` } })
   expect(result.body).not.toContain('CANARY-ado-body')
