@@ -7,10 +7,12 @@ const packageRoot = new URL('node_modules/@knowttl/ado-axi/', root)
 const pkg = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')) as { name: string, version: string }
 const pin = (JSON.parse(readFileSync(new URL('integrity.json', root), 'utf8')) as Record<string, { version: string, integrity: string }>)[pkg.name]
 if (pkg.version !== pin.version) throw new Error('Pin mismatch for ado-axi')
-const globals = { profile: 'value', org: 'value', project: 'value', config: 'value', help: 'boolean', full: 'boolean', fields: 'value' }
+const globals = { profile: 'value', org: 'value', project: 'value', config: 'value', help: 'boolean' }
+const projection = { full: 'boolean', fields: 'value' }
 const commands: { command: string, effect: 'read' | 'write' | 'blocked', flags: Record<string, string>, positionals: number, aliases: string[] }[] = []
 function route(command: string, effect: 'read' | 'write' | 'blocked', values = '', booleans = '', positionals = 0, aliases: string[] = []) {
   commands.push({ command, effect, flags: { ...globals,
+    ...(command === 'pipeline runs artifact download' ? {} : projection),
     ...Object.fromEntries(values.split(' ').filter(Boolean).map(name => [name, 'value'])),
     ...Object.fromEntries(booleans.split(' ').filter(Boolean).map(name => [name, 'boolean'])) }, positionals, aliases })
 }

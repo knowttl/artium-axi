@@ -1230,8 +1230,6 @@
         "project": "value",
         "config": "value",
         "help": "boolean",
-        "full": "boolean",
-        "fields": "value",
         "name": "value"
       },
       "positionals": 1,

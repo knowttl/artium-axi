@@ -63,7 +63,7 @@ async function withAdoService(check: (context: {
 
 test('an ADO pipeline artifact downloads once as a protected result of the exact ZIP (#595)', async () => {
   await withAdoService(async ({ app, db, headers, run, requests, lines, directory }) => {
-    const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', 'drop'])
+    const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', 'drop', '--project', 'Selected Project'])
     expect(response.json(), response.body).toMatchObject({ exitCode: 0, stderr: '' })
     const sha256 = createHash('sha256').update(adoArtifactZip).digest('hex')
     const output = decode(response.json().stdout) as { result: { path: string } }
@@ -71,7 +71,7 @@ test('an ADO pipeline artifact downloads once as a protected result of the exact
       result: { operation: 'artifact-download', bytes: adoArtifactZip.length, sha256 } })
     expect(response.body).not.toMatch(/Synthetic artifact|CANARY-|calls|artium-result/)
     expect(await requests()).toEqual([expect.objectContaining({ host: 'dev.azure.com',
-      path: '/synthetic-org/Synthetic%20Project/_apis/build/builds/8/artifacts', query: expect.objectContaining({ artifactName: 'drop', $format: 'zip' }) })])
+      path: '/synthetic-org/Selected%20Project/_apis/build/builds/8/artifacts', query: expect.objectContaining({ artifactName: 'drop', $format: 'zip' }) })])
     const other = await app.inject({ method: 'GET', url: output.result.path,
       headers: { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-other-user')}` } })
     expect(other.statusCode).toBe(404)
@@ -119,7 +119,33 @@ test.each([
   })
 }, 60_000)
 
-test.each([[], ['--full']])('ADO artifact list %j never prints a signed URL (#595)', async (...flags) => {
+test.each([
+  ['redirect', 'REDIRECT_REFUSED'], ['descriptor', 'RESPONSE_INVALID'],
+])('ADO artifact download refuses a %s response without a protected result', async (name, code) => {
+  await withAdoService(async ({ run, db, requests, lines }) => {
+    const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', name])
+    expect(response.json(), response.body).toMatchObject({ exitCode: 1, stderr: '' })
+    const output = decode(response.json().stdout)
+    expect(output).toMatchObject({ code })
+    if (code === 'REDIRECT_REFUSED') expect(output).toMatchObject({ help: [expect.stringContaining('Azure DevOps web interface')] })
+    expect(output).not.toHaveProperty('result')
+    expect(await requests()).toEqual([expect.objectContaining({ host: 'dev.azure.com',
+      query: expect.objectContaining({ artifactName: name, $format: 'zip' }) })])
+    const audit = db.prepare("SELECT event, arguments FROM audit WHERE tool = 'ado-axi'").all()
+    expect(audit).not.toContainEqual(expect.objectContaining({ event: 'protected-result' }))
+    expect(response.body + lines.join('\n') + JSON.stringify(audit)).not.toMatch(/CANARY-signed|sig=|artifacts\.dev\.azure\.com/)
+  })
+}, 60_000)
+
+test.each([['--full'], ['--fields', 'name']])('ADO artifact download refuses projection flag %s', async (...flags) => {
+  await withAdoService(async ({ run, requests }) => {
+    const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', 'drop', ...flags])
+    expect(response.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: expect.stringContaining(`Unknown flag ${flags[0]}`) } })
+    expect(await requests()).toEqual([])
+  })
+}, 60_000)
+
+test.each([[], ['--full'], ['--fields', 'name,bytes']])('ADO artifact list %j never prints a signed URL (#595)', async (...flags) => {
   await withAdoService(async ({ run }) => {
     const response = await run(['pipeline', 'runs', 'artifact', 'list', '8', ...flags])
     expect(response.json(), response.body).toMatchObject({ exitCode: 0 })

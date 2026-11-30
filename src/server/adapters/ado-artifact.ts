@@ -19,6 +19,7 @@ const fail = (error, code, help = []) => {
   process.stdout.write(encode({ error, code, ...(help.length ? { help } : {}) }) + '\\n');
   process.exitCode = usage.has(code) ? 2 : 1;
 };
+let redirected = false;
 const download = async () => {
   const args = parseArgs(argv.slice(4));
   const run = Number(args.positionals[0]);
@@ -28,15 +29,26 @@ const download = async () => {
     ['Run artium-axi ado-axi pipeline runs artifact list <run-id> to see artifact names']);
   const profile = profileFromArgs(args);
   const project = requireProject(profile, 'pipeline runs artifact download');
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const response = await fetch(url, { ...options, redirect: 'manual' });
+    redirected = response.status >= 300 && response.status < 400;
+    return response;
+  };
   const bytes = await auditRequest(profile, { path: '_apis/build/builds/' + run + '/artifacts', project,
     query: { artifactName: name, $format: 'zip' }, accept: 'application/zip', binaryMaxBytes: limit });
+  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || ![0x0304, 0x0506, 0x0708].includes(bytes.readUInt16BE(2))) {
+    return fail('Azure DevOps did not return an artifact ZIP.', 'RESPONSE_INVALID');
+  }
   try { writeFileSync(resultFile, bytes, { mode: 0o600, flag: 'wx' }); }
   catch { return fail('The protected artifact could not be saved.', 'TEMP_UNAVAILABLE'); }
   process.stdout.write(encode({ artifact: { run, name, bytes: bytes.length, 'max-bytes': limit },
     help: ['The ZIP is available once, unextracted, through the protected result path below'] }) + '\\n');
 };
 try { await download(); } catch (error) {
-  if (error?.code === 'SIZE_LIMIT') fail('artifact exceeds the managed download limit of ' + limit + ' bytes', 'SIZE_LIMIT',
+  if (redirected) fail('The artifact requires a redirect that Artium does not follow.', 'REDIRECT_REFUSED',
+    ['Download the artifact in the Azure DevOps web interface']);
+  else if (error?.code === 'SIZE_LIMIT') fail('artifact exceeds the managed download limit of ' + limit + ' bytes', 'SIZE_LIMIT',
     ['Artium delivers pipeline artifacts up to the protected result limit of ' + limit + ' bytes; download larger artifacts in the Azure DevOps web interface']);
   else if (typeof error?.code === 'string' && Array.isArray(error.suggestions)) fail(error.message, error.code, error.suggestions);
   else fail(error instanceof Error ? error.message : String(error), 'UNKNOWN');

@@ -848,6 +848,12 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     res.end(JSON.stringify({ count: 0, next: null, results: [] }))
     return
   }
+  if (req.headers.host === 'artifacts.dev.azure.com') {
+    requests.push({ method: req.method, host: req.headers.host, path: url.pathname })
+    res.setHeader('content-type', 'application/zip')
+    res.end(adoArtifactZip)
+    return
+  }
   if (['dev.azure.com', 'vsrm.dev.azure.com', 'vssps.dev.azure.com', 'almsearch.dev.azure.com'].includes(req.headers.host)) {
     const authorization = req.headers.authorization ?? ''
     const recorded = { method: req.method, host: req.headers.host, path: url.pathname, query: Object.fromEntries(url.searchParams),
@@ -1002,14 +1008,21 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
         res.end('Synthetic build log')
       } else if (apiPath === '/_apis/build/builds/8/artifacts' && req.method === 'GET') {
         const artifacts = { drop: adoArtifactZip, large: Buffer.alloc(adoLargeArtifactBytes, 0x41) }
-        if (url.searchParams.get('artifactName') === null) {
+        const name = url.searchParams.get('artifactName')
+        const zip = url.searchParams.get('$format') === 'zip'
+        const signedUrl = 'https://artifacts.dev.azure.com/synthetic-org/drop.zip?sig=CANARY-signed-artifact-url'
+        if (name === null) {
           res.end(JSON.stringify({ count: 2, value: Object.entries(artifacts).map(([name, bytes], index) => ({ id: index + 1, name,
             resource: { type: 'Container', data: '#/1/' + name, url: `https://dev.azure.com/synthetic-org/_apis/resources/Containers/1?itemPath=${name}`,
               downloadUrl: `https://artifacts.dev.azure.com/synthetic-org/${name}.zip?sig=CANARY-signed-artifact-url`,
               properties: { artifactsize: String(bytes.length) } } })) }))
-        } else if (url.searchParams.get('$format') === 'zip' && Object.hasOwn(artifacts, url.searchParams.get('artifactName'))) {
+        } else if (zip && name === 'redirect') {
+          res.writeHead(302, { location: signedUrl }).end()
+        } else if (zip && name === 'descriptor') {
+          res.end(JSON.stringify({ id: 3, name, resource: { type: 'PipelineArtifact', downloadUrl: signedUrl } }))
+        } else if (zip && Object.hasOwn(artifacts, name)) {
           res.setHeader('content-type', 'application/zip')
-          res.end(artifacts[url.searchParams.get('artifactName')])
+          res.end(artifacts[name])
         } else {
           res.statusCode = 404
           res.end(JSON.stringify({ message: 'Synthetic artifact not found', typeKey: 'ArtifactNotFoundException' }))

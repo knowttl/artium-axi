@@ -549,6 +549,8 @@ AWX `job stdout --download <name>` is a read that uses the same retrieval scope 
 Oversized logs are cut off while streaming with no result; see [result limits and recovery](runbook.md#retention-and-export).
 Azure DevOps `pipeline runs artifact download <run-id> --name <name>` is a read that uses the same retrieval scope and lifetime with the artifact-download operation.
 The artifact is addressed through the managed organization and project, never a response-supplied signed URL, and the unextracted ZIP goes to a private managed file, never to a caller-selected path; `--out` and `--force` are refused and the name only selects and labels the artifact.
+Redirects fail with `REDIRECT_REFUSED` and guidance to use the Azure DevOps web interface.
+A successful response without a ZIP signature fails with `RESPONSE_INVALID`.
 Artifacts above the protected result size limit, lower than the upstream 100 MiB cap, fail with `SIZE_LIMIT` and no result, and the error states the limit.
 Routine output carries the run, name, byte count and SHA-256 with a one-time result reference, and the protected-result audit event records the operation, byte count and SHA-256, never artifact bytes.
 The new PAT does not replace the managed credential.

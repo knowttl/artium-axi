@@ -1,8 +1,8 @@
 import { request } from 'node:https'
 
-globalThis.fetch = (input, options) => {
+function fetchAdo(input, options, redirects = 0) {
   const url = new URL(input)
-  if (url.protocol !== 'https:' || !['dev.azure.com', 'vsrm.dev.azure.com', 'vssps.dev.azure.com', 'almsearch.dev.azure.com'].includes(url.hostname)) {
+  if (url.protocol !== 'https:' || !['dev.azure.com', 'vsrm.dev.azure.com', 'vssps.dev.azure.com', 'almsearch.dev.azure.com', 'artifacts.dev.azure.com'].includes(url.hostname)) {
     throw new Error('Unexpected fake Azure DevOps origin')
   }
   // Node fetch rewrites Host to the redirected destination. Use HTTPS directly
@@ -14,6 +14,17 @@ globalThis.fetch = (input, options) => {
       method: options?.method, signal: options?.signal, headers: { ...options?.headers, host: url.host,
         ...(options?.body !== undefined ? { 'content-length': Buffer.byteLength(options.body) } : {}) },
     }, res => {
+      const location = res.headers.location
+      if (location && [301, 302, 303, 307, 308].includes(res.statusCode) && options?.redirect !== 'manual') {
+        res.resume()
+        if (options?.redirect === 'error' || redirects === 20 || (options?.method ?? 'GET') !== 'GET') {
+          return reject(new TypeError('Fake Azure DevOps redirect refused'))
+        }
+        const next = new URL(location, url)
+        const headers = new Headers(options?.headers)
+        if (next.origin !== url.origin) headers.delete('authorization')
+        return resolve(fetchAdo(next, { ...options, headers: Object.fromEntries(headers) }, redirects + 1))
+      }
       const chunks = []
       res.on('data', chunk => chunks.push(chunk))
       res.on('error', reject)
@@ -26,3 +37,5 @@ globalThis.fetch = (input, options) => {
     req.end(options?.body)
   })
 }
+
+globalThis.fetch = fetchAdo
