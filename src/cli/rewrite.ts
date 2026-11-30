@@ -425,13 +425,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
   if (tool === 'ado-axi') {
     const guidance = 'Artium manages the organization, profile, config and PAT. Only authorized writes receive the native write switch. api defaults to GET. POST/PATCH/PUT/DELETE require allowWrites, a server-listed relative path and a JSON --body up to 65536 bytes; decisions are journaled (TD-067). No write host/query overrides, stdin, attachment uploads or attachment downloads. pipeline runs artifact download <run-id> --name <name> delivers the unextracted ZIP, up to the protected result size limit, through the protected result path, never a file: the same caller retrieves it once within five minutes. Use pipeline watch --timeout 50 or less.'
     if (/^(?:Usage: |(?:Run|Use) [`'"]?)?(?:artium-axi )?ado-axi api(?:\s|$)/.test(help)) {
-      const [, details] = help.split('\n\n', 2)
       help = 'ado-axi api [GET|POST|PATCH|PUT|DELETE] <relative-path> [-X|--method <method>] [--body <json>] [--content-type json|json-patch|merge-patch] [--api-version <version>] [--no-project] [--raw] [--limit <n>] [--full] [--fields <fields>]\nGET also accepts --query <query> and --host dev|vsrm|vssps|almsearch.\n'
-      if (details) {
-        help += '\n' + details.split('\n')
-          .filter(line => !/https?:\/\/|\.dev\.azure\.com|^URLs with |--input\b/.test(line))
-          .join('\n').replace(/ Paths are relative to\n/, '\n') + '\n'
-      }
     }
     help = help.replace(/\n"built-in":\n[\s\S]*$/, '')
       .replace(/ # [^\n]*\bADO_AXI_WRITES\b[^\n]*/g, '')
