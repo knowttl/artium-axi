@@ -312,6 +312,14 @@ const suggestionFormats = [
   { format: 'TOON inline list', encode: (value: string) => `help[1]: ${JSON.stringify(value)}\n` },
 ]
 
+test.each(suggestionFormats)('Falcon exclusion recovery uses the managed command in $format', ({ encode }) => {
+  const command = "falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'"
+  const input = encode(`Re-read the list with \`${command} --member-cid '<child-cid>'\``)
+  const expected = encode(`Re-read the list with \`artium-axi ${command}\``)
+  expect(rewriteSuggestions(input, 'falcon-axi')).toBe(expected)
+  expect(rewriteSuggestions(expected, 'falcon-axi')).toBe(expected)
+})
+
 test.each(suggestionFormats.flatMap(({ format, encode }) => ['Check current state before trying again:', 'Verify with'].map(prefix => ({ format, encode, prefix }))))(
   'unknown-outcome $prefix recovery uses full output in $format', ({ encode, prefix }) => {
     const value = `${prefix} \`az-axi api GET /subscriptions/synthetic\``
