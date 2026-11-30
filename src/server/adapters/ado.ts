@@ -93,25 +93,27 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
     throw new ArtiumError('INVALID_INPUT', 'Wiki page writes require --wiki and --path.')
   }
   let effect = route.effect
-  if (command === 'api' && flags.get('help') !== 'true') {
+  if (command === 'api') {
     const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(rest[0] ?? '') ? rest[0].toUpperCase() : undefined
-    const path = rest[verb ? 1 : 0]
-    if (!path || rest.length !== (verb ? 2 : 1)) {
-      throw new ArtiumError('INVALID_INPUT', 'ado-axi api needs one path, optionally after the method.',
-        'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.')
-    }
     const method = flags.get('method')?.toUpperCase() ?? verb ?? 'GET'
     if (verb && method !== verb) throw new ArtiumError('FLAG_BLOCKED')
-    if (method === 'GET') {
-      if (flags.has('body') || flags.has('content-type') || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
-        throw new ArtiumError('FLAG_BLOCKED')
+    if (flags.get('help') !== 'true') {
+      const path = rest[verb ? 1 : 0]
+      if (!path || rest.length !== (verb ? 2 : 1)) {
+        throw new ArtiumError('INVALID_INPUT', 'ado-axi api needs one path, optionally after the method.',
+          'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.')
       }
-    } else {
-      const normalizedPath = normalizeAdoApiPath(path)
-      checkAdoApiWrite(method, flags)
-      positionals.splice(1, positionals.length - 1, normalizedPath)
-      flags.set('method', method)
-      effect = 'write'
+      if (method === 'GET') {
+        if (flags.has('body') || flags.has('content-type') || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
+          throw new ArtiumError('FLAG_BLOCKED')
+        }
+      } else {
+        const normalizedPath = normalizeAdoApiPath(path)
+        checkAdoApiWrite(method, flags)
+        positionals.splice(1, positionals.length - 1, normalizedPath)
+        flags.set('method', method)
+        effect = 'write'
+      }
     }
   }
   // Put positionals before flags so upstream's greedy boolean parser cannot

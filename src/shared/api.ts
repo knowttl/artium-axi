@@ -758,24 +758,23 @@ export const runInputSchema = z.strictObject({
   'Duplicate names or total file byte limit exceeded').optional(),
 })
 
+const argumentByteLimitIssue = 'Argument exceeds byte limit'
 export const runRequestSchema = runInputSchema.extend({
   instance: instanceNameSchema.optional(),
-  args: z.array(text.refine(value => byteLength(value) <= inputLimits.argumentBytes, 'Argument exceeds byte limit')).max(inputLimits.arguments),
+  args: z.array(text.refine(value => byteLength(value) <= inputLimits.argumentBytes, argumentByteLimitIssue)).max(inputLimits.arguments),
 })
 
 export function parseRunRequest(request: unknown): RunRequest {
   const parsed = runRequestSchema.safeParse(request)
   if (parsed.success) return parsed.data
+  const issues = parsed.error.issues
+  if (issues.some(issue => issue.code === 'invalid_type' && issue.path[0] === 'args')) throw new ArtiumError('INVALID_INPUT')
+  const index = issues.find(issue => issue.code === 'custom' && issue.message === argumentByteLimitIssue && issue.path[0] === 'args')?.path[1]
   const args = request && typeof request === 'object' && 'args' in request ? request.args : undefined
-  if (Array.isArray(args) && args.every(arg => typeof arg === 'string')) {
-    for (const [index, arg] of args.entries()) {
-      if (typeof arg !== 'string') continue
-      const bytes = byteLength(arg)
-      if (bytes > inputLimits.argumentBytes) {
-        throw new ArtiumError('INVALID_INPUT', `Argument ${index + 1} is ${bytes} bytes, over the ${inputLimits.argumentBytes}-byte (${inputLimits.argumentBytes / 1024} KiB) limit.`,
-          'Shorten that argument and run the command again.')
-      }
-    }
+  if (typeof index === 'number' && Array.isArray(args) && typeof args[index] === 'string') {
+    const bytes = byteLength(args[index])
+    throw new ArtiumError('INVALID_INPUT', `Argument ${index + 1} is ${bytes} bytes, over the ${inputLimits.argumentBytes}-byte (${inputLimits.argumentBytes / 1024} KiB) limit.`,
+      'Shorten that argument and run the command again.')
   }
   throw new ArtiumError('INVALID_INPUT')
 }

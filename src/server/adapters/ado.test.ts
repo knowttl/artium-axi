@@ -47,6 +47,15 @@ test.each([
   expect((await adapter().prepare(args, reference)).effect).toBe('read')
 })
 
+test.each([['--method', 'GET'], ['--method=GET'], ['-X', 'GET']].map(flags => [flags]))(
+  'refuses conflicting api method selectors even with help: %j', async flags => {
+    const args = ['api', 'POST', '_apis/projects', ...flags, '--help']
+    const ado = adapter()
+    await expect(ado.prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+    expect(ado.classify(args).effect).toBe('write')
+  },
+)
+
 test.each([
   { args: ['api', '_apis/projects', '--method=GET', '--method=DELETE'],
     message: 'Flag --method was given more than once for ado-axi.', next: 'Pass --method once.' },
