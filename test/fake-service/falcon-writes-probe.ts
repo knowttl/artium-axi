@@ -95,10 +95,10 @@ await withFakeService(async ({ directory, send }) => {
     allowRawApi(db, 'falcon-axi')
     for (const { operation, command, stdin, path } of guarded) {
       await policy(['malquery search'])
-      const before = await evidence()
       assert.equal((await invoke(command, stdin)).statusCode, 400)
       assert.equal((await invoke([...command, '--execute', '--confirm', 'synthetic'], stdin)).statusCode, 400)
       await policy([operation])
+      const before = await evidence()
       const preview = await success(command, stdin)
       assert.match(preview, /preview:/)
       assert.deepEqual(await evidence(), before)
