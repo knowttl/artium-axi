@@ -40,6 +40,7 @@ let githubDevicePolls = 0
 let falconRedirect = 'none'
 let falconDropSearch = false
 let falconHoldRtr = false
+const falconTrafficExclusions = new Set(['192.0.2.10'])
 let kubernetesFailure
 let kubernetesTokenRequests = 0
 let kubernetesDropToken = false
@@ -1118,21 +1119,34 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     req.setEncoding('utf8')
     req.on('data', chunk => { body += chunk })
     req.on('end', () => {
-      const { query } = JSON.parse(body)
+      const { query, variables } = JSON.parse(body)
       recorded.query = query
+      recorded.operation = typeof query === 'string' ? /^(?:query|mutation)\s+(\w+)/.exec(query)?.[1] : undefined
       recorded.document = typeof query === 'string' && /^mutation\b/.test(query) ? 'mutation'
         : typeof query === 'string' && /^query (?:IdentityAssessment|IdentityList|TrafficInspectionExclusions)\b/.test(query) ? 'query' : 'unsupported'
       if (recorded.document === 'mutation') {
         mutations++
-        res.end(JSON.stringify({ data: { synthetic: true, removeFromTrafficInspectionExclusionList: { __typename: 'SyntheticPayload' } } }))
+        if (recorded.operation === 'RemoveTrafficInspectionExclusions' && /\{\s*removeFromTrafficInspectionExclusionList\s*\(/.test(query)) {
+          const ips = variables?.input?.ipList
+          if (!Array.isArray(ips)) { res.statusCode = 400; res.end(JSON.stringify({ errors: [{ message: 'Missing exclusion addresses' }] })); return }
+          recorded.exclusionIps = ips
+          for (const ip of ips) falconTrafficExclusions.delete(ip)
+          res.end(JSON.stringify({ data: { removeFromTrafficInspectionExclusionList: { __typename: 'SyntheticPayload' } } }))
+          return
+        }
+        res.end(JSON.stringify({ data: { synthetic: true } }))
         return
       }
       if (recorded.document !== 'query') { res.statusCode = 400; res.end(JSON.stringify({ errors: [{ message: 'Synthetic query refused' }] })); return }
+      if (recorded.operation === 'TrafficInspectionExclusions' && /\{\s*trafficInspectionExclusionListStatus\s*\{/.test(query)) {
+        res.end(JSON.stringify({ data: { trafficInspectionExclusionListStatus: [...falconTrafficExclusions]
+          .map(ip => ({ ip, status: 'ACTIVE', protocol: null, port: null })) } }))
+        return
+      }
       res.end(JSON.stringify({ data: {
         securityAssessment: { overallScore: 42, overallScoreLevel: 'MEDIUM', assessmentFactors: [] },
         entities: { nodes: [{ entityId: 'a'.repeat(32), primaryDisplayName: 'Synthetic identity', type: 'USER',
           riskScore: 42, riskScoreSeverity: 'MEDIUM' }], pageInfo: { hasNextPage: false, endCursor: null } },
-        trafficInspectionExclusionListStatus: [{ ip: '192.0.2.10', status: 'ACTIVE', protocol: null, port: null }],
       } }))
     })
   } else if (url.pathname === '/identity-protection/entities/policy-rules/v1') {
