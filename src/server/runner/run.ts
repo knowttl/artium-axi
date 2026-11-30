@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { createHash } from 'node:crypto'
 import { validateFileInput } from '../../shared/file-input.js'
 import { decode, encode } from '@toon-format/toon'
-import { inputLimits, runInputSchema, runRequestSchema } from '../../shared/api.js'
+import { parseRunRequest, runInputSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
@@ -98,17 +98,11 @@ export async function runTool<Credential>(
       familyId = principal?.familyId
       readOnly = principal?.delegation?.readOnly ?? false
       checkToolPolicy(db, userId, adapter.name)
-      const parsed = runRequestSchema.safeParse(request)
-      if (!parsed.success) {
-        const oversized = apiArgs?.findIndex(arg => Buffer.byteLength(arg) > inputLimits.argumentBytes) ?? -1
-        if (oversized < 0) throw new ArtiumError('INVALID_INPUT')
-        throw new ArtiumError('INVALID_INPUT', `Argument ${oversized + 1} is ${Buffer.byteLength(apiArgs![oversized])} bytes, over the ${inputLimits.argumentBytes}-byte (${inputLimits.argumentBytes / 1024} KiB) limit.`,
-          'Shorten that argument and run the command again.')
-      }
-      if (parsed.data.instance !== undefined && adapter.prepareForCaller) throw new ArtiumError('INVALID_INPUT')
-      instance = parsed.data.instance
-      args = parsed.data.args
-      input = { stdin: parsed.data.stdin, files: parsed.data.files }
+      const parsed = parseRunRequest(request)
+      if (parsed.instance !== undefined && adapter.prepareForCaller) throw new ArtiumError('INVALID_INPUT')
+      instance = parsed.instance
+      args = parsed.args
+      input = { stdin: parsed.stdin, files: parsed.files }
       if (/artd_[A-Za-z0-9_-]{43}/.test(JSON.stringify({ args, stdin: input.stdin, names: input.files?.map(file => file.name) }))
         || input.files?.some(file => /artd_[A-Za-z0-9_-]{43}/.test(Buffer.from(file.contentBase64, 'base64').toString('latin1')))) throw new ArtiumError('INVALID_INPUT')
       if (principal?.delegation && delegatedDiscoveryRequest(adapter, args, input)) {

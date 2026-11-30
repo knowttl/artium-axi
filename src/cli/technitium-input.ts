@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { open, lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
-import { inputLimits, runRequestSchema } from '../shared/api.js'
+import { inputLimits, parseRunRequest } from '../shared/api.js'
 import type { RunInput } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { technitiumInput, technitiumObject, technitiumSecretNames } from '../shared/technitium-input.js'
@@ -89,8 +89,7 @@ export async function technitiumToolInput(original: string[]) {
   const content = Buffer.from(JSON.stringify(value))
   files.unshift({ name: 'input.json', size: content.length, contentBase64: content.toString('base64') })
   args.splice(index, inline ? 1 : 2, '--input-file', 'input.json')
-  const parsed = runRequestSchema.safeParse({ args, files })
-  if (!parsed.success) throw new ArtiumError('INVALID_INPUT')
-  technitiumInput(route.operation, 'input.json', parsed.data)
-  return parsed.data
+  const request = parseRunRequest({ args, files })
+  technitiumInput(route.operation, 'input.json', request)
+  return request
 }

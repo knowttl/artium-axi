@@ -5,7 +5,7 @@ import type { Readable } from 'node:stream'
 import az from '../../tools/inventories/az-axi.json' with { type: 'json' }
 import awx from '../../tools/inventories/awx-axi.json' with { type: 'json' }
 import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
-import { inputLimits, runRequestSchema } from '../shared/api.js'
+import { inputLimits, parseRunRequest } from '../shared/api.js'
 import type { RunInput } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
@@ -34,7 +34,7 @@ async function readBounded(stream: Readable, limit: number, stdinAlternative?: s
 
 // Only reviewed file flags upload local contents; other paths remain arguments.
 export async function toolInput(tool: string, original: string[]) {
-  if (!runRequestSchema.safeParse({ args: original }).success) throw new ArtiumError('INVALID_INPUT')
+  parseRunRequest({ args: original })
   if (tool === 'technitium-axi') {
     const prepared = await technitiumToolInput(original)
     if (prepared) return prepared
@@ -163,8 +163,7 @@ export async function toolInput(tool: string, original: string[]) {
       if (stdin.length) input.stdin = stdin.toString('utf8')
     }
   }
-  const parsed = runRequestSchema.safeParse({ args, ...input })
-  if (!parsed.success) throw new ArtiumError('INVALID_INPUT')
-  validateFileInput(tool, parsed.data.args, parsed.data)
-  return parsed.data
+  const request = parseRunRequest({ args, ...input })
+  validateFileInput(tool, request.args, request)
+  return request
 }

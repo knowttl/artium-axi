@@ -2,6 +2,7 @@ import inventory from '../../../tools/inventories/ado-axi.json' with { type: 'js
 import { classifyCommand } from './classify.js'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { adoVersionFlags, isAdoFlag } from '../policy/raw-api.js'
 import { writePolicy } from './write-policy.js'
 import { adoPathPrefix, runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -43,7 +44,7 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
   for (let index = 0; index < args.length; index++) {
     const token = args[index]
     if (!token.startsWith('-')) { positionals.push(token); continue }
-    if (['-v', '--version'].includes(token) && args.length === 1) {
+    if (adoVersionFlags.includes(token) && args.length === 1) {
       return { args: ['--version'], invocation: { command: 'version', help: false }, command: 'home', effect: 'read' as const, positionals: [], flags }
     }
     const match = /^--([a-z-]+)(?:=(.*))?$/s.exec(token === '-X' ? '--method' : token)
@@ -54,8 +55,17 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
       'Run artium-axi ado-axi --help for managed command guidance.')
     if (flags.has(name)) throw new ArtiumError('INVALID_INPUT', `Flag --${name} was given more than once for ado-axi.`, `Pass --${name} once.`)
     const boolean = knownFlags[name] === 'boolean'
-    const value = inline ?? (boolean ? ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true' : args[++index])
-    if (value === undefined) throw new ArtiumError('INVALID_INPUT', `Flag --${name} needs a value for ado-axi.`, `Pass a value after --${name}, or use --${name}=<value>.`)
+    let value = inline
+    if (value === undefined) {
+      const next = args[index + 1]
+      if (boolean) value = ['true', 'false'].includes(next) ? args[++index] : 'true'
+      else {
+        if (next === undefined || isAdoFlag(next, knownFlags)) {
+          throw new ArtiumError('INVALID_INPUT', `Flag --${name} needs a value for ado-axi.`, `Pass a value after --${name}, or use --${name}=<value>.`)
+        }
+        value = args[++index]
+      }
+    }
     if (boolean && !['true', 'false'].includes(value)) {
       throw new ArtiumError('INVALID_INPUT', `Flag --${name} accepts only true or false for ado-axi.`, `Pass --${name} alone, or use --${name}=true or --${name}=false.`)
     }
@@ -96,22 +106,22 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
   if (command === 'api' && flags.get('help') !== 'true') {
     const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(rest[0] ?? '') ? rest[0].toUpperCase() : undefined
     const path = rest[verb ? 1 : 0]
+    if (!path || rest.length !== (verb ? 2 : 1)) {
+      throw new ArtiumError('INVALID_INPUT', 'ado-axi api needs one path, optionally after the method.',
+        'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.')
+    }
     const method = flags.get('method')?.toUpperCase() ?? verb ?? 'GET'
     if (verb && method !== verb) throw new ArtiumError('FLAG_BLOCKED')
     if (method === 'GET') {
-      if (flags.has('body') || flags.has('content-type') || path && (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//'))) {
+      if (flags.has('body') || flags.has('content-type') || /^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//')) {
         throw new ArtiumError('FLAG_BLOCKED')
       }
     } else {
-      const normalizedPath = normalizeAdoApiPath(path ?? '')
+      const normalizedPath = normalizeAdoApiPath(path)
       checkAdoApiWrite(method, flags)
       positionals.splice(1, positionals.length - 1, normalizedPath)
       flags.set('method', method)
       effect = 'write'
-    }
-    if (!path || rest.length !== (verb ? 2 : 1)) {
-      throw new ArtiumError('INVALID_INPUT', 'ado-axi api needs one path, optionally after the method.',
-        'Use artium-axi ado-axi api [METHOD] <path> [--body <json>], or run artium-axi ado-axi api --help.')
     }
   }
   // Put positionals before flags so upstream's greedy boolean parser cannot

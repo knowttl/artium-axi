@@ -4,7 +4,7 @@ import { shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPo
 import { kubernetesSessionPolicy } from './kubernetes.js'
 import { userGrantPolicyNameSchema } from './user-grants.js'
 import { giteaWriteOperations, giteaTransferOperations, giteaTransferBytes } from './gitea-writes.js'
-import { errors } from './errors.js'
+import { ArtiumError, errors } from './errors.js'
 import { completedMutationSchema } from './mutation-outcome.js'
 import ghInventory from '../../tools/inventories/gh-axi.json' with { type: 'json' }
 import falconInventory from '../../tools/inventories/falcon-axi.json' with { type: 'json' }
@@ -762,6 +762,23 @@ export const runRequestSchema = runInputSchema.extend({
   instance: instanceNameSchema.optional(),
   args: z.array(text.refine(value => byteLength(value) <= inputLimits.argumentBytes, 'Argument exceeds byte limit')).max(inputLimits.arguments),
 })
+
+export function parseRunRequest(request: unknown): RunRequest {
+  const parsed = runRequestSchema.safeParse(request)
+  if (parsed.success) return parsed.data
+  const args = request && typeof request === 'object' && 'args' in request ? request.args : undefined
+  if (Array.isArray(args) && args.every(arg => typeof arg === 'string')) {
+    for (const [index, arg] of args.entries()) {
+      if (typeof arg !== 'string') continue
+      const bytes = byteLength(arg)
+      if (bytes > inputLimits.argumentBytes) {
+        throw new ArtiumError('INVALID_INPUT', `Argument ${index + 1} is ${bytes} bytes, over the ${inputLimits.argumentBytes}-byte (${inputLimits.argumentBytes / 1024} KiB) limit.`,
+          'Shorten that argument and run the command again.')
+      }
+    }
+  }
+  throw new ArtiumError('INVALID_INPUT')
+}
 
 const counts = z.strictObject({ stdout: z.number().int().nonnegative(), stderr: z.number().int().nonnegative() })
 export const runSuccessSchema = z.strictObject({

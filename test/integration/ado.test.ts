@@ -285,12 +285,12 @@ test('explicit text flag values reach the pinned binary unchanged', async () => 
       method: 'POST', path: `${pr}/42/threads`, body: expect.objectContaining({ comments: [{ parentCommentId: 0, content: text, commentType: 'text' }] }) },
     { args: ['pr', 'thread', 'reply', '42', '--thread', '5'], flag: 'body', text,
       method: 'POST', path: `${pr}/42/threads/5/comments`, body: { content: text, commentType: 'text' } },
-    { args: ['pr', 'update', '42'], flag: 'title', text: '--help',
+    { args: ['pr', 'update', '42'], flag: 'title', text: '--help', inlineOnly: true,
       method: 'PATCH', path: `${pr}/42`, body: { title: '--help' } },
     { args: ['work-item', 'update', '42'], flag: 'title', text: 'First line\nSecond line',
       method: 'PATCH', path: `${org}/_apis/wit/workitems/42`,
       body: [{ op: 'add', path: '/fields/System.Title', value: 'First line\nSecond line' }] },
-    { args: ['pr', 'update', '42'], flag: 'description', text: '--title=literal',
+    { args: ['pr', 'update', '42'], flag: 'description', text: '--title=literal', inlineOnly: true,
       method: 'PATCH', path: `${pr}/42`, body: { description: '--title=literal' } },
   ]
   await withFakeService(async ({ directory, port, send }) => {
@@ -300,7 +300,9 @@ test('explicit text flag values reach the pinned binary unchanged', async () => 
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     try {
       for (const row of rows) {
-        for (const flags of [[`--${row.flag}`, row.text], [`--${row.flag}=${row.text}`]]) {
+        const inline = [`--${row.flag}=${row.text}`]
+        const forms = row.inlineOnly ? [inline] : [[`--${row.flag}`, row.text], inline]
+        for (const flags of forms) {
           await send('/__ado/reset', 'POST')
           const args = [...row.args, ...flags]
           const call = await adapter.prepare(args, reference)

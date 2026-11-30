@@ -155,6 +155,17 @@ test('an oversized raw API body names the 64 KiB limit without echoing the body'
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
 })
 
+test('a missing flag value before --body keeps the body out of audit paths', async () => {
+  const body = 'CANARY-ado-body'
+  const result = await run(['api', 'POST', '--limit', '--body', body])
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'Flag --limit needs a value for ado-axi.' } })
+  const records = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND outcome = 'refused'").all() as { arguments: string }[]
+  expect(records.map(record => JSON.parse(record.arguments))).toMatchObject([{ method: 'POST', path: null, bodyBytes: 15 }])
+  expect(result.body).not.toContain(body)
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain(body)
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+})
+
 test('raw API calls follow the tool mode and role grant, are audited as denials, and never block help or named commands', async () => {
   const read = ['api', '_apis/wit/workitems/42']
   const write = ['api', '_apis/wit/workitems/42', '--method', 'PATCH', '--body', '[]']
