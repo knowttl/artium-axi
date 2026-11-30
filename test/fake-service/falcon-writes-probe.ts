@@ -85,10 +85,12 @@ await withFakeService(async ({ directory, send }) => {
     const guarded = [
       { operation: 'identity rule create', command: ['identity', 'rule', 'create', '--body-file', '-'], stdin: ruleBody, path: '/identity-protection/entities/policy-rules/v1' },
       { operation: 'identity rule delete', command: ['identity', 'rule', 'delete', 'synthetic-rule-id'], stdin: undefined, path: '/identity-protection/entities/policy-rules/v1' },
+      { operation: 'identity traffic-exclusion remove', command: ['identity', 'traffic-exclusion', 'remove', '192.0.2.10'], stdin: undefined,
+        path: '/identity-protection/combined/graphql/v1', sends: 3 },
       { operation: 'raw write', command: graphqlWrite, stdin: mutation, path: '/identity-protection/combined/graphql/v1' },
     ]
     allowRawApi(db, 'falcon-axi')
-    for (const { operation, command, stdin, path } of guarded) {
+    for (const { operation, command, stdin, path, sends = 1 } of guarded) {
       await policy(['malquery search'])
       const before = await evidence()
       const sentBefore = await sent(path)
@@ -102,7 +104,7 @@ await withFakeService(async ({ directory, send }) => {
       assert.equal(await sent(path), sentBefore)
       assert.equal((await evidence()).mutations, before.mutations)
       await success([...command, '--execute', '--confirm', confirmation(preview)], stdin)
-      assert.equal(await sent(path), sentBefore + 1)
+      assert.equal(await sent(path), sentBefore + sends)
       assert.equal((await evidence()).mutations, before.mutations + 1)
     }
     await policy(['search start'])
@@ -138,7 +140,7 @@ await withFakeService(async ({ directory, send }) => {
     assert.equal((await invoke(['detection', 'list'])).statusCode, 403)
     assert.ok((await evidence()).requests.every(row => row.canaryReceived), 'Every native request must use the managed canary identity')
     assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit').all()), /CANARY-|ARTIUM_SECRET_/)
-    console.log(JSON.stringify({ falcon: '1.2.0', writes: 'exact grants, default off, including identity policy rules and raw GraphQL writes', rtr: 'profile opt-in, command restriction, native confirm and cancellation cleanup',
+    console.log(JSON.stringify({ falcon: '1.3.0', writes: 'exact grants, default off, including identity policy rules, traffic exclusion removal and raw GraphQL writes', rtr: 'profile opt-in, command restriction, native confirm and cancellation cleanup',
       search: 'no automatic replay after lost response', network: 'guarded loopback only', credentials: 'profile SecretRefs and redacted audit' }))
   } finally { await app.close(); db.close(); await runner.shutdown() }
 }, () => held(), { port: 443, hosts: ['localhost', ...falconTestHosts] })

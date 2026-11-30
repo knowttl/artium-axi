@@ -1121,13 +1121,18 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
       const { query } = JSON.parse(body)
       recorded.query = query
       recorded.document = typeof query === 'string' && /^mutation\b/.test(query) ? 'mutation'
-        : typeof query === 'string' && /^query (?:IdentityAssessment|IdentityList)\b/.test(query) ? 'query' : 'unsupported'
-      if (recorded.document === 'mutation') { mutations++; res.end(JSON.stringify({ data: { synthetic: true } })); return }
+        : typeof query === 'string' && /^query (?:IdentityAssessment|IdentityList|TrafficInspectionExclusions)\b/.test(query) ? 'query' : 'unsupported'
+      if (recorded.document === 'mutation') {
+        mutations++
+        res.end(JSON.stringify({ data: { synthetic: true, removeFromTrafficInspectionExclusionList: { __typename: 'SyntheticPayload' } } }))
+        return
+      }
       if (recorded.document !== 'query') { res.statusCode = 400; res.end(JSON.stringify({ errors: [{ message: 'Synthetic query refused' }] })); return }
       res.end(JSON.stringify({ data: {
         securityAssessment: { overallScore: 42, overallScoreLevel: 'MEDIUM', assessmentFactors: [] },
         entities: { nodes: [{ entityId: 'a'.repeat(32), primaryDisplayName: 'Synthetic identity', type: 'USER',
           riskScore: 42, riskScoreSeverity: 'MEDIUM' }], pageInfo: { hasNextPage: false, endCursor: null } },
+        trafficInspectionExclusionListStatus: [{ ip: '192.0.2.10', status: 'ACTIVE', protocol: null, port: null }],
       } }))
     })
   } else if (url.pathname === '/identity-protection/entities/policy-rules/v1') {

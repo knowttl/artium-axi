@@ -799,6 +799,9 @@
         "identity rule create": { "label": "Create policy rule" },
         "identity rule delete": { "label": "Delete policy rule", "risk": ["delete"] }
       } },
+      { "title": "Identity traffic inspection", "operations": {
+        "identity traffic-exclusion remove": { "label": "Remove traffic exclusions", "risk": ["delete"] }
+      } },
       { "title": "Remote response", "operations": {
         "rtr run": { "label": "Run command" }
       } },

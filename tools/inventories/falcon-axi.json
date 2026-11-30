@@ -2,16 +2,16 @@
   "generatedBy": "scripts/falcon-inventory.ts",
   "tool": "falcon-axi",
   "package": "@knowttl/falcon-axi",
-  "version": "1.2.0",
-  "integrity": "sha512-xHUUbznMTRhHgZeKH4/QOQB4HdaHA3rcl7jVFtxSKiUw3Eziaw3P0rjy2AgRNCIOiCZX08yOapZxaGGe++ECkw==",
+  "version": "1.3.0",
+  "integrity": "sha512-l0It1HsvJ5dZpRzpptwnak5AeHqDGwrnkuxNxCP8FOGOWYxxKAay3s7KJGEevzchhuR5Gffq+CeroMEFMG3PKg==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "238cee4ef8999db650c3c69849d25459f008fd55af508d892b839bc94f54c6a7"
+      "sha256": "ff043b82242630525eebee7f0ff04ba900563019da4128f010b84ae4cabeaea3"
     },
     {
       "path": "artium-invocations.json",
-      "sha256": "5522061d94c3c3c878530460a8a50711038b5da1512d12dcae835c861ad48cce"
+      "sha256": "4c1386a4ae8fd45189624fe631c1807827c5dd12b0531d7f709ec86cb6fa0d1f"
     },
     {
       "path": ".typescript-build/native/checksums.json",
@@ -31,7 +31,7 @@
     },
     {
       "path": ".typescript-build/src/cli.js",
-      "sha256": "7894379990935c0451b1320609d5be2637de76c5a52380130df9e9c55b175154"
+      "sha256": "74fef0bd4797312e9ded16fc3bdd4f92c761087ec12a98f58d1dfd36ba75bd5d"
     },
     {
       "path": ".typescript-build/src/core.js",
@@ -63,7 +63,7 @@
     },
     {
       "path": ".typescript-build/src/help.json",
-      "sha256": "680e0c761846b302da0ac600f45db39be5453123d628c6df2b15939ea2bf38b5"
+      "sha256": "475718324be41fc175fbd8fc488a1a2abb607047563e60cadf2cdbb88489ac6f"
     },
     {
       "path": ".typescript-build/src/hook.js",
@@ -72,6 +72,10 @@
     {
       "path": ".typescript-build/src/identity-rule.js",
       "sha256": "47d6f02fe329a150e2dc6fd1925e8652424c17f7f4ad3c693b62a926f303f374"
+    },
+    {
+      "path": ".typescript-build/src/identity-traffic.js",
+      "sha256": "6ccb1f0c16cdb152284b9f80e99cea79710730495308b049b052b31b542daa6e"
     },
     {
       "path": ".typescript-build/src/identity.js",
@@ -99,7 +103,7 @@
     },
     {
       "path": ".typescript-build/src/metadata.js",
-      "sha256": "74582586d52f290aafab4a2e69ae2f1c5abafdc8e80a7c2a98c8b10839243c45"
+      "sha256": "75259379d624dbf94c24c762f64e36f06ac48fb9a2614965f03f4b4df7c09ab4"
     },
     {
       "path": ".typescript-build/src/origin.js",
@@ -111,7 +115,7 @@
     },
     {
       "path": ".typescript-build/src/raw.js",
-      "sha256": "02afb9479e50db3a2e5623b9ccc1ae0abe582f16f1c36f4d4f8a6b24001c3f95"
+      "sha256": "d07ce1ea17fe8e1694f70d15b28faaa094fce331140c07bb8df007b4c5b043c9"
     },
     {
       "path": ".typescript-build/src/render.js",
@@ -167,7 +171,7 @@
     },
     {
       "path": ".typescript-build/src/transport/https.js",
-      "sha256": "6a038f7eac47bd745432c0d34b28aba2d5ca892eacfd7cd468d2129086022b48"
+      "sha256": "03f32fd85bb2d3c2accdb2d29c487e5094683a459541946d73e0c77870db3595"
     },
     {
       "path": ".typescript-build/src/transport/operations.js",
@@ -190,8 +194,12 @@
       "sha256": "a1a0df55cff342d65ebd4b35e97bb28d3ad465fb8f45062af874403c27e10e69"
     },
     {
+      "path": ".typescript-build/src/transport/traffic-exclusion.js",
+      "sha256": "128de9562e4c9da2803aeaf94a5c3a4959a8a5eb937e8bb0a8561f6eb9d59efc"
+    },
+    {
       "path": ".typescript-build/src/version.js",
-      "sha256": "aff6babe5d4ec012aa1db7f777306c4831fc72492193ab6a58b965fef15c56d9"
+      "sha256": "9d645d9194628da7400da240b0df077b599789f161f3b24d6870008681373550"
     },
     {
       "path": ".typescript-build/src/windows-acl.js",
@@ -223,7 +231,7 @@
     },
     {
       "path": "skills/falcon-axi/references/agent-guide.md",
-      "sha256": "a097c851612e7132948e7e3da665954cb323ce13cf2526eb593f127c09ef6a29"
+      "sha256": "f5ee73bf5bbaed74ed0614cc8aeddeeff48395ba0ae5de90b9fd2288388db633"
     },
     {
       "path": "skills/falcon-axi/references/application-list.md",
@@ -351,7 +359,7 @@
     },
     {
       "path": "skills/falcon-axi/references/host-list.md",
-      "sha256": "e9c2a6a21947f19b2dadd0b9aacafe0f2f6c2cf4dd7ea0008a7d57435f10239a"
+      "sha256": "f09132ef9f29ad359d0960f6ff3a12a9a79ac0740503a64b83e6f2b5e8693486"
     },
     {
       "path": "skills/falcon-axi/references/host-logins.md",
@@ -420,6 +428,10 @@
     {
       "path": "skills/falcon-axi/references/identity-timeline.md",
       "sha256": "469ba41aa0146fa9dbfac9a9dd78a7ac85beed1d66b339199910094200fae0bb"
+    },
+    {
+      "path": "skills/falcon-axi/references/identity-traffic-exclusion-remove.md",
+      "sha256": "1a3a87d560934f4fedd8bdeb8e060ce31eaf54472c5cde8e1cd0810eaaf5b16c"
     },
     {
       "path": "skills/falcon-axi/references/image-list.md",
@@ -1710,6 +1722,22 @@
       },
       "effect": "write",
       "positional": "rule identifier"
+    },
+    {
+      "command": "identity traffic-exclusion remove",
+      "flags": {
+        "help": "boolean",
+        "allow-unknown-origin": "boolean",
+        "no-member-cid": "boolean",
+        "config": "value",
+        "profile": "value",
+        "region": "value",
+        "member-cid": "value",
+        "execute": "boolean",
+        "confirm": "value"
+      },
+      "effect": "write",
+      "positional": "IP address list"
     },
     {
       "command": "ioc list",
