@@ -42,7 +42,7 @@ Other related workspace, session, stream and protected-result APIs do not carry 
 Those paths check the role's instance grant when selecting credentials and recheck it for ongoing operations.
 See [instance administration](admin-guide.md#browser-administration) for managing named instances in the UI.
 Host-owned confirmations (GitHub, Gitea and transfers) bind the credential identity and revision.
-For Proxmox writes, Tenable writes, Falcon `raw write`, Falcon `identity rule create` and `delete` and Falcon `identity traffic-exclusion remove`, Artium passes the credential ID and revision to the native tool, which binds them to the confirmation and refuses a different instance or revision with `CREDENTIAL_CHANGED` (Proxmox uses `CONFIRMATION_MISMATCH`).
+For Proxmox writes, Tenable writes and [Falcon writes](#azure-falcon-and-vectra-reads) that use a confirmation issued by a preview, Artium passes the credential ID and revision to the native tool, which binds them to the confirmation and refuses a different instance or revision with `CREDENTIAL_CHANGED` (Proxmox uses `CONFIRMATION_MISMATCH`).
 After a credential or write-setting change, preview again on the current instance and confirm with the new value.
 Azure, Azure DevOps and Falcon `rtr run` use a boolean confirmation or a value the caller types, such as a resource name, `--confirm-delete` or `<device>:<command>`, rather than a confirmation bound to a preview.
 AWX uses `--confirm`, with a matching preview required for security administration and deletes as described under [Raw API access](#raw-api-access).
@@ -253,7 +253,11 @@ For query file uploads and server path restrictions, see [client input handling]
 Falcon `identity sensor aggregate` is a passive read.
 `identity rule create`, `identity rule delete` and `identity traffic-exclusion remove` need their grant even to preview, because the native tool requires its profile opt-in then; Artium injects that opt-in only after the grant check passes.
 Their execution requires `--execute`, the exact preview `--confirm` and a native journal entry, as for `raw write`.
-`identity traffic-exclusion remove` takes at most 100 comma-separated IPv4 or IPv6 addresses and reports the requested addresses from the exclusion list read before and after the removal.
+`identity traffic-exclusion remove` takes at most 100 distinct IPv4 or IPv6 addresses separated by commas.
+Its local preview makes no upstream requests.
+Execution reads the exclusion list, submits one removal mutation, then reads the list again after Falcon acknowledges the removal.
+The result reports entries for the requested addresses, with only the `before` snapshot if the second read fails.
+`PENDING_REMOVE` means Falcon accepted the removal and still needs to apply it.
 Legacy `allowWrites: true` grants retain only their RTR meaning and never enable other commands.
 Search and MalQuery use native immediate submission without an invented preview or confirmation gate; preserve returned job/request IDs and do not automatically retry uncertain submissions.
 RTR previews without `--execute`; execution also requires native profile `rtr.enabled: true`, its fixed command restriction and exact `--confirm <device_id>:<complete command>`.
