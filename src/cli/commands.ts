@@ -361,8 +361,9 @@ async function main(args: string[]) {
     failureContext = 'rewriteSuggestions'
     const forwarded = args.slice(1)
     const firstFlag = forwarded.findIndex(arg => arg.startsWith('-'))
-    const invocation = command === 'unifi-axi' || command === 'proxmox-axi'
-      ? { command: forwarded.slice(0, firstFlag < 0 ? forwarded.length : firstFlag).join(' ') || 'home', help: forwarded.includes('--help') }
+    const invocation = command === 'unifi-axi' || command === 'proxmox-axi' || command === 'falcon-axi'
+      ? { command: forwarded.slice(0, firstFlag < 0 ? forwarded.length : firstFlag).join(' ') || 'home', help: forwarded.includes('--help'),
+        instance: parsed.data.instance ?? instance }
       : undefined
     output('stdout', rewriteSuggestions(stdout, command!, truncated.stdout, invocation))
     output('stderr', rewriteSuggestions(stderr, command!, truncated.stderr, invocation))

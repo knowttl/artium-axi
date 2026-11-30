@@ -68,7 +68,7 @@ function encodeSuggestion(value: string, inline: boolean): string {
   return JSON.stringify(value)
 }
 
-export function rewriteSuggestions(output: string, tool: string, truncated = false, invocation?: { command: string, help: boolean }): string {
+export function rewriteSuggestions(output: string, tool: string, truncated = false, invocation?: { command: string, help: boolean, instance?: string }): string {
   if (truncated) return output
   if (tool === 'gh-axi') return rewriteGhSuggestions(output, invocation, truncated)
   if (tool === 'kubernetes-axi') return output
@@ -287,10 +287,10 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       rawIndex += span.quoted && span.raw[rawIndex] === '\\' ? (span.raw[rawIndex + 1] === 'u' ? 6 : 2) : 1
     }
     offsets.push(rawIndex)
-    function commandEdit(start: number, end: number, wrapped: boolean): void {
+    function commandEdit(start: number, end: number, wrapped: boolean, instance?: string): void {
       const command = span.value.slice(start, end)
       if (!wrapped) {
-        insertions.set(span.start + offsets[start], 'artium-axi ')
+        insertions.set(span.start + offsets[start], instance === undefined ? 'artium-axi ' : `artium-axi --instance ${instance} `)
         if (command.startsWith('npx -y @knowttl/')) removals.set(span.start + offsets[start], span.start + offsets[start + 'npx -y @knowttl/'.length])
       }
       const tokens = [...command.matchAll(/(?:[^\s'"]+|'[^']*'|"(?:\\.|[^"\\])*")+/g)]
@@ -320,12 +320,15 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       if (commandRanges.some(([start, end]) => match.index! >= start && match.index! < end)) continue
       const preceding = span.value.slice(0, match.index!)
       if (/(?:^|\n)[ \t]*[Vv]alid flags for $/.test(preceding) && match[1] === '`' && match[3] === '`') continue
-      if (!/^(?:artium-axi |npx -y @knowttl\/)?[^\s`'"]+-axi(?:\s|$)/.test(match[2])) return output
-      if (!/(?:^|\n|\S[`'"])[ \t]*(?:(?:Run|Use|run|use|Verify with|Re-read the list with|If you're unsure, run|Check current state before trying again:|or(?:, if you're unsure, run)?)[ \t]+)?$/.test(preceding)) return output
-      const wrapped = match[2].startsWith(`artium-axi ${tool}`)
-      if (executable.test(match[2])) {
+      const recovery = tool === 'falcon-axi' && /(?:^|\n|\S[`'"])[ \t]*Re-read the list with[ \t]+$/.test(preceding)
+        && /^(?:artium-axi (?:--instance [a-z0-9-]+ )?|npx -y @knowttl\/)?falcon-axi identity graphql(?:\s|$)/.test(match[2])
+      if (!recovery) {
+        if (!/^(?:artium-axi |npx -y @knowttl\/)?[^\s`'"]+-axi(?:\s|$)/.test(match[2])) return output
+        if (!/(?:^|\n|\S[`'"])[ \t]*(?:(?:Run|Use|run|use|Verify with|If you're unsure, run|Check current state before trying again:|or(?:, if you're unsure, run)?)[ \t]+)?$/.test(preceding)) return output
+      }
+      if (recovery || executable.test(match[2])) {
         if (!match[3]) return output
-        commandEdit(match.index! + 1, match.index! + 1 + match[2].length, wrapped)
+        commandEdit(match.index! + 1, match.index! + 1 + match[2].length, match[2].startsWith('artium-axi '), recovery ? invocation?.instance : undefined)
       }
     }
   }

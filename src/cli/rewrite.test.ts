@@ -317,7 +317,18 @@ test.each(suggestionFormats)('Falcon exclusion recovery uses the managed command
   const input = encode(`Re-read the list with \`${command} --member-cid '<child-cid>'\``)
   const expected = encode(`Re-read the list with \`artium-axi ${command}\``)
   expect(rewriteSuggestions(input, 'falcon-axi')).toBe(expected)
-  expect(rewriteSuggestions(expected, 'falcon-axi')).toBe(expected)
+  const invocation = { command: 'identity traffic-exclusion remove', help: false, instance: 'synthetic-a' }
+  const qualified = encode(`Re-read the list with \`artium-axi --instance synthetic-a ${command}\``)
+  expect(rewriteSuggestions(input, 'falcon-axi', false, invocation)).toBe(qualified)
+  expect(rewriteSuggestions(qualified, 'falcon-axi', false, invocation)).toBe(qualified)
+})
+
+test.each([
+  { tool: 'falcon-axi', command: 'host list' },
+  { tool: 'vectra-axi', command: 'detection list' },
+])('the Falcon recovery lead-in does not rewrite $tool $command', ({ tool, command }) => {
+  const input = JSON.stringify({ help: [`Re-read the list with \`${tool} ${command}\``] })
+  expect(rewriteSuggestions(input, tool)).toBe(input)
 })
 
 test.each(suggestionFormats.flatMap(({ format, encode }) => ['Check current state before trying again:', 'Verify with'].map(prefix => ({ format, encode, prefix }))))(

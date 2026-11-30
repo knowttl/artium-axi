@@ -680,6 +680,23 @@ test('mg-axi native --instance after the tool name is forwarded unchanged', asyn
 })
 
 test.each([
+  { stream: 'stdout', selector: [], resolved: 'synthetic-a', exitCode: 0 },
+  { stream: 'stderr', selector: ['--instance', 'synthetic-b'], resolved: undefined, exitCode: 1 },
+] as const)('Falcon recovery on $stream retains the managed instance', async ({ stream, selector, resolved, exitCode }) => {
+  const query = "--query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'"
+  const native = `help[1]:\n  Re-read the list with \`falcon-axi identity graphql ${query}\`\n`
+  const args = ['identity', 'traffic-exclusion', 'remove', '192.0.2.10', '--execute', '--confirm', 'synthetic-confirm']
+  requests = []
+  response = { status: 200, body: { ...instanceRunResponse.body, source: 'falcon-axi', instance: resolved, exitCode,
+    stdout: '', stderr: '', [stream]: native, outputBytes: { stdout: 0, stderr: 0, [stream]: Buffer.byteLength(native) } } }
+  const result = await cli([...selector, 'falcon-axi', ...args])
+  expect(result.code).toBe(exitCode)
+  expect(result[stream]).toBe(`help[1]:\n  Re-read the list with \`artium-axi --instance ${resolved ?? selector[1]} falcon-axi identity graphql ${query}\`\n`)
+  expect(requests).toEqual([{ path: '/v1/tools/falcon-axi/run', token: 'Bearer CANARY-cli-token',
+    body: { args, ...(selector.length ? { instance: selector[1] } : {}) }, version: cliVersion }])
+})
+
+test.each([
   { tool: 'proxmox-axi', args: ['get', '/version'] },
   { tool: 'kubernetes-axi', args: ['get', 'pods'] },
   { tool: 'shodan-axi', args: ['host', '192.0.2.1'] },
