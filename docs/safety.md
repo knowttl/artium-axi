@@ -94,7 +94,9 @@ AWX raw request body values are masked by value in responses, so a caller's own 
 Response values matching a caller's input may also be masked even when they originated elsewhere; preview and response metadata remain intact.
 The pinned AWX CLI rejects `api post bulk/job_launch/ --confirm` before sending a request; other routes remain subject to native restrictions.
 Other tool write gates and operation grants continue to apply.
-Parsed local help does not require raw permission, but other authorization requirements still apply.
+Parsed help does not require raw permission, but other authorization requirements still apply.
+In a full session, Azure DevOps API help runs as a read even with a write method and requires neither administrator Allow writes nor a matching write route.
+In a delegated session, Azure DevOps API help with a write method requires a write-capable token with an exact `api` grant and administrator Allow writes.
 Delegated raw calls additionally require an exact command selection under the [delegated session rules](#delegated-sessions).
 
 Denied raw calls return `RAW_API_DENIED`; use an admitted named command instead.

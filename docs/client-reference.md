@@ -147,6 +147,7 @@ A bare `artium-axi ldap-axi` shows directory discovery with managed-credential g
 Arguments after a tool name belong to upstream, subject to adapter restrictions on credential, configuration and file paths.
 The ADO, AWX, Azure, Check Point, Falcon, GitHub, Graph, Hybrid Analysis, LDAP and Tenable adapters distinguish unknown or incomplete commands (`INVALID_INPUT`, with command guidance) from managed policy restrictions (`FLAG_BLOCKED`).
 Unknown flags in these adapters return `INVALID_INPUT` with the flag name and hosted help guidance; Azure diagnostics also list valid flags.
+For an oversized tool argument, CLI preflight and gateway run-request validation return `INVALID_INPUT` with the argument's one-based position, UTF-8 byte size and the limit from the [shared API contract](../src/shared/api.ts), without printing its value.
 The bundled CLI forwards argument tokens and local Azure files supplied through the reviewed `--file` and `--body-file` flags.
 It captures bounded non-terminal stdin for Azure `rg query` (also `graph query`) and `logs query` (also `monitor log-analytics query`) only with no uploaded file, positional query or explicit query flag (`--graph-query`, `-q`, `--analytics-query`).
 Azure `api` captures non-terminal stdin only without an explicit body source (`--body`, `--body-file` or `--data`); method and path positionals do not supply a body.

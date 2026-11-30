@@ -11,6 +11,18 @@ const directory = mkdtempSync(join(tmpdir(), 'artium-input-'))
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 afterAll(() => rmSync(directory, { recursive: true, force: true }))
 
+test.each([
+  { inline: false, position: 5, bytes: 65537 },
+  { inline: true, position: 4, bytes: 65544 },
+])('managed ADO preflight names the limit for body argument $position', async ({ inline, position, bytes }) => {
+  const body = '"CANARY-' + 'é'.repeat(32764) + '"'
+  const args = ['api', 'POST', '_apis/projects', ...(inline ? [`--body=${body}`] : ['--body', body])]
+  await expect(toolInput('ado-axi', args)).rejects.toMatchObject({
+    code: 'INVALID_INPUT', message: `Argument ${position} is ${bytes} bytes, over the 65536-byte (64 KiB) limit.`,
+    next: 'Shorten that argument and run the command again.',
+  })
+})
+
 test('Technitium uploads typed inputs and local configuration bytes without forwarding local paths', async () => {
   const config = join(directory, 'technitium.config')
   const path = join(directory, 'technitium.json')

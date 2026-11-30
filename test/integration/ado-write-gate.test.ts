@@ -50,7 +50,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const run = (args: string[], extra = {}) => app.inject({ method: 'POST', url: '/v1/tools/ado-axi/run', headers,
+const run = (args: (string | null)[], extra = {}) => app.inject({ method: 'POST', url: '/v1/tools/ado-axi/run', headers,
   payload: { args, ...extra } })
 
 test.each(['project list', 'query run synthetic-query', 'area list', 'iteration list', 'work-item link types',
@@ -124,6 +124,50 @@ test('read-only instance refuses raw writes before credential preparation', asyn
   expect(db.prepare("SELECT event, outcome FROM audit WHERE tool = 'ado-axi' AND event IN ('denial', 'run-start', 'run-terminal')").all())
     .toEqual([{ event: 'denial', outcome: 'FLAG_BLOCKED' }])
   expect((await run(['work-item', 'delete', '--help'])).json()).toMatchObject({ exitCode: 0 })
+})
+
+test.each([
+  ['api', 'POST', '_apis/wit/workitems/42', '--help'],
+  ['api', '_apis/wit/workitems/42', '--method', 'POST', '--help'],
+].map(args => [args]))('%j reaches native help without the write switch while writes and raw API are off', async args => {
+  db.exec("UPDATE tools SET native_settings = '{}', raw_api_mode = 'off' WHERE name = 'ado-axi'")
+  const result = await run(args)
+  expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null}\n' })
+})
+
+test('a malformed raw API body names invalid JSON and its position without echoing the body', async () => {
+  const body = '{\n  "title": "CANARY-ado-body"\n  "state": "Active"\n}'
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT',
+    message: `--body is not valid JSON at position ${body.indexOf('"state"')} (line 3 column 3).` } })
+  expect(result.body).not.toContain('CANARY-ado-body')
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+})
+
+test.each(['--method=CANARY-ado-body', '--query=CANARY-ado-body'])('a flag-like body %s stays a literal body and out of audit', async body => {
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: '--body is not valid JSON at position 1 (line 1 column 2).' } })
+  const records = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api'").all() as { arguments: string }[]
+  expect(records.map(record => JSON.parse(record.arguments))).toMatchObject([{ method: 'POST', path: '_apis/wit/workitems/42', query: [],
+    bodyBytes: Buffer.byteLength(body) }])
+  expect(result.body).not.toContain('CANARY-ado-body')
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+})
+
+test.each([
+  { scenario: 'on its own', trailingArgs: [] },
+  { scenario: 'with a trailing null argument', trailingArgs: [null] },
+])('an oversized raw API body $scenario names the 64 KiB limit without echoing the body', async ({ trailingArgs }) => {
+  const body = JSON.stringify({ title: 'CANARY-ado-body'.padEnd(64 * 1024, '.') })
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body, ...trailingArgs])
+  expect(result.statusCode).toBe(400)
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT',
+    message: `Argument 5 is ${Buffer.byteLength(body)} bytes, over the 65536-byte (64 KiB) limit.` } })
+  expect(result.body).not.toContain('CANARY-ado-body')
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
 })
 
 test('raw API calls follow the tool mode and role grant, are audited as denials, and never block help or named commands', async () => {
