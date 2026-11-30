@@ -7,6 +7,7 @@ const { hybridResponse } = await import(existsSync(new URL('./hybrid.js', import
 const { beyondtrustResponse } = await import(existsSync(new URL('./beyondtrust.js', import.meta.url)) ? './beyondtrust.js' : './beyondtrust.ts')
 const { checkpointResponse } = await import(existsSync(new URL('./checkpoint.js', import.meta.url)) ? './checkpoint.js' : './checkpoint.ts')
 import { shodanWrites } from './shodan-writes.mjs'
+import { adoArtifactZip, adoLargeArtifactBytes } from './ado-artifact.mjs'
 const { kubernetesBytes } = await import(existsSync(new URL('./kubernetes-bytes.js', import.meta.url))
   ? './kubernetes-bytes.js' : './kubernetes-bytes.ts')
 const { unifiController } = await import(existsSync(new URL('./unifi.js', import.meta.url)) ? './unifi.js' : './unifi.ts')
@@ -847,6 +848,12 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     res.end(JSON.stringify({ count: 0, next: null, results: [] }))
     return
   }
+  if (req.headers.host === 'artifacts.dev.azure.com') {
+    requests.push({ method: req.method, host: req.headers.host, path: url.pathname })
+    res.setHeader('content-type', 'application/zip')
+    res.end(adoArtifactZip)
+    return
+  }
   if (['dev.azure.com', 'vsrm.dev.azure.com', 'vssps.dev.azure.com', 'almsearch.dev.azure.com'].includes(req.headers.host)) {
     const authorization = req.headers.authorization ?? ''
     const recorded = { method: req.method, host: req.headers.host, path: url.pathname, query: Object.fromEntries(url.searchParams),
@@ -999,6 +1006,27 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
         res.end(JSON.stringify({ value: [{ id: 1 }] }))
       } else if (apiPath === '/_apis/build/builds/8/logs/1' && req.method === 'GET') {
         res.end('Synthetic build log')
+      } else if (apiPath === '/_apis/build/builds/8/artifacts' && req.method === 'GET') {
+        const artifacts = { drop: adoArtifactZip, large: Buffer.alloc(adoLargeArtifactBytes, 0x41) }
+        const name = url.searchParams.get('artifactName')
+        const zip = url.searchParams.get('$format') === 'zip'
+        const signedUrl = 'https://artifacts.dev.azure.com/synthetic-org/drop.zip?sig=CANARY-signed-artifact-url'
+        if (name === null) {
+          res.end(JSON.stringify({ count: 2, value: Object.entries(artifacts).map(([name, bytes], index) => ({ id: index + 1, name,
+            resource: { type: 'Container', data: '#/1/' + name, url: `https://dev.azure.com/synthetic-org/_apis/resources/Containers/1?itemPath=${name}`,
+              downloadUrl: `https://artifacts.dev.azure.com/synthetic-org/${name}.zip?sig=CANARY-signed-artifact-url`,
+              properties: { artifactsize: String(bytes.length) } } })) }))
+        } else if (zip && name === 'redirect') {
+          res.writeHead(302, { location: signedUrl }).end()
+        } else if (zip && name === 'descriptor') {
+          res.end(JSON.stringify({ id: 3, name, resource: { type: 'PipelineArtifact', downloadUrl: signedUrl } }))
+        } else if (zip && Object.hasOwn(artifacts, name)) {
+          res.setHeader('content-type', 'application/zip')
+          res.end(artifacts[name])
+        } else {
+          res.statusCode = 404
+          res.end(JSON.stringify({ message: 'Synthetic artifact not found', typeKey: 'ArtifactNotFoundException' }))
+        }
       } else if (apiPath === '/_apis/test/runs' && req.method === 'GET') {
         res.end(JSON.stringify({ value: [{ id: 9, name: 'Synthetic tests', totalTests: 1, unanalyzedTests: 1 }] }))
       } else if (apiPath === '/_apis/test/Runs/9/results' && req.method === 'GET') {

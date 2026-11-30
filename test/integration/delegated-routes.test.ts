@@ -18,10 +18,10 @@ import { createBrowserSession } from '../../src/server/auth/sessions.js'
 
 // Each registration must be reviewed here before a delegated session can reach it.
 const classified = new Map<string, 'public' | 'denied'>()
-function classify(methods: string, paths: string, policy: 'public' | 'denied') {
+function classify(methods: string, paths: string, policy: 'public' | 'denied', exposeHeadRoute = true) {
   for (const method of methods.split(' ')) for (const path of paths.trim().split(/\s+/)) {
     classified.set(`${method} ${path}`, policy)
-    if (method === 'GET') classified.set(`HEAD ${path}`, policy)
+    if (method === 'GET' && exposeHeadRoute) classified.set(`HEAD ${path}`, policy)
   }
 }
 classify('GET', `/ /login /auth/sso/:provider/start /auth/sso/:provider/callback /device
@@ -31,8 +31,9 @@ classify('GET', `/ /login /auth/sso/:provider/start /auth/sso/:provider/callback
 classify('POST', `/login /logout /theme /device /v1/auth/device /v1/auth/device/poll /v1/auth/login /v1/auth/delegated /v1/auth/refresh /v1/auth/logout /v1/tools/:tool/run`, 'public')
 classify('POST', `/v1/ssh/prepare /v1/ssh/submit /v1/ssh/show /v1/ssh/list /v1/ssh/cancel
   /v1/ssh/connection/open /v1/ssh/connection/list /v1/ssh/connection/show /v1/ssh/connection/set /v1/ssh/connection/close`, 'public')
-classify('GET', `/v1/tools /v1/skills /v1/me /v1/results/technitium-axi/:operation/:id /v1/results/awx-axi/:operation/:id
-  /v1/results/kubernetes-axi/:operation/:id /v1/results/proxmox-axi/:operation/:id`, 'public')
+classify('GET', '/v1/tools /v1/skills /v1/me', 'public')
+classify('GET', `/v1/results/technitium-axi/:operation/:id /v1/results/awx-axi/:operation/:id
+  /v1/results/ado-axi/:operation/:id /v1/results/kubernetes-axi/:operation/:id /v1/results/proxmox-axi/:operation/:id`, 'public', false)
 classify('GET', `/account /password /reauth /v1/account/sessions
   /admin /admin/ssh /admin/ssh/credentials /admin/ssh/audit /admin/settings/sign-in
   /admin/settings/sign-in/:id /admin/settings/sign-in/:id/matches/:ruleId /admin/invitations

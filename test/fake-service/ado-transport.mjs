@@ -1,13 +1,11 @@
 import { request } from 'node:https'
 
-globalThis.fetch = (input, options) => {
-  const url = new URL(input)
-  if (url.protocol !== 'https:' || !['dev.azure.com', 'vsrm.dev.azure.com', 'vssps.dev.azure.com', 'almsearch.dev.azure.com'].includes(url.hostname)) {
-    throw new Error('Unexpected fake Azure DevOps origin')
-  }
+function requestAdo(url, options) {
   // Node fetch rewrites Host to the redirected destination. Use HTTPS directly
   // so the fake service sees the original ADO host and still verifies its CA.
-  const target = new URL(url.pathname + url.search, process.env.ARTIUM_TEST_ADO_ORIGIN)
+  const target = new URL(process.env.ARTIUM_TEST_ADO_ORIGIN)
+  target.pathname = url.pathname
+  target.search = url.search
   return new Promise((resolve, reject) => {
     const req = request(target, {
       servername: target.hostname,
@@ -25,4 +23,18 @@ globalThis.fetch = (input, options) => {
     req.on('error', reject)
     req.end(options?.body)
   })
+}
+
+globalThis.fetch = async (input, options) => {
+  const url = new URL(input)
+  if (url.protocol !== 'https:' || !['dev.azure.com', 'vsrm.dev.azure.com', 'vssps.dev.azure.com', 'almsearch.dev.azure.com'].includes(url.hostname)) {
+    throw new Error('Unexpected fake Azure DevOps origin')
+  }
+  const response = await requestAdo(url, options)
+  const location = response.headers.get('location')
+  if (url.hostname === 'dev.azure.com' && (options?.method ?? 'GET') === 'GET' && (options?.redirect ?? 'follow') === 'follow'
+    && response.status === 302 && location?.startsWith('https://artifacts.dev.azure.com/')) {
+    return requestAdo(new URL(location))
+  }
+  return response
 }

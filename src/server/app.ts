@@ -474,7 +474,7 @@ export function createApp(options: {
   registerAuditPage(app, db, audit)
   registerTokenPage(app, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
-  type ResultTake = { tool: 'technitium-axi' | 'awx-axi' | 'kubernetes-axi' | 'proxmox-axi', targetId: string,
+  type ResultTake = { tool: 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi', targetId: string,
     userId: string | null, delegationId: string | null, credentialId?: string, instance?: string }
   const resultTakes = new WeakMap<object, ResultTake>()
   app.addHook('onError', async (request, _reply, error) => {
@@ -482,10 +482,11 @@ export function createApp(options: {
     if (attempt) audit.record({ ...attempt, event: 'protected-result-take', requestId: request.id, clientAddress: request.ip,
       outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
   })
-  for (const tool of ['technitium-axi', 'awx-axi', 'kubernetes-axi', 'proxmox-axi'] as const) app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, async (request, reply) => {
+  for (const tool of ['technitium-axi', 'awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi'] as const) app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, { exposeHeadRoute: false }, async (request, reply) => {
     const attempt: ResultTake = { tool, targetId: request.params.id, userId: null, delegationId: null }
     resultTakes.set(request, attempt)
     if (tool === 'awx-axi' && !['token-create', 'stdout-download'].includes(request.params.operation)) throw new ArtiumError('NOT_FOUND')
+    if (tool === 'ado-axi' && request.params.operation !== 'artifact-download') throw new ArtiumError('NOT_FOUND')
     if (tool === 'kubernetes-axi' && request.params.operation !== 'token-create') throw new ArtiumError('NOT_FOUND')
     const token = bearer(request.headers.authorization)
     const principal = verifyPrincipal(db, token)

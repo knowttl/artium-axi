@@ -667,19 +667,23 @@ Restore invalidates the original sessions, so restored execution metadata preser
 
 ## Retention and export
 
-Technitium, AWX, Kubernetes and Proxmox protected results stay in process memory and are not persisted or backed up.
+Technitium, AWX, Azure DevOps, Kubernetes and Proxmox protected results stay in process memory and are not persisted or backed up.
 The executable limits are owned by `protectedResultLimits` in [server configuration](../src/server/config.ts); consult it for result size, per-user and server-wide capacity, and reference lifetime.
 Delegated families together may reserve at most two protected results per creator within the shared per-user capacity.
 Proxmox S4 results additionally enforce the native frame bound described in the [private delivery contract](client-reference.md#proxmox-private-results); SPICE uses the raw-byte subtype described there.
 Malformed, oversized or misbound native frames yield no retrievable result and require uncertain-write recovery.
 Consuming, canceling, clearing or expiring a result releases its stored bytes and expiration timer; server restart removes all pending results.
+Protected result routes accept GET for retrieval and return 404 to HEAD without consuming the result.
 At capacity, new result-producing calls return `TOO_MANY_CALLS`; retrieve outstanding results or wait for expiration before retrying.
-An oversized result returns `OUTPUT_LIMIT`; for a read, narrow the native query where supported.
+For `OUTPUT_LIMIT` on a read, narrow the native query where supported.
 An AWX `job stdout --download` above the result size returns `OUTPUT_TOO_LARGE`; read ranges with `--lines` or the failing tasks with `job events --failed`.
+An Azure DevOps pipeline artifact over the protected result limit returns `SIZE_LIMIT` and states the limit in bytes.
+Use the Azure DevOps web interface for larger artifacts or when the command returns `REDIRECT_REFUSED`.
 A consumed, expired, wrong-user, wrong-operation or superseded-credential reference returns `NOT_FOUND`; delegated results also require the original exchanged session family.
 For Technitium, repeat the permitted read to obtain a new reference.
 Never repeat a Technitium mutation to recover an expired result; follow the recovery guidance below.
 For an unavailable AWX stdout result, repeat `job stdout <id> --download <name>` to obtain a new reference; controller permission denials or missing jobs return an upstream error without a result.
+For an expired or consumed Azure DevOps artifact result, repeat the [artifact download command](commands.md#azure-devops-pipeline-artifacts) to obtain a new reference.
 Retrieval also rechecks authentication and current tool access, so reauthenticate or ask an administrator to restore access when those checks fail.
 For AWX, a missing token result does not undo token creation: inspect controller token state before retrying a failed, malformed or uncertain creation, or one whose result is no longer retrievable.
 The pinned CLI has no token-list command; use the controller's token administration to reconcile, and revoke an unwanted token through the [managed revoke flow](commands.md) when its numeric ID is known.

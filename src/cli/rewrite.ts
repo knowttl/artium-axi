@@ -423,7 +423,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
     else if (!help.includes(guidance)) help = help.trimEnd() + '\n' + guidance + '\n'
   }
   if (tool === 'ado-axi') {
-    const guidance = 'Artium manages the organization, profile, config and PAT. Only authorized writes receive the native write switch. api defaults to GET. POST/PATCH/PUT/DELETE require allowWrites, a server-listed relative path and a JSON --body up to 65536 bytes; decisions are journaled (TD-067). No write host/query overrides, stdin, attachment uploads or downloads. Use pipeline watch --timeout 50 or less.'
+    const guidance = 'Artium manages the organization, profile, config and PAT. Only authorized writes receive the native write switch. api defaults to GET. POST/PATCH/PUT/DELETE require allowWrites, a server-listed relative path and a JSON --body up to 65536 bytes; decisions are journaled (TD-067). No write host/query overrides, stdin, attachment uploads or attachment downloads. pipeline runs artifact download <run-id> --name <name> delivers the unextracted ZIP, up to the protected result size limit, through the protected result path, never a file: the same caller retrieves it once within five minutes. Use pipeline watch --timeout 50 or less.'
     if (/^(?:Usage: |(?:Run|Use) [`'"]?)?(?:artium-axi )?ado-axi api(?:\s|$)/.test(help)) {
       help = 'ado-axi api [GET|POST|PATCH|PUT|DELETE] <relative-path> [-X|--method <method>] [--body <json>] [--content-type json|json-patch|merge-patch] [--api-version <version>] [--no-project] [--raw] [--limit <n>] [--full] [--fields <fields>]\nGET also accepts --query <query> and --host dev|vsrm|vssps|almsearch.\n'
     }
@@ -431,8 +431,9 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
       .replace(/ # [^\n]*\bADO_AXI_WRITES\b[^\n]*/g, '')
       .replace(/^.*\bADO_AXI_WRITES\b.*(?:\n|$)/gm, '')
       .replace(/^\s*(?:ado-axi work-item )?attach(?:ment)?\b.*(?:\n|$)/gm, '')
-      .replace(/artifact list\|download/g, 'artifact list')
-      .replace(/^.*artifact download.*(?:\n|$)/gm, '')
+      .replace(/^.*artifact download.*$/gm, line => line.replace(/ --out [^\s`'"]+(?: \[--force\])?/, '')
+        .replace(/ # ZIP;.*$/, ' # ZIP up to the protected result size limit, retrieved once through the protected result path')
+        .replace(/ to save an artifact ZIP$/, ' to retrieve an artifact ZIP once through the protected result path'))
       .split('\n').filter(line => /^\s*(?:(?:Run|Use) [`'"]?|Usage: )?(?:artium-axi )?ado-axi (?!config\b|update\b)/.test(line)
         || !/(?:\bado-axi (?:config|update)\b|\baz (?:CLI )?login\b|\baz login\b|\bADO_[A-Z_]+\b|\bPAT\b.*\benv\b|stdin|piped|--profile|--org\b|--config\b)/i.test(line))
       .map(line => line.replace(/<path\|url>/g, '<relative-path>').replace(/--timeout 1800/g, '--timeout 50')

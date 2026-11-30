@@ -172,7 +172,6 @@
     "blockedCommands": [
       "work-item attach",
       "work-item attachment get",
-      "pipeline runs artifact download",
       "config",
       "config list",
       "config show",
@@ -1224,18 +1223,14 @@
     },
     {
       "command": "pipeline runs artifact download",
-      "effect": "blocked",
+      "effect": "read",
       "flags": {
         "profile": "value",
         "org": "value",
         "project": "value",
         "config": "value",
         "help": "boolean",
-        "full": "boolean",
-        "fields": "value",
-        "name": "value",
-        "out": "value",
-        "force": "boolean"
+        "name": "value"
       },
       "positionals": 1,
       "aliases": []
