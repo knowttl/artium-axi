@@ -320,15 +320,15 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       if (commandRanges.some(([start, end]) => match.index! >= start && match.index! < end)) continue
       const preceding = span.value.slice(0, match.index!)
       if (/(?:^|\n)[ \t]*[Vv]alid flags for $/.test(preceding) && match[1] === '`' && match[3] === '`') continue
-      const recovery = tool === 'falcon-axi' && /(?:^|\n|\S[`'"])[ \t]*Re-read the list with[ \t]+$/.test(preceding)
-        && /^(?:artium-axi (?:--instance [a-z0-9-]+ )?|npx -y @knowttl\/)?falcon-axi identity graphql(?:\s|$)/.test(match[2])
+      const recovery = tool === 'falcon-axi' && match[1] === '`' && match[2].startsWith('falcon-axi identity graphql --query ')
+        && /(?:^|\n|\S[`'"])[ \t]*Re-read the list with[ \t]+$/.test(preceding)
       if (!recovery) {
         if (!/^(?:artium-axi |npx -y @knowttl\/)?[^\s`'"]+-axi(?:\s|$)/.test(match[2])) return output
         if (!/(?:^|\n|\S[`'"])[ \t]*(?:(?:Run|Use|run|use|Verify with|If you're unsure, run|Check current state before trying again:|or(?:, if you're unsure, run)?)[ \t]+)?$/.test(preceding)) return output
       }
-      if (recovery || executable.test(match[2])) {
+      if (executable.test(match[2])) {
         if (!match[3]) return output
-        commandEdit(match.index! + 1, match.index! + 1 + match[2].length, match[2].startsWith('artium-axi '), recovery ? invocation?.instance : undefined)
+        commandEdit(match.index! + 1, match.index! + 1 + match[2].length, match[2].startsWith(`artium-axi ${tool}`), recovery ? invocation?.instance : undefined)
       }
     }
   }

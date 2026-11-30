@@ -312,15 +312,26 @@ const suggestionFormats = [
   { format: 'TOON inline list', encode: (value: string) => `help[1]: ${JSON.stringify(value)}\n` },
 ]
 
+const falconRecoveryCommand = "falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'"
+const falconRecoveryInvocation = { command: 'identity traffic-exclusion remove', help: false, instance: 'synthetic-a' }
+
 test.each(suggestionFormats)('Falcon exclusion recovery uses the managed command in $format', ({ encode }) => {
-  const command = "falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'"
-  const input = encode(`Re-read the list with \`${command} --member-cid '<child-cid>'\``)
-  const expected = encode(`Re-read the list with \`artium-axi ${command}\``)
+  const input = encode(`Re-read the list with \`${falconRecoveryCommand} --member-cid '<child-cid>'\``)
+  const expected = encode(`Re-read the list with \`artium-axi ${falconRecoveryCommand}\``)
   expect(rewriteSuggestions(input, 'falcon-axi')).toBe(expected)
-  const invocation = { command: 'identity traffic-exclusion remove', help: false, instance: 'synthetic-a' }
-  const qualified = encode(`Re-read the list with \`artium-axi --instance synthetic-a ${command}\``)
-  expect(rewriteSuggestions(input, 'falcon-axi', false, invocation)).toBe(qualified)
-  expect(rewriteSuggestions(qualified, 'falcon-axi', false, invocation)).toBe(qualified)
+  const qualified = encode(`Re-read the list with \`artium-axi --instance synthetic-a ${falconRecoveryCommand}\``)
+  expect(rewriteSuggestions(input, 'falcon-axi', false, falconRecoveryInvocation)).toBe(qualified)
+  expect(rewriteSuggestions(qualified, 'falcon-axi', false, falconRecoveryInvocation)).toBe(qualified)
+})
+
+test.each([
+  { prefix: 'npx -y @knowttl/', quote: '`' },
+  { prefix: 'artium-axi ', quote: '`' },
+  { prefix: 'artium-axi --instance synthetic-b ', quote: '`' },
+  { prefix: '', quote: '"' },
+])('preserves alternate Falcon recovery spelling with "$prefix" and $quote', ({ prefix, quote }) => {
+  const input = JSON.stringify({ help: [`Re-read the list with ${quote}${prefix}${falconRecoveryCommand} --member-cid '<child-cid>'${quote}`] })
+  expect(rewriteSuggestions(input, 'falcon-axi', false, falconRecoveryInvocation)).toBe(input)
 })
 
 test.each([
