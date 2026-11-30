@@ -85,7 +85,7 @@ Read the current revision with `work-item get 42` before `work-item delete 42 --
 Deletion moves the item to the recycle bin unless `--destroy --confirm-destroy` is also supplied.
 The deletion revision check is a preflight read, not an atomic compare-and-swap; another writer can change the item before DELETE.
 Run commands with `--help` for pipeline, repository, policy and audit-read selectors and native confirmation flags.
-`pipeline runs artifact download <run-id> --name <name>` delivers the artifact ZIP as a protected `result.path` in the decoded tool stdout; retrieve it with an authenticated GET under the [result security boundary](safety.md#write-gates-by-tool).
+See [Azure DevOps pipeline artifacts](#azure-devops-pipeline-artifacts) for listing and retrieving run artifacts.
 
 `artium-axi ado-axi wiki list` and `artium-axi ado-axi wiki page get --wiki <id|name> --path <page>` read wikis and pages.
 `wiki page create` and `wiki page update` take page text only through `--content`; `--file` is refused.
@@ -230,6 +230,16 @@ Each host requires a `name`; optional `variables` must be JSON/YAML text, not an
 Delete hosts in bulk with `artium-axi awx-axi inventory host-bulk-delete --hosts-file ids.json --dry-run`, where the file is a JSON array of numeric host IDs, then replace `--dry-run` with `--confirm`.
 Both require the [AWX write and destructive delete controls](safety.md#write-gates-by-tool), and previews hide the file contents.
 See [bulk outcome recovery](runbook.md#retention-and-export) for partial or interrupted operations and readback before retrying.
+
+## Azure DevOps pipeline artifacts
+
+Use `artium-axi ado-axi pipeline runs artifact list <run-id>` to find the artifact name.
+Use `artium-axi ado-axi pipeline runs artifact download <run-id> --name <name>` to request its ZIP.
+Download uses the configured default project or the project name or ID passed with `--project`.
+The project must be one nonblank value without path separators or the special segments `.` and `..`.
+The projection flags `--full` and `--fields` apply to `artifact list` only.
+Send an authenticated GET to the protected `result.path` in the decoded tool stdout using the requesting caller's Artium bearer session.
+See the [result security boundary](safety.md#write-gates-by-tool) and [recovery guidance](runbook.md#retention-and-export).
 
 ## Technitium DNS
 

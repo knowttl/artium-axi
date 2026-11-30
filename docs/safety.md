@@ -547,15 +547,18 @@ The authenticated download requires the requesting user, current tool access, th
 Failed, denied, malformed and uncertain creation return no result reference.
 AWX `job stdout --download <name>` is a read that uses the same retrieval scope and lifetime with the stdout-download operation: the runner writes the redacted log to a private managed file, never to a caller-selected path, and routine output carries download metadata and a one-time result reference rather than log contents.
 Oversized logs are cut off while streaming with no result; see [result limits and recovery](runbook.md#retention-and-export).
-Azure DevOps `pipeline runs artifact download <run-id> --name <name>` is a read that uses the same retrieval scope and lifetime with the artifact-download operation.
-The artifact is addressed through the managed organization and project, never a response-supplied signed URL, and the unextracted ZIP goes to a private managed file, never to a caller-selected path; `--out` and `--force` are refused and the name only selects and labels the artifact.
-Redirects fail with `REDIRECT_REFUSED` and guidance to use the Azure DevOps web interface.
-A successful response without a ZIP signature fails with `RESPONSE_INVALID`.
-Artifacts above the protected result size limit, lower than the upstream 100 MiB cap, fail with `SIZE_LIMIT` and no result, and the error states the limit.
-Routine output carries the run, name, byte count and SHA-256 with a one-time result reference, and the protected-result audit event records the operation, byte count and SHA-256, never artifact bytes.
 The new PAT does not replace the managed credential.
 Managed logout uses explicit `user token-revoke <numeric-token-id>` with the tenant writes switch, preview, confirmation and audit because managed accounts do not retain a verified current PAT ID.
 The account remains configured after revocation; deleting an account does not revoke its PAT.
+
+[Azure DevOps pipeline artifact downloads](commands.md#azure-devops-pipeline-artifacts) are reads that use the same retrieval scope and lifetime with the `artifact-download` operation.
+The artifact name selects a ZIP in the managed organization and selected project and is returned as a label.
+The runner stages the unextracted ZIP in a private managed file and refuses `--out` and `--force`.
+Artium fetches only the direct artifact response, refuses redirects and withholds signed URLs from artifact listings even with `--full`.
+If the upstream client returns bytes without a ZIP signature, Artium fails with `RESPONSE_INVALID`.
+The upstream stream is bounded by the [protected result size limit](runbook.md#retention-and-export), which is lower than the upstream 100 MiB cap.
+Routine output carries the run, name, byte count and SHA-256 with a one-time result reference.
+The protected-result audit event records metadata including the operation, byte count and SHA-256 without recording artifact bytes.
 
 Tenable `asset investigate --query <text>` pivots to findings only after a complete, unique asset lookup.
 Export status `--wait` reads an existing job; export start `--wait` retains every creation gate and never creates a replacement while polling.
