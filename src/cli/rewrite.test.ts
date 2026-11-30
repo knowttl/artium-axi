@@ -106,6 +106,12 @@ test.each([
   expect(rewriteSuggestions(input, tool)).toBe(encode({ help: [`Run \`artium-axi ${tool} ${command}\``] }))
 })
 
+test('ADO artifact list suggests the managed protected-result download without a local path (#595)', () => {
+  const input = encode({ run: 8, help: ['Run `ado-axi pipeline runs artifact download 8 --name <name> --out <path>` to save an artifact ZIP'] })
+  expect(decode(rewriteSuggestions(input, 'ado-axi'))).toEqual({ run: 8,
+    help: ['Run `artium-axi ado-axi pipeline runs artifact download 8 --name <name>` to retrieve an artifact ZIP once through the protected result path'] })
+})
+
 test('Falcon discovery hosts every indented executable example', () => {
   const output = decode(toolView({ name: 'falcon-axi', status: 'ok', version: falcon.version, instances: [] })) as { upstreamHelp: string }
   const expected = falcon.discovery.help.replace(/^(\s*)falcon-axi/gm, '$1artium-axi falcon-axi')

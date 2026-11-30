@@ -181,7 +181,7 @@ test.each([
 
 test.each([
   { adapter: createAwxAdapter(source), allowed: 'job list', blocked: ['auth login', 'setup', 'update'] },
-  { adapter: createAdoAdapter(source), allowed: 'pr list', blocked: ['pipeline runs artifact download', 'config show'] },
+  { adapter: createAdoAdapter(source), allowed: 'pr list', blocked: ['work-item attachment get', 'config show'] },
   { adapter: createMgAdapter(source, writeLog), allowed: 'entra user list', blocked: ['mail message export', 'profile list'] },
 ])('$adapter.name discovery excludes routes unavailable through the adapter (R4)', ({ adapter, allowed, blocked }) => {
   const scope = JSON.stringify({ tools: [{ tool: adapter.name }] })

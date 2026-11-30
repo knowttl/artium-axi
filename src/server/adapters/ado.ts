@@ -11,6 +11,7 @@ import { AzureTokenCache } from './azure-token-cache.js'
 import type { Adapter, PreparedCall } from './types.js'
 import { invalidCommand, unknownFlag } from './input-diagnostics.js'
 import { checkAdoApiWrite, normalizeAdoApiPath } from './ado-api.js'
+import { adoArtifactBridge } from './ado-artifact.js'
 
 export const adoManifest = { ...inventory, ...inventory.adapterBoundary }
 export const adoWritePolicy = writePolicy({ unlocks: 'Reviewed work-item (including delete/destroy and link removal), pull-request, pipeline, repository, policy and ref writes with host classification and journaling.',
@@ -73,6 +74,9 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
   const { route, command } = match
   if (route.effect === 'blocked') throw new ArtiumError('FLAG_BLOCKED')
   const rest = positionals.slice(command.split(' ').length)
+  if (route.command === 'pipeline runs artifact download' && (flags.has('out') || flags.has('force'))) throw new ArtiumError('FLAG_BLOCKED',
+    'Pipeline artifacts are delivered as a protected result, never written to a caller-chosen path.',
+    'Remove --out and --force, then retrieve the ZIP once through the returned result path.')
   const routeFlags: Record<string, string | undefined> = route.flags
   for (const name of flags.keys()) {
     if (!Object.hasOwn(routeFlags, name)) throw new ArtiumError('INVALID_INPUT', `Unknown flag --${name} for ado-axi ${command}.`,
@@ -227,7 +231,10 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
         auth: 'secret', tenantId: value.tenantId as string, clientId: value.clientId as string, clientSecret: value.clientSecret as string,
       }, trust: source.getTrust?.(reference) }, { required: ['devops'], optional: [] })).devops! : undefined
       const token = minted?.accessToken ?? value.token as string
-      return { executable: toolPaths['ado-axi'], args: call.args, invocation: call.invocation,
+      const artifactDownload = call.command === 'pipeline runs artifact download' && !call.invocation.help
+      return { executable: artifactDownload ? process.execPath : toolPaths['ado-axi'], invocation: call.invocation,
+        args: artifactDownload ? ['--input-type=module', '-e', adoArtifactBridge, toolPaths['ado-axi'], ...call.args] : call.args,
+        ...(artifactDownload ? { protectedResult: { source: 'file' as const, operation: 'artifact-download', name: 'ado-artifact.zip', flag: '--artium-result' } } : {}),
         environment: { ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: token,
           ...(call.effect === 'write' ? { ADO_AXI_WRITES: '1' } : {}),
           ...(minted ? { ARTIUM_ADO_EXPIRES_ON: new Date(minted.expiresAt).toISOString().replace('T', ' ').replace('Z', '') } : {}) },

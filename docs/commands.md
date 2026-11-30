@@ -85,6 +85,7 @@ Read the current revision with `work-item get 42` before `work-item delete 42 --
 Deletion moves the item to the recycle bin unless `--destroy --confirm-destroy` is also supplied.
 The deletion revision check is a preflight read, not an atomic compare-and-swap; another writer can change the item before DELETE.
 Run commands with `--help` for pipeline, repository, policy and audit-read selectors and native confirmation flags.
+`pipeline runs artifact download <run-id> --name <name>` delivers the artifact ZIP as a protected `result.path` in the decoded tool stdout; retrieve it with an authenticated GET under the [result security boundary](safety.md#write-gates-by-tool).
 
 `artium-axi ado-axi wiki list` and `artium-axi ado-axi wiki page get --wiki <id|name> --path <page>` read wikis and pages.
 `wiki page create` and `wiki page update` take page text only through `--content`; `--file` is refused.
