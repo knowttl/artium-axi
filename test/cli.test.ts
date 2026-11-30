@@ -2122,7 +2122,7 @@ test.each([
   { tool: 'vectra-axi', example: 'detection list', version: '0.1.14' },
   { tool: 'falcon-axi', example: 'detection list', version: '1.3.0' },
   { tool: 'ldap-axi', example: 'user list --limit 1', version: '0.3.4' },
-  { tool: 'ado-axi', example: 'project list --limit 1', version: '0.5.3' },
+  { tool: 'ado-axi', example: 'project list --limit 1', version: '0.5.4' },
   { tool: 'gh-axi', example: 'repo list --limit 1', version: '0.1.52' },
   { tool: 'awx-axi', example: 'job list --limit 1', version: '0.1.15' },
   { tool: 'tenable-axi', example: 'card list --limit 1', version: '0.1.8' },

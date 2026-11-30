@@ -205,7 +205,7 @@ test('established routes, aliases and defaults dispatch through the pinned binar
         ['api', 'POST', '_apis/projects', '--help']]) {
         const result = await runPinned(runner, port, await adapter(false).prepare(args, reference))
         expect(result.exitCode, result.stdout).toBe(0)
-        expect(result.stdout).toContain(args[0] === 'api' ? 'Raw Azure DevOps REST escape hatch' : args.includes('--help') ? 'ado-axi' : '0.5.3')
+        expect(result.stdout).toContain(args[0] === 'api' ? 'Raw Azure DevOps REST escape hatch' : args.includes('--help') ? 'ado-axi' : '0.5.4')
       }
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([])
     } finally { await runner.shutdown() }

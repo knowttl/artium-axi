@@ -210,7 +210,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
   if (!flags) return output
   const executable = new RegExp(`^(?:artium-axi |npx -y @knowttl/)?${tool}(?=\\s|$)`)
   if (executable.test(output.replace(/^[ \t]*(?:(?:Command|Native operation|Examples|Usage): )?/, ''))
-    || tool === 'ado-axi' && output.startsWith('Writes default off: set ADO_AXI_WRITES=1 ')
+    || tool === 'ado-axi' && output.startsWith('Dedicated write commands require ADO_AXI_WRITES=1 ')
     || tool === 'ldap-axi' && ldapHelp.test(output)) return hostedHelp(output, tool, flags, true)
   let spans: Span[]
   let field: Help['field']

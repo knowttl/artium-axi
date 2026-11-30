@@ -41,6 +41,7 @@ beforeEach(async () => {
   headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
   // Ambient server settings must never unlock a read child.
   vi.stubEnv('ADO_AXI_WRITES', '1')
+  vi.stubEnv('ADO_AXI_READ_ONLY', '0')
 })
 
 afterEach(async () => {
@@ -60,7 +61,7 @@ test.each(['project list', 'query run synthetic-query', 'area list', 'iteration 
   'wiki list', 'wiki page get --wiki Synthetic.wiki --path /Home', 'api _apis/wiki/wikis --paginate'])(
   '%s runs a child without the write switch even when server writes are enabled', async command => {
     const result = await run(command.split(' '))
-    expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null}\n' })
+    expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"1"}\n' })
   })
 
 test.each([
@@ -92,8 +93,8 @@ test.each([
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
   db.exec(`UPDATE tools SET native_settings = '{"allowWrites":true}' WHERE name = 'ado-axi'`)
   const result = await run(args)
-  expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":"1"}\n' })
-  expect(readFileSync(join(directory, 'children.jsonl'), 'utf8')).toBe('{"writes":"1"}\n')
+  expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":"1","readOnly":null}\n' })
+  expect(readFileSync(join(directory, 'children.jsonl'), 'utf8')).toBe('{"writes":"1","readOnly":null}\n')
 })
 
 test.each([
@@ -111,8 +112,8 @@ test('raw API writes receive the native switch only after path and host write au
   expect((await run(args)).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
   allowRawApi(db, 'ado-axi', 'read-writes', ['PATCH _apis/wit/workitems/*'])
-  expect((await run(args)).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":"1"}\n' })
-  expect((await run(['api', '_apis/wit/workitems/42'])).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null}\n' })
+  expect((await run(args)).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":"1","readOnly":null}\n' })
+  expect((await run(['api', '_apis/wit/workitems/42'])).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"1"}\n' })
 })
 
 test('read-only instance refuses raw writes before credential preparation', async () => {
@@ -132,7 +133,7 @@ test.each([
 ].map(args => [args]))('%j reaches native help without the write switch while writes and raw API are off', async args => {
   db.exec("UPDATE tools SET native_settings = '{}', raw_api_mode = 'off' WHERE name = 'ado-axi'")
   const result = await run(args)
-  expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null}\n' })
+  expect(result.json(), result.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"1"}\n' })
 })
 
 test('a malformed raw API body names invalid JSON and its position without echoing the body', async () => {

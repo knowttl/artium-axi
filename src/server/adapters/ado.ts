@@ -246,7 +246,7 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
         args: artifactDownload ? ['--input-type=module', '-e', adoArtifactBridge, toolPaths['ado-axi'], ...call.args] : call.args,
         ...(artifactDownload ? { protectedResult: { source: 'file' as const, operation: 'artifact-download', name: 'ado-artifact.zip', flag: '--artium-result' } } : {}),
         environment: { ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: token,
-          ...(call.effect === 'write' ? { ADO_AXI_WRITES: '1' } : {}),
+          ...(call.effect === 'write' ? { ADO_AXI_WRITES: '1' } : { ADO_AXI_READ_ONLY: '1' }),
           ...(minted ? { ARTIUM_ADO_EXPIRES_ON: new Date(minted.expiresAt).toISOString().replace('T', ' ').replace('Z', '') } : {}) },
         ...(minted ? { pathPrefix: adoPathPrefix } : {}),
         files: [{ name: 'ado-profile.json', content: JSON.stringify({ defaultProfile: 'artium', profiles: {
