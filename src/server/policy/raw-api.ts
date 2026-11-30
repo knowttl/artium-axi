@@ -27,12 +27,6 @@ export interface RawApiCall {
 
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
 const writeMethods = ['POST', 'PATCH', 'PUT', 'DELETE']
-export const adoVersionFlags = ['-v', '--version']
-
-export function isAdoFlag(token: string, flags: Record<string, string>): boolean {
-  return token === '-X' || adoVersionFlags.includes(token)
-    || token.startsWith('--') && Object.hasOwn(flags, token.slice(2).split('=', 1)[0])
-}
 
 export function canonicalizePath(path: string): string {
   return path.split('/').map(segment => {
@@ -75,10 +69,8 @@ function scan(args: readonly string[], reader: Reader, raw: readonly string[]) {
     if (!token.startsWith('-') || token === '-') { positionals.push(token); continue }
     const [flag, ...inline] = token.split('=')
     const name = shorts[flag] ?? flag.replace(/^--?/, '')
-    const next = args[index + 1]
-    const value = inline.length ? inline.join('=') : values.includes(name)
-      ? reader.inventory === adoInventory && next !== undefined && isAdoFlag(next, types) ? '' : args[++index] ?? ''
-      : ['true', 'false'].includes(next) ? args[++index] : 'true'
+    const value = inline.length ? inline.join('=') : values.includes(name) ? args[++index] ?? ''
+      : ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true'
     flags.set(name, [...flags.get(name) ?? [], value])
   }
   return { positionals, flags }

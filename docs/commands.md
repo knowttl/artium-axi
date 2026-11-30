@@ -85,7 +85,6 @@ Read the current revision with `work-item get 42` before `work-item delete 42 --
 Deletion moves the item to the recycle bin unless `--destroy --confirm-destroy` is also supplied.
 The deletion revision check is a preflight read, not an atomic compare-and-swap; another writer can change the item before DELETE.
 Run commands with `--help` for pipeline, repository, policy and audit-read selectors and native confirmation flags.
-If a literal value looks like a recognized ADO flag, pass it as `--flag=<value>`, for example `--title='--help'`.
 See [Azure DevOps pipeline artifacts](#azure-devops-pipeline-artifacts) for listing and retrieving run artifacts.
 
 `artium-axi ado-axi wiki list` and `artium-axi ado-axi wiki page get --wiki <id|name> --path <page>` read wikis and pages.

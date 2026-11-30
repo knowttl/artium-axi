@@ -95,7 +95,7 @@ Response values matching a caller's input may also be masked even when they orig
 The pinned AWX CLI rejects `api post bulk/job_launch/ --confirm` before sending a request; other routes remain subject to native restrictions.
 Other tool write gates and operation grants continue to apply.
 Parsed help does not require raw permission, but other authorization requirements still apply.
-Azure DevOps API help is classified as a read even when a write method is present, so it requires neither write enablement nor a write route.
+Azure DevOps API help runs as a read even when a write method is present, so it needs neither write enablement nor a write route; its command classification stays a write for delegated scope.
 Delegated raw calls additionally require an exact command selection under the [delegated session rules](#delegated-sessions).
 
 Denied raw calls return `RAW_API_DENIED`; use an admitted named command instead.

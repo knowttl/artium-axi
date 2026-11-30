@@ -145,6 +145,17 @@ test('a malformed raw API body names invalid JSON and its position without echoi
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
 })
 
+test.each(['--method=CANARY-ado-body', '--query=CANARY-ado-body'])('a flag-like body %s stays a literal body and out of audit', async body => {
+  const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
+  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: '--body is not valid JSON at position 1 (line 1 column 2).' } })
+  const records = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api'").all() as { arguments: string }[]
+  expect(records.map(record => JSON.parse(record.arguments))).toMatchObject([{ method: 'POST', path: '_apis/wit/workitems/42', query: [],
+    bodyBytes: Buffer.byteLength(body) }])
+  expect(result.body).not.toContain('CANARY-ado-body')
+  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+})
+
 test('an oversized raw API body names the 64 KiB limit without echoing the body', async () => {
   const body = JSON.stringify({ title: 'CANARY-ado-body'.padEnd(64 * 1024, '.') })
   const result = await run(['api', 'POST', '_apis/wit/workitems/42', '--body', body])
@@ -152,17 +163,6 @@ test('an oversized raw API body names the 64 KiB limit without echoing the body'
     message: `Argument 5 is ${Buffer.byteLength(body)} bytes, over the 65536-byte (64 KiB) limit.` } })
   expect(result.body).not.toContain('CANARY-ado-body')
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-ado-body')
-  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
-})
-
-test('a missing flag value before --body keeps the body out of audit paths', async () => {
-  const body = 'CANARY-ado-body'
-  const result = await run(['api', 'POST', '--limit', '--body', body])
-  expect(result.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'Flag --limit needs a value for ado-axi.' } })
-  const records = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND outcome = 'refused'").all() as { arguments: string }[]
-  expect(records.map(record => JSON.parse(record.arguments))).toMatchObject([{ method: 'POST', path: null, bodyBytes: 15 }])
-  expect(result.body).not.toContain(body)
-  expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain(body)
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
 })
 

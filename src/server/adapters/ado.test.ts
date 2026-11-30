@@ -52,14 +52,8 @@ test.each([
     message: 'Flag --method was given more than once for ado-axi.', next: 'Pass --method once.' },
   { args: ['api', '_apis/projects', '--raw', '--raw'], message: 'Flag --raw was given more than once for ado-axi.', next: 'Pass --raw once.' },
   { args: ['project', 'list', '--limit=1', '--limit=2'], message: 'Flag --limit was given more than once for ado-axi.', next: 'Pass --limit once.' },
-  ...[[], ['--help'], ['--help=false']].map(suffix => ({
-    args: ['project', 'list', '--limit', ...suffix], message: 'Flag --limit needs a value for ado-axi.',
-    next: 'Pass a value after --limit, or use --limit=<value>.',
-  })),
-  ...[['--no-project'], ['-X', 'POST']].map(suffix => ({
-    args: ['api', 'POST', '_apis/projects', '--body', ...suffix], message: 'Flag --body needs a value for ado-axi.',
-    next: 'Pass a value after --body, or use --body=<value>.',
-  })),
+  { args: ['project', 'list', '--limit'], message: 'Flag --limit needs a value for ado-axi.',
+    next: 'Pass a value after --limit, or use --limit=<value>.' },
   { args: ['project', 'list', '--full=maybe'], message: 'Flag --full accepts only true or false for ado-axi.',
     next: 'Pass --full alone, or use --full=true or --full=false.' },
   { args: ['project', 'list', 'ignored'], message: 'Too many arguments for ado-axi project list.',
@@ -101,15 +95,6 @@ test('names the adapter body limit and how to stay within it', async () => {
   })
 })
 
-test('requires inline syntax to pass recognized flag text as a value', async () => {
-  await expect(adapter().prepare(['project', 'list', '--project', '--help'], reference)).rejects.toMatchObject({
-    code: 'INVALID_INPUT', message: 'Flag --project needs a value for ado-axi.',
-    next: 'Pass a value after --project, or use --project=<value>.',
-  })
-  const args = ['project', 'list', '--project=--help']
-  expect(await adapter().prepare(args, reference)).toMatchObject({ args, invocation: { command: 'project list', help: false } })
-})
-
 test.each([
   ['api', 'POST', '_apis/projects', '--help'], ['api', 'POST', '--help'], ['api', '_apis/projects', '--method', 'PATCH', '--help'],
   ['api', 'DELETE', '_apis/projects', '--body', 'notjson', '--help'],
@@ -117,7 +102,6 @@ test.each([
   const call = await adapter().prepare(args, reference)
   expect(call).toMatchObject({ effect: 'read', invocation: { command: 'api', help: true } })
   expect(call.args).toContain('--help')
-  expect(adapter().classify(args)).toMatchObject({ command: 'api', effect: 'read' })
 })
 
 test.each([

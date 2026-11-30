@@ -224,9 +224,7 @@ test.each([
 
 test('Azure DevOps API method overrides do not turn mutations into reads', () => {
   const adapter = adapters.find(item => item.name === 'ado-axi')!
-  expect(adapter.classify(['api', '_apis/projects', '--method', 'POST', '--body', '{}'])).toEqual({ command: 'api', effect: 'write' })
-  expect(adapter.classify(['api', '_apis/projects', '--method', 'POST', '--body', '{}', '--help=false'])).toEqual({ command: 'api', effect: 'write' })
-  expect(adapter.classify(['api', '_apis/projects', '--method', 'POST', '--help'])).toEqual({ command: 'api', effect: 'read' })
+  expect(adapter.classify(['api', '_apis/projects', '--method', 'POST', '--body', '{}', '--help'])).toEqual({ command: 'api', effect: 'write' })
   expect(adapter.classify(['api', '--method', 'GET', '--help'])).toEqual({ command: 'api', effect: 'read' })
 })
 

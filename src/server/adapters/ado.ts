@@ -2,7 +2,6 @@ import inventory from '../../../tools/inventories/ado-axi.json' with { type: 'js
 import { classifyCommand } from './classify.js'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { adoVersionFlags, isAdoFlag } from '../policy/raw-api.js'
 import { writePolicy } from './write-policy.js'
 import { adoPathPrefix, runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -44,7 +43,7 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
   for (let index = 0; index < args.length; index++) {
     const token = args[index]
     if (!token.startsWith('-')) { positionals.push(token); continue }
-    if (adoVersionFlags.includes(token) && args.length === 1) {
+    if (['-v', '--version'].includes(token) && args.length === 1) {
       return { args: ['--version'], invocation: { command: 'version', help: false }, command: 'home', effect: 'read' as const, positionals: [], flags }
     }
     const match = /^--([a-z-]+)(?:=(.*))?$/s.exec(token === '-X' ? '--method' : token)
@@ -55,17 +54,8 @@ function adoArguments(args: readonly string[], input: RunnerInput = {}) {
       'Run artium-axi ado-axi --help for managed command guidance.')
     if (flags.has(name)) throw new ArtiumError('INVALID_INPUT', `Flag --${name} was given more than once for ado-axi.`, `Pass --${name} once.`)
     const boolean = knownFlags[name] === 'boolean'
-    let value = inline
-    if (value === undefined) {
-      const next = args[index + 1]
-      if (boolean) value = ['true', 'false'].includes(next) ? args[++index] : 'true'
-      else {
-        if (next === undefined || isAdoFlag(next, knownFlags)) {
-          throw new ArtiumError('INVALID_INPUT', `Flag --${name} needs a value for ado-axi.`, `Pass a value after --${name}, or use --${name}=<value>.`)
-        }
-        value = args[++index]
-      }
-    }
+    const value = inline ?? (boolean ? ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true' : args[++index])
+    if (value === undefined) throw new ArtiumError('INVALID_INPUT', `Flag --${name} needs a value for ado-axi.`, `Pass a value after --${name}, or use --${name}=<value>.`)
     if (boolean && !['true', 'false'].includes(value)) {
       throw new ArtiumError('INVALID_INPUT', `Flag --${name} accepts only true or false for ado-axi.`, `Pass --${name} alone, or use --${name}=true or --${name}=false.`)
     }
@@ -228,7 +218,7 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
       const result = classifyCommand(inventory.commands, (a, i) => {
         const call = adoArguments(a, i)
         const method = call.flags.get('method') ?? (/^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(call.positionals[0] ?? '') ? call.positionals[0] : 'GET')
-        apiWrite = call.command === 'api' && !call.invocation.help && method.toUpperCase() !== 'GET'
+        apiWrite = call.command === 'api' && method.toUpperCase() !== 'GET'
         return call.invocation
       }, args, input)
       return apiWrite ? { ...result, effect: 'write' } : result
