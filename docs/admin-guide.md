@@ -522,12 +522,11 @@ A path that cannot be normalized matches nothing, so it is refused whenever the 
 Empty segments, dot segments, encoded traversal, nested percent encodings, backslashes, controls, query strings and fragments cannot be normalized.
 Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native calls match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
 A Kubernetes call naming more than one `TYPE/NAME` argument has no normalized path.
-Azure DevOps raw writes additionally require a JSON `--body` within the adapter's byte limit.
 On the first start after upgrading, a valid `ARTIUM_AXI_ADO_API_WRITE_PATHS` value seeds the Azure DevOps write routes as `METHOD pattern` entries, only if the tool has never had routes saved, and the migration is journaled as `migrate-tool-raw-api-routes`.
 Entries that never authorized a path are dropped, and later changes to the variable have no effect.
 The migration also drops any entry longer than 256 characters and every entry after the first 50, the limits of the write route list; review the migrated routes after upgrading if the variable held more.
 The **Raw API** column on the Tools list shows each tool's mode.
-See the [command reference](commands.md) for path scope and body syntax, and [supported write gates](safety.md#write-gates-by-tool) for administrator enablement.
+See the [command reference](commands.md) for path scope, body syntax and size limits, and [supported write gates](safety.md#write-gates-by-tool) for administrator enablement.
 
 The server listens on HTTP port 8080 behind a trusted HTTPS reverse proxy.
 The [Compose example](../compose.example.yaml) publishes only on host loopback and supplies a master-key secret, not bootstrap credentials.
