@@ -2314,7 +2314,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
     { name: 'az-axi', version: '0.1.17', health: { status: 'unconfigured' } },
     { name: 'mg-axi', version: '0.1.21', health: { status: 'disabled' } },
     { name: 'ldap-axi', version: '0.3.4', health: { status: 'disabled' } },
-    { name: 'ado-axi', version: '0.5.2', health: { status: 'disabled' } },
+    { name: 'ado-axi', version: '0.5.3', health: { status: 'disabled' } },
     { name: 'awx-axi', version: '0.1.15', health: { status: 'disabled' } },
     { name: 'tenable-axi', version: '0.1.8', health: { status: 'disabled' } },
     { name: 'hybrid-axi', version: '0.1.5', health: { status: 'disabled' } },
