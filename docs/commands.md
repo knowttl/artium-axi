@@ -85,6 +85,7 @@ Read the current revision with `work-item get 42` before `work-item delete 42 --
 Deletion moves the item to the recycle bin unless `--destroy --confirm-destroy` is also supplied.
 The deletion revision check is a preflight read, not an atomic compare-and-swap; another writer can change the item before DELETE.
 Run commands with `--help` for pipeline, repository, policy and audit-read selectors and native confirmation flags.
+If a literal value looks like a recognized ADO flag, pass it as `--flag=<value>`, for example `--title='--help'`.
 See [Azure DevOps pipeline artifacts](#azure-devops-pipeline-artifacts) for listing and retrieving run artifacts.
 
 `artium-axi ado-axi wiki list` and `artium-axi ado-axi wiki page get --wiki <id|name> --path <page>` read wikis and pages.
@@ -97,9 +98,10 @@ Select POST, PATCH, PUT or DELETE with `-X <method>`, `--method <method>` or a p
 Writes require the [supported write permissions](safety.md#write-gates-by-tool) and a matching administrator [write route pattern](admin-guide.md#server-settings-and-custody).
 The path is relative to the managed organization and selected project, or organization only with `--no-project`.
 Writes refuse `--host` and `--query`; use `--api-version` for the REST version.
-The required `--body` must be valid JSON within [the adapter's `ADO_API_BODY_MAX_BYTES` limit](../src/server/adapters/ado-api.ts), measured in UTF-8 bytes including whitespace.
-A malformed body is refused before any request with `INVALID_INPUT` naming the JSON position, line and column, never the body text, and an oversized body names the byte limit.
-`artium-axi ado-axi api <METHOD> <path> --help` shows the native API help as a read, without a body or write route.
+The required `--body` must be valid JSON within [the adapter's `ADO_API_BODY_MAX_BYTES` limit](../src/server/adapters/ado-api.ts), measured in UTF-8 bytes including whitespace, and the [shared argument limit](client-reference.md#command-surface-and-subcommands) also applies.
+If you use `--body=<json>`, the `--body=` prefix counts toward the argument limit.
+A malformed JSON body returns `INVALID_INPUT` before any Azure DevOps request and reports a zero-based JSON position and one-based line and column without printing the body.
+`artium-axi ado-axi api <METHOD> <path> --help` shows native API help without requiring a body. See [Raw API access](safety.md#raw-api-access) for help permissions.
 `--content-type` accepts `json`, `json-patch` or `merge-patch`, or their media types `application/json`, `application/json-patch+json` or `application/merge-patch+json`.
 GET refuses `--body` and `--content-type`, and continues to accept `--host` and `--query`.
 See [audit decision records](admin-guide.md#audit-screen-and-api) for mutation journaling.
