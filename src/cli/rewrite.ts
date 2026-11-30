@@ -441,6 +441,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
         || !/(?:\bado-axi (?:config|update)\b|\baz (?:CLI )?login\b|\baz login\b|\bADO_[A-Z_]+\b|\bPAT\b.*\benv\b|stdin|piped|--profile|--org\b|--config\b)/i.test(line))
       .map(line => line.replace(/<path\|url>/g, '<relative-path>').replace(/--timeout 1800/g, '--timeout 50')
         .replace(/^([ \t]*MSYS_NO_PATHCONV=1 )ado-axi(?=\s|$)/, '$1artium-axi ado-axi')
+        .replace(/^(Azure DevOps REST API paths start with _apis\/, for example `)(ado-axi api _apis\/pipelines`)$/, '$1artium-axi $2')
         .replace('raw REST escape hatch for everything else', 'REST calls on managed paths')
         .replace(/ \| config\b/g, '')).join('\n')
     if (!help.trim()) help = guidance

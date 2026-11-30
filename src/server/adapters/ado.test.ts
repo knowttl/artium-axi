@@ -377,6 +377,22 @@ test.each(['json', 'toon'])('rewrites %s suggestions without touching data field
   expect(rewriteSuggestions(output, 'ado-axi')).toBe(output)
 })
 
+test.each([
+  { format: 'TOON', serialize: (value: unknown) => encode(value) + '\n' },
+  { format: 'JSON', serialize: JSON.stringify },
+].flatMap(format => [
+  { ...format, reason: 'HTTP 404', detail: 'Not Found' },
+  { ...format, reason: 'sign-in page',
+    detail: "Azure DevOps answered with a sign-in page although the credential works for org 'synthetic-org', so this path is not a REST API route" },
+]))('uses the managed API command in the $format NOT_FOUND hint for $reason', ({ serialize, detail }) => {
+  const document = { error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
+    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }
+  const expected = serialize({ ...document,
+    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `artium-axi ado-axi api _apis/pipelines`'] })
+  expect(rewriteSuggestions(serialize(document), 'ado-axi')).toBe(expected)
+  expect(rewriteSuggestions(expected, 'ado-axi')).toBe(expected)
+})
+
 test.each(['json', 'toon'])('preserves the Git Bash assignment in %s command suggestions', format => {
   const example = 'MSYS_NO_PATHCONV=1 ado-axi pr comment 812 --file /src/File.cs --line 10'
   const document = { body: example, help: [example] }
