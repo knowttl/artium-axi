@@ -119,6 +119,16 @@ test.each([
   })
 }, 60_000)
 
+test('ADO artifact download refuses a project dot segment before sending a request', async () => {
+  await withAdoService(async ({ run, requests }) => {
+    const response = await run(['pipeline', 'runs', 'artifact', 'download', '8', '--name', 'drop', '--project=..'])
+    expect(response.json(), response.body).toMatchObject({ exitCode: 2, stderr: '' })
+    expect(decode(response.json().stdout)).toEqual({ code: 'VALIDATION_ERROR',
+      error: 'The artifact project must be a single Azure DevOps project name or ID.' })
+    expect(await requests()).toEqual([])
+  })
+}, 60_000)
+
 test.each([
   ['redirect', 'REDIRECT_REFUSED'], ['descriptor', 'RESPONSE_INVALID'],
 ])('ADO artifact download refuses a %s response without a protected result', async (name, code) => {

@@ -667,15 +667,17 @@ Restore invalidates the original sessions, so restored execution metadata preser
 
 ## Retention and export
 
-Technitium, AWX, Kubernetes and Proxmox protected results stay in process memory and are not persisted or backed up.
+Technitium, AWX, Azure DevOps, Kubernetes and Proxmox protected results stay in process memory and are not persisted or backed up.
 The executable limits are owned by `protectedResultLimits` in [server configuration](../src/server/config.ts); consult it for result size, per-user and server-wide capacity, and reference lifetime.
 Delegated families together may reserve at most two protected results per creator within the shared per-user capacity.
 Proxmox S4 results additionally enforce the native frame bound described in the [private delivery contract](client-reference.md#proxmox-private-results); SPICE uses the raw-byte subtype described there.
 Malformed, oversized or misbound native frames yield no retrievable result and require uncertain-write recovery.
 Consuming, canceling, clearing or expiring a result releases its stored bytes and expiration timer; server restart removes all pending results.
 At capacity, new result-producing calls return `TOO_MANY_CALLS`; retrieve outstanding results or wait for expiration before retrying.
-An oversized result returns `OUTPUT_LIMIT`; for a read, narrow the native query where supported.
+For `OUTPUT_LIMIT` on a read, narrow the native query where supported.
 An AWX `job stdout --download` above the result size returns `OUTPUT_TOO_LARGE`; read ranges with `--lines` or the failing tasks with `job events --failed`.
+An Azure DevOps pipeline artifact over the protected result limit returns `SIZE_LIMIT` and states the limit in bytes.
+Download larger artifacts in the Azure DevOps web interface.
 A consumed, expired, wrong-user, wrong-operation or superseded-credential reference returns `NOT_FOUND`; delegated results also require the original exchanged session family.
 For Technitium, repeat the permitted read to obtain a new reference.
 Never repeat a Technitium mutation to recover an expired result; follow the recovery guidance below.

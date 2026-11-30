@@ -29,6 +29,9 @@ const download = async () => {
     ['Run artium-axi ado-axi pipeline runs artifact list <run-id> to see artifact names']);
   const profile = profileFromArgs(args);
   const project = requireProject(profile, 'pipeline runs artifact download');
+  if (!project.trim() || project === '.' || project === '..' || project.includes('/') || project.includes('\\\\')) {
+    return fail('The artifact project must be a single Azure DevOps project name or ID.', 'VALIDATION_ERROR');
+  }
   const fetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     const response = await fetch(url, { ...options, redirect: 'manual' });
