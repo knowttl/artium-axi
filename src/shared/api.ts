@@ -768,7 +768,6 @@ export function parseRunRequest(request: unknown): RunRequest {
   const parsed = runRequestSchema.safeParse(request)
   if (parsed.success) return parsed.data
   const issues = parsed.error.issues
-  if (issues.some(issue => issue.code === 'invalid_type' && issue.path[0] === 'args')) throw new ArtiumError('INVALID_INPUT')
   const index = issues.find(issue => issue.code === 'custom' && issue.message === argumentByteLimitIssue && issue.path[0] === 'args')?.path[1]
   const args = request && typeof request === 'object' && 'args' in request ? request.args : undefined
   if (typeof index === 'number' && Array.isArray(args) && typeof args[index] === 'string') {
