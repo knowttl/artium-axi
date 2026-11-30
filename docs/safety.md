@@ -253,11 +253,13 @@ For query file uploads and server path restrictions, see [client input handling]
 Falcon `identity sensor aggregate` is a passive read.
 `identity rule create`, `identity rule delete` and `identity traffic-exclusion remove` need their grant even to preview, because the native tool requires its profile opt-in then; Artium injects that opt-in only after the grant check passes.
 Their execution requires `--execute`, the exact preview `--confirm` and a native journal entry, as for `raw write`.
-`identity traffic-exclusion remove` takes at most 100 distinct IPv4 or IPv6 addresses separated by commas.
+`identity traffic-exclusion remove` requires `Identity Protection GraphQL:write` and takes at most 100 distinct IPv4 or IPv6 addresses separated by commas, without ranges, ports or spaces.
+Falcon requires the same upstream scope to query the exclusion list during recovery.
 Its local preview makes no upstream requests.
 Execution reads the exclusion list, submits one removal mutation, then reads the list again after Falcon acknowledges the removal.
 The result reports entries for the requested addresses, with only the `before` snapshot if the second read fails.
 `PENDING_REMOVE` means Falcon accepted the removal and still needs to apply it.
+See the [recovery runbook](runbook.md#falcon-exclusion-removal-recovery) for uncertain outcomes.
 Legacy `allowWrites: true` grants retain only their RTR meaning and never enable other commands.
 Search and MalQuery use native immediate submission without an invented preview or confirmation gate; preserve returned job/request IDs and do not automatically retry uncertain submissions.
 RTR previews without `--execute`; execution also requires native profile `rtr.enabled: true`, its fixed command restriction and exact `--confirm <device_id>:<complete command>`.

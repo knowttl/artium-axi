@@ -14,6 +14,7 @@ Contents:
 - [Scripted administrator sessions](#scripted-administrator-sessions)
 - [Roles, credentials and health](#roles-credentials-and-health)
 - [Falcon RTR execution](#falcon-rtr-execution)
+- [Falcon exclusion removal recovery](#falcon-exclusion-removal-recovery)
 - [SSH execution recovery and retention](#ssh-execution-recovery-and-retention)
 - [Retention and export](#retention-and-export)
 - [First administrator and offline recovery](#first-administrator-and-offline-recovery)
@@ -632,6 +633,12 @@ Do not remove shared RTR lock state while a controller or its child may still ow
 After an uncertain outcome, inspect native session/audit history and durable journal evidence before starting another execution.
 Keep existing Falcon journals intact for audit reconciliation and [retention and export](#retention-and-export).
 See [supported Falcon capabilities](safety.md) and [upstream permissions and licensing](tool-credentials.md#falcon).
+
+### Falcon exclusion removal recovery
+
+Check the exclusion list before attempting another removal if the outcome is uncertain, the second read fails, or the result is `PENDING_REMOVE`.
+When the output includes a reconciliation query, run it with `artium-axi falcon-axi identity graphql` on the same managed instance.
+Retain the native journal for [audit reconciliation](#retention-and-export).
 
 ### SSH execution recovery and retention
 
