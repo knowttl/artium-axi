@@ -100,7 +100,9 @@ Writes refuse `--host` and `--query`; use `--api-version` for the REST version.
 The required `--body` must be valid JSON within [the adapter's `ADO_API_BODY_MAX_BYTES` limit](../src/server/adapters/ado-api.ts), measured in UTF-8 bytes including whitespace, and the [shared argument limit](client-reference.md#command-surface-and-subcommands) also applies.
 If you use `--body=<json>`, the `--body=` prefix counts toward the argument limit.
 A malformed JSON body returns `INVALID_INPUT` before any Azure DevOps request and reports a zero-based JSON position and one-based line and column without printing the body.
-`artium-axi ado-axi api <METHOD> <path> --help` shows native API help without requiring a body. See [Raw API access](safety.md#raw-api-access) for help permissions.
+`artium-axi ado-axi api <METHOD> <path> --help` shows managed API usage without requiring a body.
+The gateway returns native ADO help for the same tool arguments.
+See [Raw API access](safety.md#raw-api-access) for help permissions.
 `--content-type` accepts `json`, `json-patch` or `merge-patch`, or their media types `application/json`, `application/json-patch+json` or `application/merge-patch+json`.
 GET refuses `--body` and `--content-type`, and continues to accept `--host` and `--query`.
 See [audit decision records](admin-guide.md#audit-screen-and-api) for mutation journaling.
