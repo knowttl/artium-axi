@@ -24,6 +24,7 @@ import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
+import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
 import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
@@ -434,6 +435,32 @@ test('delegated GitHub help lists permitted commands across instances', async ()
     payload: { instance: 'west', args: ['--help'] } })
   expect(response.statusCode, response.body).toBe(200)
   expect(decode(response.json().stdout)).toMatchObject({ commands: ['issue list', 'pr list'] })
+})
+
+test('delegated Tenable help requires a raw write grant on the selected instance', async () => {
+  await app.close()
+  const tool = 'tenable-axi' as const
+  const actor = 'synthetic-development-user'
+  db.prepare("UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes', native_settings = ? WHERE name = ?")
+    .run(JSON.stringify({ writes: { allowWrites: true, operations: ['raw-write'] } }), tool)
+  db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(tool)
+  for (const name of ['east', 'west']) {
+    credentials.createInstance(tool, { name, description: '' }, { accessKey: 'CANARY-access', secretKey: 'CANARY-secret' }, actor, Date.now())
+  }
+  const adapter = createTenableAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-raw-help')), audit: new Audit(db),
+    adapters: [adapter], environment: {},
+    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands: ['raw get', 'raw write'], instances: ['east'] },
+      { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  for (const [instance, commands] of [['east', ['raw get']], ['west', ['raw get', 'raw write']]] as const) {
+    const response = await app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
+      payload: { instance, args: ['--help'] } })
+    expect(response.statusCode, response.body).toBe(200)
+    expect(decode(response.json().stdout)).toMatchObject({ commands })
+  }
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {

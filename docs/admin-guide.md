@@ -280,7 +280,9 @@ After saving, the page reports applied normalizations and reloads stored non-sec
 See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`) for API inputs and complete replacement semantics.
 See [credential rotation](runbook.md#roles-credentials-and-health).
 Use the **Write permissions** tab (`?tab=writes`) on a tool page to change writes without replacing other native settings.
-Writes default to off; the master **Allow writes** switch is absent on fixed read-only tools, which show the reason instead.
+Write permissions governed by **Allow writes** default to off.
+Fixed read-only tools show the reason in place of the switch.
+Falcon's switch governs named operations. Its passthrough writes follow separate access rules.
 Review the current grant, actions enabled by the switch and actions that always stay blocked.
 For AWX, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default, and review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection.
@@ -297,7 +299,9 @@ See the [Vectra supported boundary and native write gates](safety.md) before sel
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
 Choose **Save write permissions** and confirm the change, completing identity confirmation if requested.
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
-The **Advanced** tab (`?tab=advanced`) shows the saved write state, but **Replace settings** replaces native settings subject to the per-person grant rules below, and omitting write settings turns writes off.
+The **Advanced** tab (`?tab=advanced`) shows the saved write state, which covers named write permissions for Falcon.
+**Replace settings** replaces native settings subject to the per-person grant rules below.
+Omitting write settings disables the permissions those settings control. Falcon passthrough writes follow their separate access rules.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save.
 Each save records an `admin-change` audit event; changes to Kubernetes session grants or Shodan scan, stream, write and export grants include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).

@@ -550,7 +550,7 @@ test('password endpoint changes only the access-token owner and requires a fresh
 test('real requests list tools without retrieving credentials and preserve the completed upstream envelope', async () => {
   const listing = await fetch(`${url}/v1/tools`, { headers })
   expect(listing.status).toBe(200)
-  expect(toolsResponseSchema.parse(await listing.json())).toEqual({ tools: [{ name: 'falcon-axi', version: '1.4.0', status: 'unknown', readOnly: true, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: true }] }] })
+  expect(toolsResponseSchema.parse(await listing.json())).toEqual({ tools: [{ name: 'falcon-axi', version: '1.4.0', status: 'unknown', readOnly: false, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: false }] }] })
   expect(getCredential).not.toHaveBeenCalled()
   const response = await run({ args: ['upstream', 'vectra-axi', 'error'] })
   expect(response.status).toBe(200)

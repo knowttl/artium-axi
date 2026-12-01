@@ -710,6 +710,11 @@ test('Falcon discovery and health report the preserved legacy RTR grant', async 
     headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain('exact --execute/--confirm')
+  const advanced = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi?tab=advanced',
+    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+  expect(advanced.statusCode).toBe(200)
+  expect(advanced.body).toContain('Current: named write permissions on.')
+  expect(advanced.body).toContain('Omitting write settings disables the permissions those settings control.')
 })
 
 test('Kubernetes Advanced guidance describes admitted workflows and remaining exclusions', async () => {

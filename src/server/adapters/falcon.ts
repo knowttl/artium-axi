@@ -108,13 +108,13 @@ function graphqlWrites(source: string): boolean {
   let definitionStart = true
   const text = source.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*/g, ' ')
   for (const [token] of text.matchAll(/[{}()[\]]|[_A-Za-z][_0-9A-Za-z]*/g)) {
-    if (definitionStart && (token === 'mutation' || token === 'subscription')) return true
+    if (definitionStart && token !== 'query' && token !== 'fragment' && token !== '{') return true
     definitionStart = false
     if ('{(['.includes(token)) depth++
     else if ('})]'.includes(token)) depth--
     if (depth === 0 && token === '}') definitionStart = true
   }
-  return false
+  return !definitionStart
 }
 
 function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {

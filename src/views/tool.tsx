@@ -150,7 +150,7 @@ function Advanced({ csrf, api, revision, panel }: Pick<ToolProps, 'csrf' | 'api'
   return (
     <VStack gap={4}>
       <Banner status="warning" icon={<Icon name="alert" />} title="This replaces all native settings"
-        description={`Saving keeps the credential and clears cached health. Omitting write settings turns writes off. Use Write permissions for everyday changes.${panel.grantNote ? ' Per-person grants are managed with the picker on the Access tab. Omitting a policy turns it off and removes its grants.' : ''}`} />
+        description={`Saving keeps the credential and clears cached health. Omitting write settings disables the permissions those settings control. Use Write permissions for everyday changes.${panel.grantNote ? ' Per-person grants are managed with the picker on the Access tab. Omitting a policy turns it off and removes its grants.' : ''}`} />
       <ActionForm action={api} method="PATCH" csrf={csrf} confirmation={{ consequence: 'Replace native settings while keeping the credential?' }}>
         <Panel title="Native settings (JSON)" description={`Current: ${panel.writeState}.`}>
           <VStack gap={3}>

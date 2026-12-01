@@ -248,7 +248,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
       if (effect === 'write' && apiCommand(adapter, command)) {
         const eligible = usable.filter(instance => {
           const id = instance?.id
-          if (open && (instance?.readOnly || instanceId !== undefined && id !== instanceId)) return false
+          if (instanceId !== undefined && id !== instanceId || open && instance?.readOnly) return false
           if (raw && (row.raw_api_mode !== 'read-writes' || id !== undefined && !instanceGranted(db, userId, adapter.name, id, true))) return false
           try { authorizeDelegatedOperation(db, userId, delegation, adapter, classification, id) }
           catch { return false }

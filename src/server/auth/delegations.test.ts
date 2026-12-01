@@ -402,26 +402,20 @@ test.each([
 })
 
 test.each([
-  { adapter: createFalconAdapter(source), command: 'raw get', effect: 'read' },
-  { adapter: createFalconAdapter(source), command: 'raw write', effect: 'read' },
-  { adapter: createFalconAdapter(source), command: 'raw write', effect: 'write' },
-  { adapter: createTenableAdapter(source, writeLog), command: 'raw get', effect: 'read' },
-  { adapter: createTenableAdapter(source, writeLog), command: 'raw write', effect: 'read' },
-  { adapter: createTenableAdapter(source, writeLog), command: 'raw write', effect: 'write' },
-] as const)('$adapter.name $command requires an exact grant for $effect, and a write grant to write', ({ adapter, command, effect }) => {
+  createFalconAdapter(source),
+  createTenableAdapter(source, writeLog),
+])('$name raw get requires an exact read grant', adapter => {
+  const command = 'raw get'
   const scope = (item: object) => ({ scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, ...item }] }), readOnly: false })
   const wide = scope({ instances: ['wide'] })
-  const read = scope({ commands: [resolveDelegatedCommand(command, adapter)], instances: ['exact'] })
-  const write = scope({ commands: [resolveDelegatedCommand(command, adapter)], instances: ['exact'], apiWrites: true })
-  expect(() => checkDelegation(wide.scopeJson, false, adapter, command, effect))
+  const read = scope({ commands: [command], instances: ['exact'] })
+  expect(() => checkDelegation(wide.scopeJson, false, adapter, command, 'read'))
     .toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
-  if (effect === 'read') expect(() => checkDelegation(read.scopeJson, false, adapter, command, effect)).not.toThrow()
-  else expect(() => checkDelegation(read.scopeJson, false, adapter, command, effect)).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
-  expect(() => checkDelegation(write.scopeJson, false, adapter, command, effect)).not.toThrow()
+  expect(() => checkDelegation(read.scopeJson, false, adapter, command, 'read')).not.toThrow()
   expect(delegatedCommands(wide.scopeJson, false, adapter)).not.toContain(command)
-  expect(delegatedCommands(write.scopeJson, false, adapter)).toContain(command)
+  expect(delegatedCommands(read.scopeJson, false, adapter)).toContain(command)
   expect(delegatedInstanceIds(wide, adapter.name, command)).toEqual(new Set())
-  expect(delegatedInstanceIds(write, adapter.name, command)).toEqual(new Set(['exact']))
+  expect(delegatedInstanceIds(read, adapter.name, command)).toEqual(new Set(['exact']))
 })
 
 test('a Falcon raw write is discoverable only under a write grant', () => {
@@ -471,10 +465,11 @@ test('only open passthroughs set the passthrough read-only switch', () => {
 })
 
 test.each([
-  { name: 'Falcon raw write', adapter: createFalconAdapter(source), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], code: undefined },
-  { name: 'Falcon identity graphql mutation', adapter: createFalconAdapter(source), command: 'identity graphql', args: ['identity', 'graphql', '--query', 'mutation { synthetic }'], code: undefined },
-  { name: 'Tenable raw write', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'], code: 'FLAG_BLOCKED' },
-])('a delegated $name write grant with Allow writes off: $code', ({ adapter, args, code, command }) => {
+  { name: 'Falcon raw write', adapter: createFalconAdapter(source), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'] },
+  { name: 'Falcon identity graphql mutation', adapter: createFalconAdapter(source), command: 'identity graphql', args: ['identity', 'graphql', '--query', 'mutation { synthetic }'] },
+  { name: 'Tenable raw write preview', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'] },
+  { name: 'Tenable raw write execution', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'] },
+])('delegated $name requires a write grant and respects Allow writes', ({ adapter, args, command }) => {
   const db = new Database(':memory:')
   try {
     migrate(db)
@@ -484,10 +479,15 @@ test.each([
       INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role')`)
     db.prepare("INSERT INTO tools (name, enabled, pinned_version, native_settings) VALUES (?, 1, 'synthetic', '{}')").run(adapter.name)
     db.prepare("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', ?)").run(adapter.name)
-    const delegation = { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], apiWrites: true }] }), readOnly: false }
-    const authorize = () => authorizeDelegatedCall(db, 'synthetic-user', delegation, adapter, args)
-    if (code) expect(authorize).toThrow(expect.objectContaining({ code }))
-    else expect(authorize()).toEqual([{ command, effect: 'write' }])
+    const authorize = (apiWrites?: true) => authorizeDelegatedCall(db, 'synthetic-user',
+      { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], apiWrites }] }), readOnly: false }, adapter, args)
+    if (adapter.name === 'tenable-axi') {
+      expect(() => authorize(true)).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+      db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?')
+        .run(JSON.stringify({ writes: { allowWrites: true, operations: ['raw-write'] } }), adapter.name)
+    }
+    expect(() => authorize()).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
+    expect(authorize(true)).toEqual([{ command, effect: 'write' }])
   } finally { db.close() }
 })
 

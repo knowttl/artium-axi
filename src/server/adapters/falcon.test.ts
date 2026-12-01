@@ -161,6 +161,7 @@ test.each([
   ['a query whose string argument names a mutation', 'query { synthetic(name: "mutation { x }") }', 'read'],
   ['a query whose block string names a mutation', 'query { synthetic(name: """mutation { x }""") }', 'read'],
   ['a mutation after a fragment', 'fragment F on Synthetic { id }\nmutation { synthetic { ...F } }', 'write'],
+  ['a mutation after a scalar definition', 'scalar Date\nmutation { synthetic }', 'write'],
   ['a mutation after a comment', '# synthetic\nmutation { synthetic }', 'write'],
   ['a subscription', 'subscription { synthetic }', 'write'],
 ] as const)('identity graphql classifies %s as a %s', (_name, query, effect) => {

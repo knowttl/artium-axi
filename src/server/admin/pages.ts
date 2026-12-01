@@ -188,7 +188,8 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
           settings[key] = rest
         }
       }
-      panel = { tab: 'advanced', writeState: `writes ${writes.enabled ? 'on' : 'off'}`, guide: settingsGuide[tool.name], grantNote: Object.keys(policies).length > 0, settings: JSON.stringify(settings, null, 2) }
+      const writeState = `${tool.rawApi.openWrites ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`
+      panel = { tab: 'advanced', writeState, guide: settingsGuide[tool.name], grantNote: Object.keys(policies).length > 0, settings: JSON.stringify(settings, null, 2) }
     }
     return renderPage(reply, 'Tools', 'tool', { csrf, name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled,
       state: setupStatus(state), writes: describeWrites(tool.readOnly, writes.capable, writes.enabled && writes.supportedOperations ? writes.allowedOperations.length : null),
@@ -197,7 +198,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
     function writesProps(): WritesProps {
       const deletes = (awx ? tool.nativeSettings.allowDeletes : (tool.nativeSettings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes) === true
       const securityAdministration = tool.nativeSettings.allowSecurityAdministration === true
-      const passthrough = tool.rawApi.openWrites || (!writes.enabled && !tool.readOnly)
+      const passthrough = tool.rawApi.openWrites
       const flag = (on: boolean, text: string) => `${on ? 'On.' : 'Off.'} ${text}`
       const switches: WritesProps['switches'] = [{ name: 'enabled', label: 'Allow writes', on: writes.enabled, text: flag(writes.enabled, awx
         ? 'Writes and previews for this tenant. Deletes and bulk host operations also require Allow destructive deletes. Reads and help remain available while off.'
