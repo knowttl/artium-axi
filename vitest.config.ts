@@ -4,11 +4,11 @@ import { configDefaults, defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    maxWorkers: Math.min(8, availableParallelism()),
+    maxWorkers: Math.min(12, availableParallelism()),
     // Real password hashing and child processes need headroom under concurrent load.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    globalSetup: ['test/fixtures/client-inputs-setup.ts', 'test/fixtures/admin-client-setup.ts'],
+    globalSetup: ['test/fixtures/fixture-environment-setup.ts', 'test/fixtures/client-inputs-setup.ts', 'test/fixtures/admin-client-setup.ts'],
     projects: [
       { extends: true, test: { name: 'unit', include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
         exclude: [...configDefaults.exclude, 'test/integration/**'] } },

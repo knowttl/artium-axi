@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
 let directory: string
+let records: string
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
@@ -29,6 +30,8 @@ function plan(...args: string[]) {
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
+  records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
+  process.env.ARTIUM_AXI_GATE_RECORDS = records
   write('.gitignore', 'node_modules\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
   copyFileSync(selector, join(directory, 'scripts/test-gate.ts'))
@@ -67,6 +70,7 @@ beforeEach(() => {
   }
   write('test/integration/awx-tokens.test.ts', "import { awx } from '../../src/server/adapters/awx.js'\n")
   write('test/integration/awx-flags.test.ts', 'export {}\n')
+  for (const name of ['test/admin-client-assets', 'test/design-system', 'test/integration/admin-tools']) write(`${name}.test.ts`, 'export {}\n')
   write('test/integration/shodan-reads.test.ts', 'export {}\n')
   write('test/integration/store-user.test.ts', "import { db } from '../../src/server/store/db.js'\n")
   write('tools/inventories/example.json', '{}\n')
@@ -79,7 +83,11 @@ beforeEach(() => {
   git('update-ref', 'refs/remotes/origin/main', base)
 })
 
-afterEach(() => rmSync(directory, { recursive: true, force: true }))
+afterEach(() => {
+  delete process.env.ARTIUM_AXI_GATE_RECORDS
+  rmSync(directory, { recursive: true, force: true })
+  rmSync(records, { recursive: true, force: true })
+})
 
 test('documentation selects only generated-reference validation', () => {
   write('docs/guide.md', '# Updated guide\n')
@@ -299,4 +307,143 @@ test('unknown flags fail before execution', () => {
   const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--typo'], { cwd: directory, encoding: 'utf8' })
   expect(result.status).toBe(2)
   expect(decode(result.stdout)).toMatchObject({ error: "Unknown option '--typo'" })
+})
+
+test.each([
+  ['src/views/page.tsx', ['test/admin-client-assets.test.ts', 'test/integration/admin-tools.test.ts', 'test/integration/api.test.ts']],
+  ['src/client/hydrate.tsx', ['test/admin-client-assets.test.ts', 'test/design-system.test.ts', 'test/integration/admin-tools.test.ts']],
+  ['src/server/admin/design/tokens.css', ['test/admin-client-assets.test.ts', 'test/design-system.test.ts', 'test/integration/admin-tools.test.ts']],
+  ['src/server/admin/render-page.tsx', ['test/integration/api.test.ts', 'test/cli.test.ts']],
+])('%s selects the admin interface owners without the full suite', (path, owners) => {
+  write(path, 'export const changed = true\n')
+  const { mode, tests } = plan()
+  expect(mode).toBe('affected')
+  expect(tests).toEqual(expect.arrayContaining(owners))
+  expect(tests).not.toContain('test/integration/awx-flags.test.ts')
+})
+
+test('a test importing a view is selected when that view changes', () => {
+  write('src/views/page.tsx', 'export const page = 1\n')
+  write('src/views/page.test.ts', "import { page } from './page.js'\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'View fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('src/views/page.tsx', 'export const page = 2\n')
+  expect(plan()).toMatchObject({ mode: 'affected', tests: expect.arrayContaining(['src/views/page.test.ts']) })
+})
+
+test.each(['test/browser/admin-shell.ts', 'test/browser/harness.d.mts'])('%s runs the browser runner without the vitest suite', path => {
+  write(path, 'export {}\n')
+  expect(plan()).toMatchObject({ mode: 'affected', tests: [], checks: [
+    ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+    ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
+  ] })
+})
+
+test.each([['.no-mistakes.yaml', 'changed\n'], ['.gitignore', 'node_modules\nbuild\n']])('%s changes need no runtime check', (path, content) => {
+  write(path, content)
+  expect(plan()).toMatchObject({ mode: 'docs', tests: [], checks: [['node', 'scripts/errors-reference.ts']] })
+})
+
+function runGate(...args: string[]) {
+  return spawnSync(process.execPath, ['scripts/test-gate.ts', ...args], { cwd: directory, encoding: 'utf8' })
+}
+
+test('an unchanged tree reuses its recorded pass and a changed tree runs again', () => {
+  write('docs/guide.md', '# Guide changed\n')
+  const first = runGate()
+  expect(first.status, first.stdout + first.stderr).toBe(0)
+  expect(first.stdout).not.toContain('reused')
+  rmSync(join(directory, 'checked'))
+  const second = runGate()
+  expect(second.status).toBe(0)
+  expect(second.stdout).toContain('reused')
+  expect(existsSync(join(directory, 'checked'))).toBe(false)
+  expect(readdirSync(records)).toHaveLength(1)
+  write('docs/guide.md', '# Guide changed again\n')
+  const third = runGate()
+  expect(third.stdout).not.toContain('reused')
+  expect(readFileSync(join(directory, 'checked'), 'utf8')).toBe('reference current')
+})
+
+test('--fresh runs the checks despite a recorded pass', () => {
+  write('docs/guide.md', '# Guide changed\n')
+  expect(runGate().status).toBe(0)
+  rmSync(join(directory, 'checked'))
+  const fresh = runGate('--fresh')
+  expect(fresh.status).toBe(0)
+  expect(fresh.stdout).not.toContain('reused')
+  expect(existsSync(join(directory, 'checked'))).toBe(true)
+})
+
+test.each([
+  { name: 'the Node options', change: { NODE_OPTIONS: '--no-warnings' } },
+  { name: 'the CI flag', change: { CI: 'true' } },
+])('$name are part of the recorded pass identity', ({ change }) => {
+  write('docs/guide.md', '# Guide changed\n')
+  const recordFor = (environment: NodeJS.ProcessEnv) => {
+    const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--plan'],
+      { cwd: directory, encoding: 'utf8', env: { ...process.env, CI: '', NODE_OPTIONS: '', ...environment } })
+    expect(result.status, result.stdout + result.stderr).toBe(0)
+    return (decode(result.stdout) as { record: string }).record
+  }
+  expect(recordFor({})).toBe(recordFor({}))
+  expect(recordFor(change)).not.toBe(recordFor({}))
+})
+
+test('a failing gate leaves no recorded pass', () => {
+  write('scripts/errors-reference.ts', 'process.exit(17)\n')
+  git('add', 'scripts/errors-reference.ts')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Failing boundary fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('docs/guide.md', '# Guide changed\n')
+  expect(runGate().status).toBe(17)
+  expect(existsSync(records) ? readdirSync(records) : []).toEqual([])
+  expect(runGate().status).toBe(17)
+})
+
+const handshake = `import { existsSync, writeFileSync } from 'node:fs'
+const [self, other] = process.argv.slice(2)
+writeFileSync(self, '')
+const deadline = Date.now() + 20_000
+while (!existsSync(other) && Date.now() < deadline) await new Promise(done => setImmediate(done))
+process.exit(existsSync(other) ? 0 : 9)
+`
+
+function concurrentFixture() {
+  write('scripts/handshake.mjs', handshake)
+  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started"}}\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('vitest.config.mjs', "export default { test: { include: ['src/server/handshake.test.ts'] } }\n")
+}
+
+test('lint and the vitest suite run at the same time', () => {
+  concurrentFixture()
+  write('src/server/handshake.test.ts', `import { spawnSync } from 'node:child_process'
+import { expect, test } from 'vitest'
+test('sees lint running', () => {
+  expect(spawnSync(process.execPath, ['scripts/handshake.mjs', 'vitest-started', 'lint-started']).status).toBe(0)
+})
+`)
+  const result = runGate('--full')
+  expect(result.status, result.stdout + result.stderr).toBe(0)
+})
+
+test('a failing check stops the other running checks and returns its status', () => {
+  concurrentFixture()
+  write('scripts/refuse.mjs', 'process.exit(23)\n')
+  write('package.json', '{"scripts":{"lint":"node scripts/refuse.mjs"}}\n')
+  write('src/server/handshake.test.ts', `import { writeFileSync } from 'node:fs'
+import { test } from 'vitest'
+test('outlives the failing lint', async () => {
+  await new Promise(done => setTimeout(done, 25_000))
+  writeFileSync('suite-finished', '')
+}, 30_000)
+`)
+  const result = runGate('--full')
+  expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
+  expect(existsSync(join(directory, 'suite-finished'))).toBe(false)
 })

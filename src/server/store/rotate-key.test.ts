@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { build } from 'esbuild'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { encryptCredential } from './crypto.js'
@@ -185,9 +186,11 @@ test('a running real server blocks rotation and releases maintenance after a cra
     ARTIUM_AXI_MASTER_KEY: oldProvider.getKey().bytes.toString('base64'), ARTIUM_AXI_AUDIT_STDOUT: '0' }
   const release = acquireMaintenanceLock(file)
   try {
-    const refused = spawnSync(process.execPath, [entry], { env: environment, encoding: 'utf8', timeout: 10_000 })
-    expect(refused.status).toBe(1)
-    expect(refused.stderr.trim().split('\n').map(line => JSON.parse(line))).toEqual([
+    const attempt = spawn(process.execPath, [entry], { env: environment })
+    const refusedStderr = text(attempt.stderr)
+    const [refusedStatus] = await once(attempt, 'close')
+    expect(refusedStatus).toBe(1)
+    expect((await refusedStderr).trim().split('\n').map(line => JSON.parse(line))).toEqual([
       expect.objectContaining({ level: 'info', event: 'startup' }),
       expect.objectContaining({ level: 'error', event: 'startup', code: 'MAINTENANCE_BUSY' }),
     ])

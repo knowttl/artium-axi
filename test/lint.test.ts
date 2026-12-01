@@ -1,0 +1,49 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+
+let directory: string
+
+function write(path: string, text: string) {
+  writeFileSync(join(directory, path), text)
+}
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'artium-lint-'))
+  mkdirSync(join(directory, 'scripts'))
+  copyFileSync(resolve('scripts/lint.ts'), join(directory, 'scripts/lint.ts'))
+  symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
+  for (const name of ['tls-policy', 'flaky-test-patterns', 'scoped-pins', 'axi-check']) write(`scripts/${name}.ts`, 'export {}\n')
+  for (const name of ['', '.scripts', '.axi-check', '.client']) {
+    write(`tsconfig${name}.json`, '{"compilerOptions":{"noEmit":true,"strict":true},"include":["src/**/*.ts"]}\n')
+  }
+  mkdirSync(join(directory, 'src'))
+  write('src/value.ts', 'export const value: number = 1\n')
+})
+
+afterEach(() => rmSync(directory, { recursive: true, force: true }))
+
+function lint() {
+  return spawnSync(process.execPath, ['scripts/lint.ts'], { cwd: directory, encoding: 'utf8' })
+}
+
+test('a clean tree passes every check', () => {
+  const result = lint()
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stderr.match(/lint: ok /g)).toHaveLength(8)
+})
+
+test('a type error and a failing script check both fail lint with their diagnostics while the other checks still report', () => {
+  write('tsconfig.client.json', '{"compilerOptions":{"noEmit":true,"strict":true},"include":["client/**/*.ts"]}\n')
+  mkdirSync(join(directory, 'client'))
+  write('client/broken.ts', "export const broken: number = 'text'\n")
+  write('scripts/scoped-pins.ts', 'process.exit(5)\n')
+  const result = lint()
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain('lint: FAILED tsc -p tsconfig.client.json')
+  expect(result.stderr).toContain("client/broken.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'")
+  expect(result.stderr).toContain('lint: FAILED scripts/scoped-pins.ts')
+  expect(result.stderr.match(/lint: ok /g)).toHaveLength(6)
+})

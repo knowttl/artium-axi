@@ -1,9 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:tls'
 import { beforeAll, afterAll, vi } from 'vitest'
 import { createTestCertificates } from '../fake-service/certificates.js'
+import { passwordDefaults } from '../../src/server/config.js'
+
+Object.assign(passwordDefaults, { memoryCost: 1024, timeCost: 1 })
 
 const transport = vi.hoisted(() => ({ port: 0, ca: '', sockets: new WeakSet<object>(),
   local: (host: string) => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) }))
@@ -35,7 +38,8 @@ let directory: string
 let server: ReturnType<typeof createServer>
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-preflight-transport-'))
-  createTestCertificates(directory, ['localhost'])
+  if (process.env.ARTIUM_TEST_PREBUILT_CERTS) cpSync(process.env.ARTIUM_TEST_PREBUILT_CERTS, directory, { recursive: true })
+  else createTestCertificates(directory, ['localhost'])
   transport.ca = readFileSync(join(directory, 'ca.crt'), 'utf8')
   server = createServer({ key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) })
   server.on('tlsClientError', () => {})
