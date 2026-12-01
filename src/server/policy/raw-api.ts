@@ -70,7 +70,7 @@ function scan(args: readonly string[], reader: Reader, raw: readonly string[]) {
     const [flag, ...inline] = token.split('=')
     const name = shorts[flag] ?? flag.replace(/^--?/, '')
     const value = inline.length ? inline.join('=') : values.includes(name) ? args[++index] ?? ''
-      : ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true'
+      : !reader.booleans?.includes(name) && ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true'
     flags.set(name, [...flags.get(name) ?? [], value])
   }
   return { positionals, flags }
@@ -124,7 +124,12 @@ const readers: Record<string, Reader> = {
     return method === 'GET' ? { method, target: last(flags, 'path') ?? '', body: '' } : { method, target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }
   } },
   'hybrid-axi': { inventory: hybridInventory, booleans: hybridBooleanFlags,
-    request: (positionals, flags) => ({ method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: last(flags, 'body') ?? last(flags, 'form') ?? '' }) },
+    request: (positionals, flags) => {
+      const method = (positionals[1] ?? '').toUpperCase()
+      const path = positionals[2] ?? ''
+      const target = method === 'GET' || !path || path.startsWith('?') ? path : `/api/${flags.has('labs') ? 'labs' : 'v2'}/${path.replace(/^\//, '')}`
+      return { method, target, body: last(flags, 'body') ?? last(flags, 'form') ?? '' }
+    } },
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
   'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
   'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {

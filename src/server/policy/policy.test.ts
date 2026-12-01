@@ -174,8 +174,6 @@ test.each([
   ['Vectra allows an API write matching a listed write route', vectra, { get: [], write: ['POST api/v2.5/detections/*/notes'] }, ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}'], undefined],
   ['Vectra still limits an API write to its listed write routes', vectra, { get: [], write: ['POST api/v2.5/detections/*/notes'] }, ['api', 'delete', '/api/v2.5/detections/42/notes/7'], 'RAW_API_DENIED'],
   ['Hybrid opens an API write with no write routes', hybrid, null, ['api', 'post', 'search/terms', '--form', '{}'], undefined],
-  ['Hybrid allows an API write matching a listed write route', hybrid, { get: [], write: ['POST search/terms'] }, ['api', 'post', 'search/terms', '--form', '{}'], undefined],
-  ['Hybrid still limits an API write to its listed write routes', hybrid, { get: [], write: ['POST search/terms'] }, ['api', 'delete', 'hunting/yara-rules/7'], 'RAW_API_DENIED'],
   ['Kubernetes opens a native write with no write routes', kubernetes, null, ['native', '--', 'patch', 'deployment', 'synthetic', '-p', '{}'], undefined],
 ] as const)('open raw passthrough: %s', (_name, adapter, routes, args, code) => {
   db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = ?").run(routes && JSON.stringify(routes), adapter.name)
@@ -183,6 +181,23 @@ test.each([
   const check = () => checkRawApiPolicy(db, 'synthetic-user', adapter, [...args])
   if (code) expect(check).toThrow(expect.objectContaining({ code }))
   else expect(check).not.toThrow()
+})
+
+test.each(['post', 'put', 'patch', 'delete'])('Hybrid %s write routes distinguish the stable and Labs APIs', method => {
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run()
+  db.prepare("UPDATE role_tools SET raw_api = 1 WHERE tool = 'hybrid-axi'").run()
+  const configure = (route: string) => db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'hybrid-axi'")
+    .run(JSON.stringify({ get: [], write: [route] }))
+  const stable = () => checkRawApiPolicy(db, 'synthetic-user', hybrid, ['api', method, '/hunting/yara-rules/7'])
+  const labs = () => checkRawApiPolicy(db, 'synthetic-user', hybrid, ['api', method, 'hunting/yara-rules/7', '--labs'])
+  const stableRoute = `${method.toUpperCase()} api/v2/hunting/yara-rules/*`
+  const labsRoute = `${method.toUpperCase()} api/labs/hunting/yara-rules/*`
+  configure(stableRoute)
+  expect(stable().route).toBe(stableRoute)
+  expect(labs).toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
+  configure(labsRoute)
+  expect(labs().route).toBe(labsRoute)
+  expect(stable).toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
 })
 
 test('Falcon raw writes still need the read-writes mode', () => {

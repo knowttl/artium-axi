@@ -44,6 +44,15 @@ export function parseRawApiRoutes(stored: string | null) {
   return rawApiRoutesSchema.parse(stored === null ? { get: [], write: [] } : JSON.parse(stored))
 }
 
+export function rawApiGranted(db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean {
+  if (credentialId !== undefined) return instanceGranted(db, userId, tool, credentialId, true)
+  return !!db.prepare(`
+    SELECT 1 FROM user_roles
+    JOIN role_tools ON role_tools.role_id = user_roles.role_id
+    WHERE user_roles.user_id = ? AND role_tools.tool = ? AND role_tools.raw_api = 1 LIMIT 1
+  `).get(userId, tool)
+}
+
 export function checkRawApiPolicy(db: Database.Database, userId: string, adapter: Adapter<unknown>,
   args: readonly string[], input?: RunnerInput, credentialId?: string): { readWrites: boolean, route: string | null } {
   const none = { readWrites: false, route: null }
@@ -54,12 +63,7 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
   const { raw_api_mode: mode, raw_api_routes: stored } = db.prepare('SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?')
     .get(adapter.name) as { raw_api_mode: string, raw_api_routes: string | null }
   const modeAllows = mode === 'read-writes' ? effect === 'read' || adapter.rawApi.writes : mode === 'read' && effect === 'read'
-  const granted = credentialId === undefined ? db.prepare(`
-    SELECT 1 FROM user_roles
-    JOIN role_tools ON role_tools.role_id = user_roles.role_id
-    WHERE user_roles.user_id = ? AND role_tools.tool = ? AND role_tools.raw_api = 1 LIMIT 1
-  `).get(userId, adapter.name) : instanceGranted(db, userId, adapter.name, credentialId, true)
-  if (!modeAllows || !granted) throw new ArtiumError('RAW_API_DENIED')
+  if (!modeAllows || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write'
   const routes = parseRawApiRoutes(stored)
   const list = write ? routes.write : routes.get

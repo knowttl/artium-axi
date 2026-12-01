@@ -23,6 +23,7 @@ import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
+import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
@@ -465,6 +466,46 @@ test('delegated Tenable help requires a raw write grant on the selected instance
   expect(await help('west')).toMatchObject({ commands: ['raw get', 'raw write'] })
   db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = ? AND name = 'west'").run(tool)
   expect(await help('west')).toMatchObject({ commands: ['raw get'] })
+})
+
+test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies current raw access to mixed API writes', async tool => {
+  await app.close()
+  const actor = 'synthetic-development-user'
+  const east = credentials.createInstance(tool, { name: 'east', description: '' }, {}, actor, Date.now())
+  credentials.createInstance(tool, { name: 'west', description: '' }, {}, actor, Date.now())
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  db.exec(`INSERT INTO roles (id, name) VALUES ('synthetic-raw-role', 'Synthetic Raw Role');
+    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-development-user', 'synthetic-raw-role')`)
+  db.prepare('INSERT INTO role_tools (role_id, tool, raw_api, all_instances) VALUES (?, ?, 1, 0)').run('synthetic-raw-role', tool)
+  db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)').run('synthetic-raw-role', tool, east.id)
+  const source = new EmbeddedSecretSource(credentials)
+  const writeLog = join(directory, 'writes.log')
+  const adapter = tool === 'ado-axi' ? createAdoAdapter(source)
+    : tool === 'az-axi' ? createAzAdapter(source, writeLog) : createGiteaAdapter(source, writeLog)
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-mixed-api')), audit: new Audit(db),
+    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  const assertDiscovery = async (eastWritable: boolean) => {
+    const discovery = await app.inject({ url: '/v1/tools', headers })
+    expect(discovery.statusCode, discovery.body).toBe(200)
+    expect(discovery.json().tools).toMatchObject([{ name: tool, readOnly: !eastWritable, commands: ['api'],
+      instances: [{ name: 'east', readOnly: !eastWritable }, { name: 'west', readOnly: true }] }])
+    const account = await app.inject({ url: '/v1/me', headers })
+    expect(account.statusCode, account.body).toBe(200)
+    expect(account.json().delegation.scope.tools).toEqual(eastWritable
+      ? [{ tool, commands: ['api'], instances: ['west'] }, { tool, commands: ['api'], instances: ['east'], apiWrites: true }]
+      : [{ tool, commands: ['api'], instances: ['east', 'west'] }])
+  }
+  await assertDiscovery(false)
+  db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = ?").run(tool)
+  await assertDiscovery(false)
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
+  await assertDiscovery(true)
+  db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(east.id)
+  await assertDiscovery(false)
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {

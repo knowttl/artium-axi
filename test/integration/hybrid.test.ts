@@ -109,11 +109,20 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
       db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'hybrid-axi'").run()
       expect((await attempt()).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
       db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'hybrid-axi'").run()
+      const configureRoute = (route: string) => db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'hybrid-axi'")
+        .run(JSON.stringify({ get: [], write: [route] }))
+      configureRoute('DELETE api/v2/hunting/yara-rules/*')
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
       expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
+      const labsRoute = 'DELETE api/labs/hunting/yara-rules/*'
+      configureRoute(labsRoute)
       const sent = await run(passthrough)
       expect(sent.exitCode, sent.stdout).toBe(0)
       expect(decode(sent.stdout)).toMatchObject({ method: 'DELETE', status: 204 })
       expect(JSON.parse(await send('/__evidence')).mutations).toBe(1)
+      const decision = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND outcome = 'allowed' ORDER BY id DESC LIMIT 1")
+        .get() as { arguments: string }
+      expect(JSON.parse(decision.arguments)).toMatchObject({ method: 'DELETE', path: 'api/labs/hunting/yara-rules/synthetic-rule', route: labsRoute })
       db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'hybrid-axi'").run()
       const operations = ['submitUrl', 'submitFile', 'yaraCreate', 'yaraUpdate', 'yaraDelete', 'huntingMatches']
       const writes = await app.inject({ method: 'PATCH', url: '/v1/admin/tools/hybrid-axi/write-access', headers,

@@ -529,6 +529,7 @@ Other segments match literally after canonical percent encoding.
 A path that cannot be normalized matches nothing, so it is refused whenever the applicable list is nonempty.
 Empty segments, dot segments, encoded traversal, nested percent encodings, backslashes, controls, query strings and fragments cannot be normalized.
 Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native calls match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
+Hybrid Analysis write routes include the selected API root, such as `POST api/v2/search/terms` or `DELETE api/labs/hunting/yara-rules/*` with `--labs`.
 Kubernetes native writes use their kubectl verb as the method, so only `native -- patch` and `native -- delete` can match `PATCH` or `DELETE` write routes; leave the write list empty to allow every native write.
 A Kubernetes call naming more than one `TYPE/NAME` argument has no normalized path.
 On the first start after upgrading, a valid `ARTIUM_AXI_ADO_API_WRITE_PATHS` value seeds the Azure DevOps write routes as `METHOD pattern` entries, only if the tool has never had routes saved, and the migration is journaled as `migrate-tool-raw-api-routes`.

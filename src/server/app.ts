@@ -290,8 +290,10 @@ export function createApp(options: {
           const canonicalCommand = (command: string) => {
             try { return resolveDelegatedCommand(command, adapter) } catch { return command }
           }
-          const commandIds = (command: string, canonical = canonicalCommand(command)) =>
-            apiWriteInstances.get(command) ?? delegatedInstanceIds(delegation, adapter.name, canonical)
+          const commandIds = (command: string, canonical = canonicalCommand(command)) => {
+            const write = apiWriteInstances.get(command)
+            return write?.writeOnly ? write.ids : delegatedInstanceIds(delegation, adapter.name, canonical)
+          }
           const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(command => commandIds(command))
           const add = (command: string, instances?: string[], apiWrites?: true) => {
             const key = JSON.stringify([instances, apiWrites])
@@ -308,12 +310,13 @@ export function createApp(options: {
             const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
               ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
               : commandIds(command, canonical)
+            const writable = apiWriteInstances.get(command)?.ids
             const grants = writeGrants.filter(item => item.tool === adapter.name && item.commands?.includes(canonical))
             const reads: string[] = []
             const writes: string[] = []
             for (const instance of usable) {
               if (ids && !ids.has(instance.id)) continue
-              const canWrite = grants.some(item => !item.instances || item.instances.includes(instance.id))
+              const canWrite = writable?.has(instance.id) ?? grants.some(item => !item.instances || item.instances.includes(instance.id))
               if (canWrite) writes.push(instance.name)
               else reads.push(instance.name)
             }

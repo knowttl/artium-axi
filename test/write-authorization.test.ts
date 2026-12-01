@@ -43,25 +43,34 @@ const tools = [
       .filter(command => !vectraReadCommands.has(command) && !vectraManifest.blockedCommands.includes(command.split(' ')[0])) },
 ]
 const commands = tools.flatMap(item => item.commands.map(command => ({ ...item, command })))
-const rawApiWrite = /^api (?:post|put|patch|delete)$/
+const apiWrites = ['api post', 'api put', 'api patch', 'api delete']
+const passthroughWrites: Record<string, readonly string[]> = {
+  'hybrid-axi': apiWrites,
+  'tenable-axi': ['raw write'],
+  'mg-axi': apiWrites,
+  'vectra-axi': apiWrites,
+}
+const namedCommands = commands.filter(({ tool, command }) => !passthroughWrites[tool]?.includes(command))
 const accepts = (tool: string, command: string, operation: string) => {
   try { tools.find(item => item.tool === tool)!.adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [operation] } }) }
   catch { return false }
   return true
 }
 
-test.each(commands)('$tool $command is accepted for an operation the administrator can select', ({ tool, adapter, policy, command, extra }) => {
-  const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
-  expect(rawApiWrite.test(command) || !!adapter.openPassthroughs?.includes(command) || selectable.some(operation => accepts(tool, command, operation))).toBe(true)
+test.each(tools)('$tool exposes only its reviewed passthrough writes', ({ tool, adapter }) => {
+  expect(new Set(adapter.openPassthroughs ?? [])).toEqual(new Set(passthroughWrites[tool] ?? []))
 })
 
-test.each(commands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
+test.each(namedCommands)('$tool $command is accepted for an operation the administrator can select', ({ tool, policy, command, extra }) => {
+  const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
+  expect(selectable.some(operation => accepts(tool, command, operation))).toBe(true)
+})
+
+test.each(namedCommands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
   expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: false, operations: selectable } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
   expect(() => adapter.authorizeOperation!(command, {})).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-  if (!rawApiWrite.test(command)) {
-    expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [] } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-  }
+  expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [] } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
 test.each([

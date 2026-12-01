@@ -2391,9 +2391,8 @@ test.each([
   const discovery = await fetch(`${url}/v1/tools`, { headers })
   expect(discovery.status).toBe(200)
   const { tools } = toolsResponseSchema.parse(await discovery.json())
-  const readOnly = !adapter.openPassthroughs?.length
-  expect(tools).toEqual([{ name: tool, version, status: 'unknown', readOnly,
-    instances: [{ name: 'default', description: '', status: 'unknown', readOnly }] }])
+  expect(tools).toEqual([{ name: tool, version, status: 'unknown', readOnly: false,
+    instances: [{ name: 'default', description: '', status: 'unknown', readOnly: false }] }])
   expect(toolView(tools[0]!)).toContain(`version: "${version}"`)
   const admin = await request('GET', '')
   expect(admin.status).toBe(200)
