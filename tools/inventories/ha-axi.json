@@ -176,13 +176,6 @@
       }
     },
     {
-      "command": "config path",
-      "effect": "read",
-      "flags": {
-        "help": "boolean"
-      }
-    },
-    {
       "command": "doctor",
       "effect": "read",
       "flags": {
@@ -198,20 +191,6 @@
     },
     {
       "command": "config check",
-      "effect": "read",
-      "flags": {
-        "help": "boolean"
-      }
-    },
-    {
-      "command": "writes status",
-      "effect": "read",
-      "flags": {
-        "help": "boolean"
-      }
-    },
-    {
-      "command": "writes pending",
       "effect": "read",
       "flags": {
         "help": "boolean"
@@ -287,7 +266,10 @@
   ],
   "blockedCommands": [
     "profile set",
-    "profile remove"
+    "profile remove",
+    "writes status",
+    "writes pending",
+    "config path"
   ],
   "readPosts": [
     "/api/config/core/check_config",
@@ -327,12 +309,9 @@
       "help",
       "auth status",
       "profile list",
-      "config path",
       "doctor",
       "status",
       "config check",
-      "writes status",
-      "writes pending",
       "logs list",
       "repairs list",
       "integrations list",
@@ -345,7 +324,7 @@
     "example": [
       "status"
     ],
-    "help": "Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nLocal profile changes and configuration overrides are unavailable.\n"
+    "help": "Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nProfile changes, config path, native journal commands and configuration overrides are unavailable.\n"
   },
   "adapterBoundary": {
     "inputFileFlags": [

@@ -85,12 +85,11 @@ function scan(args: readonly string[], reader: Reader, raw: readonly string[]) {
 
 const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i
 const last = (flags: Map<string, string[]>, name: string) => flags.get(name)?.at(-1)
-function fileBody(name: string | undefined, input: RunnerInput): string | Uint8Array {
-  if (name === undefined) return ''
-  if (name === '-') return input.stdin ?? ''
-  const file = input.files?.find(file => file.name === name)
+function uploadedBody(name: string | undefined, files: RunnerInput['files']): string | Uint8Array {
+  const file = files?.find(file => file.name === name)
   return file ? Buffer.from(file.contentBase64, 'base64') : ''
 }
+const fileBody = (name: string | undefined, input: RunnerInput) => name === '-' ? input.stdin ?? '' : uploadedBody(name, input.files)
 const bodyFile = (flags: Map<string, string[]>, input: RunnerInput) => fileBody(last(flags, 'body-file'), input)
 
 export const kubernetesRawDelete = 'native -- delete'
@@ -147,7 +146,7 @@ const readers: Record<string, Reader> = {
     } },
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
   'ha-axi': { inventory: haInventory, request: (positionals, flags, input) => {
-    const body = fileBody(last(flags, positionals[0] === 'ws' ? 'payload-file' : 'body-file'), input)
+    const body = uploadedBody(last(flags, positionals[0] === 'ws' ? 'payload-file' : 'body-file'), input.files)
     if (positionals[0] === 'ws') return { method: haInventory.webSocketReads.includes(positionals[1] ?? '') ? 'GET' : 'POST', target: '', body }
     const target = positionals[2] ?? ''
     const query = (flags.get('query') ?? []).flatMap((pair): [string, string][] => {

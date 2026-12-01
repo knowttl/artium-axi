@@ -69,7 +69,7 @@ test.each(toolSchema.options.filter(tool => tool !== 'ssh-axi').flatMap(tool => 
       'technitium-axi': createTechnitiumAdapter(source),
       'shodan-axi': createShodanAdapter(source),
       'gitea-axi': createGiteaAdapter(source),
-      'ha-axi': createHaAdapter(source, log),
+      'ha-axi': createHaAdapter(source),
       'unifi-axi': createUnifiAdapter(source),
       'proxmox-axi': createProxmoxAdapter(source),
       'gh-axi': createGhAdapter(source),

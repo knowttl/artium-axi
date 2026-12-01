@@ -519,7 +519,8 @@ Local fake-service checks do not establish live server acceptance.
 ## Home Assistant
 
 Artium admits the commands in the [reviewed inventory](../tools/inventories/ha-axi.json), generated from the `artium-inventory.json`, credential schema and skill shipped by the pinned `@knowttl/ha-axi` package.
-`profile set` and `profile remove` are blocked in hosted mode, and `--config` and `--profile` are refused before credential access.
+`profile set`, `profile remove`, `config path`, `writes status` and `writes pending` are blocked in hosted mode.
+Artium refuses `--config` and `--profile` before credential access.
 The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
 Diagnostics commands are reads.
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).

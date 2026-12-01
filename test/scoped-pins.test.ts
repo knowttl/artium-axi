@@ -24,7 +24,14 @@ test('the reviewed tool pins use the scoped Home Assistant package', () => {
 
 test.each([
   ['tools/package.json', manifest.replace('"@knowttl/ha-axi"', '"ha-axi"'), lockfile],
-  ['tools/pnpm-lock.yaml', manifest, `${lockfile}\n  ha-axi@0.1.0:\n    resolution: {integrity: sha512-synthetic}\n`],
+  ['manifest alias', JSON.stringify({ ...JSON.parse(manifest), optionalDependencies: { 'synthetic-cli': 'npm:ha-axi@0.1.0' } }), lockfile],
+  ['lockfile package', manifest, lockfile.replace('packages:\n', 'packages:\n  ha-axi@0.1.0:\n    resolution: {integrity: sha512-synthetic}\n')],
+  ['double-quoted lockfile package', manifest, lockfile.replace('packages:\n', 'packages:\n  "ha-axi@0.1.0":\n    resolution: {integrity: sha512-synthetic}\n')],
+  ['lockfile snapshot', manifest, lockfile.replace('snapshots:\n', 'snapshots:\n  "ha-axi@0.1.0": {}\n')],
+  ['lockfile importer specifier', manifest, lockfile.replace('    dependencies:\n',
+    '    dependencies:\n      synthetic-cli: {specifier: "npm:ha-axi@0.1.0", version: "0.1.0"}\n')],
+  ['lockfile importer version', manifest, lockfile.replace('    dependencies:\n',
+    '    dependencies:\n      synthetic-cli: {specifier: "0.1.0", version: "ha-axi@0.1.0"}\n')],
 ])('an unscoped ha-axi pin in %s fails with a fix', (_, packageJson, pnpmLock) => {
   const result = check(packageJson, pnpmLock)
   expect(result.status).toBe(1)

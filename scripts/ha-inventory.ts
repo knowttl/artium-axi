@@ -20,7 +20,8 @@ const flags: Record<string, Record<string, string>> = {
   api: { query: 'value', header: 'value', 'body-file': 'value', 'max-bytes': 'value', timeout: 'value' },
   ws: { 'payload-file': 'value', timeout: 'value' },
 }
-const commands = upstream.commands.filter(entry => !upstream.blockedCommands.includes(entry.name))
+const blockedCommands = [...upstream.blockedCommands, 'writes status', 'writes pending', 'config path']
+const commands = upstream.commands.filter(entry => !blockedCommands.includes(entry.name))
   .map(entry => ({ command: entry.name, effect: entry.effect, flags: { help: 'boolean', ...flags[entry.name] } }))
 const sources = ['package.json', 'artium-inventory.json', 'axi-credential.schema.json', 'skills/ha-axi/SKILL.md', 'dist/cli.js',
   'dist/core/output/command.js', 'dist/core/credentials/config.js', 'dist/core/transport/rest.js', 'dist/core/transport/ws.js',
@@ -29,9 +30,9 @@ const sources = ['package.json', 'artium-inventory.json', 'axi-credential.schema
   sha256: createHash('sha256').update(readFileSync(source(path))).digest('hex') }))
 const output = JSON.stringify({ generatedBy: 'scripts/ha-inventory.ts', tool: 'ha-axi', package: pkg.name, ...pins[pkg.name], sources,
   credentialSchema: JSON.parse(readFileSync(source('axi-credential.schema.json'), 'utf8')), commands,
-  blockedCommands: upstream.blockedCommands, readPosts: READ_POSTS, webSocketReads: WS_READS,
+  blockedCommands, readPosts: READ_POSTS, webSocketReads: WS_READS,
   discovery: { commands: commands.map(entry => entry.command), example: ['status'],
-    help: 'Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nLocal profile changes and configuration overrides are unavailable.\n' },
+    help: 'Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nProfile changes, config path, native journal commands and configuration overrides are unavailable.\n' },
   adapterBoundary: { inputFileFlags: ['body-file', 'payload-file'], unsafeOverrides } }, null, 2) + '\n'
 const destination = new URL('inventories/ha-axi.json', root)
 if (process.argv.includes('--write')) writeFileSync(destination, output)

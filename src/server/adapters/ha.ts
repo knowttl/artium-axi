@@ -91,7 +91,7 @@ export function haHostedHelp(stdout: string, commands: readonly string[] = inven
     help: [inventory.discovery.help] }) + '\n'
 }
 
-export function createHaAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
+export function createHaAdapter(source: SecretSource): Adapter<unknown> {
   return { name: 'ha-axi', executable: toolPaths['ha-axi'], credentialProfile: haProfile,
     credentialSchema: haProfile.credentialSchema, timeoutMs: runnerLimits.timeoutMs,
     blockedFlags: inventory.adapterBoundary.unsafeOverrides.map(name => `--${name}`), allowedFlagValues: {},
@@ -108,7 +108,7 @@ export function createHaAdapter(source: SecretSource, writeLog: string): Adapter
     async prepare(args, reference, input) {
       const call = haArguments(args, input)
       if (reference.tool !== 'ha-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      const profile = haProfile.prepare('ha-axi', await source.getCredential(reference), writeLog, call.effect !== 'write')
+      const profile = haProfile.prepare('ha-axi', await source.getCredential(reference), undefined, call.effect !== 'write')
       return { executable: process.execPath, args: [toolPaths['ha-axi'], ...call.args],
         fileArguments: call.fileArguments.map(index => index + 1), invocation: call.invocation, effect: call.effect,
         ...profile, limits: { timeoutMs: runnerLimits.timeoutMs } }

@@ -43,7 +43,7 @@ test.each(toolSchema.options)('%s overlay preserves tool guidance with managed c
   }
   if (tool === 'ha-axi') {
     expect(skill).toContain('artium-axi ha-axi status')
-    expect(skill).toContain('Local profile set and profile remove, --config and --profile are unavailable.')
+    expect(skill).toContain('Profile changes, config path, native journal commands, --config and --profile are unavailable.')
     expect(skill).toContain('plain HTTP origins are unavailable')
     return
   }

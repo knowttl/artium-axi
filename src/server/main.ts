@@ -82,7 +82,7 @@ async function main() {
         createMgAdapter(source, join(dirname(database), 'tool-logs', 'mg-axi', 'writes.log')),
         createLdapAdapter(source), createAdoAdapter(source, azureTokens), createGhAdapter(source),
         createTechnitiumAdapter(source, join(dirname(database), 'tool-logs', 'technitium-axi', 'writes.log')),
-        createHaAdapter(source, join(dirname(database), 'tool-logs', 'ha-axi', 'writes.log')),
+        createHaAdapter(source),
         createShodanAdapter(source),
         createAwxAdapter(source), createTenableAdapter(source, join(dirname(database), 'tool-logs', 'tenable-axi', 'writes.log')),
         createHybridAdapter(source, join(dirname(database), 'tool-logs', 'hybrid-axi', 'writes.log')),

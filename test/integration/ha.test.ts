@@ -35,6 +35,7 @@ afterEach(() => { vi.useRealTimers() })
 
 async function withHomeAssistant(check: (fixture: {
   app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string }, adapter: ReturnType<typeof createHaAdapter>,
+  store: ReturnType<typeof createCredentialStore>,
   cli: (args: string[]) => Promise<{ stdout: string }>, evidence: () => Promise<Evidence>, directory: string,
 }) => Promise<void>) {
   await withFakeService(async ({ directory, port, send }) => {
@@ -47,7 +48,7 @@ async function withHomeAssistant(check: (fixture: {
     allowRawApi(db, 'ha-axi', 'read-writes', [])
     const previousPath = toolPaths['ha-axi']
     Object.assign(toolPaths, { 'ha-axi': join(process.cwd(), 'tools/node_modules/@knowttl/ha-axi/dist/cli.js') })
-    const adapter = createHaAdapter(new EmbeddedSecretSource(store), join(directory, 'tool-logs', 'writes.log'))
+    const adapter = createHaAdapter(new EmbeddedSecretSource(store))
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     const app = createApp({ db, runner, audit: new Audit(db), environment: {}, credentialStore: store,
       resolver: new SharedIdentityResolver(store, db), adapters: [adapter] })
@@ -58,7 +59,7 @@ async function withHomeAssistant(check: (fixture: {
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
         accessToken: token, refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000,
         familyExpiresAt: Date.now() + 43_200_000 })
-      await check({ app, db, adapter, directory, headers: { authorization: `Bearer ${token}` },
+      await check({ app, db, adapter, store, directory, headers: { authorization: `Bearer ${token}` },
         cli: args => promisify(execFile)(process.execPath, [bundle, ...args], { timeout: 15_000,
           env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }),
         evidence: async () => JSON.parse(await send('/__evidence')) as Evidence })
@@ -74,17 +75,20 @@ async function withHomeAssistant(check: (fixture: {
 const homeAssistantRequests = (evidence: Evidence) => evidence.requests
 
 test('managed reads and open passthrough writes reach Home Assistant through the artium-axi client', async () => {
-  await withHomeAssistant(async ({ cli, directory, evidence }) => {
+  await withHomeAssistant(async ({ cli, db, directory, evidence }) => {
     const status = decode((await cli(['ha-axi', 'status'])).stdout) as Record<string, unknown>
     expect(status).toMatchObject({ version: '2026.11.0', state: 'RUNNING' })
     const states = decode((await cli(['ha-axi', 'ws', 'get_states'])).stdout) as { success: boolean, result: { state: string }[] }
     expect(states).toMatchObject({ success: true, result: [{ entity_id: 'light.synthetic', state: 'off' }] })
 
-    writeFileSync(join(directory, 'body.json'), JSON.stringify({ entity_id: 'light.synthetic' }))
-    const write = decode((await cli(['ha-axi', 'api', 'POST', 'services/light/turn_on', '--body-file', join(directory, 'body.json')])).stdout)
+    const upload = join(directory, '-')
+    const body = Buffer.from(turnOn.contentBase64, 'base64')
+    writeFileSync(upload, body)
+    const write = decode((await cli(['ha-axi', 'api', 'POST', 'services/light/turn_on', '--body-file', upload])).stdout)
     expect(write).toMatchObject({ request: 'POST /api/services/light/turn_on', status: 200, body: [{ entity_id: 'light.synthetic', state: 'on' }] })
-    writeFileSync(join(directory, 'payload.json'), JSON.stringify({ domain: 'light', service: 'turn_off', target: { entity_id: 'light.synthetic' } }))
-    const wsReply = decode((await cli(['ha-axi', 'ws', 'call_service', '--payload-file', join(directory, 'payload.json')])).stdout)
+    const payload = Buffer.from(turnOff.contentBase64, 'base64')
+    writeFileSync(upload, payload)
+    const wsReply = decode((await cli(['ha-axi', 'ws', 'call_service', '--payload-file', upload])).stdout)
     expect(wsReply).toMatchObject({ command: 'call_service', success: true })
 
     expect(homeAssistantRequests(await evidence()).map(request => [request.method, request.path, request.body ?? null])).toEqual([
@@ -93,6 +97,11 @@ test('managed reads and open passthrough writes reach Home Assistant through the
       ['POST', '/api/services/light/turn_on', { entity_id: 'light.synthetic' }],
       ['WS', 'call_service', { domain: 'light', service: 'turn_off', target: { entity_id: 'light.synthetic' } }],
     ])
+    const audits = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND json_extract(arguments, '$.method') = 'POST' ORDER BY id")
+      .all() as { arguments: string }[]
+    expect(audits.map(row => JSON.parse(row.arguments))).toMatchObject([body, payload].map(bytes => ({
+      decision: 'allowed', bodyBytes: bytes.length, bodySha256: createHash('sha256').update(bytes).digest('hex'),
+    })))
   })
 })
 
@@ -142,10 +151,11 @@ test('a request Artium admits as a read runs with HA_AXI_READ_ONLY so the tool r
   })
 })
 
-test('local profile changes and configuration overrides are refused before the tool starts', async () => {
+test('local profile changes, journal inspection and configuration overrides are refused before the tool starts', async () => {
   await withHomeAssistant(async ({ app, headers, evidence }) => {
     for (const args of [['profile', 'set', 'synthetic', '--origin', 'https://localhost'], ['profile', 'remove', 'synthetic'],
-      ['status', '--config', '/tmp/synthetic.json'], ['status', '--profile=synthetic']]) {
+      ['status', '--config', '/tmp/synthetic.json'], ['status', '--profile=synthetic'],
+      ['config', 'path'], ['writes', 'status'], ['writes', 'pending']]) {
       const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })
       expect(response.json().error?.code, args.join(' ')).toBe('FLAG_BLOCKED')
     }
@@ -202,8 +212,10 @@ test('delegated discovery and native help respect effective Home Assistant acces
     expect(decode((await run(['status', '--help'], status)).stdout)).toMatchObject({ commands: [{ name: 'status', effect: 'read' }] })
     const help = decode((await run(['status', '--help'], headers)).stdout) as { commands: { name: string }[] }
     expect(help.commands.map(command => command.name)).toContain('ws')
-    expect(help.commands.map(command => command.name)).not.toContain('profile set')
-    expect(help.commands.map(command => command.name)).not.toContain('profile remove')
+    expect(help.commands.map(command => command.name)).toEqual(expect.arrayContaining(['auth status', 'profile list']))
+    for (const blocked of ['profile set', 'profile remove', 'config path', 'writes status', 'writes pending']) {
+      expect(help.commands.map(command => command.name)).not.toContain(blocked)
+    }
     allowRawApi(db, 'ha-axi', 'read-writes', ['POST api/services/**'])
     expect((await get('/v1/tools', write)).tools).toMatchObject([{ commands: ['ws'], readOnly: true, instances: [{ readOnly: true }] }])
     expect((await get('/v1/me', write)).delegation.scope.tools).toEqual([{ tool: 'ha-axi', commands: ['ws'], instances: ['default'] }])
@@ -212,6 +224,27 @@ test('delegated discovery and native help respect effective Home Assistant acces
     expect((await get('/v1/tools', read)).tools).toEqual([])
     expect((await get('/v1/tools', write)).tools).toMatchObject([{ commands: ['ws'], readOnly: false }])
     expect((await run(['ws', 'get_states'], read)).error?.code).toBe('RAW_API_DENIED')
+  })
+})
+
+test('delegated global and leaf help list only the selected instance commands', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, store }) => {
+    const credential = store.readCredential(store.findInstance('ha-axi', 'default')!)
+    store.createInstance('ha-axi', { name: 'secondary', description: '' }, credential, actor, Date.now())
+    const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: true, reusable: true, expiresAt: Date.now() + 600_000,
+      scope: { tools: [
+        { tool: 'ha-axi', commands: ['status', 'api'], instances: ['default'] },
+        { tool: 'ha-axi', commands: ['doctor', 'ws'], instances: ['secondary'] },
+      ] } }, [adapter])
+    const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    for (const [instance, command, raw] of [['default', 'status', 'api'], ['secondary', 'doctor', 'ws']]) {
+      for (const args of [['--help'], [command, '--help']]) {
+        const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args, instance } })
+        expect(response.statusCode, response.body).toBe(200)
+        const output = decode(response.json().stdout) as { commands: (string | { name: string })[] }
+        expect(output.commands.map(row => typeof row === 'string' ? row : row.name).sort()).toEqual([command, raw].sort())
+      }
+    }
   })
 })
 
