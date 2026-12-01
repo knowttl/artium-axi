@@ -236,8 +236,7 @@ export async function runTool<Credential>(
       }
       if ((readOnly || instanceReadOnly) && !(adapter.name === 'vectra-axi' && preview)
         && !(instanceReadOnly && !readOnly && prepared.nativeReadOnlyPreview)) {
-        const readOnlySwitch = `${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`
-        prepared.environment = { ...prepared.environment, [readOnlySwitch]: adapter.name === 'ado-axi' ? '1' : 'true' }
+        prepared.environment = { ...prepared.environment, [`${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`]: 'true' }
       }
       const kubernetesRequests = prepared.kubernetesWorkflowRoot && reference ? {
         root: prepared.kubernetesWorkflowRoot,
