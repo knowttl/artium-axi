@@ -29,6 +29,7 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi proxmox-axi stream limits` | Inspect authenticated host byte, staging, deadline and concurrency limits. |
 | `artium-axi proxmox-axi stream -- transfer\|duplex <native arguments>` | Use [private managed byte channels](client-reference.md#proxmox-managed-streams) for reviewed transfers and console/migration operations. |
 | `artium-axi technitium-axi [<args>]` | Read Technitium DNS data and use native confirmed writes with managed credentials and private result retrieval. |
+| `artium-axi ha-axi [<args>]` | Read Home Assistant diagnostics and send `api` and `ws` passthrough requests under [Raw API access](safety.md#raw-api-access); see [usage](#home-assistant). |
 | `artium-axi shodan-axi [<args>]` | Read Shodan data, run a bounded stream session or perform confirmed writes with managed credentials; see [usage](#shodan). |
 | `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform administrator-enabled native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
 | `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources, send [native passthrough writes](safety.md#kubernetes-reads) or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
@@ -292,6 +293,17 @@ Failed or incomplete reads remain failures; do not infer empty data.
 If a write outcome is unknown, follow the [recovery guidance](runbook.md#retention-and-export).
 For authentication or managed-configuration failures, ask an administrator to update the stored credential and connection settings.
 See the [capability boundary](safety.md#technitium-dns) and [retention, limits and retrieval failures](runbook.md#retention-and-export).
+
+## Home Assistant
+
+Run `artium-axi ha-axi help` for the native command list with effects, and `artium-axi ha-axi status` or `artium-axi ha-axi doctor` for a bounded check.
+Run `artium-axi ha-axi <command> --help` for the same list from any admitted command; the pinned tool has no per-command help.
+Send a REST request with `artium-axi ha-axi api GET states` or `artium-axi ha-axi api POST services/light/turn_on --body-file ./body.json`.
+Send one WebSocket command with `artium-axi ha-axi ws get_states` or `artium-axi ha-axi ws call_service --payload-file ./payload.json`.
+The client uploads the local body or payload file privately; stdin input is unavailable.
+Writes send once without preview or confirmation; after an uncertain outcome, read the current state before deciding whether to retry.
+For authentication or managed-configuration failures, ask an administrator to update the stored credential.
+See the [capability boundary](safety.md#home-assistant).
 
 ## Shodan
 

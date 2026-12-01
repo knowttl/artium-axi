@@ -5,6 +5,7 @@ import azInventory from '../../../tools/inventories/az-axi.json' with { type: 'j
 import falconInventory from '../../../tools/inventories/falcon-axi.json' with { type: 'json' }
 import ghInventory from '../../../tools/inventories/gh-axi.json' with { type: 'json' }
 import giteaInventory from '../../../tools/inventories/gitea-axi.json' with { type: 'json' }
+import haInventory from '../../../tools/inventories/ha-axi.json' with { type: 'json' }
 import hybridInventory from '../../../tools/inventories/hybrid-axi.json' with { type: 'json' }
 import kubernetesInventory from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import mgInventory from '../../../tools/inventories/mg-axi.json' with { type: 'json' }
@@ -144,6 +145,12 @@ const readers: Record<string, Reader> = {
       return { method, target, body: last(flags, 'body') ?? last(flags, 'form') ?? '' }
     } },
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
+  'ha-axi': { inventory: haInventory, queryFlags: ['query'], request: (positionals, flags, input) => {
+    const body = fileBody(last(flags, positionals[0] === 'ws' ? 'payload-file' : 'body-file'), input)
+    if (positionals[0] === 'ws') return { method: haInventory.webSocketReads.includes(positionals[1] ?? '') ? 'GET' : 'POST', target: '', body }
+    const target = positionals[2] ?? ''
+    return { method: (positionals[1] ?? '').toUpperCase(), target: (target.startsWith('/') ? target : `/api/${target}`).replace(/\/{2,}/g, '/'), body }
+  } },
   'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
   'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {
     const route = kubernetesRoute(positionals)

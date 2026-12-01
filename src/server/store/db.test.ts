@@ -59,6 +59,7 @@ it('opens an unconfigured store with every supported tool disabled', () => {
       { name: 'falcon-axi', enabled: 0, pinned_version: '' },
       { name: 'gh-axi', enabled: 0, pinned_version: '' },
       { name: 'gitea-axi', enabled: 0, pinned_version: '' },
+      { name: 'ha-axi', enabled: 0, pinned_version: '' },
       { name: 'hybrid-axi', enabled: 0, pinned_version: '' },
       { name: 'kubernetes-axi', enabled: 0, pinned_version: '' },
       { name: 'ldap-axi', enabled: 0, pinned_version: '' },

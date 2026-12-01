@@ -14,6 +14,7 @@ Contents:
 - [Kubernetes reads](#kubernetes-reads)
 - [Network appliance reads](#network-appliance-reads)
 - [Technitium DNS](#technitium-dns)
+- [Home Assistant](#home-assistant)
 - [Shodan](#shodan)
 - [Write gates by tool](#write-gates-by-tool)
 - [Initial read permissions](#initial-read-permissions)
@@ -72,12 +73,12 @@ Other raw writes retain their tool's write gates.
 New tool rows default to mode `off`; new role tool grants default to no raw access, including grants removed and later re-added.
 Saving a role's tool selection preserves raw access on retained grants.
 Administrators set the tool mode and the role grant in the browser or through the [administration API](runbook.md#roles-credentials-and-health).
-The governed routes are `api` for GitHub, Azure, Azure DevOps and Gitea, `api get`, `api post`, `api put`, `api patch` and `api delete` for Microsoft Graph and AWX, `api get`, `api post`, `api put`, `api patch` and `api delete` for Vectra and Hybrid Analysis, `raw get` and `raw write` for Falcon and Tenable, and `native --` for Kubernetes.
+The governed routes are `api` for GitHub, Azure, Azure DevOps and Gitea, `api get`, `api post`, `api put`, `api patch` and `api delete` for Microsoft Graph and AWX, `api get`, `api post`, `api put`, `api patch` and `api delete` for Vectra and Hybrid Analysis, `raw get` and `raw write` for Falcon and Tenable, `api` and `ws` for Home Assistant, and `native --` for Kubernetes.
 The reviewed inventories still determine which commands and flags are accepted; raw permission never widens that boundary.
 Tenable `raw get --out` remains blocked because raw responses are never saved to server files.
 For the supported body flags, uploads and stdin forms, see the [command reference](commands.md) and [client input handling](client-reference.md#command-surface-and-subcommands).
 
-Falcon and Tenable `raw write`, the Azure, Azure DevOps and Gitea `api` writes and the Microsoft Graph, AWX, Vectra and Hybrid Analysis `api` writes allow an empty write route list and require a match when write routes are configured.
+Falcon and Tenable `raw write`, the Azure, Azure DevOps, Gitea and Home Assistant `api` writes, Home Assistant `ws` writes and the Microsoft Graph, AWX, Vectra and Hybrid Analysis `api` writes allow an empty write route list and require a match when write routes are configured.
 Other raw writes require a matching administrator write route.
 Raw reads must match a GET route when any are set. See [route patterns](admin-guide.md#server-settings-and-custody).
 Mode `off` denies raw calls.
@@ -102,6 +103,7 @@ Gitea `api` POST, PUT, PATCH and DELETE calls are write-classified and send once
 For these writes, Artium sets `GITEA_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
 Administrative routes and routes outside the reviewed Gitea API inventory are refused before forwarding.
 Reviewed repository and organization Actions secret updates and deletes follow the same Raw API write permissions.
+Home Assistant `api` and `ws` writes send once without administrator Allow writes, a preview or a native journal; see the [Home Assistant boundary](#home-assistant).
 Tenable `raw write`, Vectra `api post`, `put`, `patch` and `delete` and Hybrid Analysis `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, an operation grant, a preview, `--execute`, `--confirm` or a native journal.
 For these writes, Artium sets `TENABLE_AXI_READ_ONLY=true`, `VECTRA_AXI_READ_ONLY=true` or `HYBRID_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
 The pinned Tenable tool still refuses security administration payloads and access-control paths, the pinned Vectra tool still refuses credential, token and secret routes and paths outside its API version, and the pinned Tenable and Hybrid Analysis tools refuse these writes from an environment-only profile; Artium always supplies a file profile.
@@ -514,6 +516,24 @@ The server returns exported bytes as attachments and never executes or extracts 
 See [credential setup](tool-credentials.md#technitium-dns) and [command usage](commands.md#technitium-dns).
 Local fake-service checks do not establish live server acceptance.
 
+## Home Assistant
+
+Artium admits the commands in the [reviewed inventory](../tools/inventories/ha-axi.json), generated from the `artium-inventory.json`, credential schema and skill shipped by the pinned `@knowttl/ha-axi` package.
+`profile set` and `profile remove` are blocked in hosted mode, and `--config` and `--profile` are refused before credential access.
+The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
+Diagnostics commands are reads.
+`api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
+Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
+Reads always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
+Writes need Raw API `read-writes` mode and a role raw grant, and send once without administrator Allow writes, a preview, `--execute` or a native journal; their audit action is `unknown`.
+A read-only instance refuses them with `FLAG_BLOCKED`, and a read-only delegated token or a delegated pick without `--api-write` refuses them with `DELEGATED_SCOPE_DENIED` before they start.
+Configured write routes match `api` paths such as `POST api/services/**`; a `ws` command has no HTTP path, so it cannot match a configured route and is refused while any route list for its effect is set.
+The pinned tool still refuses Supervisor, backup, HACS, integration config flow and auth families for every method.
+Request bodies and WebSocket payloads are uploaded with `--body-file` and `--payload-file`; stdin input is refused.
+The pinned release has no dedicated write command, so the tool's write access shows as unavailable and its native `writes` profile field is not offered.
+See [credential setup](tool-credentials.md#home-assistant) and [command usage](commands.md#home-assistant).
+Local fake-service checks do not establish live Home Assistant acceptance.
+
 ## Shodan
 
 Shodan permits account and investigation reads through the [reviewed inventory](../tools/inventories/shodan-axi.json).
@@ -559,6 +579,7 @@ See [credential setup](tool-credentials.md#shodan), [commands](commands.md#shoda
 | UniFi | Exact native operation and variant grants plus native preview, confirmation and stable request ID; see [network appliance access](#network-appliance-reads). |
 | Proxmox | See [network appliance access](#network-appliance-reads) for native write grants, confirmation, private results and managed streams. |
 | Technitium DNS | See the [native write capability boundary](#technitium-dns). |
+| Home Assistant | No named writes; `api` and `ws` passthrough writes follow [Raw API access](#raw-api-access) and the [Home Assistant boundary](#home-assistant). |
 | Shodan | Confirmed alert, notifier and organization writes, retained search and alert exports and targeted scans need separate administrator `writes`, `exports` and `scans` grants, an owner session, a writable instance and a single-use confirmation; see the [Shodan boundary](#shodan). |
 | BeyondTrust | Administrator `writes.allowWrites` with exact `writes.operations`, native preview, `--execute` and exact `--confirm`; deletes additionally need `writes.allowDeletes` and exact `--confirm-delete`; see the [BeyondTrust boundary](#beyondtrust-endpoint-privilege-management). |
 | Gitea | See the [native write capability boundary](#gitea-reads). |

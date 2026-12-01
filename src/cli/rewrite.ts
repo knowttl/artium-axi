@@ -19,10 +19,12 @@ import unifi from '../../tools/inventories/unifi-axi.json' with { type: 'json' }
 import proxmox from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
 import kubernetes from '../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
+import ha from '../../tools/inventories/ha-axi.json' with { type: 'json' }
 
 const managedFlags: Record<string, string[]> = {
   'kubernetes-axi': kubernetes.adapterBoundary.unsafeOverrides,
   'technitium-axi': technitium.adapterBoundary.unsafeOverrides,
+  'ha-axi': ha.adapterBoundary.unsafeOverrides,
   'shodan-axi': shodan.adapterBoundary.unsafeOverrides,
   'gitea-axi': gitea.adapterBoundary.unsafeOverrides,
   'unifi-axi': unifi.adapterBoundary.unsafeOverrides,
@@ -91,6 +93,18 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
         description: 'Read Technitium DNS data with managed credentials.', commands: technitium.discovery.commands,
         help: [technitium.discovery.help] }) + '\n'
     } catch { /* Ordinary output retains its original suggestion contract below. */ }
+  }
+  if (tool === 'ha-axi') {
+    try {
+      const document = decode(output) as Record<string, unknown>
+      const code = document.error && typeof document.error === 'object' ? (document.error as { code?: unknown }).code : undefined
+      if (typeof code === 'string' && ['AUTH_FAILED', 'CONFIG_INVALID', 'PROFILE_NOT_FOUND'].includes(code)) {
+        return encode({ ...document, help: ['Ask an administrator to update the managed Home Assistant credential.'] }) + '\n'
+      }
+      if (Array.isArray(document.commands)) return encode({ ...document, tool: 'artium-axi ha-axi',
+        commands: document.commands.filter(entry => !ha.blockedCommands.includes((entry as { name?: string }).name ?? '')),
+        help: [ha.discovery.help] }) + '\n'
+    } catch {}
   }
   if (tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') {
     try {

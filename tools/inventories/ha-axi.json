@@ -1,0 +1,360 @@
+{
+  "generatedBy": "scripts/ha-inventory.ts",
+  "tool": "ha-axi",
+  "package": "@knowttl/ha-axi",
+  "version": "0.1.0-alpha.0",
+  "integrity": "sha512-xSkP3GrINu3iNe6g3YPKdz6SAAJrgRoOMNMmU4YVHCF5G+JQcLRi7CVOs5dFFbLmIVcHA1zTRKG/y9uReEcjAw==",
+  "sources": [
+    {
+      "path": "package.json",
+      "sha256": "1a461be2eae2fdaf462ac7973adab9e3b2b4e1d0ce935420ad8d500b907964ae"
+    },
+    {
+      "path": "artium-inventory.json",
+      "sha256": "1a451dd549ef45fb75bdb0a7054420a9483fdeb054f90a4516cbdbb89343f385"
+    },
+    {
+      "path": "axi-credential.schema.json",
+      "sha256": "62960e9cefc55d1290e768d5677748c8e01f65c0d6faa7f04b091b89bd678b7e"
+    },
+    {
+      "path": "skills/ha-axi/SKILL.md",
+      "sha256": "3d1f8ceb8996a1416b1f8df11507a4f5ffa5586f50477cab49f075edfb243e71"
+    },
+    {
+      "path": "dist/cli.js",
+      "sha256": "a48b13dcbf87dbe179e6772504fe3f02cb6e4b1ea86cd7d8e94ae73ee600a6f6"
+    },
+    {
+      "path": "dist/core/output/command.js",
+      "sha256": "1ffc95fbd2a5a835eb0b06c36ba6369a94cf19aa905a1c9c30a920206d214fba"
+    },
+    {
+      "path": "dist/core/credentials/config.js",
+      "sha256": "ef1a359c26fb5f8a3bb33f3241ead9e6b6cc918dddf5b4b778b8a1b2d3d4bc52"
+    },
+    {
+      "path": "dist/core/transport/rest.js",
+      "sha256": "3b33fcb3f72d439d0fafc15e620ea7e10ed76b67490b70609ea868542d8dde08"
+    },
+    {
+      "path": "dist/core/transport/ws.js",
+      "sha256": "7f69d2b1065b10e094c94d8122ba6c39ac1cd42039cb49147dfde859a47551c5"
+    },
+    {
+      "path": "dist/core/writes/passthrough.js",
+      "sha256": "ef913c3167d45228cdf2ca77f78c1dce97fe1c400588685939e6115f7f98ee1a"
+    },
+    {
+      "path": "dist/features/core/commands.js",
+      "sha256": "a8478345ff524c130ca45230cdc8b842d0b01af00505fd93486d68b977f0d09f"
+    },
+    {
+      "path": "dist/features/diagnostics/commands.js",
+      "sha256": "f3438a68182ce82733515eaa7907edc960e083968e4655eeb0c688d24cbf9570"
+    },
+    {
+      "path": "dist/features/raw/classify.js",
+      "sha256": "84fa031b7118073d9b93f87262ab67356695f598a7c5f5c882714f42f59673d9"
+    },
+    {
+      "path": "dist/features/raw/commands.js",
+      "sha256": "bc88099a1cd420122c44a2021c336dc0f1cad1f14a29863e9284fd900a086140"
+    }
+  ],
+  "credentialSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "origin": {
+        "type": "string",
+        "pattern": "^https:\\/\\/(?:\\[[0-9A-Fa-f:]+\\]|[A-Za-z0-9.-]+)(?::(?=[0-9]{1,5}$)0*(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$"
+      },
+      "token": {
+        "default": {
+          "env": "HA_AXI_TOKEN"
+        },
+        "x-secret": true,
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "env": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            },
+            "required": [
+              "env"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^(?:\\/|[A-Za-z]:[\\\\/]).+"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "writes": {
+        "default": {
+          "allowWrites": false,
+          "operations": []
+        },
+        "type": "object",
+        "properties": {
+          "allowWrites": {
+            "type": "boolean"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "actions.call",
+                "states.set",
+                "events.fire",
+                "automations.write",
+                "automations.delete",
+                "scripts.write",
+                "scripts.delete",
+                "scenes.write",
+                "scenes.delete",
+                "registries.write",
+                "registries.delete",
+                "helpers.create",
+                "helpers.update",
+                "helpers.delete",
+                "dashboards.write",
+                "dashboards.delete"
+              ]
+            }
+          }
+        },
+        "required": [
+          "allowWrites",
+          "operations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "origin"
+    ],
+    "additionalProperties": false,
+    "title": "Home Assistant credential profile",
+    "description": "AXI Credential Standard v2 hosted profile. Secret values must be references; hosted profiles are HTTPS-only and never carry allowInsecureHttp."
+  },
+  "commands": [
+    {
+      "command": "help",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "auth status",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "profile list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "config path",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "doctor",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "status",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "config check",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "writes status",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "writes pending",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "logs list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "level": "value"
+      }
+    },
+    {
+      "command": "repairs list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "integrations list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "template render",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "history get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "since": "value"
+      }
+    },
+    {
+      "command": "logbook list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "entity": "value",
+        "since": "value"
+      }
+    },
+    {
+      "command": "api",
+      "effect": "passthrough",
+      "flags": {
+        "help": "boolean",
+        "query": "value",
+        "header": "value",
+        "body-file": "value",
+        "max-bytes": "value",
+        "timeout": "value"
+      }
+    },
+    {
+      "command": "ws",
+      "effect": "passthrough",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "timeout": "value"
+      }
+    }
+  ],
+  "blockedCommands": [
+    "profile set",
+    "profile remove"
+  ],
+  "readPosts": [
+    "/api/config/core/check_config",
+    "/api/template"
+  ],
+  "webSocketReads": [
+    "get_config",
+    "get_states",
+    "get_services",
+    "system_log/list",
+    "repairs/list_issues",
+    "config_entries/get",
+    "trace/list",
+    "trace/get",
+    "automation/config",
+    "lovelace/dashboards/list",
+    "lovelace/config",
+    "lovelace/resources",
+    "config/entity_registry/list",
+    "config/device_registry/list",
+    "config/area_registry/list",
+    "config/floor_registry/list",
+    "config/label_registry/list",
+    "input_boolean/list",
+    "input_number/list",
+    "input_text/list",
+    "input_select/list",
+    "input_datetime/list",
+    "input_button/list",
+    "counter/list",
+    "timer/list",
+    "schedule/list",
+    "search/related"
+  ],
+  "discovery": {
+    "commands": [
+      "help",
+      "auth status",
+      "profile list",
+      "config path",
+      "doctor",
+      "status",
+      "config check",
+      "writes status",
+      "writes pending",
+      "logs list",
+      "repairs list",
+      "integrations list",
+      "template render",
+      "history get",
+      "logbook list",
+      "api",
+      "ws"
+    ],
+    "example": [
+      "status"
+    ],
+    "help": "Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode and grants allow them; a read-only token, read grant or read-only instance refuses them natively.\nLocal profile changes and configuration overrides are unavailable.\n"
+  },
+  "adapterBoundary": {
+    "inputFileFlags": [
+      "body-file",
+      "payload-file"
+    ],
+    "unsafeOverrides": [
+      "config",
+      "profile"
+    ]
+  }
+}

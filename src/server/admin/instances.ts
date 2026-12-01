@@ -21,6 +21,7 @@ import { renderPage } from './render-page.js'
 const testGuide = {
   'ssh-axi': 'doctor <granted-host> through the signed-in CLI; no shared tenant credential test is available',
   'technitium-axi': 'Technitium user session get (authenticated read)',
+  'ha-axi': 'Home Assistant doctor (authenticated GET /api/config)',
   'shodan-axi': 'Shodan API information (authenticated read)',
   'gitea-axi': 'Gitea doctor',
   'kubernetes-axi': 'Kubernetes pod read',

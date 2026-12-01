@@ -18,6 +18,7 @@ export const toolPaths = {
   'mg-axi': '/opt/tools/node_modules/.bin/mg-axi',
   'ldap-axi': '/opt/tools/node_modules/.bin/ldap-axi',
   'ado-axi': '/opt/tools/node_modules/.bin/ado-axi',
+  'ha-axi': '/opt/tools/node_modules/@knowttl/ha-axi/dist/cli.js',
 } as const
 export const toolSkillPaths = {
   'ssh-axi': '/opt/tools/node_modules/@knowttl/ssh-axi/README.md',
@@ -39,6 +40,7 @@ export const toolSkillPaths = {
   'mg-axi': '/opt/tools/node_modules/@knowttl/mg-axi/skills/mg-axi/SKILL.md',
   'ldap-axi': '/opt/tools/node_modules/@knowttl/ldap-axi/skills/ldap-axi/SKILL.md',
   'ado-axi': '/opt/tools/node_modules/@knowttl/ado-axi/SKILL.md',
+  'ha-axi': '/opt/tools/node_modules/@knowttl/ha-axi/skills/ha-axi/SKILL.md',
 } as const
 export const toolCredentialSchemaPaths = {
   'ssh-axi': undefined,
@@ -60,6 +62,7 @@ export const toolCredentialSchemaPaths = {
   'mg-axi': '/opt/tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json',
   'ldap-axi': '/opt/tools/node_modules/@knowttl/ldap-axi/axi-credential.schema.json',
   'ado-axi': undefined,
+  'ha-axi': '/opt/tools/node_modules/@knowttl/ha-axi/axi-credential.schema.json',
 } as const
 export const runtimePath = '/opt/tools/node_modules/.bin:/usr/local/bin:/usr/bin:/bin'
 export const adoPathPrefix = '/opt/artium/libexec/ado-axi'

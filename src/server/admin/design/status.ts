@@ -65,6 +65,7 @@ export const toolProducts: Record<ToolName, { name: string, mark: string }> = {
   'hybrid-axi': { name: 'Hybrid Analysis', mark: 'HA' },
   'checkpoint-axi': { name: 'Check Point Email', mark: 'CP' },
   'beyondtrust-axi': { name: 'BeyondTrust PM Cloud', mark: 'BT' },
+  'ha-axi': { name: 'Home Assistant', mark: 'HS' },
 }
 
 // A disabled tool blocks every call first, so it outranks health.

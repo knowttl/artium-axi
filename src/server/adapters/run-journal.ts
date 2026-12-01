@@ -17,7 +17,7 @@ interface RunJournal {
 const journalVariables = ['AZ_AXI_WRITE_LOG', 'MG_AXI_WRITE_LOG', 'VECTRA_AXI_WRITE_LOG', 'FALCON_AXI_WRITE_LOG']
 
 export async function prepareRunJournal(environment: Record<string, string>, tool: ToolName, effect?: 'read' | 'write', write?: PreparedCall['write'], passthrough = false): Promise<RunJournal> {
-  if (tool === 'gitea-axi' || tool === 'kubernetes-axi' || tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'technitium-axi') {
+  if (tool === 'gitea-axi' || tool === 'kubernetes-axi' || tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'technitium-axi' || tool === 'ha-axi') {
     if (!effect) throw new TypeError('Missing classified native effect')
     return { environment, action: async succeeded => effect === 'read' ? 'read' : succeeded && !passthrough ? 'write' : 'unknown' }
   }

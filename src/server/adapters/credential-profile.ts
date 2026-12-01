@@ -99,6 +99,11 @@ export class CredentialProfile {
       delete this.inputSchema.then
       for (const name of ['origin', 'tokenOrigin']) this.inputSchema.properties[name] = { type: 'string', format: 'canonical-https-origin' }
     }
+    if (tool === 'ha-axi') {
+      this.inputSchema.required = ['origin', 'token']
+      this.inputSchema.properties.origin = { type: 'string', format: 'canonical-https-origin' }
+      delete this.inputSchema.properties.writes
+    }
     if (tool === 'unifi-axi' || tool === 'proxmox-axi') {
       this.inputSchema.properties.origin = { type: 'string', format: 'canonical-https-origin' }
       if (tool === 'unifi-axi') {
