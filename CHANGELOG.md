@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.63](https://github.com/knowttl/artium-axi/compare/v0.0.62...v0.0.63) (2026-12-01)
+
+
+### Features
+
+* add managed Home Assistant support ([#609](https://github.com/knowttl/artium-axi/issues/609)) ([a9cbf34](https://github.com/knowttl/artium-axi/commit/a9cbf3400fb805618b7c2a57133f65324f568483))
+
 ## [0.0.62](https://github.com/knowttl/artium-axi/compare/v0.0.61...v0.0.62) (2026-12-01)
 
 
