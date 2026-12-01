@@ -463,6 +463,9 @@ Wildcard command patterns are not supported.
 For a shared-credential tool, add repeatable `--instance '<tool:name>'` to limit all selections of that tool to the named instances.
 Without a limit, a selection covers every instance the creator can use, including later ones.
 For credential issuance, a selection such as `--exact 'awx-axi:user token-create' --write` opts into the reviewed operation.
+Exact API, raw and native picks and Falcon `identity graphql` are read grants that never send a write.
+Use repeatable `--api-write '<tool:command>'` with `--write` to select one that may also send writes, for example `--api-write 'falcon-axi:identity graphql' --write`.
+An API write pick on any other command is refused at creation.
 Exact selections can be used alone or alongside tool-wide grants; see the [credential-producing boundary](safety.md#delegated-sessions) before selecting them.
 SSO creators use `--sso` instead of `--password-stdin` and approve the displayed browser code.
 Use `artium-axi token list` and `artium-axi token revoke <id>` to manage tokens.

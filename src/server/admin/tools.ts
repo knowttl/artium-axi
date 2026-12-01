@@ -177,7 +177,8 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
     const { rawApiMode, rawApiRoutes, ...fields } = row
     const adapter = adapters.find(adapter => adapter.name === tool)
     return adminToolSchema.parse({ ...fields, version: toolManifests[tool].version, enabled: Boolean(row.enabled),
-      nativeSettings, readOnly, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false, routes: parseRawApiRoutes(rawApiRoutes) },
+      nativeSettings, readOnly, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false,
+        openWrites: adapter?.rawApi?.commands.some(command => adapter.openPassthroughs?.includes(command)) ?? false, routes: parseRawApiRoutes(rawApiRoutes) },
       health: { ...health, readOnly, ...(diagnostic ? { diagnostic } : {}) } })
   }
   function readCredential(tool: ToolName): z.infer<typeof adminCredentialSchema> {

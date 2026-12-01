@@ -8,7 +8,7 @@ import type { Adapter, PreparedCall } from '../adapters/types.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
-import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool } from '../auth/delegations.js'
+import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, passthroughReadOnly } from '../auth/delegations.js'
 import type { CredentialReference } from '../store/credential-store.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { checkRawApiPolicy, checkToolPolicy } from '../policy/policy.js'
@@ -53,6 +53,7 @@ export async function runTool<Credential>(
     let familyId: string | undefined
     let readOnly = false
     let instanceReadOnly = false
+    let readGrant = false
     let rawReadWrites = false
     let credentialCommands: string[] = []
     let reference: CredentialReference | undefined
@@ -154,12 +155,15 @@ export async function runTool<Credential>(
       if (executesWrite && adapter.authorizeOperation) {
         const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)
         const classification = adapter.classify(args, input)
-        if (classification.effect === 'write') adapter.authorizeOperation(classification.command, settings, args, input)
+        if (classification.effect === 'write' && !adapter.openPassthroughs?.includes(classification.command)) adapter.authorizeOperation(classification.command, settings, args, input)
         for (const operation of adapter.nestedOperations?.(args, input) ?? []) {
           if (operation.effect === 'write') adapter.authorizeOperation(operation.command, settings)
         }
       }
-      if (principal?.delegation && reference) authorizeDelegatedCall(db, userId, principal.delegation, adapter, args, input, continuationCommand, reference.id, resolver)
+      if (principal?.delegation && reference) {
+        const operations = authorizeDelegatedCall(db, userId, principal.delegation, adapter, args, input, continuationCommand, reference.id, resolver)
+        readGrant = !!operations[0] && passthroughReadOnly(principal.delegation.scopeJson, adapter, operations[0].command, reference.id)
+      }
       if (adapter.name === 'shodan-axi') checkShodanQueryCredits(db, args)
     } catch (error) {
       recordApiDecision('refused')
@@ -234,7 +238,7 @@ export async function runTool<Credential>(
         audit.record({ ...identity, event: 'denial', outcome: 'FLAG_BLOCKED' })
         throw new ArtiumError('FLAG_BLOCKED')
       }
-      if ((readOnly || instanceReadOnly) && !(adapter.name === 'vectra-axi' && preview)
+      if ((readOnly || instanceReadOnly || readGrant) && !(adapter.name === 'vectra-axi' && preview)
         && !(instanceReadOnly && !readOnly && prepared.nativeReadOnlyPreview)) {
         prepared.environment = { ...prepared.environment, [`${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`]: 'true' }
       }

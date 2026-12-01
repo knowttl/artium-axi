@@ -506,13 +506,14 @@ Set the tool's mode on its **Raw API** tab, shown only for tools with raw API ro
 Falcon, Tenable and AWX offer all three modes.
 Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes.
 Both [Raw API access](safety.md#raw-api-access) settings must permit a call, and a new tool grant starts without raw access.
-Raw write execution also requires the tool's write gate and native confirmation: Falcon and Tenable require Allow writes and their exact raw operation; see the [AWX write boundary](safety.md#write-gates-by-tool) for its additional grants.
+Raw write execution also requires the tool's write gate and native confirmation: Tenable requires Allow writes and its exact raw operation; see the [AWX write boundary](safety.md#write-gates-by-tool) for its additional grants.
 These tool gates also apply to raw write previews.
+Falcon opens its raw writes: in Read and writes mode they need no Allow writes, operation grant, write route or confirmation, and Read mode still refuses them.
 Each change is recorded as an `admin-change` audit event for the tool, with actions such as `set-tool-raw-api-read` and `grant-role-raw-api`; a request that changes nothing records nothing.
 
 Each tool with raw API routes also has route patterns, set under **Route patterns** on its **Raw API** tab.
 They are never accepted from a client or forwarded to the tool, and each change is an `admin-change` event with action `set-tool-raw-api-routes` listing the added and removed patterns.
-Write routes are required for any raw write: with none, every raw write is refused whatever the mode.
+Write routes are required for any raw write, except on Falcon: with none, every raw write is refused whatever the mode, and Falcon raw writes, like raw reads, may use any path.
 Tools whose raw routes can only read show GET routes only.
 Each write route is a method and a relative path, such as `PATCH _apis/wit/workitems/*`; the method is `POST`, `PATCH`, `PUT` or `DELETE`.
 GET routes are optional relative paths; with none, raw reads may use any path, and with some, a raw read must match one.

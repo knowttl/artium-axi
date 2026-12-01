@@ -807,9 +807,6 @@
       } },
       { "title": "Malware search", "operations": {
         "malquery search": { "label": "Search samples" }
-      } },
-      { "title": "Raw API", "operations": {
-        "raw write": { "label": "Raw API write", "risk": ["delete"] }
       } }
     ]
   },

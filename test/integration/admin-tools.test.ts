@@ -698,7 +698,7 @@ test('Falcon discovery and health report the preserved legacy RTR grant', async 
   const tool = toolsResponseSchema.parse(await discovery.json()).tools.find(tool => tool.name === 'falcon-axi')!
   expect(tool).toMatchObject({ status: 'ok', readOnly: false })
   expect(toolView(tool)).toContain('readOnly: false\n')
-  expect(toolsView([tool])).toContain('falcon-axi,ok,"1.3.0",false,1\n')
+  expect(toolsView([tool])).toContain('falcon-axi,ok,"1.4.0",false,1\n')
   const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
   const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
   const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
@@ -1972,7 +1972,7 @@ test('Falcon write switch activates only the selected saved MalQuery operation',
     ...values['falcon-axi'], writes: { allowWrites: true, operations: ['malquery search'] } })
   const detail = await (await request('GET', '/falcon-axi')).json()
   expect(detail).toMatchObject({ readOnly: false, writeAccess: { capable: true, enabled: true, allowedOperations: ['malquery search'] } })
-  expect([...detail.writeAccess.supportedOperations].sort()).toEqual(['host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'raw write', 'rtr run', 'search start', 'search stop'])
+  expect([...detail.writeAccess.supportedOperations].sort()).toEqual(['host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'rtr run', 'search start', 'search stop'])
 })
 
 test.each([
@@ -2309,7 +2309,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
   expect(response.status).toBe(200)
   const { tools } = await response.json() as { tools: unknown[] }
   expect(tools.map(tool => adminToolSchema.parse(tool))).toMatchObject([
-    { name: 'falcon-axi', version: '1.3.0', health: { status: 'unconfigured' } },
+    { name: 'falcon-axi', version: '1.4.0', health: { status: 'unconfigured' } },
     { name: 'vectra-axi', version: '0.1.14', health: { status: 'unconfigured' } },
     { name: 'az-axi', version: '0.1.17', health: { status: 'unconfigured' } },
     { name: 'mg-axi', version: '0.1.21', health: { status: 'disabled' } },
@@ -3149,12 +3149,13 @@ test('tools report the Raw API modes they can be set to', async () => {
   const { tools } = await (await request('GET', '')).json() as { tools: unknown[] }
   const rawApi = Object.fromEntries(tools.map(item => adminToolSchema.parse(item)).map(item => [item.name, item.rawApi]))
   const routes = { get: [], write: [] }
-  expect(rawApi['az-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, routes })
-  expect(rawApi['vectra-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: false, routes })
-  for (const tool of ['falcon-axi', 'tenable-axi', 'awx-axi']) {
-    expect(rawApi[tool]).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, routes })
+  expect(rawApi['az-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: false, routes })
+  expect(rawApi['vectra-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: false, openWrites: false, routes })
+  for (const tool of ['tenable-axi', 'awx-axi']) {
+    expect(rawApi[tool]).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: false, routes })
   }
-  expect(rawApi['ldap-axi']).toEqual({ mode: 'off', modes: [], writes: false, routes })
+  expect(rawApi['falcon-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: true, routes })
+  expect(rawApi['ldap-axi']).toEqual({ mode: 'off', modes: [], writes: false, openWrites: false, routes })
 })
 
 const rawApiRoutes = (tool: string) => db.prepare('SELECT raw_api_routes AS routes, revision FROM tools WHERE name = ?').get(tool)

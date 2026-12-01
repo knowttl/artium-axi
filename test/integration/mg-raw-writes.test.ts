@@ -104,7 +104,7 @@ const entry = (id: string, method: string, url: string) => ({ id, method, url })
 test.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])('delegated batch checks the inner %s command', async method => {
   const grant = (commands: string[]) => {
     const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'mg-axi', commands }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600000 }, [adapter])
+      scope: { tools: [{ tool: 'mg-axi', commands, apiWrites: true }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600000 }, [adapter])
     return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
   }
   const args = batch([entry('1', method, rawPath)])

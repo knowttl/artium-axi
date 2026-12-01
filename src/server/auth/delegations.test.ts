@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { migrate } from '../store/db.js'
-import { authorizeDelegatedCall, authorizeDelegatedOperation, checkDelegation, classifyDelegatedCommand, delegatedCommands, delegatedDiscovery, delegatedInstanceIds, resolveDelegatedCommand } from './delegations.js'
+import { authorizeDelegatedCall, authorizeDelegatedOperation, checkDelegation, classifyDelegatedCommand, createDelegation, delegatedCommands, delegatedDiscovery, delegatedInstanceIds, passthroughReadOnly, resolveDelegatedCommand } from './delegations.js'
 import { delegationScopeSchema } from '../../shared/api.js'
 import { createAzAdapter } from '../adapters/az.js'
 import { createAdoAdapter } from '../adapters/ado.js'
@@ -408,16 +408,112 @@ test.each([
   { adapter: createTenableAdapter(source, writeLog), command: 'raw get', effect: 'read' },
   { adapter: createTenableAdapter(source, writeLog), command: 'raw write', effect: 'read' },
   { adapter: createTenableAdapter(source, writeLog), command: 'raw write', effect: 'write' },
-] as const)('$adapter.name $command requires an exact grant for $effect', ({ adapter, command, effect }) => {
-  const wide = { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, instances: ['wide'] }] }), readOnly: false }
-  const exact = { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [resolveDelegatedCommand(command, adapter)], instances: ['exact'] }] }), readOnly: false }
+] as const)('$adapter.name $command requires an exact grant for $effect, and a write grant to write', ({ adapter, command, effect }) => {
+  const scope = (item: object) => ({ scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, ...item }] }), readOnly: false })
+  const wide = scope({ instances: ['wide'] })
+  const read = scope({ commands: [resolveDelegatedCommand(command, adapter)], instances: ['exact'] })
+  const write = scope({ commands: [resolveDelegatedCommand(command, adapter)], instances: ['exact'], apiWrites: true })
   expect(() => checkDelegation(wide.scopeJson, false, adapter, command, effect))
     .toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
-  expect(() => checkDelegation(exact.scopeJson, false, adapter, command, effect)).not.toThrow()
+  if (effect === 'read') expect(() => checkDelegation(read.scopeJson, false, adapter, command, effect)).not.toThrow()
+  else expect(() => checkDelegation(read.scopeJson, false, adapter, command, effect)).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
+  expect(() => checkDelegation(write.scopeJson, false, adapter, command, effect)).not.toThrow()
   expect(delegatedCommands(wide.scopeJson, false, adapter)).not.toContain(command)
-  expect(delegatedCommands(exact.scopeJson, false, adapter)).toContain(command)
+  expect(delegatedCommands(write.scopeJson, false, adapter)).toContain(command)
   expect(delegatedInstanceIds(wide, adapter.name, command)).toEqual(new Set())
-  expect(delegatedInstanceIds(exact, adapter.name, command)).toEqual(new Set(['exact']))
+  expect(delegatedInstanceIds(write, adapter.name, command)).toEqual(new Set(['exact']))
+})
+
+test('a Falcon raw write is discoverable only under a write grant', () => {
+  const adapter = createFalconAdapter(source)
+  const scope = (item: object) => JSON.stringify({ tools: [{ tool: adapter.name, commands: ['raw write'], ...item }] })
+  expect(delegatedCommands(scope({}), false, adapter)).not.toContain('raw write')
+  expect(delegatedCommands(scope({ apiWrites: true }), false, adapter)).toContain('raw write')
+})
+
+test.each([
+  { name: 'Azure DevOps api', adapter: createAdoAdapter(source), args: ['api', 'PATCH', '_apis/wit/workitems/1', '--body', '{}'], command: 'api' },
+  { name: 'Azure api', adapter: createAzAdapter(source, writeLog), args: ['api', 'PUT', '/subscriptions/synthetic/resourceGroups/synthetic', '--body', '{}', '--execute'], command: 'api' },
+  { name: 'Falcon identity graphql', adapter: createFalconAdapter(source), args: ['identity', 'graphql', '--query', 'mutation { synthetic }'], command: 'identity graphql' },
+])('a read $name grant never sends a write, and a write grant does', ({ adapter, args, command }) => {
+  const classification = classifyDelegatedCommand(adapter, args)
+  expect(classification).toEqual({ command, effect: 'write' })
+  const scope = (item: object) => JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], ...item }] })
+  expect(() => checkDelegation(scope({}), false, adapter, command, 'write')).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
+  expect(() => checkDelegation(scope({}), false, adapter, command, 'read')).not.toThrow()
+  expect(() => checkDelegation(scope({ apiWrites: true }), false, adapter, command, 'write')).not.toThrow()
+  expect(() => checkDelegation(scope({ apiWrites: true }), true, adapter, command, 'write')).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
+})
+
+test('a tool-wide Falcon grant runs identity graphql queries but never its mutations', () => {
+  const adapter = createFalconAdapter(source)
+  const scope = JSON.stringify({ tools: [{ tool: adapter.name }] })
+  expect(() => checkDelegation(scope, false, adapter, 'identity graphql', 'read')).not.toThrow()
+  expect(() => checkDelegation(scope, false, adapter, 'identity graphql', 'write')).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
+  expect(passthroughReadOnly(scope, adapter, 'identity graphql')).toBe(true)
+})
+
+test.each([
+  { grant: 'tool-wide', item: {}, instanceId: undefined, expected: true },
+  { grant: 'exact read', item: { commands: ['identity graphql'] }, instanceId: undefined, expected: true },
+  { grant: 'exact write', item: { commands: ['identity graphql'], apiWrites: true }, instanceId: undefined, expected: false },
+  { grant: 'exact write on another instance', item: { commands: ['identity graphql'], apiWrites: true, instances: ['lab'] }, instanceId: 'production', expected: true },
+  { grant: 'exact write on the instance', item: { commands: ['identity graphql'], apiWrites: true, instances: ['lab'] }, instanceId: 'lab', expected: false },
+])('a $grant Falcon grant sets the passthrough read-only switch: $expected', ({ item, instanceId, expected }) => {
+  const scope = JSON.stringify({ tools: [{ tool: 'falcon-axi', ...item }] })
+  expect(passthroughReadOnly(scope, createFalconAdapter(source), 'identity graphql', instanceId)).toBe(expected)
+})
+
+test('only open passthroughs set the passthrough read-only switch', () => {
+  const scope = JSON.stringify({ tools: [{ tool: 'falcon-axi' }, { tool: 'ado-axi', commands: ['api'] }] })
+  expect(passthroughReadOnly(scope, createFalconAdapter(source), 'host list')).toBe(false)
+  expect(passthroughReadOnly(scope, createAdoAdapter(source), 'api')).toBe(false)
+})
+
+test.each([
+  { name: 'Falcon raw write', adapter: createFalconAdapter(source), args: ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], code: undefined },
+  { name: 'Falcon identity graphql mutation', adapter: createFalconAdapter(source), args: ['identity', 'graphql', '--query', 'mutation { synthetic }'], code: undefined },
+  { name: 'Tenable raw write', adapter: createTenableAdapter(source, writeLog), args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'], code: 'FLAG_BLOCKED' },
+])('a delegated $name write grant with Allow writes off: $code', ({ adapter, args, code }) => {
+  const db = new Database(':memory:')
+  try {
+    migrate(db)
+    db.exec(`INSERT INTO users (id, username, display_name, password_hash)
+      VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'CANARY-hash');
+      INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
+      INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role')`)
+    db.prepare("INSERT INTO tools (name, enabled, pinned_version, native_settings) VALUES (?, 1, 'synthetic', '{}')").run(adapter.name)
+    db.prepare("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', ?)").run(adapter.name)
+    const command = classifyDelegatedCommand(adapter, args).command
+    const delegation = { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], apiWrites: true }] }), readOnly: false }
+    const authorize = () => authorizeDelegatedCall(db, 'synthetic-user', delegation, adapter, args)
+    if (code) expect(authorize).toThrow(expect.objectContaining({ code }))
+    else expect(authorize).not.toThrow()
+  } finally { db.close() }
+})
+
+test.each([
+  { name: 'a read-only token', readOnly: true, item: { tool: 'falcon-axi', commands: ['identity graphql'], apiWrites: true } },
+  { name: 'a tool-wide selection', readOnly: false, item: { tool: 'falcon-axi', apiWrites: true } },
+  { name: 'a named command', readOnly: false, item: { tool: 'falcon-axi', commands: ['host list'], apiWrites: true } },
+  { name: 'a named write', readOnly: false, item: { tool: 'falcon-axi', commands: ['search start'], apiWrites: true } },
+] as const)('minting refuses an API write selection on $name', ({ readOnly, item }) => {
+  const db = new Database(':memory:')
+  try {
+    migrate(db)
+    db.exec(`INSERT INTO users (id, username, display_name, password_hash)
+      VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'CANARY-hash');
+      INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
+      INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role');
+      INSERT INTO tools (name, enabled, pinned_version) VALUES ('falcon-axi', 1, 'synthetic');
+      INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'falcon-axi')`)
+    const mint = (tools: object[], readOnly: boolean) => createDelegation(db, 'synthetic-user',
+      { label: 'Synthetic', scope: { tools } as never, readOnly, reusable: false, expiresAt: Date.now() + 60_000 }, [createFalconAdapter(source)])
+    expect(() => mint([item], readOnly)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    const minted = mint([{ tool: 'falcon-axi', commands: ['identity graphql', 'raw write'], apiWrites: true }], false)
+    const row = db.prepare('SELECT scope_json FROM delegations WHERE id = ?').get(minted.id) as { scope_json: string }
+    expect(JSON.parse(row.scope_json)).toEqual({ tools: [{ tool: 'falcon-axi', commands: ['identity graphql', 'raw write'], apiWrites: true }] })
+  } finally { db.close() }
 })
 
 test('exact picks do not grant sibling commands', () => {

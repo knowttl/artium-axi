@@ -156,7 +156,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
     } else if (tab === 'writes') {
       panel = { tab, writes: writesProps() }
     } else if (tab === 'raw-api') {
-      panel = { tab, mode: tool.rawApi.mode, options: tool.rawApi.modes.map(mode => ({ mode, ...rawApiModeWords[mode] })), writeRoutes: tool.rawApi.writes,
+      panel = { tab, mode: tool.rawApi.mode, options: tool.rawApi.modes.map(mode => ({ mode, ...rawApiModeWords[mode] })), writeRoutes: tool.rawApi.writes, openWrites: tool.rawApi.openWrites,
         write: tool.rawApi.routes.write.join('\n'), get: tool.rawApi.routes.get.join('\n') }
     } else if (tab === 'access') {
       const instances = db.prepare('SELECT id, name, description FROM credentials WHERE tool = ? ORDER BY name').all(tool.name) as { id: string, name: string, description: string }[]

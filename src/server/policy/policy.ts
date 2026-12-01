@@ -59,7 +59,7 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
   const write = effect === 'write'
   const routes = parseRawApiRoutes(stored)
   const list = write ? routes.write : routes.get
-  if (write && !list.length) throw new ArtiumError('RAW_API_DENIED')
+  if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
   const request = readRawApiCall(adapter, args, input)
   const route = list.length ? request && matchRawApiRoute(list, write, request) : undefined
   if (list.length && !route) throw new ArtiumError('RAW_API_DENIED')

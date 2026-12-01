@@ -35,7 +35,7 @@ export interface ToolProps {
     | { tab: 'instances', instances: InstancesProps }
     | { tab: 'access', access: AccessProps }
     | { tab: 'writes', writes: WritesProps }
-    | { tab: 'raw-api', mode: string, options: { mode: string, label: string, detail: string }[], writeRoutes: boolean, write: string, get: string }
+    | { tab: 'raw-api', mode: string, options: { mode: string, label: string, detail: string }[], writeRoutes: boolean, openWrites: boolean, write: string, get: string }
     | { tab: 'advanced', writeState: string, guide: string, grantNote: boolean, settings: string }
 }
 
@@ -114,7 +114,7 @@ function RawApi({ csrf, api, product, revision, panel }: Pick<ToolProps, 'csrf' 
               {panel.writeRoutes
                 ? <>
                   <TextArea label="Write routes" htmlName="write" value={write} onChange={setWrite} rows={4} hasSpellCheck={false} {...{ 'data-type': 'lines' }} />
-                  <Text as="p" type="supporting">Required for any raw write. Each line is a method and a relative path, such as <code>PATCH _apis/wit/workitems/*</code>. Methods: POST, PATCH, PUT or DELETE.</Text>
+                  <Text as="p" type="supporting">{panel.openWrites ? 'Optional. Leave empty to allow any path for raw writes.' : 'Required for any raw write.'} Each line is a method and a relative path, such as <code>PATCH _apis/wit/workitems/*</code>. Methods: POST, PATCH, PUT or DELETE.</Text>
                 </>
                 : <input type="hidden" name="write" data-type="lines" value={panel.write} />}
               <TextArea label="GET routes (optional)" htmlName="get" value={get} onChange={setGet} rows={4} hasSpellCheck={false} {...{ 'data-type': 'lines' }} />

@@ -135,6 +135,29 @@ test('token create applies tool instances to every selection', async () => {
   ] })
 })
 
+test('token create stores --api-write picks as write grants and --exact picks as read grants', async () => {
+  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  const result = await cli(['token', 'create', '--label', 'Passthrough', '--expires', new Date(Date.now() + 600_000).toISOString(),
+    '--exact', 'falcon-axi:raw get', '--api-write', 'falcon-axi:identity graphql', '--write',
+    '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
+  expect(result.code, result.stdout).toBe(0)
+  const row = db.prepare("SELECT scope_json FROM delegations WHERE label = 'Passthrough'").get() as { scope_json: string }
+  expect(JSON.parse(row.scope_json)).toEqual({ tools: [
+    { tool: 'falcon-axi', commands: ['raw get'] },
+    { tool: 'falcon-axi', commands: ['identity graphql'], apiWrites: true },
+  ] })
+})
+
+test('token create refuses an --api-write pick on a named command without storing a token', async () => {
+  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  const minted = await cli(['token', 'create', '--label', 'Synthetic', '--api-write', 'falcon-axi:host list', '--write', '--expires',
+    new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
+  expect(minted.code, minted.stdout).toBe(2)
+  expect(minted.stdout).toContain('API write selections need a writable token and exact API, raw, native or passthrough commands.')
+  expect(minted.secret).toBe('')
+  expect(db.prepare('SELECT count(*) AS count FROM delegations').get()).toEqual({ count: 0 })
+})
+
 test.each([
   { command: 'exec', grants: ['exec', 'execution show', 'execution cancel'] },
   { command: 'exec', grants: ['exec'] },

@@ -72,21 +72,36 @@ const rawAdapter = (settings: Record<string, unknown> = {}) => createFalconAdapt
 const synthetic = { id: 'synthetic', tool: 'falcon-axi' as const, revision: 1 }
 const nativeWrites = (call: { files: { content: string | Uint8Array }[] }) => JSON.parse(call.files[0].content as string).profiles.artium.writes
 
-test('raw get is a read that never carries the raw-write profile opt-in', async () => {
+test('raw get is a read that never carries a native write opt-in', async () => {
   const call = await rawAdapter(rawGrant).prepare(['raw', 'get', '--path', '/synthetic/v1', '--query', 'limit=5'], synthetic)
   expect(call).toMatchObject({ invocation: { command: 'raw get', help: false }, effect: 'read', environment: { FALCON_AXI_READ_ONLY: 'true' } })
   expect(nativeWrites(call)).toBeUndefined()
 })
 
-test.each([
-  { args: ['--method', 'POST', '--path', '/synthetic/v1'], effect: 'read', readOnly: 'true' },
-  { args: ['--method', 'POST', '--path', '/synthetic/v1', '--execute', '--confirm', 'synthetic'], effect: 'write', readOnly: 'false' },
-])('raw write $args requires the exact grant and carries the native opt-in', async ({ args, effect, readOnly }) => {
-  await expect(rawAdapter().prepare(['raw', 'write', ...args], synthetic)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
-  await expect(rawAdapter({ writes: { allowWrites: true, operations: ['rtr run'] } }).prepare(['raw', 'write', ...args], synthetic)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
-  const call = await rawAdapter(rawGrant).prepare(['raw', 'write', ...args], synthetic)
-  expect(call).toMatchObject({ effect, environment: { FALCON_AXI_READ_ONLY: readOnly } })
-  expect(nativeWrites(call)).toEqual({ allowWrites: true, operations: ['raw-write'] })
+test.each([{}, { writes: { allowWrites: false, operations: ['rtr run'] } }, rawGrant])('raw write sends without a write grant under settings %j', async settings => {
+  const adapter = rawAdapter(settings)
+  const args = ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1']
+  expect(adapter.executesWrite?.(args)).toBe(true)
+  const call = await adapter.prepare(args, synthetic)
+  expect(call).toMatchObject({ effect: 'write', environment: { FALCON_AXI_READ_ONLY: 'false' } })
+  expect(call.args.slice(1)).toEqual(args)
+  expect(nativeWrites(call)).toBeUndefined()
+})
+
+test.each([['--execute'], ['--confirm', 'synthetic']])('raw write refuses the retired %s flag before reading credentials', async (...flag) => {
+  const getCredential = vi.fn(async () => rawCredential)
+  await expect(createFalconAdapter({ getCredential }).prepare(['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', ...flag], synthetic))
+    .rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  expect(getCredential).not.toHaveBeenCalled()
+})
+
+test('raw write and identity graphql are not offered as write operations to grant', () => {
+  const { supportedOperations } = falconWritePolicy.read({})
+  expect(supportedOperations).toEqual(expect.arrayContaining(['identity rule create', 'identity traffic-exclusion remove', 'rtr run']))
+  expect(supportedOperations).not.toContain('raw write')
+  expect(supportedOperations).not.toContain('identity graphql')
+  expect(falconWritePolicy.read({ writes: { allowWrites: true, operations: ['raw write', 'malquery search'] } }).allowedOperations).toEqual(['malquery search'])
+  expect(() => falconWritePolicy.update({}, { enabled: true, operations: ['raw write'], expectedRevision: 1 })).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
 })
 
 test.each([
@@ -118,10 +133,41 @@ test('a rule help request needs no grant', async () => {
   expect(nativeWrites(call)).toBeUndefined()
 })
 
-test('identity graphql reads without a write grant', async () => {
+test('identity graphql reads without a write grant or an injected read-only switch', async () => {
   const call = await rawAdapter().prepare(['identity', 'graphql', '--query', 'query { synthetic }', '--all'], synthetic)
-  expect(call).toMatchObject({ effect: 'read', environment: { FALCON_AXI_READ_ONLY: 'true' } })
+  expect(call).toMatchObject({ effect: 'read', environment: { FALCON_AXI_READ_ONLY: 'false' } })
   expect(nativeWrites(call)).toBeUndefined()
+})
+
+const removal = 'mutation RemoveTrafficInspectionExclusions { removeFromTrafficInspectionExclusionList(input: { ips: ["192.0.2.10"] }) { __typename } }'
+
+test.each([{}, { writes: { allowWrites: false, operations: ['identity traffic-exclusion remove'] } }])('an identity graphql mutation sends as a write without a grant under settings %j', async settings => {
+  const args = ['identity', 'graphql', '--query', removal]
+  const adapter = rawAdapter(settings)
+  expect(adapter.classify(args)).toEqual({ command: 'identity graphql', effect: 'write' })
+  const call = await adapter.prepare(args, synthetic)
+  expect(call).toMatchObject({ effect: 'write', environment: { FALCON_AXI_READ_ONLY: 'false' } })
+  expect(nativeWrites(call)).toBeUndefined()
+})
+
+test.each([
+  ['an anonymous query', '{ mutation }', 'read'],
+  ['a named query selecting a field called mutation', 'query Synthetic { mutation subscription }', 'read'],
+  ['a query whose comment names a mutation', '# mutation Hidden { x }\nquery { synthetic }', 'read'],
+  ['a query whose string argument names a mutation', 'query { synthetic(name: "mutation { x }") }', 'read'],
+  ['a query whose block string names a mutation', 'query { synthetic(name: """mutation { x }""") }', 'read'],
+  ['a mutation after a fragment', 'fragment F on Synthetic { id }\nmutation { synthetic { ...F } }', 'write'],
+  ['a mutation after a comment', '# synthetic\nmutation { synthetic }', 'write'],
+  ['a subscription', 'subscription { synthetic }', 'write'],
+] as const)('identity graphql classifies %s as a %s', (_name, query, effect) => {
+  expect(rawAdapter().classify(['identity', 'graphql', '--query', query])).toEqual({ command: 'identity graphql', effect })
+})
+
+test('identity graphql classifies an uploaded mutation file as a write', async () => {
+  const input = { files: [{ name: 'mutation.graphql', contentBase64: Buffer.from(removal).toString('base64') }] }
+  const args = ['identity', 'graphql', '--query', '@mutation.graphql']
+  expect(rawAdapter().classify(args, input)).toEqual({ command: 'identity graphql', effect: 'write' })
+  expect(await rawAdapter().prepare(args, synthetic, input)).toMatchObject({ effect: 'write' })
 })
 
 const queryUpload = { name: 'query.graphql', contentBase64: Buffer.from('query { synthetic }').toString('base64') }
@@ -149,26 +195,21 @@ test.each([
   expect(getCredential).not.toHaveBeenCalled()
 })
 
-test('the pinned CLI parses an uploaded query file and refuses its mutation before sending', async () => {
+test.each([
+  { name: 'an uploaded identity graphql mutation', args: ['identity', 'graphql', '--query', '@query.graphql'], file: 'query.graphql', body: 'mutation { synthetic }' },
+  { name: 'a raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/identity-protection/combined/graphql/v1', '--body-file', 'body.json'],
+    file: 'body.json', body: '{"query":"mutation { synthetic }"}' },
+])('the pinned CLI refuses $name under the explicit read-only switch before sending', async ({ args, file, body }) => {
   const runner = await Runner.create(join(directory, 'calls'))
   try {
-    const input = { files: [{ name: 'query.graphql', contentBase64: Buffer.from('mutation { synthetic }').toString('base64') }] }
-    const call = await rawAdapter().prepare(['identity', 'graphql', '--query', '@query.graphql'], synthetic, input)
+    const input = { files: [{ name: file, contentBase64: Buffer.from(body).toString('base64') }] }
+    const call = await rawAdapter().prepare(args, synthetic, input)
     const result = await runner.run('synthetic-user', call.executable,
       [join(process.cwd(), 'tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js'), ...call.args.slice(1)],
-      call.environment, call.secrets, call.limits, { ...input, fileArguments: call.fileArguments }, call.files)
+      { ...call.environment, FALCON_AXI_READ_ONLY: 'true' }, call.secrets, call.limits, { ...input, fileArguments: call.fileArguments }, call.files)
     expect(result.exitCode).toBe(1)
     expect(result.stdout + result.stderr).toMatch(/READ_ONLY_VIOLATION/)
   } finally { await runner.shutdown() }
-})
-
-test('a raw write to the Identity Protection GraphQL route carries only the raw-write grant', async () => {
-  const write = ['raw', 'write', '--method', 'POST', '--path', '/identity-protection/combined/graphql/v1', '--body-file', 'body.json']
-  const input = { files: [{ name: 'body.json', contentBase64: Buffer.from('{"query":"mutation { synthetic }"}').toString('base64') }] }
-  await expect(rawAdapter({ writes: { allowWrites: true, operations: ['identity rule create'] } }).prepare(write, synthetic, input)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
-  const call = await rawAdapter(rawGrant).prepare([...write, '--execute', '--confirm', 'synthetic'], synthetic, input)
-  expect(call).toMatchObject({ effect: 'write', environment: { FALCON_AXI_READ_ONLY: 'false' } })
-  expect(nativeWrites(call)).toEqual({ allowWrites: true, operations: ['raw-write'] })
 })
 
 test('raw files are uploaded leaves or the single explicit stdin and nothing else', async () => {
@@ -187,19 +228,6 @@ test('raw files are uploaded leaves or the single explicit stdin and nothing els
     [write, { files: [file] }],
     [[...write, '--body-file', 'body.json'], { files: [file], stdin: '{}' }],
   ] satisfies [string[], RunnerInput][]) await expect(adapter.prepare(args, synthetic, input)).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
-})
-
-test('the pinned CLI previews a raw write from an uploaded body through the injected profile opt-in', async () => {
-  const runner = await Runner.create(join(directory, 'calls'))
-  try {
-    const input = { files: [{ name: 'body.json', contentBase64: Buffer.from('{"synthetic":true}').toString('base64') }] }
-    const call = await rawAdapter(rawGrant).prepare(['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', '--body-file', 'body.json'], synthetic, input)
-    const args = [join(process.cwd(), 'tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js'), ...call.args.slice(1)]
-    const result = await runner.run('synthetic-user', call.executable, args, call.environment, call.secrets, call.limits,
-      { ...input, fileArguments: call.fileArguments }, call.files)
-    expect(result.exitCode, result.stdout + result.stderr).toBe(0)
-    expect(result.stdout).toMatch(/preview:[\s\S]*method: POST[\s\S]*body_bytes: 18/)
-  } finally { await runner.shutdown() }
 })
 
 test.each([
@@ -223,25 +251,6 @@ test('falcon binds the credential id and revision for reads and raw writes', asy
     const call = await rawAdapter(rawGrant).prepare(args, { ...synthetic, revision: 7 })
     expect(call.environment.FALCON_AXI_CREDENTIAL_REVISION).toBe('synthetic:7')
   }
-})
-
-test('the pinned CLI refuses a raw write confirmation previewed under another credential instance', async () => {
-  const runner = await Runner.create(join(directory, 'calls'))
-  const input = { files: [{ name: 'body.json', contentBase64: Buffer.from('{"synthetic":true}').toString('base64') }] }
-  const write = ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', '--body-file', 'body.json']
-  const cli = join(process.cwd(), 'tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js')
-  const run = async (args: string[], instance: typeof synthetic) => {
-    const call = await rawAdapter(rawGrant).prepare(args, instance, input)
-    return runner.run('synthetic-user', call.executable, [cli, ...call.args.slice(1)], call.environment, call.secrets, call.limits,
-      { ...input, fileArguments: call.fileArguments }, call.files)
-  }
-  try {
-    const preview = await run(write, synthetic)
-    const confirm = /confirm: (.+)/.exec(preview.stdout)![1].replace(/^"|"$/g, '')
-    const other = await run([...write, '--execute', '--confirm', confirm], { ...synthetic, id: 'other-falcon' })
-    expect(other.exitCode).not.toBe(0)
-    expect(other.stdout + other.stderr).toContain('CREDENTIAL_CHANGED')
-  } finally { await runner.shutdown() }
 })
 
 test('Falcon write switch keeps MalQuery off for legacy RTR opt-ins and retains choices while disabled', () => {
