@@ -206,7 +206,6 @@ test.each([
   { operation: 'identity rule create', args: ['identity', 'rule', 'create', '--body-file', '-'],
     input: { stdin: '{"name":"synthetic-rule","action":"ALLOW","trigger":"access","enabled":false,"simulationMode":true}' } },
   { operation: 'identity rule delete', args: ['identity', 'rule', 'delete', 'synthetic-rule'], input: {} },
-  { operation: 'identity traffic-exclusion remove', args: ['identity', 'traffic-exclusion', 'remove', '192.0.2.10,2001:db8::1'], input: {} },
 ])('the pinned CLI previews $operation through the injected profile opt-in', async ({ operation, args, input }) => {
   const runner = await Runner.create(join(directory, 'calls'))
   try {

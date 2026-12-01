@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TLSSocket } from 'node:tls'
 import { build } from 'esbuild'
-import { decode } from '@toon-format/toon'
+import { decode, encode } from '@toon-format/toon'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { copyClientInput } from './fixtures/client-inputs.js'
 import { createTestCertificates } from './fake-service/certificates.js'
@@ -693,6 +693,24 @@ test.each([
   expect(result.code).toBe(exitCode)
   expect(result[stream]).toBe(`help[1]:\n  Re-read the list with \`artium-axi --instance ${resolved ?? selector[1]} falcon-axi identity graphql ${query}\`\n`)
   expect(requests).toEqual([{ path: '/v1/tools/falcon-axi/run', token: 'Bearer CANARY-cli-token',
+    body: { args, ...(selector.length ? { instance: selector[1] } : {}) }, version: cliVersion }])
+})
+
+test.each([
+  { stream: 'stdout', selector: ['--instance', 'synthetic-a'], resolved: 'synthetic-a' },
+  { stream: 'stderr', selector: ['--instance', 'synthetic-b'], resolved: undefined },
+  { stream: 'stdout', selector: [], resolved: 'synthetic-a' },
+] as const)('ADO route guidance on $stream retains the managed instance', async ({ stream, selector, resolved }) => {
+  const args = ['api', 'GET', 'unknown-route']
+  const native = encode({ error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
+    help: ['Not Found', 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }) + '\n'
+  requests = []
+  response = { status: 200, body: { ...instanceRunResponse.body, source: 'ado-axi', instance: resolved, exitCode: 1,
+    stdout: '', stderr: '', [stream]: native, outputBytes: { stdout: 0, stderr: 0, [stream]: Buffer.byteLength(native) } } }
+  const result = await cli([...selector, 'ado-axi', ...args])
+  expect(result.code).toBe(1)
+  expect(result[stream]).toContain(`Azure DevOps REST API paths start with _apis/, for example \`artium-axi --instance ${resolved ?? selector[1]} ado-axi api _apis/pipelines\``)
+  expect(requests).toEqual([{ path: '/v1/tools/ado-axi/run', token: 'Bearer CANARY-cli-token',
     body: { args, ...(selector.length ? { instance: selector[1] } : {}) }, version: cliVersion }])
 })
 

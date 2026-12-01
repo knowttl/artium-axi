@@ -211,7 +211,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
   const executable = new RegExp(`^(?:artium-axi |npx -y @knowttl/)?${tool}(?=\\s|$)`)
   if (executable.test(output.replace(/^[ \t]*(?:(?:Command|Native operation|Examples|Usage): )?/, ''))
     || tool === 'ado-axi' && output.startsWith('Dedicated write commands require ADO_AXI_WRITES=1 ')
-    || tool === 'ldap-axi' && ldapHelp.test(output)) return hostedHelp(output, tool, flags, true)
+    || tool === 'ldap-axi' && ldapHelp.test(output)) return hostedHelp(output, tool, flags, true, invocation?.instance)
   let spans: Span[]
   let field: Help['field']
   let unknownOutcome = false
@@ -244,7 +244,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
     }
   }
   catch { return output }
-  const replacements = spans.map(span => hostedHelp(span.value, tool, flags, /^[ \t]*(?:Command|Native operation|Examples|Usage):/m.test(span.value)))
+  const replacements = spans.map(span => hostedHelp(span.value, tool, flags, /^[ \t]*(?:Command|Native operation|Examples|Usage):/m.test(span.value), invocation?.instance))
   if (field && replacements.some(value => !value.trim())) {
     const values = replacements.filter(value => value.trim())
     const help = field.array ? values : values[0] ?? ''
@@ -354,7 +354,7 @@ function managedFlagRanges(command: string, tool: string): [number, number][] {
   return ranges
 }
 
-function hostedHelp(help: string, tool: string, flags: string[], commands: boolean): string {
+function hostedHelp(help: string, tool: string, flags: string[], commands: boolean, instance?: string): string {
   if ((tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi')
     && (new RegExp(`\\b${tool} (?:auth|config|profile|setup|update)\\b`).test(help)
       || /\b(?:(?:UNIFI|GITEA)_AXI_[A-Z_]+|PROXMOX_AXI_(?!(?:STREAM|RESULT)_FD\b)[A-Z_]+)\b/.test(help))) {
@@ -441,7 +441,8 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
         || !/(?:\bado-axi (?:config|update)\b|\baz (?:CLI )?login\b|\baz login\b|\bADO_[A-Z_]+\b|\bPAT\b.*\benv\b|stdin|piped|--profile|--org\b|--config\b)/i.test(line))
       .map(line => line.replace(/<path\|url>/g, '<relative-path>').replace(/--timeout 1800/g, '--timeout 50')
         .replace(/^([ \t]*MSYS_NO_PATHCONV=1 )ado-axi(?=\s|$)/, '$1artium-axi ado-axi')
-        .replace(/^(Azure DevOps REST API paths start with _apis\/, for example `)(ado-axi api _apis\/pipelines`)$/, '$1artium-axi $2')
+        .replace(/^(Azure DevOps REST API paths start with _apis\/, for example `)(ado-axi api _apis\/pipelines`)$/,
+          instance === undefined ? '$1artium-axi $2' : `$1artium-axi --instance ${instance} $2`)
         .replace('raw REST escape hatch for everything else', 'REST calls on managed paths')
         .replace(/ \| config\b/g, '')).join('\n')
     if (!help.trim()) help = guidance

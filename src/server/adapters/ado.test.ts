@@ -388,9 +388,10 @@ test.each([
   const document = { error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
     help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }
   const expected = serialize({ ...document,
-    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `artium-axi ado-axi api _apis/pipelines`'] })
-  expect(rewriteSuggestions(serialize(document), 'ado-axi')).toBe(expected)
-  expect(rewriteSuggestions(expected, 'ado-axi')).toBe(expected)
+    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `artium-axi --instance synthetic-a ado-axi api _apis/pipelines`'] })
+  const invocation = { command: 'api unknown-route', help: false, instance: 'synthetic-a' }
+  expect(rewriteSuggestions(serialize(document), 'ado-axi', false, invocation)).toBe(expected)
+  expect(rewriteSuggestions(expected, 'ado-axi', false, invocation)).toBe(expected)
 })
 
 test.each(['json', 'toon'])('preserves the Git Bash assignment in %s command suggestions', format => {
