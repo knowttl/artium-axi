@@ -212,6 +212,7 @@ export async function runTool<Credential>(
     }
     audit.record({ ...identity, event: 'run-start', outcome: 'started', args, sensitive: adapter.sensitiveArguments(args) })
     let write: PreparedCall['write']
+    let passthroughWrite: string | undefined
     let journal: Awaited<ReturnType<typeof prepareRunJournal>> | undefined
     let reservation: ReturnType<ProtectedResults['reserve']> | undefined
     let failure: Extract<AuditEvent, { event: 'run-terminal' }>['failure']
@@ -302,6 +303,7 @@ export async function runTool<Credential>(
           ...(protectedResult.source === 'proxmox' ? { trustRevision: proxmoxTrust(db, reference) } : {}) })
       }
       write = prepared.write
+      if (!prepared.invocation?.help && prepared.effect === 'write' && adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) passthroughWrite = prepared.invocation!.command
       const preparedJournal = await prepareRunJournal(prepared.environment, adapter.name, prepared.effect, write,
         !!adapter.openPassthroughs?.includes(prepared.invocation?.command ?? ''))
       journal = preparedJournal
@@ -396,7 +398,7 @@ export async function runTool<Credential>(
         result = unknownWriteResult(await journal.auditId(), execution.durationMs ?? Date.now() - started,
           execution.outputBytes ?? { stdout: 0, stderr: 0 })
       } else {
-        const unknownOutcome = !!write && !!execution && (!!completed || !!runnerError
+        const unknownOutcome = (!!write || !!passthroughWrite) && !!execution && (!!completed || !!runnerError
           && ['TIMEOUT', 'CANCELLED', 'PROCESS_SIGNAL', 'SECRET_IN_OUTPUT', 'OUTPUT_LIMIT', 'UNKNOWN_OUTCOME', 'TEMP_UNAVAILABLE'].includes(runnerError.code))
         if (write && unknownOutcome) {
           const command = write.checkArgs.length && ['artium-axi', adapter.name, ...write.checkArgs].map(value =>
@@ -407,6 +409,13 @@ export async function runTool<Credential>(
               : `The operation may have changed state and was not retried. ${command ? `Check current state before trying again: ${command}${write.afterCheck ? '. ' : ''}` : ''}${write.afterCheck ?? ''}`),
           { durationMs: execution.durationMs, outputBytes: execution.outputBytes, processStarted: true,
             truncated: execution.truncated, recovery })
+          Object.defineProperty(failure, 'cause', { value: error })
+          error = failure
+        } else if (passthroughWrite && unknownOutcome) {
+          const failure = Object.assign(new RunnerError(completed && error instanceof ArtiumError ? error.code : 'UNKNOWN_OUTCOME',
+            `Unknown outcome for ${adapter.name} ${passthroughWrite}.`,
+            'The request may have changed remote state and was not retried. Check current remote state with a read before sending it again.'),
+          { durationMs: execution.durationMs, outputBytes: execution.outputBytes, processStarted: true, truncated: execution.truncated })
           Object.defineProperty(failure, 'cause', { value: error })
           error = failure
         }

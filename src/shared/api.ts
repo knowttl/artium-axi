@@ -524,7 +524,6 @@ export const adminToolRoutes = {
   rawApi: { method: 'PATCH', path: '/v1/admin/tools/:tool/raw-api',
     input: z.strictObject({ mode: rawApiModeSchema, expectedRevision: z.number().int().positive() }),
     response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  // GET patterns are relative paths and optional; write patterns are "METHOD path" and optional; when set, a raw write must match one.
   // A "*" segment matches one segment and a final "**" matches any deeper path.
   rawApiRoutes: { method: 'PUT', path: '/v1/admin/tools/:tool/raw-api/routes',
     input: rawApiRoutesSchema.extend({ expectedRevision: z.number().int().positive() }),

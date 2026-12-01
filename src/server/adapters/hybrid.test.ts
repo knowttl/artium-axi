@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -161,9 +161,12 @@ test('the pinned CLI refuses an API write under the explicit read-only override 
       mkdirSync(dirname(join(directory, file.name)), { recursive: true })
       writeFileSync(join(directory, file.name), file.content, { mode: 0o600 })
     }
-    const result = spawnSync(process.execPath, [join(process.cwd(), 'tools/node_modules/@knowttl/hybrid-axi/bin/hybrid-axi.js'), ...call.args],
-      { cwd: directory, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: directory, ...call.environment, HYBRID_AXI_READ_ONLY: 'true' } })
+    const egress = join(directory, 'egress.log')
+    const result = spawnSync(process.execPath, ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
+      join(process.cwd(), 'tools/node_modules/@knowttl/hybrid-axi/bin/hybrid-axi.js'), ...call.args],
+    { cwd: directory, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: directory, ...call.environment, HYBRID_AXI_READ_ONLY: 'true', ARTIUM_TEST_EGRESS_LOG: egress } })
     expect(result.status).not.toBe(0)
     expect(result.stdout + result.stderr).toContain('WRITES_DISABLED')
+    expect(existsSync(egress)).toBe(false)
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })

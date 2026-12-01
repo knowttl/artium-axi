@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
@@ -123,7 +123,7 @@ test.each([
   [['storage', 'blob', 'list', '--account-name=synthetic', '--container-name=synthetic'], 'storageToken'],
   [['keyvault', 'secret', 'list', '--vault-name=synthetic'], 'vaultToken'],
   [['acr', 'repository', 'list', '--name=synthetic'], 'registryToken'],
-] as const)('migrated az profile uses the brokered %s token through its shipped schema: %s', async (args, field, readOnly = false) => {
+] as const)('migrated az profile uses the brokered %s token through its shipped schema: %s', async (args, field, readOnly: boolean = false) => {
   const transport = new FakeTokenTransport()
   const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog,
     new AzureTokenCache(transport), loadCredentialProfile('az-axi', 'tools/node_modules/@knowttl/az-axi/axi-credential.schema.json'))
@@ -153,7 +153,7 @@ test.each([
   ['storage', ['storage', 'blob', 'list', '--account-name=synthetic', '--container-name=synthetic'], 'storage'],
   ['vault', ['keyvault', 'secret', 'list', '--vault-name=synthetic'], 'vault'],
   ['registry', ['acr', 'repository', 'list', '--name=synthetic'], 'registry'],
-] as const)('%s selects only the required token and retains native settings', async (_name, args, resource, readOnly = false) => {
+] as const)('%s selects only the required token and retains native settings', async (_name, args, resource, readOnly: boolean = false) => {
   const transport = new FakeTokenTransport()
   const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog, new AzureTokenCache(transport))
   const call = await adapter.prepare(args, reference)
@@ -399,10 +399,13 @@ test.each([
       mkdirSync(dirname(join(cwd, file.name)), { recursive: true, mode: 0o700 })
       writeFileSync(join(cwd, file.name), file.content, { mode: 0o600 })
     }
-    const result = spawnSync(process.execPath, [join(process.cwd(), 'tools/node_modules/@knowttl/az-axi/dist/bin/az-axi.js'), ...call.args],
-      { encoding: 'utf8', cwd, env: { PATH: process.env.PATH, ...call.environment } })
+    const egress = join(cwd, 'egress.log')
+    const result = spawnSync(process.execPath, ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
+      join(process.cwd(), 'tools/node_modules/@knowttl/az-axi/dist/bin/az-axi.js'), ...call.args],
+    { encoding: 'utf8', cwd, env: { PATH: process.env.PATH, ...call.environment, ARTIUM_TEST_EGRESS_LOG: egress } })
     expect(result.status).not.toBe(0)
     expect(decode(result.stdout)).toMatchObject({ code: 'READ_ONLY', error: expect.stringContaining(message) })
+    expect(existsSync(egress)).toBe(false)
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

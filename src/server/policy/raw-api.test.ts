@@ -92,6 +92,8 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'ROLLOUT', path: 'deployments/x', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'logs', 'synthetic', '--container', 'c'], {},
     { method: 'LOGS', path: 'synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ['kubernetes-axi', ['native', '--', 'logs', '-p', 'synthetic'], {},
+    { method: 'LOGS', path: 'synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'get', 'pods', '-Ah', '--help=false'], {},
     { method: 'GET', path: 'pods', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['mg-axi', ['api', 'post', '--confirm', 'synthetic', '/users'], {},

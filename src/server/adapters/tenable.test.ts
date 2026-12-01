@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -131,11 +131,14 @@ test.each([
   try {
     const input = { files: [{ name: 'body.json', contentBase64: Buffer.from(body).toString('base64') }] }
     const call = await adapter.prepare(['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json'], reference, input)
+    const egress = join(mkdtempSync(join(directory, 'egress-')), 'egress.log')
     const result = await runner.run('synthetic-user', process.execPath,
-      [join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args], { ...call.environment, ...environment }, call.secrets,
-      call.limits, { ...input, fileArguments: call.fileArguments?.map(index => index + 1) }, call.files)
+      ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'), join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
+      { ...call.environment, ...environment, ARTIUM_TEST_EGRESS_LOG: egress }, call.secrets,
+      call.limits, { ...input, fileArguments: call.fileArguments?.map(index => index + 3) }, call.files)
     expect(result.exitCode).not.toBe(0)
     expect(result.stdout + result.stderr).toContain(message)
+    expect(existsSync(egress)).toBe(false)
   } finally { await runner.shutdown() }
 })
 

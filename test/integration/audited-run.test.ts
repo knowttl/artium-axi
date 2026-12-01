@@ -659,6 +659,18 @@ test('a classified write ending on a signal records an unknown outcome', async (
   expect(db.prepare("SELECT outcome, action FROM audit WHERE event = 'run-terminal'").get()).toEqual({ outcome: 'UNKNOWN_OUTCOME', action: 'write' })
 })
 
+test('an open passthrough write ending on a signal reports an unknown outcome without replay guidance', async () => {
+  const execution = { ...adapter, openPassthroughs: ['raw write'], async prepare(...input: Parameters<typeof adapter.prepare>) {
+    const prepared = await adapter.prepare(...input)
+    return { ...prepared, args: [...fakeTool.args, 'signal'], effect: 'write' as const, invocation: { command: 'raw write', help: false },
+      environment: { ...prepared.environment, FALCON_AXI_WRITE_LOG: join(directory, 'writes.log') } }
+  } }
+  await expect(runTool(db, audit, runner, token, { args: ['signal'] }, execution, resolver, context))
+    .rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME', message: 'Unknown outcome for falcon-axi raw write.',
+      next: expect.stringContaining('Check current remote state with a read before sending it again') })
+  expect(db.prepare("SELECT outcome FROM audit WHERE event = 'run-terminal'").get()).toEqual({ outcome: 'UNKNOWN_OUTCOME' })
+})
+
 describe('AWX native write failure recovery (R1)', () => {
   function execution(code: string) {
     db.exec(`UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["POST **","PUT **","PATCH **","DELETE **"]}' WHERE name = 'awx-axi';

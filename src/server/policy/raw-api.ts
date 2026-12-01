@@ -92,6 +92,11 @@ function fileBody(name: string | undefined, input: RunnerInput): string | Uint8A
 const bodyFile = (flags: Map<string, string[]>, input: RunnerInput) => fileBody(last(flags, 'body-file'), input)
 
 export const kubernetesRawDelete = 'native -- delete'
+function kubernetesRoute(positionals: readonly string[]) {
+  return kubernetesInventory.commands.filter(route => route.command.startsWith('native -- ') &&
+    route.command.split(' ').slice(2).every((word, index) => positionals[index] === word))
+    .sort((left, right) => right.command.length - left.command.length)[0]
+}
 function jsonQuery(name: string | undefined, input: RunnerInput): [string, string][] {
   if (name === undefined) return []
   try {
@@ -141,9 +146,7 @@ const readers: Record<string, Reader> = {
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
   'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
   'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {
-    const route = kubernetesInventory.commands.filter(route => route.command.startsWith('native -- ') &&
-      route.command.split(' ').slice(2).every((word, index) => positionals[index] === word))
-      .sort((left, right) => right.command.length - left.command.length)[0]
+    const route = kubernetesRoute(positionals)
     const query = ['namespace', 'selector', 'field-selector'].flatMap(name => (flags.get(name) ?? []).map((value): [string, string] => [name, value]))
     if (route?.effect === 'write') {
       const path = last(flags, 'raw') ?? ''
@@ -171,7 +174,10 @@ export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[
   }
   const native = adapter.name === 'kubernetes-axi'
   if (native && (args[0] !== 'native' || !args.includes('--'))) return undefined
-  const { positionals, flags } = scan(native ? args.slice(args.indexOf('--') + 1) : args, reader, adapter.rawApi.commands)
+  const scanned = native ? args.slice(args.indexOf('--') + 1) : args
+  let { positionals, flags } = scan(scanned, reader, adapter.rawApi.commands)
+  const nativeRoute = native ? kubernetesRoute(positionals) : undefined
+  if (nativeRoute) ({ positionals, flags } = scan(scanned, { ...reader, inventory: { commands: [nativeRoute] } }, adapter.rawApi.commands))
   const raw = native ? !!positionals[0]
     : adapter.rawApi.commands.some(command => positionals.slice(0, command.split(' ').length).join(' ').toLowerCase() === command)
   if (!raw) return undefined
