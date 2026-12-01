@@ -14,8 +14,9 @@ import { checkAdoApiWrite, normalizeAdoApiPath } from './ado-api.js'
 import { adoArtifactBridge } from './ado-artifact.js'
 
 export const adoManifest = { ...inventory, ...inventory.adapterBoundary }
-export const adoWritePolicy = writePolicy({ unlocks: 'Reviewed work-item (including delete/destroy and link removal), pull-request, pipeline, repository, policy and ref writes with host classification and journaling.',
-  blocked: 'Raw API writes additionally require a server-listed method/path and bounded JSON body (TD-067). Configuration overrides and unsupported commands remain blocked.' })
+export const adoWritePolicy = writePolicy({ unlocks: 'Reviewed work-item (including delete/destroy and link removal), pull-request, pipeline, repository, policy and ref writes with host classification and journaling. Raw api writes need no grant here.',
+  blocked: 'Raw api writes require a bounded JSON body. Configuration overrides and unsupported commands remain blocked.' })
+const openPassthroughs = ['api']
 export const adoProfile = new CredentialProfile({ type: 'object', additionalProperties: false,
   required: ['org', 'auth'], properties: {
     org: { type: 'string', format: 'ado-org', title: 'Organization', description: 'Azure DevOps organization name or organization-root URL.' },
@@ -215,6 +216,7 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
     validateArgs: (args, input) => { adoArguments(args, input) },
     executesWrite: (args, input) => adoArguments(args, input).effect === 'write',
     rawApi: { commands: ['api'], writes: true, help: (args, input) => adoArguments(args, input).invocation.help },
+    openPassthroughs,
     classify(args, input) {
       let apiWrite = false
       const result = classifyCommand(inventory.commands, (a, i) => {
@@ -228,13 +230,15 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
     async prepare(args, reference, input) {
       const call = adoArguments(args, input)
       if (reference.tool !== 'ado-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      if (call.effect === 'write' && source.getSettings && !toolAllowsWrites('ado-axi', source.getSettings(reference))) {
+      const passthroughWrite = call.effect === 'write' && openPassthroughs.includes(call.command)
+      const namedWrite = call.effect === 'write' && !passthroughWrite
+      if (namedWrite && source.getSettings && !toolAllowsWrites('ado-axi', source.getSettings(reference))) {
         throw new ArtiumError('FLAG_BLOCKED')
       }
       const parsed = adoCredentialSchema.safeParse(await source.getCredential(reference))
       if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
       const value = parsed.data
-      if (call.effect === 'write' && !toolAllowsWrites('ado-axi', value)) throw new ArtiumError('FLAG_BLOCKED')
+      if (namedWrite && !toolAllowsWrites('ado-axi', value)) throw new ArtiumError('FLAG_BLOCKED')
       const clientSecret = value.auth === 'client-secret'
       if (clientSecret && !reference.revision) throw new ArtiumError('CREDENTIAL_INVALID')
       const minted = clientSecret ? (await cache.acquire({ id: reference.id, revision: reference.revision!, credential: {
@@ -246,7 +250,7 @@ export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCac
         args: artifactDownload ? ['--input-type=module', '-e', adoArtifactBridge, toolPaths['ado-axi'], ...call.args] : call.args,
         ...(artifactDownload ? { protectedResult: { source: 'file' as const, operation: 'artifact-download', name: 'ado-artifact.zip', flag: '--artium-result' } } : {}),
         environment: { ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: token,
-          ...(call.effect === 'write' ? { ADO_AXI_WRITES: '1' } : { ADO_AXI_READ_ONLY: 'true' }),
+          ...(namedWrite ? { ADO_AXI_WRITES: '1' } : { ADO_AXI_READ_ONLY: String(!passthroughWrite) }),
           ...(minted ? { ARTIUM_ADO_EXPIRES_ON: new Date(minted.expiresAt).toISOString().replace('T', ' ').replace('Z', '') } : {}) },
         ...(minted ? { pathPrefix: adoPathPrefix } : {}),
         files: [{ name: 'ado-profile.json', content: JSON.stringify({ defaultProfile: 'artium', profiles: {

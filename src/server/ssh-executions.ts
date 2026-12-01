@@ -4,7 +4,6 @@ import { pathToFileURL } from 'node:url'
 import type Database from 'better-sqlite3'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { toolAllowsWrites } from '../shared/api.js'
 import { sshExecutionInput, sshExecutionStatus, type SshExecutionInput } from '../shared/ssh-execution.js'
 import { ArtiumError } from '../shared/errors.js'
 import { verifyFamilyPrincipal, verifyPrincipal } from './auth/tokens.js'
@@ -69,8 +68,7 @@ export function registerSshExecutions(app: FastifyInstance, options: SshExecutio
     return { user, family }
   }
   const binding = (owner: Owner, input: SshExecutionInput) => {
-    const tool = db.prepare("SELECT revision, native_settings FROM tools WHERE name='ssh-axi'").get() as { revision: number, native_settings: string }
-    if (!toolAllowsWrites('ssh-axi', JSON.parse(tool.native_settings)) || environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw new ArtiumError('FLAG_BLOCKED')
+    if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw new ArtiumError('FLAG_BLOCKED')
     const state = sshBinding(db, hosts, owner, input.host, input.sudo)
     const { selected } = state
     if (selected.read_only) throw new ArtiumError('FLAG_BLOCKED')

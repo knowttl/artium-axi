@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import inventory from '../../../tools/inventories/tenable-axi.json' with { type: 'json' }
 import { classifyCommand } from './classify.js'
-import { toolAllowsWrites } from '../../shared/api.js'
+import { tenableWriteSettings, toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -17,16 +17,22 @@ export const tenableManifest = { ...inventory, ...inventory.adapterBoundary }
 export const tenableBooleanFlags = ['help', 'full', 'all', 'include-resolved', 'execute', 'dry-run']
 export const tenableProfile = new CredentialProfile(inventory.credentialSchema, 'tenable-axi')
 export const tenableCredentialSchema = tenableProfile.credentialSchema
-export const tenableWritePolicy = writePolicy({ supportedOperations: inventory.nativeWriteSettings.supportedOperations,
-  unlocks: 'Selected business writes, export-job creation and raw write, with native preview, --execute, exact --confirm and journal gates. Raw API permission is separate.',
+const openPassthroughs = ['raw write']
+const capabilityPolicy = writePolicy({ supportedOperations: inventory.nativeWriteSettings.supportedOperations,
+  unlocks: 'Selected business writes and export-job creation, with native preview, --execute, exact --confirm and journal gates. Raw write needs no grant here.',
   blocked: 'Operations outside the allow-list, local configuration, output downloads, raw get --out and credential or origin overrides remain blocked.' })
+export const tenableWritePolicy = {
+  read: (settings: Record<string, unknown>) => capabilityPolicy.read(tenableWriteSettings(settings)),
+  authorize: (settings: Record<string, unknown>, accepts: (operation: string) => boolean) => capabilityPolicy.authorize(tenableWriteSettings(settings), accepts),
+  update: (settings: Record<string, unknown>, input: Parameters<typeof capabilityPolicy.update>[1]) => capabilityPolicy.update(tenableWriteSettings(settings), input),
+}
 
 const tenableOperations: Record<string, string> = {
   'combination create': 'combinations-create', 'combination update': 'combinations-update', 'combination delete': 'combinations-delete',
   'initiative create': 'initiatives-create', 'initiative update': 'initiatives-update', 'initiative delete': 'initiatives-delete',
   'export asset start': 'inventory-export-assets', 'export finding start': 'inventory-export-findings',
   'export attack-path start': 'apa-export-attack-path', 'export attack-technique start': 'apa-export-attack-technique',
-  'export mitre-heatmap start': 'apa-export-mitre-heatmap', 'raw write': 'raw-write',
+  'export mitre-heatmap start': 'apa-export-mitre-heatmap',
   'tag assignment add': 'tags-assign-asset-tags', 'tag assignment remove': 'tags-assign-asset-tags',
   'tag category create': 'tags-create-tag-category', 'tag category update': 'tags-edit-tag-category', 'tag category delete': 'tags-delete-tag-category',
   'tag value create': 'tags-create-tag-value', 'tag value update': 'tags-update-tag-value', 'tag value delete': 'tags-delete-tag-value',
@@ -73,7 +79,7 @@ function tenableArguments(args: readonly string[], input: RunnerInput = {}) {
   }
   if (input.stdin !== undefined && !usesStdin) throw new ArtiumError('UNSUPPORTED_INPUT')
   return { args: normalized, fileArguments, invocation: { command: route?.command ?? (help ? 'home' : 'version'), help },
-    effect: !help && route?.effect === 'write' && tokens.some(token => token === '--execute' || token.startsWith('--execute='))
+    effect: !help && route?.effect === 'write' && (openPassthroughs.includes(route.command) || tokens.some(token => token === '--execute' || token.startsWith('--execute=')))
       ? 'write' as const : 'read' as const }
 }
 
@@ -88,21 +94,18 @@ export function createTenableAdapter(source: SecretSource, writeLog: string): Ad
     executesWrite: (args, input) => tenableArguments(args, input).effect === 'write',
     authorizeOperation: (command, settings) => tenableWritePolicy.authorize(settings, allowed => allowed === tenableOperations[command]),
     rawApi: { commands: ['raw get', 'raw write'], writes: true, help: (args, input) => tenableArguments(args, input).invocation.help },
+    openPassthroughs,
     classify: (args: readonly string[], input?: RunnerInput) => classifyCommand(inventory.commands, (a, i) => tenableArguments(a, i).invocation, args, input),
     async prepare(args, reference, input) {
       const normalized = tenableArguments(args, input)
       if (reference.tool !== 'tenable-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const parsed = tenableCredentialSchema.safeParse(await source.getCredential(reference))
       if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
-      const rawWrite = normalized.invocation.command === 'raw write' && !normalized.invocation.help
-      const readOnly = !toolAllowsWrites('tenable-axi', parsed.data)
-        || Boolean(source.getSettings && !toolAllowsWrites('tenable-axi', source.getSettings(reference)))
-      const allowed = (settings: Record<string, unknown>) => {
-        const access = tenableWritePolicy.read(settings)
-        return access.enabled && access.allowedOperations.includes('raw-write')
-      }
-      if (rawWrite && (!allowed(parsed.data) || source.getSettings && !allowed(source.getSettings(reference)))) throw new ArtiumError('FLAG_BLOCKED')
-      const profile = tenableProfile.prepare('tenable-axi', parsed.data, writeLog, readOnly)
+      const credential = tenableWriteSettings(parsed.data)
+      const open = openPassthroughs.includes(normalized.invocation.command)
+      const readOnly = !open && (!toolAllowsWrites('tenable-axi', credential)
+        || Boolean(source.getSettings && !toolAllowsWrites('tenable-axi', source.getSettings(reference))))
+      const profile = tenableProfile.prepare('tenable-axi', credential, writeLog, readOnly)
       const content = profile.files[0].content
       const identity = createHash('sha256').update(JSON.stringify([reference.id, reference.revision, content])).digest('hex')
       const directory = join(dirname(writeLog), 'profiles')

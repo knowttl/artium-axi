@@ -31,8 +31,8 @@ Use `awx-axi auth login` only when minting a token is authorized.
 ## When to use
 
 Use awx-axi for the complete supported AWX management surface: inspect resources, create and edit configuration, copy resources, delete resources, launch and cancel runs, manage associations, and manage RBAC subjects.
-All mutating commands preview the request as TOON by default.
-A mutation is sent only with `--confirm`, and the matching environment safety gate must also be enabled.
+Dedicated domain mutations preview the request as TOON by default.
+They require `--confirm` and any applicable environment safety gate before sending the request.
 
 Use `job` for unified job history, stdout, events, host summaries, cancellation, relaunch, and bounded polling.
 Use `template` and `workflow` to manage launch templates, inspect workflow-template nodes and topology separately from workflow-job-run nodes, manage edges and notification associations, credentials, labels, instance groups, and launches.
@@ -54,6 +54,7 @@ Use the documented 0600 file flags for secret-bearing inputs.
 Credential and identity writes, role grants, team credential creation, and token operations require `AWX_AXI_ALLOW_SECURITY_WRITES=1`.
 Ordinary configuration writes require `AWX_AXI_ALLOW_CONFIG_WRITES=1`.
 Deletes require `AWX_AXI_ALLOW_DELETES=1`.
+These gates, previews and `--confirm` apply to dedicated commands.
 Operational actions such as launches, tests, syncs, and cancellation use the operational path.
 `AWX_AXI_READ_ONLY=1` blocks every mutation at the transport boundary.
 Do not use write commands against a controller that has been designated read-only.
@@ -63,8 +64,8 @@ Do not use write commands against a controller that has been designated read-onl
 1. Run `npx -y @knowttl/awx-axi` for the current controller dashboard.
 2. Run `npx -y @knowttl/awx-axi auth status` to verify the configured credential.
 3. List and inspect the object before changing it: `<noun> list` and `<noun> show <id|name>`.
-4. Run the mutation without `--confirm` to inspect its dry-run payload.
-5. Re-run with `--confirm` and the required `AWX_AXI_*` gate only after the preview is correct.
+4. Run the dedicated mutation without `--confirm` to inspect its dry-run payload.
+5. Once the preview is correct, re-run the dedicated command with `--confirm` and any applicable `AWX_AXI_*` gate.
 6. Follow contextual `help` suggestions for the next read, watch, or rollback action.
 
 ## Commands
@@ -102,7 +103,11 @@ Built-in system-job-template definitions are also read-only; only their launch e
 Read-only generated commands: notification list, show <id>; activity-stream list, show <id>.
 Use the actual resource nouns above instead of inventing CRUD commands for generated history.
 Use `api get <path>` only for endpoints no dedicated noun covers; paths are relative to the API root, such as `jobs/1839/`.
-`api post|put|patch|delete <path>` preview by default, then need `--confirm`, `AWX_AXI_ALLOW_SECURITY_WRITES=1`, and applicable operation gates.
+`api post|put|patch|delete <path>` send immediately without a preview, `--confirm`, configuration, deletion or security gates, or a journal entry.
+`AWX_AXI_READ_ONLY=1` refuses these writes.
+Raw writes refuse `bulk/job_launch/`.
+Artium blocks raw token issuance. Use user token-create for protected token delivery.
+Credential passwords for launch, ad hoc command creation, and relaunch of jobs or ad hoc commands require a private `--body-file` and `AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1`.
 Put request bodies in a 0600 file passed with `--body-file`.
 
 ## Output and errors
@@ -119,7 +124,7 @@ Run `npx -y @knowttl/awx-axi --help` for top-level usage, or `npx -y @knowttl/aw
 ## Tips
 
 - Use numeric ids when a name could be ambiguous.
-- Use `--dry-run` explicitly when composing a command in automation.
+- Use `--dry-run` explicitly when composing a dedicated mutation in automation.
 - Use `job watch <id>` after a launch, sync, or system job.
 - Use 0600 JSON files for credential inputs, notification configurations, notification messages, token-adjacent values, and other secret-bearing data.
 - Use `inventory host-bulk-create` and `inventory host-bulk-delete` for AWX's genuine bulk host endpoints.

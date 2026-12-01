@@ -127,7 +127,6 @@ test('AWX destructive commands refuse the missing separate grant while ordinary 
       ['organization', 'delete', '42'], ['template', 'delete', '42'], ['workflow', 'delete', '42'],
       ['workflow', 'node-delete', '42'], ['schedule', 'delete', '42'], ['project', 'delete', '42'],
       ['execution-environment', 'delete', '42'], ['notification-template', 'delete', '42'],
-      ['api', 'delete', 'hosts/42/'],
     ]
     for (const command of commands) {
       for (const flag of ['--dry-run', '--confirm']) {

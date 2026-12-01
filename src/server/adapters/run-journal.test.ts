@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { retainRunJournals } from './run-journal.js'
+import { prepareRunJournal, retainRunJournals } from './run-journal.js'
 
 const directories: string[] = []
 const now = Date.UTC(2026, 9, 29)
@@ -73,4 +73,19 @@ test.each([
   await expect(retainRunJournals(log, tool, now)).rejects.toThrow()
   expect(readFileSync(join(damaged, file), 'utf8')).toBe(content)
   expect(existsSync(expired)).toBe(false)
+})
+
+test.each([
+  { passthrough: true, expected: 'unknown' },
+  { passthrough: false, expected: 'read' },
+])('a successful vectra write without a native journal records $expected when passthrough is $passthrough', async ({ passthrough, expected }) => {
+  const journal = await prepareRunJournal({ VECTRA_AXI_WRITE_LOG: journalRoot() }, 'vectra-axi', 'write', undefined, passthrough)
+  expect(await journal.action(true)).toBe(expected)
+})
+
+test.each(['ado-axi', 'awx-axi', 'gitea-axi', 'kubernetes-axi'] as const)('%s records an unjournaled passthrough write as unknown and a passthrough read as read', async tool => {
+  const write = await prepareRunJournal({}, tool, 'write', undefined, true)
+  const read = await prepareRunJournal({}, tool, 'read', undefined, true)
+  expect(await write.action(true)).toBe('unknown')
+  expect(await read.action(true)).toBe('read')
 })

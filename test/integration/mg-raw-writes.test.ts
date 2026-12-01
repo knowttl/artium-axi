@@ -60,9 +60,13 @@ const run = async (args: string[]) => {
   const response = await call(args)
   return response.error ? response : { ...response, output: decode(response.stdout) as Record<string, any> }
 }
-const execute = (method: string) => ['api', method, rawPath, '--body', '{"displayName":"Synthetic"}', '--execute', '--confirm', rawPath]
+const execute = (method: string) => ['api', method, rawPath, '--body', '{"displayName":"Synthetic"}']
 
-test.each(['post', 'put', 'patch', 'delete'])('api %s sends one request once the tool mode and role allow raw writes', async method => {
+test.each(['post', 'put', 'patch', 'delete'])('api %s sends only under a raw write grant with named writes disabled', async method => {
+  db.prepare("UPDATE tools SET native_settings = '{}', raw_api_mode = 'read' WHERE name = 'mg-axi'").run()
+  expect(await run(execute(method))).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+  expect(db.prepare("SELECT COUNT(*) AS count FROM audit WHERE event = 'run-start'").get()).toEqual({ count: 0 })
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'mg-axi'").run()
   expect(await run(execute(method))).toMatchObject({ exitCode: 0, output: { fakeSends: 1,
     rawRequest: { method: method.toUpperCase(), body: { displayName: 'Synthetic' } } } })
 })
@@ -77,11 +81,6 @@ test.each(['get', 'post', 'put', 'patch', 'delete'])('api %s query values are re
   ])
 })
 
-test.each(['post', 'put', 'patch', 'delete'])('api %s previews without sending', async method => {
-  expect(await run(['api', method, rawPath, '--body', '{"displayName":"Synthetic"}']))
-    .toMatchObject({ exitCode: 0, output: { fakeSends: 0 } })
-})
-
 test.each([
   ['the tool mode is off', "UPDATE tools SET raw_api_mode = 'off' WHERE name = 'mg-axi'"],
   ['the tool mode is read', "UPDATE tools SET raw_api_mode = 'read' WHERE name = 'mg-axi'"],
@@ -92,13 +91,29 @@ test.each([
   expect(await call(['api', 'patch', '--help'])).toMatchObject({ exitCode: 0 })
 })
 
-test('a raw write still needs the administrator write switch', async () => {
-  db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'mg-axi'").run()
+test('a read-only instance refuses a raw write before the native tool starts', async () => {
+  db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'mg-axi'").run()
   expect(await run(execute('patch'))).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
+  expect(db.prepare("SELECT COUNT(*) AS count FROM audit WHERE event = 'run-start'").get()).toEqual({ count: 0 })
+})
+
+test.each([
+  ['a read-only token', { commands: ['api patch'] }, true],
+  ['a read grant on the API command', { commands: ['api patch'] }, false],
+])('%s refuses a raw write before the native tool starts', async (_name, grant, readOnly) => {
+  const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+    scope: { tools: [{ tool: 'mg-axi', ...grant }] }, readOnly, reusable: false, expiresAt: Date.now() + 600000 }, [adapter])
+  headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  expect(await run(execute('patch'))).toMatchObject({ error: { code: 'DELEGATED_SCOPE_DENIED' } })
+})
+
+test('a beta raw write stays refused without the credential preview setting', async () => {
+  expect(await run([...execute('patch'), '--api-version', 'beta']))
+    .toMatchObject({ output: { error: { code: 'POLICY_DENIED' }, fakeSends: 0 } })
 })
 
 const userPath = '/users/00000000-0000-0000-0000-000000000004'
-const batch = (requests: unknown[]) => ['api', 'post', '/$batch', '--body', JSON.stringify({ requests }), '--execute', '--confirm', '/$batch']
+const batch = (requests: unknown[]) => ['api', 'post', '/$batch', '--body', JSON.stringify({ requests })]
 const entry = (id: string, method: string, url: string) => ({ id, method, url })
 
 test.each(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])('delegated batch checks the inner %s command', async method => {
@@ -120,7 +135,7 @@ test('a batch is sent once when every inner request passes the policy of its sin
   expect(await run(batch(requests))).toMatchObject({ exitCode: 0, output: { fakeSends: 1, rawRequest: { method: 'POST', body: { requests } } } })
 })
 
-const singleWrite = (method: string, url: string) => ['api', method.toLowerCase(), url, '--body', '{}', '--execute', '--confirm', url]
+const singleWrite = (method: string, url: string) => ['api', method.toLowerCase(), url, '--body', '{}']
 
 test('a file route write passes the single-call policy once the lifted denials apply', async () => {
   expect(await run(singleWrite('PATCH', `${userPath}/drive/synthetic-item`))).toMatchObject({ exitCode: 0, output: { fakeSends: 1 } })

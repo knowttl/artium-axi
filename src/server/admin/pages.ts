@@ -16,16 +16,17 @@ import type { AccessProps } from '../../views/tool-access.js'
 import type { ToolProps } from '../../views/tool.js'
 import type { WritesProps } from '../../views/tool-writes.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
+import type { Adapter } from '../adapters/types.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { TrustedCertificate } from '../trusted-ca.js'
 import { hasSshConfiguration } from '../store/ssh-hosts.js'
 
 const settingsGuide = {
-  'ssh-axi': 'Writes default off. Confirmed execution additionally requires a writable host and current caller grants; sudo needs its distinct approved account and credential. Receipts prevent replay and execution show recovers a result. Reusable connections belong to one user and session. Audit reads and metadata exports are available at /admin/ssh/audit.',
+  'ssh-axi': 'Execution is an open passthrough: it needs a writable host and current caller grants but not Allow writes, which only gates delegated connection close; sudo needs its distinct approved account and credential. Receipts prevent replay and execution show recovers a result. Reusable connections belong to one user and session. Audit reads and metadata exports are available at /admin/ssh/audit.',
   'technitium-axi': 'Host Write permission for the exact operation, native writes.allowWrites: true and the exact operation in native writes.operations are required. The host and native gates are independent and default off. Native previews require both grants. Use private input files and exact confirmation. Protected results expire after five minutes and require the same user, current tool grant and credential revision.',
   'shodan-axi': 'Optional sessions, scans, writes and exports each have independent ceilings and are off until saved. Pick people and exact operations on the Access tab once the ceilings of a policy are saved here. Scans need OP-009 and collection also needs a banner stream session grant for OP-046. Writes use confirmed-write operation IDs; exports use CLI-005 and CLI-020. Scans, writes and exports require an owner session, a writable instance and a preview with single-use confirmation. Use {} to clear settings.',
-  'gitea-axi': 'Writes default off. Use Allow writes and select exact native operation IDs, then require caller preview and confirmation. Secret values use protected --input; opaque attachments use --file or --attach and managed download grants. Local workflows remain unavailable.',
-  'kubernetes-axi': 'Writes default off. Use {"allowWrites": true} for native prepare, offline preview, exact-digest confirmation and explicit server-dry-run. Bulk deletion additionally requires {"collectionDelete": true}. Saving write settings invalidates earlier prepared requests. Caller-owned workspaces support file inputs. Bounded watch, logs, exec, attach, apply, create, cp and port-forward sessions require explicit per-user grants; no sessions are granted by default. Mutating sessions additionally require Allow writes and native exact-digest confirmation; watch and logs remain reads. Port forwarding uses authenticated tunnels with loopback-only client listeners. Service-account token issuance additionally requires {"acquireCredential": true}; tokens are delivered once through credential --credential-fd to a private pipe. Interactive/editor/helper execution remains unavailable. Pick people and session kinds on the Access tab.',
+  'gitea-axi': 'Named writes default off. Use Allow writes and select exact native operation IDs, then require caller preview and confirmation. API writes follow Raw API access instead. Secret values use protected --input; opaque attachments use --file or --attach and managed download grants. Local workflows remain unavailable.',
+  'kubernetes-axi': 'Native passthrough writes (native -- patch, delete --raw and other cluster writes) need no write setting; they require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Guarded writes default off. Use {"allowWrites": true} for native prepare, offline preview, exact-digest confirmation and explicit server-dry-run. Bulk deletion additionally requires {"collectionDelete": true}. Saving write settings invalidates earlier prepared requests. Caller-owned workspaces support file inputs. Bounded watch, logs, exec, attach, apply, create, cp and port-forward sessions require explicit per-user grants; no sessions are granted by default. Mutating sessions additionally require Allow writes and native exact-digest confirmation; watch and logs remain reads. Port forwarding uses authenticated tunnels with loopback-only client listeners. Service-account token issuance additionally requires {"acquireCredential": true}; tokens are delivered once through credential --credential-fd to a private pipe. Interactive/editor/helper execution remains unavailable. Pick people and session kinds on the Access tab.',
   'unifi-axi': 'writes.allowWrites defaults off. Select exact vendor operation IDs in writes.operations, including the required management/action variant grants. Writes preview first; execution requires --execute, the matching --confirm and a stable --request-id. Use write show/reconcile after uncertainty; never resend a claimed request.',
   'proxmox-axi': 'Set exact native grants in writes.operations. Write permissions controls the independent hostWrites gate, off by default; both must permit every operation and batch child. Preview first, then exact --confirm. Protected results, memory authentication and streams remain pending in separate capability slices.',
   'gh-axi': 'Writes default off. Select exact collaboration or repository operations with writes: { allowWrites: true, operations: ["issue comment"] }. Preview each write, then repeat with the returned --confirm. Deletes, secret set, merge --admin and API non-GET stay blocked.',
@@ -33,8 +34,8 @@ const settingsGuide = {
   'tenable-axi': 'Optional writes: {"allowWrites": true, "operations": ["tags-create-tag-category"]}. Writes and export jobs require native preview, execute and exact confirmation. Use {} to turn writes off.',
   'beyondtrust-axi': 'Writes require selected exact operations, native preview, execute and exact confirmation. Deletes additionally require Allow deletes and exact confirm-delete. Downloads use artium-axi download.',
   'checkpoint-axi': 'Optional writes: {"allowWrites": true, "operations": ["email.quarantine"]}. Exact event.action.<name> entries can be added here using an available event action name. Writes require native preview, execute and exact confirmation. Downloads require separately selected operations and artium-axi download with host-owned confirmation. Ambiguous deletes remain blocked. Use {} to turn writes off.',
-  'awx-axi': 'Optional allowWrites (boolean), off by default, gates all writes and previews. Optional allowDeletes (boolean), off by default, additionally gates destructive deletes, api delete and bulk host operations. Optional allowSecurityAdministration (boolean), off by default, additionally gates security administration and raw API writes to security resources. Preview with --dry-run, then repeat with --confirm; AWX resource permission is required. File flags upload local bytes privately; structured flags accept inline text or @local-file. Credential inputs-file and password-file accept stdin (-). Legacy allowConfigurationWrites is ignored. Use {} to turn writes off.',
-  'ado-axi': 'Optional allowWrites (boolean), off by default. Permits reviewed work-item delete/destroy, link removal, pipeline, repository, policy, PR and ref writes. Release creation may deploy. Raw API writes require server-listed paths. Artium classifies and journals every command. Use {} to turn writes off.',
+  'awx-axi': 'Optional allowWrites (boolean), off by default, gates all named writes and previews. Optional allowDeletes (boolean), off by default, additionally gates destructive deletes and bulk host operations. Optional allowSecurityAdministration (boolean), off by default, additionally gates security administration. Raw api writes need none of these settings; allowWrites only lets them send launch credential passwords. Preview with --dry-run, then repeat with --confirm; AWX resource permission is required. File flags upload local bytes privately; structured flags accept inline text or @local-file. Credential inputs-file and password-file accept stdin (-). Legacy allowConfigurationWrites is ignored. Use {} to turn writes off.',
+  'ado-axi': 'Optional allowWrites (boolean), off by default. Permits reviewed work-item delete/destroy, link removal, pipeline, repository, policy, PR and ref writes. Release creation may deploy. Raw api writes follow Raw API access instead of this switch. Artium classifies and journals every command. Use {} to turn writes off.',
   'ldap-axi': 'LDAP is read-only and has no editable native settings. Use {}.',
   'mg-axi': 'Optional enabledPacks: ["entra", "security"] enables read-only hunting; default ["entra"]. Optional preview (boolean) and writes: {"allowWrites": true, "operations": ["mg.entra.group.member.add"]}. Use {} to clear settings.',
   'falcon-axi': 'Select exact search start/stop, host usb, identity activity, identity rule create or delete, identity traffic-exclusion remove, malquery search or rtr run operations in the audited write switch, all off by default. Search and MalQuery dispatch immediately. RTR also requires rtr: {"enabled": true, "commands": ["ps"]}, native preview, --execute and exact --confirm. History reads remain available while execution is off.',
@@ -68,7 +69,7 @@ function operationGroups(tool: ToolName, supported: readonly string[], family: u
 const tabNames = ['instances', 'writes', 'raw-api', 'access', 'advanced'] as const
 type Tab = typeof tabNames[number]
 export function registerAdminPages(app: FastifyInstance, db: Database.Database,
-  credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = {}, trustedCertificates: readonly TrustedCertificate[] = []): void {
+  credentialProfiles: Partial<Record<ToolName, CredentialProfile>>, trustedCertificates: readonly TrustedCertificate[], adapters: readonly Adapter<unknown>[]): void {
   const roleCounts = () => new Map((db.prepare('SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[])
     .map(row => [row.tool, row.count]))
   app.get('/admin/credentials', async (request, reply) => {
@@ -115,6 +116,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
     const query = request.query as { tab?: string, q?: unknown, show?: string, sheet?: string }
     const api = '/v1/admin/tools/' + parsed.data
     const tool = await adminRead(app, request, api, adminToolRoutes.get.response)
+    const passthrough = Boolean(adapters.find(adapter => adapter.name === tool.name)?.openPassthroughs?.length)
     const rawCapable = tool.rawApi.modes.length > 0
     const tab: Tab = tabNames.find(name => name === query.tab && (rawCapable || name !== 'raw-api')) ?? 'instances'
     const instanceRows = await readInstanceRows(app, request, db, tool)
@@ -188,7 +190,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
           settings[key] = rest
         }
       }
-      const writeState = `${tool.rawApi.openWrites ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`
+      const writeState = `${passthrough ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`
       panel = { tab: 'advanced', writeState, guide: settingsGuide[tool.name], grantNote: Object.keys(policies).length > 0, settings: JSON.stringify(settings, null, 2) }
     }
     return renderPage(reply, 'Tools', 'tool', { csrf, name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled,
@@ -198,14 +200,13 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
     function writesProps(): WritesProps {
       const deletes = (awx ? tool.nativeSettings.allowDeletes : (tool.nativeSettings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes) === true
       const securityAdministration = tool.nativeSettings.allowSecurityAdministration === true
-      const passthrough = tool.rawApi.openWrites
       const flag = (on: boolean, text: string) => `${on ? 'On.' : 'Off.'} ${text}`
       const switches: WritesProps['switches'] = [{ name: 'enabled', label: 'Allow writes', on: writes.enabled, text: flag(writes.enabled, awx
-        ? 'Writes and previews for this tenant. Deletes and bulk host operations also require Allow destructive deletes. Reads and help remain available while off.'
+        ? 'Named writes and previews for this tenant. Deletes and bulk host operations also require Allow destructive deletes. Raw api writes need no switch here, except to send launch credential passwords. Reads and help remain available while off.'
         : passthrough ? 'This switch controls the operations selected below. Passthrough writes follow their own access rules.'
         : `Agents can only read from ${product} while this is off.${writes.supportedOperations ? ' Turning it on allows only the operations you select below.' : ''}`) }]
       if (awx) {
-        switches.push({ name: 'allowDeletes', label: 'Allow destructive deletes', on: deletes, text: flag(deletes, 'Deletes, api delete and bulk host operations also need Allow writes. Preview with --dry-run, then repeat with --confirm.') },
+        switches.push({ name: 'allowDeletes', label: 'Allow destructive deletes', on: deletes, text: flag(deletes, 'Named deletes and bulk host operations also need Allow writes. Preview with --dry-run, then repeat with --confirm.') },
           { name: 'allowSecurityAdministration', label: 'Allow security administration', on: securityAdministration,
             text: flag(securityAdministration, 'Organization, user, team, role and token administration also need Allow writes. Resource deletes additionally need Allow destructive deletes. Preview with --dry-run, then repeat with --confirm.') })
       }

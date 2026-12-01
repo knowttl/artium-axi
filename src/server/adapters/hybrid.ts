@@ -16,7 +16,8 @@ export const hybridProfile = new CredentialProfile(inventory.credentialSchema, '
 export const hybridCredentialSchema = hybridProfile.credentialSchema
 export const hybridWritePolicy = writePolicy({ supportedOperations: inventory.nativeWriteSettings.supportedOperations,
   unlocks: 'Sandbox submissions, YARA create/update/delete, consuming hunting matches and four reviewed sample, dropped-file and memory downloads selected independently, with native preview, --execute, exact --confirm and durable journal. Use artium-axi download for authenticated one-shot CLI verified saving.',
-  blocked: 'Unselected writes, ordinary tool-run downloads, browser artifact saving, local configuration and origin overrides are blocked. Downloads require the dedicated artifact mount and current user permission; administrator selection cannot grant upstream entitlement.' })
+  blocked: 'Unselected writes, ordinary tool-run downloads, browser artifact saving, local configuration and origin overrides are blocked. API writes need no grant here; the native environment-profile bar still applies. Downloads require the dedicated artifact mount and current user permission; administrator selection cannot grant upstream entitlement.' })
+const openPassthroughs = ['api post', 'api put', 'api patch', 'api delete']
 
 const hybridOperations: Record<string, string> = {
   'hunting matches': 'huntingMatches', 'hunting yara create': 'yaraCreate', 'hunting yara update': 'yaraUpdate',
@@ -75,7 +76,7 @@ function hybridArguments(args: readonly string[], input: RunnerInput = {}) {
   }
   if (input.stdin !== undefined && !usesStdin) throw new ArtiumError('UNSUPPORTED_INPUT')
   return { args: normalized, fileArguments, invocation: { command: route.command, help: flags.has('help') },
-    effect: route.effect === 'write' && flags.has('execute') && !flags.has('help') ? 'write' as const : 'read' as const }
+    effect: route.effect === 'write' && (flags.has('execute') || openPassthroughs.includes(route.command)) && !flags.has('help') ? 'write' as const : 'read' as const }
 }
 
 export function createHybridAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
@@ -87,7 +88,8 @@ export function createHybridAdapter(source: SecretSource, writeLog: string): Ada
     validateArgs: (args, input) => { hybridArguments(args, input) },
     executesWrite: (args, input) => hybridArguments(args, input).effect === 'write',
     authorizeOperation: (command, settings) => hybridWritePolicy.authorize(settings, allowed => allowed === hybridOperations[command]),
-    rawApi: { commands: ['api get'], writes: false, help: (args, input) => hybridArguments(args, input).invocation.help },
+    rawApi: { commands: ['api get', ...openPassthroughs], writes: true, help: (args, input) => hybridArguments(args, input).invocation.help },
+    openPassthroughs,
     classify: (args: readonly string[], input?: RunnerInput) => classifyCommand(inventory.commands, (a, i) => hybridArguments(a, i).invocation, args, input),
     async prepareArtifact(args, reference, scope) {
       if (reference.tool !== 'hybrid-axi' || reference.revision !== scope.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
@@ -107,8 +109,8 @@ export function createHybridAdapter(source: SecretSource, writeLog: string): Ada
       if (reference.tool !== 'hybrid-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const parsed = hybridCredentialSchema.safeParse(await source.getCredential(reference))
       if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
-      const readOnly = !toolAllowsWrites('hybrid-axi', parsed.data)
-        || Boolean(source.getSettings && !toolAllowsWrites('hybrid-axi', source.getSettings(reference)))
+      const readOnly = !openPassthroughs.includes(normalized.invocation.command) && (!toolAllowsWrites('hybrid-axi', parsed.data)
+        || Boolean(source.getSettings && !toolAllowsWrites('hybrid-axi', source.getSettings(reference))))
       const profile = hybridProfile.prepare('hybrid-axi', parsed.data, writeLog, readOnly)
       // Native confirmation includes the absolute upload path. Linux's per-process
       // cwd link gives each isolated runner the same spelling without retaining bytes.

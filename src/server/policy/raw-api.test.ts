@@ -45,18 +45,34 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'PATCH', path: 'api/v1/repos/synthetic/synthetic', query: [], bodySha256: objectSha, bodyBytes: 2 }],
   ['gitea-axi', ['api', '-X', 'PATCH', 'repos/synthetic/synthetic', '--input', '-'], { stdin: '{}' },
     { method: 'PATCH', path: 'api/v1/repos/synthetic/synthetic', query: [], bodySha256: objectSha, bodyBytes: 2 }],
+  ['gitea-axi', ['api', '-XPUT', 'user/starred/synthetic/synthetic'], {},
+    { method: 'PUT', path: 'api/v1/user/starred/synthetic/synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['az-axi', ['api', 'PUT', 'https://management.azure.com/subscriptions/synthetic?api-version=2', '--body', '{}'], {},
     { method: 'PUT', path: 'subscriptions/synthetic', query: [{ name: 'api-version', sha256: 'd4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35' }], bodySha256: objectSha, bodyBytes: 2 }],
   ['az-axi', ['api', 'POST', '/subscriptions/synthetic/tags', '--body-file', 'body.json'], { files: [file('body.json', '{}')] },
     { method: 'POST', path: 'subscriptions/synthetic/tags', query: [], bodySha256: objectSha, bodyBytes: 2 }],
-  ['awx-axi', ['api', 'post', 'jobs/1/cancel/', '--body-file', 'body.json', '--confirm'], { files: [file('body.json', '{}')] },
+  ['az-axi', ['api', 'PATCH', '/subscriptions/synthetic/tags'], { stdin: '{"a":1}' },
+    { method: 'PATCH', path: 'subscriptions/synthetic/tags', query: [], bodySha256: '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862', bodyBytes: 7 }],
+  ['az-axi', ['api', 'POST', '//synthetic/providers/Microsoft.ResourceGraph/resources'], {},
+    { method: 'POST', path: 'synthetic/providers/Microsoft.ResourceGraph/resources', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ['awx-axi', ['api', 'post', 'jobs/1/cancel/', '--body-file', 'body.json'], { files: [file('body.json', '{}')] },
     { method: 'POST', path: 'jobs/1/cancel', query: [], bodySha256: objectSha, bodyBytes: 2 }],
   ['mg-axi', ['api', 'get', '/users', '--query', '$top=2'], {},
     { method: 'GET', path: 'users', query: [{ name: '$top', sha256: 'd4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35' }], bodySha256: emptySha, bodyBytes: 0 }],
   ['vectra-axi', ['api', 'get', '--path', '/detections'], {},
     { method: 'GET', path: 'detections', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ['vectra-axi', ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}', '--query', 'limit=2'], {},
+    { method: 'POST', path: 'api/v2.5/detections/42/notes', query: [{ name: 'limit', sha256: 'd4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35' }], bodySha256: objectSha, bodyBytes: 2 }],
   ['hybrid-axi', ['api', 'get', '/report/synthetic'], {},
     { method: 'GET', path: 'report/synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ['hybrid-axi', ['api', 'patch', 'hunting/yara-rules/synthetic', '--labs', '--body', '{}'], {},
+    { method: 'PATCH', path: 'api/labs/hunting/yara-rules/synthetic', query: [], bodySha256: objectSha, bodyBytes: 2 }],
+  ['hybrid-axi', ['api', 'post', 'search/terms?limit=2', '--form', '{}'], {},
+    { method: 'POST', path: 'api/v2/search/terms', query: [{ name: 'limit', sha256: 'd4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35' }], bodySha256: objectSha, bodyBytes: 2 }],
+  ['hybrid-axi', ['api', 'put', '--labs', 'true'], {},
+    { method: 'PUT', path: 'api/labs/true', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ['tenable-axi', ['raw', 'write', '--method', 'patch', '--path', '/api/v1/t1/tags', '--body-file', '-'], { stdin: '{}' },
+    { method: 'PATCH', path: 'api/v1/t1/tags', query: [], bodySha256: objectSha, bodyBytes: 2 }],
   ['falcon-axi', ['raw', 'write', '--method', 'post', '--path', '/synthetic/v1', '--body-file', '-'], { stdin: '{}' },
     { method: 'POST', path: 'synthetic/v1', query: [], bodySha256: objectSha, bodyBytes: 2 }],
   ['tenable-axi', ['raw', 'get', '--path', '/api/v1/t1/tags/properties', '--query', 'limit=2'], {},
@@ -69,9 +85,14 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'GET', path: null, query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'get', 'pods', 'a', 'b'], {},
     { method: 'GET', path: 'pods/a/b', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ...['-p', '--patch'].flatMap(flag => [[flag, '{"a":1}'], [`${flag}={"a":1}`]].map(patch =>
+    ['kubernetes-axi', ['native', '--', 'patch', 'deployment', 'synthetic', ...patch], {},
+      { method: 'PATCH', path: null, query: [], bodySha256: '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862', bodyBytes: 7 }] satisfies [string, string[], RunnerInput, RawApiCall])),
   ['kubernetes-axi', ['native', '--', 'rollout', 'history', 'deployments/x'], {},
     { method: 'ROLLOUT', path: 'deployments/x', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'logs', 'synthetic', '--container', 'c'], {},
+    { method: 'LOGS', path: 'synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ['kubernetes-axi', ['native', '--', 'logs', '-p', 'synthetic'], {},
     { method: 'LOGS', path: 'synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'get', 'pods', '-Ah', '--help=false'], {},
     { method: 'GET', path: 'pods', query: [], bodySha256: emptySha, bodyBytes: 0 }],
@@ -88,6 +109,18 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'PATCH', path: null, query: [], bodySha256: objectSha, bodyBytes: 2 }],
 ])('%s raw call %j is described as %j', (tool, args, input, expected) => {
   expect(readRawApiCall(adapters.find(adapter => adapter.name === tool)!, args, input)).toEqual(expected)
+})
+
+test.each([
+  { version: '2.5', credential: { kind: 'qux', apiVersion: '2.5', auth: 'token', token: 'CANARY-token' } },
+  { version: '3.4', credential: { kind: 'rux', apiVersion: '3.4', auth: 'oauth', clientId: 'synthetic', clientSecret: 'CANARY-secret' } },
+])('Vectra relative writes use the selected profile API version $version', async ({ version, credential }) => {
+  const adapter = createVectraAdapter({ getCredential: async () => ({ origin: 'https://synthetic.invalid', ...credential }) }, '/data/writes.log')
+  const prefix = await adapter.rawApi!.pathPrefix!({ id: 'synthetic', tool: 'vectra-axi', revision: 1 })
+  for (const method of ['post', 'put', 'patch', 'delete']) {
+    const call = readRawApiCall(adapter, ['api', method, '--body={}', 'detections/42/notes'], {}, prefix)
+    expect(call).toMatchObject({ method: method.toUpperCase(), path: `api/v${version}/detections/42/notes` })
+  }
 })
 
 test.each([

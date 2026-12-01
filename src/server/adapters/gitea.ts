@@ -16,8 +16,9 @@ import { transferTool } from '../../shared/api.js'
 
 export const giteaProfile = new CredentialProfile(inventory.credentialSchema, 'gitea-axi')
 export const giteaWritePolicy = writePolicy({ supportedOperations: giteaWriteOperations,
-  unlocks: 'Exact native operations with preview, revision-bound confirmation and durable reconciliation receipts.',
-  blocked: 'Ordinary downloads, server paths, local workflows and credential overrides remain unavailable. Use managed transfers for one exact attachment.' })
+  unlocks: 'Exact named native operations with preview, revision-bound confirmation and durable reconciliation receipts. API writes need no grant here.',
+  blocked: 'Ordinary downloads, server paths, local workflows and credential overrides remain unavailable. API writes to administrative and credential routes stay refused. Use managed transfers for one exact attachment.' })
+const openPassthroughs = ['api']
 
 function authorizeOperation(_command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput) {
   if (!args) throw new ArtiumError('FLAG_BLOCKED')
@@ -123,7 +124,7 @@ function giteaArguments(args: readonly string[], input: RunnerInput = {}) {
     || fileTokens.some(token => token.kind === 'option' && (token.value === '-' ? !stdinToken(token) || input.stdin === undefined
       : !input.files?.some(file => file.name === token.value)))
     || input.files?.some(file => !fileTokens.some(token => token.kind === 'option' && token.value === file.name))) throw new ArtiumError('UNSUPPORTED_INPUT')
-  const mutation = !help && (route.effect === 'write' || rawMutation)
+  const mutation = !help && route.effect === 'write'
   const operations = String(parsed.values['allow-write'] ?? '').split(',').filter(Boolean)
   if (mutation && (!operations.length || Boolean(parsed.values.preview) === Boolean(parsed.values.confirm))) throw new ArtiumError('INVALID_INPUT')
   if (operations.some(operation => !giteaWriteOperations.includes(operation))) throw new ArtiumError('FLAG_BLOCKED')
@@ -143,7 +144,7 @@ function giteaArguments(args: readonly string[], input: RunnerInput = {}) {
   }
   if (!route.command && forwarded[0]?.startsWith('-R')) forwarded[0] = '--repo' + (forwarded[0].length > 2 ? '=' + forwarded[0].slice(2) : '')
   return { args: forwarded, fileArguments, mutation, operations, apiMutation: command === 'api' && method !== 'GET', secretInput: !help && (command === 'secret set' || rawSecret && rawMutation), confirmation: String(parsed.values.confirm ?? ''),
-    effect: mutation && parsed.values.confirm ? 'write' as const : 'read' as const,
+    effect: rawMutation || mutation && parsed.values.confirm ? 'write' as const : 'read' as const,
     invocation: { command: command === 'dashboard' ? 'home' : command, help } }
 }
 
@@ -161,6 +162,7 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
     executesWrite: (args, input) => { const call = giteaArguments(args, input); return 'effect' in call && call.effect === 'write' },
     authorizeOperation,
     rawApi: { commands: ['api'], writes: true, help: (args, input) => giteaArguments(args, input).invocation.help },
+    openPassthroughs,
     classify(args, input) {
       let apiMutation = false
       const result = classifyCommand(inventory.commands, (a, i) => {
@@ -185,7 +187,8 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
       const state = giteaWritePolicy.read(settings)
       if ('mutation' in call && call.mutation) authorizeOperation(call.invocation.command, settings, args, input)
       if (state.enabled && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Gitea writes require an absolute server-owned journal path')
-      const profile = giteaProfile.prepare('gitea-axi', await source.getCredential(reference), writeLog, !state.enabled)
+      const apiWrite = 'apiMutation' in call && call.apiMutation && !call.invocation.help
+      const profile = giteaProfile.prepare('gitea-axi', await source.getCredential(reference), writeLog, !state.enabled && !apiWrite)
       const protectedInputs = 'secretInput' in call && call.secretInput
         ? [input?.stdin, ...(input?.files ?? []).map(file => Buffer.from(file.contentBase64, 'base64').toString('utf8'))]
           .filter((value): value is string => value !== undefined && value !== '') : []
@@ -198,7 +201,7 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
         ...profile, secrets: [...profile.secrets, ...protectedInputs, ...secretValues], environment: { ...profile.environment,
           GITEA_AXI_HOST_WRITE_OPERATIONS: state.enabled ? state.allowedOperations.join(',') : '',
           GITEA_AXI_CREDENTIAL_REVISION: JSON.stringify({ reference, settings }) },
-        ...('effect' in call && call.effect === 'write' ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}),
+        ...('effect' in call && call.effect === 'write' && !apiWrite ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}),
         limits: { timeoutMs: runnerLimits.timeoutMs } }
     } }
 }

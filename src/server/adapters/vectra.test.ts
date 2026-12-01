@@ -142,3 +142,38 @@ test.each(variants)('pinned %j read uses the generated profile and private CA', 
     } finally { await runner.shutdown() }
   })
 }, 15_000)
+
+test.each([
+  ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{"note":"synthetic"}'],
+  ['api', 'put', 'assignments/5', '--body', '{"assign_to_user_id":4}'],
+  ['api', 'patch', 'tagging/detection/42', '--body', '{"tags":["synthetic"]}', '--query', 'synthetic=1'],
+  ['api', 'delete', '/api/v2.5/detections/42/notes/7'],
+].map(args => ({ args })))('API writes are open passthrough writes while the write switch is off: $args', async ({ args }) => {
+  const adapter = createVectraAdapter({ getCredential: async () => base }, '/data/writes.log')
+  const command = args.slice(0, 2).join(' ')
+  expect(adapter.classify(args)).toEqual({ command, effect: 'write' })
+  const call = await adapter.prepare(args, reference)
+  expect(call).toMatchObject({ args, invocation: { command, help: false } })
+  expect(call.environment.VECTRA_AXI_READ_ONLY).toBe('false')
+})
+
+test.each(['post', 'put', 'patch', 'delete'])('Vectra classifies flag-first %s without losing the path', method => {
+  const adapter = createVectraAdapter({ getCredential: async () => base }, '/data/writes.log')
+  const args = ['api', method, '--body', '{}', '--query=synthetic=2', 'synthetic/route']
+  expect(adapter.classify(args)).toEqual({ command: `api ${method}`, effect: 'write' })
+})
+
+test('named writes stay behind the write switch beside the open passthrough', async () => {
+  const adapter = createVectraAdapter({ getCredential: async () => base }, '/data/writes.log')
+  await expect(adapter.prepare(['detection', 'tag', 'set', '--id', '42', '--tags', 'synthetic', '--execute', '--confirm', 'detection 42'], reference))
+    .rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+  expect((await adapter.prepare(['detection', 'tag', 'set', '--id', '42', '--tags', 'synthetic'], reference)).environment.VECTRA_AXI_READ_ONLY).toBe('true')
+})
+
+test.each([
+  ['api', 'post', '/api/v2.5/detections/42/notes', 'extra'],
+  ['api', 'post', '/api/v2.5/detections/42/notes', '--path', 'other'],
+].map(args => ({ args })))('API writes with extra positionals or unknown flags classify as unknown writes: $args', ({ args }) => {
+  const adapter = createVectraAdapter({ getCredential: async () => base }, '/data/writes.log')
+  expect(adapter.classify(args)).toEqual({ command: 'unknown', effect: 'write' })
+})

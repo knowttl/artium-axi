@@ -23,7 +23,9 @@ const compactFlags: Record<string, string[]> = {
 const compactCommands = ['logs', 'describe', 'explain', 'rollout history', 'rollout status']
 const reads = metadata.commands.filter(command => ['read', 'authorization'].includes(command.effect)
   && !['events', 'wait', 'top', 'auth', 'options'].includes(command.path) && !command.compatibilityLimit)
-const mutations = metadata.commands.filter(command => (command.effect === 'clusterWrite' || command.path === 'create token') && !command.compatibilityLimit)
+const mutationGroups = ['certificate', 'create secret', 'create service', 'rollout', 'set']
+const mutations = metadata.commands.filter(command => (command.effect === 'clusterWrite' || command.path === 'create token')
+  && !command.compatibilityLimit)
 const safe = (command: Command, flag: Flag) => ['argument', 'presentation', 'stream'].includes(flag.effect)
   || command.path === 'get' && flag.name === 'raw'
 function route(command: Command, native: boolean) {
@@ -35,10 +37,19 @@ function route(command: Command, native: boolean) {
     shortFlags: Object.fromEntries(selected.filter(flag => flag.short).map(flag => [flag.short, flag.name])) }
 }
 const home = metadata.commands.find(command => command.path === '')!
+const unsupportedNativeInputs = ['apply', 'apply set-last-applied', 'auth reconcile', 'create', 'create secret docker-registry', 'create secret tls', 'replace']
 const commands = [route(home, false), ...reads.flatMap(command => [
   ...(Object.hasOwn(compactFlags, command.path) || compactCommands.includes(command.path) || command.effect === 'authorization' ? [route(command, false)] : []),
   route(command, true),
-]), ...['auth status', 'doctor'].map(command => ({ command, effect: 'read', flags: { help: 'boolean' }, shortFlags: {} }))]
+]), ...['auth status', 'doctor'].map(command => ({ command, effect: 'read', flags: { help: 'boolean' }, shortFlags: {} })),
+...mutations.filter(command => command.effect === 'clusterWrite' && !unsupportedNativeInputs.includes(command.path)
+  && !mutationGroups.includes(command.path)).map(command => {
+  const selected = command.flags.filter(flag => ['argument', 'presentation', 'stream', 'clusterWrite'].includes(flag.effect) && !['template', 'rm', 'custom'].includes(flag.name)
+    || flag.name === 'raw' || command.path === 'debug' && ['attach', 'stdin', 'tty'].includes(flag.name))
+  return { command: `native -- ${command.path}`, effect: 'write',
+    flags: Object.fromEntries(selected.map(flag => [flag.name, flag.type === 'bool' ? 'boolean' : 'value'])),
+    shortFlags: Object.fromEntries(selected.filter(flag => flag.short).map(flag => [flag.short, flag.name])) }
+})]
 const writeCommands = mutations.map(command => ({ command: command.path, effect: 'write',
   flags: Object.fromEntries(command.flags.filter(flag => ['argument', 'presentation', 'stream', 'clusterWrite'].includes(flag.effect))
     .map(flag => [flag.name, flag.type === 'bool' ? 'boolean' : 'value'])) }))
@@ -62,14 +73,14 @@ for (const binary of Object.values(kubectl.binaries)) {
 const data = { generatedBy: 'scripts/kubernetes-inventory.ts', tool: 'kubernetes-axi', package: pkg.name, ...pins[pkg.name],
   sources, credentialSchema: JSON.parse(read('axi-credential.schema.json')) as Record<string, unknown>, kubectl,
   adapterBoundary: { unsafeOverrides, blockedCommands: ['profile', 'config', 'setup', 'update'],
-    nativeWrites: 'administrator-enabled prepare/preview/confirm and server-dry-run; direct mutations refused',
+    nativeWrites: 'native -- cluster writes are open passthroughs sent directly without preview or confirmation. They require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Administrator-enabled prepare/preview/confirm and server-dry-run keep their gates. Native file, stdin and execution input stay refused.',
     streams: 'bounded byte sessions require explicit per-caller kind grants; mutation kinds also require Allow writes' },
   commands, writeCommands, workflows, healthRead: ['get', 'pods'], requirements: { timeoutMs: 65_000, runtime: 'node' },
   discovery: { commands: [...commands.filter(route => route.command !== 'home').map(route => route.command),
     ...workflows.map(workflow => workflow.usage), ...kubernetesHostedCommands], example: ['get', 'pods'],
-    help: 'Read Kubernetes with the managed HTTPS origin, identity and cluster CA.\nUse compact get for bounded metadata, including Secret metadata without credential bytes.\nUse native -- for reviewed upstream reads and formats; rollout status requires --watch=false.\nIssuing CA trust is supported. Managed token and client-certificate reads and mutation workflows also support saved strict leaf pins. Native kubeconfig certificates, credential helpers, TLS server-name overrides and hosted byte sessions remain refused with pins.\nAdministrator-enabled mutations require prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>; server-dry-run -- <mutation> is separately explicit.\nUse workspace create to stage regular files and session start for one bounded operation. Every session kind needs an explicit caller grant in administrator native settings; mutation kinds also require Allow writes.\nUse session show/output/confirm/cancel and session artifact for owned recovery and verified bytes. Workspace references use workspace:<path>; copy downloads use artifact:<path>.\nLogs and watch sessions start immediately as reads; other session kinds require native preview and exact-digest confirmation.\nUse an explicitly granted port-forward session with tunnel <session-id> --port <remote-port> for authenticated forwarding to local 127.0.0.1 listeners.\nService-account token issuance requires Allow writes and acquireCredential=true; use native prepare/preview/confirm, then credential <result-id> --credential-fd <fd> for one-shot delivery to a private writable pipe or socket numbered 5 or higher.\nLocal configuration, impersonation and interactive execution remain unavailable.\n' } }
+    help: 'Read Kubernetes with the managed HTTPS origin, identity and cluster CA.\nUse compact get for bounded metadata, including Secret metadata without credential bytes.\nUse native -- for reviewed upstream reads and formats; rollout status requires --watch=false.\nNative cluster writes such as native -- patch and native -- delete --raw=<route> are sent directly without preview or confirmation. They require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. File, stdin and remote manifest input stay unavailable for native writes.\nIssuing CA trust is supported. Managed token and client-certificate reads and mutation workflows also support saved strict leaf pins. Native kubeconfig certificates, credential helpers, TLS server-name overrides and hosted byte sessions remain refused with pins.\nAdministrator-enabled mutations require prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>; server-dry-run -- <mutation> is separately explicit.\nUse workspace create to stage regular files and session start for one bounded operation. Every session kind needs an explicit caller grant in administrator native settings; mutation kinds also require Allow writes.\nUse session show/output/confirm/cancel and session artifact for owned recovery and verified bytes. Workspace references use workspace:<path>; copy downloads use artifact:<path>.\nLogs and watch sessions start immediately as reads; other session kinds require native preview and exact-digest confirmation.\nUse an explicitly granted port-forward session with tunnel <session-id> --port <remote-port> for authenticated forwarding to local 127.0.0.1 listeners.\nService-account token issuance requires Allow writes and acquireCredential=true; use native prepare/preview/confirm, then credential <result-id> --credential-fd <fd> for one-shot delivery to a private writable pipe or socket numbered 5 or higher.\nLocal configuration, impersonation and interactive execution remain unavailable.\n' } }
 const output = JSON.stringify(data, null, 2) + '\n'
 const target = new URL('inventories/kubernetes-axi.json', root)
 if (process.argv.includes('--write')) writeFileSync(target, output)
 else if (readFileSync(target, 'utf8') !== output) throw new Error('Kubernetes inventory is stale')
-console.log(`inventory: kubernetes-axi ${pkg.version}, ${commands.length} read routes, kubectl ${kubectl.version}`)
+console.log(`inventory: kubernetes-axi ${pkg.version}, ${commands.filter(route => route.effect === 'read').length} read routes, ${commands.length - commands.filter(route => route.effect === 'read').length} native write routes, kubectl ${kubectl.version}`)

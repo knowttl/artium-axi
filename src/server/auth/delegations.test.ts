@@ -427,8 +427,12 @@ test('a Falcon raw write is discoverable only under a write grant', () => {
 
 test.each([
   { name: 'Azure DevOps api', adapter: createAdoAdapter(source), args: ['api', 'PATCH', '_apis/wit/workitems/1', '--body', '{}'], command: 'api' },
-  { name: 'Azure api', adapter: createAzAdapter(source, writeLog), args: ['api', 'PUT', '/subscriptions/synthetic/resourceGroups/synthetic', '--body', '{}', '--execute'], command: 'api' },
+  { name: 'Azure api', adapter: createAzAdapter(source, writeLog), args: ['api', 'PUT', '/subscriptions/synthetic/resourceGroups/synthetic', '--body', '{}'], command: 'api' },
+  { name: 'Azure DevOps api', adapter: createAdoAdapter(source), args: ['api', 'PATCH', '_apis/wit/workitems/42', '--body', '[]'], command: 'api' },
   { name: 'Falcon identity graphql', adapter: createFalconAdapter(source), args: ['identity', 'graphql', '--query', 'mutation { synthetic }'], command: 'identity graphql' },
+  { name: 'Tenable raw write', adapter: createTenableAdapter(source, writeLog), args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'], command: 'raw write' },
+  { name: 'Vectra api patch', adapter: createVectraAdapter(source, writeLog), args: ['api', 'patch', 'tagging/detection/42', '--body', '{}'], command: 'api patch' },
+  { name: 'Hybrid api post', adapter: createHybridAdapter(source, writeLog), args: ['api', 'post', 'search/terms', '--form', '{}'], command: 'api post' },
 ])('a read $name grant never sends a write, and a write grant does', ({ adapter, args, command }) => {
   const classification = classifyDelegatedCommand(adapter, args)
   expect(classification).toEqual({ command, effect: 'write' })
@@ -458,17 +462,33 @@ test.each([
   expect(passthroughReadOnly(scope, createFalconAdapter(source), 'identity graphql', instanceId)).toBe(expected)
 })
 
+test.each([
+  { adapter: createTenableAdapter(source, writeLog), command: 'raw write' },
+  { adapter: createVectraAdapter(source, writeLog), command: 'api put' },
+  { adapter: createHybridAdapter(source, writeLog), command: 'api patch' },
+])('a $command read grant sets the $adapter.name passthrough read-only switch and a write grant clears it', ({ adapter, command }) => {
+  const scope = (item: object) => JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], ...item }] })
+  expect(passthroughReadOnly(scope({}), adapter, command)).toBe(true)
+  expect(passthroughReadOnly(scope({ apiWrites: true }), adapter, command)).toBe(false)
+})
+
 test('only open passthroughs set the passthrough read-only switch', () => {
-  const scope = JSON.stringify({ tools: [{ tool: 'falcon-axi' }, { tool: 'ado-axi', commands: ['api'] }] })
+  const scope = JSON.stringify({ tools: [{ tool: 'falcon-axi' }, { tool: 'gh-axi', commands: ['api'] }, { tool: 'ado-axi', commands: ['api'] }] })
   expect(passthroughReadOnly(scope, createFalconAdapter(source), 'host list')).toBe(false)
-  expect(passthroughReadOnly(scope, createAdoAdapter(source), 'api')).toBe(false)
+  expect(passthroughReadOnly(scope, createGhAdapter(source), 'api')).toBe(false)
+  expect(passthroughReadOnly(scope, createAdoAdapter(source), 'api')).toBe(true)
 })
 
 test.each([
   { name: 'Falcon raw write', adapter: createFalconAdapter(source), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'] },
   { name: 'Falcon identity graphql mutation', adapter: createFalconAdapter(source), command: 'identity graphql', args: ['identity', 'graphql', '--query', 'mutation { synthetic }'] },
-  { name: 'Tenable raw write preview', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'] },
-  { name: 'Tenable raw write execution', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'] },
+  { name: 'Tenable raw write', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'] },
+  { name: 'Kubernetes native write', adapter: await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js')),
+    command: 'native -- delete', args: ['native', '--', 'delete', 'pod', 'synthetic'] },
+  { name: 'Vectra api post', adapter: createVectraAdapter(source, writeLog), command: 'api post', args: ['api', 'post', 'detections/42/notes', '--body', '{}'] },
+  { name: 'Azure api', adapter: createAzAdapter(source, writeLog), command: 'api', args: ['api', 'PUT', '/subscriptions/synthetic/resourceGroups/synthetic', '--body', '{}'] },
+  { name: 'Azure DevOps api', adapter: createAdoAdapter(source), command: 'api', args: ['api', 'PATCH', '_apis/wit/workitems/42', '--body', '[]'] },
+  { name: 'Hybrid api delete', adapter: createHybridAdapter(source, writeLog), command: 'api delete', args: ['api', 'delete', 'hunting/yara-rules/7', '--labs'] },
 ])('delegated $name requires a write grant and respects Allow writes', ({ adapter, args, command }) => {
   const db = new Database(':memory:')
   try {
@@ -481,11 +501,6 @@ test.each([
     db.prepare("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', ?)").run(adapter.name)
     const authorize = (apiWrites?: true) => authorizeDelegatedCall(db, 'synthetic-user',
       { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], apiWrites }] }), readOnly: false }, adapter, args)
-    if (adapter.name === 'tenable-axi') {
-      expect(() => authorize(true)).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-      db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?')
-        .run(JSON.stringify({ writes: { allowWrites: true, operations: ['raw-write'] } }), adapter.name)
-    }
     expect(() => authorize()).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
     expect(authorize(true)).toEqual([{ command, effect: 'write' }])
   } finally { db.close() }

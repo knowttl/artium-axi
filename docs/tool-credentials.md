@@ -105,7 +105,7 @@ All changes require administrator identity, recent confirmation and the displaye
 Host and credential changes are audited without secret content.
 See [SSH rotation](runbook.md#ssh-rotation) for credential replacement, server-key overlap and deletion.
 After an approved binding is available, use `artium-axi ssh-axi host list`, `host show <host>` and `doctor <host>`.
-To authorize arbitrary commands, enable **Allow writes** on the tool and clear **Keep this host read only** on the selected host.
+To authorize arbitrary commands, clear **Keep this host read only** on the selected host; execution does not need the tool's **Allow writes** switch.
 Retain explicit caller shell grants; sudo also requires its separate caller grant, account and credential.
 See [SSH command usage](commands.md#ssh), the [capability boundary](safety.md#ssh-reads) and [execution recovery](runbook.md#ssh-execution-recovery-and-retention).
 
@@ -210,9 +210,9 @@ At `/admin/tools/tenable-axi`, enter `accessKey` and `secretKey` in the secret f
 The origin is fixed to `https://cloud.tenable.com`; both keys are stored encrypted and injected as private SecretRefs.
 The credential test runs `tag category list --limit 1`, which verifies the key pair without requiring a Tenable One license or Exposure Management privilege.
 Investigation commands such as `card list` need the corresponding upstream licenses and permissions, for example exposure-view read access.
-Writes stay off until an administrator enables the tool's write switch and selects supported operation IDs.
-Business writes and export-job creation retain the native preview, `--execute`, exact preview `--confirm` and durable journal gates.
-Unknown write outcomes must be reconciled using the native audit ID and read-back guidance, never replayed blindly.
+See the [named write gates](safety.md#write-gates-by-tool) for business writes and export-job creation, and [Raw API access](safety.md#raw-api-access) for `raw write`.
+For an uncertain named write, reconcile using its native audit ID and read-back guidance.
+For uncertain raw writes, follow the [remote state check](runbook.md#troubleshoot-a-failed-tool-call).
 See [client input handling](client-reference.md#command-surface-and-subcommands) for Tenable uploads and explicit stdin.
 Server paths, local configuration, hooks and export downloads are blocked.
 Export-job status remains available through the managed CLI.
@@ -243,10 +243,12 @@ QUX OAuth requires appliance release 9.1 or later; `applianceRelease` is optiona
 For RUX, select `kind=rux`, `apiVersion=3.4`, `auth=oauth`, `clientId` and `clientSecret`; leave `applianceRelease` blank.
 Create a QUX personal token under **My Profile** using a local account, or have a Vectra administrator create an OAuth API client under **Manage > API Clients** and record the displayed ID and secret.
 Tokens inherit their user's rights and clients inherit their assigned role; grant read access to health and the Hosts, Accounts, Detections or other areas you need.
-See [Vectra's credential issuance guidance](https://github.com/vectranetworks/vectraautomatedresponse#getting-a-vectra-api-token-for-vectra-detect-api-v2) and the pinned [Vectra configuration contract](https://github.com/knowttl/vectra-axi/tree/v0.1.14#configuration) for deployment-specific requirements.
+See [Vectra's credential issuance guidance](https://github.com/vectranetworks/vectraautomatedresponse#getting-a-vectra-api-token-for-vectra-detect-api-v2) and the pinned [Vectra configuration contract](https://github.com/knowttl/vectra-axi/tree/v0.1.15#configuration) for deployment-specific requirements.
 Saved credential-specific `caBundle` PEM is displayed read-only and retained on edits for the same endpoint; use the certificate controls to replace or remove it.
 For shared trust across tools, follow the [private CA runbook](runbook.md#tls-inspection-and-private-upstream-cas).
-Keep the Advanced tab native settings empty for read-only use; optional writes need the native operation allowlist and upstream permissions.
+Enable the instance's **Read-only** switch for read-only use.
+Named writes require the native operation allowlist and upstream permissions.
+Raw API writes require a writable instance, upstream permissions and [Raw API access](safety.md#raw-api-access), including a match to any configured write route.
 Save, run **Test connection**, enable and grant the tool, then run `artium-axi vectra-axi detection list --limit 1` to check the intended read domain.
 
 #### Entra application registration for Azure and Graph
@@ -300,7 +302,8 @@ Artium mints and injects resource-specific tokens, so supply the source identity
 Save, run **Test connection**, enable and grant the tool, then run `artium-axi az-axi account list`.
 Test each needed data-plane read separately using the enabled tool's help; a successful subscription list proves no blob, vault or registry access.
 For registry catalogue access, run `artium-axi az-axi acr repository list --name <registry>`; test any needed image, tag or metadata reads separately because catalogue listing does not grant repository reads on ABAC-enabled registries.
-Keep `allowWrites` false unless writes are wanted and the corresponding Azure roles are approved.
+Keep `allowWrites` false unless named writes are needed and the corresponding Azure roles are approved.
+ARM API calls follow the separate [Raw API access boundary](safety.md#raw-api-access).
 
 #### Microsoft Graph
 
@@ -409,15 +412,14 @@ Artium acquires and caches an Azure DevOps access token with client credentials 
 The stand-in answers only the pinned tool's Azure DevOps token request; no Azure CLI sign-in or device flow is used.
 Save, run **Test connection**, enable the tool, grant it to a role, then run `artium-axi ado-axi project list --limit 1`.
 
-Writes are off by default; follow [write-access administration](runbook.md#roles-credentials-and-health) to enable them.
+Named writes are off by default. See [write-access administration](runbook.md#roles-credentials-and-health).
 Artium classifies every command using the reviewed [ADO inventory](../tools/inventories/ado-axi.json), which binds the routing review to upstream source digests.
 Artium manages `--org`, `--profile` and `--config`; those overrides and the top-level `config` and `update` commands are refused.
 Use `--project` to select another project within the managed organization.
 See the [raw API command reference](commands.md) for read and mutation syntax, body restrictions and server allow-list setup.
 All commands refuse repeated flags, stdin and files.
 Use `pipeline watch --timeout 50` or less to stay within the runner's call timeout.
-Writes are journaled by Artium only; see [audit action classification](admin-guide.md#audit-screen-and-api).
-For an interrupted write, run the returned read-back command and follow its inspection guidance before retrying.
+See [audit action classification](admin-guide.md#audit-screen-and-api) and [write recovery](runbook.md#troubleshoot-a-failed-tool-call).
 Local fake-service checks do not establish live organization acceptance.
 
 #### GitHub

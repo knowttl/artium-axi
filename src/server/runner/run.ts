@@ -9,9 +9,9 @@ import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
 import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, passthroughReadOnly } from '../auth/delegations.js'
-import type { CredentialReference } from '../store/credential-store.js'
+import type { CredentialInstance, CredentialReference } from '../store/credential-store.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { checkRawApiPolicy, checkToolPolicy } from '../policy/policy.js'
+import { checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted } from '../policy/policy.js'
 import { checkShodanQueryCredits } from '../policy/shodan-stream.js'
 import { RunnerError } from './runner.js'
 import type { Runner, RunnerResult, RunnerLimits } from './runner.js'
@@ -25,6 +25,12 @@ import { kubernetesRequestCommand } from './kubernetes-requests.js'
 import { proxmoxTrust, type ProxmoxAccess } from './proxmox.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
+const passthroughUncertaintyCodes: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = {
+  'ado-axi': ['NETWORK_ERROR'],
+  'az-axi': ['UNKNOWN_OUTCOME'],
+  'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'],
+  'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'],
+}
 
 export interface RunContext {
   requestId: string
@@ -62,8 +68,9 @@ export async function runTool<Credential>(
     let continuationCommand: string | undefined
     let args: string[]
     let instance: string | undefined
-    const resolveReference = async (userId: string, delegation: { scopeJson: string } | null | undefined, command?: string) => {
-      const selected = await resolver.resolveForRun(userId, adapter.name, instance, delegation, command)
+    const resolveReference = async (userId: string, delegation: { scopeJson: string } | null | undefined, command?: string,
+      eligible?: (candidate: CredentialInstance) => boolean) => {
+      const selected = await resolver.resolveForRun(userId, adapter.name, instance, delegation, command, eligible)
       instanceReadOnly = selected.readOnly
       instance = (db.prepare('SELECT name FROM credentials WHERE id = ?').get(selected.reference.id) as { name: string } | undefined)?.name
       return selected.reference
@@ -75,12 +82,13 @@ export async function runTool<Credential>(
       && request.args.every((value: unknown) => typeof value === 'string') ? request.args as string[] : undefined
     const apiInput = runInputSchema.safeParse(request && typeof request === 'object'
       ? { stdin: 'stdin' in request ? request.stdin : undefined, files: 'files' in request ? request.files : undefined } : {})
-    const apiCall = apiArgs && readRawApiCall(adapter, apiArgs, apiInput.success ? apiInput.data : {})
-    const apiAudit = apiCall && /artd_[A-Za-z0-9_-]{43}/i.test(JSON.stringify(apiCall)) ? { ...apiCall, method: '', path: null, query: [] } : apiCall
+    let apiCall = apiArgs && readRawApiCall(adapter, apiArgs, apiInput.success ? apiInput.data : {})
+    const pathPrefix = apiCall && apiCall.method !== 'GET' && apiCall.path === null ? adapter.rawApi?.pathPrefix : undefined
     let apiDecisionRecorded = false
     let apiRoute: string | null = null
     const recordApiDecision = (outcome: 'allowed' | 'refused') => {
-      if (!apiAudit || apiDecisionRecorded) return
+      if (!apiCall || apiDecisionRecorded) return
+      const apiAudit = /artd_[A-Za-z0-9_-]{43}/i.test(JSON.stringify(apiCall)) ? { ...apiCall, method: '', path: null, query: [] } : apiCall
       audit.record({ event: 'raw-api', userId, delegationId, tool: adapter.name, requestId: context.requestId,
         clientAddress: context.clientAddress, credentialId: reference?.id, instance: reference ? instance : undefined, outcome, route: outcome === 'allowed' ? apiRoute : null, ...apiAudit })
       apiDecisionRecorded = true
@@ -110,7 +118,11 @@ export async function runTool<Credential>(
         if (!delegationIncludesTool(principal.delegation.scopeJson, adapter.name)) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
         adapter.validateArgs(args.length ? args : ['--help'], input)
         validateFileInput(adapter.name, args, input)
-        if (!adapter.prepareForCaller && (instance !== undefined || resolver.hasInstances(adapter.name))) reference = await resolveReference(userId, principal?.delegation)
+        if (!adapter.prepareForCaller && (instance !== undefined || resolver.hasInstances(adapter.name))) {
+          const visible = instance === undefined ? delegatedDiscovery(db, userId, principal.delegation, [adapter], resolver)[0]?.visibleInstances : undefined
+          if (instance === undefined && !visible?.size) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+          reference = await resolveReference(userId, principal.delegation, undefined, visible && (candidate => visible.has(candidate.id)))
+        }
         const discovery = delegatedDiscovery(db, userId, principal.delegation, [adapter], resolver, reference?.id)[0]
         if (!discovery && (resolver.hasInstances(adapter.name) || delegatedInstanceIds(principal.delegation, adapter.name) !== undefined ||
           !delegatedDiscovery(db, userId, principal.delegation, [adapter])[0])) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
@@ -121,7 +133,7 @@ export async function runTool<Credential>(
       }
       adapter.validateArgs(args, input)
       validateFileInput(adapter.name, args, input)
-      apiRoute = checkRawApiPolicy(db, userId, adapter, args, input).route
+      apiRoute = checkRawApiPolicy(db, userId, adapter, args, input, undefined, pathPrefix ? 'defer-route' : apiCall).route
       continuation = adapter.kubernetesContinuation?.(args, input)
       let selectionCommand: string | undefined
       if (principal?.delegation) {
@@ -138,14 +150,31 @@ export async function runTool<Credential>(
         credentialCommands = [...new Set(operations.filter(operation => credentialIssuingCommand(adapter.name, operation.command)).map(operation => operation.command))]
       }
       if (!adapter.prepareForCaller && !reference) {
-        try { reference = await resolveReference(userId, principal?.delegation, selectionCommand) }
+        const delegation = principal?.delegation
+        const command = selectionCommand
+        const callerId = userId
+        let eligible: ((candidate: CredentialInstance) => boolean) | undefined
+        if (instance === undefined && delegation && command && rawApiCommand(adapter, command)) {
+          if (adapter.rawApi?.help(args, input)) {
+            const visible = delegatedDiscovery(db, callerId, delegation, [adapter], resolver)[0]?.apiInstances.get(command)?.visible
+            if (visible?.size) eligible = candidate => visible.has(candidate.id)
+          } else {
+            eligible = candidate => rawApiGranted(db, callerId, adapter.name, candidate.id)
+              && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, candidate.id))
+          }
+        }
+        try { reference = await resolveReference(callerId, delegation, command, eligible) }
         catch (error) {
           const named = instance === undefined ? undefined : db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND name = ?').get(adapter.name, instance) as { id: string, name: string } | undefined
           resolutionFailure = { error, credentialId: named?.id, instance: named?.name }
         }
       }
       if (reference) {
-        const raw = checkRawApiPolicy(db, userId, adapter, args, input, reference.id)
+        if (pathPrefix) {
+          checkRawApiPolicy(db, userId, adapter, args, input, reference.id, 'defer-route')
+          apiCall = readRawApiCall(adapter, args, input, await pathPrefix(reference))
+        }
+        const raw = checkRawApiPolicy(db, userId, adapter, args, input, reference.id, apiCall)
         rawReadWrites = raw.readWrites
         apiRoute = raw.route
       }
@@ -157,7 +186,7 @@ export async function runTool<Credential>(
         const classification = adapter.classify(args, input)
         if (classification.effect === 'write' && !adapter.openPassthroughs?.includes(classification.command)) adapter.authorizeOperation(classification.command, settings, args, input)
         for (const operation of adapter.nestedOperations?.(args, input) ?? []) {
-          if (operation.effect === 'write') adapter.authorizeOperation(operation.command, settings)
+          if (operation.effect === 'write' && !adapter.openPassthroughs?.includes(operation.command)) adapter.authorizeOperation(operation.command, settings)
         }
       }
       if (principal?.delegation && reference) {
@@ -183,7 +212,7 @@ export async function runTool<Credential>(
     const family = () => familyId ?? verifyAccessFamily(db, token)
     let apiResultRecorded = false
     const recordApiResult = (done: RunnerResult | undefined) => {
-      if (!apiAudit || !done || apiResultRecorded) return
+      if (!apiCall || !done || apiResultRecorded) return
       apiResultRecorded = true
       audit.record({ ...identity, event: 'raw-api-result', outcome: done.exitCode === 0 ? 'success' : 'failure',
         upstreamStatus: upstreamStatus(done.stdout), exitCode: done.exitCode })
@@ -196,11 +225,13 @@ export async function runTool<Credential>(
     }
     audit.record({ ...identity, event: 'run-start', outcome: 'started', args, sensitive: adapter.sensitiveArguments(args) })
     let write: PreparedCall['write']
+    let passthroughWrite: string | undefined
     let journal: Awaited<ReturnType<typeof prepareRunJournal>> | undefined
     let reservation: ReturnType<ProtectedResults['reserve']> | undefined
     let failure: Extract<AuditEvent, { event: 'run-terminal' }>['failure']
     let privateBytes: Buffer | undefined
     let completed: RunnerResult | undefined
+    let nativeErrorCode: string | undefined
     const recordTerminal = (event: Extract<AuditEvent, { event: 'run-terminal' }> & { outputBytes: RunnerResult['outputBytes'] }, primary?: unknown) => {
       try { audit.record(event) }
       catch (error) {
@@ -222,6 +253,7 @@ export async function runTool<Credential>(
       const prepared = adapter.prepareForCaller ? await adapter.prepareForCaller(args, userId, input)
         : await adapter.prepare(args, reference!, input, { rawReadWrites })
       const awxRequiresPreview = adapter.name === 'awx-axi' && !prepared.invocation?.help
+        && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')
         && (prepared.requiresPreview || /(?:^|[ -])delete$/.test(prepared.invocation?.command ?? ''))
       const awxPreviewKey = awxRequiresPreview && reference ? createHash('sha256').update(JSON.stringify({
         userId, delegationId, family: family(), reference, args: args.filter(arg => arg !== '--dry-run' && arg !== '--confirm'), input,
@@ -265,7 +297,7 @@ export async function runTool<Credential>(
           }
         } else authenticate(db, token)
         checkToolPolicy(db, userId, adapter.name, reference?.id)
-        const stillReadWrites = checkRawApiPolicy(db, userId, adapter, args, input, reference?.id).readWrites
+        const stillReadWrites = checkRawApiPolicy(db, userId, adapter, args, input, reference?.id, apiCall).readWrites
         if (rawReadWrites && !stillReadWrites) throw new ArtiumError('RAW_API_DENIED')
         if (reference) {
           const current = db.prepare('SELECT enabled, read_only, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number, read_only: number, revision: number } | undefined
@@ -285,7 +317,9 @@ export async function runTool<Credential>(
           ...(protectedResult.source === 'proxmox' ? { trustRevision: proxmoxTrust(db, reference) } : {}) })
       }
       write = prepared.write
-      const preparedJournal = await prepareRunJournal(prepared.environment, adapter.name, prepared.effect, write)
+      if (!prepared.invocation?.help && prepared.effect === 'write' && adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) passthroughWrite = prepared.invocation!.command
+      const preparedJournal = await prepareRunJournal(prepared.environment, adapter.name, prepared.effect, write,
+        !!adapter.openPassthroughs?.includes(prepared.invocation?.command ?? ''))
       journal = preparedJournal
       recordApiDecision('allowed')
       result = await observe(async () => {
@@ -359,10 +393,13 @@ export async function runTool<Credential>(
         secrets: prepared.secrets,
       }
       result = hostedStatus(adapter.name, prepared.invocation, result)
-      if (adapter.name === 'awx-axi' && write && result.exitCode !== 0
-        && ['CONTROLLER_UNREACHABLE', 'SERVER_BUSY'].includes(toolFailureCode(result.stdout, result.stderr) ?? '')) {
-        throw Object.assign(new RunnerError('UNKNOWN_OUTCOME'), { processStarted: true,
-          durationMs: result.durationMs, outputBytes: result.outputBytes, truncated: result.truncated })
+      if (adapter.name === 'awx-axi' && write && result.exitCode !== 0) {
+        const code = toolFailureCode(result.stdout, result.stderr)
+        if (code === 'CONTROLLER_UNREACHABLE' || code === 'SERVER_BUSY') {
+          nativeErrorCode = code
+          throw Object.assign(new RunnerError('UNKNOWN_OUTCOME'), { processStarted: true,
+            durationMs: result.durationMs, outputBytes: result.outputBytes, truncated: result.truncated })
+        }
       }
       if (journal.auditId && result.exitCode !== 0 && !toolFailureCode(result.stdout, result.stderr)) {
         result = unknownWriteResult(await journal.auditId(), result.durationMs, result.outputBytes)
@@ -378,7 +415,7 @@ export async function runTool<Credential>(
         result = unknownWriteResult(await journal.auditId(), execution.durationMs ?? Date.now() - started,
           execution.outputBytes ?? { stdout: 0, stderr: 0 })
       } else {
-        const unknownOutcome = !!write && !!execution && (!!completed || !!runnerError
+        const unknownOutcome = (!!write || !!passthroughWrite) && !!execution && (!!completed || !!runnerError
           && ['TIMEOUT', 'CANCELLED', 'PROCESS_SIGNAL', 'SECRET_IN_OUTPUT', 'OUTPUT_LIMIT', 'UNKNOWN_OUTCOME', 'TEMP_UNAVAILABLE'].includes(runnerError.code))
         if (write && unknownOutcome) {
           const command = write.checkArgs.length && ['artium-axi', adapter.name, ...write.checkArgs].map(value =>
@@ -391,10 +428,18 @@ export async function runTool<Credential>(
             truncated: execution.truncated, recovery })
           Object.defineProperty(failure, 'cause', { value: error })
           error = failure
+        } else if (passthroughWrite && unknownOutcome) {
+          const failure = Object.assign(new RunnerError(completed && error instanceof ArtiumError ? error.code : 'UNKNOWN_OUTCOME',
+            `Unknown outcome for ${adapter.name} ${passthroughWrite}.`,
+            'The request may have changed remote state and was not retried. Check current remote state with a read before sending it again.'),
+          { durationMs: execution.durationMs, outputBytes: execution.outputBytes, processStarted: true, truncated: execution.truncated })
+          Object.defineProperty(failure, 'cause', { value: error })
+          error = failure
         }
         recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(false) ?? 'unknown',
           outcome: unknownOutcome ? 'UNKNOWN_OUTCOME' : error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR',
-          errorCode: completed && error instanceof ArtiumError ? error.code : undefined, exitCode: recovery?.exitCode ?? completed?.exitCode ?? null,
+          errorCode: nativeErrorCode ?? (completed && error instanceof ArtiumError ? error.code : undefined),
+          exitCode: recovery?.exitCode ?? completed?.exitCode ?? null,
           nativeAuditId: recovery?.receipt.auditId, completedMutation: recovery,
           durationMs: execution?.durationMs ?? Date.now() - started,
           outputBytes: execution?.outputBytes ?? { stdout: 0, stderr: 0 }, failure }, error)
@@ -403,7 +448,10 @@ export async function runTool<Credential>(
     } finally { privateBytes?.fill(0) }
     recordApiResult(completed)
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
-    const outcome = errorCode === 'OUTCOME_UNKNOWN' ? 'UNKNOWN_OUTCOME' : 'completed'
+    const uncertaintyCodes = passthroughWrite ? passthroughUncertaintyCodes[adapter.name] : undefined
+    const uncertain = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN'
+      || (uncertaintyCodes ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN']).includes(errorCode))
+    const outcome = uncertain ? 'UNKNOWN_OUTCOME' : 'completed'
     recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown',
       outcome, exitCode: result.exitCode,
       nativeAuditId: result.completedMutation?.receipt.auditId ?? await journal?.auditId?.(), completedMutation: result.completedMutation,

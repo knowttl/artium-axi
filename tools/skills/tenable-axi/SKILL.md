@@ -84,13 +84,16 @@ A failed status read after creation retains the created job and audit ID with `c
 Other remote reads: `home`, `card show`, `tag properties`, platform `tag category/value list/show`, `tag assignment/exclusion/asset-filter list`, `initiative list/show`, `combination list/show/filters`, `export asset/finding jobs`, `export inventory status` and `doctor`.
 `doctor` makes eight module probes without retries; use it for access diagnosis, not before each case.
 Local reads: `auth status`, `profile list`, `config path`, `hook`, help and version.
-Configured home reads up to five live cards; the optional hook reads local posture only.
+Configured home reads up to five live cards; the optional hook reports local named-command write posture.
 
 Exclude all `create/update/delete/bulk-delete`, `tag assignment add/remove`, `export * start` and `raw write` commands from read allowlists.
-Writes require a file profile's `allowWrites` and exact operation allowlist even for previews, followed by `--execute` and the exact preview `--confirm` string.
-`TENABLE_AXI_READ_ONLY=true` forces read-only.
+Named writes require a file profile's `allowWrites` and exact operation allowlist even for previews, followed by `--execute` and the exact preview `--confirm` string.
+`raw write` sends once immediately with no profile scope, preview, confirmation or journal.
+`TENABLE_AXI_READ_ONLY=1` or `true` forces read-only, including for `raw write`.
+Unset, `0` or `false` leaves raw writes open for file profiles, subject to the path and body security blocks.
+An empty or malformed value fails closed with `CONFIG_INVALID`.
 Export downloads read remotely but create a local file at an explicit new output path; `setup hooks` changes local integration files and needs explicit installation intent.
-Users, roles, access control and credential minting are unavailable; raw HTTP is available through `raw get` and guarded `raw write` on validated paths.
+Users, roles, access control and credential minting are unavailable; raw HTTP is available through `raw get` and `raw write` on validated paths.
 
 ## Help and failures
 
@@ -114,4 +117,5 @@ Exit 0 means success (still inspect completeness), 1 means operation/configurati
 | `RESPONSE_INVALID` | Treat the result as invalid or partial. For transport JSON/schema failures, report the HTTP status, contentType, bounded shape and issues (received/expected types); values and validator messages are omitted. Later command checks may carry only a fixed message. |
 | `DEADLINE_EXCEEDED`, `REQUEST_BUDGET_EXCEEDED`, `BYTE_BUDGET_EXCEEDED`, `ROW_BUDGET_EXCEEDED` | Narrow filters/fields or resume a supplied cursor; never infer completeness. |
 | `EXPORT_NOT_READY` | Inspect job state before downloading; status waiting does not guarantee completion. |
-| `OPERATION_BLOCKED`, `OUTCOME_UNKNOWN` | Respect write guards; for unknown mutation outcomes follow the audit ID and read-back advice, never replay blindly. |
+| `OPERATION_BLOCKED` | Check the command's operation scope and write guards. |
+| `OUTCOME_UNKNOWN` | Read the target back before sending again and never replay the original request. Use the audit ID for named writes. |

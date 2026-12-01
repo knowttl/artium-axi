@@ -224,8 +224,8 @@ export function createApp(options: {
     const principal = verifyPrincipal(db, bearer(request.headers.authorization))
     const { userId, delegation } = principal
     const discovery = delegation ? delegatedDiscovery(db, userId, delegation, adapters, resolver)
-      : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined, instanceReadOnly: undefined }))
-    const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly }) => {
+      : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined, instanceReadOnly: undefined, visibleInstances: undefined }))
+    const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly, visibleInstances }) => {
       const row = db.prepare(`SELECT native_settings AS nativeSettings, credentials.revision AS configured
         FROM tools LEFT JOIN credentials ON credentials.tool = tools.name
         WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, configured: number | null }
@@ -234,7 +234,8 @@ export function createApp(options: {
           ? options.credentialStore.listInstances(adapter.name).some(instance => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(instance)))
           : Boolean(row.configured)
       const readOnlyByPolicy = readOnly ?? toolReadOnly(adapter, toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings)))
-      const instances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation).map(instance => {
+      const instances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
+        .filter(instance => !visibleInstances || visibleInstances.has(instance.id)).map(instance => {
         const stored = healthSchema.safeParse(db.prepare(`SELECT status, checked_at AS checkedAt, credential_revision AS credentialRevision,
           error_code AS errorCode FROM tool_health WHERE credential_id = ? AND credential_revision = ?`).get(instance.id, instance.revision))
         const state = stored.success ? stored.data : undefined
@@ -262,12 +263,13 @@ export function createApp(options: {
         WHERE user_roles.user_id = ? ORDER BY role_tools.tool`).all(userId) as { name: ToolName }[]
       return { skills: granted.map(tool => withGuidance({ name: tool.name, content: loadToolSkill(tool.name) })) }
     }
-    return { skills: delegatedDiscovery(db, userId, delegation, adapters, resolver).map(({ adapter, commands }) => {
+    return { skills: delegatedDiscovery(db, userId, delegation, adapters, resolver).map(({ adapter, commands, visibleInstances }) => {
       const invocations = commands.map(command => transferSelectionSchema.options.some(option =>
         option.shape.operation.value === command && transferTool(option.shape.operation.value) === adapter.name)
         ? `artium-axi download --operation ${command}` : `artium-axi ${adapter.name} ${command}`)
-      return { name: adapter.name, content: `---\nname: ${adapter.name}\ndescription: Use permitted ${adapter.name} commands through Artium.\n---\n\n# ${adapter.name}\n\nRun each command with --help for required arguments.\n\nPermitted commands:\n${invocations.map(command => `- \`${command}\``).join('\n')}\n` }
-    }).map(withGuidance) }
+      const content = `---\nname: ${adapter.name}\ndescription: Use permitted ${adapter.name} commands through Artium.\n---\n\n# ${adapter.name}\n\nRun each command with --help for required arguments.\n\nPermitted commands:\n${invocations.map(command => `- \`${command}\``).join('\n')}\n`
+      return { name: adapter.name, content: visibleInstances.size > 1 ? withInstanceGuidance(content, adapter.name) : content }
+    }) }
   })
   app.get('/v1/me', async request => {
     const token = bearer(request.headers.authorization)
@@ -284,14 +286,14 @@ export function createApp(options: {
       const discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
       const writeGrants = delegationScopeSchema.parse(JSON.parse(delegation.scopeJson)).tools.filter(item => item.apiWrites)
       return { username: user.username, displayName: user.display_name, delegation: { label: row.label, expiresAt: delegation.expiresAt,
-        scope: { tools: discovery.flatMap(({ adapter, commands, apiWriteInstances }) => {
+        scope: { tools: discovery.flatMap(({ adapter, commands, apiInstances }) => {
           const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[], apiWrites?: true }>()
           const usable = resolver.usableInstances(userId, adapter.name, delegation)
           const canonicalCommand = (command: string) => {
             try { return resolveDelegatedCommand(command, adapter) } catch { return command }
           }
           const commandIds = (command: string, canonical = canonicalCommand(command)) =>
-            apiWriteInstances.get(command) ?? delegatedInstanceIds(delegation, adapter.name, canonical)
+            apiInstances.get(command)?.visible ?? delegatedInstanceIds(delegation, adapter.name, canonical)
           const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(command => commandIds(command))
           const add = (command: string, instances?: string[], apiWrites?: true) => {
             const key = JSON.stringify([instances, apiWrites])
@@ -301,19 +303,20 @@ export function createApp(options: {
           }
           for (const command of commands) {
             if (adapter.name === 'ssh-axi') {
-              add(command)
+              add(command, undefined, apiInstances.get(command)?.writes.has(undefined) ? true : undefined)
               continue
             }
             const canonical = canonicalCommand(command)
             const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
               ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
               : commandIds(command, canonical)
+            const writable = apiInstances.get(command)?.writes
             const grants = writeGrants.filter(item => item.tool === adapter.name && item.commands?.includes(canonical))
             const reads: string[] = []
             const writes: string[] = []
             for (const instance of usable) {
               if (ids && !ids.has(instance.id)) continue
-              const canWrite = grants.some(item => !item.instances || item.instances.includes(instance.id))
+              const canWrite = writable?.has(instance.id) ?? grants.some(item => !item.instances || item.instances.includes(instance.id))
               if (canWrite) writes.push(instance.name)
               else reads.push(instance.name)
             }
@@ -488,7 +491,7 @@ export function createApp(options: {
   registerOverviewPage(app, db)
   registerUsersPage(app, db)
   registerRolesPages(app, db)
-  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates)
+  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates, adapters)
   registerAuditPage(app, db, audit)
   registerTokenPage(app, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)

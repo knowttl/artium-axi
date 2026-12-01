@@ -2,16 +2,16 @@
   "generatedBy": "scripts/ssh-inventory.ts",
   "tool": "ssh-axi",
   "package": "@knowttl/ssh-axi",
-  "version": "0.1.3",
-  "integrity": "sha512-1KU2Papl5moD+IMpclW5QqUhFaxFkAAZKNBwSKvKksbA8NMiGmMQMYsOFtvlfk2/+vRDzI/0bHK4tV23rvWThw==",
+  "version": "0.2.0",
+  "integrity": "sha512-vQ4bko6khjF6x24fkmI+63VufxJ3fKYghKlsJ0mFmRafMtIOEER1ax2bE5WX0V/+oWghSeX0la6FCtaTFvjTEQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "8e4f1f11aec8f8f431c02052c455b4592986d625e80d591ef31a6a70d505cbbe"
+      "sha256": "a215960e23d00954f2c7c4713872991e0205f4a559696b6791c465327d742989"
     },
     {
       "path": "axi-credential.schema.json",
-      "sha256": "7c6e366145a39034a06234d984c3b6fd57dc25fa0fc5315c8b2cfd0bafda59e5"
+      "sha256": "2627d9d0fd56857ed710bbe78cb7bc8d7540ea082a96669bd60423934403cfa6"
     },
     {
       "path": "artium-invocations.json",
@@ -19,15 +19,15 @@
     },
     {
       "path": "README.md",
-      "sha256": "6f0fcadd08f8ea4a67bbc9a3b8f223faee3652483dc09456683e834ea6693807"
+      "sha256": "6be1e38b21e947764689773402099f68a0752ce0b68a2a46a8ef0dc536007386"
     },
     {
       "path": "dist/arguments.d.ts",
-      "sha256": "acf2027b1040ea1c5c5473bb3006a34e8afe0ccb66e2119ef119f3aa6246466c"
+      "sha256": "1c5d718b81bb80588d932cd0327c6840b40ab14760c5bd3c7ca211c391868c12"
     },
     {
       "path": "dist/arguments.js",
-      "sha256": "b1ac6fa4e2aa8109dec0ed40a4f2d1f3eb42f80fceff6a6ae2d975f09c43f549"
+      "sha256": "8520c3c838dc6899bcbc6a2f0788cbe718e58160c2ac883ca4af3b4a0316e244"
     },
     {
       "path": "dist/authenticate.d.ts",
@@ -43,7 +43,7 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "1422cb4ee8e58428909cddc153d05a72585ece852d5474902b7359668b975248"
+      "sha256": "135ce4b2378362364d553567c521ffe2c3bae4b9f2c160a8dd95dce96a013ead"
     },
     {
       "path": "dist/connection-worker.d.ts",
@@ -51,7 +51,7 @@
     },
     {
       "path": "dist/connection-worker.js",
-      "sha256": "15288558c103b2f6bc19241d0ff0a8ba954990495d534b5c7be5f95bc7a047e4"
+      "sha256": "5baf2f23f952bec07f9acfcd7b77c3319cdde569ce19b5d1f34bd7accf7bfd5e"
     },
     {
       "path": "dist/doctor.d.ts",
@@ -59,7 +59,7 @@
     },
     {
       "path": "dist/doctor.js",
-      "sha256": "feb399f026cf2981600aad6648c4d8f8f8a7a8f044b34f1d4b41d27058da6443"
+      "sha256": "4057c1c3d487461b6a2e274e7e7cb788fd47d3414ea4a7092d4c29f768bdc73a"
     },
     {
       "path": "dist/errors.d.ts",
@@ -87,11 +87,11 @@
     },
     {
       "path": "dist/native-execution.d.ts",
-      "sha256": "616dae96e34460ac8a48d6305073794df072a7c580ea1c596f27e15c74c8cb38"
+      "sha256": "dd730b6cb86b8888e109d57abd656281b92143287ea7510d620e3a627c879b91"
     },
     {
       "path": "dist/native-execution.js",
-      "sha256": "1c7d7c065df304a36f87d34dfe19485acb0c0a4b73e3049e7d5d110f425ba889"
+      "sha256": "6cf13861faac6e9072c76e06e4e2a283b2a98b766a18673f7db33193f95a3978"
     },
     {
       "path": "dist/output.d.ts",
@@ -99,15 +99,15 @@
     },
     {
       "path": "dist/output.js",
-      "sha256": "727cc59e0bba3682557c9fd781043acdfa1abb5082d6a522d727fb10cbb204a3"
+      "sha256": "dd4c9e1bc10c3ba8eab62bdf26626a9b599c624189ad94a1da9489c0ef7b78d3"
     },
     {
       "path": "dist/profile.d.ts",
-      "sha256": "b5ee34b25f6068dea7fad805c75db64974e68160ca77d3ccca7de480654628ae"
+      "sha256": "798660e214aac6df242a78c6b45d2bfa11946724df62cb9fd0fd0e7ee43fb0fa"
     },
     {
       "path": "dist/profile.js",
-      "sha256": "1b87cf36e09a1ec543d9a1913486ed66a98c2a0eb8be952133c30a4ee4c3d3ee"
+      "sha256": "7619dd3c6381711c4a008f5ab402407313612308da4ea1847f4f43240335ce50"
     },
     {
       "path": "dist/version.d.ts",
@@ -162,7 +162,7 @@
       },
       "exec": {
         "arguments": 1,
-        "description": "Execute one confirmed arbitrary command",
+        "description": "Execute one arbitrary command",
         "flags": {
           "command": "string",
           "confirm": "boolean",
@@ -490,7 +490,7 @@
   ],
   "adapterBoundary": {
     "credentials": "Dedicated encrypted SSH credentials and caller-filtered ordinary host bindings only.",
-    "writes": "Confirmed execution uses signed preparations and durable claims; Allow writes, writable hosts and caller grants are required. Sudo uses a distinct approved account and credential. Reusable connections belong to one caller and session, never reconnect automatically, and require confirmation to close active work."
+    "writes": "Execution is an open passthrough: it needs no Allow writes switch and uses signed preparations and durable claims. A read-only host, a read-only token, a delegated grant without API writes for exec and SSH_AXI_READ_ONLY refuse it. Sudo uses a distinct approved account and credential. Reusable connections belong to one caller and session, never reconnect automatically, and require confirmation to close active work."
   },
   "requirements": {
     "timeoutMs": 17000,
@@ -515,6 +515,6 @@
       "host",
       "list"
     ],
-    "help": "Discover granted SSH hosts with host list, host show <host> and doctor <host>.\nDoctor authenticates without remote execution.\nUse exec <host> --command <text> --confirm for arbitrary commands; writes default off and require a writable host and caller grants.\nSudo additionally requires its separate approved account, credential and caller grant.\nA private command-free receipt is saved before submission; execution show without an ID recovers it. No automatic replay.\nUse execution list, execution show <id> --full and execution cancel <id> --confirm for retained jobs.\nUse connection open/list/show/set/close and exec --connection <id> for owned reusable transports; no automatic reconnection.\nConnections allow one active command, default to 10 minutes idle within the host ceiling, and have an 8-hour maximum age, four per user and sixteen globally.\nCommands have a 1-600 second deadline and retain at most 8192 bytes per output stream for 14 days, encrypted; sanitized command metadata is retained for 90 days.\nAdministrators manage independently verified hosts and encrypted keys at /admin/ssh and inspect or export retained metadata at /admin/ssh/audit.\nCredentials, endpoints and trust cannot be overridden in arguments. Native Windows protected-file custody remains unavailable.\n"
+    "help": "Discover granted SSH hosts with host list, host show <host> and doctor <host>.\nDoctor authenticates without remote execution.\nUse exec <host> --command <text> --confirm for arbitrary commands; execution needs a writable host and caller grants, not the Allow writes switch.\nSudo additionally requires its separate approved account, credential and caller grant.\nA private command-free receipt is saved before submission; execution show without an ID recovers it. No automatic replay.\nUse execution list, execution show <id> --full and execution cancel <id> --confirm for retained jobs.\nUse connection open/list/show/set/close and exec --connection <id> for owned reusable transports; no automatic reconnection.\nConnections allow one active command, default to 10 minutes idle within the host ceiling, and have an 8-hour maximum age, four per user and sixteen globally.\nCommands have a 1-600 second deadline and retain at most 8192 bytes per output stream for 14 days, encrypted; sanitized command metadata is retained for 90 days.\nAdministrators manage independently verified hosts and encrypted keys at /admin/ssh and inspect or export retained metadata at /admin/ssh/audit.\nCredentials, endpoints and trust cannot be overridden in arguments. Native Windows protected-file custody remains unavailable.\n"
   }
 }

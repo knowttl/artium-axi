@@ -238,7 +238,8 @@ New instances start enabled and read-only.
 Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` when more than one enabled, configured instance is granted to the caller; handle-based commands use their existing handle instead, as described in the [command reference](commands.md).
 For AWX, save the controller address in the sheet, then open the instance to inspect its certificate, save credentials and edit its description.
 **Edit** changes the description and the read-only switch.
-An instance can narrow the tool's Write permissions and block [Falcon passthrough writes](safety.md#azure-falcon-and-vectra-reads).
+The instance's **Read-only** switch blocks writes, including passthrough writes.
+Raw API writes on a writable instance require the tool's **Read and writes** mode, a role raw API grant for that instance and a match to any configured write route. See [Raw API access](safety.md#raw-api-access).
 Open an instance to change its connection, test it, inspect and trust its certificates, enable or disable it, or delete it.
 Certificate trust is per instance because it belongs to the instance's credential.
 Deleting needs the instance name typed and removes its credential, certificate trust and health; audit history is kept.
@@ -286,7 +287,7 @@ Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the switch.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this switch.
 Review the current grant, actions enabled by the switch and actions that always stay blocked.
-For AWX, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default, and review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
+For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default; raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access). Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection.
 Once the picker is interactive, search and view changes apply live and open matching groups while a filter is active.
 If **Apply** is still visible, it reloads the page with the search and view you entered.
@@ -299,6 +300,8 @@ Check Point name-only event actions use exact `event.action.<name>` entries adde
 Check Point email/attachment downloads are separately selected and use [host-owned CLI confirmation](client-reference.md#check-point-email-and-attachment-saving), while mutations retain their native gates.
 See the [Vectra supported boundary and native write gates](safety.md) before selecting operations.
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
+Tenable `raw write` and the Vectra and Hybrid Analysis API writes follow [Raw API access](safety.md#raw-api-access).
+See the [upgrade runbook](runbook.md#backup-restore-and-upgrade-rollback) for retired Tenable write selections.
 Choose **Save write permissions** and confirm the change, completing identity confirmation if requested.
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
 The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
@@ -468,16 +471,17 @@ Device approval and refusal emit `device-approve` and `device-deny` events, with
 
 | Tool or call | `run-terminal` action classification |
 | --- | --- |
-| Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run; `read` when a successful run leaves its supported journal absent or empty; `unknown` for calls requiring journal evidence when failures have no journal records or evidence is malformed or unreadable. Journal activity includes mutation intents and does not guarantee a remote change succeeded. |
+| Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run. A successful read without journal records reports `read`. Missing evidence on failure or malformed or unreadable evidence reports `unknown`. Journal activity includes mutation intents and does not guarantee a remote change succeeded. |
 | LDAP | `read` from its inventory's read-only declaration. |
 | Falcon | Passive calls and write previews report `read`. Write executions with valid native journal activity report `write`, including traffic exclusion removals. Missing or invalid journal evidence leaves the action `unknown`. Search and MalQuery submissions have no native journal, so their audit action remains `unknown` even when a job or request ID is returned. |
-| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Host classification: reads report `read`, successful write calls report `write`, and failed or interrupted writes report `unknown`. |
+| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. |
 | Technitium | Previews and reconciliation are read-classified; retained completed-mutation metadata and native audit IDs follow the [recovery guidance](runbook.md#retention-and-export). |
 | UniFi | Previews, receipt inspection and reconciliation are classified as reads; see its [native write boundary](safety.md#network-appliance-reads). |
 | Gitea | Previews and reconciliation calls are classified as reads; see its [native write boundary](safety.md#gitea-reads). |
-| Kubernetes | Preparation, saved previews and server dry runs report `read`; confirmation is a write-classified call. |
+| Kubernetes | Preparation, saved previews and server dry runs report `read`. |
 | GitHub | Uses host classification; see its [supported boundary](safety.md). |
-| Tenable, Hybrid Analysis and Check Point | Writes use shared native journals with invocation-specific attribution; see the [retention and export runbook](runbook.md#retention-and-export). |
+| Tenable, Hybrid Analysis and Check Point | Named writes use shared native journals with invocation-specific attribution. See the [retention and export runbook](runbook.md#retention-and-export). |
+| Open passthrough writes through the tool runner | The action is `unknown` without native journal evidence, including after a successful call. |
 | BeyondTrust | Executed writes report `write` when their isolated native intent is present, otherwise `unknown`; `native_audit_id` carries the native intent ID or the durable host fallback ID. |
 | All tools | Recovered interrupted runs report `unknown`. |
 
@@ -486,7 +490,9 @@ Workspace and session controls emit `admin-change` records with `kubernetes-work
 Every identifiable raw API call on any tool emits a `raw-api` decision record, allowed or refused; the [API contract](../src/shared/api.ts) owns its argument fields.
 Its arguments carry the method, normalized path (null when no safe path exists), query parameter names with SHA-256 hashes of their values, the decision, the matched route pattern (null when none applied), and the SHA-256 and byte length of the request body.
 The decision is `allowed` immediately before runner admission or `refused` on validation, policy or credential refusal.
-The record identifies the authenticated user when available; execution outcome remains in the normal run-terminal record.
+The record identifies the authenticated user when available.
+The `run-terminal` record captures the execution outcome separately.
+When a native passthrough failure is classified as `UNKNOWN_OUTCOME`, the terminal record retains its original diagnostic in `error_code`.
 A call that reached the tool also emits a `raw-api-result` record with the exit code and the upstream HTTP status when the native tool reports one (null otherwise).
 Body text and query values are never included in this decision journal, and audit persistence failure prevents forwarding.
 Records written before this change use the event name `ado-api` and cover only raw ADO mutations.
@@ -511,7 +517,6 @@ See the [API contract](../src/shared/api.ts) and [retention and export runbook](
 
 Raw API access has two administrator settings, both separate from enabling a tool, granting it to a role or enabling Allow writes.
 Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
-Falcon, Tenable and AWX offer all three modes.
 Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes.
 Both settings must permit a call, and a new tool grant starts without raw access.
 See [Raw API access](safety.md#raw-api-access) for each tool's write gates.
@@ -527,7 +532,12 @@ A pattern matches the complete normalized relative path, case sensitively; a who
 Other segments match literally after canonical percent encoding.
 A path that cannot be normalized matches nothing, so it is refused whenever the applicable list is nonempty.
 Empty segments, dot segments, encoded traversal, nested percent encodings, backslashes, controls, query strings and fragments cannot be normalized.
-Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native calls match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
+Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native reads match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
+Hybrid Analysis write routes include the selected API root, such as `POST api/v2/search/terms` or `DELETE api/labs/hunting/yara-rules/*` with `--labs`.
+Kubernetes `native -- delete --raw=<path>` can match configured `DELETE` write routes.
+Native writes without a resolvable HTTP path cannot match a configured write route.
+Vectra write routes match the versioned path for the selected instance.
+For example, `detections/42/notes` on a QUX instance matches `api/v2.5/detections/42/notes`, and on a RUX instance it matches `api/v3.4/detections/42/notes`.
 A Kubernetes call naming more than one `TYPE/NAME` argument has no normalized path.
 On the first start after upgrading, a valid `ARTIUM_AXI_ADO_API_WRITE_PATHS` value seeds the Azure DevOps write routes as `METHOD pattern` entries, only if the tool has never had routes saved, and the migration is journaled as `migrate-tool-raw-api-routes`.
 Entries that never authorized a path are dropped, and later changes to the variable have no effect.

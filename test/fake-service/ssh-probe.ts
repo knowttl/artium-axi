@@ -133,6 +133,10 @@ try {
   await admin('binding', { host: 'granted', username: 'sudo-account', credential: 'sudo-key', sudo: true, expectedRevision: revisions.get('granted') })
   await admin('grant', { host: 'granted', user: 'synthetic-development-user', shell: true, sudo: true, expectedRevision: revisions.get('granted') })
   const invoke = (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/ssh-axi/run', headers, payload: { args } })
+  const input = { host: 'granted', command: 'id', confirm: true }
+  const execution = (route: string, payload: Record<string, unknown>, identity = headers) => app.inject({ method: 'POST', url: `/v1/ssh/${route}`, headers: identity, payload })
+  const blocked = await execution('prepare', input)
+  assert.equal(blocked.json().error?.code, 'FLAG_BLOCKED', blocked.body)
   for (const args of [[], ['host', 'list'], ['host', 'show', 'granted']]) {
     const response = await invoke([...args, '--json'])
     assert.equal(response.statusCode, 200, response.body)
@@ -224,7 +228,6 @@ try {
   await admin('hosts', { id: 'granted', address: '127.0.0.1', port, approvedHostKeys: [hostKey], allowedAddresses: ['127.0.0.1'],
     independentVerification: 'Synthetic isolated SSH peer key', enabled: true, readOnly: false,
     commandSeconds: 600, outputBytes: 65536, idleMinutes: 60, expectedRevision: revisions.get('granted') })
-  const execution = (route: string, payload: Record<string, unknown>, identity = headers) => app.inject({ method: 'POST', url: `/v1/ssh/${route}`, headers: identity, payload })
   const setWrites = async (enabled: boolean) => {
     const proof = { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }
     const detail = await app.inject({ url: '/v1/admin/tools/ssh-axi', headers: proof })
@@ -233,9 +236,6 @@ try {
       headers: proof, payload: { enabled, expectedRevision: detail.json().revision } })
     assert.equal(response.statusCode, 200, response.body)
   }
-  const input = { host: 'granted', command: 'id', confirm: true }
-  assert.equal((await execution('prepare', input)).json().error.code, 'FLAG_BLOCKED')
-  await setWrites(true)
   writesEnabled = true
   const prepare = async (command: string, extra: Record<string, unknown> = {}) => {
     const selected = { ...input, command, ...extra }
@@ -264,6 +264,7 @@ try {
   assert.equal(counts.commands, beforeCommand + 1)
   assert.equal((await submit(prepared)).id, completed.id)
   assert.equal(counts.commands, beforeCommand + 1)
+  await setWrites(true)
   const otherLogin = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   const other = { authorization: `Bearer ${otherLogin.json().accessToken}` }
   assert.equal((await execution('show', { id: completed.id }, other)).json().error.code, 'NOT_FOUND')
@@ -356,12 +357,18 @@ try {
   assert.equal((await execution('prepare', { ...input, connection: reusable.id })).json().error.code, 'CONNECTION_CLOSED')
   assert.equal(counts.transports, reusedTransport)
   const tokenAdapter = createSshAdapter(hosts, join(directory, 'writes.log'))
-  const mint = () => createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools: [{ tool: 'ssh-axi' }] },
+  const mint = (execWrites: boolean) => createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+    scope: { tools: [{ tool: 'ssh-axi' }, ...(execWrites
+      ? [{ tool: 'ssh-axi' as const, commands: ['exec', 'execution cancel'], apiWrites: true as const }] : [])] },
     readOnly: false, reusable: true, expiresAt: Date.now() + 600000 }, [tokenAdapter])
-  const firstToken = mint()
-  const secondToken = mint()
+  const firstToken = mint(true)
+  const secondToken = mint(false)
   const firstDelegate = { authorization: `Bearer ${exchangeDelegation(db, firstToken.token).accessToken}` }
   const secondDelegate = { authorization: `Bearer ${exchangeDelegation(db, secondToken.token).accessToken}` }
+  const beforeDelegatedRead = counts.commands
+  const delegatedRead = await execution('prepare', input, secondDelegate)
+  assert.equal(delegatedRead.json().error?.code, 'DELEGATED_SCOPE_DENIED', delegatedRead.body)
+  assert.equal(counts.commands, beforeDelegatedRead)
   const firstConnection = await openConnection({}, firstDelegate)
   const secondConnection = await openConnection({}, secondDelegate)
   const delegateLimit = await execution('connection/open', { host: 'granted' }, firstDelegate)
@@ -499,7 +506,7 @@ try {
   assert.equal(connections.size, 0)
   await setWrites(false)
   assert.equal((await execution('show', { id: completed.id })).json().outcome, 'completed')
-  assert.equal((await execution('prepare', input)).json().error.code, 'FLAG_BLOCKED')
+  await prepare('id')
   const readOnlyConnection = await openConnection()
   await setWrites(true)
   assert.equal((await execution('connection/show', { id: readOnlyConnection.id })).json().state, 'closed')
@@ -516,7 +523,6 @@ try {
     for (const blocker of queuedBlockers) blocker.controller.abort()
     await Promise.allSettled(queuedBlockers.map(blocker => blocker.pending))
   }
-  await setWrites(true)
   const serverUrl = await app.listen({ host: '127.0.0.1', port: 0 })
   const environment = { ...process.env, ARTIUM_AXI_URL: serverUrl, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: join(directory, 'client') }
   new SessionStore(serverUrl, sessionPath(process.platform, environment)).write(otherLogin.json())
@@ -536,6 +542,7 @@ try {
   const cliResult = await cli(['exec', 'granted', '--command', 'id', '--confirm'])
   assert.equal(cliResult.code, 0, JSON.stringify(cliResult))
   assert.equal(cliResult.value.outcome, 'completed')
+  await setWrites(true)
   const receiptDirectory = join(directory, 'client', 'artium-axi', 'ssh-executions')
   const receipt = readFileSync(join(receiptDirectory, 'latest.json'), 'utf8')
   assert.doesNotMatch(receipt, /"command"|CANARY|accessToken|refreshToken/)
@@ -645,7 +652,8 @@ try {
   } finally { restored.close() }
   console.log(JSON.stringify({ ssh: 'passed', transports: counts.transports, authenticatedAccounts: [...new Set(counts.usernames)], remoteChannels: counts.channels,
     discovery: 'caller-filtered', trust: 'strict', addressSet: 'fixed', sudoFallback: 'refused', credentialCleanup: 'passed',
-    administration: 'public-api', keyRotation: 'authenticated', grantRevocation: 'immediate', execution: 'published-runtime',
+    administration: 'public-api', keyRotation: 'authenticated', grantRevocation: 'immediate',
+    execution: 'published runtime sends with Allow writes off and refuses a read-only host',
     dispatch: 'one per durable key', sudo: 'distinct binding and exact quoting', recovery: 'private CLI receipt, lost response and hard restart',
     reusable: 'owned, one active command, bounded lifetime and capacity, no reconnection', cancellation: 'API, active close and CLI interrupt',
     retainedAudit: 'paged metadata-only exports', deadline: 'bounded', output: 'encrypted and capped' }))

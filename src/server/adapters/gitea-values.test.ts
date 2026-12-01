@@ -26,7 +26,7 @@ test.each([
   expect(call.effect).toBe('read')
 })
 test('Gitea protected JSON also scans the decoded secret value', async () => {
-  const args = ['api', 'PUT', 'repos/example/project/actions/secrets/SYNTHETIC', '--input', '-', '--allow-write', 'updateRepoSecret', '--preview']
+  const args = ['api', 'PUT', 'repos/example/project/actions/secrets/SYNTHETIC', '--input', '-']
   const call = await adapter(['updateRepoSecret']).prepare(args, reference, { stdin: JSON.stringify({ data: secret }) })
   expect(call.secrets).toContain(secret)
   expect(call.args.join(' ')).not.toContain(secret)
@@ -39,7 +39,7 @@ test('Gitea variables retain native empty non-secret values', async () => {
 })
 test.each([
   ['secret', 'set', 'SYNTHETIC', '--repo', 'example/project', '--body', secret, '--allow-write', 'updateRepoSecret', '--preview'],
-  ['api', 'PUT', 'repos/example/project/actions/secrets/SYNTHETIC', '--raw-field', 'data=' + secret, '--allow-write', 'updateRepoSecret', '--preview'],
+  ['api', 'PUT', 'repos/example/project/actions/secrets/SYNTHETIC', '--raw-field', 'data=' + secret],
   ['api', 'GET', 'repos/example/project', '--input', '-'],
   ['issue', 'upload', '42', '--repo', 'example/project', '--file', '-', '--allow-write', 'issueCreateIssueAttachment', '--preview'],
 ].map(args => ({ args })))('Gitea refuses unsafe value/input selection $args', ({ args }) => {

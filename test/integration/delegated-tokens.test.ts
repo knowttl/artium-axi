@@ -17,12 +17,13 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
-import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
+import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
@@ -441,26 +442,137 @@ test('delegated Tenable help requires a raw write grant on the selected instance
   await app.close()
   const tool = 'tenable-axi' as const
   const actor = 'synthetic-development-user'
-  db.prepare("UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes', native_settings = ? WHERE name = ?")
-    .run(JSON.stringify({ writes: { allowWrites: true, operations: ['raw-write'] } }), tool)
+  db.prepare("UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
   db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(tool)
   for (const name of ['east', 'west']) {
     credentials.createInstance(tool, { name, description: '' }, { accessKey: 'CANARY-access', secretKey: 'CANARY-secret' }, actor, Date.now())
   }
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
   const adapter = createTenableAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
+  const prepare = adapter.prepare.bind(adapter)
+  adapter.prepare = async (...input) => {
+    const call = await prepare(...input)
+    return { ...call, executable: process.execPath,
+      args: ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
+        join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
+      environment: { ...call.environment, ARTIUM_TEST_EGRESS_LOG: join(directory, 'egress.log') } }
+  }
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls-raw-help')), audit: new Audit(db),
     adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
     scope: { tools: [{ tool, commands: ['raw get', 'raw write'], instances: ['east'] },
+      { tool, commands: ['raw get'], instances: ['west'] },
       { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
-  for (const [instance, commands] of [['east', ['raw get']], ['west', ['raw get', 'raw write']]] as const) {
+  const help = async (instance: string) => {
     const response = await app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
       payload: { instance, args: ['--help'] } })
     expect(response.statusCode, response.body).toBe(200)
-    expect(decode(response.json().stdout)).toMatchObject({ commands })
+    return decode(response.json().stdout)
   }
+  expect(await help('east')).toMatchObject({ commands: ['raw get'] })
+  expect(await help('west')).toMatchObject({ commands: ['raw get', 'raw write'] })
+  const leafHelp = (instance?: string) => app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
+    payload: { instance, args: ['raw', 'write', '--help'] } })
+  expect((await leafHelp()).json()).toMatchObject({ instance: 'west', exitCode: 0 })
+  expect((await leafHelp('east')).json()).toMatchObject({ error: { code: 'DELEGATED_SCOPE_DENIED' } })
+  db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = ?").run(tool)
+  expect((await leafHelp('west')).json()).toMatchObject({ instance: 'west', exitCode: 0 })
+  expect((await leafHelp()).json()).toMatchObject({ error: { code: 'INSTANCE_REQUIRED' } })
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
+  db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = ? AND name = 'west'").run(tool)
+  expect(await help('west')).toMatchObject({ commands: ['raw get'] })
+})
+
+test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies current raw access to mixed API writes', async tool => {
+  await app.close()
+  const actor = 'synthetic-development-user'
+  const east = credentials.createInstance(tool, { name: 'east', description: '' }, {}, actor, Date.now())
+  const west = credentials.createInstance(tool, { name: 'west', description: '' }, {}, actor, Date.now())
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  db.exec(`INSERT INTO roles (id, name) VALUES ('synthetic-raw-role', 'Synthetic Raw Role');
+    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-development-user', 'synthetic-raw-role')`)
+  db.prepare('INSERT INTO role_tools (role_id, tool, raw_api, all_instances) VALUES (?, ?, 1, 0)').run('synthetic-raw-role', tool)
+  db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)').run('synthetic-raw-role', tool, east.id)
+  const source = new EmbeddedSecretSource(credentials)
+  const writeLog = join(directory, 'writes.log')
+  const adapter = tool === 'ado-axi' ? createAdoAdapter(source)
+    : tool === 'az-axi' ? createAzAdapter(source, writeLog) : createGiteaAdapter(source, writeLog)
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-mixed-api')), audit: new Audit(db),
+    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  const get = (name?: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+    payload: { instance: name, args: ['api', 'GET', tool === 'az-axi' ? '/subscriptions'
+      : tool === 'ado-axi' ? '_apis/projects' : 'repos/synthetic/synthetic'] } })
+  const assertDiscovery = async (eastReadable: boolean, eastWritable = false) => {
+    const discovery = await app.inject({ url: '/v1/tools', headers })
+    expect(discovery.statusCode, discovery.body).toBe(200)
+    expect(discovery.json().tools).toMatchObject(eastReadable ? [{ name: tool, readOnly: !eastWritable, commands: ['api'],
+      instances: [{ name: 'east', readOnly: !eastWritable }] }] : [])
+    const account = await app.inject({ url: '/v1/me', headers })
+    expect(account.statusCode, account.body).toBe(200)
+    expect(account.json().delegation.scope.tools).toEqual(eastReadable
+      ? [{ tool, commands: ['api'], instances: ['east'], ...(eastWritable ? { apiWrites: true } : {}) }] : [])
+    const skills = await app.inject({ url: '/v1/skills', headers })
+    expect(skills.json().skills.map((skill: { name: string }) => skill.name)).toEqual(eastReadable ? [tool] : [])
+    const help = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+      payload: { instance: eastReadable ? 'west' : 'east', args: ['--help'] } })
+    expect(help.json()).toMatchObject({ error: { code: 'DELEGATED_SCOPE_DENIED' } })
+    expect((await get(eastReadable ? 'west' : 'east')).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+  }
+  await assertDiscovery(false)
+  db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = ?").run(tool)
+  await assertDiscovery(true)
+  const implicitHelp = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers, payload: { args: ['--help'] } })
+  expect(implicitHelp.statusCode, implicitHelp.body).toBe(200)
+  expect(implicitHelp.json().instance).toBe('east')
+  expect(decode(implicitHelp.json().stdout)).toMatchObject({ commands: ['api'] })
+  const leafHelp = (instance?: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+    payload: { instance, args: ['api', '--help'] } })
+  for (const [requested, selected] of [[undefined, east], ['west', west]] as const) {
+    expect((await leafHelp(requested)).json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
+    expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'run-start' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: selected.id })
+  }
+  const implicitRead = await get()
+  expect(implicitRead.json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
+  expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'raw-api' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: east.id })
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
+  await assertDiscovery(true, true)
+  db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(east.id)
+  await assertDiscovery(true)
+})
+
+test('Kubernetes delegated discovery hides native writes that cannot match configured HTTP routes', async () => {
+  await app.close()
+  const tool = 'kubernetes-axi'
+  const actor = 'synthetic-development-user'
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  addDiscoveryInstance(tool)
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
+  const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-kubernetes-discovery')), audit: new Audit(db),
+    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const commands = ['native -- delete', 'native -- patch']
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands, apiWrites: true }] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  const discover = async (routes: string[]) => {
+    allowRawApi(db, tool, 'read-writes', routes)
+    const result = await app.inject({ url: '/v1/tools', headers })
+    expect(result.statusCode, result.body).toBe(200)
+    return result.json().tools
+  }
+  expect(await discover([])).toMatchObject([{ name: tool, readOnly: false, commands }])
+  expect(await discover(['DELETE api/v1/namespaces/*/configmaps/*'])).toMatchObject([{ name: tool, readOnly: false, commands: ['native -- delete'] }])
+  const denied = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+    payload: { args: ['native', '--', 'patch', 'configmap', 'synthetic', '-p', '{}'] } })
+  expect(denied.json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+  expect(await discover(['PATCH **'])).toEqual([])
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {
@@ -762,6 +874,7 @@ test.each([
   const run = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers: delegated, payload: { args: [...execution] } })
   expect(run.json()).toMatchObject({ error: { code: 'CREDENTIAL_NOT_CONFIGURED' } })
   addDiscoveryInstance(tool)
+  if (selection === 'native -- get') allowRawApi(db, tool, 'read', [])
   const tools = await app.inject({ url: '/v1/tools', headers: delegated })
   expect(tools.json().tools[0].commands).toContain(discovered)
 })

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -75,7 +75,7 @@ try {
     const before = (await evidence()).mutations
     const path = '/subscriptions/synthetic-subscription/resourceGroups/timeout-write'
     const write = await request(['api', 'PATCH', `${path}?api-version=2022-12-01`,
-      '--body', '{"tags":{"synthetic":"yes"}}', '--execute'])
+      '--body', '{"tags":{"synthetic":"yes"}}'])
     assert.equal(write.source, 'az-axi')
     assert.equal(write.exitCode, 1, write.stdout + write.stderr)
     assert.match(write.stdout, /UNKNOWN_OUTCOME/)
@@ -174,10 +174,7 @@ try {
   assert.match(origin.stdout, /VALIDATION_ERROR/)
   const args = ['api', 'PATCH', target, '--body', '{"tags":{"synthetic":"yes"}}']
   const baseline = (await evidence()).mutations
-  const preview = await run(args)
-  assert.equal(preview.exitCode, 0, preview.stdout)
-  assert.equal((await evidence()).mutations, baseline)
-  const written = await run([...args, '--execute'])
+  const written = await run(args)
   assert.equal(written.exitCode, 0, written.stdout)
   assert.equal((await evidence()).mutations, baseline + 1)
   assert.deepEqual((await evidence()).requests.at(-1).body, { tags: { synthetic: 'yes' } })
@@ -188,10 +185,7 @@ try {
   ]
   for (const [bodyArgs, input] of bodyInputs) {
     const before = await evidence()
-    const previewBody = await run(bodyArgs, input)
-    assert.equal(previewBody.exitCode, 0, previewBody.stdout)
-    assert.equal((await evidence()).mutations, before.mutations)
-    const executedBody = await run([...bodyArgs, '--execute'], input)
+    const executedBody = await run(bodyArgs, input)
     assert.equal(executedBody.exitCode, 0, executedBody.stdout)
     const after = await evidence()
     assert.equal(after.mutations, before.mutations + 1)
@@ -199,18 +193,22 @@ try {
       before.requests.filter(request => request.method === 'PATCH').length + 1)
     assert.deepEqual(after.requests.at(-1).body, { tags: { synthetic: 'yes' } })
   }
-  assert.ok(readFileSync(writeLog, 'utf8').length > 0)
-  const outside = await run(['api', 'PATCH', target.replace('synthetic-subscription', 'other-subscription'), '--body', '{}', '--execute'])
-  assert.match(outside.stdout, /SUBSCRIPTION_NOT_WRITABLE/)
-  const denied = createAzAdapter({ getCredential: async () => ({ ...credential, allowWrites: false }) }, writeLog, new AzureTokenCache(network))
-  assert.match((await run(args, {}, denied)).stdout, /WRITES_DISABLED/)
-  const destructive = ['api', 'DELETE', target]
-  assert.match((await run([...destructive, '--execute'])).stdout, /CONFIRM_REQUIRED/)
-  assert.match((await run([...destructive, '--execute', '--confirm=wrong'])).stdout, /CONFIRM_MISMATCH/)
-  assert.equal((await evidence()).mutations, baseline + 3)
-  console.log(JSON.stringify({ scenario: 'native gates', preview: preview.stdout, executed: written.stdout,
-    permission: permission.stdout, origin: origin.stdout, scope: outside.stdout, mutations: (await evidence()).mutations - baseline,
-    writeLog: readFileSync(writeLog, 'utf8') }))
+  const switchOff = createAzAdapter({ getCredential: async () => ({ ...credential, allowWrites: false }) }, writeLog, new AzureTokenCache(network))
+  const unswitched = await run(args, {}, switchOff)
+  assert.equal(unswitched.exitCode, 0, unswitched.stdout)
+  assert.equal((await evidence()).mutations, baseline + 4)
+  const readOnly = { ...adapter, async prepare(...input) {
+    const call = await adapter.prepare(...input)
+    return { ...call, environment: { ...call.environment, AZ_AXI_READ_ONLY: 'true' } }
+  } }
+  assert.match((await run(args, {}, readOnly)).stdout, /WRITES_DISABLED/)
+  const secret = await run(['api', 'POST', '/subscriptions/synthetic-subscription/resourceGroups/single-write/providers/Microsoft.Storage/storageAccounts/synthetic/listKeys?api-version=2023-01-01'])
+  assert.match(secret.stdout, /returns credentials/)
+  const graphWrite = await run(['api', 'POST', '/v1.0/users', '--resource=graph', '--body', '{}'])
+  assert.match(graphWrite.stdout, /are not supported/)
+  assert.equal((await evidence()).mutations, baseline + 4)
+  console.log(JSON.stringify({ scenario: 'passthrough writes', executed: written.stdout, unswitched: unswitched.stdout,
+    secret: secret.stdout, graphWrite: graphWrite.stdout, mutations: (await evidence()).mutations - baseline }))
   const queryInputs = [
     [['logs', 'query', '-w', '33333333-3333-4333-8333-333333333333', '--file=query.kql'],
       { files: [{ name: 'query.kql', contentBase64: Buffer.from('Heartbeat').toString('base64') }] }],
@@ -225,7 +223,7 @@ try {
     assert.equal(after.requests.at(-1).body.query, 'Heartbeat')
     console.log(JSON.stringify({ scenario: 'uploaded or piped query', queryArgs, request: after.requests.at(-1), output: result.stdout }))
   }
-  console.log('azure-probe: six token-mode resources, metadata-only listings, ARM-only mint, uploaded/stdin query, native preview/write/scope/confirmation gates and durable log passed')
+  console.log('azure-probe: six token-mode resources, metadata-only listings, ARM-only mint, uploaded/stdin query, passthrough ARM writes, explicit read-only and credential and non-ARM refusals passed')
 } finally {
   await runner.shutdown()
   rmSync(directory, { recursive: true, force: true })

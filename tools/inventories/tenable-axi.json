@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/tenable-inventory.ts",
   "tool": "tenable-axi",
-  "version": "0.1.8",
-  "integrity": "sha512-vrr91+Sb6tbDea6DrG+8lRuNqWkTLJlJs5XqpCIg30q1JwhiIFoC8WfLjzEOqQdMKyqhm2/b3U56EXU/FVe5jQ==",
+  "version": "0.1.9",
+  "integrity": "sha512-3D97OcdVO3igbchmIu46H+bLbScDTXcokPHp8AP5+N39Fuo7+RCmco38B33PZ7/KvUAZuA76FIYbFjdOC1/cqA==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -23,11 +23,11 @@
     },
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "a821a7141a961da10d2fdd353e31bd793c6f40c6c7c88e1410ee500768ab442f"
+      "sha256": "4887ea38fa5b4aee720b385279055c99cc82da0facb0b974be103c1a6840a4a9"
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "768361337e9df92cdf8c85d53b560d1077aa7cc2e6f4e6b600a3c66409204a68"
+      "sha256": "9ba8ce3124c6a22497b6546f1897a1222c92e5ff5261ec8aacbb4d743d1e70c1"
     },
     {
       "path": "dist/src/export-file.js",
@@ -91,7 +91,7 @@
     },
     {
       "path": "dist/src/raw.js",
-      "sha256": "e4b5924ae0c8429df8ab64697c5e95d511317a64bbcd15b430258ee5553cfb82"
+      "sha256": "8815f9312d948d6661bf913a0d9231db90e727c2c8e6df2ccdf9c2f3212eb283"
     },
     {
       "path": "dist/src/redact.js",
@@ -115,7 +115,7 @@
     },
     {
       "path": "dist/src/transport-core.js",
-      "sha256": "5b36b435cf238c91cb08aac33360bbec779bd1dc1fac6715c569f6ab2d03279e"
+      "sha256": "6d7737d372dee71aba0fddef23300fe2425f52eef1396fdc955f090723d2ebaa"
     },
     {
       "path": "dist/src/transport.js",
@@ -123,7 +123,7 @@
     },
     {
       "path": "dist/src/writes-core.js",
-      "sha256": "af9e04af033cee1e408b8988773c0ca372f9b305d3e10c2d7a263113339ec3c0"
+      "sha256": "ffb84b8f480ed6cf9bbf80b2b9bbd924d8f1886f889c7dbde4aea10e9654dba3"
     },
     {
       "path": "dist/src/writes.js",
@@ -213,7 +213,7 @@
       }
     }
   },
-  "skillSha256": "201b6eafab7a93dec234b41e0cbd8af22283d5f83e9359aac80d6f5dfcc3baf9",
+  "skillSha256": "9493bd02eb2014f3e0cb639bf4eaf1a967eb802134e1922c1479fc8dffa36864",
   "nativeWriteSettings": {
     "supportedOperations": [
       "apa-export-attack-path",
@@ -227,7 +227,6 @@
       "initiatives-update",
       "inventory-export-assets",
       "inventory-export-findings",
-      "raw-write",
       "tags-assign-asset-tags",
       "tags-create-tag-category",
       "tags-create-tag-value",
@@ -266,7 +265,7 @@
       "files": "uploaded leaves only",
       "downloads": "unsupported"
     },
-    "nativeWrites": "native preview, operation allow-list, execute, exact confirm and durable journal"
+    "nativeWrites": "Named writes use native preview, operation allow-list, execute, exact confirm and durable journal. Raw write sends once without preview, confirmation or journal; TENABLE_AXI_READ_ONLY, the file-profile requirement and the security payload and access-control path blocks still refuse it. Hosted raw write requires read-writes mode, an instance role raw grant and a match to any configured write routes."
   },
   "discovery": {
     "commands": [
@@ -292,7 +291,7 @@
       "--limit",
       "1"
     ],
-    "help": "tenable-axi card list [--limit <n>]\nArtium manages both API keys and the fixed https://cloud.tenable.com origin. Writes and export-job creation require administrator-enabled operations, preview, --execute and exact --confirm. File inputs accept uploaded leaves or explicit stdin (-). Downloads and local configuration are blocked.\n"
+    "help": "tenable-axi card list [--limit <n>]\nArtium manages both API keys and the fixed https://cloud.tenable.com origin. Named writes and export-job creation require administrator-enabled operations, preview, --execute and exact --confirm. Raw write sends once when the Raw API mode and role allow it. File inputs accept uploaded leaves or explicit stdin (-). Downloads and local configuration are blocked.\n"
   },
   "suggestionFields": [
     "help"
@@ -932,10 +931,6 @@
         "path": "Required absolute API path such as /api/v1/...",
         "query": "URL query such as key=value",
         "body-file": "JSON body file or - for stdin",
-        "execute": "Send after exact confirmation; default preview only",
-        "dry-run": "Preview only; incompatible with --execute",
-        "confirm": "Exact preview confirmation",
-        "intent-id": "Optional durable intent identifier",
         "help": "Show help; default false"
       }
     },

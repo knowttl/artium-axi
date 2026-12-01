@@ -1,11 +1,11 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "vectra-axi",
-  "version": "0.1.14",
-  "integrity": "sha512-3fQ2IwQxJnd88lIKlGW0N3bce2/sS+iLWe2oUEEJ82Ntid2kVQtXnUdawJtmXQRqiwssBe/HAsH0QGi2pqhejg==",
+  "version": "0.1.15",
+  "integrity": "sha512-Deb1TUeikrbjiiao45x7W6h3MB5jUOCfhAu1p9KQhtaaGDpJhtlFdgNIKSf4NlGZZ/D3K9dizITAGUuDcGGfYg==",
   "parserEvidence": "Installed pinned catalogue exports, provisional until adapter acceptance",
-  "packageManifestSha256": "cceb0e722a79800cc9c21b50f5b83afac2a31278e88ecd7134918def53b58786",
-  "skillSha256": "4c14b7fa56eae1a9bdf24b3fdeefe6d77ba7c470b056bd854fb561eebb511714",
+  "packageManifestSha256": "34cb6c4e1ddfa39acf9d5fad04975858915e39b6bdcab3790e558d98142d7a02",
+  "skillSha256": "5e91803626b55d90bdf07480472e946ea8e5e0a6e43e116b9bb1f96dc0a21c6f",
   "environment": [
     {
       "name": "VECTRA_AXI_CONFIG",
@@ -61,7 +61,7 @@
     },
     {
       "path": "dist/src/writes.js",
-      "sha256": "dc466b110e88688f0d0b1b0365043fdfcb022c64e26fe07e517a1d5c29eaf06d"
+      "sha256": "955d2cdb94131c9ce77281b0979a4a572d6569f8b40972c2cfa82678ccb90d02"
     },
     {
       "path": "dist/src/private-file.js",
@@ -215,7 +215,7 @@
       },
       {
         "path": "dist/src/writes.js",
-        "sha256": "dc466b110e88688f0d0b1b0365043fdfcb022c64e26fe07e517a1d5c29eaf06d"
+        "sha256": "955d2cdb94131c9ce77281b0979a4a572d6569f8b40972c2cfa82678ccb90d02"
       }
     ]
   },
@@ -307,7 +307,7 @@
     },
     "source": {
       "path": "dist/src/catalogue.js",
-      "sha256": "0a8b291772b3dd246ed8ee12868d6c0253063e69d697d0e9e80cf357306c4025"
+      "sha256": "c7e490608df46522592e02be5a03a987171431e101ba5255461c79317248df88"
     }
   },
   "flags": [
@@ -330,6 +330,10 @@
     {
       "name": "assignee",
       "disposition": "passthrough candidate"
+    },
+    {
+      "name": "body",
+      "disposition": "input/output transport review"
     },
     {
       "name": "category",
@@ -2048,6 +2052,46 @@
         "limit": "value",
         "cursor": "value",
         "full": "boolean"
+      }
+    },
+    {
+      "command": "api post",
+      "flags": {
+        "help": "boolean",
+        "profile": "value",
+        "config": "value",
+        "body": "value",
+        "query": "value"
+      }
+    },
+    {
+      "command": "api put",
+      "flags": {
+        "help": "boolean",
+        "profile": "value",
+        "config": "value",
+        "body": "value",
+        "query": "value"
+      }
+    },
+    {
+      "command": "api patch",
+      "flags": {
+        "help": "boolean",
+        "profile": "value",
+        "config": "value",
+        "body": "value",
+        "query": "value"
+      }
+    },
+    {
+      "command": "api delete",
+      "flags": {
+        "help": "boolean",
+        "profile": "value",
+        "config": "value",
+        "body": "value",
+        "query": "value"
       }
     },
     {

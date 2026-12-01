@@ -142,7 +142,7 @@ test('AWX project SCM URLs remain private on later project and activity reads (S
       expect(await run(['activity-stream', 'show', '3'])).toMatchObject({ 'activity-stream': { changes: '[activity changes redacted]' } })
       allowWrites = true
       const refused = await app.inject({ method: 'POST', url: '/v1/tools/awx-axi/run', headers, payload: {
-        args: ['api', 'patch', 'projects/42/', '--body-file', 'body.json', '--confirm'],
+        args: ['api', 'patch', 'projects/42/', '--body-file', 'body.json'],
         files: [upload('body.json', JSON.stringify({ scm_url: 'https://scm.example/repo?token=CANARY-rejected' }))],
       } })
       expect(refused.json()).toMatchObject({ error: { code: 'UNSUPPORTED_INPUT' } })
@@ -159,10 +159,7 @@ test('AWX project SCM URLs remain private on later project and activity reads (S
       const rawBody = upload('body.json', JSON.stringify({ body: 12345, method: 'PATCH', path: 'projects/42/', hosts: [42], nested: { body: false, method: true, path: 98765 }, variables: 'internal_value: private-example',
         extra_vars: { label: 'private-label', code: 'private-code', action: 'private-action', type: 'private-type',
           status: 'private-status', would_send: 'private-would-send', help: 'private-help' } }))
-      const preview = await run(['api', 'patch', 'projects/42/', '--body-file', 'body.json', '--dry-run'], { files: [rawBody] })
-      expect(JSON.stringify(preview)).not.toContain('private-example')
-      expect(preview).toMatchObject({ dry_run: { method: 'PATCH', path: 'projects/42/' } })
-      const changed = await run(['api', 'patch', 'projects/42/', '--body-file', 'body.json', '--confirm'], { files: [rawBody] })
+      const changed = await run(['api', 'patch', 'projects/42/', '--body-file', 'body.json'], { files: [rawBody] })
       expect(JSON.stringify(changed)).toContain('[SCM URL redacted]')
       expect(JSON.stringify(changed)).not.toContain('private-example')
       expect(JSON.stringify(changed)).not.toMatch(/private-(label|code|action|type|status|would-send|help)/)
@@ -171,7 +168,7 @@ test('AWX project SCM URLs remain private on later project and activity reads (S
       expect(changed).toMatchObject({ api_response: { body: { body: mask, method: mask, path: mask, hosts: [42],
         nested: { body: false, method: true, path: mask } } } })
       for (const args of [['api', 'get', 'projects/42/'], ['api', 'get', 'projects/'],
-        ['api', 'post', 'projects/42/copy/', '--confirm']]) {
+        ['api', 'post', 'projects/42/copy/']]) {
         expect(JSON.stringify(await run(args))).toContain('[SCM URL redacted]')
       }
       expect(lines.join('\n') + JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-')

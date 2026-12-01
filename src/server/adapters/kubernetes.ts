@@ -12,13 +12,14 @@ import { CredentialProfile } from './credential-profile.js'
 import { writePolicy } from './write-policy.js'
 
 export const kubernetesProfile = new CredentialProfile(inventory.credentialSchema, 'kubernetes-axi')
+const openPassthroughs = inventory.commands.filter(route => route.effect === 'write').map(route => route.command)
 function authorizeOperation(command: string, settings: Record<string, unknown>) {
   if (command === 'create token' && settings.acquireCredential !== true) throw new ArtiumError('FLAG_BLOCKED')
 }
 
 export const kubernetesWritePolicy = writePolicy({
   unlocks: 'Prepare resource mutations, inspect saved previews, confirm exact digests and explicitly request server dry run. Bounded byte operations additionally require explicit per-caller session-kind grants in advanced native settings.',
-  blocked: 'Bulk deletion additionally requires collectionDelete=true; service-account token issuance requires acquireCredential=true and private-pipe delivery. Use owned workspaces for file input and explicitly granted sessions for bounded execution, copy and authenticated port forwarding. Direct mutations, local configuration and interactive execution remain unavailable.' })
+  blocked: 'Bulk deletion additionally requires collectionDelete=true; service-account token issuance requires acquireCredential=true and private-pipe delivery. Use owned workspaces for file input and explicitly granted sessions for bounded execution, copy and authenticated port forwarding. Native passthrough writes require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Local configuration and interactive execution remain unavailable.' })
 
 interface Invocation {
   native: boolean
@@ -66,7 +67,8 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
     for (const name of parsed.flags.keys()) if (!Object.hasOwn(route.flags, name)) throw new ArtiumError('FLAG_BLOCKED')
     const invocation = { command: workflow === 'prepare' || workflow === 'server-dry-run'
       ? `${workflow} -- ${parsed.command.path}` : workflow ?? command, help: parsed.help }
-    return { args: [...args], invocation, workflow: parsed.help ? undefined : parsed.workflow, acquisition: parsed.command.path === 'create token' && !parsed.help }
+    return { args: [...args], invocation, workflow: parsed.help ? undefined : parsed.workflow, acquisition: parsed.command.path === 'create token' && !parsed.help,
+      passthroughWrite: !parsed.help && openPassthroughs.includes(command) }
   }
   return { name: 'kubernetes-axi', executable, credentialProfile: kubernetesProfile,
     credentialSchema: kubernetesProfile.credentialSchema, timeoutMs: inventory.requirements.timeoutMs,
@@ -75,10 +77,11 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
       positions: args.map((_, index) => index) }),
     validateArgs: (args, input) => argumentsForCall(args, input).invocation,
     authorizeOperation,
-    rawApi: { commands: ['native'], writes: false, help: (args, input) => argumentsForCall(args, input).invocation.help },
+    rawApi: { commands: ['native'], writes: true, help: (args, input) => argumentsForCall(args, input).invocation.help },
+    openPassthroughs,
     executesWrite(args, input) {
       const call = argumentsForCall(args, input)
-      return call.workflow?.kind === 'confirm'
+      return call.workflow?.kind === 'confirm' || call.passthroughWrite
     },
     kubernetesContinuation(args, input) {
       const { invocation, workflow } = argumentsForCall(args, input)
@@ -95,7 +98,7 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
       }, args, input)
     },
     async prepare(args, reference, input) {
-      const { workflow: selectedWorkflow, acquisition, ...call } = argumentsForCall(args, input)
+      const { workflow: selectedWorkflow, acquisition, passthroughWrite, ...call } = argumentsForCall(args, input)
       const workflow = selectedWorkflow?.kind
       if (reference.tool !== 'kubernetes-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const settings = source.getSettings?.(reference) ?? {}
@@ -104,10 +107,10 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
       if (acquisition) authorizeOperation('create token', settings)
       if (workflow && !workflowRoot) throw new ArtiumError('TEMP_UNAVAILABLE')
       const value = await source.getCredential(reference)
-      const profile = kubernetesProfile.prepare('kubernetes-axi', value, undefined, !writable)
+      const profile = kubernetesProfile.prepare('kubernetes-axi', value, undefined, !writable && !passthroughWrite)
       const credential = value as { origin: string, auth: string, clientCertificate: string, privateKey: string, tlsServerName?: string }
       return { ...call, executable: process.execPath, args: [executable, ...call.args],
-        effect: workflow === 'confirm' ? 'write' : 'read',
+        effect: workflow === 'confirm' || passthroughWrite ? 'write' : 'read',
         ...(workflow === 'prepare' || workflow === 'server-dry-run' ? { nativeReadOnlyPreview: true } : {}),
         ...(workflow ? { kubernetesWorkflowRoot: workflowRoot } : {}),
         ...(workflow === 'confirm' && settings.acquireCredential === true ? { protectedResult: {

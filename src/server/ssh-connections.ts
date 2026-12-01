@@ -121,7 +121,7 @@ export class SshConnections {
       throw new ArtiumError('TOO_MANY_CALLS', 'Delegated SSH connections are limited to two per creator.', 'Close a delegated connection before opening another.')
     }
     verifySshArtifact(this.executable)
-    const prepared = sshProfile.prepare('ssh-axi', this.hosts.profile(owner.user, host, sudo), this.writeLog, true)
+    const prepared = sshProfile.prepare('ssh-axi', this.hosts.profile(owner.user, host, sudo), this.writeLog, Boolean(state.selected.read_only))
     let finish!: () => void
     const done = new Promise<void>(resolve => { finish = resolve })
     const now = performance.now()

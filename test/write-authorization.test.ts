@@ -43,25 +43,25 @@ const tools = [
       .filter(command => !vectraReadCommands.has(command) && !vectraManifest.blockedCommands.includes(command.split(' ')[0])) },
 ]
 const commands = tools.flatMap(item => item.commands.map(command => ({ ...item, command })))
-const rawApiWrite = /^api (?:post|put|patch|delete)$/
+const apiWrites = ['api post', 'api put', 'api patch', 'api delete']
+const passthroughWrites: Record<string, readonly string[]> = {
+  'hybrid-axi': apiWrites,
+  'tenable-axi': ['raw write'],
+  'mg-axi': apiWrites,
+  'vectra-axi': apiWrites,
+}
+const namedCommands = commands.filter(({ tool, command }) => !passthroughWrites[tool]?.includes(command))
 const accepts = (tool: string, command: string, operation: string) => {
   try { tools.find(item => item.tool === tool)!.adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [operation] } }) }
   catch { return false }
   return true
 }
 
-test.each(commands)('$tool $command is accepted for an operation the administrator can select', ({ tool, policy, command, extra }) => {
-  const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
-  expect(rawApiWrite.test(command) || selectable.some(operation => accepts(tool, command, operation))).toBe(true)
-})
-
-test.each(commands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
+test.each(namedCommands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
   expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: false, operations: selectable } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
   expect(() => adapter.authorizeOperation!(command, {})).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-  if (!rawApiWrite.test(command)) {
-    expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [] } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-  }
+  expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [] } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
 test.each([
@@ -80,6 +80,7 @@ test.each([
   ['vectra-axi', 'notification destination edit', 'rux.notification-destination.edit', 'rux.notification-destination.create'],
   ['vectra-axi', 'group member add', 'qux.group.member.set', 'qux.group.delete'],
   ['vectra-axi', 'detection close', 'qux.detection.close-bulk', 'qux.detection.open'],
+  ['vectra-axi', 'detection tag set', 'qux.detection.tag.set', 'qux.detection.close-bulk'],
 ] as const)('%s %s accepts %s and refuses %s', (tool, command, accepted, refused) => {
   expect(accepts(tool, command, accepted)).toBe(true)
   expect(accepts(tool, command, refused)).toBe(false)

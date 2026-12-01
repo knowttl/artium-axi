@@ -55,7 +55,7 @@ export interface Adapter<Credential> {
   sensitiveArguments(args: readonly string[]): SensitiveArguments
   sensitiveInput?(args: readonly string[], input?: RunnerInput): boolean
   rawApi?: { commands: readonly string[], writes: boolean, help(args: readonly string[], input?: RunnerInput): boolean,
-    effect?(args: readonly string[], input?: RunnerInput): 'read' | 'write' }
+    effect?(args: readonly string[], input?: RunnerInput): 'read' | 'write', pathPrefix?(reference: CredentialReference): Promise<string> }
   openPassthroughs?: readonly string[]
   classify(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }
   executesWrite?(args: readonly string[], input?: RunnerInput): boolean

@@ -61,7 +61,7 @@ export async function sshExecution(args: string[], createClient: () => Client, w
       'exec <host> --command <text> --confirm [--connection <id>]', 'execution list', 'execution show [<id> | --request-key <key>]',
       'execution cancel <id> --confirm', 'connection open <host>', 'connection list', 'connection show <id>',
       'connection set <id> --idle-timeout <duration>', 'connection close <id> [--confirm]'],
-    help: ['Writes default off and require a writable host and caller grants. Use each command with --help.',
+    help: ['Execution requires a writable host and caller grants, not the tool write switch. Use each command with --help.',
       'Recover with execution show after an interrupted submission. No automatic replay.'] }
     write((args.includes('--json') ? JSON.stringify(value) : encode(value)) + '\n')
     return true
@@ -79,7 +79,7 @@ export async function sshExecution(args: string[], createClient: () => Client, w
       : command === 'execution show' ? 'artium-axi ssh-axi execution show [<id> | --request-key <key>] [--full]'
         : `artium-axi ssh-axi ${command}${commands[command]?.arguments ? command === 'connection open' ? ' <host>' : ' <id>' : ''} [flags]`,
       flags,
-      help: ['Writes default off and require a writable host and caller grants. Every arbitrary command needs --confirm.',
+      help: ['Execution requires a writable host and caller grants, not the tool write switch. Every arbitrary command needs --confirm.',
         'Managed output samples retain at most 8192 bytes per stream. No automatic resubmission or replay.',
         'A private command-free receipt is saved before submission. execution show without an ID recovers it.',
         'Connections are owned by one user and session, expire after 10 minutes idle by default, and never reconnect automatically.',

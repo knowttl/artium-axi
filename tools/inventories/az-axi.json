@@ -1,11 +1,11 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "az-axi",
-  "version": "0.1.17",
-  "integrity": "sha512-+c5nDJGeX4p51VbRhca2W93LcIRiSda0jLGpfGZH8KhXnh+zneq/PjzpGdNd2ZbvWtJ3l70uq7fxYxFp13XZQw==",
+  "version": "0.1.18",
+  "integrity": "sha512-Qz7+2O5WPPq4LHfLWdCgXvoYEzfyEci7rqNXzmQrgT9nZxehkFMgdSqIOKYsmzOZsewgj7B6QK70zYDqBsOORg==",
   "parserEvidence": "Installed pinned catalogue exports, provisional until adapter acceptance",
-  "packageManifestSha256": "a10755b0cbce704e1e8549c153c625881bee78b74b63096be7ebe56d43c3491c",
-  "skillSha256": "8fee4f47425068234548e808506d21a3d6966382e155e914007cbc66c04d5c75",
+  "packageManifestSha256": "e8143055a4831e8610eb5d9913c229fafab658f1eecbf6693b9178f3a5cd822e",
+  "skillSha256": "dc57e7780a5b90215c7c5a45e53f39673e10d08f425842430a12644881961f50",
   "environment": [
     {
       "name": "AZ_AXI_CONFIG",
@@ -135,7 +135,7 @@
       },
       {
         "path": "dist/lib/gates.js",
-        "sha256": "d8766ccbbe3761826309885e08c23d50eb25e1ecf07c0cc8cd1154626b68bc7f"
+        "sha256": "887cf91a70ead0e1a6275631c838a880cd9ac55bcd162779ad7a42aa68508a9b"
       }
     ]
   },
@@ -242,7 +242,7 @@
       "stdin": "input transport",
       "file": "uploaded leaf only",
       "body-file": "uploaded leaf only",
-      "api": "fixed ARM, Logs or Graph origin enforced by pinned client",
+      "api": "fixed ARM, Logs or Graph origin enforced by pinned client; ARM writes send once without preview, --execute or write log; AZ_AXI_READ_ONLY, credential-returning actions and Logs or Graph writes refused by pinned client",
       "metadata": "account/vault/registry names and opaque markers enforced by pinned clients"
     },
     "activation": "Enabled in runtime registry. Unknown write outcomes are not retried; native settings and gates remain enforced.",
@@ -264,11 +264,11 @@
   "tokenResourceSources": [
     {
       "path": "dist/lib/registry.js",
-      "sha256": "4ad87874cf0d9c675ac5d792696c2f2ba97c3088d8ede8696afb6ffef1fe225a"
+      "sha256": "d5aa376c6982315d580c5f10701c2f30f5ce5ddc833ded3cb129521cca05ff70"
     },
     {
       "path": "dist/lib/client.js",
-      "sha256": "12d9fea540a1853e226bf66f1052fa2b20370c464b102a8e44d7f0f84cd43190"
+      "sha256": "66c63b8049c21562ea31e9ab442342e675b3d2dc8f0b5190dbf0ef963d5fe434"
     },
     {
       "path": "dist/lib/principals.js",
@@ -300,7 +300,7 @@
     },
     {
       "path": "dist/commands/api.js",
-      "sha256": "d8654334dccc74a7eb02d76fe20ec685fbe7f10bbafe90d70f9ca3f75950eda5"
+      "sha256": "e864414726cc7d8f3cd2885232335787700250e0b695860738ed4385141fa719"
     }
   ],
   "flags": [
@@ -2559,11 +2559,7 @@
         "body-file": "value",
         "raw": "boolean",
         "all": "boolean",
-        "execute": "boolean",
-        "confirm": "value",
-        "if-match": "value",
-        "timeout": "value",
-        "no-wait": "boolean"
+        "if-match": "value"
       },
       "flagAliases": {},
       "shortFlags": {

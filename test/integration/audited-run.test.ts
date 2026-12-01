@@ -9,6 +9,12 @@ import type { MockInstance } from 'vitest'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
 import { createAwxAdapter } from '../../src/server/adapters/awx.js'
+import { createAdoAdapter } from '../../src/server/adapters/ado.js'
+import { createAzAdapter } from '../../src/server/adapters/az.js'
+import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
+import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
+import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
+import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import awxInventory from '../../tools/inventories/awx-axi.json' with { type: 'json' }
@@ -30,7 +36,8 @@ import { Runner, RunnerError } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { FakeCredentialStore } from '../fixtures/credential-store.js'
-import { issueTestAccessToken } from '../fixtures/tokens.js'
+import { azureTestTenant, FakeTokenTransport } from '../fixtures/azure-token-transport.js'
+import { allowRawApi, issueTestAccessToken } from '../fixtures/tokens.js'
 import { fakeTool, createRunnerTestAdapter } from '../fake-tool/tool.js'
 
 vi.mock('node:fs/promises', { spy: true })
@@ -659,6 +666,71 @@ test('a classified write ending on a signal records an unknown outcome', async (
   expect(db.prepare("SELECT outcome, action FROM audit WHERE event = 'run-terminal'").get()).toEqual({ outcome: 'UNKNOWN_OUTCOME', action: 'write' })
 })
 
+function runWithFakeChild(tool: Adapter<unknown>, args: string[], childArgs: string[]) {
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool.name)
+  db.prepare('INSERT OR IGNORE INTO role_tools (role_id, tool) VALUES (?, ?)').run('synthetic-role', tool.name)
+  allowRawApi(db, tool.name, 'read-writes', [])
+  const identities = new SharedIdentityResolver(new FakeCredentialStore([
+    { reference: { id: 'synthetic-raw-credential', tool: tool.name }, name: 'raw', value: {} },
+  ]).seed(db), db)
+  const prepare = tool.prepare.bind(tool)
+  tool.prepare = async (...input) => ({ ...await prepare(...input), executable: fakeTool.executable, args: [...fakeTool.args, ...childArgs] })
+  return runTool(db, audit, runner, token, { args }, tool, identities, context)
+}
+
+test('an open passthrough write ending on a signal reports an unknown outcome without replay guidance', async () => {
+  const falcon = createFalconAdapter({ getCredential }, join(directory, 'writes.log'))
+  await expect(runWithFakeChild(falcon, ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], ['signal']))
+    .rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME', message: 'Unknown outcome for falcon-axi raw write.',
+      next: expect.stringContaining('Check current remote state with a read before sending it again') })
+  expect(db.prepare("SELECT outcome FROM audit WHERE event = 'run-terminal'").get()).toEqual({ outcome: 'UNKNOWN_OUTCOME' })
+})
+
+test.each([
+  ['gitea-axi', 'WRITE_OUTCOME_UNKNOWN', 'write', 'UNKNOWN_OUTCOME'],
+  ['az-axi', 'UNKNOWN_OUTCOME', 'write', 'UNKNOWN_OUTCOME'],
+  ['vectra-axi', 'OUTCOME_UNKNOWN', 'write', 'UNKNOWN_OUTCOME'],
+  ['hybrid-axi', 'TIMEOUT', 'write', 'UNKNOWN_OUTCOME'],
+  ['hybrid-axi', 'NETWORK_ERROR', 'write', 'UNKNOWN_OUTCOME'],
+  ['hybrid-axi', 'NETWORK_ERROR', 'read', 'completed'],
+  ['ado-axi', 'NETWORK_ERROR', 'write', 'UNKNOWN_OUTCOME'],
+  ['ado-axi', 'NETWORK_ERROR', 'read', 'completed'],
+  ['az-axi', 'NETWORK_ERROR', 'write', 'completed'],
+] as const)('%s preserves native %s and records %s as %s', async (tool, code, effect, outcome) => {
+  const writeLog = join(directory, 'writes.log')
+  const read = effect === 'read'
+  const origin = 'https://service.example'
+  const fixtures = {
+    'gitea-axi': () => ({
+      adapter: createGiteaAdapter({ getCredential: async () => ({ origin, tokenOrigin: origin, token: 'CANARY-gitea-token' }) }, writeLog),
+      args: ['api', 'PATCH', 'repos/synthetic/project/issues/42', '--raw-field', 'title=Synthetic'],
+    }),
+    'az-axi': () => ({
+      adapter: createAzAdapter({ getCredential: async () => ({ auth: 'secret', tenantId: azureTestTenant,
+        clientId: '22222222-2222-4222-8222-222222222222', clientSecret: 'CANARY-azure-secret' }) },
+      writeLog, new AzureTokenCache(new FakeTokenTransport())),
+      args: ['api', 'PATCH', '/subscriptions/synthetic/resourceGroups/synthetic', '--body', '{}'],
+    }),
+    'vectra-axi': () => ({
+      adapter: createVectraAdapter({ getCredential: async () => ({ origin, kind: 'qux', apiVersion: '2.5', auth: 'token', token: 'CANARY-vectra-token' }) }, writeLog),
+      args: ['api', 'patch', 'tagging/detection/42', '--body', '{"tags":["synthetic"]}'],
+    }),
+    'hybrid-axi': () => ({
+      adapter: createHybridAdapter({ getCredential: async () => ({ apiKey: 'CANARY-hybrid-key' }) }, writeLog),
+      args: read ? ['api', 'get', 'report'] : ['api', 'delete', 'hunting/yara-rules/synthetic-rule', '--labs'],
+    }),
+    'ado-axi': () => ({
+      adapter: createAdoAdapter({ getCredential: async () => ({ org: 'synthetic-org', auth: 'pat', token: 'CANARY-ado-pat' }) }),
+      args: read ? ['api', 'GET', '_apis/projects'] : ['api', 'PATCH', '_apis/wit/workitems/42', '--body', '{}'],
+    }),
+  }
+  const scenario = fixtures[tool]()
+  const result = await runWithFakeChild(scenario.adapter, scenario.args, ['tool-failure', code])
+  expect(result).toMatchObject({ exitCode: 1, stderr: expect.stringContaining(`code: ${code}`) })
+  expect(db.prepare("SELECT outcome, error_code, exit_code FROM audit WHERE event = 'run-terminal'").get())
+    .toEqual({ outcome, error_code: code, exit_code: 1 })
+})
+
 describe('AWX native write failure recovery (R1)', () => {
   function execution(code: string) {
     db.exec(`UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["POST **","PUT **","PATCH **","DELETE **"]}' WHERE name = 'awx-axi';
@@ -681,13 +753,20 @@ describe('AWX native write failure recovery (R1)', () => {
       const args = [...route.command.split(' '), ...route.positionals.names.slice(0, route.positionals.required).map(() => '42'), '--confirm']
       expect(await run([...args.slice(0, -1), '--dry-run'])).toMatchObject({ exitCode: 0 })
       await expect(run(args)).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME',
-        next: expect.stringContaining(route.command.startsWith('api ')
-          ? 'Inspect the resource targeted or created by the request before retrying'
-          : 'Check current state before trying again: artium-axi awx-axi ') })
-      expect(db.prepare("SELECT outcome, action FROM audit WHERE event = 'run-terminal' ORDER BY id DESC").get())
-        .toEqual({ outcome: 'UNKNOWN_OUTCOME', action: 'unknown' })
+        next: expect.stringContaining('Check current state before trying again: artium-axi awx-axi ') })
+      expect(db.prepare("SELECT outcome, action, error_code FROM audit WHERE event = 'run-terminal' ORDER BY id DESC").get())
+        .toEqual({ outcome: 'UNKNOWN_OUTCOME', action: 'unknown', error_code: 'CONTROLLER_UNREACHABLE' })
       expect(readdirSync(join(directory, 'calls'))).toEqual([])
     })
+
+  test.each(['post', 'put', 'patch', 'delete'].flatMap(method => ['CONTROLLER_UNREACHABLE', 'SERVER_BUSY']
+    .map(code => ({ method, code }))))('api $method preserves $code in the audit and advises read-back', async ({ method, code }) => {
+    await expect(execution(code)(['api', method, 'jobs/42/'])).rejects.toMatchObject({
+      code: 'UNKNOWN_OUTCOME', next: expect.stringContaining('Inspect the resource targeted or created by the request before retrying'),
+    })
+    expect(db.prepare("SELECT outcome, error_code, exit_code FROM audit WHERE event = 'run-terminal'").get())
+      .toEqual({ outcome: 'UNKNOWN_OUTCOME', error_code: code, exit_code: 1 })
+  })
 
   test('a gateway timeout on workflow copy warns against replay', async () => {
     await expect(execution('SERVER_BUSY')(['workflow', 'copy', '42', '--confirm'])).rejects.toMatchObject({

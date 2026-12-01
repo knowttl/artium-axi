@@ -78,23 +78,23 @@ Managed tools start disabled; role grants, enabled tools and upstream permission
 | BeyondTrust PM Cloud | Endpoint Privilege Management reads, selected writes, deletes and four downloads | Managed credentials; exact operation grants; separate delete toggle | [Credentials](docs/tool-credentials.md#beyondtrust-pm-cloud) |
 | Discovery and sessions | Identity, login, tools, doctor, update, setup and delegated token management | Client/session operations; delegated scope restrictions apply | [Commands](docs/commands.md), [delegated boundaries](docs/safety.md#delegated-sessions) |
 | Falcon | Endpoint investigations, search lifecycle, identity policy rules, traffic inspection exclusions, MalQuery and restricted RTR | Managed reads, administrator-gated named writes, and raw API and Identity GraphQL passthrough writes | [Capabilities](docs/safety.md#azure-falcon-and-vectra-reads) |
-| Kubernetes | Cluster resources, logs and passive authorization reviews | Bounded reads, native prepare/preview/confirm mutations, caller-owned workspaces, explicitly granted byte sessions and port forwarding, protected service-account token delivery | [Capabilities](docs/safety.md#kubernetes-reads) |
-| SSH | Granted hosts, authentication checks, confirmed commands and reusable transports | Dedicated host bindings and caller grants; writes default off | [Capabilities](docs/safety.md#ssh-reads) |
-| Vectra | Hosts, detections and response workflows | Reads; selected writes | [Credentials](docs/tool-credentials.md#vectra) |
-| Azure | Subscriptions, resources and queries | Reads; reviewed writes | [Credentials](docs/tool-credentials.md#azure) |
-| Microsoft Graph | Entra, optional mail and hunting packs | Reads; selected writes | [Capabilities](docs/safety.md#microsoft-graph) |
+| Kubernetes | Cluster resources, logs and passive authorization reviews | Bounded reads, native passthrough writes without preview, native prepare/preview/confirm mutations, caller-owned workspaces, explicitly granted byte sessions and port forwarding, protected service-account token delivery | [Capabilities](docs/safety.md#kubernetes-reads) |
+| SSH | Granted hosts, authentication checks, confirmed commands and reusable transports | Dedicated host bindings and caller grants; execution needs a writable host, not Allow writes | [Capabilities](docs/safety.md#ssh-reads) |
+| Vectra | Hosts, detections and response workflows | Reads; selected writes; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#vectra) |
+| Azure | Subscriptions, resources and queries | Reads; reviewed writes; ARM API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#azure) |
+| Microsoft Graph | Entra, optional mail and hunting packs | Reads; selected writes; API passthrough writes under Raw API access | [Capabilities](docs/safety.md#microsoft-graph) |
 | LDAP | Directory investigation over verified TLS | Read-only | [Credentials](docs/tool-credentials.md#ldap) |
-| Azure DevOps | Organization and project workflows | Reads; gated work-item, PR, pipeline, repository, policy, ref and wiki page writes; API writes on server-listed paths (TD-067) | [Credentials](docs/tool-credentials.md#azure-devops) |
+| Azure DevOps | Organization and project workflows | Reads; gated work-item, PR, pipeline, repository, policy, ref and wiki page writes; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#azure-devops) |
 | GitHub | Repository investigation and collaboration | Reads; selected writes | [Credentials](docs/tool-credentials.md#github) |
-| AWX | Jobs, workflows, configuration, deletion and security administration | Reads; writes, destructive deletes and security administration each default off | [Credentials](docs/tool-credentials.md#awx) |
-| Tenable One | Exposure investigation and export jobs | Reads; selected writes | [Credentials](docs/tool-credentials.md#tenable-one) |
-| Hybrid Analysis | Sandbox investigations, YARA and archives | Reads; selected writes/saves | [Credentials](docs/tool-credentials.md#hybrid-analysis) |
+| AWX | Jobs, workflows, configuration, deletion and security administration | Reads; writes, destructive deletes and security administration each default off; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#awx) |
+| Tenable One | Exposure investigation and export jobs | Reads; selected writes; raw passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#tenable-one) |
+| Hybrid Analysis | Sandbox investigations, YARA and archives | Reads; selected writes/saves; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#hybrid-analysis) |
 | Check Point Email Security | Email investigation and response | Reads; selected writes/saves | [Credentials](docs/tool-credentials.md#check-point-email-security) |
 | UniFi | Network application, inventory and policy investigation | Managed reads and administrator-selected native writes | [Capabilities](docs/safety.md#network-appliance-reads) |
 | Proxmox | Cluster and virtual machine investigation | Managed reads and byte streams; administrator-selected native writes and private results | [Capabilities](docs/safety.md#network-appliance-reads) |
 | Technitium DNS | DNS investigation, exports and native writes | Managed reads and confirmed writes with private results and independent grants | [Capabilities](docs/safety.md#technitium-dns) |
 | Shodan | Account and investigation reads, targeted scans, exports and selected changes | Managed reads, bounded stream sessions, retained exports and confirmed scans and writes | [Capabilities](docs/safety.md#shodan) |
-| Gitea | Repository, issue and pull request investigation and updates | Managed token, exact write grants and native preview/confirmation | [Capabilities](docs/safety.md#gitea-reads) |
+| Gitea | Repository, issue and pull request investigation and updates | Managed token, exact write grants and native preview/confirmation; API passthrough writes under Raw API access | [Capabilities](docs/safety.md#gitea-reads) |
 
 Short SSH passwords can cause executions to fail; see the [SSH capability boundary](docs/safety.md#ssh-reads) and [credential setup](docs/tool-credentials.md#ssh).
 
@@ -103,8 +103,8 @@ The [client reference](docs/client-reference.md#command-surface-and-subcommands)
 
 ## Safety
 
-The administrator write switches default to off, and tool access requires a role grant.
-See the [Falcon passthrough rules](docs/safety.md#azure-falcon-and-vectra-reads) before granting access to a writable Falcon instance.
+Administrator switches for named writes default to off, and tool access requires a role grant.
+See the [Raw API boundary](docs/safety.md#raw-api-access) and [SSH execution boundary](docs/safety.md#ssh-reads) before granting passthrough access.
 Some reads, such as Hybrid Analysis quick scans, transmit samples or URLs.
 There is no universal Artium confirmation flag or `ARTIUM_AXI_READ_ONLY` environment switch.
 Administrators keep writes disabled or narrow operation allowlists; native gates can require preview, `--execute` and exact `--confirm`.

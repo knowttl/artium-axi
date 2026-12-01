@@ -2,12 +2,12 @@
   "generatedBy": "scripts/gitea-inventory.ts",
   "tool": "gitea-axi",
   "package": "@knowttl/gitea-axi",
-  "version": "0.1.4",
-  "integrity": "sha512-vLMFveWfQ/u8XEUVIaqGuCKxhfkzegi5jybAYItENbrz4m3aVjIgaE0+o7do+NGg77+pJ/Sr7x+J2K+ek0G26Q==",
+  "version": "0.1.5",
+  "integrity": "sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "8c60d03716f68c26e1bd351a3f98043fbabc2c167584de5075bc14d8b633c3ec"
+      "sha256": "ba10102b426ae250060f19ced0282e114fcc8f08aa5bc9b831e029f3bf98b171"
     },
     {
       "path": "axi-credential.schema.json",
@@ -15,15 +15,15 @@
     },
     {
       "path": "README.md",
-      "sha256": "70b6f5c2be97181689e97e097d114e9bd1854144944d0bffcc323ef8fd7574a5"
+      "sha256": "af4bb0cb841e523cfa730c723071bb77a6ebd6e9b7cf60c3d8c6bf7fcc947eda"
     },
     {
       "path": "generated/SKILL.md",
-      "sha256": "f9abcf78adef38914050d42bdf2c8b7446edf67a8325b3a7f84ad4cf903aabf1"
+      "sha256": "fc332170cbf1064e6543be5811a96dbdac72c563ed44eec5407446caae05b4d4"
     },
     {
       "path": "generated/host-inventory.json",
-      "sha256": "aad5dbf7eb6eb887ed536af9768ec12a286c6351a3e34432b3d15d765cdc90b1"
+      "sha256": "df837d7106ab200b43394f7e874e14ac083ccdc0aa3c3c8eac2da15472085553"
     },
     {
       "path": "generated/routes.json",
@@ -31,7 +31,7 @@
     },
     {
       "path": "generated/help.txt",
-      "sha256": "2dd152b1257218a26224b1e6be538457a277c11f241bb9ced6bf82cb656c03b9"
+      "sha256": "2cf57da910f6b0c257b37e830b9445b160d5472597118c11832aadb392a42a5b"
     },
     {
       "path": "schemas/vendor.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "d37ff7bcf8e56cb940045f0cd84a7d9cebf62f275ad67976213590390c8ffad9"
+      "sha256": "4a69f8689c1c11a7361a5b6336fad4f8927952a77dc188adb6f0cda4d4286c85"
     },
     {
       "path": "dist/attachments.js",
@@ -75,7 +75,7 @@
     },
     {
       "path": "dist/error.js",
-      "sha256": "e7f8282ce0799bcd124d4e238941202a886a2928a5d0d5f0add55f955930f209"
+      "sha256": "25016a1d0a6039ab17b8ad6640a7a71eaf88c1dc6e52d77d79dbd2167e7c257d"
     },
     {
       "path": "dist/git.js",
@@ -87,7 +87,7 @@
     },
     {
       "path": "dist/main.js",
-      "sha256": "d662b0f7fc2a586ad2440af4d30fd1f3d20df4a302a4b9e0c98c6e53e4b60205"
+      "sha256": "ea020b1119f47db045ef7ba9ffc140c6de8717420cb4ce09a98fc058c9379705"
     },
     {
       "path": "dist/output.js",
@@ -107,7 +107,7 @@
     },
     {
       "path": "dist/registry.js",
-      "sha256": "ce6b0859703a3c0cecb68340a8a853eea84b5c49b5a4dee548d48ee66da45eb4"
+      "sha256": "a0abf0e72ce447160816d2bb3caab137a692603a98829315f85578c7468eb3dc"
     },
     {
       "path": "dist/releases.js",
@@ -131,7 +131,7 @@
     },
     {
       "path": "dist/transport.js",
-      "sha256": "3011d8c632c233c741f69a96a41f107ef40eca57c618d3101e375a77ddbe8f31"
+      "sha256": "5fd8dc9e7c4e8f74e5d2c8bfb261f83653e370519e8c704fb76a283a107a32ca"
     },
     {
       "path": "dist/vendor.generated.js",
@@ -139,7 +139,7 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "88a97a1550c0f571eef64ef99f55656133b9602e7a729a151feb6d1ead149d67"
+      "sha256": "e8ea0e95bc25c66da64174d9b56d572e29f2119cfa5e5d4ac102abebb981c16d"
     }
   ],
   "credentialSchema": {
@@ -2755,7 +2755,7 @@
       "output",
       "clobber"
     ],
-    "nativeWrites": "exact administrator-selected native operations with preview/confirmation and durable receipts",
+    "nativeWrites": "Named writes are exact administrator-selected native operations with preview/confirmation and durable receipts. API POST, PUT, PATCH and DELETE send once without a grant, preview or confirmation in Raw API read-writes mode with a role grant; administrative and credential routes stay refused and GITEA_AXI_READ_ONLY refuses them.",
     "inputFileFlags": [
       "input",
       "body-file",
@@ -3088,9 +3088,6 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "allow-write": "value",
-        "preview": "boolean",
-        "confirm": "value",
         "method": "value",
         "field": "value",
         "raw-field": "value",
@@ -3967,6 +3964,6 @@
       "--repo",
       "<owner/name>"
     ],
-    "help": "Gitea managed reads and administrator-selected writes. Repository commands require --repo OWNER/NAME or their native positional selector; secret/variable commands also support --org.\nWrites are off by default; select exact native operation IDs with --allow-write and use --preview, then repeat the same request with --confirm <confirmation>.\nUse write reconcile <confirmation> after an uncertain outcome; never replay it.\nUse pr checks --watch with --timeout from 1 to 50 seconds.\nText/JSON input accepts managed uploads or explicit stdin. Secret values require --input and never argv. Attachments upload with --file or --attach within Artium input limits.\nDownload one exact asset with artium-axi download and its selected gitea.*.download operation; ordinary downloads and output paths are refused. Local workflows and identity overrides are unavailable.\n"
+    "help": "Gitea managed reads and administrator-selected writes. Repository commands require --repo OWNER/NAME or their native positional selector; secret/variable commands also support --org.\nNamed writes are off by default; select exact native operation IDs with --allow-write and use --preview, then repeat the same request with --confirm <confirmation>.\nAPI POST, PUT, PATCH and DELETE send once without --allow-write, --preview or --confirm when Raw API read-writes is granted; administrative and credential routes stay refused.\nAfter an uncertain named write, use write reconcile <confirmation> with the preview confirmation UUID. Do not replay the mutation. After an uncertain API write, check current remote state with a read before sending it again.\nUse pr checks --watch with --timeout from 1 to 50 seconds.\nText/JSON input accepts managed uploads or explicit stdin. Secret values require --input and never argv. Attachments upload with --file or --attach within Artium input limits.\nDownload one exact asset with artium-axi download and its selected gitea.*.download operation; ordinary downloads and output paths are refused. Local workflows and identity overrides are unavailable.\n"
   }
 }

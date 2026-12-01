@@ -178,7 +178,7 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
     const { rawApiMode, rawApiRoutes, ...fields } = row
     return adminToolSchema.parse({ ...fields, version: toolManifests[tool].version, enabled: Boolean(row.enabled),
       nativeSettings, readOnly, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false,
-        openWrites: adapter?.rawApi?.commands.some(command => adapter.openPassthroughs?.includes(command)) ?? false, routes: parseRawApiRoutes(rawApiRoutes) },
+        openWrites: Boolean(adapter?.rawApi?.writes && adapter.openPassthroughs?.length), routes: parseRawApiRoutes(rawApiRoutes) },
       health: { ...health, readOnly, ...(diagnostic ? { diagnostic } : {}) } })
   }
   function readCredential(tool: ToolName): z.infer<typeof adminCredentialSchema> {
@@ -250,9 +250,10 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
     const next = writePolicies[tool].read(after)
     const deletes = (settings: Record<string, unknown>) => (tool === 'awx-axi' ? settings.allowDeletes
       : (settings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes) === true
-    const hasRetiredFalconGrant = (settings: Record<string, unknown>) =>
-      (settings.writes as { operations?: string[] } | undefined)?.operations?.includes('raw write') === true
-    const retiredGrantRemoved = tool === 'falcon-axi' && hasRetiredFalconGrant(before) && !hasRetiredFalconGrant(after)
+    const retiredGrant = ({ 'falcon-axi': 'raw write', 'tenable-axi': 'raw-write' } as Partial<Record<ToolName, string>>)[tool]
+    const hasRetiredGrant = (settings: Record<string, unknown>) =>
+      (settings.writes as { operations?: string[] } | undefined)?.operations?.includes(retiredGrant!) === true
+    const retiredGrantRemoved = retiredGrant !== undefined && hasRetiredGrant(before) && !hasRetiredGrant(after)
     if (!retiredGrantRemoved && (tool !== 'awx-axi' || (before.allowSecurityAdministration === true) === (after.allowSecurityAdministration === true))
       && deletes(before) === deletes(after) && previous.enabled === next.enabled &&
       JSON.stringify([...previous.allowedOperations].sort()) === JSON.stringify([...next.allowedOperations].sort())) return []

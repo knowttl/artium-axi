@@ -81,7 +81,9 @@ test('Gitea credential values cannot enable administrator write policy', async (
 test.each([
   ['issue', 'edit', '42', '--repo', 'example/project', '--allow-write', operation],
   ['issue', 'edit', '42', '--repo', 'example/project', '--allow-write', operation, '--preview', '--confirm', confirmation],
-  ['api', 'PUT', 'repos/example/project/actions/secrets/name', '--allow-write', 'updateRepoSecret', '--preview'],
+  ['api', 'PUT', 'repos/example/project/actions/secrets/name'],
+  ['api', 'POST', 'repos/example/project/labels', '--allow-write', 'issueCreateLabel', '--preview'],
+  ['api', 'POST', 'repos/example/project/labels', '--confirm', confirmation],
   ['repo', 'create', 'example/project', '--source', '/tmp/repository', '--allow-write', 'createCurrentUserRepo', '--preview'],
 ].map(args => ({ args })))('Gitea refuses unsafe or incomplete write arguments $args', ({ args }) => {
   expect(() => adapter().validateArgs(args)).toThrow()
@@ -89,4 +91,21 @@ test.each([
 test('Gitea refuses server paths and unselected stdin before credential preparation', async () => {
   await expect(adapter().prepare([...command, '--preview', '--body-file', '/tmp/other'], reference)).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
   await expect(adapter().prepare([...command, '--preview'], reference, { stdin: 'unselected' })).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
+})
+test.each(['POST', 'PUT', 'PATCH', 'DELETE'])('Gitea API %s is an open passthrough write while the write switch is off', async method => {
+  const path = method === 'POST' ? 'repos/example/project/labels' : method === 'PUT' ? 'repos/example/project/collaborators/synthetic'
+    : 'repos/example/project/labels/7'
+  const args = ['api', method, path]
+  const tool = adapter(false, [])
+  expect(tool.classify(args)).toEqual({ command: 'api', effect: 'write' })
+  expect(tool.executesWrite?.(args)).toBe(true)
+  const prepared = await tool.prepare(args, reference)
+  expect(prepared).toMatchObject({ effect: 'write', environment: { GITEA_AXI_READ_ONLY: 'false', GITEA_AXI_HOST_WRITE_OPERATIONS: '' } })
+  expect(prepared.write).toBeUndefined()
+  expect(prepared.args.slice(1)).toEqual(args)
+})
+test.each([
+  ['POST', 'admin/hooks'], ['DELETE', 'admin/hooks/7'], ['POST', 'repos/example/project/hooks'], ['POST', 'repos/migrate'],
+])('Gitea API %s %s stays refused as an administrative or credential route', async (method, path) => {
+  await expect(adapter(true, []).prepare(['api', method, path], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
 })

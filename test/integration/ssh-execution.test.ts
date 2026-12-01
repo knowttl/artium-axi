@@ -33,33 +33,58 @@ beforeEach(async () => {
   app = createApp({ db, audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(directory, 'calls')),
     credentialStore: store, sshHosts: hosts, sshExecution: { provider, writeLog: join(directory, 'writes.log'),
       executable: join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js') },
-    resolver: new SharedIdentityResolver(store, db), adapters: [], environment: {} })
+    resolver: new SharedIdentityResolver(store, db), adapters: [createSshAdapter(hosts, join(directory, 'writes.log'))], environment: {} })
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   headers = { authorization: `Bearer ${login.json().accessToken}` }
 })
 afterEach(async () => { vi.useRealTimers(); await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-test('SSH execution preparation enforces the administrator default-off gate before credentials', async () => {
-  const response = await post('prepare', input)
-  expect(response.json().error.code).toBe('FLAG_BLOCKED')
-})
-
 const post = (route: string, payload: Record<string, unknown>, identity = headers) => app.inject({ method: 'POST', url: `/v1/ssh/${route}`, headers: identity, payload })
 function provision() {
-  db.exec(`UPDATE tools SET native_settings='{"allowWrites":true}' WHERE name='ssh-axi';
-    INSERT INTO ssh_hosts (id,address,port,approved_host_keys,allowed_addresses,enabled,read_only)
+  db.exec(`INSERT INTO ssh_hosts (id,address,port,approved_host_keys,allowed_addresses,enabled,read_only)
       VALUES ('synthetic-host','127.0.0.1',22,'["ssh-ed25519 YWJj"]','["127.0.0.1"]',1,0)`)
   hosts.replaceCredential('ordinary-key', { privateKey: 'CANARY-private-key', passphrase: 'CANARY-private-passphrase' }, 0, 'synthetic-development-user')
   db.exec(`INSERT INTO ssh_bindings (host_id,username,credential_id,sudo) VALUES ('synthetic-host','ordinary','ordinary-key',0);
     INSERT INTO ssh_grants (user_id,host_id,shell,sudo) VALUES ('synthetic-development-user','synthetic-host',1,0)`)
 }
 
-function delegated(commands?: string[], readOnly = false) {
+function delegated(commands?: readonly string[], readOnly = false, apiWrites: readonly string[] = []) {
   const adapter = createSshAdapter(hosts, join(directory, 'writes.log'))
-  const token = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools: [{ tool: 'ssh-axi',
-    ...(commands ? { commands } : {}) }] }, readOnly, reusable: true, expiresAt: Date.now() + 600000 }, [adapter])
+  const tools = [...(commands?.length || commands === undefined ? [{ tool: 'ssh-axi' as const, ...(commands ? { commands: [...commands] } : {}) }] : []),
+    ...(apiWrites.length ? [{ tool: 'ssh-axi' as const, commands: [...apiWrites], apiWrites: true as const }] : [])]
+  const token = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools },
+    readOnly, reusable: true, expiresAt: Date.now() + 600000 }, [adapter])
   return { id: token.id, headers: { authorization: `Bearer ${exchangeDelegation(db, token.token).accessToken}` } }
 }
+const execGrants = [['execution show'], false, ['exec', 'execution cancel']] as const
+
+test('SSH execution preparation needs no tool write switch', async () => {
+  provision()
+  expect(db.prepare("SELECT native_settings FROM tools WHERE name='ssh-axi'").get()).toEqual({ native_settings: '{}' })
+  const prepared = await post('prepare', input)
+  expect(prepared.statusCode, prepared.body).toBe(200)
+  expect(prepared.json().host).toBe('synthetic-host')
+})
+
+test('server read-only setting refuses SSH execution before credentials', async () => {
+  provision()
+  await app.close()
+  const store = createCredentialStore(db, provider)
+  app = createApp({ db, audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(directory, 'calls-read-only')),
+    credentialStore: store, sshHosts: hosts, sshExecution: { provider, writeLog: join(directory, 'writes.log'),
+      executable: join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js') },
+    resolver: new SharedIdentityResolver(store, db), adapters: [], environment: { SSH_AXI_READ_ONLY: 'true' } })
+  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
+  expect((await post('prepare', input, { authorization: `Bearer ${login.json().accessToken}` })).json().error.code).toBe('FLAG_BLOCKED')
+})
+
+test('a delegated exec read grant never prepares or submits a command', async () => {
+  provision()
+  const token = delegated(['exec', 'execution show', 'execution cancel'])
+  expect((await post('prepare', input, token.headers)).json().error.code).toBe('DELEGATED_SCOPE_DENIED')
+  expect((await post('submit', { requestKey: 'synthetic', input }, token.headers)).json().error.code).toBe('DELEGATED_SCOPE_DENIED')
+  expect(db.prepare('SELECT * FROM ssh_executions').all()).toEqual([])
+})
 
 test('read-only SSH delegation refuses setup and execution before credentials are loaded', async () => {
   const token = delegated(undefined, true)
@@ -85,8 +110,10 @@ test.each([
   { commands: ['exec', 'execution cancel'] },
 ])('SSH exec refuses incomplete workflow scope $commands before preparation or submission (R1)', async ({ commands }) => {
   provision()
-  const token = delegated(['exec', 'execution show', 'execution cancel'])
-  const scopeJson = JSON.stringify({ tools: [{ tool: 'ssh-axi', commands }] })
+  const token = delegated(...execGrants)
+  const writes = commands.filter(command => command !== 'execution show')
+  const scopeJson = JSON.stringify({ tools: [{ tool: 'ssh-axi', commands: writes, apiWrites: true },
+    ...(commands.includes('execution show') ? [{ tool: 'ssh-axi', commands: ['execution show'] }] : [])] })
   db.prepare('UPDATE delegations SET scope_json=? WHERE id=?').run(scopeJson, token.id)
   expect((await post('prepare', input, token.headers)).json().error.code).toBe('DELEGATED_SCOPE_DENIED')
   expect((await post('submit', { requestKey: 'synthetic', input }, token.headers)).json().error.code).toBe('DELEGATED_SCOPE_DENIED')
@@ -105,9 +132,20 @@ test.each([
   expect(db.prepare('SELECT * FROM delegations').all()).toEqual([])
 })
 
-test('SSH exec with explicit workflow grants permits preparation and follow-up routes (R1)', async () => {
+test.each([{ commands: ['execution show', 'execution cancel'] }, { commands: undefined }])('SSH mint names execution cancel as an API write pick with read picks $commands', ({ commands }) => {
+  expect(() => delegated(commands, false, ['exec']))
+    .toThrow('SSH exec requires missing picks: --api-write ssh-axi:execution cancel.')
+  expect(db.prepare('SELECT * FROM delegations').all()).toEqual([])
+})
+
+test.each([{ commands: ['execution show'] }, { commands: undefined }])('SSH exec with read picks $commands keeps API-write grants through discovery and preparation (R1)', async ({ commands }) => {
   provision()
-  const token = delegated(['exec', 'execution show', 'execution cancel'])
+  const token = delegated(commands, false, ['exec', 'execution cancel'])
+  const me = await app.inject({ url: '/v1/me', headers: token.headers })
+  expect(me.statusCode, me.body).toBe(200)
+  const scopes = me.json().delegation.scope.tools as { tool: string, commands: string[], apiWrites?: boolean, instances?: string[] }[]
+  expect(scopes.filter(scope => scope.apiWrites)).toEqual([{ tool: 'ssh-axi', commands: ['exec', 'execution cancel'], apiWrites: true }])
+  expect(scopes.filter(scope => !scope.apiWrites).flatMap(scope => scope.commands)).toContain('execution show')
   const prepared = await post('prepare', input, token.headers)
   expect(prepared.statusCode, prepared.body).toBe(200)
   expect((await post('show', { requestKey: prepared.json().requestKey }, token.headers)).json().error.code).toBe('NOT_FOUND')
@@ -141,7 +179,7 @@ test.each([
   expect(response.json().error.code).toBe('INVALID_INPUT')
 })
 
-test('read-only host policy remains authoritative after tool writes are enabled', async () => {
+test('read-only host refuses SSH execution', async () => {
   provision()
   db.exec('UPDATE ssh_hosts SET read_only=1')
   expect((await post('prepare', input)).json().error.code).toBe('FLAG_BLOCKED')

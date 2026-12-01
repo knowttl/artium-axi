@@ -303,6 +303,16 @@ test.each(['https://dev.azure.com/synthetic-org/Project', 'https://reader@dev.az
   expect(() => adoProfile.parseInput({ ...credential, org })).toThrow('org must be an Azure DevOps organization')
 })
 
+test.each([
+  ['api', 'POST', '_apis/projects', '--body', '{}'],
+  ['api', '_apis/wit/workitems/42', '--method', 'PATCH', '--body', '[]'],
+].map(args => [args]))('sends raw api write %j with the write switch off and without the named write switch', async args => {
+  const call = await createAdoAdapter({ getCredential: async () => credential, getSettings: () => ({}) }).prepare(args, reference)
+  expect(call.effect).toBe('write')
+  expect(call.environment).toMatchObject({ ADO_AXI_READ_ONLY: 'false' })
+  expect(call.environment.ADO_AXI_WRITES).toBeUndefined()
+})
+
 test('rejects references for other tools before retrieving a credential', async () => {
   const getCredential = vi.fn()
   await expect(createAdoAdapter({ getCredential }).prepare([], { ...reference, tool: 'az-axi' })).rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })

@@ -21,8 +21,8 @@ async function withRecoveryGateway(check: Parameters<typeof withAzureGateway>[0]
 
 test('an Azure executed no-op is audited as a read', async () => {
   await withAzureGateway(async ({ run, send, db }) => {
-    const args = ['api', 'PATCH', apiTarget, '--api-version', '2022-12-01',
-      '--body', '{"tags":{"synthetic":"yes"}}', '--execute']
+    const args = ['tag', 'update', '--subscription', subscription, '--resource-id', nativeTarget,
+      '--operation', 'merge', '--tags', 'synthetic=yes', '--execute']
     expect((await run(args)).statusCode).toBe(504)
     const response = await run(args)
     expect(response.statusCode).toBe(200)
@@ -34,7 +34,7 @@ test('an Azure executed no-op is audited as a read', async () => {
 })
 
 test.each([
-  { name: 'API PATCH', args: ['api', 'PATCH', apiTarget, '--api-version', '2022-12-01', '--body', '{"tags":{"synthetic":"yes"}}', '--execute'],
+  { name: 'API PATCH', args: ['api', 'PATCH', apiTarget, '--api-version', '2022-12-01', '--body', '{"tags":{"synthetic":"yes"}}'],
     code: 'UNKNOWN_OUTCOME', path: apiTarget, mutations: 1, method: 'PATCH', operation: 'PATCH',
     guidance: `Check current state before trying again: artium-axi az-axi api GET ${apiTarget}`,
     check: ['api', 'GET', apiTarget, '--api-version', '2022-12-01', '--full'] },
@@ -179,7 +179,7 @@ test.each([
 test('API runner timeout recovery exposes the complete long changed value', async () => {
   await withRecoveryGateway(async ({ run, send }) => {
     const value = 'synthetic classification '.repeat(200)
-    const response = await run(['api', 'PUT', incidentTarget, '--api-version', '2025-09-01', '--execute'],
+    const response = await run(['api', 'PUT', incidentTarget, '--api-version', '2025-09-01'],
       { stdin: JSON.stringify({ properties: { classificationComment: value } }) })
     expect(response.statusCode).toBe(504)
     const error = errorResponseSchema.parse(response.json()).error
