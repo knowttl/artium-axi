@@ -61,8 +61,6 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'GET', path: 'detections', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['vectra-axi', ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}', '--query', 'limit=2'], {},
     { method: 'POST', path: 'api/v2.5/detections/42/notes', query: [{ name: 'limit', sha256: 'd4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35' }], bodySha256: objectSha, bodyBytes: 2 }],
-  ['vectra-axi', ['api', 'delete', 'detections/42/notes/7'], {},
-    { method: 'DELETE', path: null, query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['hybrid-axi', ['api', 'get', '/report/synthetic'], {},
     { method: 'GET', path: 'report/synthetic', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['hybrid-axi', ['api', 'patch', 'hunting/yara-rules/synthetic', '--labs', '--body', '{}'], {},
@@ -104,6 +102,18 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'PATCH', path: null, query: [], bodySha256: objectSha, bodyBytes: 2 }],
 ])('%s raw call %j is described as %j', (tool, args, input, expected) => {
   expect(readRawApiCall(adapters.find(adapter => adapter.name === tool)!, args, input)).toEqual(expected)
+})
+
+test.each([
+  { version: '2.5', credential: { kind: 'qux', apiVersion: '2.5', auth: 'token', token: 'CANARY-token' } },
+  { version: '3.4', credential: { kind: 'rux', apiVersion: '3.4', auth: 'oauth', clientId: 'synthetic', clientSecret: 'CANARY-secret' } },
+])('Vectra relative writes use the selected profile API version $version', async ({ version, credential }) => {
+  const adapter = createVectraAdapter({ getCredential: async () => ({ origin: 'https://synthetic.invalid', ...credential }) }, '/data/writes.log')
+  const prefix = await adapter.rawApi!.pathPrefix!({ id: 'synthetic', tool: 'vectra-axi', revision: 1 })
+  for (const method of ['post', 'put', 'patch', 'delete']) {
+    const call = readRawApiCall(adapter, ['api', method, '--body={}', 'detections/42/notes'], {}, prefix)
+    expect(call).toMatchObject({ method: method.toUpperCase(), path: `api/v${version}/detections/42/notes` })
+  }
 })
 
 test.each([

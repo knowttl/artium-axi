@@ -75,12 +75,13 @@ export async function runTool<Credential>(
       && request.args.every((value: unknown) => typeof value === 'string') ? request.args as string[] : undefined
     const apiInput = runInputSchema.safeParse(request && typeof request === 'object'
       ? { stdin: 'stdin' in request ? request.stdin : undefined, files: 'files' in request ? request.files : undefined } : {})
-    const apiCall = apiArgs && readRawApiCall(adapter, apiArgs, apiInput.success ? apiInput.data : {})
-    const apiAudit = apiCall && /artd_[A-Za-z0-9_-]{43}/i.test(JSON.stringify(apiCall)) ? { ...apiCall, method: '', path: null, query: [] } : apiCall
+    let apiCall = apiArgs && readRawApiCall(adapter, apiArgs, apiInput.success ? apiInput.data : {})
+    const pathPrefix = apiCall && apiCall.method !== 'GET' && apiCall.path === null ? adapter.rawApi?.pathPrefix : undefined
     let apiDecisionRecorded = false
     let apiRoute: string | null = null
     const recordApiDecision = (outcome: 'allowed' | 'refused') => {
-      if (!apiAudit || apiDecisionRecorded) return
+      if (!apiCall || apiDecisionRecorded) return
+      const apiAudit = /artd_[A-Za-z0-9_-]{43}/i.test(JSON.stringify(apiCall)) ? { ...apiCall, method: '', path: null, query: [] } : apiCall
       audit.record({ event: 'raw-api', userId, delegationId, tool: adapter.name, requestId: context.requestId,
         clientAddress: context.clientAddress, credentialId: reference?.id, instance: reference ? instance : undefined, outcome, route: outcome === 'allowed' ? apiRoute : null, ...apiAudit })
       apiDecisionRecorded = true
@@ -121,7 +122,7 @@ export async function runTool<Credential>(
       }
       adapter.validateArgs(args, input)
       validateFileInput(adapter.name, args, input)
-      apiRoute = checkRawApiPolicy(db, userId, adapter, args, input).route
+      apiRoute = checkRawApiPolicy(db, userId, adapter, args, input, undefined, pathPrefix ? 'defer-route' : apiCall).route
       continuation = adapter.kubernetesContinuation?.(args, input)
       let selectionCommand: string | undefined
       if (principal?.delegation) {
@@ -145,7 +146,11 @@ export async function runTool<Credential>(
         }
       }
       if (reference) {
-        const raw = checkRawApiPolicy(db, userId, adapter, args, input, reference.id)
+        if (pathPrefix) {
+          checkRawApiPolicy(db, userId, adapter, args, input, reference.id, 'defer-route')
+          apiCall = readRawApiCall(adapter, args, input, await pathPrefix(reference))
+        }
+        const raw = checkRawApiPolicy(db, userId, adapter, args, input, reference.id, apiCall)
         rawReadWrites = raw.readWrites
         apiRoute = raw.route
       }
@@ -183,7 +188,7 @@ export async function runTool<Credential>(
     const family = () => familyId ?? verifyAccessFamily(db, token)
     let apiResultRecorded = false
     const recordApiResult = (done: RunnerResult | undefined) => {
-      if (!apiAudit || !done || apiResultRecorded) return
+      if (!apiCall || !done || apiResultRecorded) return
       apiResultRecorded = true
       audit.record({ ...identity, event: 'raw-api-result', outcome: done.exitCode === 0 ? 'success' : 'failure',
         upstreamStatus: upstreamStatus(done.stdout), exitCode: done.exitCode })
@@ -266,7 +271,7 @@ export async function runTool<Credential>(
           }
         } else authenticate(db, token)
         checkToolPolicy(db, userId, adapter.name, reference?.id)
-        const stillReadWrites = checkRawApiPolicy(db, userId, adapter, args, input, reference?.id).readWrites
+        const stillReadWrites = checkRawApiPolicy(db, userId, adapter, args, input, reference?.id, apiCall).readWrites
         if (rawReadWrites && !stillReadWrites) throw new ArtiumError('RAW_API_DENIED')
         if (reference) {
           const current = db.prepare('SELECT enabled, read_only, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number, read_only: number, revision: number } | undefined

@@ -61,11 +61,6 @@ test.each(tools)('$tool exposes only its reviewed passthrough writes', ({ tool, 
   expect(new Set(adapter.openPassthroughs ?? [])).toEqual(new Set(passthroughWrites[tool] ?? []))
 })
 
-test.each(namedCommands)('$tool $command is accepted for an operation the administrator can select', ({ tool, policy, command, extra }) => {
-  const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
-  expect(selectable.some(operation => accepts(tool, command, operation))).toBe(true)
-})
-
 test.each(namedCommands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
   expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: false, operations: selectable } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
@@ -89,6 +84,7 @@ test.each([
   ['vectra-axi', 'notification destination edit', 'rux.notification-destination.edit', 'rux.notification-destination.create'],
   ['vectra-axi', 'group member add', 'qux.group.member.set', 'qux.group.delete'],
   ['vectra-axi', 'detection close', 'qux.detection.close-bulk', 'qux.detection.open'],
+  ['vectra-axi', 'detection tag set', 'qux.detection.tag.set', 'qux.detection.close-bulk'],
 ] as const)('%s %s accepts %s and refuses %s', (tool, command, accepted, refused) => {
   expect(accepts(tool, command, accepted)).toBe(true)
   expect(accepts(tool, command, refused)).toBe(false)

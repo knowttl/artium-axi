@@ -38,6 +38,32 @@ export const vectraManifest = {
   ...inventory.adapterBoundary,
 }
 
+export function vectraApiWrite(args: readonly string[]) {
+  const command = args.slice(0, 2).join(' ')
+  if (!openPassthroughs.includes(command)) return
+  const flags = new Map<string, string>()
+  let path: string | undefined
+  for (let index = 2; index < args.length; index++) {
+    const token = args[index]
+    if (!token.startsWith('-')) {
+      if (path !== undefined) throw new ArtiumError('INVALID_INPUT')
+      path = token
+      continue
+    }
+    const match = /^--(body|query|help)(?:=(.*))?$/s.exec(token)
+    if (!match || flags.has(match[1])) throw new ArtiumError('INVALID_INPUT')
+    const [, name, inline] = match
+    if (name === 'help' && inline !== undefined) throw new ArtiumError('INVALID_INPUT')
+    const value = name === 'help' ? 'true' : inline ?? args[++index]
+    if (!value || inline === undefined && value.startsWith('--')) throw new ArtiumError('INVALID_INPUT')
+    flags.set(name, value)
+  }
+  const help = flags.has('help')
+  if (!path && !help) throw new ArtiumError('INVALID_INPUT')
+  return { command, method: args[1].toUpperCase(), path: path ?? '', help,
+    body: flags.get('body') ?? '', query: [...new URLSearchParams(flags.get('query'))] }
+}
+
 function vectraOperationAccepts(command: string, operation: string, args?: readonly string[]): boolean {
   const has = (flag: string) => !!args?.some(arg => arg === `--${flag}` || arg.startsWith(`--${flag}=`))
   const entity = !args ? '(?:host|account)' : has('account') ? 'account' : 'host'
@@ -52,6 +78,9 @@ function vectraOperationAccepts(command: string, operation: string, args?: reado
 
 // Normalize reviewed file flags so the runner can replace only uploaded leaf names.
 function vectraArguments(args: readonly string[], input: RunnerInput = {}) {
+  const rawWrite = vectraApiWrite(args)
+  if (rawWrite) return { args: [...args], fileArguments: [], invocation: { command: rawWrite.command, help: rawWrite.help },
+    effect: rawWrite.help ? 'read' as const : 'write' as const }
   if (vectraManifest.blockedCommands.includes(args[0])) throw new ArtiumError('FLAG_BLOCKED')
   const normalized: string[] = []
   const fileArguments: number[] = []
@@ -75,7 +104,7 @@ function vectraArguments(args: readonly string[], input: RunnerInput = {}) {
     } else normalized.push(token)
   }
   return { args: normalized, fileArguments, invocation: { command, help },
-    effect: !help && (openPassthroughs.includes(command) || args.some(arg => arg === '--execute' || arg.startsWith('--execute='))) ? 'write' as const : 'read' as const }
+    effect: !help && args.some(arg => arg === '--execute' || arg.startsWith('--execute=')) ? 'write' as const : 'read' as const }
 }
 
 export function createVectraAdapter(source: SecretSource, writeLog: string,
@@ -84,16 +113,23 @@ export function createVectraAdapter(source: SecretSource, writeLog: string,
   const adapter = withCredentialProfile({
     name: 'vectra-axi', executable: toolPaths['vectra-axi'], credentialSchema: vectraCredentialSchema,
     timeoutMs: runnerLimits.timeoutMs, blockedFlags: vectraManifest.unsafeOverrides.map(name => `--${name}`),
-    allowedFlagValues: {}, sensitiveArguments: () => ({ flags: ['--note', '--body'], positions: [] }),
+    allowedFlagValues: {}, sensitiveArguments: args => ({ flags: openPassthroughs.includes(args.slice(0, 2).join(' '))
+      ? ['--note', '--body', '--query'] : ['--note', '--body'], positions: [] }),
     validateArgs: (args, input) => { vectraArguments(args, input) },
     executesWrite: (args, input) => vectraArguments(args, input).effect === 'write',
     authorizeOperation: (command, settings, args) => vectraWritePolicy.authorize(settings, allowed => vectraOperationAccepts(command, allowed.replace(/^(?:qux|rux)\./, ''), args)),
-    rawApi: { commands: ['api get', ...openPassthroughs], writes: true, help: (args, input) => vectraArguments(args, input).invocation.help },
+    rawApi: { commands: ['api get', ...openPassthroughs], writes: true, help: (args, input) => vectraArguments(args, input).invocation.help,
+      async pathPrefix(reference) {
+        const credential = vectraCredentialSchema.safeParse(await source.getCredential(reference))
+        if (!credential.success) throw new ArtiumError('CREDENTIAL_INVALID')
+        return `/api/v${credential.data.apiVersion}/`
+      } },
     openPassthroughs,
     classify: (args: readonly string[], input?: RunnerInput) => classifyCommand(
       inventory.commands.map(route => ({ ...route, effect: vectraReadCommands.has(route.command) ? 'read' : 'write' })),
       (a, i) => {
         const call = vectraArguments(a, i)
+        if (openPassthroughs.includes(call.invocation.command)) return call.invocation
         if (a.length === 1 && ['--version', '-v', '-V'].includes(a[0])) return { command: 'version' }
         const route = inventory.commands.find(route => route.command === call.invocation.command)
         if (!route) throw new ArtiumError('INVALID_INPUT')

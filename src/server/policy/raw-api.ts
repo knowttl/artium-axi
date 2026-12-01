@@ -12,6 +12,7 @@ import tenableInventory from '../../../tools/inventories/tenable-axi.json' with 
 import vectraInventory from '../../../tools/inventories/vectra-axi.json' with { type: 'json' }
 import { ArtiumError } from '../../shared/errors.js'
 import { azureApiUrl } from '../adapters/az.js'
+import { vectraApiWrite } from '../adapters/vectra.js'
 import { hybridBooleanFlags } from '../adapters/hybrid.js'
 import { tenableBooleanFlags } from '../adapters/tenable.js'
 import type { Adapter } from '../adapters/types.js'
@@ -125,12 +126,8 @@ const readers: Record<string, Reader> = {
     method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: bodyFile(flags, input) }) },
   'mg-axi': { inventory: mgInventory, queryFlags: ['query', 'odata'],
     request: (positionals, flags) => ({ method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }) },
-  'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (positionals, flags) => {
-    const method = (positionals[1] ?? '').toUpperCase()
-    if (method === 'GET') return { method, target: last(flags, 'path') ?? '', body: '' }
-    const path = positionals[2] ?? ''
-    return { method, target: /^\/api\/v(?:2\.5|3\.4)\//.test(path) ? path : '', body: last(flags, 'body') ?? '' }
-  } },
+  'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (_, flags) => ({
+    method: 'GET', target: last(flags, 'path') ?? '', body: '' }) },
   'hybrid-axi': { inventory: hybridInventory, booleans: hybridBooleanFlags,
     request: (positionals, flags) => {
       const method = (positionals[1] ?? '').toUpperCase()
@@ -158,9 +155,19 @@ const readers: Record<string, Reader> = {
   } },
 }
 
-export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput = {}): RawApiCall | undefined {
+export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput = {}, pathPrefix?: string): RawApiCall | undefined {
   const reader = readers[adapter.name]
   if (!adapter.rawApi || !reader) return undefined
+  if (adapter.name === 'vectra-axi') {
+    try {
+      const write = vectraApiWrite(args)
+      if (write) {
+        if (write.help) return undefined
+        const target = write.path.startsWith('/') ? write.path : pathPrefix ? pathPrefix + write.path : ''
+        return rawApiCall(write.method, /[?#]/.test(target) ? '' : target, write.body, write.query)
+      }
+    } catch { return undefined }
+  }
   const native = adapter.name === 'kubernetes-axi'
   if (native && (args[0] !== 'native' || !args.includes('--'))) return undefined
   const { positionals, flags } = scan(native ? args.slice(args.indexOf('--') + 1) : args, reader, adapter.rawApi.commands)
@@ -172,8 +179,11 @@ export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[
   if (help) return undefined
   const { method, target, body, query = [] } = reader.request(positionals, flags, input)
   const texts = [target.split('?').slice(1).join('?'), ...(reader.queryFlags ?? []).flatMap(name => flags.get(name) ?? [])]
-  return { method, path: routePath(target.split('?')[0]),
-    query: [...texts.flatMap(text => [...new URLSearchParams(text)]), ...query].map(([name, value]) => ({ name, sha256: sha256(value) })),
+  return rawApiCall(method, target.split('?')[0], body, [...texts.flatMap(text => [...new URLSearchParams(text)]), ...query])
+}
+
+function rawApiCall(method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall {
+  return { method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })),
     bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) }
 }
 

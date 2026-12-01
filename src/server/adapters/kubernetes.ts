@@ -19,7 +19,7 @@ function authorizeOperation(command: string, settings: Record<string, unknown>) 
 
 export const kubernetesWritePolicy = writePolicy({
   unlocks: 'Prepare resource mutations, inspect saved previews, confirm exact digests and explicitly request server dry run. Bounded byte operations additionally require explicit per-caller session-kind grants in advanced native settings.',
-  blocked: 'Bulk deletion additionally requires collectionDelete=true; service-account token issuance requires acquireCredential=true and private-pipe delivery. Use owned workspaces for file input and explicitly granted sessions for bounded execution, copy and authenticated port forwarding. Native passthrough writes need no grant here; only explicit read-only refuses them. Local configuration and interactive execution remain unavailable.' })
+  blocked: 'Bulk deletion additionally requires collectionDelete=true; service-account token issuance requires acquireCredential=true and private-pipe delivery. Use owned workspaces for file input and explicitly granted sessions for bounded execution, copy and authenticated port forwarding. Native passthrough writes require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Local configuration and interactive execution remain unavailable.' })
 
 interface Invocation {
   native: boolean

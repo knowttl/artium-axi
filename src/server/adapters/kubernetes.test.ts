@@ -92,6 +92,11 @@ test.each(['apply', 'apply set-last-applied', 'auth reconcile', 'create secret t
     .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
+test.each(['certificate', 'create secret', 'create service', 'rollout', 'set'])('Kubernetes refuses group-only native write pick %s', command => {
+  expect(() => adapter.validateArgs(['native', '--', ...command.split(' '), '--help']))
+    .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+})
+
 test('Kubernetes native write help stays a read', async () => {
   const call = await adapter.prepare(['native', '--', 'delete', '--help'], reference)
   expect(call.effect).toBe('read')

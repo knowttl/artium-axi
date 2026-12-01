@@ -174,7 +174,6 @@ test.each([
   ['Tenable still limits a raw write to its listed write routes', tenable, { get: [], write: ['DELETE api/v1/t1/tags'] }, ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'], 'RAW_API_DENIED'],
   ['Vectra opens an API write with no write routes', vectra, null, ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}'], undefined],
   ['Vectra allows an API write matching a listed write route', vectra, { get: [], write: ['POST api/v2.5/detections/*/notes'] }, ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}'], undefined],
-  ['Vectra requires a versioned path under configured write routes', vectra, { get: [], write: ['POST **'] }, ['api', 'post', 'detections/42/notes', '--body', '{}'], 'RAW_API_DENIED'],
   ['Vectra still limits an API write to its listed write routes', vectra, { get: [], write: ['POST api/v2.5/detections/*/notes'] }, ['api', 'delete', '/api/v2.5/detections/42/notes/7'], 'RAW_API_DENIED'],
   ['Gitea matches an attached short method option', adapters.find(adapter => adapter.name === 'gitea-axi')!, { get: [], write: ['PUT api/v1/user/starred/*/*'] }, ['api', '-XPUT', 'user/starred/synthetic/synthetic'], undefined],
   ['Hybrid opens an API write with no write routes', hybrid, null, ['api', 'post', 'search/terms', '--form', '{}'], undefined],

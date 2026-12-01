@@ -532,7 +532,8 @@ Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` 
 Hybrid Analysis write routes include the selected API root, such as `POST api/v2/search/terms` or `DELETE api/labs/hunting/yara-rules/*` with `--labs`.
 Kubernetes native writes with a resolvable `--raw` path match the path with the HTTP method for the verb: create uses POST, replace uses PUT, delete uses DELETE and patch uses PATCH.
 Native writes without a resolvable HTTP path cannot match a configured write route.
-Vectra writes require a versioned path such as `/api/v2.5/detections/42/notes` when write routes are configured.
+Vectra write routes match the versioned path for the selected instance.
+For example, `detections/42/notes` on a QUX instance matches `api/v2.5/detections/42/notes`, and on a RUX instance it matches `api/v3.4/detections/42/notes`.
 A Kubernetes call naming more than one `TYPE/NAME` argument has no normalized path.
 On the first start after upgrading, a valid `ARTIUM_AXI_ADO_API_WRITE_PATHS` value seeds the Azure DevOps write routes as `METHOD pattern` entries, only if the tool has never had routes saved, and the migration is journaled as `migrate-tool-raw-api-routes`.
 Entries that never authorized a path are dropped, and later changes to the variable have no effect.

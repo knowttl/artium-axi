@@ -5,7 +5,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
-import { matchRawApiRoute, readRawApiCall } from './raw-api.js'
+import { matchRawApiRoute, readRawApiCall, type RawApiCall } from './raw-api.js'
 
 export function toolReadOnly(adapter: Adapter<unknown> | undefined, writesEnabled: boolean): boolean {
   return !writesEnabled && !adapter?.openPassthroughs?.length
@@ -53,23 +53,31 @@ export function rawApiGranted(db: Database.Database, userId: string, tool: ToolN
   `).get(userId, tool)
 }
 
+export function rawApiCommand(adapter: Adapter<unknown>, command: string): boolean {
+  return adapter.rawApi?.commands.some(prefix => command === prefix || command.startsWith(`${prefix} `)) ?? false
+}
+
+export function rawApiModeAllows(adapter: Adapter<unknown>, mode: string, effect: 'read' | 'write'): boolean {
+  return effect === 'read' ? mode === 'read' || mode === 'read-writes' : mode === 'read-writes' && !!adapter.rawApi?.writes
+}
+
 export function checkRawApiPolicy(db: Database.Database, userId: string, adapter: Adapter<unknown>,
-  args: readonly string[], input?: RunnerInput, credentialId?: string): { readWrites: boolean, route: string | null } {
+  args: readonly string[], input?: RunnerInput, credentialId?: string, request?: RawApiCall | 'defer-route'): { readWrites: boolean, route: string | null } {
   const none = { readWrites: false, route: null }
   const call = adapter.classify(args, input)
-  const raw = adapter.rawApi?.commands.some(command => call.command === command || args.slice(0, command.split(' ').length).join(' ') === command)
+  const raw = rawApiCommand(adapter, call.command) || rawApiCommand(adapter, args.join(' '))
   if (!adapter.rawApi || !raw || call.command !== 'unknown' && adapter.rawApi.help(args, input)) return none
   const effect = adapter.rawApi.effect?.(args, input) ?? call.effect
   const { raw_api_mode: mode, raw_api_routes: stored } = db.prepare('SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?')
     .get(adapter.name) as { raw_api_mode: string, raw_api_routes: string | null }
-  const modeAllows = mode === 'read-writes' ? effect === 'read' || adapter.rawApi.writes : mode === 'read' && effect === 'read'
-  if (!modeAllows || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
+  if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write'
   const routes = parseRawApiRoutes(stored)
   const list = write ? routes.write : routes.get
   if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
-  const request = readRawApiCall(adapter, args, input)
-  const route = list.length ? request && matchRawApiRoute(list, write, request) : undefined
+  if (request === 'defer-route') return { readWrites: mode === 'read-writes', route: null }
+  const callRequest = request ?? readRawApiCall(adapter, args, input)
+  const route = list.length ? callRequest && matchRawApiRoute(list, write, callRequest) : undefined
   if (list.length && !route) throw new ArtiumError('RAW_API_DENIED')
   return { readWrites: mode === 'read-writes', route: route ?? null }
 }

@@ -390,7 +390,7 @@
       "setup",
       "update"
     ],
-    "nativeWrites": "native -- cluster writes are open passthroughs sent directly without preview or confirmation; only explicit read-only refuses them. Administrator-enabled prepare/preview/confirm and server-dry-run keep their gates. Native file, stdin and execution input stay refused.",
+    "nativeWrites": "native -- cluster writes are open passthroughs sent directly without preview or confirmation. They require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Administrator-enabled prepare/preview/confirm and server-dry-run keep their gates. Native file, stdin and execution input stay refused.",
     "streams": "bounded byte sessions require explicit per-caller kind grants; mutation kinds also require Allow writes"
   },
   "commands": [
@@ -1219,26 +1219,6 @@
       }
     },
     {
-      "command": "native -- certificate",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      },
-      "shortFlags": {
-        "h": "help",
-        "n": "namespace",
-        "v": "v"
-      }
-    },
-    {
       "command": "native -- certificate approve",
       "effect": "write",
       "flags": {
@@ -1756,26 +1736,6 @@
       }
     },
     {
-      "command": "native -- create secret",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      },
-      "shortFlags": {
-        "h": "help",
-        "n": "namespace",
-        "v": "v"
-      }
-    },
-    {
       "command": "native -- create secret docker-registry",
       "effect": "write",
       "flags": {
@@ -1835,26 +1795,6 @@
         "h": "help",
         "n": "namespace",
         "o": "output",
-        "v": "v"
-      }
-    },
-    {
-      "command": "native -- create service",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      },
-      "shortFlags": {
-        "h": "help",
-        "n": "namespace",
         "v": "v"
       }
     },
@@ -2273,26 +2213,6 @@
       }
     },
     {
-      "command": "native -- rollout",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      },
-      "shortFlags": {
-        "h": "help",
-        "n": "namespace",
-        "v": "v"
-      }
-    },
-    {
       "command": "native -- rollout pause",
       "effect": "write",
       "flags": {
@@ -2491,26 +2411,6 @@
         "o": "output",
         "R": "recursive",
         "l": "selector",
-        "v": "v"
-      }
-    },
-    {
-      "command": "native -- set",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      },
-      "shortFlags": {
-        "h": "help",
-        "n": "namespace",
         "v": "v"
       }
     },
@@ -2903,21 +2803,6 @@
         "request-timeout": "value",
         "save-config": "boolean",
         "show-managed-fields": "boolean",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      }
-    },
-    {
-      "command": "certificate",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
         "v": "value",
         "vmodule": "value",
         "warnings-as-errors": "boolean"
@@ -3333,21 +3218,6 @@
       }
     },
     {
-      "command": "create secret",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      }
-    },
-    {
       "command": "create secret docker-registry",
       "effect": "write",
       "flags": {
@@ -3417,21 +3287,6 @@
         "show-managed-fields": "boolean",
         "v": "value",
         "validate": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      }
-    },
-    {
-      "command": "create service",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
         "vmodule": "value",
         "warnings-as-errors": "boolean"
       }
@@ -3784,21 +3639,6 @@
       }
     },
     {
-      "command": "rollout",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      }
-    },
-    {
       "command": "rollout pause",
       "effect": "write",
       "flags": {
@@ -3947,21 +3787,6 @@
         "selector": "value",
         "show-managed-fields": "boolean",
         "timeout": "value",
-        "v": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      }
-    },
-    {
-      "command": "set",
-      "effect": "write",
-      "flags": {
-        "disable-compression": "boolean",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "request-timeout": "value",
         "v": "value",
         "vmodule": "value",
         "warnings-as-errors": "boolean"
@@ -4242,7 +4067,6 @@
       "doctor",
       "native -- annotate",
       "native -- autoscale",
-      "native -- certificate",
       "native -- certificate approve",
       "native -- certificate deny",
       "native -- cordon",
@@ -4260,10 +4084,8 @@
       "native -- create quota",
       "native -- create role",
       "native -- create rolebinding",
-      "native -- create secret",
       "native -- create secret docker-registry",
       "native -- create secret generic",
-      "native -- create service",
       "native -- create service clusterip",
       "native -- create service externalname",
       "native -- create service loadbalancer",
@@ -4276,14 +4098,12 @@
       "native -- label",
       "native -- patch",
       "native -- replace",
-      "native -- rollout",
       "native -- rollout pause",
       "native -- rollout restart",
       "native -- rollout resume",
       "native -- rollout undo",
       "native -- run",
       "native -- scale",
-      "native -- set",
       "native -- set env",
       "native -- set image",
       "native -- set resources",
@@ -4314,6 +4134,6 @@
       "get",
       "pods"
     ],
-    "help": "Read Kubernetes with the managed HTTPS origin, identity and cluster CA.\nUse compact get for bounded metadata, including Secret metadata without credential bytes.\nUse native -- for reviewed upstream reads and formats; rollout status requires --watch=false.\nNative cluster writes such as native -- patch, native -- delete and native -- create --raw=<route> are sent directly without preview or confirmation; only explicit read-only refuses them. File, stdin and remote manifest input stay unavailable for native writes.\nIssuing CA trust is supported. Managed token and client-certificate reads and mutation workflows also support saved strict leaf pins. Native kubeconfig certificates, credential helpers, TLS server-name overrides and hosted byte sessions remain refused with pins.\nAdministrator-enabled mutations require prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>; server-dry-run -- <mutation> is separately explicit.\nUse workspace create to stage regular files and session start for one bounded operation. Every session kind needs an explicit caller grant in administrator native settings; mutation kinds also require Allow writes.\nUse session show/output/confirm/cancel and session artifact for owned recovery and verified bytes. Workspace references use workspace:<path>; copy downloads use artifact:<path>.\nLogs and watch sessions start immediately as reads; other session kinds require native preview and exact-digest confirmation.\nUse an explicitly granted port-forward session with tunnel <session-id> --port <remote-port> for authenticated forwarding to local 127.0.0.1 listeners.\nService-account token issuance requires Allow writes and acquireCredential=true; use native prepare/preview/confirm, then credential <result-id> --credential-fd <fd> for one-shot delivery to a private writable pipe or socket numbered 5 or higher.\nLocal configuration, impersonation and interactive execution remain unavailable.\n"
+    "help": "Read Kubernetes with the managed HTTPS origin, identity and cluster CA.\nUse compact get for bounded metadata, including Secret metadata without credential bytes.\nUse native -- for reviewed upstream reads and formats; rollout status requires --watch=false.\nNative cluster writes such as native -- patch, native -- delete and native -- create --raw=<route> are sent directly without preview or confirmation. They require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. File, stdin and remote manifest input stay unavailable for native writes.\nIssuing CA trust is supported. Managed token and client-certificate reads and mutation workflows also support saved strict leaf pins. Native kubeconfig certificates, credential helpers, TLS server-name overrides and hosted byte sessions remain refused with pins.\nAdministrator-enabled mutations require prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>; server-dry-run -- <mutation> is separately explicit.\nUse workspace create to stage regular files and session start for one bounded operation. Every session kind needs an explicit caller grant in administrator native settings; mutation kinds also require Allow writes.\nUse session show/output/confirm/cancel and session artifact for owned recovery and verified bytes. Workspace references use workspace:<path>; copy downloads use artifact:<path>.\nLogs and watch sessions start immediately as reads; other session kinds require native preview and exact-digest confirmation.\nUse an explicitly granted port-forward session with tunnel <session-id> --port <remote-port> for authenticated forwarding to local 127.0.0.1 listeners.\nService-account token issuance requires Allow writes and acquireCredential=true; use native prepare/preview/confirm, then credential <result-id> --credential-fd <fd> for one-shot delivery to a private writable pipe or socket numbered 5 or higher.\nLocal configuration, impersonation and interactive execution remain unavailable.\n"
   }
 }

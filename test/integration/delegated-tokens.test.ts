@@ -454,6 +454,7 @@ test('delegated Tenable help requires a raw write grant on the selected instance
     resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
     scope: { tools: [{ tool, commands: ['raw get', 'raw write'], instances: ['east'] },
+      { tool, commands: ['raw get'], instances: ['west'] },
       { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
   const help = async (instance: string) => {
@@ -488,24 +489,32 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
     scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
-  const assertDiscovery = async (eastWritable: boolean) => {
+  const get = (name: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+    payload: { instance: name, args: ['api', 'GET', tool === 'az-axi' ? '/subscriptions'
+      : tool === 'ado-axi' ? '_apis/projects' : 'repos/synthetic/synthetic'] } })
+  const assertDiscovery = async (eastReadable: boolean, eastWritable = false) => {
     const discovery = await app.inject({ url: '/v1/tools', headers })
     expect(discovery.statusCode, discovery.body).toBe(200)
-    expect(discovery.json().tools).toMatchObject([{ name: tool, readOnly: !eastWritable, commands: ['api'],
-      instances: [{ name: 'east', readOnly: !eastWritable }, { name: 'west', readOnly: true }] }])
+    expect(discovery.json().tools).toMatchObject(eastReadable ? [{ name: tool, readOnly: !eastWritable, commands: ['api'],
+      instances: [{ name: 'east', readOnly: !eastWritable }] }] : [])
     const account = await app.inject({ url: '/v1/me', headers })
     expect(account.statusCode, account.body).toBe(200)
-    expect(account.json().delegation.scope.tools).toEqual(eastWritable
-      ? [{ tool, commands: ['api'], instances: ['west'] }, { tool, commands: ['api'], instances: ['east'], apiWrites: true }]
-      : [{ tool, commands: ['api'], instances: ['east', 'west'] }])
+    expect(account.json().delegation.scope.tools).toEqual(eastReadable
+      ? [{ tool, commands: ['api'], instances: ['east'], ...(eastWritable ? { apiWrites: true } : {}) }] : [])
+    const skills = await app.inject({ url: '/v1/skills', headers })
+    expect(skills.json().skills.map((skill: { name: string }) => skill.name)).toEqual(eastReadable ? [tool] : [])
+    const help = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+      payload: { instance: eastReadable ? 'west' : 'east', args: ['--help'] } })
+    expect(help.json()).toMatchObject({ error: { code: 'DELEGATED_SCOPE_DENIED' } })
+    expect((await get(eastReadable ? 'west' : 'east')).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
   }
   await assertDiscovery(false)
   db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = ?").run(tool)
-  await assertDiscovery(false)
-  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
   await assertDiscovery(true)
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
+  await assertDiscovery(true, true)
   db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(east.id)
-  await assertDiscovery(false)
+  await assertDiscovery(true)
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {

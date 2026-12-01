@@ -158,6 +158,12 @@ test.each([
   expect(adapter.sensitiveArguments(args).flags).toContain('--body')
 })
 
+test.each(['post', 'put', 'patch', 'delete'])('Vectra classifies flag-first %s without losing the path', method => {
+  const adapter = createVectraAdapter({ getCredential: async () => base }, '/data/writes.log')
+  const args = ['api', method, '--body', '{}', '--query=synthetic=2', 'synthetic/route']
+  expect(adapter.classify(args)).toEqual({ command: `api ${method}`, effect: 'write' })
+})
+
 test('named writes stay behind the write switch beside the open passthrough', async () => {
   const adapter = createVectraAdapter({ getCredential: async () => base }, '/data/writes.log')
   await expect(adapter.prepare(['detection', 'tag', 'set', '--id', '42', '--tags', 'synthetic', '--execute', '--confirm', 'detection 42'], reference))
