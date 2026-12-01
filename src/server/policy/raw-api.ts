@@ -11,6 +11,7 @@ import mgInventory from '../../../tools/inventories/mg-axi.json' with { type: 'j
 import tenableInventory from '../../../tools/inventories/tenable-axi.json' with { type: 'json' }
 import vectraInventory from '../../../tools/inventories/vectra-axi.json' with { type: 'json' }
 import { ArtiumError } from '../../shared/errors.js'
+import { azureApiUrl } from '../adapters/az.js'
 import { hybridBooleanFlags } from '../adapters/hybrid.js'
 import { tenableBooleanFlags } from '../adapters/tenable.js'
 import type { Adapter } from '../adapters/types.js'
@@ -66,8 +67,11 @@ function scan(args: readonly string[], reader: Reader, raw: readonly string[]) {
   const flags = new Map<string, string[]>()
   for (let index = 0; index < args.length; index++) {
     const token = args[index]
+    if (token === '--') { positionals.push(...args.slice(index + 1)); break }
     if (!token.startsWith('-') || token === '-') { positionals.push(token); continue }
-    const [flag, ...inline] = token.split('=')
+    const short = token.slice(0, 2)
+    const [flag, ...inline] = token.length > 2 && values.includes(shorts[short])
+      ? [short, token.slice(token[2] === '=' ? 3 : 2)] : token.split('=')
     const name = shorts[flag] ?? flag.replace(/^--?/, '')
     const value = inline.length ? inline.join('=') : values.includes(name) ? args[++index] ?? ''
       : !reader.booleans?.includes(name) && ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true'
@@ -111,9 +115,11 @@ const readers: Record<string, Reader> = {
       body: flags.has('input') ? fileBody(last(flags, 'input'), input) : [...flags.get('field') ?? [], ...flags.get('raw-field') ?? []].join('&') }
   } },
   'az-axi': { inventory: azInventory, queryFlags: ['query'], request: (positionals, flags, input) => {
-    let target = positionals[2] ?? ''
-    try { const url = new URL(target, 'https://management.azure.com'); target = url.pathname + url.search } catch {}
-    return { method: (positionals[1] ?? '').toUpperCase(), target, body: last(flags, 'body') ?? bodyFile(flags, input) }
+    const first = positionals[1]?.toUpperCase()
+    const hasMethod = first && (first === 'GET' || first === 'HEAD' || writeMethods.includes(first))
+    const url = azureApiUrl(positionals[hasMethod ? 2 : 1] ?? '', last(flags, 'resource'))
+    const target = url ? url.pathname + url.search : ''
+    return { method: hasMethod ? first : 'GET', target, body: last(flags, 'body') ?? bodyFile(flags, input) }
   } },
   'awx-axi': { inventory: awxInventory, queryFlags: ['query'], request: (positionals, flags, input) => ({
     method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: bodyFile(flags, input) }) },
@@ -121,7 +127,9 @@ const readers: Record<string, Reader> = {
     request: (positionals, flags) => ({ method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }) },
   'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (positionals, flags) => {
     const method = (positionals[1] ?? '').toUpperCase()
-    return method === 'GET' ? { method, target: last(flags, 'path') ?? '', body: '' } : { method, target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }
+    if (method === 'GET') return { method, target: last(flags, 'path') ?? '', body: '' }
+    const path = positionals[2] ?? ''
+    return { method, target: /^\/api\/v(?:2\.5|3\.4)\//.test(path) ? path : '', body: last(flags, 'body') ?? '' }
   } },
   'hybrid-axi': { inventory: hybridInventory, booleans: hybridBooleanFlags,
     request: (positionals, flags) => {
@@ -133,12 +141,20 @@ const readers: Record<string, Reader> = {
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
   'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
   'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {
-    const verb = kubernetesInventory.commands.filter(route => route.command.startsWith('native -- '))
-      .map(route => route.command.split(' ').slice(2)).filter(words => words.every((word, index) => positionals[index] === word))
-      .reduce((longest, words) => words.length > longest.length ? words : longest, positionals.slice(0, 1))
-    const resources = positionals.slice(verb.length)
+    const route = kubernetesInventory.commands.filter(route => route.command.startsWith('native -- ') &&
+      route.command.split(' ').slice(2).every((word, index) => positionals[index] === word))
+      .sort((left, right) => right.command.length - left.command.length)[0]
+    const query = ['namespace', 'selector', 'field-selector'].flatMap(name => (flags.get(name) ?? []).map((value): [string, string] => [name, value]))
+    if (route?.effect === 'write') {
+      const methods: Record<string, string> = { create: 'POST', replace: 'PUT', delete: 'DELETE', patch: 'PATCH' }
+      const path = last(flags, 'raw') ?? ''
+      const method = methods[positionals[0]]
+      if (method && path.startsWith('/')) return { method, target: path, body: '', query }
+      return { method: positionals[0].toUpperCase(), target: '', body: '', query }
+    }
+    const resources = positionals.slice(route ? route.command.split(' ').length - 2 : 1)
     return { method: positionals[0].toUpperCase(), target: resources.length > 1 && resources.some(resource => resource.includes('/')) ? '' : resources.join('/'),
-      body: '', query: ['namespace', 'selector', 'field-selector'].flatMap(name => (flags.get(name) ?? []).map((value): [string, string] => [name, value])) }
+      body: '', query }
   } },
 }
 

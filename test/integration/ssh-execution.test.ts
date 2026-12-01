@@ -33,7 +33,7 @@ beforeEach(async () => {
   app = createApp({ db, audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(directory, 'calls')),
     credentialStore: store, sshHosts: hosts, sshExecution: { provider, writeLog: join(directory, 'writes.log'),
       executable: join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js') },
-    resolver: new SharedIdentityResolver(store, db), adapters: [], environment: {} })
+    resolver: new SharedIdentityResolver(store, db), adapters: [createSshAdapter(hosts, join(directory, 'writes.log'))], environment: {} })
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   headers = { authorization: `Bearer ${login.json().accessToken}` }
 })
@@ -50,7 +50,7 @@ function provision() {
 
 function delegated(commands?: readonly string[], readOnly = false, apiWrites: readonly string[] = []) {
   const adapter = createSshAdapter(hosts, join(directory, 'writes.log'))
-  const tools = [...(commands?.length || !apiWrites.length ? [{ tool: 'ssh-axi' as const, ...(commands ? { commands: [...commands] } : {}) }] : []),
+  const tools = [...(commands?.length || commands === undefined ? [{ tool: 'ssh-axi' as const, ...(commands ? { commands: [...commands] } : {}) }] : []),
     ...(apiWrites.length ? [{ tool: 'ssh-axi' as const, commands: [...apiWrites], apiWrites: true as const }] : [])]
   const token = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools },
     readOnly, reusable: true, expiresAt: Date.now() + 600000 }, [adapter])
@@ -132,15 +132,20 @@ test.each([
   expect(db.prepare('SELECT * FROM delegations').all()).toEqual([])
 })
 
-test('SSH mint names execution cancel as an API write pick when exec may write', () => {
-  expect(() => delegated(['execution show', 'execution cancel'], false, ['exec']))
+test.each([{ commands: ['execution show', 'execution cancel'] }, { commands: undefined }])('SSH mint names execution cancel as an API write pick with read picks $commands', ({ commands }) => {
+  expect(() => delegated(commands, false, ['exec']))
     .toThrow('SSH exec requires missing picks: --api-write ssh-axi:execution cancel.')
   expect(db.prepare('SELECT * FROM delegations').all()).toEqual([])
 })
 
-test('SSH exec with explicit workflow grants permits preparation and follow-up routes (R1)', async () => {
+test.each([{ commands: ['execution show'] }, { commands: undefined }])('SSH exec with read picks $commands keeps API-write grants through discovery and preparation (R1)', async ({ commands }) => {
   provision()
-  const token = delegated(...execGrants)
+  const token = delegated(commands, false, ['exec', 'execution cancel'])
+  const me = await app.inject({ url: '/v1/me', headers: token.headers })
+  expect(me.statusCode, me.body).toBe(200)
+  const scopes = me.json().delegation.scope.tools as { tool: string, commands: string[], apiWrites?: boolean, instances?: string[] }[]
+  expect(scopes.filter(scope => scope.apiWrites)).toEqual([{ tool: 'ssh-axi', commands: ['exec', 'execution cancel'], apiWrites: true }])
+  expect(scopes.filter(scope => !scope.apiWrites).flatMap(scope => scope.commands)).toContain('execution show')
   const prepared = await post('prepare', input, token.headers)
   expect(prepared.statusCode, prepared.body).toBe(200)
   expect((await post('show', { requestKey: prepared.json().requestKey }, token.headers)).json().error.code).toBe('NOT_FOUND')

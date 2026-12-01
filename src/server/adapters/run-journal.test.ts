@@ -82,3 +82,10 @@ test.each([
   const journal = await prepareRunJournal({ VECTRA_AXI_WRITE_LOG: journalRoot() }, 'vectra-axi', 'write', undefined, passthrough)
   expect(await journal.action(true)).toBe(expected)
 })
+
+test.each(['ado-axi', 'awx-axi', 'gitea-axi', 'kubernetes-axi'] as const)('%s records an unjournaled passthrough write as unknown and a passthrough read as read', async tool => {
+  const write = await prepareRunJournal({}, tool, 'write', undefined, true)
+  const read = await prepareRunJournal({}, tool, 'read', undefined, true)
+  expect(await write.action(true)).toBe('unknown')
+  expect(await read.action(true)).toBe('read')
+})

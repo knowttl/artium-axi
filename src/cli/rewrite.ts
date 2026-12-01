@@ -375,7 +375,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
   }
   if (tool === 'tenable-axi') {
     help = help.split('\n').filter(line => !/TENABLE_AXI_|SecretRefs|tenable-axi (?:setup|config|profile|hook)|export (?:attack|inventory) download/.test(line)).join('\n')
-    const guidance = 'Artium manages both API keys and the fixed origin. Administrators enable write operations; native preview, execute, exact confirmation and journal gates remain required. Downloads are unavailable.'
+    const guidance = 'Artium manages both API keys and the fixed origin. Named writes require administrator enablement, native preview, execute, exact confirmation and a journal. Raw write sends once under Raw API read-writes mode and a role raw grant. Downloads are unavailable.'
     if (commands && !help.includes(guidance)) help = help.trimEnd() + '\n' + guidance + '\n'
   }
   if (tool === 'awx-axi') {

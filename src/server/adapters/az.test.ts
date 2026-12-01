@@ -119,11 +119,11 @@ test.each(['json', 'toon'].flatMap(format => ['Run', 'Check current state before
 test.each([
   [['sub', 'list'], 'armToken'],
   [['logs', 'query', 'Heartbeat', '-w', 'synthetic'], 'logsToken'],
-  [['api', '/v1.0/users', '--resource=graph'], 'graphToken'],
+  [['api', '/v1.0/users', '--resource=graph'], 'graphToken', true],
   [['storage', 'blob', 'list', '--account-name=synthetic', '--container-name=synthetic'], 'storageToken'],
   [['keyvault', 'secret', 'list', '--vault-name=synthetic'], 'vaultToken'],
   [['acr', 'repository', 'list', '--name=synthetic'], 'registryToken'],
-] as const)('migrated az profile uses the brokered %s token through its shipped schema: %s', async (args, field) => {
+] as const)('migrated az profile uses the brokered %s token through its shipped schema: %s', async (args, field, readOnly = false) => {
   const transport = new FakeTokenTransport()
   const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog,
     new AzureTokenCache(transport), loadCredentialProfile('az-axi', 'tools/node_modules/@knowttl/az-axi/axi-credential.schema.json'))
@@ -133,7 +133,7 @@ test.each([
     artium: { auth: 'token', tenantId: credential.tenantId, subscriptions: credential.subscriptions,
       allowWrites: true, workspaces: credential.workspaces, [field]: { env: 'ARTIUM_SECRET_0' } },
   } })
-  expect(call.environment).toEqual({ ARTIUM_SECRET_0: azureTestToken, AZ_AXI_READ_ONLY: 'false', AZ_AXI_WRITE_LOG: writeLog })
+  expect(call.environment).toEqual({ ARTIUM_SECRET_0: azureTestToken, AZ_AXI_READ_ONLY: String(readOnly), AZ_AXI_WRITE_LOG: writeLog })
   expect(transport.requests).toHaveLength(1)
   expect(call.secrets).toEqual(expect.arrayContaining([credential.clientSecret, azureTestToken]))
 })
@@ -149,17 +149,17 @@ test.each([
   ['canonical query', ['monitor', 'log-analytics', 'query', '--analytics-query', 'Heartbeat', '-w', 'synthetic'], 'logs'],
   ['alias query', ['logs', 'query', 'Heartbeat', '-w', 'synthetic'], 'logs'],
   ['literal query', ['logs', 'query', '-w', 'synthetic', '--', '--help'], 'logs'],
-  ['Graph API', ['api', '/v1.0/users', '--resource=graph'], 'graph'],
+  ['Graph API', ['api', '/v1.0/users', '--resource=graph'], 'graph', true],
   ['storage', ['storage', 'blob', 'list', '--account-name=synthetic', '--container-name=synthetic'], 'storage'],
   ['vault', ['keyvault', 'secret', 'list', '--vault-name=synthetic'], 'vault'],
   ['registry', ['acr', 'repository', 'list', '--name=synthetic'], 'registry'],
-] as const)('%s selects only the required token and retains native settings', async (_name, args, resource) => {
+] as const)('%s selects only the required token and retains native settings', async (_name, args, resource, readOnly = false) => {
   const transport = new FakeTokenTransport()
   const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog, new AzureTokenCache(transport))
   const call = await adapter.prepare(args, reference)
   expect(transport.requests.map(request => request.form.get('scope'))).toEqual([`${azureAudiences[resource]}/.default`])
   expect(call.environment).toEqual({ AZ_AXI_CONFIG: 'az-profile.json', AZ_AXI_WRITE_LOG: writeLog,
-    AZ_AXI_READ_ONLY: 'false', ARTIUM_SECRET_0: azureTestToken })
+    AZ_AXI_READ_ONLY: String(readOnly), ARTIUM_SECRET_0: azureTestToken })
   expect(JSON.parse(call.files[0].content as string)).toEqual({ version: 1, defaultProfile: 'artium', profiles: {
     artium: { auth: 'token', tenantId: credential.tenantId, subscriptions: credential.subscriptions,
       allowWrites: true, workspaces: credential.workspaces, [`${resource}Token`]: { env: 'ARTIUM_SECRET_0' } },

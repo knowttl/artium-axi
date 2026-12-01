@@ -87,6 +87,11 @@ test.each([
   expect(call.environment.KUBERNETES_AXI_COLLECTION_DELETE).toBe('false')
 })
 
+test.each(['apply', 'apply set-last-applied', 'auth reconcile', 'create secret tls'])('Kubernetes refuses the file-only native write %s', command => {
+  expect(() => adapter.validateArgs(['native', '--', ...command.split(' '), '--help']))
+    .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+})
+
 test('Kubernetes native write help stays a read', async () => {
   const call = await adapter.prepare(['native', '--', 'delete', '--help'], reference)
   expect(call.effect).toBe('read')

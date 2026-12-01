@@ -101,10 +101,11 @@ export function createDelegation(db: Database.Database, creatorId: string, input
     return { ...scoped, commands }
   }) }
   const sshGrants = scope.tools.filter(item => item.tool === 'ssh-axi')
-  if (sshGrants.some(item => item.commands?.includes('exec')) && !sshGrants.some(item => item.commands === undefined)) {
+  if (sshGrants.some(item => item.commands?.includes('exec'))) {
     const execWrites = sshGrants.some(item => item.apiWrites && item.commands?.includes('exec'))
-    const missing = sshExecPrerequisites.filter(required => !sshGrants.some(item => item.commands?.includes(required.command)
-      && (!execWrites || required.effect === 'read' || item.apiWrites)))
+    const missing = sshExecPrerequisites.filter(required => !sshGrants.some(item => execWrites && required.effect === 'write'
+      ? item.apiWrites && item.commands?.includes(required.command)
+      : !item.commands || item.commands.includes(required.command)))
     if (missing.length) throw new ArtiumError('INVALID_INPUT',
       `SSH exec requires missing picks: ${missing.map(item => `${execWrites && item.effect === 'write' ? '--api-write ' : ''}ssh-axi:${item.command}`).join(', ')}.`)
   }
@@ -236,7 +237,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     if (!delegationIncludesTool(delegation.scopeJson, adapter.name)) return []
     const row = db.prepare('SELECT native_settings, raw_api_mode FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string, raw_api_mode: string }
     const namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, JSON.parse(row.native_settings))
-    const apiWriteInstances = new Map<string, { ids: ReadonlySet<string>, writeOnly: boolean }>()
+    const apiWriteInstances = new Map<string, { ids: ReadonlySet<string | undefined>, writeOnly: boolean }>()
     const passthroughWriteInstances = new Set<string | undefined>()
     const candidates = (command: string) => adapter.name === 'ssh-axi' || !resolver ? [undefined]
       : resolver.usableInstances(userId, adapter.name, delegation, command)
@@ -264,7 +265,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
         return true
       })
       if (writeOnly && !eligible.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-      if (resolver) apiWriteInstances.set(invocation, { ids: new Set(eligible.flatMap(instance => instance ? [instance.id] : [])), writeOnly })
+      if (resolver) apiWriteInstances.set(invocation, { ids: new Set(eligible.map(instance => instance?.id)), writeOnly })
     })
     if (!delegation.readOnly) {
       const scope = delegationScopeSchema.parse(JSON.parse(delegation.scopeJson))

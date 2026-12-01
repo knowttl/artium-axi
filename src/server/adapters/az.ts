@@ -118,24 +118,39 @@ function azArguments(args: readonly string[], input: RunnerInput = {}): {
     rawEffect: route.handlerCommand === 'api' && apiWrite(flags, positionals) ? 'write' : 'read' }
 }
 
+const azureHosts: Record<string, string> = { arm: 'management.azure.com', logs: 'api.loganalytics.io', graph: 'graph.microsoft.com' }
+
+export function azureApiUrl(target: string, resource = 'arm'): URL | undefined {
+  const host = azureHosts[resource]
+  if (!host || !target) return
+  try {
+    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? new URL(target) : new URL(`https://${host}/${target.replace(/^\/+/, '')}`)
+    if (url.protocol === 'https:' && url.host === host) return url
+  } catch { return }
+}
+
 function apiWrite(flags: Record<string, string>, positionals: string[]) {
   const method = positionals[0]?.toUpperCase()
   const target = positionals[1]
   if (flags.help === 'true' || !writeMethods.includes(method) || !target) return
   const resource = flags.resource ?? 'arm'
-  let url: URL
-  try { url = new URL(target, 'https://management.azure.com') } catch { return }
-  const path = url.pathname.split('/').filter(Boolean).map(segment => {
+  const url = azureApiUrl(target, resource)
+  if (!url) return
+  const segments = url.pathname.split('/').filter(Boolean).map(segment => {
     try { return decodeURIComponent(segment).toLowerCase() } catch { return segment.toLowerCase() }
-  }).join('/')
+  })
+  const [first, second, third, fourth] = segments
+  const deployment = first === 'subscriptions' ? segments.slice(third === 'resourcegroups' ? 4 : 2) : []
+  const [provider, service, collection, , action] = deployment
   if (method === 'POST' && (
-    resource === 'logs' && /^v1\/workspaces\/[^/]+\/query$/.test(path) ||
-    resource === 'graph' && path === 'v1.0/directoryobjects/getbyids' ||
+    resource === 'logs' && segments.length === 4 && first === 'v1' && second === 'workspaces' && fourth === 'query' ||
+    resource === 'graph' && segments.length === 3 && first === 'v1.0' && second === 'directoryobjects' && third === 'getbyids' ||
     resource === 'arm' && (
-      path === 'providers/microsoft.resourcegraph/resources' ||
-      /^subscriptions\/[^/]+\/(?:resourcegroups\/[^/]+\/)?providers\/microsoft.resources\/deployments\/[^/]+\/whatif$/.test(path) ||
-      /microsoft.policyinsights\/.*policystates\/latest\/queryresults$/.test(path) ||
-      /microsoft.securityinsights\/.*incidents\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:alerts|entities)$/.test(path)
+      segments.length === 3 && first === 'providers' && second === 'microsoft.resourcegraph' && third === 'resources' ||
+      deployment.length === 5 && provider === 'providers' && service === 'microsoft.resources' && collection === 'deployments' && action === 'whatif' ||
+      segments.length >= 5 && segments.includes('microsoft.policyinsights') && segments.at(-3) === 'policystates' && segments.at(-2) === 'latest' && segments.at(-1) === 'queryresults' ||
+      segments.length >= 5 && segments.includes('microsoft.securityinsights') && segments.at(-3) === 'incidents'
+        && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(segments.at(-2)!) && ['alerts', 'entities'].includes(segments.at(-1)!)
     ))) return
   return { method, target, url, resource }
 }
@@ -233,6 +248,7 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
       if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
       const { tenantId, clientId, auth, subscriptions, managementGroup, workspaces, description, allowWrites } = parsed.data
       if (namedWrite && allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED')
+      const readOnly = open ? normalized.rawEffect === 'read' : allowWrites !== true
       const credential = auth === 'secret'
         ? { tenantId, clientId, auth, clientSecret: parsed.data.clientSecret }
         : { tenantId, clientId, auth, privateKey: parsed.data.privateKey, thumbprintSha256: parsed.data.thumbprintSha256 }
@@ -242,9 +258,9 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
       const injection = profile ? profile.prepare('az-axi', Object.fromEntries(Object.entries({
         subscriptions, managementGroup, workspaces, description, allowWrites, auth: 'token', tenantId,
         ...Object.fromEntries(Object.entries(tokens).map(([resource, token]) => [`${resource}Token`, token!.accessToken])),
-      }).filter(([, value]) => value !== undefined)), writeLog, allowWrites !== true && normalized.rawEffect !== 'write') : {
+      }).filter(([, value]) => value !== undefined)), writeLog, readOnly) : {
         environment: { AZ_AXI_CONFIG: 'az-profile.json', AZ_AXI_WRITE_LOG: writeLog,
-          AZ_AXI_READ_ONLY: String(allowWrites !== true && normalized.rawEffect !== 'write'),
+          AZ_AXI_READ_ONLY: String(readOnly),
           ...Object.fromEntries(Object.entries(tokens).map(([resource, token]) => [holders[resource], token!.accessToken])) },
         files: [{ name: 'az-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: {
           artium: { subscriptions, managementGroup, workspaces, description, allowWrites, auth: 'token', tenantId,
@@ -253,7 +269,7 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
       }
       return {
         executable: toolPaths['az-axi'], args: normalized.args, invocation: normalized.invocation, fileArguments: normalized.fileArguments,
-        write: normalized.write,
+        write: normalized.write, effect: open ? normalized.rawEffect : undefined,
         ...injection,
         secrets: [...new Set([credential.auth === 'secret' ? credential.clientSecret : credential.privateKey,
           ...Object.values(tokens).flatMap(token => token.secrets)])],

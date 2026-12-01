@@ -334,26 +334,31 @@ test('a retired cached category requires a fresh test without breaking administr
   expect(tool.health).toMatchObject({ status: 'unknown', checkedAt: null, credentialRevision: null, errorCode: null })
 })
 
+const passthroughTools: ReadonlySet<ToolName> = new Set(['az-axi', 'falcon-axi', 'vectra-axi'])
+
+async function expectWritableTools(expected: ReadonlySet<ToolName>) {
+  const { tools } = await (await request('GET', '')).json() as { tools: unknown[] }
+  const list = tools.map(tool => adminToolSchema.parse(tool))
+  expect(new Set(list.filter(tool => !tool.readOnly).map(tool => tool.name))).toEqual(expected)
+  expect(new Set(list.filter(tool => !tool.health.readOnly).map(tool => tool.name))).toEqual(expected)
+}
+
 test.each([
-  { tool: 'falcon-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi'] },
-  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['az-axi', 'falcon-axi'] },
-  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['falcon-axi', 'mg-axi'] },
-  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['falcon-axi', 'vectra-axi'] },
-] as const)('$tool administrator switch is audited and independent of other tools', async ({ tool, settings, writableTools }) => {
-  const initial = await request('GET', '')
-  const before = (await initial.json() as { tools: Array<{ name: string, readOnly: boolean, health: { readOnly: boolean } }> }).tools
-  const open = adapters.filter(adapter => adapter.openPassthroughs?.length).map(adapter => adapter.name)
-  expect(new Set(before.filter(item => !item.readOnly || !item.health.readOnly).map(item => item.name))).toEqual(new Set(open))
+  { tool: 'falcon-axi', settings: { allowWrites: true } },
+  { tool: 'az-axi', settings: { allowWrites: true } },
+  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } } },
+  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } } },
+] as const)('$tool administrator switch is audited and independent of other tools', async ({ tool, settings }) => {
+  await expectWritableTools(passthroughTools)
   const enabled = await request('PATCH', `/${tool}`, { nativeSettings: settings, expectedRevision: 1 })
   expect(enabled.status).toBe(200)
   expect(await enabled.json()).toMatchObject({ nativeSettings: settings, writeAccess: { enabled: true }, readOnly: false, health: { readOnly: false } })
-  const list = (await (await request('GET', '')).json() as { tools: Array<{ name: string, readOnly: boolean }> }).tools
-  expect(new Set(list.filter(item => !item.readOnly).map(item => item.name))).toEqual(new Set([...writableTools, ...open]))
+  await expectWritableTools(new Set([...passthroughTools, tool]))
   expect(db.prepare("SELECT action, tool, user_id FROM audit WHERE event = 'admin-change'").all())
     .toEqual([{ action: 'update-tool', tool, user_id: actor }])
   const disabled = await request('PATCH', `/${tool}`, { nativeSettings: {}, expectedRevision: 2 })
   expect(disabled.status).toBe(200)
-  const readOnly = !open.includes(tool)
+  const readOnly = !passthroughTools.has(tool)
   expect(await disabled.json()).toMatchObject({ writeAccess: { enabled: false }, readOnly, health: { readOnly } })
 })
 
@@ -649,18 +654,16 @@ test.each([
 })
 
 test.each([
-  { tool: 'falcon-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi'] },
-  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi', 'az-axi'] },
-  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['falcon-axi', 'mg-axi'] },
-  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['falcon-axi', 'vectra-axi'] },
-] as const)('$tool migration preserves an explicit write opt-in', async ({ tool, settings, writableTools }) => {
+  { tool: 'falcon-axi', settings: { allowWrites: true } },
+  { tool: 'az-axi', settings: { allowWrites: true } },
+  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } } },
+  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } } },
+] as const)('$tool migration preserves an explicit write opt-in', async ({ tool, settings }) => {
   store.replaceCredential(tool, { ...values[tool], ...settings }, 0, actor, 123)
   store = createCredentialStore(db, provider)
   expect(store.readToolSettings!(tool)).toMatchObject(settings)
   expect(store.readCredential(store.findCredential(tool)!)).toMatchObject(settings)
-  const list = (await (await request('GET', '')).json() as { tools: Array<{ name: string, readOnly: boolean }> }).tools
-  const open = adapters.filter(adapter => adapter.openPassthroughs?.length).map(adapter => adapter.name)
-  expect(new Set(list.filter(item => !item.readOnly).map(item => item.name))).toEqual(new Set([...writableTools, ...open]))
+  await expectWritableTools(new Set([...passthroughTools, tool]))
 })
 
 test('Proxmox offers independent exact native and host write grants off by default', async () => {
@@ -1183,7 +1186,9 @@ test.each([
   expect(adminCredentialSchema.parse(await (await request('GET', '/ssh-axi/credential')).json())).toEqual({
     tool: 'ssh-axi', configured, revision: 0, updatedAt: null, updatedBy: null, metadata: {},
   })
-  expect(adminToolSchema.parse(await (await request('GET', '/ssh-axi')).json()).health).toEqual({
+  const admin = adminToolSchema.parse(await (await request('GET', '/ssh-axi')).json())
+  expect(admin.rawApi).toEqual({ mode: 'off', modes: [], writes: false, openWrites: false, routes: { get: [], write: [] } })
+  expect(admin.health).toEqual({
     status: configured ? 'unknown' : 'unconfigured', checkedAt: null, credentialRevision: null, errorCode: null, readOnly: false,
   })
   await failure(await request('POST', '/ssh-axi/test', {}), 'INVALID_INPUT')
@@ -1200,6 +1205,8 @@ test.each([
   expect(page.body).toContain('Check authentication per host')
   expect(page.body).not.toContain('Test passes')
   expect(page.body).not.toContain('Credential saved')
+  const writes = await app.inject({ url: '/admin/tools/ssh-axi?tab=writes', headers: { cookie } })
+  expect(writes.body).toContain('Passthrough writes follow their own access rules.')
 })
 
 test('SSH write settings cannot create a generic credential or dedicated identity', async () => {

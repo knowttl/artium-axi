@@ -19,7 +19,7 @@ const journalVariables = ['AZ_AXI_WRITE_LOG', 'MG_AXI_WRITE_LOG', 'VECTRA_AXI_WR
 export async function prepareRunJournal(environment: Record<string, string>, tool: ToolName, effect?: 'read' | 'write', write?: PreparedCall['write'], passthrough = false): Promise<RunJournal> {
   if (tool === 'gitea-axi' || tool === 'kubernetes-axi' || tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'technitium-axi') {
     if (!effect) throw new TypeError('Missing classified native effect')
-    return { environment, action: async succeeded => effect === 'read' ? 'read' : succeeded ? 'write' : 'unknown' }
+    return { environment, action: async succeeded => effect === 'read' ? 'read' : succeeded && !passthrough ? 'write' : 'unknown' }
   }
   if (tool === 'ssh-axi') {
     if (effect !== 'read') throw new TypeError('Missing SSH read-only admission contract')
@@ -80,7 +80,7 @@ export async function prepareRunJournal(environment: Record<string, string>, too
   }
   if (tool === 'ado-axi' || tool === 'awx-axi' || tool === 'gh-axi') {
     if (!effect) throw new TypeError('Missing host-classified effect')
-    return { environment, action: async (succeeded: boolean): Promise<RunAction> => effect === 'read' ? 'read' : succeeded ? 'write' : 'unknown' }
+    return { environment, action: async (succeeded: boolean): Promise<RunAction> => effect === 'read' ? 'read' : succeeded && !passthrough ? 'write' : 'unknown' }
   }
   const variable = journalVariables.find(name => environment[name])
   if (tool === 'falcon-axi' && effect === 'read' && variable === 'FALCON_AXI_WRITE_LOG') {

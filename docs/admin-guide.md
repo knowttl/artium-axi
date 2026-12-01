@@ -469,10 +469,10 @@ Device approval and refusal emit `device-approve` and `device-deny` events, with
 
 | Tool or call | `run-terminal` action classification |
 | --- | --- |
-| Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run; `read` when a successful run leaves its supported journal absent or empty; `unknown` for calls requiring journal evidence when failures have no journal records or evidence is malformed or unreadable. Journal activity includes mutation intents and does not guarantee a remote change succeeded. Graph and Vectra raw API writes have no native journal, so their action remains `unknown`. |
+| Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run; `read` when a successful run leaves its supported journal absent or empty; `unknown` for calls requiring journal evidence when failures have no journal records or evidence is malformed or unreadable. Journal activity includes mutation intents and does not guarantee a remote change succeeded. Azure, Graph and Vectra raw API writes have no native journal, so their action remains `unknown`. |
 | LDAP | `read` from its inventory's read-only declaration. |
 | Falcon | Passive calls and write previews report `read`. Write executions with valid native journal activity report `write`, including traffic exclusion removals. Missing or invalid journal evidence leaves the action `unknown`. Search and MalQuery submissions have no native journal, so their audit action remains `unknown` even when a job or request ID is returned. |
-| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Host classification: reads report `read`, successful write calls report `write`, and failed or interrupted writes report `unknown`. |
+| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. Open passthrough writes without native journal evidence report `unknown`. |
 | Technitium | Previews and reconciliation are read-classified; retained completed-mutation metadata and native audit IDs follow the [recovery guidance](runbook.md#retention-and-export). |
 | UniFi | Previews, receipt inspection and reconciliation are classified as reads; see its [native write boundary](safety.md#network-appliance-reads). |
 | Gitea | Previews and reconciliation calls are classified as reads; see its [native write boundary](safety.md#gitea-reads). |
@@ -528,9 +528,11 @@ A pattern matches the complete normalized relative path, case sensitively; a who
 Other segments match literally after canonical percent encoding.
 A path that cannot be normalized matches nothing, so it is refused whenever the applicable list is nonempty.
 Empty segments, dot segments, encoded traversal, nested percent encodings, backslashes, controls, query strings and fragments cannot be normalized.
-Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native calls match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
+Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native reads match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
 Hybrid Analysis write routes include the selected API root, such as `POST api/v2/search/terms` or `DELETE api/labs/hunting/yara-rules/*` with `--labs`.
-Kubernetes native writes use their kubectl verb as the method, so only `native -- patch` and `native -- delete` can match `PATCH` or `DELETE` write routes; leave the write list empty to allow every native write.
+Kubernetes native writes with a resolvable `--raw` path match the path with the HTTP method for the verb: create uses POST, replace uses PUT, delete uses DELETE and patch uses PATCH.
+Native writes without a resolvable HTTP path cannot match a configured write route.
+Vectra writes require a versioned path such as `/api/v2.5/detections/42/notes` when write routes are configured.
 A Kubernetes call naming more than one `TYPE/NAME` argument has no normalized path.
 On the first start after upgrading, a valid `ARTIUM_AXI_ADO_API_WRITE_PATHS` value seeds the Azure DevOps write routes as `METHOD pattern` entries, only if the tool has never had routes saved, and the migration is journaled as `migrate-tool-raw-api-routes`.
 Entries that never authorized a path are dropped, and later changes to the variable have no effect.

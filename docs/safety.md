@@ -84,7 +84,9 @@ Raw reads must match a GET route when any are set. See [route patterns](admin-gu
 Mode `off` denies raw calls; `read` permits read-classified calls; `read-writes` additionally permits write-classified calls on Azure, Azure DevOps, Gitea, Microsoft Graph, Tenable, Falcon, AWX, Vectra and Hybrid Analysis.
 For tools whose raw routes cannot write, `read-writes` permits reads only and raw writes remain blocked.
 Kubernetes `native --` cluster writes also need `read-writes` and allow an empty write route list.
-Configured write routes match a native write by its kubectl verb as the method, so only `native -- patch` and `native -- delete` can match them; see the [Kubernetes passthrough boundary](#kubernetes-reads).
+Configured write routes match the HTTP method and endpoint of native writes with a resolvable `--raw` path.
+A native write without a resolvable HTTP path cannot match a configured write route.
+See the [Kubernetes passthrough boundary](#kubernetes-reads).
 Azure raw GET calls and the reviewed query POSTs (Resource Graph, deployment what-if, policy state results, Sentinel incident alerts and entities, Log Analytics queries and Graph `getByIds`) are read-classified, including for read-only instances and delegated tokens; other Azure `api` POST, PUT, PATCH and DELETE calls are write-classified and require `read-writes`.
 Azure and Azure DevOps `api` writes send once without administrator Allow writes, a native write switch, a preview, `--execute` or a native journal.
 For these writes, Artium sets `AZ_AXI_READ_ONLY=true` or `ADO_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.

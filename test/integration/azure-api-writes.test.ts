@@ -18,5 +18,6 @@ test('an ARM api write sends once with the write switch off and a read-only inst
     const evidence = JSON.parse(await send('/__evidence'))
     expect(evidence.mutations).toBe(1)
     expect(evidence.requests.at(-1)).toMatchObject({ method: 'PATCH', body: { tags: { synthetic: 'yes' } } })
+    expect(db.prepare("SELECT action FROM audit WHERE event = 'run-terminal' ORDER BY id DESC LIMIT 1").get()).toEqual({ action: 'unknown' })
   })
 })

@@ -84,6 +84,7 @@ test.each([
   ['mode off with a role grant', az, 'off', 1, ['api', 'GET', '/subscriptions'], 'RAW_API_DENIED'],
   ['mode read and a role grant allows a read', az, 'read', 1, ['api', 'GET', '/subscriptions'], undefined],
   ['mode read allows a Resource Graph query POST', az, 'read', 1, ['api', 'POST', '/providers/Microsoft.ResourceGraph/resources'], undefined],
+  ['mode read denies an ARM POST outside the Resource Graph query route', az, 'read', 1, ['api', 'POST', '//synthetic/providers/Microsoft.ResourceGraph/resources'], 'RAW_API_DENIED'],
   ['mode read allows a Graph query POST', az, 'read', 1, ['api', 'POST', '/v1.0/directoryObjects/getByIds', '--resource=graph'], undefined],
   ['mode read denies an ARM write', az, 'read', 1, ['api', 'PUT', '/subscriptions/synthetic'], 'RAW_API_DENIED'],
   ['mode read denies a Graph write', az, 'read', 1, ['api', 'POST', '/v1.0/users', '--resource=graph'], 'RAW_API_DENIED'],
@@ -107,7 +108,8 @@ test.each([
   ['kubernetes mode off allows prepared mutations', kubernetes, 'off', 0, ['prepare', '--', 'delete', 'pod', 'synthetic'], undefined],
   ['kubernetes mode read denies a native write', kubernetes, 'read', 1, ['native', '--', 'delete', 'pod', 'synthetic'], 'RAW_API_DENIED'],
   ['kubernetes mode read-writes without a role grant denies a native write', kubernetes, 'read-writes', 0, ['native', '--', 'delete', 'pod', 'synthetic'], 'RAW_API_DENIED'],
-  ['kubernetes mode read-writes allows a native write', kubernetes, 'read-writes', 1, ['native', '--', 'delete', 'pod', 'synthetic'], undefined],
+  ['kubernetes mode read-writes still needs a resolvable route for a native write', kubernetes, 'read-writes', 1, ['native', '--', 'delete', 'pod', 'synthetic'], 'RAW_API_DENIED'],
+  ['kubernetes mode read-writes allows a matching native raw write', kubernetes, 'read-writes', 1, ['native', '--', 'delete', '--raw=/api/v1/namespaces/default/pods/synthetic'], undefined],
   ...([
     [tenable, ['raw', 'get', '--path', '/api/v1/t1/tags/properties'], ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags']],
     [vectra, ['api', 'get', '--path', '/detections'], ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}']],
@@ -172,15 +174,29 @@ test.each([
   ['Tenable still limits a raw write to its listed write routes', tenable, { get: [], write: ['DELETE api/v1/t1/tags'] }, ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'], 'RAW_API_DENIED'],
   ['Vectra opens an API write with no write routes', vectra, null, ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}'], undefined],
   ['Vectra allows an API write matching a listed write route', vectra, { get: [], write: ['POST api/v2.5/detections/*/notes'] }, ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{}'], undefined],
+  ['Vectra requires a versioned path under configured write routes', vectra, { get: [], write: ['POST **'] }, ['api', 'post', 'detections/42/notes', '--body', '{}'], 'RAW_API_DENIED'],
   ['Vectra still limits an API write to its listed write routes', vectra, { get: [], write: ['POST api/v2.5/detections/*/notes'] }, ['api', 'delete', '/api/v2.5/detections/42/notes/7'], 'RAW_API_DENIED'],
+  ['Gitea matches an attached short method option', adapters.find(adapter => adapter.name === 'gitea-axi')!, { get: [], write: ['PUT api/v1/user/starred/*/*'] }, ['api', '-XPUT', 'user/starred/synthetic/synthetic'], undefined],
   ['Hybrid opens an API write with no write routes', hybrid, null, ['api', 'post', 'search/terms', '--form', '{}'], undefined],
   ['Kubernetes opens a native write with no write routes', kubernetes, null, ['native', '--', 'patch', 'deployment', 'synthetic', '-p', '{}'], undefined],
+  ['Kubernetes refuses a positional patch under an HTTP method and resource pattern', kubernetes, { get: [], write: ['PATCH deployment/*'] }, ['native', '--', 'patch', 'deployment', 'synthetic', '-p', '{}'], 'RAW_API_DENIED'],
 ] as const)('open raw passthrough: %s', (_name, adapter, routes, args, code) => {
   db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = ?").run(routes && JSON.stringify(routes), adapter.name)
   db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(adapter.name)
   const check = () => checkRawApiPolicy(db, 'synthetic-user', adapter, [...args])
   if (code) expect(check).toThrow(expect.objectContaining({ code }))
   else expect(check).not.toThrow()
+})
+
+test.each([['create', 'POST'], ['replace', 'PUT'], ['delete', 'DELETE']])('Kubernetes native %s matches its raw HTTP route', (verb, method) => {
+  const path = '/api/v1/namespaces/synthetic/configmaps'
+  const route = `${method} api/v1/namespaces/*/configmaps`
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = 'kubernetes-axi'")
+    .run(JSON.stringify({ get: [], write: [route] }))
+  db.prepare("UPDATE role_tools SET raw_api = 1 WHERE tool = 'kubernetes-axi'").run()
+  expect(checkRawApiPolicy(db, 'synthetic-user', kubernetes, ['native', '--', verb, `--raw=${path}`]).route).toBe(route)
+  expect(() => checkRawApiPolicy(db, 'synthetic-user', kubernetes, ['native', '--', 'patch', 'configmap', 'synthetic', '-p', '{}']))
+    .toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
 })
 
 test.each(['post', 'put', 'patch', 'delete'])('Hybrid %s write routes distinguish the stable and Labs APIs', method => {

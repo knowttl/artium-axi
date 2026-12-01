@@ -16,6 +16,7 @@ import type { AccessProps } from '../../views/tool-access.js'
 import type { ToolProps } from '../../views/tool.js'
 import type { WritesProps } from '../../views/tool-writes.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
+import type { Adapter } from '../adapters/types.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { TrustedCertificate } from '../trusted-ca.js'
 import { hasSshConfiguration } from '../store/ssh-hosts.js'
@@ -68,7 +69,7 @@ function operationGroups(tool: ToolName, supported: readonly string[], family: u
 const tabNames = ['instances', 'writes', 'raw-api', 'access', 'advanced'] as const
 type Tab = typeof tabNames[number]
 export function registerAdminPages(app: FastifyInstance, db: Database.Database,
-  credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = {}, trustedCertificates: readonly TrustedCertificate[] = []): void {
+  credentialProfiles: Partial<Record<ToolName, CredentialProfile>>, trustedCertificates: readonly TrustedCertificate[], adapters: readonly Adapter<unknown>[]): void {
   const roleCounts = () => new Map((db.prepare('SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[])
     .map(row => [row.tool, row.count]))
   app.get('/admin/credentials', async (request, reply) => {
@@ -115,6 +116,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
     const query = request.query as { tab?: string, q?: unknown, show?: string, sheet?: string }
     const api = '/v1/admin/tools/' + parsed.data
     const tool = await adminRead(app, request, api, adminToolRoutes.get.response)
+    const passthrough = Boolean(adapters.find(adapter => adapter.name === tool.name)?.openPassthroughs?.length)
     const rawCapable = tool.rawApi.modes.length > 0
     const tab: Tab = tabNames.find(name => name === query.tab && (rawCapable || name !== 'raw-api')) ?? 'instances'
     const instanceRows = await readInstanceRows(app, request, db, tool)
@@ -188,7 +190,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
           settings[key] = rest
         }
       }
-      const writeState = `${tool.rawApi.openWrites ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`
+      const writeState = `${passthrough ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`
       panel = { tab: 'advanced', writeState, guide: settingsGuide[tool.name], grantNote: Object.keys(policies).length > 0, settings: JSON.stringify(settings, null, 2) }
     }
     return renderPage(reply, 'Tools', 'tool', { csrf, name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled,
@@ -198,7 +200,6 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
     function writesProps(): WritesProps {
       const deletes = (awx ? tool.nativeSettings.allowDeletes : (tool.nativeSettings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes) === true
       const securityAdministration = tool.nativeSettings.allowSecurityAdministration === true
-      const passthrough = tool.rawApi.openWrites
       const flag = (on: boolean, text: string) => `${on ? 'On.' : 'Off.'} ${text}`
       const switches: WritesProps['switches'] = [{ name: 'enabled', label: 'Allow writes', on: writes.enabled, text: flag(writes.enabled, awx
         ? 'Named writes and previews for this tenant. Deletes and bulk host operations also require Allow destructive deletes. Raw api writes need no switch here, except to send launch credential passwords. Reads and help remain available while off.'

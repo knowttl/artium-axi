@@ -303,7 +303,7 @@ export function createApp(options: {
           }
           for (const command of commands) {
             if (adapter.name === 'ssh-axi') {
-              add(command)
+              add(command, undefined, apiWriteInstances.get(command)?.ids.has(undefined) ? true : undefined)
               continue
             }
             const canonical = canonicalCommand(command)
@@ -491,7 +491,7 @@ export function createApp(options: {
   registerOverviewPage(app, db)
   registerUsersPage(app, db)
   registerRolesPages(app, db)
-  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates)
+  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates, adapters)
   registerAuditPage(app, db, audit)
   registerTokenPage(app, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
