@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { decode } from '@toon-format/toon'
 import { withFakeService } from './fixture.js'
 import { falconTestHosts } from './falcon-loopback-guard.js'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
@@ -51,7 +52,9 @@ await withFakeService(async ({ directory, send }) => {
         payload: { enabled: true, operations, expectedRevision: current.json().revision } })
       assert.equal(response.statusCode, 200, response.body)
     }
-    const evidence = async () => JSON.parse(await send('/__evidence')) as { mutations: number, requests: Array<{ method: string, path: string, canaryReceived: boolean }> }
+    const evidence = async () => JSON.parse(await send('/__evidence')) as { mutations: number, requests: Array<{
+      method: string, path: string, canaryReceived: boolean, operation?: string, exclusionIps?: string[]
+    }> }
     const device = 'a'.repeat(32)
     const rtr = ['rtr', 'run', device, '--command', 'ps']
     assert.match(await success(rtr), /preview:/)
@@ -77,33 +80,45 @@ await withFakeService(async ({ directory, send }) => {
       await success([...command, device])
       assert.equal((await evidence()).mutations, before + 1)
     }
-    const sent = async (path: string) => (await evidence()).requests.filter(row => row.path === path).length
     const confirmation = (stdout: string) => /confirm: (.+)/.exec(stdout)![1].replace(/^"|"$/g, '')
     const ruleBody = JSON.stringify({ name: 'synthetic-rule', action: 'ALLOW', trigger: 'access', enabled: false, simulationMode: true })
     const mutation = JSON.stringify({ query: 'mutation SyntheticMutation { syntheticField }' })
     const graphqlWrite = ['raw', 'write', '--method', 'POST', '--path', '/identity-protection/combined/graphql/v1', '--body-file', '-']
+    const exclusionIp = '192.0.2.10'
     const guarded = [
       { operation: 'identity rule create', command: ['identity', 'rule', 'create', '--body-file', '-'], stdin: ruleBody, path: '/identity-protection/entities/policy-rules/v1' },
       { operation: 'identity rule delete', command: ['identity', 'rule', 'delete', 'synthetic-rule-id'], stdin: undefined, path: '/identity-protection/entities/policy-rules/v1' },
+      { operation: 'identity traffic-exclusion remove', command: ['identity', 'traffic-exclusion', 'remove', exclusionIp], stdin: undefined,
+        path: '/identity-protection/combined/graphql/v1' },
       { operation: 'raw write', command: graphqlWrite, stdin: mutation, path: '/identity-protection/combined/graphql/v1' },
     ]
     allowRawApi(db, 'falcon-axi')
     for (const { operation, command, stdin, path } of guarded) {
       await policy(['malquery search'])
-      const before = await evidence()
-      const sentBefore = await sent(path)
       assert.equal((await invoke(command, stdin)).statusCode, 400)
       assert.equal((await invoke([...command, '--execute', '--confirm', 'synthetic'], stdin)).statusCode, 400)
       await policy([operation])
+      const before = await evidence()
       const preview = await success(command, stdin)
       assert.match(preview, /preview:/)
+      assert.deepEqual(await evidence(), before)
       const wrong = await invoke([...command, '--execute', '--confirm', 'wrong'], stdin)
       assert.notEqual(wrong.json().exitCode, 0, wrong.body)
-      assert.equal(await sent(path), sentBefore)
-      assert.equal((await evidence()).mutations, before.mutations)
-      await success([...command, '--execute', '--confirm', confirmation(preview)], stdin)
-      assert.equal(await sent(path), sentBefore + 1)
-      assert.equal((await evidence()).mutations, before.mutations + 1)
+      assert.deepEqual(await evidence(), before)
+      const output = await success([...command, '--execute', '--confirm', confirmation(preview)], stdin)
+      const after = await evidence()
+      const sent = after.requests.slice(before.requests.length)
+      assert.equal(after.mutations, before.mutations + 1)
+      if (operation === 'identity traffic-exclusion remove') {
+        assert.deepEqual(sent.filter(row => row.path !== '/oauth2/token').map(row => [row.method, row.path, row.operation, row.exclusionIps]), [
+          ['POST', path, 'TrafficInspectionExclusions', undefined],
+          ['POST', path, 'RemoveTrafficInspectionExclusions', [exclusionIp]],
+          ['POST', path, 'TrafficInspectionExclusions', undefined],
+        ])
+        const result = decode(output) as { before: unknown, after: unknown }
+        assert.deepEqual(result.before, [{ ip: exclusionIp, status: 'ACTIVE', protocol: null, port: null }])
+        assert.deepEqual(result.after, [])
+      } else assert.equal(sent.filter(row => row.path === path).length, 1)
     }
     await policy(['search start'])
     const beforeLost = (await evidence()).mutations
@@ -138,7 +153,7 @@ await withFakeService(async ({ directory, send }) => {
     assert.equal((await invoke(['detection', 'list'])).statusCode, 403)
     assert.ok((await evidence()).requests.every(row => row.canaryReceived), 'Every native request must use the managed canary identity')
     assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit').all()), /CANARY-|ARTIUM_SECRET_/)
-    console.log(JSON.stringify({ falcon: '1.2.0', writes: 'exact grants, default off, including identity policy rules and raw GraphQL writes', rtr: 'profile opt-in, command restriction, native confirm and cancellation cleanup',
+    console.log(JSON.stringify({ falcon: '1.3.0', writes: 'exact grants, default off, including identity policy rules, traffic exclusion removal and raw GraphQL writes', rtr: 'profile opt-in, command restriction, native confirm and cancellation cleanup',
       search: 'no automatic replay after lost response', network: 'guarded loopback only', credentials: 'profile SecretRefs and redacted audit' }))
   } finally { await app.close(); db.close(); await runner.shutdown() }
 }, () => held(), { port: 443, hosts: ['localhost', ...falconTestHosts] })

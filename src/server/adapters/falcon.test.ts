@@ -90,12 +90,16 @@ test.each([
 })
 
 test.each([
-  { operation: 'identity rule create', other: 'identity rule delete', args: ['identity', 'rule', 'create', '--body-file', '-'], input: { stdin: '{}' } },
-  { operation: 'identity rule delete', other: 'identity rule create', args: ['identity', 'rule', 'delete', 'synthetic-rule'], input: {} },
+  { operation: 'identity rule create', nativeOperation: 'identity-rule-create', other: 'identity rule delete',
+    args: ['identity', 'rule', 'create', '--body-file', '-'], input: { stdin: '{}' } },
+  { operation: 'identity rule delete', nativeOperation: 'identity-rule-delete', other: 'identity rule create',
+    args: ['identity', 'rule', 'delete', 'synthetic-rule'], input: {} },
+  { operation: 'identity traffic-exclusion remove', nativeOperation: 'identity-traffic-exclusion-remove', other: 'identity rule delete',
+    args: ['identity', 'traffic-exclusion', 'remove', '192.0.2.10,2001:db8::1'], input: {} },
 ].flatMap(call => [
   { ...call, extra: [], effect: 'read', readOnly: 'true' },
   { ...call, extra: ['--execute', '--confirm', 'synthetic'], effect: 'write', readOnly: 'false' },
-]))('$operation $extra needs the exact grant before any credential is read and carries the native opt-in', async ({ operation, other, args, input, extra, effect, readOnly }) => {
+]))('$operation $extra needs the exact grant before any credential is read and carries the native opt-in', async ({ operation, nativeOperation, other, args, input, extra, effect, readOnly }) => {
   const getCredential = vi.fn(async () => rawCredential)
   const prepare = (settings: Record<string, unknown>) => createFalconAdapter({ getSettings: () => settings, getCredential },
     join(directory, 'writes.log')).prepare([...args, ...extra], synthetic, input)
@@ -105,7 +109,7 @@ test.each([
   expect(getCredential).not.toHaveBeenCalled()
   const call = await prepare({ writes: { allowWrites: true, operations: [operation] } })
   expect(call).toMatchObject({ effect, environment: { FALCON_AXI_READ_ONLY: readOnly } })
-  expect(nativeWrites(call)).toEqual({ allowWrites: true, operations: [operation.replaceAll(' ', '-')] })
+  expect(nativeWrites(call)).toEqual({ allowWrites: true, operations: [nativeOperation] })
 })
 
 test('a rule help request needs no grant', async () => {

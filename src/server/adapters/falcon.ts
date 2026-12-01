@@ -19,11 +19,11 @@ export type FalconCredential = z.infer<typeof falconCredentialSchema>
 const inputFileFlags = inventory.adapterBoundary.inputFileFlags
 const falconLimits ={ timeoutMs: inventory.requirements.timeoutMs, terminationGraceMs: 12_000 }
 const defaultWriteLog = '/data/tool-logs/falcon-axi/writes.log'
-const previewedWrites = ['raw write', 'identity rule create', 'identity rule delete']
+const previewedWrites = ['raw write', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove']
 const graphqlQueryUpload = 'falcon-axi/uploads/query.graphql'
 const capabilityPolicy = writePolicy({
   supportedOperations: falconWriteOperations,
-  unlocks: 'Exact search, search-backed and MalQuery commands; restricted RTR with native profile opt-in and execution confirmation; identity policy rule create and delete and raw write previews and execution with native preview, --execute, exact --confirm and journal. Raw API permission is separate.',
+  unlocks: 'Exact search, search-backed and MalQuery commands; restricted RTR with native profile opt-in and execution confirmation; identity policy rule create and delete, traffic exclusion removal and raw write previews and execution with native preview, --execute, exact --confirm and journal. Raw API permission is separate.',
   blocked: 'Host changes, scripts and file transfers remain unavailable. RTR command restrictions and exact --execute/--confirm still apply.',
 })
 function capabilitySettings(settings: Record<string, unknown>) {

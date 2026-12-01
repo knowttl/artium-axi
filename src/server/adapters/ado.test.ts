@@ -224,7 +224,7 @@ test.each([{ stdin: '' }, { stdin: '{}' }, { files: [{ name: 'body', contentBase
 
 test('materializes an isolated PAT profile and registers both raw and Basic credentials', async () => {
   const call = await adapter().prepare(['--project', 'Other Project', 'project', 'list'], reference)
-  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: credential.token })
+  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: credential.token, ADO_AXI_READ_ONLY: 'true' })
   expect(JSON.parse(call.files[0].content as string)).toEqual({ defaultProfile: 'artium', profiles: {
     artium: { org: credential.org, project: credential.project, auth: 'pat', patEnv: 'ARTIUM_SECRET_0' },
   } })
@@ -238,7 +238,7 @@ test('mints and reuses a DevOps token with an isolated az profile and invalidate
   const network = new FakeTokenTransport()
   const adapter = createAdoAdapter({ getCredential: async () => serviceCredential }, new AzureTokenCache(network))
   const call = await adapter.prepare(['project', 'list'], reference)
-  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: azureTestToken,
+  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: azureTestToken, ADO_AXI_READ_ONLY: 'true',
     ARTIUM_ADO_EXPIRES_ON: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) })
   expect(call.pathPrefix).toBe(adoPathPrefix)
   expect(JSON.parse(call.files[0].content as string)).toEqual({ defaultProfile: 'artium', profiles: {
@@ -333,6 +333,7 @@ test.each(['--help', 'work-item', 'work-item update', 'wi update', 'pr', 'pr upd
     const output = rewriteSuggestions(result.stdout, 'ado-axi')
     expect(output).toContain('Artium manages the organization')
     expect(output).not.toMatch(/--(?:org|profile|config)\b|ado-axi config|ado-axi update|az (?:CLI )?login|piped stdin|--timeout 1800/)
+    expect(output).not.toMatch(/ADO_AXI_(?:WRITES|READ_ONLY)|without enablement/)
     expect(output).toContain('artium-axi ado-axi')
     expect(output).not.toContain('"built-in":')
     expect(output).not.toContain('update --check')
@@ -347,8 +348,21 @@ test.each(['--help', 'work-item', 'work-item update', 'wi update', 'pr', 'pr upd
     expect(rewriteSuggestions(output, 'ado-axi')).toBe(output)
   })
 
+test.each([
+  ['api', 'POST', '_apis/projects', '--body', '{}'],
+  ['api', '_apis/projects', '--body', '{}'],
+  ['api', 'DELETE', '_apis/projects/synthetic'],
+].map(args => [args]))('the pinned CLI refuses raw write %j under the environment of a managed read child', async args => {
+  const read = await adapter(true).prepare(['api', '_apis/projects'], reference)
+  expect(read.effect).toBe('read')
+  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/ado-axi/dist/bin/ado-axi.js', ...args],
+    { encoding: 'utf8', env: { PATH: process.env.PATH, ...read.environment } })
+  expect(result.status).not.toBe(0)
+  expect(result.stdout).toContain('code: READ_ONLY')
+})
+
 test('discovery presents a managed example', () => {
-  expect(toolView({ name: 'ado-axi', version: '0.5.2', status: 'unconfigured', instances: [] })).toContain('artium-axi --instance <name> ado-axi project list --limit 1')
+  expect(toolView({ name: 'ado-axi', version: '0.5.4', status: 'unconfigured', instances: [] })).toContain('artium-axi --instance <name> ado-axi project list --limit 1')
 })
 
 test.each(['json', 'toon'])('rewrites %s suggestions without touching data fields', format => {
@@ -361,6 +375,23 @@ test.each(['json', 'toon'])('rewrites %s suggestions without touching data field
   expect(parsed.help[0]).toBe('Run `artium-axi ado-axi project list`')
   expect(parsed.help.slice(1)).toEqual(Array(3).fill(expect.stringContaining('Artium manages the organization')))
   expect(rewriteSuggestions(output, 'ado-axi')).toBe(output)
+})
+
+test.each([
+  { format: 'TOON', serialize: (value: unknown) => encode(value) + '\n' },
+  { format: 'JSON', serialize: JSON.stringify },
+].flatMap(format => [
+  { ...format, reason: 'HTTP 404', detail: 'Not Found' },
+  { ...format, reason: 'sign-in page',
+    detail: "Azure DevOps answered with a sign-in page although the credential works for org 'synthetic-org', so this path is not a REST API route" },
+]))('uses the managed API command in the $format NOT_FOUND hint for $reason', ({ serialize, detail }) => {
+  const document = { error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
+    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }
+  const expected = serialize({ ...document,
+    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `artium-axi --instance synthetic-a ado-axi api _apis/projects --no-project`'] })
+  const invocation = { command: 'api unknown-route', help: false, instance: 'synthetic-a' }
+  expect(rewriteSuggestions(serialize(document), 'ado-axi', false, invocation)).toBe(expected)
+  expect(rewriteSuggestions(expected, 'ado-axi', false, invocation)).toBe(expected)
 })
 
 test.each(['json', 'toon'])('preserves the Git Bash assignment in %s command suggestions', format => {

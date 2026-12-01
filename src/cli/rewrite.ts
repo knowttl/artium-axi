@@ -68,7 +68,7 @@ function encodeSuggestion(value: string, inline: boolean): string {
   return JSON.stringify(value)
 }
 
-export function rewriteSuggestions(output: string, tool: string, truncated = false, invocation?: { command: string, help: boolean }): string {
+export function rewriteSuggestions(output: string, tool: string, truncated = false, invocation?: { command: string, help: boolean, instance?: string }): string {
   if (truncated) return output
   if (tool === 'gh-axi') return rewriteGhSuggestions(output, invocation, truncated)
   if (tool === 'kubernetes-axi') return output
@@ -210,8 +210,8 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
   if (!flags) return output
   const executable = new RegExp(`^(?:artium-axi |npx -y @knowttl/)?${tool}(?=\\s|$)`)
   if (executable.test(output.replace(/^[ \t]*(?:(?:Command|Native operation|Examples|Usage): )?/, ''))
-    || tool === 'ado-axi' && output.startsWith('Writes default off: set ADO_AXI_WRITES=1 ')
-    || tool === 'ldap-axi' && ldapHelp.test(output)) return hostedHelp(output, tool, flags, true)
+    || tool === 'ado-axi' && output.startsWith('Dedicated write commands require ADO_AXI_WRITES=1 ')
+    || tool === 'ldap-axi' && ldapHelp.test(output)) return hostedHelp(output, tool, flags, true, invocation?.instance)
   let spans: Span[]
   let field: Help['field']
   let unknownOutcome = false
@@ -244,7 +244,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
     }
   }
   catch { return output }
-  const replacements = spans.map(span => hostedHelp(span.value, tool, flags, /^[ \t]*(?:Command|Native operation|Examples|Usage):/m.test(span.value)))
+  const replacements = spans.map(span => hostedHelp(span.value, tool, flags, /^[ \t]*(?:Command|Native operation|Examples|Usage):/m.test(span.value), invocation?.instance))
   if (field && replacements.some(value => !value.trim())) {
     const values = replacements.filter(value => value.trim())
     const help = field.array ? values : values[0] ?? ''
@@ -287,10 +287,10 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       rawIndex += span.quoted && span.raw[rawIndex] === '\\' ? (span.raw[rawIndex + 1] === 'u' ? 6 : 2) : 1
     }
     offsets.push(rawIndex)
-    function commandEdit(start: number, end: number, wrapped: boolean): void {
+    function commandEdit(start: number, end: number, wrapped: boolean, instance?: string): void {
       const command = span.value.slice(start, end)
       if (!wrapped) {
-        insertions.set(span.start + offsets[start], 'artium-axi ')
+        insertions.set(span.start + offsets[start], instance === undefined ? 'artium-axi ' : `artium-axi --instance ${instance} `)
         if (command.startsWith('npx -y @knowttl/')) removals.set(span.start + offsets[start], span.start + offsets[start + 'npx -y @knowttl/'.length])
       }
       const tokens = [...command.matchAll(/(?:[^\s'"]+|'[^']*'|"(?:\\.|[^"\\])*")+/g)]
@@ -320,12 +320,15 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       if (commandRanges.some(([start, end]) => match.index! >= start && match.index! < end)) continue
       const preceding = span.value.slice(0, match.index!)
       if (/(?:^|\n)[ \t]*[Vv]alid flags for $/.test(preceding) && match[1] === '`' && match[3] === '`') continue
-      if (!/^(?:artium-axi |npx -y @knowttl\/)?[^\s`'"]+-axi(?:\s|$)/.test(match[2])) return output
-      if (!/(?:^|\n|\S[`'"])[ \t]*(?:(?:Run|Use|run|use|Verify with|If you're unsure, run|Check current state before trying again:|or(?:, if you're unsure, run)?)[ \t]+)?$/.test(preceding)) return output
-      const wrapped = match[2].startsWith(`artium-axi ${tool}`)
+      const recovery = tool === 'falcon-axi' && match[1] === '`' && match[2].startsWith('falcon-axi identity graphql --query ')
+        && /(?:^|\n|\S[`'"])[ \t]*Re-read the list with[ \t]+$/.test(preceding)
+      if (!recovery) {
+        if (!/^(?:artium-axi |npx -y @knowttl\/)?[^\s`'"]+-axi(?:\s|$)/.test(match[2])) return output
+        if (!/(?:^|\n|\S[`'"])[ \t]*(?:(?:Run|Use|run|use|Verify with|If you're unsure, run|Check current state before trying again:|or(?:, if you're unsure, run)?)[ \t]+)?$/.test(preceding)) return output
+      }
       if (executable.test(match[2])) {
         if (!match[3]) return output
-        commandEdit(match.index! + 1, match.index! + 1 + match[2].length, wrapped)
+        commandEdit(match.index! + 1, match.index! + 1 + match[2].length, match[2].startsWith(`artium-axi ${tool}`), recovery ? invocation?.instance : undefined)
       }
     }
   }
@@ -351,7 +354,7 @@ function managedFlagRanges(command: string, tool: string): [number, number][] {
   return ranges
 }
 
-function hostedHelp(help: string, tool: string, flags: string[], commands: boolean): string {
+function hostedHelp(help: string, tool: string, flags: string[], commands: boolean, instance?: string): string {
   if ((tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi')
     && (new RegExp(`\\b${tool} (?:auth|config|profile|setup|update)\\b`).test(help)
       || /\b(?:(?:UNIFI|GITEA)_AXI_[A-Z_]+|PROXMOX_AXI_(?!(?:STREAM|RESULT)_FD\b)[A-Z_]+)\b/.test(help))) {
@@ -413,7 +416,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
       .replace(/\nRTR execution requires[\s\S]*$/, '\n')
       .replace(/ \([^)]*\bexception N[1-4]\)/gi, '')
       .split('\n').filter(line => !falcon.blockedCommands.some(command => line.includes(`falcon-axi ${command}`))).join('\n')
-    const guidance = 'Artium manages the Falcon profile, region and member CID. Passive reads are available. Search start/stop, host usb, identity activity, identity rule create and delete, malquery search and rtr run require exact administrator grants, off by default. Search and MalQuery dispatch immediately. RTR previews without --execute; execution requires profile opt-in, an allowed command and exact --confirm device:command. Never automatically replay an uncertain submission. Use artium-axi falcon-axi scopes for permissions.'
+    const guidance = 'Artium manages the Falcon profile, region and member CID. Passive reads are available. Search start/stop, host usb, identity activity, identity rule create and delete, identity traffic-exclusion remove, malquery search and rtr run require exact administrator grants, off by default. Search and MalQuery dispatch immediately. RTR previews without --execute; execution requires profile opt-in, an allowed command and exact --confirm device:command. Never automatically replay an uncertain submission. Use artium-axi falcon-axi scopes for permissions.'
     if (rootPosture && !help.includes(guidance)) help = help.trimEnd() + '\n' + guidance + '\n'
   }
   if (tool === 'gh-axi') {
@@ -438,6 +441,8 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
         || !/(?:\bado-axi (?:config|update)\b|\baz (?:CLI )?login\b|\baz login\b|\bADO_[A-Z_]+\b|\bPAT\b.*\benv\b|stdin|piped|--profile|--org\b|--config\b)/i.test(line))
       .map(line => line.replace(/<path\|url>/g, '<relative-path>').replace(/--timeout 1800/g, '--timeout 50')
         .replace(/^([ \t]*MSYS_NO_PATHCONV=1 )ado-axi(?=\s|$)/, '$1artium-axi ado-axi')
+        .replace(/^(Azure DevOps REST API paths start with _apis\/, for example `)ado-axi api _apis\/pipelines`$/,
+          `$1artium-axi${instance === undefined ? '' : ` --instance ${instance}`} ado-axi api _apis/projects --no-project\``)
         .replace('raw REST escape hatch for everything else', 'REST calls on managed paths')
         .replace(/ \| config\b/g, '')).join('\n')
     if (!help.trim()) help = guidance

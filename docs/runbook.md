@@ -14,6 +14,7 @@ Contents:
 - [Scripted administrator sessions](#scripted-administrator-sessions)
 - [Roles, credentials and health](#roles-credentials-and-health)
 - [Falcon RTR execution](#falcon-rtr-execution)
+- [Falcon exclusion removal recovery](#falcon-exclusion-removal-recovery)
 - [SSH execution recovery and retention](#ssh-execution-recovery-and-retention)
 - [Retention and export](#retention-and-export)
 - [First administrator and offline recovery](#first-administrator-and-offline-recovery)
@@ -633,6 +634,12 @@ After an uncertain outcome, inspect native session/audit history and durable jou
 Keep existing Falcon journals intact for audit reconciliation and [retention and export](#retention-and-export).
 See [supported Falcon capabilities](safety.md) and [upstream permissions and licensing](tool-credentials.md#falcon).
 
+### Falcon exclusion removal recovery
+
+Check the exclusion list before attempting another removal if the outcome is uncertain, the second read fails, or the result is `PENDING_REMOVE`.
+When the output includes a reconciliation query, keep its `--query` argument and run it through `artium-axi --instance <instance> falcon-axi identity graphql`, using the same managed instance as the removal.
+Retain the native journal for [audit reconciliation](#retention-and-export).
+
 ### SSH execution recovery and retention
 
 After an interrupted or uncertain SSH submission, use the [execution status commands](commands.md#ssh) before taking further action.
@@ -697,8 +704,9 @@ Azure, ordinary Graph runs and Vectra use isolated native journals at `<configur
 At startup and daily, retention removes run directories whose modification time is strictly older than 90 days, after validating any journal present.
 Graph and Vectra keep each run's native intent/outcome entries together; the legacy Vectra journal still retains paired entries with its existing daily cutoff.
 Graph mail downloads instead retain native intent/outcome journals at `<configured write-log path>.<transferId>`; run-journal retention does not prune these files.
-Falcon write calls use isolated run directories at `<configured write-log path>.runs/run-*/`, with native RTR evidence in `writes.log` when emitted.
-These directories expire under the same 90-day retention; passive reads and RTR previews create no isolated run journals.
+Falcon write executions use isolated run directories at `<configured write-log path>.runs/run-*/`, with native journal evidence in `writes.log` when emitted.
+These directories expire under the same 90-day retention.
+Passive reads and write previews create no isolated run journals.
 Tenable, Hybrid Analysis and Check Point writes each keep one shared native journal at `<database directory>/tool-logs/<tool>/writes.log` so sequential and concurrent invocations retain native intent replay protection.
 Check Point downloads use host-owned transfer audit evidence with empty native journal fields; the upstream downloader emits no native journal.
 These journals are not pruned by run-journal retention.

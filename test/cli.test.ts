@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TLSSocket } from 'node:tls'
 import { build } from 'esbuild'
-import { decode } from '@toon-format/toon'
+import { decode, encode } from '@toon-format/toon'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { copyClientInput } from './fixtures/client-inputs.js'
 import { createTestCertificates } from './fake-service/certificates.js'
@@ -677,6 +677,41 @@ test('mg-axi native --instance after the tool name is forwarded unchanged', asyn
   expect(await cli(['--instance', 'pve-lab', 'mg-axi', '--instance', 'tenant-a', 'entra', 'user', 'list'])).toMatchObject({ code: 0 })
   expect(requests).toEqual([{ path: '/v1/tools/mg-axi/run', token: 'Bearer CANARY-cli-token',
     body: { args: ['--instance', 'tenant-a', 'entra', 'user', 'list'], instance: 'pve-lab' }, version: cliVersion }])
+})
+
+test.each([
+  { stream: 'stdout', selector: [], resolved: 'synthetic-a', exitCode: 0 },
+  { stream: 'stderr', selector: ['--instance', 'synthetic-b'], resolved: undefined, exitCode: 1 },
+] as const)('Falcon recovery on $stream retains the managed instance', async ({ stream, selector, resolved, exitCode }) => {
+  const query = "--query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'"
+  const native = `help[1]:\n  Re-read the list with \`falcon-axi identity graphql ${query}\`\n`
+  const args = ['identity', 'traffic-exclusion', 'remove', '192.0.2.10', '--execute', '--confirm', 'synthetic-confirm']
+  requests = []
+  response = { status: 200, body: { ...instanceRunResponse.body, source: 'falcon-axi', instance: resolved, exitCode,
+    stdout: '', stderr: '', [stream]: native, outputBytes: { stdout: 0, stderr: 0, [stream]: Buffer.byteLength(native) } } }
+  const result = await cli([...selector, 'falcon-axi', ...args])
+  expect(result.code).toBe(exitCode)
+  expect(result[stream]).toBe(`help[1]:\n  Re-read the list with \`artium-axi --instance ${resolved ?? selector[1]} falcon-axi identity graphql ${query}\`\n`)
+  expect(requests).toEqual([{ path: '/v1/tools/falcon-axi/run', token: 'Bearer CANARY-cli-token',
+    body: { args, ...(selector.length ? { instance: selector[1] } : {}) }, version: cliVersion }])
+})
+
+test.each([
+  { stream: 'stdout', selector: ['--instance', 'synthetic-a'], resolved: 'synthetic-a' },
+  { stream: 'stderr', selector: ['--instance', 'synthetic-b'], resolved: undefined },
+  { stream: 'stdout', selector: [], resolved: 'synthetic-a' },
+] as const)('ADO route guidance on $stream checks the organization of the managed instance', async ({ stream, selector, resolved }) => {
+  const args = ['api', 'GET', 'unknown-route']
+  const native = encode({ error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
+    help: ['Not Found', 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }) + '\n'
+  requests = []
+  response = { status: 200, body: { ...instanceRunResponse.body, source: 'ado-axi', instance: resolved, exitCode: 1,
+    stdout: '', stderr: '', [stream]: native, outputBytes: { stdout: 0, stderr: 0, [stream]: Buffer.byteLength(native) } } }
+  const result = await cli([...selector, 'ado-axi', ...args])
+  expect(result.code).toBe(1)
+  expect(result[stream]).toContain(`Azure DevOps REST API paths start with _apis/, for example \`artium-axi --instance ${resolved ?? selector[1]} ado-axi api _apis/projects --no-project\``)
+  expect(requests).toEqual([{ path: '/v1/tools/ado-axi/run', token: 'Bearer CANARY-cli-token',
+    body: { args, ...(selector.length ? { instance: selector[1] } : {}) }, version: cliVersion }])
 })
 
 test.each([
@@ -2096,10 +2131,10 @@ test.each([
 
 test('tool detail uses pinned help without running the tool', async () => {
   requests = []
-  response = { status: 200, body: { tools: [{ name: 'falcon-axi', status: 'ok', version: '1.2.0', instances: [] }] } }
+  response = { status: 200, body: { tools: [{ name: 'falcon-axi', status: 'ok', version: '1.3.0', instances: [] }] } }
   const result = await cli(['tools', 'show', 'falcon-axi'])
   expect(result).toMatchObject({ code: 0, stderr: '' })
-  expect(result.stdout).toContain('version: "1.2.0"\nstatus: ok\nreadOnly: true\ninstances[0]{name,status,readOnly,description}:\ncommands[')
+  expect(result.stdout).toContain('version: "1.3.0"\nstatus: ok\nreadOnly: true\ninstances[0]{name,status,readOnly,description}:\ncommands[')
   expect(result.stdout).toContain('example: artium-axi --instance <name> falcon-axi detection list\nupstreamHelp:')
   expect(result.stdout).toContain('default 20, ceiling 10000')
   const discovery = decode(result.stdout) as { commands: string[] }
@@ -2120,9 +2155,9 @@ test.each([
   { tool: 'az-axi', example: 'sub list', version: '0.1.17' },
   { tool: 'mg-axi', example: 'entra user list', version: '0.1.21' },
   { tool: 'vectra-axi', example: 'detection list', version: '0.1.14' },
-  { tool: 'falcon-axi', example: 'detection list', version: '1.2.0' },
+  { tool: 'falcon-axi', example: 'detection list', version: '1.3.0' },
   { tool: 'ldap-axi', example: 'user list --limit 1', version: '0.3.4' },
-  { tool: 'ado-axi', example: 'project list --limit 1', version: '0.5.2' },
+  { tool: 'ado-axi', example: 'project list --limit 1', version: '0.5.4' },
   { tool: 'gh-axi', example: 'repo list --limit 1', version: '0.1.52' },
   { tool: 'awx-axi', example: 'job list --limit 1', version: '0.1.15' },
   { tool: 'tenable-axi', example: 'card list --limit 1', version: '0.1.8' },

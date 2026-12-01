@@ -1,9 +1,9 @@
 {
   "generatedBy": "scripts/ado-inventory.ts",
   "tool": "ado-axi",
-  "version": "0.5.2",
-  "integrity": "sha512-cznBgianYqekDwzoP42phNi9+d04WP3SkZFMO5WuIJTkzO4ltGW5xEPjVlwYMXyCTPphMyLgdczdqtuzEm+JRQ==",
-  "skillSha256": "7a1cc81920564d263316ba8f23be7f8116dc19c2753113be5ef376d7c035a543",
+  "version": "0.5.4",
+  "integrity": "sha512-wZ4+8CWdKID/B3UxfoUX5SPSTYFhHhvXJuXkYXboZXE4qLd6BfHa9quoFH5pfm6x7UmgzVhu7AdZ5YTwviGQHA==",
+  "skillSha256": "e32ee6793c784eba40075e39a2ae411078178110f71cbdf9af3a9cccdea5dbf6",
   "parserEvidence": "Reviewed published dispatch switches, aliases and command flag constants",
   "sources": [
     {
@@ -16,7 +16,7 @@
     },
     {
       "path": "dist/lib/client.js",
-      "sha256": "23f98434e17feb4ca5dc14b74da2d2e1215efa7761c0657c2acf8ac1557ce61f"
+      "sha256": "e9c39ab7cd84808c1e9314ee6133e271bda81e55834667ee2b751b671c3dab9f"
     },
     {
       "path": "dist/lib/args.js",
@@ -44,7 +44,7 @@
     },
     {
       "path": "dist/lib/writes.js",
-      "sha256": "ab71db4cfaf11cc9922243c29430fc53bb4a7019a76f8742f91b9ce2f0bd6742"
+      "sha256": "dc5a6a6aa5b12443e9ad5aa532c730ff0e2fffb8bfaefd94a0a723bee5b24a71"
     },
     {
       "path": "dist/lib/audit.js",
@@ -56,7 +56,7 @@
     },
     {
       "path": "dist/commands/api.js",
-      "sha256": "967bb321a02eb6ed3307ba0d985c351b5376ba0edd6509b888e7f800dc3acfba"
+      "sha256": "2c456a936f7925d2e555ae834a6551672cc90c772aa811b5de587f21619309bb"
     },
     {
       "path": "dist/commands/classification.js",

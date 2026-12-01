@@ -77,6 +77,10 @@ See the [Kubernetes capability boundary](safety.md#kubernetes-reads) for workspa
 Use `session list` to recover a lost start reply and identify its instance, `session cancel <id> --confirm` to stop work and discard results, and `workspace delete <id>` to remove staged files.
 No command automatically reconnects, replays an uncertain operation or resumes after a server restart.
 
+Preview Falcon traffic inspection exclusion removal with `artium-axi falcon-axi identity traffic-exclusion remove 192.0.2.10,192.0.2.11`.
+After reviewing the preview, repeat the command with `--execute --confirm '<confirm>'` using the exact value it returned.
+See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for grants and result interpretation.
+
 For Azure DevOps, the [reviewed ADO inventory](../tools/inventories/ado-axi.json) owns accepted commands, aliases and flags; see the [capability boundary](safety.md#write-gates-by-tool) for permissions and unsupported transfers.
 Use `artium-axi ado-axi query run <saved-query-id-or-path>` for saved queries, and `area list` or `iteration list` for classification paths.
 `artium-axi ado-axi work-item list --fields id,title,Custom.EventSeverity` selects aliases and field reference names; its count reports items shown, not an exhaustive match total.
@@ -93,6 +97,13 @@ See [Azure DevOps pipeline artifacts](#azure-devops-pipeline-artifacts) for list
 
 Sending a raw API request requires the separate [Raw API permission](safety.md#raw-api-access).
 `artium-axi ado-axi api <relative-path>` defaults to GET without a body; add `--paginate` on GET to follow continuation tokens for JSON responses, without `--raw`.
+Use `--fields` with a JSON response to select comma-separated fields, for example `artium-axi ado-axi api _apis/projects --no-project --fields id,name`.
+Field selection applies to each item in an array or a `value` collection, or to the response object for a single resource.
+A `value` collection keeps its surrounding metadata.
+Use `--fields` without `--raw`.
+An unknown raw GET route can return `NOT_FOUND` after an HTTP 404 or when Azure DevOps serves a sign-in page despite a working credential.
+The path hint checks the organization-level REST API with `_apis/projects --no-project`, bypassing both the default project and any `--project` override from the failing request.
+When the instance is known, the hint includes its selector, as in `artium-axi --instance <instance> ado-axi api _apis/projects --no-project`.
 For a listed write, use `artium-axi ado-axi api _apis/wit/workitems/42 -X PATCH --content-type json-patch --body '[{"op":"add","path":"/fields/System.Title","value":"Synthetic title"}]' --no-project`.
 Select POST, PATCH, PUT or DELETE with `-X <method>`, `--method <method>` or a positional method before the path; if both forms are supplied, they must agree.
 Writes require the [supported write permissions](safety.md#write-gates-by-tool) and a matching administrator [write route pattern](admin-guide.md#server-settings-and-custody).

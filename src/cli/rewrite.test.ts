@@ -119,7 +119,7 @@ test('Falcon discovery hosts every indented executable example', () => {
   expect(rewriteDiscoveryHelp(output.upstreamHelp, 'falcon-axi')).toBe(expected)
 })
 
-test.each(['search start', 'search stop', 'host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'malquery search', 'rtr run'])
+test.each(['search start', 'search stop', 'host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'rtr run'])
   ('Falcon suggestions retain admitted native operation %s', command => {
     expect(decode(rewriteSuggestions(encode({ help: [`Run ` + '`' + `falcon-axi ${command}` + '`'] }), 'falcon-axi')))
       .toEqual({ help: [`Run ` + '`' + `artium-axi falcon-axi ${command}` + '`'] })
@@ -311,6 +311,36 @@ const suggestionFormats = [
   { format: 'TOON marked list', encode: (value: string) => `help[1]:\n  - ${JSON.stringify(value)}\n` },
   { format: 'TOON inline list', encode: (value: string) => `help[1]: ${JSON.stringify(value)}\n` },
 ]
+
+const falconRecoveryCommand = "falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'"
+const falconRecoveryInvocation = { command: 'identity traffic-exclusion remove', help: false, instance: 'synthetic-a' }
+
+test.each(suggestionFormats)('Falcon exclusion recovery uses the managed command in $format', ({ encode }) => {
+  const input = encode(`Re-read the list with \`${falconRecoveryCommand} --member-cid '<child-cid>'\``)
+  const expected = encode(`Re-read the list with \`artium-axi ${falconRecoveryCommand}\``)
+  expect(rewriteSuggestions(input, 'falcon-axi')).toBe(expected)
+  const qualified = encode(`Re-read the list with \`artium-axi --instance synthetic-a ${falconRecoveryCommand}\``)
+  expect(rewriteSuggestions(input, 'falcon-axi', false, falconRecoveryInvocation)).toBe(qualified)
+  expect(rewriteSuggestions(qualified, 'falcon-axi', false, falconRecoveryInvocation)).toBe(qualified)
+})
+
+test.each([
+  { prefix: 'npx -y @knowttl/', quote: '`' },
+  { prefix: 'artium-axi ', quote: '`' },
+  { prefix: 'artium-axi --instance synthetic-b ', quote: '`' },
+  { prefix: '', quote: '"' },
+])('preserves alternate Falcon recovery spelling with "$prefix" and $quote', ({ prefix, quote }) => {
+  const input = JSON.stringify({ help: [`Re-read the list with ${quote}${prefix}${falconRecoveryCommand} --member-cid '<child-cid>'${quote}`] })
+  expect(rewriteSuggestions(input, 'falcon-axi', false, falconRecoveryInvocation)).toBe(input)
+})
+
+test.each([
+  { tool: 'falcon-axi', command: 'host list' },
+  { tool: 'vectra-axi', command: 'detection list' },
+])('the Falcon recovery lead-in does not rewrite $tool $command', ({ tool, command }) => {
+  const input = JSON.stringify({ help: [`Re-read the list with \`${tool} ${command}\``] })
+  expect(rewriteSuggestions(input, tool)).toBe(input)
+})
 
 test.each(suggestionFormats.flatMap(({ format, encode }) => ['Check current state before trying again:', 'Verify with'].map(prefix => ({ format, encode, prefix }))))(
   'unknown-outcome $prefix recovery uses full output in $format', ({ encode, prefix }) => {
