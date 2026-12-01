@@ -193,11 +193,14 @@ const tokenCard = (html: string) => {
   }
 }
 
-test('the rebuilt token card keeps the recorded legacy create form and token list: URLs, fields, values, texts and confirmations', async () => {
+test('the rebuilt token card keeps the recorded legacy form and list with API grant guidance', async () => {
   mint('token-account', 'Synthetic account')
   const recorded = tokenCard(readFileSync(join(process.cwd(), 'test/fixtures/account-tokens-card.html'), 'utf8'))
   const rebuilt = tokenCard((await app.inject({ url: '/account', headers })).body)
   expect(recorded.rows).toHaveLength(1)
+  const scopeHeading = recorded.texts.indexOf('Tool and exact command access')
+  const apiGrantGuidance = 'API, raw, native and passthrough picks here receive read grants. Use artium-axi token create --api-write with --write to create API write grants.'
+  recorded.texts.splice(scopeHeading, 0, apiGrantGuidance)
   expect(rebuilt).toEqual(recorded)
 })
 

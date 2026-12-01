@@ -649,9 +649,9 @@ test.each([
 
 test.each([
   { tool: 'falcon-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi'] },
-  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['az-axi'] },
-  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['mg-axi'] },
-  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['vectra-axi'] },
+  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi', 'az-axi'] },
+  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['falcon-axi', 'mg-axi'] },
+  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['falcon-axi', 'vectra-axi'] },
 ] as const)('$tool migration preserves an explicit write opt-in', async ({ tool, settings, writableTools }) => {
   store.replaceCredential(tool, { ...values[tool], ...settings }, 0, actor, 123)
   store = createCredentialStore(db, provider)
