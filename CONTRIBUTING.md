@@ -150,6 +150,8 @@ The scheduled [pin-freshness workflow](.github/workflows/pin-freshness.yml) runs
 It compares each pin in `tools/package.json` with the latest version `npm view` reports and fails while any pin is behind or the registry cannot be read.
 It never changes a pin.
 Review the newer release, re-pin `tools/package.json`, `tools/pnpm-lock.yaml` and `tools/integrity.json` together, then regenerate the inventories.
+For Home Assistant, pin the scoped `@knowttl/ha-axi` package.
+`pnpm lint` checks the tools manifest and lockfile for pins to the unrelated unscoped `ha-axi` package, including npm aliases.
 
 Re-pinning also runs the offered-versus-admitted review in `test/offered-commands.test.ts`.
 For awx-axi, the local freshness gate compares commands and flags discovered from the pinned package, plus selection globals, against recorded support decisions in `tools/inventories/awx-axi-parity.json` before inventory freshness checks.

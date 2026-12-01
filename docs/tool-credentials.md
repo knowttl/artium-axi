@@ -34,6 +34,7 @@ Contents:
 - [UniFi](#unifi)
 - [Proxmox](#proxmox)
 - [Technitium DNS](#technitium-dns)
+- [Home Assistant](#home-assistant)
 - [Shodan](#shodan)
 - [Gitea](#gitea)
 - [Kubernetes](#kubernetes)
@@ -63,6 +64,7 @@ The [credential standard](credential-standard.md#9-hosted-contract-artium-axi) o
 | UniFi (`unifi-axi`) | See [UniFi setup](#unifi). | `info`. |
 | Proxmox (`proxmox-axi`) | See [Proxmox setup](#proxmox). | `get /version`. |
 | Technitium DNS (`technitium-axi`) | See [Technitium setup](#technitium-dns). | `user session get`. |
+| Home Assistant (`ha-axi`) | See [Home Assistant setup](#home-assistant). | `doctor`; one authenticated `GET /api/config`. |
 | Shodan (`shodan-axi`) | See [Shodan setup](#shodan). | `info`, only when explicitly requested; see [health behavior](runbook.md#roles-credentials-and-health). |
 | Gitea (`gitea-axi`) | See [Gitea setup](#gitea). | `doctor`. |
 | Kubernetes (`kubernetes-axi`) | See [Kubernetes setup](#kubernetes). | `get pods`. |
@@ -571,6 +573,16 @@ The connection test uses authenticated `user session get`; the unauthenticated `
 
 See [Technitium commands and result retrieval](commands.md#technitium-dns), the [supported capability boundary](safety.md#technitium-dns) and [result retention](runbook.md#retention-and-export).
 Local fake-service checks do not establish live server acceptance.
+
+#### Home Assistant
+
+See the [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) for the pinned credential schema.
+Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assistant administrator account in the managed credential editor.
+Artium encrypts the token and supplies a private SecretRef for each invocation.
+To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
+There are no native settings; raw writes follow [Raw API access](safety.md#raw-api-access).
+
+See [Home Assistant commands](commands.md#home-assistant) and the [supported capability boundary](safety.md#home-assistant).
 
 #### Shodan
 

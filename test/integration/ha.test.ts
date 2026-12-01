@@ -1,0 +1,278 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { decode } from '@toon-format/toon'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { createApp } from '../../src/server/app.js'
+import { createHaAdapter, haProfile } from '../../src/server/adapters/ha.js'
+import { Audit } from '../../src/server/audit/audit.js'
+import { createDelegation } from '../../src/server/auth/delegations.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
+import { toolPaths } from '../../src/server/config.js'
+import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { Runner } from '../../src/server/runner/runner.js'
+import { createCredentialStore, openStore } from '../../src/server/store/db.js'
+import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { loadTrustedCa } from '../../src/server/trusted-ca.js'
+import { SessionStore } from '../../src/cli/session.js'
+import { copyClientInput } from '../fixtures/client-inputs.js'
+import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { withFakeService } from '../fake-service/fixture.js'
+
+const actor = 'synthetic-development-user'
+const turnOn = { name: 'body.json', contentBase64: Buffer.from(JSON.stringify({ entity_id: 'light.synthetic' })).toString('base64') }
+const turnOff = { name: 'payload.json', contentBase64: Buffer.from(JSON.stringify({ domain: 'light', service: 'turn_off',
+  target: { entity_id: 'light.synthetic' } })).toString('base64') }
+const restWrite = { args: ['api', 'POST', 'services/light/turn_on', '--body-file', 'body.json'], files: [turnOn] }
+const wsWrite = { args: ['ws', 'call_service', '--payload-file', 'payload.json'], files: [turnOff] }
+type Evidence = { requests: { method: string, path: string, body?: unknown, query?: [string, string][] }[] }
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }) })
+afterEach(() => { vi.useRealTimers() })
+
+async function withHomeAssistant(check: (fixture: {
+  app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string }, adapter: ReturnType<typeof createHaAdapter>,
+  store: ReturnType<typeof createCredentialStore>,
+  cli: (args: string[]) => Promise<{ stdout: string }>, evidence: () => Promise<Evidence>, directory: string,
+}) => Promise<void>) {
+  await withFakeService(async ({ directory, port, send }) => {
+    const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
+    const db = openStore(join(directory, 'artium.db'), provider)
+    await seedToolUser(db)
+    const store = createCredentialStore(db, provider)
+    store.replaceCredential('ha-axi', { origin: `https://localhost:${port}`, token: 'CANARY-ha-token' }, 0, actor, Date.now())
+    db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'ha-axi'").run()
+    allowRawApi(db, 'ha-axi', 'read-writes', [])
+    const previousPath = toolPaths['ha-axi']
+    Object.assign(toolPaths, { 'ha-axi': join(process.cwd(), 'tools/node_modules/@knowttl/ha-axi/dist/cli.js') })
+    const adapter = createHaAdapter(new EmbeddedSecretSource(store))
+    const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
+    const app = createApp({ db, runner, audit: new Audit(db), environment: {}, credentialStore: store,
+      resolver: new SharedIdentityResolver(store, db), adapters: [adapter] })
+    try {
+      const url = await app.listen({ host: '127.0.0.1', port: 0 })
+      const token = issueTestAccessToken(db, actor)
+      const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
+      new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
+        accessToken: token, refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000,
+        familyExpiresAt: Date.now() + 43_200_000 })
+      await check({ app, db, adapter, store, directory, headers: { authorization: `Bearer ${token}` },
+        cli: args => promisify(execFile)(process.execPath, [bundle, ...args], { timeout: 15_000,
+          env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }),
+        evidence: async () => JSON.parse(await send('/__evidence')) as Evidence })
+    } finally {
+      await app.close()
+      await runner.shutdown()
+      db.close()
+      Object.assign(toolPaths, { 'ha-axi': previousPath })
+    }
+  })
+}
+
+const homeAssistantRequests = (evidence: Evidence) => evidence.requests
+
+test('managed reads and open passthrough writes reach Home Assistant through the artium-axi client', async () => {
+  await withHomeAssistant(async ({ cli, db, directory, evidence }) => {
+    const status = decode((await cli(['ha-axi', 'status'])).stdout) as Record<string, unknown>
+    expect(status).toMatchObject({ version: '2026.11.0', state: 'RUNNING' })
+    const states = decode((await cli(['ha-axi', 'ws', 'get_states'])).stdout) as { success: boolean, result: { state: string }[] }
+    expect(states).toMatchObject({ success: true, result: [{ entity_id: 'light.synthetic', state: 'off' }] })
+
+    const upload = join(directory, '-')
+    const body = Buffer.from(turnOn.contentBase64, 'base64')
+    writeFileSync(upload, body)
+    const write = decode((await cli(['ha-axi', 'api', 'POST', 'services/light/turn_on', '--body-file', upload])).stdout)
+    expect(write).toMatchObject({ request: 'POST /api/services/light/turn_on', status: 200, body: [{ entity_id: 'light.synthetic', state: 'on' }] })
+    const payload = Buffer.from(turnOff.contentBase64, 'base64')
+    writeFileSync(upload, payload)
+    const wsReply = decode((await cli(['ha-axi', 'ws', 'call_service', '--payload-file', upload])).stdout)
+    expect(wsReply).toMatchObject({ command: 'call_service', success: true })
+
+    expect(homeAssistantRequests(await evidence()).map(request => [request.method, request.path, request.body ?? null])).toEqual([
+      ['GET', '/api/config', null],
+      ['WS', 'get_states', {}],
+      ['POST', '/api/services/light/turn_on', { entity_id: 'light.synthetic' }],
+      ['WS', 'call_service', { domain: 'light', service: 'turn_off', target: { entity_id: 'light.synthetic' } }],
+    ])
+    const audits = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND json_extract(arguments, '$.method') = 'POST' ORDER BY id")
+      .all() as { arguments: string }[]
+    expect(audits.map(row => JSON.parse(row.arguments))).toMatchObject([body, payload].map(bytes => ({
+      decision: 'allowed', bodyBytes: bytes.length, bodySha256: createHash('sha256').update(bytes).digest('hex'),
+    })))
+  })
+})
+
+test('read-only tokens, read grants and read-only instances refuse passthrough writes before Home Assistant receives them', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, evidence }) => {
+    const delegated = (readOnly: boolean, apiWrites: boolean) => {
+      const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
+        scope: { tools: [{ tool: 'ha-axi', commands: ['api', 'ws'], ...(apiWrites ? { apiWrites: true as const } : {}) }] } }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    const run = (headers: { authorization: string }, payload: { args: string[], files?: typeof turnOn[] }) =>
+      app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload })
+
+    for (const headers of [delegated(true, false), delegated(false, false)]) {
+      for (const payload of [restWrite, wsWrite]) {
+        const refused = await run(headers, payload)
+        expect(refused.json().error?.code, refused.body).toBe('DELEGATED_SCOPE_DENIED')
+      }
+      const read = await run(headers, { args: ['api', 'GET', 'states'] })
+      expect(decode(read.json().stdout)).toMatchObject({ status: 200, body: [{ entity_id: 'light.synthetic', state: 'off' }] })
+    }
+
+    db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'ha-axi'").run()
+    for (const payload of [restWrite, wsWrite]) {
+      const refused = await run(delegated(false, true), payload)
+      expect(refused.json().error?.code, refused.body).toBe('FLAG_BLOCKED')
+    }
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'ha-axi'").run()
+
+    const granted = delegated(false, true)
+    expect(decode((await run(granted, restWrite)).json().stdout)).toMatchObject({ status: 200, body: [{ state: 'on' }] })
+    expect(decode((await run(granted, wsWrite)).json().stdout)).toMatchObject({ command: 'call_service', success: true })
+
+    expect(homeAssistantRequests(await evidence()).map(request => [request.method, request.path])).toEqual([
+      ['GET', '/api/states'], ['GET', '/api/states'],
+      ['POST', '/api/services/light/turn_on'], ['WS', 'call_service'],
+    ])
+  })
+})
+
+test('a request Artium admits as a read runs with HA_AXI_READ_ONLY so the tool refuses a native write', async () => {
+  await withHomeAssistant(async ({ app, headers, evidence }) => {
+    const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers,
+      payload: { args: ['api', 'GET', 'error_log'] } })
+    expect(decode(response.json().stdout)).toMatchObject({ error: { code: 'WRITE_DISABLED' } })
+    expect(homeAssistantRequests(await evidence())).toEqual([])
+  })
+})
+
+test('local profile changes, journal inspection and configuration overrides are refused before the tool starts', async () => {
+  await withHomeAssistant(async ({ app, headers, evidence }) => {
+    for (const args of [['profile', 'set', 'synthetic', '--origin', 'https://localhost'], ['profile', 'remove', 'synthetic'],
+      ['status', '--config', '/tmp/synthetic.json'], ['status', '--profile=synthetic'],
+      ['config', 'path'], ['writes', 'status'], ['writes', 'pending']]) {
+      const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })
+      expect(response.json().error?.code, args.join(' ')).toBe('FLAG_BLOCKED')
+    }
+    expect(homeAssistantRequests(await evidence())).toEqual([])
+  })
+})
+
+test('native argument values reach the service intact and audit keeps only query names and hashes', async () => {
+  await withHomeAssistant(async ({ app, cli, db, headers, evidence, directory }) => {
+    expect(decode((await cli(['ha-axi', 'template', 'render', '--', '--help'])).stdout)).toEqual({ result: '--help' })
+    const value = 'alpha&private-text=%2B+'
+    expect(decode((await cli(['ha-axi', 'api', 'GET', 'states', '--query', ` search =${value}`,
+      '--query=-name=value', '--query=search='])).stdout)).toMatchObject({ status: 200 })
+    writeFileSync(join(directory, 'body.json'), JSON.stringify({ entity_id: 'light.synthetic' }))
+    expect(decode((await cli(['ha-axi', 'api', `--body-file=${join(directory, 'body.json')}`,
+      '--', 'POST', 'services/light/turn_on'])).stdout)).toMatchObject({ status: 200, body: [{ state: 'on' }] })
+    db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'ha-axi'").run()
+    const refused = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers,
+      payload: { args: ['api', 'GET', 'states', '--query', `search=${value}`] } })
+    expect(refused.json().error?.code).toBe('RAW_API_DENIED')
+    expect(await evidence()).toMatchObject({ requests: [
+      { method: 'POST', path: '/api/template', body: { template: '--help' } },
+      { method: 'GET', path: '/api/states', query: [['search', value], ['-name', 'value'], ['search', '']] },
+      { method: 'POST', path: '/api/services/light/turn_on', body: { entity_id: 'light.synthetic' } },
+    ] })
+    const digest = (text: string) => createHash('sha256').update(text).digest('hex')
+    const search = { name: 'search', sha256: digest(value) }
+    const rows = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND json_extract(arguments, '$.method') = 'GET' ORDER BY id").all() as
+      { arguments: string }[]
+    expect(rows.map(row => JSON.parse(row.arguments))).toMatchObject([
+      { decision: 'allowed', query: [search, { name: '-name', sha256: digest('value') }, { name: 'search', sha256: digest('') }] },
+      { decision: 'refused', query: [search] },
+    ])
+  })
+})
+
+test('delegated discovery and native help respect effective Home Assistant access', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, headers }) => {
+    const auth = (command: string, readOnly: boolean) => {
+      const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
+        scope: { tools: [{ tool: 'ha-axi', commands: [command], ...(!readOnly ? { apiWrites: true as const } : {}) }] } }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    const read = auth('ws', true)
+    const write = auth('ws', false)
+    const status = auth('status', true)
+    const get = async (url: string, headers: { authorization: string }) => (await app.inject({ url, headers })).json()
+    const run = async (args: string[], headers: { authorization: string }) =>
+      (await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })).json()
+    expect((await get('/v1/tools', read)).tools).toMatchObject([{ name: 'ha-axi', commands: ['ws'], readOnly: true }])
+    expect((await get('/v1/skills', read)).skills).toMatchObject([{ name: 'ha-axi', content: expect.stringContaining('`artium-axi ha-axi ws`') }])
+    expect(decode((await run(['ws', 'get_states'], read)).stdout)).toMatchObject({ success: true })
+    expect((await get('/v1/tools', write)).tools).toMatchObject([{ readOnly: false, instances: [{ readOnly: false }] }])
+    expect(decode((await run(['status', '--help'], status)).stdout)).toMatchObject({ commands: [{ name: 'status', effect: 'read' }] })
+    const help = decode((await run(['status', '--help'], headers)).stdout) as { commands: { name: string }[] }
+    expect(help.commands.map(command => command.name)).toContain('ws')
+    expect(help.commands.map(command => command.name)).toEqual(expect.arrayContaining(['auth status', 'profile list']))
+    for (const blocked of ['profile set', 'profile remove', 'config path', 'writes status', 'writes pending']) {
+      expect(help.commands.map(command => command.name)).not.toContain(blocked)
+    }
+    allowRawApi(db, 'ha-axi', 'read-writes', ['POST api/services/**'])
+    expect((await get('/v1/tools', write)).tools).toMatchObject([{ commands: ['ws'], readOnly: true, instances: [{ readOnly: true }] }])
+    expect((await get('/v1/me', write)).delegation.scope.tools).toEqual([{ tool: 'ha-axi', commands: ['ws'], instances: ['default'] }])
+    expect((await run(['ws', 'synthetic_disconnect'], write)).error?.code).toBe('RAW_API_DENIED')
+    db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'ha-axi'").run(JSON.stringify({ get: ['api/states'], write: [] }))
+    expect((await get('/v1/tools', read)).tools).toEqual([])
+    expect((await get('/v1/tools', write)).tools).toMatchObject([{ commands: ['ws'], readOnly: false }])
+    expect((await run(['ws', 'get_states'], read)).error?.code).toBe('RAW_API_DENIED')
+  })
+})
+
+test('delegated global and leaf help list only the selected instance commands', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, store }) => {
+    const credential = store.readCredential(store.findInstance('ha-axi', 'default')!)
+    store.createInstance('ha-axi', { name: 'secondary', description: '' }, credential, actor, Date.now())
+    const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: true, reusable: true, expiresAt: Date.now() + 600_000,
+      scope: { tools: [
+        { tool: 'ha-axi', commands: ['status', 'api'], instances: ['default'] },
+        { tool: 'ha-axi', commands: ['doctor', 'ws'], instances: ['secondary'] },
+      ] } }, [adapter])
+    const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    for (const [instance, command, raw] of [['default', 'status', 'api'], ['secondary', 'doctor', 'ws']]) {
+      for (const args of [['--help'], [command, '--help']]) {
+        const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args, instance } })
+        expect(response.statusCode, response.body).toBe(200)
+        const output = decode(response.json().stdout) as { commands: (string | { name: string })[] }
+        expect(output.commands.map(row => typeof row === 'string' ? row : row.name).sort()).toEqual([command, raw].sort())
+      }
+    }
+  })
+})
+
+test('raw audit records HTTP status and marks dispatched writes with no reply uncertain', async () => {
+  await withHomeAssistant(async ({ app, db, headers, evidence }) => {
+    for (const args of [['api', 'GET', 'states'], ['api', 'POST', 'events/synthetic_disconnect'], ['ws', 'synthetic_disconnect']]) {
+      await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })
+    }
+    const rejected = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers,
+      payload: { args: ['api', 'POST', 'events/synthetic_disconnect', '--timeout=0'] } })
+    expect(decode(rejected.json().stdout)).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } })
+    const first = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api-result' ORDER BY id LIMIT 1").get() as { arguments: string }
+    expect(JSON.parse(first.arguments)).toEqual({ upstreamStatus: 200, exitCode: 0 })
+    expect(db.prepare("SELECT outcome, error_code FROM audit WHERE event = 'run-terminal' ORDER BY id").all()).toEqual([
+      { outcome: 'completed', error_code: null },
+      { outcome: 'UNKNOWN_OUTCOME', error_code: 'UPSTREAM_UNREACHABLE' },
+      { outcome: 'UNKNOWN_OUTCOME', error_code: 'UPSTREAM_UNREACHABLE' },
+      { outcome: 'completed', error_code: null },
+    ])
+    expect(homeAssistantRequests(await evidence()).map(request => request.path)).toEqual([
+      '/api/states', '/api/events/synthetic_disconnect', 'synthetic_disconnect',
+    ])
+  })
+})
+
+test('hosted credential input retains the native origin and token constraints', () => {
+  expect(() => haProfile.parseInput({ origin: 'https://ha_service.example', token: 'CANARY-token' })).toThrow(/origin/)
+  expect(() => haProfile.parseInput({ origin: 'https://home.example', token: 'CANARY token' })).toThrow(/token/)
+  expect(haProfile.parseInput({ origin: 'https://HOME.example/', token: 'CANARY-token\n' }).value)
+    .toEqual({ origin: 'https://home.example', token: 'CANARY-token' })
+})

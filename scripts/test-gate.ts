@@ -79,6 +79,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     [/^src\/server\/(?:adapters\/)?shodan/, /^test\/integration\/shodan-/],
     [/^src\/server\/(?:adapters\/ssh|ssh-)/, /^test\/integration\/ssh-/],
     [/^src\/server\/adapters\/technitium\.ts$/, /^test\/integration\/technitium/],
+    [/^src\/server\/adapters\/ha\.ts$/, /^test\/integration\/ha\.test\.ts$/],
     [/^src\/server\/adapters\/tenable\.ts$/, /^test\/integration\/tenable\.test\.ts$/],
     [/^src\/server\/adapters\/vectra\.ts$/, /^test\/integration\/vectra\.test\.ts$/],
     [/^src\/server\/transfer/, /^test\/integration\/(?:mg-mail-)?transfers\.test\.ts$/],

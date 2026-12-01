@@ -24,7 +24,8 @@
     "@knowttl/gitea-axi": "0.1.5",
     "@knowttl/falcon-axi": "1.4.0",
     "@knowttl/kubernetes-axi": "0.1.7",
-    "@knowttl/ssh-axi": "0.2.0"
+    "@knowttl/ssh-axi": "0.2.0",
+    "@knowttl/ha-axi": "0.1.0-alpha.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": []

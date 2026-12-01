@@ -12,6 +12,7 @@ const { kubernetesBytes } = await import(existsSync(new URL('./kubernetes-bytes.
   ? './kubernetes-bytes.js' : './kubernetes-bytes.ts')
 const { unifiController } = await import(existsSync(new URL('./unifi.js', import.meta.url)) ? './unifi.js' : './unifi.ts')
 const { proxmoxController } = await import(existsSync(new URL('./proxmox.js', import.meta.url)) ? './proxmox.js' : './proxmox.ts')
+const { homeAssistantController } = await import(existsSync(new URL('./home-assistant.js', import.meta.url)) ? './home-assistant.js' : './home-assistant.ts')
 
 const requests = []
 let shodanDnsMore = false
@@ -20,6 +21,7 @@ let shodanReleaseDns
 const unifi = unifiController(event => requests.push(event))
 const shodanWriteRoutes = shodanWrites(event => requests.push(event))
 const proxmox = proxmoxController(event => requests.push(event))
+const homeAssistant = homeAssistantController(event => requests.push(event))
 const resources = new Map()
 const awxAssociations = new Map()
 const awxTokens = new Map([[7, 'CANARY-awx-minted-token']])
@@ -190,6 +192,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     return
   }
   if (shodanWriteRoutes(req, res, url)) return
+  if (homeAssistant(req, res, url)) return
   if (unifi(req, res, url)) return
   if (proxmox(req, res, url)) return
   if (url.pathname === '/__kubernetes/bytes') { res.end(JSON.stringify(byteEvidence())); return }
@@ -1345,5 +1348,5 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
   }
 })
 const byteEvidence = kubernetesBytes(server, record => requests.push(record))
-server.on('upgrade', (request, socket, head) => proxmox.upgrade(request, socket, head))
+server.on('upgrade', (request, socket, head) => homeAssistant.upgrade(request, socket, head) || proxmox.upgrade(request, socket, head))
 server.listen(Number(process.argv[3] ?? 443), '0.0.0.0', () => console.log(`artium-test-ready ${server.address().port}`))

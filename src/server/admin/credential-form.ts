@@ -12,6 +12,7 @@ import { technitiumProfile } from '../adapters/technitium.js'
 import { shodanProfile } from '../adapters/shodan.js'
 import { giteaProfile } from '../adapters/gitea.js'
 import { kubernetesProfile } from '../adapters/kubernetes.js'
+import { haProfile } from '../adapters/ha.js'
 import { nativeSettingsSchemas } from '../../shared/api.js'
 import type { CredentialControl, CredentialEditorProps } from '../../views/credential-editor.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -34,6 +35,7 @@ export function editorProfile(tool: ToolName, profile?: CredentialProfile): Cred
   if (tool === 'awx-axi') return awxProfile
   if (tool === 'tenable-axi') return tenableProfile
   if (tool === 'hybrid-axi') return hybridProfile
+  if (tool === 'ha-axi') return haProfile
   if (profile && tool !== 'az-axi') return profile
   const text = { type: 'string' }
   const secret = { ...text, 'x-secret': true }
@@ -88,6 +90,10 @@ const fieldHelp: Partial<Record<ToolName, Record<string, string>>> = {
     auth: 'Use token authentication with the token supplied by your Technitium administrator.',
     tokenKind: 'Choose the supplied token kind: api, session or single-use. Changing it requires a replacement token; single-use tokens are never retried.',
     username: 'Optional username associated with the supplied token. This field does not sign in or change the token identity.',
+  },
+  'ha-axi': {
+    origin: 'Home Assistant HTTPS origin without a path, query or user information. Plain HTTP is unavailable in Artium. Changing it requires a replacement token.',
+    token: 'Enter the long-lived access token of a Home Assistant administrator. It is supplied privately through a managed SecretRef. Leave blank to keep the stored token for the same identity.',
   },
   'gitea-axi': {
     origin: 'Gitea HTTPS origin, without a path. Changing it requires a new token.',

@@ -41,6 +41,12 @@ test.each(toolSchema.options)('%s overlay preserves tool guidance with managed c
     expect(skill).toContain('Pending workflow commands, local workflows and credential routes are unavailable.')
     return
   }
+  if (tool === 'ha-axi') {
+    expect(skill).toContain('artium-axi ha-axi status')
+    expect(skill).toContain('Profile changes, config path, native journal commands, --config and --profile are unavailable.')
+    expect(skill).toContain('plain HTTP origins are unavailable')
+    return
+  }
   if (tool === 'unifi-axi') {
     expect(skill).toContain('--execute --confirm <digest> --request-id <stable-id>')
     expect(skill).toContain('createNetwork and createNetwork:UNMANAGED')

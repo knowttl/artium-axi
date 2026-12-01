@@ -99,6 +99,12 @@ export class CredentialProfile {
       delete this.inputSchema.then
       for (const name of ['origin', 'tokenOrigin']) this.inputSchema.properties[name] = { type: 'string', format: 'canonical-https-origin' }
     }
+    if (tool === 'ha-axi') {
+      this.inputSchema.required = ['origin', 'token']
+      this.inputSchema.properties.origin.format = 'canonical-https-origin'
+      this.inputSchema.properties.token.pattern = '^[\\x21-\\x7e]+$'
+      delete this.inputSchema.properties.writes
+    }
     if (tool === 'unifi-axi' || tool === 'proxmox-axi') {
       this.inputSchema.properties.origin = { type: 'string', format: 'canonical-https-origin' }
       if (tool === 'unifi-axi') {
@@ -317,7 +323,7 @@ export class CredentialProfile {
 
   prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean,
     hostFields: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
-    if (!['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'kubernetes-axi'].includes(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
+    if (!['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'].includes(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
     const parsed = this.parsed(value)
     // These administrator switches are host policy, not upstream profile fields.
     if (tool === 'falcon-axi' || tool === 'awx-axi' || tool === 'kubernetes-axi') delete parsed.value.allowWrites

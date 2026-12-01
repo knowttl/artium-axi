@@ -8,7 +8,7 @@ import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
 import { inputLimits, parseRunRequest } from '../shared/api.js'
 import type { RunInput } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
-import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
+import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, hasHaHelpOption, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
 import { technitiumToolInput } from './technitium-input.js'
 
 async function readBounded(stream: Readable, limit: number, stdinAlternative?: string): Promise<Buffer> {
@@ -96,7 +96,8 @@ export async function toolInput(tool: string, original: string[]) {
         && !(parsed.values.help && !args.includes('--help=false')) ? [[length + token.index, { name: token.name, value: token.value!, inline: token.inlineValue === true }]] : []))
     } catch { throw new ArtiumError('INVALID_INPUT') }
   }
-  if ((fileFlags.length || tool === 'az-axi') && !args.some(arg => ['--help', '-h', '--version', '-v', '-V'].includes(arg))) {
+  const help = tool === 'ha-axi' ? hasHaHelpOption(args) : args.some(arg => ['--help', '-h', '--version', '-v', '-V'].includes(arg))
+  if ((fileFlags.length || tool === 'az-axi') && !help) {
     for (let index = 0; index < args.length; index++) {
       if (args[index] === '--') break
       const selected = giteaFiles?.get(index)

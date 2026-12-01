@@ -23,6 +23,10 @@
     "version": "0.1.4",
     "integrity": "sha512-6WGsZ6QElQ38ugbCetjKjB9NPQd8fGVogBfJl7eiuezyfGdXNEKHsuJLDIA+qYnoyLcdPtHa6dMH2fZ9l573kw=="
   },
+  "@knowttl/ha-axi": {
+    "version": "0.1.0-alpha.0",
+    "integrity": "sha512-xSkP3GrINu3iNe6g3YPKdz6SAAJrgRoOMNMmU4YVHCF5G+JQcLRi7CVOs5dFFbLmIVcHA1zTRKG/y9uReEcjAw=="
+  },
   "@knowttl/technitium-axi": {
     "version": "0.1.1",
     "integrity": "sha512-hwsNnF+heZnqrsJdp9Y0M+zsjElqnhoRameyZGBoNmc2njKK/a+SNMynED49S+Ywyw88dJxIXifIxeRMEmRR2A=="

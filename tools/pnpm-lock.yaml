@@ -29,6 +29,9 @@ importers:
       '@knowttl/gitea-axi':
         specifier: 0.1.5
         version: 0.1.5
+      '@knowttl/ha-axi':
+        specifier: 0.1.0-alpha.0
+        version: 0.1.0-alpha.0
       '@knowttl/hybrid-axi':
         specifier: 0.1.6
         version: 0.1.6
@@ -132,6 +135,11 @@ packages:
   '@knowttl/gitea-axi@0.1.5':
     resolution: {integrity: sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w==}
     engines: {node: '>=24.11.0 <25'}
+    hasBin: true
+
+  '@knowttl/ha-axi@0.1.0-alpha.0':
+    resolution: {integrity: sha512-xSkP3GrINu3iNe6g3YPKdz6SAAJrgRoOMNMmU4YVHCF5G+JQcLRi7CVOs5dFFbLmIVcHA1zTRKG/y9uReEcjAw==}
+    engines: {node: '>=24.11.0'}
     hasBin: true
 
   '@knowttl/hybrid-axi@0.1.6':
@@ -1168,6 +1176,18 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
+  ws@8.23.0:
+    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   wsl-utils@1.0.1:
     resolution: {integrity: sha512-c16PKLIRxBYpR3jSWsdS7SFp0COm5SOQdiFjY818dYFHJbMGuLBszpF07LBWmOS1uzrHa9VGdynsEgoeKy0oOQ==}
     engines: {node: '>=20'}
@@ -1193,6 +1213,9 @@ packages:
 
   zod@4.3.6:
     resolution: {integrity: sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg==}
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -1277,6 +1300,15 @@ snapshots:
     dependencies:
       '@toon-format/toon': 2.3.1
       ajv: 8.20.0
+
+  '@knowttl/ha-axi@0.1.0-alpha.0':
+    dependencies:
+      '@toon-format/toon': 4.4.0
+      ws: 8.23.0
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@knowttl/hybrid-axi@0.1.6':
     dependencies:
@@ -2571,6 +2603,8 @@ snapshots:
 
   wrappy@1.0.2: {}
 
+  ws@8.23.0: {}
+
   wsl-utils@1.0.1:
     dependencies:
       is-wsl: 3.1.1
@@ -2592,3 +2626,5 @@ snapshots:
   zod@4.1.12: {}
 
   zod@4.3.6: {}
+
+  zod@4.6.7: {}

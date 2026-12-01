@@ -67,6 +67,7 @@ const values = {
   'technitium-axi': { origin: 'https://dns.example', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' },
   'shodan-axi': { origin: 'https://api.shodan.io', auth: 'api-key', apiKey: 'CANARY-shodan-key' },
   'gitea-axi': { origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY-gitea-token' },
+  'ha-axi': { origin: 'https://home.example', token: 'CANARY-ha-token' },
   'unifi-axi': { origin: 'https://controller.example', apiKey: 'CANARY-unifi-key' },
   'proxmox-axi': { origin: 'https://cluster.example', auth: 'api-token', tokenId: 'reader@pve!automation', token: 'CANARY-proxmox-token' },
   'gh-axi': { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' },
@@ -1048,7 +1049,7 @@ test.each([false, true])('rendered Azure and Graph controls reflect enabled=%s w
 })
 test.each([
   ['kubernetes-axi', true], ['technitium-axi', true], ['unifi-axi', true], ['proxmox-axi', true], ['ldap-axi', true], ['vectra-axi', true],
-  ['shodan-axi', false], ['gitea-axi', false], ['gh-axi', false], ['hybrid-axi', false], ['beyondtrust-axi', false],
+  ['shodan-axi', false], ['gitea-axi', false], ['ha-axi', false], ['gh-axi', false], ['hybrid-axi', false], ['beyondtrust-axi', false],
   ['checkpoint-axi', false], ['tenable-axi', false], ['awx-axi', false], ['ado-axi', false], ['mg-axi', false], ['falcon-axi', false], ['az-axi', false],
 ] as const)('%s displays its shared certificate field support', async (tool, supported) => {
   store.createInstance(tool, { name: 'certificate-support', description: '' }, values[tool], actor, Date.now())
@@ -1946,6 +1947,7 @@ test('admin list and detail expose write capability for every tool, including un
       { name: 'gitea-axi', capable: true, enabled: false, reason: null },
       { name: 'kubernetes-axi', capable: true, enabled: false, reason: null },
       { name: 'ssh-axi', capable: true, enabled: false, reason: null },
+      { name: 'ha-axi', capable: false, enabled: false, reason: expect.stringContaining('no dedicated write command') },
     ])
   for (const tool of tools) {
     const detail = await request('GET', `/${tool.name}`)
@@ -2374,6 +2376,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
     { name: 'gitea-axi', version: '0.1.5', health: { status: 'disabled' } },
     { name: 'kubernetes-axi', version: '0.1.7', health: { status: 'disabled' } },
     { name: 'ssh-axi', version: '0.2.0', health: { status: 'disabled' } },
+    { name: 'ha-axi', version: '0.1.0-alpha.0', health: { status: 'disabled' } },
   ])
   expect(read).not.toHaveBeenCalled()
   expect(network.requests).toEqual([])

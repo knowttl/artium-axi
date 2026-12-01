@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
+import { decode } from '@toon-format/toon'
 import adoInventory from '../../../tools/inventories/ado-axi.json' with { type: 'json' }
 import awxInventory from '../../../tools/inventories/awx-axi.json' with { type: 'json' }
 import azInventory from '../../../tools/inventories/az-axi.json' with { type: 'json' }
 import falconInventory from '../../../tools/inventories/falcon-axi.json' with { type: 'json' }
 import ghInventory from '../../../tools/inventories/gh-axi.json' with { type: 'json' }
 import giteaInventory from '../../../tools/inventories/gitea-axi.json' with { type: 'json' }
+import haInventory from '../../../tools/inventories/ha-axi.json' with { type: 'json' }
 import hybridInventory from '../../../tools/inventories/hybrid-axi.json' with { type: 'json' }
 import kubernetesInventory from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import mgInventory from '../../../tools/inventories/mg-axi.json' with { type: 'json' }
@@ -83,12 +85,11 @@ function scan(args: readonly string[], reader: Reader, raw: readonly string[]) {
 
 const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i
 const last = (flags: Map<string, string[]>, name: string) => flags.get(name)?.at(-1)
-function fileBody(name: string | undefined, input: RunnerInput): string | Uint8Array {
-  if (name === undefined) return ''
-  if (name === '-') return input.stdin ?? ''
-  const file = input.files?.find(file => file.name === name)
+function uploadedBody(name: string | undefined, files: RunnerInput['files']): string | Uint8Array {
+  const file = files?.find(file => file.name === name)
   return file ? Buffer.from(file.contentBase64, 'base64') : ''
 }
+const fileBody = (name: string | undefined, input: RunnerInput) => name === '-' ? input.stdin ?? '' : uploadedBody(name, input.files)
 const bodyFile = (flags: Map<string, string[]>, input: RunnerInput) => fileBody(last(flags, 'body-file'), input)
 
 export const kubernetesRawDelete = 'native -- delete'
@@ -144,6 +145,18 @@ const readers: Record<string, Reader> = {
       return { method, target, body: last(flags, 'body') ?? last(flags, 'form') ?? '' }
     } },
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
+  'ha-axi': { inventory: haInventory, request: (positionals, flags, input) => {
+    const body = uploadedBody(last(flags, positionals[0] === 'ws' ? 'payload-file' : 'body-file'), input.files)
+    if (positionals[0] === 'ws') return { method: haInventory.webSocketReads.includes(positionals[1] ?? '') ? 'GET' : 'POST', target: '', body }
+    const target = positionals[2] ?? ''
+    const query = (flags.get('query') ?? []).flatMap((pair): [string, string][] => {
+      const separator = pair.indexOf('=')
+      const name = separator > 0 ? pair.slice(0, separator).trim() : ''
+      return name ? [[name, pair.slice(separator + 1)]] : []
+    })
+    const path = target.includes('?') ? '' : (target.startsWith('/') ? target : `/api/${target}`).replace(/\/{2,}/g, '/')
+    return { method: (positionals[1] ?? '').toUpperCase(), target: path, body, query }
+  } },
   'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
   'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {
     const route = kubernetesRoute(positionals)
@@ -228,7 +241,20 @@ export function matchRawApiRoute(list: readonly string[], write: boolean, call: 
   })
 }
 
-export function upstreamStatus(stdout: string): number | null {
+export function haRawResult(stdout: string): { status: number | null, uncertain: boolean } {
+  try {
+    const { request, status, error, help } = decode(stdout) as
+      { request?: unknown, status?: unknown, error?: { code?: unknown }, help?: unknown }
+    return {
+      status: typeof request === 'string' && typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null,
+      uncertain: typeof error?.code === 'string' && Array.isArray(help)
+        && help.includes('The write outcome is unknown. Check Home Assistant state before sending it again.'),
+    }
+  } catch { return { status: null, uncertain: false } }
+}
+
+export function upstreamStatus(stdout: string, tool?: Adapter<unknown>['name']): number | null {
+  if (tool === 'ha-axi') return haRawResult(stdout).status
   const status = /^api_response:\r?\n(?:  .*\r?\n)*?  status: ([1-5]\d\d)\r?$/m.exec(stdout)?.[1]
   return status === undefined ? null : Number(status)
 }

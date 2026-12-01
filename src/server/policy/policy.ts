@@ -44,6 +44,10 @@ export function parseRawApiRoutes(stored: string | null) {
   return rawApiRoutesSchema.parse(stored === null ? { get: [], write: [] } : JSON.parse(stored))
 }
 
+export function rawApiRouteList(stored: string | null, effect: 'read' | 'write'): readonly string[] {
+  return parseRawApiRoutes(stored)[effect === 'write' ? 'write' : 'get']
+}
+
 export function rawApiGranted(db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean {
   if (credentialId !== undefined) return instanceGranted(db, userId, tool, credentialId, true)
   return !!db.prepare(`
@@ -72,8 +76,7 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
     .get(adapter.name) as { raw_api_mode: string, raw_api_routes: string | null }
   if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write'
-  const routes = parseRawApiRoutes(stored)
-  const list = write ? routes.write : routes.get
+  const list = rawApiRouteList(stored, effect)
   if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
   if (request === 'defer-route') return { readWrites: mode === 'read-writes', route: null }
   const callRequest = request ?? readRawApiCall(adapter, args, input)

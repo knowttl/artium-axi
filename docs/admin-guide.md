@@ -475,6 +475,7 @@ Device approval and refusal emit `device-approve` and `device-deny` events, with
 | LDAP | `read` from its inventory's read-only declaration. |
 | Falcon | Passive calls and write previews report `read`. Write executions with valid native journal activity report `write`, including traffic exclusion removals. Missing or invalid journal evidence leaves the action `unknown`. Search and MalQuery submissions have no native journal, so their audit action remains `unknown` even when a job or request ID is returned. |
 | ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. |
+| Home Assistant | Reads report `read`. Writes follow the open passthrough classification below. |
 | Technitium | Previews and reconciliation are read-classified; retained completed-mutation metadata and native audit IDs follow the [recovery guidance](runbook.md#retention-and-export). |
 | UniFi | Previews, receipt inspection and reconciliation are classified as reads; see its [native write boundary](safety.md#network-appliance-reads). |
 | Gitea | Previews and reconciliation calls are classified as reads; see its [native write boundary](safety.md#gitea-reads). |
@@ -493,7 +494,9 @@ The decision is `allowed` immediately before runner admission or `refused` on va
 The record identifies the authenticated user when available.
 The `run-terminal` record captures the execution outcome separately.
 When a native passthrough failure is classified as `UNKNOWN_OUTCOME`, the terminal record retains its original diagnostic in `error_code`.
-A call that reached the tool also emits a `raw-api-result` record with the exit code and the upstream HTTP status when the native tool reports one (null otherwise).
+A call that reached the tool also emits a `raw-api-result` record.
+Its outcome reflects the native exit code, and it carries the upstream HTTP status when Artium extracts one from the structured output (null otherwise).
+Home Assistant WebSocket decisions have a null path and record `GET` for reviewed read types or `POST` for other types.
 Body text and query values are never included in this decision journal, and audit persistence failure prevents forwarding.
 Records written before this change use the event name `ado-api` and cover only raw ADO mutations.
 See [GitHub setup](tool-credentials.md#github) for device connection, token lifecycle and reconnect guidance, and its [certificate trust exception](runbook.md#trusting-one-tool-from-the-administration-ui).
@@ -534,6 +537,8 @@ A path that cannot be normalized matches nothing, so it is refused whenever the 
 Empty segments, dot segments, encoded traversal, nested percent encodings, backslashes, controls, query strings and fragments cannot be normalized.
 Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native reads match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
 Hybrid Analysis write routes include the selected API root, such as `POST api/v2/search/terms` or `DELETE api/labs/hunting/yara-rules/*` with `--labs`.
+Home Assistant REST routes include the `api/` prefix, such as `POST api/services/**`.
+See the [Home Assistant boundary](safety.md#home-assistant) for how route lists affect WebSocket calls.
 Kubernetes `native -- delete --raw=<path>` can match configured `DELETE` write routes.
 Native writes without a resolvable HTTP path cannot match a configured write route.
 Vectra write routes match the versioned path for the selected instance.

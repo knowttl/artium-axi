@@ -18,8 +18,9 @@ import type { Runner, RunnerResult, RunnerLimits } from './runner.js'
 import { toolFailure, toolFailureCode } from '../health/diagnostic.js'
 import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { hostedStatus } from '../adapters/hosted-status.js'
+import { haHostedHelp } from '../adapters/ha.js'
 import { logRun } from './log.js'
-import { readRawApiCall, upstreamStatus } from '../policy/raw-api.js'
+import { haRawResult, readRawApiCall, upstreamStatus } from '../policy/raw-api.js'
 import type { ProtectedResults } from '../protected-results.js'
 import { kubernetesRequestCommand } from './kubernetes-requests.js'
 import { proxmoxTrust, type ProxmoxAccess } from './proxmox.js'
@@ -55,6 +56,7 @@ export async function runTool<Credential>(
 ): Promise<RunnerResult & { instance?: string }> {
   return logRun({ requestId: context.requestId, tool: adapter.name }, async observe => {
     let userId: string | null = null
+    let delegation: ReturnType<typeof verifyPrincipal>['delegation'] | undefined
     let delegationId: string | null = null
     let familyId: string | undefined
     let readOnly = false
@@ -103,7 +105,8 @@ export async function runTool<Credential>(
     try {
       const principal = authenticate === verifyAccessToken ? verifyPrincipal(db, token) : null
       userId = principal?.userId ?? authenticate(db, token)
-      delegationId = principal?.delegation?.id ?? null
+      delegation = principal?.delegation
+      delegationId = delegation?.id ?? null
       familyId = principal?.familyId
       readOnly = principal?.delegation?.readOnly ?? false
       checkToolPolicy(db, userId, adapter.name)
@@ -150,20 +153,20 @@ export async function runTool<Credential>(
         credentialCommands = [...new Set(operations.filter(operation => credentialIssuingCommand(adapter.name, operation.command)).map(operation => operation.command))]
       }
       if (!adapter.prepareForCaller && !reference) {
-        const delegation = principal?.delegation
+        const activeDelegation = delegation
         const command = selectionCommand
         const callerId = userId
         let eligible: ((candidate: CredentialInstance) => boolean) | undefined
-        if (instance === undefined && delegation && command && rawApiCommand(adapter, command)) {
+        if (instance === undefined && activeDelegation && command && rawApiCommand(adapter, command)) {
           if (adapter.rawApi?.help(args, input)) {
-            const visible = delegatedDiscovery(db, callerId, delegation, [adapter], resolver)[0]?.apiInstances.get(command)?.visible
+            const visible = delegatedDiscovery(db, callerId, activeDelegation, [adapter], resolver)[0]?.apiInstances.get(command)?.visible
             if (visible?.size) eligible = candidate => visible.has(candidate.id)
           } else {
             eligible = candidate => rawApiGranted(db, callerId, adapter.name, candidate.id)
-              && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, candidate.id))
+              && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(activeDelegation.scopeJson, adapter, command, candidate.id))
           }
         }
-        try { reference = await resolveReference(callerId, delegation, command, eligible) }
+        try { reference = await resolveReference(callerId, activeDelegation, command, eligible) }
         catch (error) {
           const named = instance === undefined ? undefined : db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND name = ?').get(adapter.name, instance) as { id: string, name: string } | undefined
           resolutionFailure = { error, credentialId: named?.id, instance: named?.name }
@@ -215,7 +218,7 @@ export async function runTool<Credential>(
       if (!apiCall || !done || apiResultRecorded) return
       apiResultRecorded = true
       audit.record({ ...identity, event: 'raw-api-result', outcome: done.exitCode === 0 ? 'success' : 'failure',
-        upstreamStatus: upstreamStatus(done.stdout), exitCode: done.exitCode })
+        upstreamStatus: upstreamStatus(done.stdout, adapter.name), exitCode: done.exitCode })
     }
     for (const command of credentialCommands) audit.record({ ...identity, event: 'credential-issue', targetId: command, outcome: 'attempt' })
     for (const file of adapter.sensitiveInput?.(args, input) ? [] : input.files ?? []) {
@@ -365,6 +368,11 @@ export async function runTool<Credential>(
         return invoke()
       })
       if (!prepared.preview) completed = { ...result, outputBytes: { ...result.outputBytes } }
+      if (adapter.name === 'ha-axi' && prepared.invocation?.help && result.exitCode === 0) {
+        const commands = delegation ? delegatedDiscovery(db, userId, delegation, [adapter], resolver, reference?.id)[0]?.commands ?? [] : undefined
+        const stdout = haHostedHelp(result.stdout, commands)
+        result = { ...result, stdout, outputBytes: { ...result.outputBytes, stdout: Buffer.byteLength(stdout) } }
+      }
       if (awxPreviewKey && args.includes('--dry-run') && result.exitCode === 0 && !result.timedOut && !result.truncated.stdout && !result.truncated.stderr) previews.add(awxPreviewKey)
       if (result.exitCode !== 0 && result.completedMutation) throw Object.assign(new RunnerError('UNKNOWN_OUTCOME'), {
         processStarted: true, durationMs: result.durationMs, outputBytes: result.outputBytes, truncated: result.truncated,
@@ -450,7 +458,8 @@ export async function runTool<Credential>(
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
     const uncertaintyCodes = passthroughWrite ? passthroughUncertaintyCodes[adapter.name] : undefined
     const uncertain = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN'
-      || (uncertaintyCodes ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN']).includes(errorCode))
+      || (uncertaintyCodes ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN']).includes(errorCode)
+      || passthroughWrite && adapter.name === 'ha-axi' && haRawResult(result.stdout).uncertain)
     const outcome = uncertain ? 'UNKNOWN_OUTCOME' : 'completed'
     recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown',
       outcome, exitCode: result.exitCode,
