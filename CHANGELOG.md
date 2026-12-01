@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.62](https://github.com/knowttl/artium-axi/compare/v0.0.61...v0.0.62) (2026-12-01)
+
+
+### Features
+
+* **server:** enable managed passthrough writes ([#604](https://github.com/knowttl/artium-axi/issues/604)) ([e200ad5](https://github.com/knowttl/artium-axi/commit/e200ad5c419785cee87554bdc32f427a3ab6dd59))
+
 ## [0.0.61](https://github.com/knowttl/artium-axi/compare/v0.0.60...v0.0.61) (2026-12-01)
 
 
