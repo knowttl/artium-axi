@@ -637,7 +637,7 @@ See [supported Falcon capabilities](safety.md) and [upstream permissions and lic
 ### Falcon exclusion removal recovery
 
 Check the exclusion list before attempting another removal if the outcome is uncertain, the second read fails, or the result is `PENDING_REMOVE`.
-When the output includes a reconciliation query, run it with `artium-axi falcon-axi identity graphql` on the same managed instance.
+When the output includes a reconciliation query, keep its `--query` argument and run it through `artium-axi --instance <instance> falcon-axi identity graphql`, using the same managed instance as the removal.
 Retain the native journal for [audit reconciliation](#retention-and-export).
 
 ### SSH execution recovery and retention

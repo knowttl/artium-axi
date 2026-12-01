@@ -99,7 +99,8 @@ Sending a raw API request requires the separate [Raw API permission](safety.md#r
 `artium-axi ado-axi api <relative-path>` defaults to GET without a body; add `--paginate` on GET to follow continuation tokens for JSON responses, without `--raw`.
 Use `--fields` with a JSON response to select comma-separated fields, for example `artium-axi ado-axi api _apis/projects --no-project --fields id,name`.
 Field selection applies to each item in a collection or to the response object for a single resource, and cannot be combined with `--raw`.
-If an unknown route returns `NOT_FOUND` with a path hint, check that the relative REST path starts with `_apis/`.
+An unknown raw GET route can return `NOT_FOUND` after an HTTP 404 or when Azure DevOps serves a sign-in page despite a working credential.
+Use the managed CLI example in the path hint to check the `_apis/` prefix and route.
 For a listed write, use `artium-axi ado-axi api _apis/wit/workitems/42 -X PATCH --content-type json-patch --body '[{"op":"add","path":"/fields/System.Title","value":"Synthetic title"}]' --no-project`.
 Select POST, PATCH, PUT or DELETE with `-X <method>`, `--method <method>` or a positional method before the path; if both forms are supplied, they must agree.
 Writes require the [supported write permissions](safety.md#write-gates-by-tool) and a matching administrator [write route pattern](admin-guide.md#server-settings-and-custody).
