@@ -196,7 +196,9 @@ Tenable uploads local inputs for the `adapterBoundary.inputFileFlags` declared i
 Its run API accepts uploaded leaf names or `-` for explicit stdin; server file paths are unavailable.
 Falcon `--body-file` and `--query-file` also accept local uploads or `-` for bounded stdin.
 For `artium-axi falcon-axi identity graphql --query @query.graphql`, the CLI uploads the local file and sends its leaf name.
-Run API callers must supply `--query @<leaf-name>` and a matching named upload; an unmatched value is refused and server paths are never read.
+Run API callers upload the document with separate arguments `--query @<leaf-name>` and a matching named upload.
+If a call repeats `--query`, the final value controls upload handling.
+An unmatched upload reference is refused, and server paths are never read.
 Check Point uploads private JSON inputs with `--input <local-file>`; the server receives only the uploaded leaf and materializes a private file for the pinned native parser.
 Check Point stdin and server paths are unavailable.
 Proxmox `--protected-input` accepts a private piped JSON object containing only `api` and `secrets`, at most 64 KiB; both fields must be objects.
@@ -463,9 +465,9 @@ Wildcard command patterns are not supported.
 For a shared-credential tool, add repeatable `--instance '<tool:name>'` to limit all selections of that tool to the named instances.
 Without a limit, a selection covers every instance the creator can use, including later ones.
 For credential issuance, a selection such as `--exact 'awx-axi:user token-create' --write` opts into the reviewed operation.
-Exact API, raw and native picks and Falcon `identity graphql` are read grants that never send a write.
-Use repeatable `--api-write '<tool:command>'` with `--write` to select one that may also send writes, for example `--api-write 'falcon-axi:identity graphql' --write`.
-An API write pick on any other command is refused at creation.
+Use repeatable `--api-write '<tool:command>'` with `--write` to select an eligible command for API writes, for example `--api-write 'falcon-axi:identity graphql' --write`.
+Use the exact command spelling in the reviewed inventory.
+See [delegated capability boundaries](safety.md#delegated-sessions) for eligible commands and read-grant behavior.
 Exact selections can be used alone or alongside tool-wide grants; see the [credential-producing boundary](safety.md#delegated-sessions) before selecting them.
 SSO creators use `--sso` instead of `--password-stdin` and approve the displayed browser code.
 Use `artium-axi token list` and `artium-axi token revoke <id>` to manage tokens.
@@ -479,7 +481,7 @@ Use a separate OS user, container, or host when that separation matters.
 
 The bearer API creates tokens with `POST /v1/account/tokens`, requiring an `x-artium-reauth-ticket` from recent authentication.
 The [API schemas](../src/shared/api.ts) own creation, scope, exchange and creation-response contracts (`createDelegationSchema`, `delegationScopeSchema`, `delegatedExchangeSchema` and `createdDelegationSchema`).
-To combine a tool-wide grant and an exact pick, include separate entries for that tool.
+Use separate scope entries to combine tool-wide access, exact read grants and exact API write grants.
 `GET /v1/account/tokens` lists the creator's tokens, and `POST /v1/account/tokens/<id>/revoke` revokes one.
 These account endpoints also accept a normal browser session; browser mutations require CSRF protection, and creation requires recent identity confirmation instead of a bearer reauthentication ticket.
 See [Account token management](admin-guide.md#browser-administration) for the browser screens.

@@ -215,7 +215,8 @@ Temporary access tokens are managed separately on Account.
 When creation is enabled, select tool-wide access, exact commands, or both.
 Choose read-only or writable access, a date or duration within the administrator's lifetime cap, and whether the token can be reused.
 API, raw, native and passthrough commands selected in the browser receive read grants.
-Use `artium-axi token create --api-write` with `--write` to create API write grants.
+The Account and Admin token tables mark stored API write selections as **API write grant**.
+See [delegated token commands](client-reference.md#delegated-tokens) to create an API write grant.
 For each shared-credential tool, choose instances for all its selections or leave them unselected to allow every instance you can use; see [delegated sessions](safety.md#delegated-sessions) for overlapping grants and the SSH boundary.
 Creation requires recent identity confirmation.
 Copy the token from the **Copy your token now** dialog before selecting **Done**, pressing Escape or leaving the page, since Account displays the value only once.
@@ -236,7 +237,8 @@ The name is 1 to 32 lowercase letters, digits and hyphens, never starts with a h
 New instances start enabled and read-only.
 Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` when more than one enabled, configured instance is granted to the caller; handle-based commands use their existing handle instead, as described in the [command reference](commands.md).
 For AWX, save the controller address in the sheet, then open the instance to inspect its certificate, save credentials and edit its description.
-**Edit** changes the description and the read-only switch; the tool's Write permissions stay the ceiling and an instance can only narrow them.
+**Edit** changes the description and the read-only switch.
+An instance can narrow the tool's Write permissions and block [Falcon passthrough writes](safety.md#azure-falcon-and-vectra-reads).
 Open an instance to change its connection, test it, inspect and trust its certificates, enable or disable it, or delete it.
 Certificate trust is per instance because it belongs to the instance's credential.
 Deleting needs the instance name typed and removes its credential, certificate trust and health; audit history is kept.
@@ -282,7 +284,7 @@ See [credential rotation](runbook.md#roles-credentials-and-health).
 Use the **Write permissions** tab (`?tab=writes`) on a tool page to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the switch.
-Falcon's switch governs named operations. Its passthrough writes follow separate access rules.
+See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this switch.
 Review the current grant, actions enabled by the switch and actions that always stay blocked.
 For AWX, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default, and review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection.
@@ -299,9 +301,9 @@ See the [Vectra supported boundary and native write gates](safety.md) before sel
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
 Choose **Save write permissions** and confirm the change, completing identity confirmation if requested.
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
-The **Advanced** tab (`?tab=advanced`) shows the saved write state, which covers named write permissions for Falcon.
+The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 **Replace settings** replaces native settings subject to the per-person grant rules below.
-Omitting write settings disables the permissions those settings control. Falcon passthrough writes follow their separate access rules.
+Omitting write settings disables the permissions those settings control.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save.
 Each save records an `admin-change` audit event; changes to Kubernetes session grants or Shodan scan, stream, write and export grants include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).
@@ -511,18 +513,13 @@ Raw API access has two administrator settings, both separate from enabling a too
 Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
 Falcon, Tenable and AWX offer all three modes.
 Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes.
-Both [Raw API access](safety.md#raw-api-access) settings must permit a call, and a new tool grant starts without raw access.
-Tenable raw writes and previews require Allow writes and its exact raw operation.
-See the [AWX write boundary](safety.md#write-gates-by-tool) for its additional raw write grants and confirmation rules.
-Falcon `raw write` is write-classified and sends immediately without a preview or confirmation.
-It requires Read and writes mode, a role raw grant for the instance and a match to any configured write routes.
-Read-only instances, read-only delegated tokens and delegated read grants refuse Falcon raw writes.
+Both settings must permit a call, and a new tool grant starts without raw access.
+See [Raw API access](safety.md#raw-api-access) for each tool's write gates.
 Each change is recorded as an `admin-change` audit event for the tool, with actions such as `set-tool-raw-api-read` and `grant-role-raw-api`; a request that changes nothing records nothing.
 
 Each tool with raw API routes also has route patterns, set under **Route patterns** on its **Raw API** tab.
 They are never accepted from a client or forwarded to the tool, and each change is an `admin-change` event with action `set-tool-raw-api-routes` listing the added and removed patterns.
-Outside Falcon, an empty write route list refuses all raw writes.
-Falcon may send raw writes with an empty route list.
+The tab shows whether write routes are optional for the tool.
 Tools whose raw routes can only read show GET routes only.
 Each write route is a method and a relative path, such as `PATCH _apis/wit/workitems/*`; the method is `POST`, `PATCH`, `PUT` or `DELETE`.
 GET routes are optional relative paths; with none, raw reads may use any path, and with some, a raw read must match one.

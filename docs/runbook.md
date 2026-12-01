@@ -487,7 +487,7 @@ Users with no enabled granted tools receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
-Write access ships with each write-capable tool but defaults to off independently of whether the tool is enabled.
+Administrator write switches default to off independently of whether the tool is enabled.
 Follow [browser administration](admin-guide.md#browser-administration) to use the **Write permissions** tab or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
@@ -520,7 +520,7 @@ Tool lists and health responses report `readOnly`; LDAP remains fixed read-only.
 GitHub writes require exact administrator-selected operations and Artium-owned preview/confirmation; see [GitHub setup](tool-credentials.md#github) for the tiers and interrupted-write recovery.
 Existing explicit write opt-ins are preserved; omitted grants remain off.
 The write-access endpoint rejects changes for LDAP with the fixed read-only reason.
-See the [Falcon capability boundary](safety.md#write-gates-by-tool) for exact lifecycle grants and independent RTR execution gates.
+See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for named and passthrough write gates.
 
 For shared-credential rotation, obtain the replacement through the owner's approved process, then open the tool at `/admin/tools`.
 SSH uses the [dedicated rotation flow](#ssh-rotation) rather than the shared-credential editor.
@@ -638,7 +638,8 @@ See [supported Falcon capabilities](safety.md) and [upstream permissions and lic
 
 Check the exclusion list before attempting another removal if the outcome is uncertain, the second read fails, or the result is `PENDING_REMOVE`.
 When the output includes a reconciliation query, keep its `--query` argument and run it through `artium-axi --instance <instance> falcon-axi identity graphql`, using the same managed instance as the removal.
-Retain the native journal for [audit reconciliation](#retention-and-export).
+Retain the named command's native journal for [audit reconciliation](#retention-and-export).
+If a Falcon passthrough write has an uncertain result, inspect the affected upstream state through the same instance before retrying the write.
 
 ### SSH execution recovery and retention
 
@@ -1035,9 +1036,10 @@ Falcon, Tenable and AWX are not included in that migration; their raw access rem
 This is a one-time compatibility migration; tools and grants created afterward retain the default raw restrictions.
 Migration 034 applies the same one-time treatment to Kubernetes, whose `native --` commands now require Raw API access: existing Kubernetes tool rows move to `read` and existing role grants gain raw access.
 During upgrade acceptance, check raw reads and mutation refusals separately from named commands; see the [administrative limitations](admin-guide.md#server-settings-and-custody).
-Delegated API, raw, native and Falcon `identity graphql` selections minted before API write grants existed are read grants after upgrade and refuse writes; mint a new token with `--api-write` where writes are needed.
-Falcon `raw write` and `identity graphql` mutations no longer need Allow writes or a `raw write` operation grant.
-A saved `raw write` operation is ignored and dropped on the next write-access save.
+Existing delegated API selections become [read grants](safety.md#delegated-sessions) without a database migration.
+Mint a new token using the [API write grant syntax](client-reference.md#delegated-tokens) where delegated writes are needed.
+Review existing writable Falcon instances against the [passthrough access rules](safety.md#azure-falcon-and-vectra-reads) during upgrade.
+The Write permissions tab ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.
 Existing credentials become `default` instances with an empty description, enabled and without the instance read-only flag, preserving their IDs, encrypted contents, revisions and update attribution.
 Saved health records become keyed by credential ID, certificate trust stays attached, and existing role tool grants default to all instances.
