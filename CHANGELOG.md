@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.61](https://github.com/knowttl/artium-axi/compare/v0.0.60...v0.0.61) (2026-12-01)
+
+
+### Features
+
+* enable Falcon passthrough writes and delegated API write grants ([#602](https://github.com/knowttl/artium-axi/issues/602)) ([1859d0e](https://github.com/knowttl/artium-axi/commit/1859d0ecc238570c50e58949b5d77576ce749d08))
+
 ## [0.0.60](https://github.com/knowttl/artium-axi/compare/v0.0.59...v0.0.60) (2026-12-01)
 
 
