@@ -487,7 +487,7 @@ Users with no enabled granted tools receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
-Administrator write switches default to off independently of whether the tool is enabled.
+Administrator switches for named writes default to off independently of whether the tool is enabled.
 Follow [browser administration](admin-guide.md#browser-administration) to use the **Write permissions** tab or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
@@ -598,7 +598,9 @@ For a non-zero tool exit, keep the stderr request ID described in [client output
 Artium errors include a server `requestId` in their TOON error envelope; follow `next`.
 Every server response also carries `x-artium-request-id`, and browser error pages display the ID.
 Client-local failures have no server request ID; follow the [client error guidance](client-reference.md#toon-output-behavior).
-Never retry a write with `OUTCOME_UNKNOWN` or `UNKNOWN_OUTCOME` until you have checked current state.
+If a write returns `OUTCOME_UNKNOWN` or `UNKNOWN_OUTCOME`, check the affected upstream state before sending it again.
+Use the returned read-back command when available, and inspect related resources and any additional pages.
+A native diagnostic can also accompany an `UNKNOWN_OUTCOME` terminal audit record. See [Audit screen and API](admin-guide.md#audit-screen-and-api).
 When escalating, send the administrator the request ID, tool name and time, without credentials or potentially sensitive command output.
 
 Administrators can open `/admin/audit?requestId=<id>` to inspect run-start and run-terminal evidence for admitted runs, or denial evidence for refused calls.
@@ -701,16 +703,16 @@ See [AWX result retrieval](commands.md) and its [security boundary](safety.md#wr
 
 SQLite audit retention runs at startup and daily, deleting events strictly older than the captured 90-day cutoff in batches of at most 500.
 Each batch commits its count and cutoff with the deletion.
-Azure, ordinary Graph runs and Vectra use isolated native journals at `<configured write-log path>.runs/run-*/writes.log`.
+The runner creates isolated run directories for Azure, Graph and Vectra at `<configured write-log path>.runs/run-*/`.
+Native write evidence, when emitted, goes to `writes.log` in that directory.
 At startup and daily, retention removes run directories whose modification time is strictly older than 90 days, after validating any journal present.
 Graph and Vectra keep each run's native intent/outcome entries together; the legacy Vectra journal still retains paired entries with its existing daily cutoff.
-Graph raw `api post`, `put`, `patch` and `delete` writes send once without a native journal; inspect the target with reads before retrying an uncertain result.
-Vectra `api post`, `put`, `patch` and `delete` writes, Hybrid Analysis API writes and Tenable `raw write` also send once without a native journal; inspect the target with reads before retrying an uncertain result.
+For passthrough writes, see [write recovery](#troubleshoot-a-failed-tool-call) and [audit action classification](admin-guide.md#audit-screen-and-api).
 Graph mail downloads instead retain native intent/outcome journals at `<configured write-log path>.<transferId>`; run-journal retention does not prune these files.
 Falcon write executions use isolated run directories at `<configured write-log path>.runs/run-*/`, with native journal evidence in `writes.log` when emitted.
 These directories expire under the same 90-day retention.
 Passive reads and write previews create no isolated run journals.
-Tenable, Hybrid Analysis and Check Point writes each keep one shared native journal at `<database directory>/tool-logs/<tool>/writes.log` so sequential and concurrent invocations retain native intent replay protection.
+Tenable, Hybrid Analysis and Check Point named writes each keep one shared native journal at `<database directory>/tool-logs/<tool>/writes.log` so sequential and concurrent invocations retain native intent replay protection.
 Check Point downloads use host-owned transfer audit evidence with empty native journal fields; the upstream downloader emits no native journal.
 These journals are not pruned by run-journal retention.
 Tenable and Hybrid Analysis reserve intent IDs indefinitely; deleting old entries would allow a previously reserved intent to execute again.
@@ -829,7 +831,7 @@ There is no automatic pruning of these native records; monitor their growth and 
 
 Gitea keeps its shared dispatch journal at `<database directory>/tool-logs/gitea-axi/writes.log` and native receipts and attempt guards in the adjacent `write-receipts/` directory.
 These files survive calls and restarts and are not automatically pruned; preserve them together when backing up or recovering write state so replay protection remains intact.
-Gitea API POST, PUT, PATCH and DELETE calls send once without a receipt, so `write reconcile` does not cover them; inspect remote state with reads before retrying an uncertain result.
+For an uncertain Gitea API write, follow the [remote state check](#troubleshoot-a-failed-tool-call).
 After an uncertain named Gitea write, including native `WRITE_OUTCOME_UNKNOWN`, use `artium-axi gitea-axi write reconcile UUID` with the preview's confirmation UUID to inspect the receipt and current remote observations.
 Reconciliation remains available when writes are disabled, subject to the current tool grant and managed credential.
 Do not retry the mutation or delete its receipt or attempt guards; native guards refuse redispatch.
@@ -847,6 +849,7 @@ Set a capacity alert with enough headroom for writes and backups, and expand sto
 Do not delete replay-protection journals to reclaim space; reconcile malformed evidence before arranging cleanup.
 AWX's upstream journal stays in its isolated per-call state directory and is removed with that directory after the call; Artium retains its host audit without a second persistent AWX journal.
 AWX writes returning native `CONTROLLER_UNREACHABLE` or `SERVER_BUSY` are reported as `UNKNOWN_OUTCOME` because the controller may have applied the change before the response failed.
+After an uncertain raw AWX write, inspect the resource targeted or created by the request, which may differ from the mutation URL.
 After an unknown credential creation or copy outcome, including `team credential-create`, reconcile through `artium-axi awx-axi credential list --limit 100`.
 After an unknown execution-environment create or rename outcome, reconcile through `artium-axi awx-axi execution-environment list --limit 100` and inspect the matching environment with `execution-environment show <id|name>`, including the new name after a rename.
 After an unknown notification-template create or rename outcome, reconcile through `artium-axi awx-axi notification-template list --limit 100` and inspect the matching template with `notification-template show <id|name>`, including the new name after a rename.
@@ -1038,12 +1041,15 @@ Migration 031 sets the tools listed in its [migration](../src/server/store/migra
 Falcon, Tenable and AWX are not included in that migration; their raw access remains subject to the [default restrictions](safety.md#raw-api-access).
 This is a one-time compatibility migration; tools and grants created afterward retain the default raw restrictions.
 Migration 034 applies the same one-time treatment to Kubernetes, whose `native --` commands now require Raw API access: existing Kubernetes tool rows move to `read` and existing role grants gain raw access.
-During upgrade acceptance, check raw reads and mutation refusals separately from named commands; see the [administrative limitations](admin-guide.md#server-settings-and-custody).
+During upgrade acceptance, verify raw reads, permitted passthrough writes and expected refusals separately from named commands. See the [administrative limitations](admin-guide.md#server-settings-and-custody).
 Existing delegated API selections become [read grants](safety.md#delegated-sessions) without a database migration.
 Mint a new token using the [API write grant syntax](client-reference.md#delegated-tokens) where delegated writes are needed.
-Review existing writable Falcon instances against the [passthrough access rules](safety.md#azure-falcon-and-vectra-reads) during upgrade.
+Review existing Raw API modes, route patterns and role raw grants on writable instances during upgrade.
+An existing `read-writes` setting can admit the newly supported writes under the [Raw API access rules](safety.md#raw-api-access), even with the named write switch off.
+Review writable SSH host grants against the [SSH execution boundary](safety.md#ssh-reads).
 The Write permissions tab ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
-It treats a legacy Tenable `raw-write` operation the same way; Tenable `raw write` and the Vectra and Hybrid Analysis API writes now follow the [Raw API access rules](safety.md#raw-api-access), so review writable instances and Raw API modes for these tools during upgrade.
+Tenable's retired `raw-write` selection is also ignored and removed on a successful save.
+If that was the only selected operation, the tab shows named writes as disabled.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.
 Existing credentials become `default` instances with an empty description, enabled and without the instance read-only flag, preserving their IDs, encrypted contents, revisions and update attribution.
 Saved health records become keyed by credential ID, certificate trust stays attached, and existing role tool grants default to all instances.

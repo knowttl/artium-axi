@@ -103,8 +103,8 @@ The [client reference](docs/client-reference.md#command-surface-and-subcommands)
 
 ## Safety
 
-The administrator write switches default to off, and tool access requires a role grant.
-See the [Falcon passthrough rules](docs/safety.md#azure-falcon-and-vectra-reads) before granting access to a writable Falcon instance.
+Administrator switches for named writes default to off, and tool access requires a role grant.
+See the [Raw API boundary](docs/safety.md#raw-api-access) and [SSH execution boundary](docs/safety.md#ssh-reads) before granting passthrough access.
 Some reads, such as Hybrid Analysis quick scans, transmit samples or URLs.
 There is no universal Artium confirmation flag or `ARTIUM_AXI_READ_ONLY` environment switch.
 Administrators keep writes disabled or narrow operation allowlists; native gates can require preview, `--execute` and exact `--confirm`.

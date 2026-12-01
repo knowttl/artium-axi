@@ -300,7 +300,8 @@ Check Point name-only event actions use exact `event.action.<name>` entries adde
 Check Point email/attachment downloads are separately selected and use [host-owned CLI confirmation](client-reference.md#check-point-email-and-attachment-saving), while mutations retain their native gates.
 See the [Vectra supported boundary and native write gates](safety.md) before selecting operations.
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
-Tenable `raw write` and the Vectra and Hybrid Analysis API writes are not selectable here; they follow [Raw API access](safety.md#raw-api-access), and saving Tenable write permissions drops a retired `raw-write` selection.
+Tenable `raw write` and the Vectra and Hybrid Analysis API writes follow [Raw API access](safety.md#raw-api-access).
+See the [upgrade runbook](runbook.md#backup-restore-and-upgrade-rollback) for retired Tenable write selections.
 Choose **Save write permissions** and confirm the change, completing identity confirmation if requested.
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
 The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
@@ -470,16 +471,17 @@ Device approval and refusal emit `device-approve` and `device-deny` events, with
 
 | Tool or call | `run-terminal` action classification |
 | --- | --- |
-| Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run; `read` when a successful run leaves its supported journal absent or empty; `unknown` for calls requiring journal evidence when failures have no journal records or evidence is malformed or unreadable. Journal activity includes mutation intents and does not guarantee a remote change succeeded. Azure, Graph and Vectra raw API writes have no native journal, so their action remains `unknown`. |
+| Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run. A successful read without journal records reports `read`. Missing evidence on failure or malformed or unreadable evidence reports `unknown`. Journal activity includes mutation intents and does not guarantee a remote change succeeded. |
 | LDAP | `read` from its inventory's read-only declaration. |
 | Falcon | Passive calls and write previews report `read`. Write executions with valid native journal activity report `write`, including traffic exclusion removals. Missing or invalid journal evidence leaves the action `unknown`. Search and MalQuery submissions have no native journal, so their audit action remains `unknown` even when a job or request ID is returned. |
-| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. Open passthrough writes without native journal evidence report `unknown`. |
+| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. |
 | Technitium | Previews and reconciliation are read-classified; retained completed-mutation metadata and native audit IDs follow the [recovery guidance](runbook.md#retention-and-export). |
 | UniFi | Previews, receipt inspection and reconciliation are classified as reads; see its [native write boundary](safety.md#network-appliance-reads). |
 | Gitea | Previews and reconciliation calls are classified as reads; see its [native write boundary](safety.md#gitea-reads). |
-| Kubernetes | Preparation, saved previews and server dry runs report `read`; confirmation and native passthrough writes are write-classified calls. |
+| Kubernetes | Preparation, saved previews and server dry runs report `read`. |
 | GitHub | Uses host classification; see its [supported boundary](safety.md). |
-| Tenable, Hybrid Analysis and Check Point | Writes use shared native journals with invocation-specific attribution; see the [retention and export runbook](runbook.md#retention-and-export). Tenable `raw write` and Hybrid Analysis API writes have no native journal, so their action remains `unknown`. |
+| Tenable, Hybrid Analysis and Check Point | Named writes use shared native journals with invocation-specific attribution. See the [retention and export runbook](runbook.md#retention-and-export). |
+| Open passthrough writes through the tool runner | The action is `unknown` without native journal evidence, including after a successful call. |
 | BeyondTrust | Executed writes report `write` when their isolated native intent is present, otherwise `unknown`; `native_audit_id` carries the native intent ID or the durable host fallback ID. |
 | All tools | Recovered interrupted runs report `unknown`. |
 
@@ -488,7 +490,9 @@ Workspace and session controls emit `admin-change` records with `kubernetes-work
 Every identifiable raw API call on any tool emits a `raw-api` decision record, allowed or refused; the [API contract](../src/shared/api.ts) owns its argument fields.
 Its arguments carry the method, normalized path (null when no safe path exists), query parameter names with SHA-256 hashes of their values, the decision, the matched route pattern (null when none applied), and the SHA-256 and byte length of the request body.
 The decision is `allowed` immediately before runner admission or `refused` on validation, policy or credential refusal.
-The record identifies the authenticated user when available; execution outcome remains in the normal run-terminal record.
+The record identifies the authenticated user when available.
+The `run-terminal` record captures the execution outcome separately.
+When a native passthrough failure is classified as `UNKNOWN_OUTCOME`, the terminal record retains its original diagnostic in `error_code`.
 A call that reached the tool also emits a `raw-api-result` record with the exit code and the upstream HTTP status when the native tool reports one (null otherwise).
 Body text and query values are never included in this decision journal, and audit persistence failure prevents forwarding.
 Records written before this change use the event name `ado-api` and cover only raw ADO mutations.
@@ -513,7 +517,6 @@ See the [API contract](../src/shared/api.ts) and [retention and export runbook](
 
 Raw API access has two administrator settings, both separate from enabling a tool, granting it to a role or enabling Allow writes.
 Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
-Falcon, Tenable and AWX offer all three modes.
 Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes.
 Both settings must permit a call, and a new tool grant starts without raw access.
 See [Raw API access](safety.md#raw-api-access) for each tool's write gates.

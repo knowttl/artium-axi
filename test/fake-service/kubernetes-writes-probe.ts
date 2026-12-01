@@ -181,22 +181,23 @@ await withFakeService(async ({ directory, port, send }) => {
     assert.equal((await success(['confirm', scopedPlan.request, '--digest', scopedPreview.digest], scopedHeaders)).complete, true)
     await writes(false)
     allowRawApi(db, 'kubernetes-axi', 'read-writes', [])
-    const nativeCreate = (name: string) => ['native', '--', 'create', 'configmap', name, '--from-literal=mode=native']
+    const nativePatch = (mode: string, resourceVersion: string) => ['native', '--', 'patch', 'configmap', 'synthetic-delegated',
+      '--type=merge', '--patch', JSON.stringify({ metadata: { uid: 'uid-synthetic-delegated', resourceVersion }, data: { mode } })]
     const beforeNative = (await evidence()).mutations
-    const nativeWrite = await invoke(nativeCreate('synthetic-native'))
+    const nativeWrite = await invoke(nativePatch('native', '1'))
     assert.equal(nativeWrite.statusCode, 200, nativeWrite.body)
     assert.equal(nativeWrite.json().exitCode, 0, nativeWrite.body)
     assert.equal((await evidence()).mutations, beforeNative + 1)
     db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'kubernetes-axi'").run()
-    assert.equal((await invoke(nativeCreate('synthetic-read-only'))).json().error.code, 'FLAG_BLOCKED')
+    assert.equal((await invoke(nativePatch('read-only', '2'))).json().error.code, 'FLAG_BLOCKED')
     db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'kubernetes-axi'").run()
     const nativeToken = (apiWrites?: true) => {
       const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic native', readOnly: false, reusable: false,
-        scope: { tools: [{ tool: 'kubernetes-axi', commands: ['native -- create configmap'], ...(apiWrites ? { apiWrites } : {}) }] }, expiresAt: Date.now() + 60000 }, [adapter])
+        scope: { tools: [{ tool: 'kubernetes-axi', commands: ['native -- patch'], ...(apiWrites ? { apiWrites } : {}) }] }, expiresAt: Date.now() + 60000 }, [adapter])
       return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
     }
-    assert.equal((await invoke(nativeCreate('synthetic-read-grant'), nativeToken())).json().error.code, 'DELEGATED_SCOPE_DENIED')
-    const delegatedWrite = await invoke(nativeCreate('synthetic-write-grant'), nativeToken(true))
+    assert.equal((await invoke(nativePatch('read-grant', '2'), nativeToken())).json().error.code, 'DELEGATED_SCOPE_DENIED')
+    const delegatedWrite = await invoke(nativePatch('delegated-write', '2'), nativeToken(true))
     assert.equal(delegatedWrite.json().exitCode, 0, delegatedWrite.body)
     assert.equal((await evidence()).mutations, beforeNative + 2)
     db.prepare("DELETE FROM role_tools WHERE tool = 'kubernetes-axi'").run()

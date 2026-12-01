@@ -210,9 +210,9 @@ At `/admin/tools/tenable-axi`, enter `accessKey` and `secretKey` in the secret f
 The origin is fixed to `https://cloud.tenable.com`; both keys are stored encrypted and injected as private SecretRefs.
 The credential test runs `tag category list --limit 1`, which verifies the key pair without requiring a Tenable One license or Exposure Management privilege.
 Investigation commands such as `card list` need the corresponding upstream licenses and permissions, for example exposure-view read access.
-Writes stay off until an administrator enables the tool's write switch and selects supported operation IDs.
-Business writes and export-job creation retain the native preview, `--execute`, exact preview `--confirm` and durable journal gates.
-Unknown write outcomes must be reconciled using the native audit ID and read-back guidance, never replayed blindly.
+See the [named write gates](safety.md#write-gates-by-tool) for business writes and export-job creation, and [Raw API access](safety.md#raw-api-access) for `raw write`.
+For an uncertain named write, reconcile using its native audit ID and read-back guidance.
+For uncertain raw writes, follow the [remote state check](runbook.md#troubleshoot-a-failed-tool-call).
 See [client input handling](client-reference.md#command-surface-and-subcommands) for Tenable uploads and explicit stdin.
 Server paths, local configuration, hooks and export downloads are blocked.
 Export-job status remains available through the managed CLI.
@@ -302,7 +302,8 @@ Artium mints and injects resource-specific tokens, so supply the source identity
 Save, run **Test connection**, enable and grant the tool, then run `artium-axi az-axi account list`.
 Test each needed data-plane read separately using the enabled tool's help; a successful subscription list proves no blob, vault or registry access.
 For registry catalogue access, run `artium-axi az-axi acr repository list --name <registry>`; test any needed image, tag or metadata reads separately because catalogue listing does not grant repository reads on ABAC-enabled registries.
-Keep `allowWrites` false unless writes are wanted and the corresponding Azure roles are approved.
+Keep `allowWrites` false unless named writes are needed and the corresponding Azure roles are approved.
+ARM API calls follow the separate [Raw API access boundary](safety.md#raw-api-access).
 
 #### Microsoft Graph
 
@@ -411,15 +412,14 @@ Artium acquires and caches an Azure DevOps access token with client credentials 
 The stand-in answers only the pinned tool's Azure DevOps token request; no Azure CLI sign-in or device flow is used.
 Save, run **Test connection**, enable the tool, grant it to a role, then run `artium-axi ado-axi project list --limit 1`.
 
-Writes are off by default; follow [write-access administration](runbook.md#roles-credentials-and-health) to enable them.
+Named writes are off by default. See [write-access administration](runbook.md#roles-credentials-and-health).
 Artium classifies every command using the reviewed [ADO inventory](../tools/inventories/ado-axi.json), which binds the routing review to upstream source digests.
 Artium manages `--org`, `--profile` and `--config`; those overrides and the top-level `config` and `update` commands are refused.
 Use `--project` to select another project within the managed organization.
 See the [raw API command reference](commands.md) for read and mutation syntax, body restrictions and server allow-list setup.
 All commands refuse repeated flags, stdin and files.
 Use `pipeline watch --timeout 50` or less to stay within the runner's call timeout.
-Writes are journaled by Artium only; see [audit action classification](admin-guide.md#audit-screen-and-api).
-For an interrupted write, run the returned read-back command and follow its inspection guidance before retrying.
+See [audit action classification](admin-guide.md#audit-screen-and-api) and [write recovery](runbook.md#troubleshoot-a-failed-tool-call).
 Local fake-service checks do not establish live organization acceptance.
 
 #### GitHub

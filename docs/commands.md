@@ -53,6 +53,9 @@ Flags after the tool name belong to the tool, including `mg-axi`'s native `--ins
 With managed sessions, put `--instance <name>` after `--managed-session` and before the tool name.
 If an older server rejects the instance field, upgrade the server to a version that supports named tool instances.
 
+For a bodyless Kubernetes API DELETE, use `artium-axi kubernetes-axi native -- delete --raw=<path>` with an absolute API path such as one starting with `/api/`.
+See the [Kubernetes native write boundary](safety.md#kubernetes-reads) for route restrictions and guarded alternatives.
+
 Kubernetes workspace and byte-session commands have local help through `artium-axi kubernetes-axi workspace --help` and `session --help`.
 Use the leading `--instance <name>` with `workspace create` or `session start` to select a cluster; later commands use the returned ID.
 Use `workspace create <directory>` to upload a regular file tree with immutable byte counts and digests.
@@ -121,6 +124,11 @@ See [Raw API access](safety.md#raw-api-access) for help permissions.
 GET refuses `--body` and `--content-type`, and continues to accept `--host` and `--query`.
 See [audit decision records](admin-guide.md#audit-screen-and-api) for mutation journaling.
 
+Vectra and Hybrid Analysis use `api <post|put|patch|delete> <path>` with inline JSON in `--body` when needed.
+Hybrid Analysis also accepts a JSON object in `--form` for form fields.
+Tenable uses `raw write --method <method> --path <path>` and takes JSON bodies through `--body-file <file>` or `--body-file -` for caller stdin.
+See [Raw API access](safety.md#raw-api-access) for permissions and the [route pattern guide](admin-guide.md#server-settings-and-custody) for path matching.
+
 The [full client reference](client-reference.md#command-surface-and-subcommands) describes help, delegated discovery, forwarding and supported input.
 GitHub PR details support field selection, for example `artium-axi gh-axi pr view 42 -R OWNER/NAME --fields number,title,mergeStateStatus,body`.
 Managed GitHub writes reject upstream `--body-file` with `FLAG_BLOCKED`, including `--body-file -`.
@@ -136,6 +144,7 @@ Delegated read-only sessions refuse previews of commands classified as writes, i
 Run a command with `--help` for its reviewed flags and required AWX resource permissions.
 AWX `--help` returns native help before private input handling; unused structured values are ignored and local input files are not read.
 AWX `api post`, `put`, `patch` and `delete` send immediately and take no `--dry-run` or `--confirm`; for example, `artium-axi awx-axi api post jobs/42/cancel/` sends the request once under [Raw API access](safety.md#raw-api-access).
+Supply any AWX raw request body through an uploaded `--body-file`.
 Use `artium-axi awx-axi user token-create` for token issuance and protected delivery.
 See its [scope and managed equivalents](awx-parity.md) for client-local exceptions and planned delivery slices, and the [write boundary](safety.md#write-gates-by-tool) for current permissions.
 

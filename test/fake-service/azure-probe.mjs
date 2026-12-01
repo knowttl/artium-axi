@@ -75,7 +75,7 @@ try {
     const before = (await evidence()).mutations
     const path = '/subscriptions/synthetic-subscription/resourceGroups/timeout-write'
     const write = await request(['api', 'PATCH', `${path}?api-version=2022-12-01`,
-      '--body', '{"tags":{"synthetic":"yes"}}', '--execute'])
+      '--body', '{"tags":{"synthetic":"yes"}}'])
     assert.equal(write.source, 'az-axi')
     assert.equal(write.exitCode, 1, write.stdout + write.stderr)
     assert.match(write.stdout, /UNKNOWN_OUTCOME/)
