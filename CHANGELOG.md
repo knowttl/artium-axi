@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.0.60](https://github.com/knowttl/artium-axi/compare/v0.0.59...v0.0.60) (2026-12-01)
+
+
+### Features
+
+* add managed Falcon exclusion removal and update Azure DevOps tooling ([#600](https://github.com/knowttl/artium-axi/issues/600)) ([4d4621e](https://github.com/knowttl/artium-axi/commit/4d4621e1645624a8e224ddd00ab8003ec15f542a))
+* deliver Azure DevOps pipeline artifacts as one-time protected results ([#596](https://github.com/knowttl/artium-axi/issues/596)) ([5facf72](https://github.com/knowttl/artium-axi/commit/5facf723d7888db1424a4023d2eb2ab9d08cb1b7))
+
+
+### Bug Fixes
+
+* improve Azure DevOps API input errors and help ([#598](https://github.com/knowttl/artium-axi/issues/598)) ([2aff074](https://github.com/knowttl/artium-axi/commit/2aff07411e658b9b86da926c9882a47bfdffdff3))
+
 ## [0.0.59](https://github.com/knowttl/artium-axi/compare/v0.0.58...v0.0.59) (2026-11-22)
 
 
