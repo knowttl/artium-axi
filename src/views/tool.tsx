@@ -35,7 +35,7 @@ export interface ToolProps {
     | { tab: 'instances', instances: InstancesProps }
     | { tab: 'access', access: AccessProps }
     | { tab: 'writes', writes: WritesProps }
-    | { tab: 'raw-api', mode: string, options: { mode: string, label: string, detail: string }[], writeRoutes: boolean, write: string, get: string }
+    | { tab: 'raw-api', mode: string, options: { mode: string, label: string, detail: string }[], writeRoutes: boolean, openWrites: boolean, write: string, get: string }
     | { tab: 'advanced', writeState: string, guide: string, grantNote: boolean, settings: string }
 }
 
@@ -114,7 +114,7 @@ function RawApi({ csrf, api, product, revision, panel }: Pick<ToolProps, 'csrf' 
               {panel.writeRoutes
                 ? <>
                   <TextArea label="Write routes" htmlName="write" value={write} onChange={setWrite} rows={4} hasSpellCheck={false} {...{ 'data-type': 'lines' }} />
-                  <Text as="p" type="supporting">Required for any raw write. Each line is a method and a relative path, such as <code>PATCH _apis/wit/workitems/*</code>. Methods: POST, PATCH, PUT or DELETE.</Text>
+                  <Text as="p" type="supporting">{panel.openWrites ? 'Optional. Leave empty to allow any path for raw writes.' : 'Required for any raw write.'} Each line is a method and a relative path, such as <code>PATCH _apis/wit/workitems/*</code>. Methods: POST, PATCH, PUT or DELETE.</Text>
                 </>
                 : <input type="hidden" name="write" data-type="lines" value={panel.write} />}
               <TextArea label="GET routes (optional)" htmlName="get" value={get} onChange={setGet} rows={4} hasSpellCheck={false} {...{ 'data-type': 'lines' }} />
@@ -150,7 +150,7 @@ function Advanced({ csrf, api, revision, panel }: Pick<ToolProps, 'csrf' | 'api'
   return (
     <VStack gap={4}>
       <Banner status="warning" icon={<Icon name="alert" />} title="This replaces all native settings"
-        description={`Saving keeps the credential and clears cached health. Omitting write settings turns writes off. Use Write permissions for everyday changes.${panel.grantNote ? ' Per-person grants are managed with the picker on the Access tab. Omitting a policy turns it off and removes its grants.' : ''}`} />
+        description={`Saving keeps the credential and clears cached health. Omitting write settings disables the permissions those settings control. Use Write permissions for everyday changes.${panel.grantNote ? ' Per-person grants are managed with the picker on the Access tab. Omitting a policy turns it off and removes its grants.' : ''}`} />
       <ActionForm action={api} method="PATCH" csrf={csrf} confirmation={{ consequence: 'Replace native settings while keeping the credential?' }}>
         <Panel title="Native settings (JSON)" description={`Current: ${panel.writeState}.`}>
           <VStack gap={3}>

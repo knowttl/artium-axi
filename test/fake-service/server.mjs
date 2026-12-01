@@ -40,7 +40,7 @@ let githubDevicePolls = 0
 let falconRedirect = 'none'
 let falconDropSearch = false
 let falconHoldRtr = false
-const falconTrafficExclusions = new Set(['192.0.2.10'])
+const falconTrafficExclusions = new Set(['192.0.2.10', '192.0.2.20', '192.0.2.30'])
 let kubernetesFailure
 let kubernetesTokenRequests = 0
 let kubernetesDropToken = false

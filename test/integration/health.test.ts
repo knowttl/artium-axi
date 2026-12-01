@@ -7,6 +7,7 @@ import { connect as connectTcp, Socket } from 'node:net'
 import { connect as connectTls, TLSSocket } from 'node:tls'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { decode } from '@toon-format/toon'
 import { createApp } from '../../src/server/app.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
@@ -16,6 +17,8 @@ import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
+import { createDelegation } from '../../src/server/auth/delegations.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 import { healthDefaults, runnerLimits } from '../../src/server/config.js'
 import { ToolHealth } from '../../src/server/health/health.js'
 import { cliOutdatedDownloadNext, cliOutdatedUpdateNext, errors } from '../../src/shared/errors.js'
@@ -26,7 +29,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { toolsResponseSchema } from '../../src/shared/api.js'
 import { cliVersion, firstVersionWithUpdate, hasCliUpdateCommand } from '../../src/shared/version.js'
-import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { fakeTool } from '../fake-tool/tool.js'
 import { failedTlsSocket } from '../fixtures/failed-tls-socket.js'
 import { FakeTokenTransport, azureTestTenant } from '../fixtures/azure-token-transport.js'
@@ -787,9 +790,62 @@ test('the current CLI version is accepted', async () => {
   const response = await app.inject({ url: '/v1/tools', headers: { 'x-artium-cli-version': cliVersion, authorization: `Bearer ${token}` } })
   expect(response.statusCode).toBe(200)
   expect(toolsResponseSchema.parse(response.json()).tools).toEqual([
-    { name: 'falcon-axi', version: '1.3.0', status: 'unknown', readOnly: true, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: true }] },
+    { name: 'falcon-axi', version: '1.4.0', status: 'unknown', readOnly: false, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: false }] },
   ])
+  const actor = 'synthetic-development-user'
+  const instance = store.findInstance('falcon-axi', 'default')!
+  store.setInstanceFlags('falcon-axi', 'default', { readOnly: true }, instance.id, instance.revision, actor, Date.now())
+  const restricted = await app.inject({ url: '/v1/tools', headers: { authorization: `Bearer ${token}` } })
+  expect(toolsResponseSchema.parse(restricted.json()).tools).toMatchObject([{ readOnly: false, instances: [{ name: 'default', readOnly: true }] }])
 })
+
+test('Falcon discovery reports the grant and effect on each eligible instance', async () => {
+  const tool = 'falcon-axi' as const
+  const actor = 'synthetic-development-user'
+  const created = store.createInstance(tool, { name: 'west', description: '' },
+    { clientId: 'CANARY-client', clientSecret: 'CANARY-west', region: 'us-2' }, actor, Date.now())
+  const west = store.setInstanceFlags(tool, 'west', { readOnly: false }, created.id, created.revision, actor, Date.now())
+  allowRawApi(db, tool, 'read-writes', [])
+  const grant = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [
+      { tool, instances: ['default'], commands: ['identity graphql', 'raw write'] },
+      { tool, instances: ['west'], commands: ['identity graphql', 'raw write'], apiWrites: true },
+    ] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, grant.token).accessToken}` }
+  const tools = async () => toolsResponseSchema.parse((await app.inject({ url: '/v1/tools', headers })).json()).tools
+  const scope = async () => (await app.inject({ url: '/v1/me', headers })).json().delegation.scope.tools
+  expect(await tools()).toMatchObject([{ name: tool, commands: ['identity graphql', 'raw write'], readOnly: false,
+    instances: [{ name: 'default', readOnly: true }, { name: 'west', readOnly: false }] }])
+  expect(await scope()).toEqual([
+    { tool, instances: ['default'], commands: ['identity graphql'] },
+    { tool, instances: ['west'], commands: ['identity graphql', 'raw write'], apiWrites: true },
+  ])
+  const help = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers,
+    payload: { instance: 'default', args: ['--help'] } })
+  expect(help.statusCode).toBe(200)
+  expect(decode(help.json().stdout)).toMatchObject({ commands: ['identity graphql'] })
+  store.setInstanceFlags(tool, 'west', { enabled: false }, west.id, west.revision, actor, Date.now())
+  expect(await tools()).toMatchObject([{ name: tool, commands: ['identity graphql'], readOnly: true,
+    instances: [{ name: 'default', readOnly: true }] }])
+  expect(await scope()).toEqual([{ tool, instances: ['default'], commands: ['identity graphql'] }])
+  const skills = (await app.inject({ url: '/v1/skills', headers })).json().skills
+  expect(skills.map((skill: { content: string }) => skill.content.match(/^- `(.*)`$/gm))).toEqual([['- `artium-axi falcon-axi identity graphql`']])
+})
+
+test.each([{ apiWrites: undefined, expected: 'true' }, { apiWrites: true as const, expected: 'false' }])(
+  'delegated Falcon GraphQL queries start with native read-only set to $expected', async ({ apiWrites, expected }) => {
+    const tool = 'falcon-axi' as const
+    const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+      scope: { tools: [{ tool, commands: ['identity graphql'], apiWrites }] },
+      readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    vi.mocked(spawn).mockImplementationOnce((_executable, _args, options) =>
+      spawnProcess(process.execPath, ['-p', 'process.env.FALCON_AXI_READ_ONLY'], options))
+    const response = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run',
+      headers: { authorization: `Bearer ${exchangeDelegation(db, grant.token).accessToken}` },
+      payload: { args: ['identity', 'graphql', '--query', 'query { __typename }'] } })
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json()).toMatchObject({ exitCode: 0, stdout: `${expected}\n` })
+  })
 
 test.each(['/v1/auth/login', '/v1/auth/device', '/v1/auth/device/poll'])(
   '%s returns the server version without rejecting an older client', async url => {

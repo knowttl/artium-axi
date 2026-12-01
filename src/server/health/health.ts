@@ -10,6 +10,7 @@ import { toolEndpoints } from '../tool-endpoints.js'
 import type { Adapter } from '../adapters/types.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
 import { falconManifest } from '../adapters/falcon.js'
+import { toolReadOnly } from '../policy/policy.js'
 import { hostedGhOutput } from '../adapters/gh-output.js'
 import type { Audit } from '../audit/audit.js'
 import { healthDefaults } from '../config.js'
@@ -283,7 +284,7 @@ export class ToolHealth {
       if (failure) failure.diagnostic = diagnostic
       const settings = db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }
       const health = healthSchema.parse({ status: failure ? 'error' : 'ok', checkedAt, diagnostic,
-        readOnly: !toolAllowsWrites(tool, JSON.parse(settings.native_settings))
+        readOnly: toolReadOnly(adapter, toolAllowsWrites(tool, JSON.parse(settings.native_settings)))
           || (store?.listInstances(tool).find(instance => instance.id === reference.id)?.readOnly ?? false),
         credentialRevision: reference.revision, errorCode: failure?.code ?? null })
       const evidence = { checkedAt: health.checkedAt, credentialRevision: health.credentialRevision, errorCode: health.errorCode }

@@ -359,9 +359,7 @@ Opaque console and migration messages stay on the active private byte channel, a
 The Falcon adapter uses the pinned TypeScript credential schema and Artium's private profile writer.
 Client ID, client-secret SecretRef, region and optional member CID come from the stored profile.
 The shared profile writer removes host-owned `allowWrites` and `writes` from the upstream profile while preserving `rtr` settings.
-The host sets `FALCON_AXI_READ_ONLY=true` for reads and previews, and `false` for administrator-authorized write executions.
-Unauthorized write calls are refused before retrieving credentials.
-See the [Falcon capability boundary](safety.md#write-gates-by-tool) for administrator grants and native execution gates.
+See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for native read-only handling and execution gates.
 The [Falcon inventory](../tools/inventories/falcon-axi.json) owns the blocked local configuration commands and credential overrides.
 
 mg-axi keeps the `mode` field.

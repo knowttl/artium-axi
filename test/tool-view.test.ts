@@ -206,7 +206,7 @@ test('an empty Instances tab says so and still offers Add instance', () => {
 })
 
 test('Raw API keeps both forms, the mode radios and the route fields, and sends a read-only tool\'s write routes as a hidden field', () => {
-  const panel = { tab: 'raw-api' as const, mode: 'read', options: [{ mode: 'off', label: 'Off', detail: 'Refused.' }, { mode: 'read', label: 'Read', detail: 'Reads.' }], write: 'POST a', get: 'GET b' }
+  const panel = { tab: 'raw-api' as const, mode: 'read', options: [{ mode: 'off', label: 'Off', detail: 'Refused.' }, { mode: 'read', label: 'Read', detail: 'Reads.' }], openWrites: false, write: 'POST a', get: 'GET b' }
   const [, mode, routes] = forms(render({ panel: { ...panel, writeRoutes: false } }))
   expect([attribute(mode!, 'action'), attribute(mode!, 'data-method'), attribute(routes!, 'action'), attribute(routes!, 'data-method')])
     .toEqual(['/v1/admin/tools/falcon-axi/raw-api', 'PATCH', '/v1/admin/tools/falcon-axi/raw-api/routes', 'PUT'])
@@ -215,6 +215,14 @@ test('Raw API keeps both forms, the mode radios and the route fields, and sends 
   expect(controls(routes!)).toEqual([['_csrf', 'hidden', 'synthetic-csrf'], ['write', 'hidden', 'POST a'], ['get', 'textarea', undefined], ['expectedRevision', 'hidden', '7']])
   const [, , writable] = forms(render({ panel: { ...panel, writeRoutes: true } }))
   expect(controls(writable!).map(([name, kind]) => [name, kind])).toEqual([['_csrf', 'hidden'], ['write', 'textarea'], ['get', 'textarea'], ['expectedRevision', 'hidden']])
+})
+
+test('Raw API write routes are described as required unless the tool opens its raw writes', () => {
+  const panel = { tab: 'raw-api' as const, mode: 'read-writes', options: [], writeRoutes: true, write: '', get: '' }
+  expect(render({ panel: { ...panel, openWrites: false } })).toContain('Required for any raw write.')
+  const open = render({ panel: { ...panel, openWrites: true } })
+  expect(open).toContain('Optional. Leave empty to allow any path for raw writes.')
+  expect(open).not.toContain('Required for any raw write.')
 })
 
 test('Advanced sends the native settings as JSON with the revision', () => {

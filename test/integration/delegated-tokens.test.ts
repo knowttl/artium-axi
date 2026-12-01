@@ -24,6 +24,7 @@ import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
+import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
 import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
@@ -133,6 +134,29 @@ test('token create applies tool instances to every selection', async () => {
     { tool: 'falcon-axi', commands: ['host list'], instances: [credentials.findInstance('falcon-axi', 'lab')!.id] },
     { tool: 'falcon-axi', commands: ['detection list'], instances: [credentials.findInstance('falcon-axi', 'lab')!.id] },
   ] })
+})
+
+test('token create stores --api-write picks as write grants and --exact picks as read grants', async () => {
+  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  const result = await cli(['token', 'create', '--label', 'Passthrough', '--expires', new Date(Date.now() + 600_000).toISOString(),
+    '--exact', 'falcon-axi:raw get', '--api-write', 'falcon-axi:identity graphql', '--write',
+    '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
+  expect(result.code, result.stdout).toBe(0)
+  const row = db.prepare("SELECT scope_json FROM delegations WHERE label = 'Passthrough'").get() as { scope_json: string }
+  expect(JSON.parse(row.scope_json)).toEqual({ tools: [
+    { tool: 'falcon-axi', commands: ['raw get'] },
+    { tool: 'falcon-axi', commands: ['identity graphql'], apiWrites: true },
+  ] })
+})
+
+test('token create refuses an --api-write pick on a named command without storing a token', async () => {
+  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  const minted = await cli(['token', 'create', '--label', 'Synthetic', '--api-write', 'falcon-axi:host list', '--write', '--expires',
+    new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
+  expect(minted.code, minted.stdout).toBe(2)
+  expect(minted.stdout).toContain('API write selections need a writable token and exact API, raw, native or passthrough commands.')
+  expect(minted.secret).toBe('')
+  expect(db.prepare('SELECT count(*) AS count FROM delegations').get()).toEqual({ count: 0 })
 })
 
 test.each([
@@ -389,6 +413,54 @@ test.each([
   const managed = await cli(['--managed-session', 'gh-axi', 'issue', command, '--help'], '', 'agent', false, {}, { accessToken: session.accessToken })
   expect(managed.code, managed.stdout).toBe(code)
   expect(managed.stdout).toContain(text)
+})
+
+test('delegated GitHub help lists permitted commands across instances', async () => {
+  await app.close()
+  const tool = 'gh-axi' as const
+  const actor = 'synthetic-development-user'
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  for (const name of ['east', 'west']) {
+    credentials.createInstance(tool, { name, description: '' },
+      { origin: 'https://git.synthetic.test', auth: 'token', token: 'CANARY-gh-help-token' }, actor, Date.now())
+  }
+  const adapter = createGhAdapter(new EmbeddedSecretSource(credentials))
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-scoped-help')), audit: new Audit(db),
+    adapters: [adapter], environment: {},
+    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: true, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands: ['issue list'], instances: ['east'] }, { tool, commands: ['pr list'], instances: ['west'] }] } }, [adapter])
+  const response = await app.inject({ method: 'POST', url: '/v1/tools/gh-axi/run',
+    headers: { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` },
+    payload: { instance: 'west', args: ['--help'] } })
+  expect(response.statusCode, response.body).toBe(200)
+  expect(decode(response.json().stdout)).toMatchObject({ commands: ['issue list', 'pr list'] })
+})
+
+test('delegated Tenable help requires a raw write grant on the selected instance', async () => {
+  await app.close()
+  const tool = 'tenable-axi' as const
+  const actor = 'synthetic-development-user'
+  db.prepare("UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes', native_settings = ? WHERE name = ?")
+    .run(JSON.stringify({ writes: { allowWrites: true, operations: ['raw-write'] } }), tool)
+  db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(tool)
+  for (const name of ['east', 'west']) {
+    credentials.createInstance(tool, { name, description: '' }, { accessKey: 'CANARY-access', secretKey: 'CANARY-secret' }, actor, Date.now())
+  }
+  const adapter = createTenableAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-raw-help')), audit: new Audit(db),
+    adapters: [adapter], environment: {},
+    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands: ['raw get', 'raw write'], instances: ['east'] },
+      { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  for (const [instance, commands] of [['east', ['raw get']], ['west', ['raw get', 'raw write']]] as const) {
+    const response = await app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
+      payload: { instance, args: ['--help'] } })
+    expect(response.statusCode, response.body).toBe(200)
+    expect(decode(response.json().stdout)).toMatchObject({ commands })
+  }
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {

@@ -335,24 +335,25 @@ test('a retired cached category requires a fresh test without breaking administr
 })
 
 test.each([
-  { tool: 'falcon-axi', settings: { allowWrites: true }, readOnly: false, writableTools: ['falcon-axi'] },
-  { tool: 'az-axi', settings: { allowWrites: true }, readOnly: false, writableTools: ['az-axi'] },
-  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, readOnly: false, writableTools: ['mg-axi'] },
-  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, readOnly: false, writableTools: ['vectra-axi'] },
-] as const)('$tool administrator switch is audited and independent of other tools', async ({ tool, settings, readOnly, writableTools }) => {
+  { tool: 'falcon-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi'] },
+  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['az-axi', 'falcon-axi'] },
+  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['falcon-axi', 'mg-axi'] },
+  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['falcon-axi', 'vectra-axi'] },
+] as const)('$tool administrator switch is audited and independent of other tools', async ({ tool, settings, writableTools }) => {
   const initial = await request('GET', '')
   const before = (await initial.json() as { tools: Array<{ name: string, readOnly: boolean, health: { readOnly: boolean } }> }).tools
-  expect(before.every(item => item.readOnly && item.health.readOnly)).toBe(true)
+  expect(before.filter(item => !item.readOnly || !item.health.readOnly).map(item => item.name)).toEqual(['falcon-axi'])
   const enabled = await request('PATCH', `/${tool}`, { nativeSettings: settings, expectedRevision: 1 })
   expect(enabled.status).toBe(200)
-  expect(await enabled.json()).toMatchObject({ nativeSettings: settings, readOnly, health: { readOnly } })
+  expect(await enabled.json()).toMatchObject({ nativeSettings: settings, writeAccess: { enabled: true }, readOnly: false, health: { readOnly: false } })
   const list = (await (await request('GET', '')).json() as { tools: Array<{ name: string, readOnly: boolean }> }).tools
-  expect(list.filter(item => !item.readOnly).map(item => item.name)).toEqual(writableTools)
+  expect(new Set(list.filter(item => !item.readOnly).map(item => item.name))).toEqual(new Set(writableTools))
   expect(db.prepare("SELECT action, tool, user_id FROM audit WHERE event = 'admin-change'").all())
     .toEqual([{ action: 'update-tool', tool, user_id: actor }])
   const disabled = await request('PATCH', `/${tool}`, { nativeSettings: {}, expectedRevision: 2 })
   expect(disabled.status).toBe(200)
-  expect(await disabled.json()).toMatchObject({ readOnly: true, health: { readOnly: true } })
+  const readOnly = tool !== 'falcon-axi'
+  expect(await disabled.json()).toMatchObject({ writeAccess: { enabled: false }, readOnly, health: { readOnly } })
 })
 
 function grantUser(tool: string, policy: string, userId: string, operations: string[], expectedRevision: number) {
@@ -648,9 +649,9 @@ test.each([
 
 test.each([
   { tool: 'falcon-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi'] },
-  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['az-axi'] },
-  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['mg-axi'] },
-  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['vectra-axi'] },
+  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi', 'az-axi'] },
+  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['falcon-axi', 'mg-axi'] },
+  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['falcon-axi', 'vectra-axi'] },
 ] as const)('$tool migration preserves an explicit write opt-in', async ({ tool, settings, writableTools }) => {
   store.replaceCredential(tool, { ...values[tool], ...settings }, 0, actor, 123)
   store = createCredentialStore(db, provider)
@@ -698,7 +699,7 @@ test('Falcon discovery and health report the preserved legacy RTR grant', async 
   const tool = toolsResponseSchema.parse(await discovery.json()).tools.find(tool => tool.name === 'falcon-axi')!
   expect(tool).toMatchObject({ status: 'ok', readOnly: false })
   expect(toolView(tool)).toContain('readOnly: false\n')
-  expect(toolsView([tool])).toContain('falcon-axi,ok,"1.3.0",false,1\n')
+  expect(toolsView([tool])).toContain('falcon-axi,ok,"1.4.0",false,1\n')
   const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
   const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
   const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
@@ -709,6 +710,11 @@ test('Falcon discovery and health report the preserved legacy RTR grant', async 
     headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain('exact --execute/--confirm')
+  const advanced = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi?tab=advanced',
+    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+  expect(advanced.statusCode).toBe(200)
+  expect(advanced.body).toContain('Current: named write permissions on.')
+  expect(advanced.body).toContain('Omitting write settings disables the permissions those settings control.')
 })
 
 test('Kubernetes Advanced guidance describes admitted workflows and remaining exclusions', async () => {
@@ -1972,7 +1978,18 @@ test('Falcon write switch activates only the selected saved MalQuery operation',
     ...values['falcon-axi'], writes: { allowWrites: true, operations: ['malquery search'] } })
   const detail = await (await request('GET', '/falcon-axi')).json()
   expect(detail).toMatchObject({ readOnly: false, writeAccess: { capable: true, enabled: true, allowedOperations: ['malquery search'] } })
-  expect([...detail.writeAccess.supportedOperations].sort()).toEqual(['host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'raw write', 'rtr run', 'search start', 'search stop'])
+  expect([...detail.writeAccess.supportedOperations].sort()).toEqual(['host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'rtr run', 'search start', 'search stop'])
+})
+
+test('an unchanged Falcon write-access save drops the retired raw write operation', async () => {
+  const legacy = { writes: { allowWrites: true, operations: ['raw write', 'malquery search'] } }
+  db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify(legacy))
+  const response = await request('PATCH', '/falcon-axi/write-access',
+    { enabled: true, operations: ['malquery search'], expectedRevision: 1 })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ revision: 2, writeAccess: { enabled: true, allowedOperations: ['malquery search'] } })
+  const row = db.prepare("SELECT native_settings FROM tools WHERE name = 'falcon-axi'").get() as { native_settings: string }
+  expect(JSON.parse(row.native_settings)).toEqual({ writes: { allowWrites: true, operations: ['malquery search'] } })
 })
 
 test.each([
@@ -2309,7 +2326,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
   expect(response.status).toBe(200)
   const { tools } = await response.json() as { tools: unknown[] }
   expect(tools.map(tool => adminToolSchema.parse(tool))).toMatchObject([
-    { name: 'falcon-axi', version: '1.3.0', health: { status: 'unconfigured' } },
+    { name: 'falcon-axi', version: '1.4.0', health: { status: 'unconfigured' } },
     { name: 'vectra-axi', version: '0.1.14', health: { status: 'unconfigured' } },
     { name: 'az-axi', version: '0.1.17', health: { status: 'unconfigured' } },
     { name: 'mg-axi', version: '0.1.21', health: { status: 'disabled' } },
@@ -3149,12 +3166,13 @@ test('tools report the Raw API modes they can be set to', async () => {
   const { tools } = await (await request('GET', '')).json() as { tools: unknown[] }
   const rawApi = Object.fromEntries(tools.map(item => adminToolSchema.parse(item)).map(item => [item.name, item.rawApi]))
   const routes = { get: [], write: [] }
-  expect(rawApi['az-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, routes })
-  expect(rawApi['vectra-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: false, routes })
-  for (const tool of ['falcon-axi', 'tenable-axi', 'awx-axi']) {
-    expect(rawApi[tool]).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, routes })
+  expect(rawApi['az-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: false, routes })
+  expect(rawApi['vectra-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: false, openWrites: false, routes })
+  for (const tool of ['tenable-axi', 'awx-axi']) {
+    expect(rawApi[tool]).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: false, routes })
   }
-  expect(rawApi['ldap-axi']).toEqual({ mode: 'off', modes: [], writes: false, routes })
+  expect(rawApi['falcon-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: true, routes })
+  expect(rawApi['ldap-axi']).toEqual({ mode: 'off', modes: [], writes: false, openWrites: false, routes })
 })
 
 const rawApiRoutes = (tool: string) => db.prepare('SELECT raw_api_routes AS routes, revision FROM tools WHERE name = ?').get(tool)

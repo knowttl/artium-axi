@@ -72,13 +72,12 @@ Ordinary discovery and tool calls never install or repair agent settings.
 ## What it covers
 
 Managed tools start disabled; role grants, enabled tools and upstream permissions determine access.
-Write capabilities below require administrator opt-in.
 
 | Group | Purpose | Access | Reference |
 | --- | --- | --- | --- |
 | BeyondTrust PM Cloud | Endpoint Privilege Management reads, selected writes, deletes and four downloads | Managed credentials; exact operation grants; separate delete toggle | [Credentials](docs/tool-credentials.md#beyondtrust-pm-cloud) |
 | Discovery and sessions | Identity, login, tools, doctor, update, setup and delegated token management | Client/session operations; delegated scope restrictions apply | [Commands](docs/commands.md), [delegated boundaries](docs/safety.md#delegated-sessions) |
-| Falcon | Endpoint investigations, search lifecycle, identity policy rules, traffic inspection exclusions, MalQuery and restricted RTR | Exact administrator grants; native RTR profile opt-in and confirmation | [Capabilities](docs/safety.md#write-gates-by-tool) |
+| Falcon | Endpoint investigations, search lifecycle, identity policy rules, traffic inspection exclusions, MalQuery and restricted RTR | Managed reads, administrator-gated named writes, and raw API and Identity GraphQL passthrough writes | [Capabilities](docs/safety.md#azure-falcon-and-vectra-reads) |
 | Kubernetes | Cluster resources, logs and passive authorization reviews | Bounded reads, native prepare/preview/confirm mutations, caller-owned workspaces, explicitly granted byte sessions and port forwarding, protected service-account token delivery | [Capabilities](docs/safety.md#kubernetes-reads) |
 | SSH | Granted hosts, authentication checks, confirmed commands and reusable transports | Dedicated host bindings and caller grants; writes default off | [Capabilities](docs/safety.md#ssh-reads) |
 | Vectra | Hosts, detections and response workflows | Reads; selected writes | [Credentials](docs/tool-credentials.md#vectra) |
@@ -104,8 +103,9 @@ The [client reference](docs/client-reference.md#command-surface-and-subcommands)
 
 ## Safety
 
-Managed writes are off by default: administrator capability alone grants no tool access.
-Enabled tools are read-only by default, with documented exceptions such as Hybrid Analysis quick scans that transmit samples or URLs.
+The administrator write switches default to off, and tool access requires a role grant.
+See the [Falcon passthrough rules](docs/safety.md#azure-falcon-and-vectra-reads) before granting access to a writable Falcon instance.
+Some reads, such as Hybrid Analysis quick scans, transmit samples or URLs.
 There is no universal Artium confirmation flag or `ARTIUM_AXI_READ_ONLY` environment switch.
 Administrators keep writes disabled or narrow operation allowlists; native gates can require preview, `--execute` and exact `--confirm`.
 After an unknown outcome, inspect state before retrying.

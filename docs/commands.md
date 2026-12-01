@@ -79,7 +79,9 @@ No command automatically reconnects, replays an uncertain operation or resumes a
 
 Preview Falcon traffic inspection exclusion removal with `artium-axi falcon-axi identity traffic-exclusion remove 192.0.2.10,192.0.2.11`.
 After reviewing the preview, repeat the command with `--execute --confirm '<confirm>'` using the exact value it returned.
-See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for grants and result interpretation.
+Run a caller-written Identity Protection mutation with `artium-axi falcon-axi identity graphql --query @mutation.graphql --variables '<json>'`.
+Use `artium-axi falcon-axi raw write --help` for the raw request flags.
+See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for grants, dispatch and result interpretation.
 
 For Azure DevOps, the [reviewed ADO inventory](../tools/inventories/ado-axi.json) owns accepted commands, aliases and flags; see the [capability boundary](safety.md#write-gates-by-tool) for permissions and unsupported transfers.
 Use `artium-axi ado-axi query run <saved-query-id-or-path>` for saved queries, and `area list` or `iteration list` for classification paths.

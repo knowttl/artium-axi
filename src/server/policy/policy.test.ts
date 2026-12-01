@@ -156,6 +156,26 @@ test.each([
   else expect(check().route).toBe(route)
 })
 
+test.each([
+  ['Falcon opens a raw write with no write routes', falcon, null, ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], undefined],
+  ['Falcon still limits a raw write to its listed write routes', falcon, { get: [], write: ['PATCH synthetic/v1'] }, ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], 'RAW_API_DENIED'],
+  ['Falcon allows a raw write matching a listed write route', falcon, { get: [], write: ['POST synthetic/v1'] }, ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], undefined],
+  ['Tenable keeps refusing a raw write with no write routes', tenable, null, ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'], 'RAW_API_DENIED'],
+] as const)('open raw passthrough: %s', (_name, adapter, routes, args, code) => {
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = ?").run(routes && JSON.stringify(routes), adapter.name)
+  db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(adapter.name)
+  const check = () => checkRawApiPolicy(db, 'synthetic-user', adapter, [...args])
+  if (code) expect(check).toThrow(expect.objectContaining({ code }))
+  else expect(check).not.toThrow()
+})
+
+test('Falcon raw writes still need the read-writes mode', () => {
+  db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'falcon-axi'").run()
+  db.prepare("UPDATE role_tools SET raw_api = 1 WHERE tool = 'falcon-axi'").run()
+  expect(() => checkRawApiPolicy(db, 'synthetic-user', falcon, ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1']))
+    .toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
+})
+
 test('a raw route call the adapter cannot classify is treated as a write', () => {
   db.prepare('UPDATE tools SET raw_api_mode = ? WHERE name = ?').run('read', mg.name)
   db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(mg.name)

@@ -46,10 +46,10 @@ await withFakeService(async ({ directory, send }) => {
     assert.equal(reauth.statusCode, 200, reauth.body)
     const proof = { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }
     const detail = () => app.inject({ url: '/v1/admin/tools/falcon-axi', headers: proof })
-    const policy = async (operations: string[]) => {
+    const policy = async (operations: string[], enabled = true) => {
       const current = await detail()
       const response = await app.inject({ method: 'PATCH', url: '/v1/admin/tools/falcon-axi/write-access', headers: proof,
-        payload: { enabled: true, operations, expectedRevision: current.json().revision } })
+        payload: { enabled, operations, expectedRevision: current.json().revision } })
       assert.equal(response.statusCode, 200, response.body)
     }
     const evidence = async () => JSON.parse(await send('/__evidence')) as { mutations: number, requests: Array<{
@@ -90,9 +90,7 @@ await withFakeService(async ({ directory, send }) => {
       { operation: 'identity rule delete', command: ['identity', 'rule', 'delete', 'synthetic-rule-id'], stdin: undefined, path: '/identity-protection/entities/policy-rules/v1' },
       { operation: 'identity traffic-exclusion remove', command: ['identity', 'traffic-exclusion', 'remove', exclusionIp], stdin: undefined,
         path: '/identity-protection/combined/graphql/v1' },
-      { operation: 'raw write', command: graphqlWrite, stdin: mutation, path: '/identity-protection/combined/graphql/v1' },
     ]
-    allowRawApi(db, 'falcon-axi')
     for (const { operation, command, stdin, path } of guarded) {
       await policy(['malquery search'])
       assert.equal((await invoke(command, stdin)).statusCode, 400)
@@ -120,6 +118,65 @@ await withFakeService(async ({ directory, send }) => {
         assert.deepEqual(result.after, [])
       } else assert.equal(sent.filter(row => row.path === path).length, 1)
     }
+    await policy(['malquery search'], false)
+    const removal = 'mutation RemoveTrafficInspectionExclusions($input: IpList!) {\n  removeFromTrafficInspectionExclusionList(input: $input) {\n    __typename\n  }\n}'
+    const remove = (ip: string) => ['identity', 'graphql', '--query', removal, '--variables', JSON.stringify({ input: { ipList: [ip] } })]
+    const excluded = async () => {
+      const listed = await success(['identity', 'graphql', '--query', 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'])
+      return JSON.stringify(decode(listed))
+    }
+    const refused = async (args: string[], stdin: string | undefined, headers: Record<string, string>, status: number) => {
+      const before = await evidence()
+      const response = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers, payload: { args, ...stdin === undefined ? {} : { stdin } } })
+      assert.equal(response.statusCode, status, response.body)
+      assert.equal((await evidence()).mutations, before.mutations)
+    }
+    const passthrough = async (args: string[], stdin: string | undefined, run: (args: string[], stdin?: string) => Promise<unknown>, ip?: string) => {
+      const before = await evidence()
+      await run(args, stdin)
+      const after = await evidence()
+      const sent = after.requests.slice(before.requests.length).filter(row => row.path === '/identity-protection/combined/graphql/v1')
+      assert.equal(after.mutations, before.mutations + 1)
+      assert.equal(sent.length, 1)
+      if (ip) assert.deepEqual([sent[0].operation, sent[0].exclusionIps], ['RemoveTrafficInspectionExclusions', [ip]])
+    }
+    assert.match(await excluded(), /192\.0\.2\.20/)
+    await passthrough(remove('192.0.2.20'), undefined, success, '192.0.2.20')
+    assert.doesNotMatch(await excluded(), /192\.0\.2\.20/)
+    await refused([...graphqlWrite], mutation, headers, 403)
+    allowRawApi(db, 'falcon-axi', 'read')
+    await refused([...graphqlWrite], mutation, headers, 403)
+    allowRawApi(db, 'falcon-axi', 'read-writes', [])
+    await passthrough([...graphqlWrite], mutation, success)
+    db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'falcon-axi'").run()
+    await refused(remove('192.0.2.30'), undefined, headers, 400)
+    await refused([...graphqlWrite], mutation, headers, 400)
+    assert.match(await excluded(), /192\.0\.2\.30/)
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'falcon-axi'").run()
+    const delegated = async (tools: object[], readOnly = false) => {
+      const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens', headers: proof,
+        payload: { label: 'Synthetic', scope: { tools }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 } })
+      assert.equal(minted.statusCode, 200, minted.body)
+      const exchanged = await app.inject({ method: 'POST', url: '/v1/auth/delegated', payload: { token: minted.json().token } })
+      assert.equal(exchanged.statusCode, 200, exchanged.body)
+      return { authorization: `Bearer ${exchanged.json().accessToken}` }
+    }
+    const readGrants = await delegated([{ tool: 'falcon-axi' }, { tool: 'falcon-axi', commands: ['raw write', 'identity graphql'] }])
+    await refused(remove('192.0.2.30'), undefined, readGrants, 403)
+    await refused([...graphqlWrite], mutation, readGrants, 403)
+    const readOnlyToken = await delegated([{ tool: 'falcon-axi', commands: ['identity graphql', 'raw write'] }], true)
+    await refused(remove('192.0.2.30'), undefined, readOnlyToken, 403)
+    await refused([...graphqlWrite], mutation, readOnlyToken, 403)
+    assert.match(await excluded(), /192\.0\.2\.30/)
+    const writeGrants = await delegated([{ tool: 'falcon-axi', commands: ['raw write', 'identity graphql'], apiWrites: true }])
+    const asDelegate = async (args: string[], stdin?: string) => {
+      const response = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers: writeGrants, payload: { args, ...stdin === undefined ? {} : { stdin } } })
+      assert.equal(response.statusCode, 200, response.body)
+      assert.equal(response.json().exitCode, 0, response.body)
+    }
+    await passthrough(remove('192.0.2.30'), undefined, asDelegate, '192.0.2.30')
+    await passthrough([...graphqlWrite], mutation, asDelegate)
+    assert.doesNotMatch(await excluded(), /192\.0\.2\.30/)
     await policy(['search start'])
     const beforeLost = (await evidence()).mutations
     await send('/__falcon/drop-search')
@@ -153,7 +210,8 @@ await withFakeService(async ({ directory, send }) => {
     assert.equal((await invoke(['detection', 'list'])).statusCode, 403)
     assert.ok((await evidence()).requests.every(row => row.canaryReceived), 'Every native request must use the managed canary identity')
     assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit').all()), /CANARY-|ARTIUM_SECRET_/)
-    console.log(JSON.stringify({ falcon: '1.3.0', writes: 'exact grants, default off, including identity policy rules, traffic exclusion removal and raw GraphQL writes', rtr: 'profile opt-in, command restriction, native confirm and cancellation cleanup',
+    console.log(JSON.stringify({ falcon: '1.4.0', writes: 'exact grants, default off, for identity policy rules and traffic exclusion removal',
+      passthrough: 'identity graphql mutations and raw writes sent without a write grant; refused by read-only instances, read-only tokens and read grants', rtr: 'profile opt-in, command restriction, native confirm and cancellation cleanup',
       search: 'no automatic replay after lost response', network: 'guarded loopback only', credentials: 'profile SecretRefs and redacted audit' }))
   } finally { await app.close(); db.close(); await runner.shutdown() }
 }, () => held(), { port: 443, hosts: ['localhost', ...falconTestHosts] })

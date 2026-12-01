@@ -2,16 +2,16 @@
   "generatedBy": "scripts/falcon-inventory.ts",
   "tool": "falcon-axi",
   "package": "@knowttl/falcon-axi",
-  "version": "1.3.0",
-  "integrity": "sha512-l0It1HsvJ5dZpRzpptwnak5AeHqDGwrnkuxNxCP8FOGOWYxxKAay3s7KJGEevzchhuR5Gffq+CeroMEFMG3PKg==",
+  "version": "1.4.0",
+  "integrity": "sha512-9z9cA0OqOw/ZxBDM1MmFvdOQ0DtCRes77GBrMxZXQ5HUy1WWteNh9U/HllLD6Glntmp7/YVN8J44ZnwXeIJadA==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "ff043b82242630525eebee7f0ff04ba900563019da4128f010b84ae4cabeaea3"
+      "sha256": "29176b3339c614810b34b078d5960ea7c3635aad01898f7e97833467a3426756"
     },
     {
       "path": "artium-invocations.json",
-      "sha256": "4c1386a4ae8fd45189624fe631c1807827c5dd12b0531d7f709ec86cb6fa0d1f"
+      "sha256": "9b346d6b814253b32f711133e80797a37bbf85bc92a85dcf73855e86a9ea97ba"
     },
     {
       "path": ".typescript-build/native/checksums.json",
@@ -19,7 +19,7 @@
     },
     {
       "path": ".typescript-build/src/auth.js",
-      "sha256": "dd96af8f75a4f058890ebce2de7f2f17178156f6b1c17fe2545be09a414c055a"
+      "sha256": "c06a17e4cdd0934969ec956c6db0c3b4261d6f253331d053c5966f1fc70b439b"
     },
     {
       "path": ".typescript-build/src/axi-credential.schema.json",
@@ -31,11 +31,11 @@
     },
     {
       "path": ".typescript-build/src/cli.js",
-      "sha256": "74fef0bd4797312e9ded16fc3bdd4f92c761087ec12a98f58d1dfd36ba75bd5d"
+      "sha256": "8544efa3d31a6b25dcb4eaec581bb23a5a5ccdb2528cb820a5ee3b935e48613e"
     },
     {
       "path": ".typescript-build/src/core.js",
-      "sha256": "9d4b23462ad08de78faadbcbad49810cb3745fd2f7c23b222923ec7657416603"
+      "sha256": "7314ddc90b7b48745a5902a4b57f9722e74c838aeb731513ea67a75f590827e6"
     },
     {
       "path": ".typescript-build/src/cql.js",
@@ -63,7 +63,7 @@
     },
     {
       "path": ".typescript-build/src/help.json",
-      "sha256": "475718324be41fc175fbd8fc488a1a2abb607047563e60cadf2cdbb88489ac6f"
+      "sha256": "b7cf0b2708fbf291c0880c027ea820cb4be14efe21ea132079eed5c3e4008854"
     },
     {
       "path": ".typescript-build/src/hook.js",
@@ -79,7 +79,7 @@
     },
     {
       "path": ".typescript-build/src/identity.js",
-      "sha256": "ad931ff1910aa75bcddffcae993ac23e7ef5428f7e816ebe68c64e20cf73c7cb"
+      "sha256": "7d303455bafe47b4c91d615a32708d477534ea52b484eff2af809eaae27ae6f1"
     },
     {
       "path": ".typescript-build/src/inspection-commands.json",
@@ -103,7 +103,7 @@
     },
     {
       "path": ".typescript-build/src/metadata.js",
-      "sha256": "75259379d624dbf94c24c762f64e36f06ac48fb9a2614965f03f4b4df7c09ab4"
+      "sha256": "e57b67ec9dc4ca009ed5c844b3c55d978b46886be275340864e68cc31b793cd1"
     },
     {
       "path": ".typescript-build/src/origin.js",
@@ -115,11 +115,11 @@
     },
     {
       "path": ".typescript-build/src/raw.js",
-      "sha256": "d07ce1ea17fe8e1694f70d15b28faaa094fce331140c07bb8df007b4c5b043c9"
+      "sha256": "b7b744f7b1365268d8dbf0a9ab36b2b9d7fb50baa7b20aa8e27c476f060ab6e0"
     },
     {
       "path": ".typescript-build/src/render.js",
-      "sha256": "09493516399dcc136f5591f2fc627e84087690f0b531b2340b133d7e2eef78cd"
+      "sha256": "129cde505e59bac4a5c152fec092d1a2e49d2ecff9a8125da056c08e7b9cad1c"
     },
     {
       "path": ".typescript-build/src/response.js",
@@ -139,11 +139,11 @@
     },
     {
       "path": ".typescript-build/src/search-commands.json",
-      "sha256": "62c30843b097dfe3beac0d9dce64efc526a396d43a07fd6bceec7bce082142ed"
+      "sha256": "8dd602ff338696db2255e078e076289ffc84104f86855ba9b63f5b7b2aa429df"
     },
     {
       "path": ".typescript-build/src/search-help.json",
-      "sha256": "80377180f644c3cb7940ba79839ddbe040333c371e93a24e5ecacefd3a2f63db"
+      "sha256": "87509f9a1e4451c921170a128a8224f897c259b9ed5606d1d7573a7ec8a2b854"
     },
     {
       "path": ".typescript-build/src/search.js",
@@ -171,7 +171,7 @@
     },
     {
       "path": ".typescript-build/src/transport/https.js",
-      "sha256": "03f32fd85bb2d3c2accdb2d29c487e5094683a459541946d73e0c77870db3595"
+      "sha256": "fa0437e61f2a207a195ff5c9d2a8bc663559af2fbdc60d4f4f20d4950eb96b7c"
     },
     {
       "path": ".typescript-build/src/transport/operations.js",
@@ -191,7 +191,7 @@
     },
     {
       "path": ".typescript-build/src/transport/search-authority.js",
-      "sha256": "a1a0df55cff342d65ebd4b35e97bb28d3ad465fb8f45062af874403c27e10e69"
+      "sha256": "9747f73697418c7cadfb02514acaa8e109431035a5bb823c11c31296053d90ec"
     },
     {
       "path": ".typescript-build/src/transport/traffic-exclusion.js",
@@ -199,7 +199,7 @@
     },
     {
       "path": ".typescript-build/src/version.js",
-      "sha256": "9d645d9194628da7400da240b0df077b599789f161f3b24d6870008681373550"
+      "sha256": "4cea48a8ae19fd9dd378065f1a82bcd0617d0dbd4c0d589205a0036beade6794"
     },
     {
       "path": ".typescript-build/src/windows-acl.js",
@@ -231,7 +231,7 @@
     },
     {
       "path": "skills/falcon-axi/references/agent-guide.md",
-      "sha256": "f5ee73bf5bbaed74ed0614cc8aeddeeff48395ba0ae5de90b9fd2288388db633"
+      "sha256": "fae9ac802113a9a7627093dfb50774c85c0815c57994c4fa4798b4b8c3385467"
     },
     {
       "path": "skills/falcon-axi/references/application-list.md",
@@ -387,11 +387,11 @@
     },
     {
       "path": "skills/falcon-axi/references/identity-graphql.md",
-      "sha256": "3cce9b35e69a76f23e3fd69e114e144638ff15eef96351f18defd250520757e6"
+      "sha256": "280fdd587939ac39eaa0afd7f20ad63cd1c2ad02fed58cb71005b208bd749eed"
     },
     {
       "path": "skills/falcon-axi/references/identity-list.md",
-      "sha256": "37cbd9f92894c6cf122371ce2252ed19864271e818a2a9289c54acb3c62e5a47"
+      "sha256": "225e5412d2adb9dec4f67f246257302407012fcd76c9fc4df677d023709565f5"
     },
     {
       "path": "skills/falcon-axi/references/identity-rule-create.md",
@@ -431,7 +431,7 @@
     },
     {
       "path": "skills/falcon-axi/references/identity-traffic-exclusion-remove.md",
-      "sha256": "1a3a87d560934f4fedd8bdeb8e060ce31eaf54472c5cde8e1cd0810eaaf5b16c"
+      "sha256": "db2816c928bbc82ad1e044e8803b896aa08cae0c52cfabc8f861f3096ca9f1a0"
     },
     {
       "path": "skills/falcon-axi/references/image-list.md",
@@ -547,7 +547,7 @@
     },
     {
       "path": "skills/falcon-axi/references/raw-write.md",
-      "sha256": "0efc02347cd493909aa44008988f7195fb268605c1d64ff35e7107e63bf35ebb"
+      "sha256": "c57922cbc63d618fc396bc1d2937b501134bcaa9a5ba58bcccee173a0b4bab40"
     },
     {
       "path": "skills/falcon-axi/references/recon-notification-list.md",
@@ -655,7 +655,7 @@
     },
     {
       "path": "skills/falcon-axi/SKILL.md",
-      "sha256": "d286fc681c929eef73347f5e1bf4efba4ca0437ad525417ae77fb2b5938cccf9"
+      "sha256": "8b4b67042f60ae531893fdafb375910f68cf6463a061824084daca0f59100b80"
     }
   ],
   "credentialSchema": {
@@ -770,7 +770,7 @@
       }
     }
   },
-  "skillSha256": "d286fc681c929eef73347f5e1bf4efba4ca0437ad525417ae77fb2b5938cccf9",
+  "skillSha256": "8b4b67042f60ae531893fdafb375910f68cf6463a061824084daca0f59100b80",
   "parser": {
     "path": ".typescript-build/src/parser.js",
     "sha256": "111ca5c9f53bcfac677a3728109a4c5275a7516272ce859455333e312274034f",
@@ -2430,13 +2430,11 @@
         "profile": "value",
         "region": "value",
         "member-cid": "value",
-        "execute": "boolean",
         "method": "value",
         "path": "value",
         "query": "value",
         "query-file": "value",
-        "body-file": "value",
-        "confirm": "value"
+        "body-file": "value"
       },
       "effect": "write",
       "positional": null
@@ -2597,7 +2595,7 @@
     "temporaryFiles": [
       "falcon-axi/config.json"
     ],
-    "nativeWrites": "Exact administrator command grants and FALCON_AXI_READ_ONLY; search/MalQuery lifecycle dispatches natively, RTR retains profile opt-in, restrictions and exact execute/confirm."
+    "nativeWrites": "Named writes require exact administrator command grants. Search and MalQuery dispatch natively. RTR retains profile opt-in, restrictions and exact execute/confirm. Identity GraphQL mutations and raw write send once without preview or confirmation. FALCON_AXI_READ_ONLY refuses both. Hosted raw write requires read-writes mode, an instance role raw grant and a match to any configured write routes."
   },
   "healthRead": [
     "auth",

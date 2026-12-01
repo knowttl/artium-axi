@@ -7,6 +7,10 @@ import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
 import { matchRawApiRoute, readRawApiCall } from './raw-api.js'
 
+export function toolReadOnly(adapter: Adapter<unknown> | undefined, writesEnabled: boolean): boolean {
+  return !writesEnabled && !adapter?.openPassthroughs?.length
+}
+
 export function instanceGranted(db: Database.Database, userId: string, tool: ToolName, credentialId: string, rawApiOnly = false): boolean {
   return !!db.prepare(`
     SELECT 1 FROM user_roles
@@ -59,7 +63,7 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
   const write = effect === 'write'
   const routes = parseRawApiRoutes(stored)
   const list = write ? routes.write : routes.get
-  if (write && !list.length) throw new ArtiumError('RAW_API_DENIED')
+  if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
   const request = readRawApiCall(adapter, args, input)
   const route = list.length ? request && matchRawApiRoute(list, write, request) : undefined
   if (list.length && !route) throw new ArtiumError('RAW_API_DENIED')

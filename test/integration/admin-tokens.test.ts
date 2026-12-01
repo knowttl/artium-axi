@@ -6,6 +6,7 @@ import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
+import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
 import { createDelegation, revokeDelegation } from '../../src/server/auth/delegations.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
@@ -130,6 +131,18 @@ test('every token is listed newest first with its label, id, creator, access, sc
   ])
 })
 
+test.each(['/account', '/admin/tokens'])('the token table at %s marks API write grants', async url => {
+  const tool = 'falcon-axi' as const
+  const adapter = createFalconAdapter({ getCredential: async () => { throw new Error('Unexpected credential access') } })
+  createDelegation(db, owner, { label: 'Synthetic API access', readOnly: false, reusable: false, expiresAt: now + 600_000,
+    scope: { tools: [{ tool, commands: ['identity graphql'] }, { tool, commands: ['identity graphql'], apiWrites: true }] } }, [adapter])
+  const response = await app.inject({ url, headers })
+  expect(response.statusCode).toBe(200)
+  const scopes = nodes(parse(response.body)).filter(element => element.tagName === 'li').map(ownText)
+    .filter(text => text.startsWith('falcon-axi: identity graphql'))
+  expect(scopes).toEqual(['falcon-axi: identity graphql', 'falcon-axi: identity graphql (API write grant)'])
+})
+
 test('the page, its hydration data, headers and audit carry no token value, hash or prefix', async () => {
   const { token } = mint('token-secret', 'Synthetic secret')
   const { token_hash: hash } = db.prepare('SELECT token_hash FROM delegations WHERE id = ?').get('token-secret') as { token_hash: string }
@@ -180,11 +193,14 @@ const tokenCard = (html: string) => {
   }
 }
 
-test('the rebuilt token card keeps the recorded legacy create form and token list: URLs, fields, values, texts and confirmations', async () => {
+test('the rebuilt token card keeps the recorded legacy form and list with API grant guidance', async () => {
   mint('token-account', 'Synthetic account')
   const recorded = tokenCard(readFileSync(join(process.cwd(), 'test/fixtures/account-tokens-card.html'), 'utf8'))
   const rebuilt = tokenCard((await app.inject({ url: '/account', headers })).body)
   expect(recorded.rows).toHaveLength(1)
+  const scopeHeading = recorded.texts.indexOf('Tool and exact command access')
+  const apiGrantGuidance = 'API, raw, native and passthrough picks here receive read grants. Use artium-axi token create --api-write with --write to create API write grants.'
+  recorded.texts.splice(scopeHeading, 0, apiGrantGuidance)
   expect(rebuilt).toEqual(recorded)
 })
 

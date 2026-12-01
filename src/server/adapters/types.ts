@@ -56,6 +56,7 @@ export interface Adapter<Credential> {
   sensitiveInput?(args: readonly string[], input?: RunnerInput): boolean
   rawApi?: { commands: readonly string[], writes: boolean, help(args: readonly string[], input?: RunnerInput): boolean,
     effect?(args: readonly string[], input?: RunnerInput): 'read' | 'write' }
+  openPassthroughs?: readonly string[]
   classify(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }
   executesWrite?(args: readonly string[], input?: RunnerInput): boolean
   nestedOperations?(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }[]

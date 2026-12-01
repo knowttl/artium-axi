@@ -67,7 +67,8 @@ Local integration tests execute installed commands and plugin exports; actual ag
 Raw API calls require both the tool's `raw_api_mode` and a current role tool grant with `raw_api = 1`, in addition to ordinary tool access.
 For a shared-credential tool, the same role tool grant must also cover the selected instance, either through all-instance access or an explicit instance grant.
 Raw access on one role does not extend to an instance granted only by another role.
-Raw writes require the applicable tool write gate and native confirmation in addition to raw mode and the role grant.
+Raw writes are also subject to per-tool write gates and native confirmation rules.
+See the [Falcon passthrough boundary](#azure-falcon-and-vectra-reads) for its separate execution rules.
 New tool rows default to mode `off`; new role tool grants default to no raw access, including grants removed and later re-added.
 Saving a role's tool selection preserves raw access on retained grants.
 Administrators set the tool mode and the role grant in the browser or through the [administration API](runbook.md#roles-credentials-and-health).
@@ -76,7 +77,9 @@ The reviewed inventories still determine which commands and flags are accepted; 
 Tenable `raw get --out` remains blocked because raw responses are never saved to server files.
 Raw request bodies and Falcon query files must be uploaded with the call; Tenable and Falcon also accept an explicit stdin (`-`), and AWX accepts uploads only.
 
-A tool's administrator route patterns further limit raw calls: any raw write needs a matching write route, and raw reads must match a GET route when any are set; see [route patterns](admin-guide.md#server-settings-and-custody).
+Falcon `raw write` allows an empty write route list and requires a match when write routes are configured.
+Other raw writes require a matching administrator write route.
+Raw reads must match a GET route when any are set. See [route patterns](admin-guide.md#server-settings-and-custody).
 Mode `off` denies raw calls; `read` permits read-classified calls; `read-writes` additionally permits write-classified calls on Azure, Azure DevOps, Gitea, Microsoft Graph, Tenable, Falcon and AWX.
 For tools whose raw routes cannot write, `read-writes` permits reads only and raw writes remain blocked.
 Azure raw GET calls and mutation previews are read-classified, including for read-only instances and delegated tokens; executing a mutation requires `read-writes`.
@@ -86,8 +89,8 @@ Graph's mail and security pack defaults stay in force.
 In `read-writes` mode, for a role with raw access, every Graph `api` call (including `api get`) also lifts the native file-area and `/$batch` denials; no other mode or credential setting does, and members cannot set them.
 A `/$batch` envelope is write-classified like any `api post`, and the native tool checks each inner request against the same pack, sensitive-area, version and method policy as its single call; nested batches and more than twenty requests are refused.
 Delegated calls also require a command grant for each inner request, and those grants are rechecked before execution.
-Tenable and Falcon `raw write` and AWX `api post`, `put`, `patch` and `delete` are write-classified even as previews, so each needs `read-writes`.
-Tenable and Falcon raw writes require Allow writes and their respective `raw-write` or `raw write` operation grant, including for previews, and retain native preview, execution confirmation and journaling.
+Tenable `raw write` and AWX `api post`, `put`, `patch` and `delete` are write-classified even as previews, so each needs `read-writes`.
+Tenable raw writes require Allow writes and the `raw-write` operation grant, including for previews, and retain native preview, execution confirmation and journaling.
 AWX raw writes require Allow writes and an explicit `--confirm` or `--dry-run`; AWX permissions still decide what the token may do.
 For AWX security administration and deletes, including raw API writes to security-administration paths and bulk host deletes, a successful `--dry-run` is required for the same caller, sign-in family, delegation, tool instance, settings and request before `--confirm`; each preview can be used once and is lost when the server restarts.
 AWX raw request body values are masked by value in responses, so a caller's own short numeric or boolean inputs may be echoed when they cannot be distinguished from unrelated data.
@@ -96,8 +99,8 @@ The pinned AWX CLI rejects `api post bulk/job_launch/ --confirm` before sending 
 Other tool write gates and operation grants continue to apply.
 Parsed help does not require raw permission, but other authorization requirements still apply.
 In a full session, Azure DevOps API help runs as a read even with a write method and requires neither administrator Allow writes nor a matching write route.
-In a delegated session, Azure DevOps API help with a write method requires a write-capable token with an exact `api` grant and administrator Allow writes.
-Delegated raw calls additionally require an exact command selection under the [delegated session rules](#delegated-sessions).
+In a delegated session, Azure DevOps API help with a write method requires a write-capable token with an exact `api` write grant and administrator Allow writes.
+Delegated raw calls additionally require an exact command selection under the [delegated session rules](#delegated-sessions), and a write grant to send a write.
 
 Denied raw calls return `RAW_API_DENIED`; use an admitted named command instead.
 See [administrative limitations](admin-guide.md#server-settings-and-custody) and the [upgrade runbook](runbook.md#backup-restore-and-upgrade-rollback) before relying on raw access.
@@ -117,7 +120,7 @@ Command authorization and bound-instance checks also require the creator's curre
 SSH uses the separate [host-grant boundary](#ssh-reads).
 When the command or operation is known during instance selection, delegated calls select from the instances permitted by that command or operation.
 Kubernetes session lists include only sessions on instances permitted by the `session list` selection.
-Tool lists, generated help and skills include only commands permitted by the token, the creator's current usable instances and grants, tool enablement, delegated read-only restriction and administrator Allow writes switch.
+Tool lists, generated help and skills filter commands by token scope, the creator's current usable instances and grants, tool enablement, delegated read-only restrictions and applicable write gates.
 Tools with no permitted commands are omitted, and tool lists report the effective read-only state.
 Discovery for GitHub, Microsoft Graph, Vectra, Tenable One, Check Point, BeyondTrust, Hybrid Analysis, UniFi, Falcon, Gitea, Technitium and Proxmox also reflects their administrator operation allow-lists, through the same adapter hook that refuses execution before any credential is read.
 Kubernetes credential acquisition discovery also reflects the administrator `acquireCredential` setting.
@@ -158,6 +161,10 @@ Read-only tokens refuse write-classified commands, including previews and Kubern
 Hybrid Analysis quick scans, for example, still send samples or URLs to a third party as reads.
 Tool-wide grants exclude credential-producing commands and broad API and native escape hatches; those require exact selections, and credential-producing commands additionally require a writable token.
 An exact API or native selection remains broad because it can reach many operations.
+Exact API, raw and native selections and Falcon `identity graphql` default to read grants, so a write-classified call under a read grant returns `DELEGATED_SCOPE_DENIED`.
+An exact API write grant on a writable token permits that command's writes subject to the applicable tool and instance gates.
+See [delegated token commands](client-reference.md#delegated-tokens) for minting syntax.
+Tool-wide Falcon grants include `identity graphql` as a read grant.
 Technitium `settings backup`, `settings set`, `settings restore` and `admin cluster primary transfer-config` are included in the credential-producing boundary because they can return secrets.
 The [delegation policy](../src/server/auth/delegations.ts) owns the reviewed exact-selection set.
 Issued upstream credentials can outlive the delegated token and must be revoked separately.
@@ -248,11 +255,20 @@ Falcon investigation reads include detection lineage, process details and trees,
 Falcon `host logins` and `host network` accept `--hostname <name>` to resolve a host before reading its history.
 The pinned TypeScript runtime admits passive reads, including existing search status and RTR session and audit history.
 Search start/stop, host USB and identity activity searches, Identity Protection policy rule create and delete, Identity Protection traffic inspection exclusion removal, MalQuery submission and RTR execution require exact administrator-selected command grants, with writes off by default.
-Falcon `identity graphql` runs one read-only Identity Protection GraphQL query without a write grant; the native parser refuses mutations and subscriptions.
+Falcon `identity graphql` runs one Identity Protection GraphQL query or mutation.
+Artium classifies top-level `mutation` and `subscription` operations as writes, and the native parser refuses subscriptions and documents containing more than one operation.
+Falcon `raw write` sends one POST, PUT, PATCH or DELETE and is always write-classified outside help.
+It also requires [Raw API access](#raw-api-access) in `read-writes` mode.
+Falcon sends these passthrough writes once without administrator Allow writes, an operation grant, a preview, confirmation or a native journal.
+In a full session, a writable Falcon instance can report writable in discovery even with Allow writes off.
+An instance set to read-only refuses writes with `FLAG_BLOCKED`, and [delegated scope rules](#delegated-sessions) apply to both commands.
+For both passthroughs, Artium sets `FALCON_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant.
+The native switch refuses writes even if the host classifies a document as a read.
 For query file uploads and server path restrictions, see [client input handling](client-reference.md#command-surface-and-subcommands).
+For an uncertain result, see the [Falcon recovery runbook](runbook.md#falcon-exclusion-removal-recovery).
 Falcon `identity sensor aggregate` is a passive read.
 `identity rule create`, `identity rule delete` and `identity traffic-exclusion remove` need their grant even to preview, because the native tool requires its profile opt-in then; Artium injects that opt-in only after the grant check passes.
-Their execution requires `--execute`, the exact preview `--confirm` and a native journal entry, as for `raw write`.
+Their execution requires `--execute`, the exact preview `--confirm` and a native journal entry.
 `identity traffic-exclusion remove` requires `Identity Protection GraphQL:write` and takes at most 100 distinct IPv4 or IPv6 addresses separated by commas, without ranges, ports or spaces.
 Falcon requires the same upstream scope to query the exclusion list during recovery.
 Its local preview makes no upstream requests.
@@ -266,9 +282,7 @@ RTR previews without `--execute`; execution also requires native profile `rtr.en
 Shared device custody spans users and case aliases until native session cleanup and process-group settlement finish.
 Native RTR children retain their own device lock in a shared server-owned state directory across calls.
 Host changes, arbitrary scripts and file transfers remain unavailable.
-Falcon `raw get` sends a GET to a validated API path and `raw write` is the native guarded write: execution requires `--execute`, the exact preview `--confirm` and a native journal entry.
-A caller-written Identity Protection GraphQL mutation reaches its route only through `raw write`, with its `raw write` grant, the `read-writes` raw API mode, `--execute` and the exact `--confirm`.
-See [Raw API access](#raw-api-access) for the separate raw permission.
+Falcon `raw get` sends a GET to a validated API path.
 
 Vectra `host show` and `entity show --type host`, plus the matching raw host reads, retain every returned API field under `host`, separate from CLI metadata.
 Use `--full` on host/entity detail commands for complete returned text; secret redaction still applies, and upstream omissions cannot be restored.

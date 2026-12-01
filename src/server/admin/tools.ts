@@ -30,7 +30,7 @@ import { sshWritePolicy } from '../adapters/ssh.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
-import { parseRawApiRoutes, rawApiModes } from '../policy/policy.js'
+import { parseRawApiRoutes, rawApiModes, toolReadOnly } from '../policy/policy.js'
 import { validateRawApiRoutes } from '../policy/raw-api.js'
 import type { Adapter } from '../adapters/types.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
@@ -172,12 +172,13 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
       ...(['disabled', 'unconfigured'].includes(status) || !cached ? { status } : {}) }
     const nativeSettings = JSON.parse(row.nativeSettings)
     const writeAccess = writePolicies[tool].read(nativeSettings)
-    const readOnly = !writeAccess.enabled
+    const adapter = adapters.find(adapter => adapter.name === tool)
+    const readOnly = toolReadOnly(adapter, writeAccess.enabled)
     const diagnostic = cached && selectedId ? options.health.diagnostic(tool, health.credentialRevision, health.checkedAt, selectedId) : undefined
     const { rawApiMode, rawApiRoutes, ...fields } = row
-    const adapter = adapters.find(adapter => adapter.name === tool)
     return adminToolSchema.parse({ ...fields, version: toolManifests[tool].version, enabled: Boolean(row.enabled),
-      nativeSettings, readOnly, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false, routes: parseRawApiRoutes(rawApiRoutes) },
+      nativeSettings, readOnly, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false,
+        openWrites: adapter?.rawApi?.commands.some(command => adapter.openPassthroughs?.includes(command)) ?? false, routes: parseRawApiRoutes(rawApiRoutes) },
       health: { ...health, readOnly, ...(diagnostic ? { diagnostic } : {}) } })
   }
   function readCredential(tool: ToolName): z.infer<typeof adminCredentialSchema> {
@@ -249,7 +250,10 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
     const next = writePolicies[tool].read(after)
     const deletes = (settings: Record<string, unknown>) => (tool === 'awx-axi' ? settings.allowDeletes
       : (settings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes) === true
-    if ((tool !== 'awx-axi' || (before.allowSecurityAdministration === true) === (after.allowSecurityAdministration === true))
+    const hasRetiredFalconGrant = (settings: Record<string, unknown>) =>
+      (settings.writes as { operations?: string[] } | undefined)?.operations?.includes('raw write') === true
+    const retiredGrantRemoved = tool === 'falcon-axi' && hasRetiredFalconGrant(before) && !hasRetiredFalconGrant(after)
+    if (!retiredGrantRemoved && (tool !== 'awx-axi' || (before.allowSecurityAdministration === true) === (after.allowSecurityAdministration === true))
       && deletes(before) === deletes(after) && previous.enabled === next.enabled &&
       JSON.stringify([...previous.allowedOperations].sort()) === JSON.stringify([...next.allowedOperations].sort())) return []
     // The advanced JSON editor accepts arbitrary names. Only catalogue identities belong in audit.

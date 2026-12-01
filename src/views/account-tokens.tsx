@@ -18,7 +18,7 @@ export interface AccountTokensProps {
   maxLifetimeHours: number
   choices: { tool: string, instances: string[], commands: string[] }[]
   tokens: { id: string, label: string, writable: boolean, singleUse: boolean, expiresAt: string, status: Status, revocable: boolean,
-    scope: { tool: string, instances?: string[], commands?: string[] }[] }[]
+    scope: { tool: string, instances?: string[], commands?: string[], apiWrites?: true }[] }[]
 }
 
 function tokenBody(fields: FormData, choices: AccountTokensProps['choices']) {
@@ -54,6 +54,7 @@ function CreateForm({ csrf, maxLifetimeHours, choices }: { csrf: string } & Pick
         <label className="check"><input name="readOnly" type="checkbox" data-type="boolean" defaultChecked /> Read-only</label>
         <label className="check"><input name="reusable" type="checkbox" data-type="boolean" /> Reusable token</label>
         <Text as="p" type="supporting">Read-only follows tool inventory labels; some reads send data to external services. Writable SSH access reaches every granted host, including sudo. Credential-issuing commands require an exact selection and can create credentials that token revocation does not end.</Text>
+        <Text as="p" type="supporting">API, raw, native and passthrough picks here receive read grants. Use <code>artium-axi token create --api-write</code> with <code>--write</code> to create API write grants.</Text>
         <fieldset className="options">
           <legend>Tool and exact command access</legend>
           {choices.length ? choices.map(({ tool, instances, commands }) => (
@@ -92,8 +93,8 @@ function TokenRow({ csrf, token }: { csrf: string, token: AccountTokensProps['to
           <Text>{`${token.writable ? 'Writes allowed' : 'Read-only'} · ${token.singleUse ? 'Single use' : 'Reusable'}`}</Text>
           <ul className="token-scope">
             {token.scope.map(item => (
-              <li key={`${item.tool}:${item.commands?.join(',') ?? ''}`}>
-                {`${item.tool}${item.instances ? ` (instances: ${item.instances.join(', ')})` : ''}: ${item.commands ? item.commands.join(', ') : 'Tool-wide'}`}
+              <li key={JSON.stringify(item)}>
+                {`${item.tool}${item.instances ? ` (instances: ${item.instances.join(', ')})` : ''}: ${item.commands ? item.commands.join(', ') : 'Tool-wide'}${item.apiWrites ? ' (API write grant)' : ''}`}
               </li>
             ))}
           </ul>

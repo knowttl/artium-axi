@@ -11,6 +11,7 @@ import type { Adapter, PreparedCall } from './types.js'
 import { CredentialProfile } from './credential-profile.js'
 import { invalidCommand, unknownFlag } from './input-diagnostics.js'
 import { falconWriteOperations } from '../../shared/api.js'
+import { falconGraphqlQueryIndex } from '../../shared/file-input.js'
 
 export const falconManifest = inventory
 export const falconProfile = new CredentialProfile(inventory.credentialSchema, 'falcon-axi')
@@ -19,16 +20,19 @@ export type FalconCredential = z.infer<typeof falconCredentialSchema>
 const inputFileFlags = inventory.adapterBoundary.inputFileFlags
 const falconLimits ={ timeoutMs: inventory.requirements.timeoutMs, terminationGraceMs: 12_000 }
 const defaultWriteLog = '/data/tool-logs/falcon-axi/writes.log'
-const previewedWrites = ['raw write', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove']
+const previewedWrites = ['identity rule create', 'identity rule delete', 'identity traffic-exclusion remove']
+const openPassthroughs = ['raw write', 'identity graphql']
+const grantedOperations = falconWriteOperations.filter(operation => !openPassthroughs.includes(operation))
 const graphqlQueryUpload = 'falcon-axi/uploads/query.graphql'
 const capabilityPolicy = writePolicy({
-  supportedOperations: falconWriteOperations,
-  unlocks: 'Exact search, search-backed and MalQuery commands; restricted RTR with native profile opt-in and execution confirmation; identity policy rule create and delete, traffic exclusion removal and raw write previews and execution with native preview, --execute, exact --confirm and journal. Raw API permission is separate.',
+  supportedOperations: grantedOperations,
+  unlocks: 'Exact search, search-backed and MalQuery commands; restricted RTR with native profile opt-in and execution confirmation; identity policy rule create and delete and traffic exclusion removal with native preview, --execute, exact --confirm and journal. Raw writes and identity graphql mutations need no grant here.',
   blocked: 'Host changes, scripts and file transfers remain unavailable. RTR command restrictions and exact --execute/--confirm still apply.',
 })
 function capabilitySettings(settings: Record<string, unknown>) {
-  return { writes: settings?.writes ?? { allowWrites: settings?.allowWrites === true,
-    operations: typeof settings?.allowWrites === 'boolean' ? ['rtr run'] : [] } }
+  const writes = settings?.writes as { allowWrites: boolean, operations: string[] } | undefined
+  return { writes: writes ? { ...writes, operations: writes.operations.filter(operation => grantedOperations.includes(operation)) }
+    : { allowWrites: settings?.allowWrites === true, operations: typeof settings?.allowWrites === 'boolean' ? ['rtr run'] : [] } }
 }
 export const falconWritePolicy = {
   read: (settings: Record<string, unknown>) => capabilityPolicy.read(capabilitySettings(settings)),
@@ -67,13 +71,15 @@ export function createFalconAdapter(source: SecretSource, writeLog = defaultWrit
     executesWrite: (args, input) => parseFalconArgs(args, input).executing,
     authorizeOperation,
     rawApi: { commands: ['raw get', 'raw write'], writes: true, help: (args, input) => validateFalconArgs(args, input).help },
-    classify: (args: readonly string[], input?: RunnerInput) => classifyCommand(inventory.commands, (a, i) => validateFalconArgs(a, i), args, input),
+    openPassthroughs,
+    classify: (args: readonly string[], input?: RunnerInput) => classifyFalcon(args, input),
     async prepare(args, reference, input) {
       const call = parseFalconArgs(args, input)
       if (reference.tool !== 'falcon-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const previewedWrite = previewedWrites.includes(call.operation!)
-      if (call.executing || previewedWrite) authorizeOperation(call.operation!, source.getSettings?.(reference) ?? {})
-      const prepared = profile.prepare('falcon-axi', await source.getCredential(reference), writeLog, !call.executing)
+      const open = openPassthroughs.includes(call.invocation.command)
+      if ((call.executing || previewedWrite) && !open) authorizeOperation(call.operation!, source.getSettings?.(reference) ?? {})
+      const prepared = profile.prepare('falcon-axi', await source.getCredential(reference), writeLog, !call.executing && !open)
       if (previewedWrite) {
         const configuration = JSON.parse(String(prepared.files[0].content))
         configuration.profiles.artium.writes = { allowWrites: true, operations: [call.operation!.replaceAll(' ', '-')] }
@@ -87,6 +93,28 @@ export function createFalconAdapter(source: SecretSource, writeLog = defaultWrit
         limits: { ...falconLimits, ...(call.device ? { falconRtrDevice: call.device } : {}) } }
     },
   }
+}
+
+function classifyFalcon(args: readonly string[], input?: RunnerInput): ReturnType<Adapter<unknown>['classify']> {
+  if (args[0] !== 'identity' || args[1] !== 'graphql') return classifyCommand(inventory.commands, validateFalconArgs, args, input)
+  try {
+    const call = parseFalconArgs(args, input)
+    return { command: call.invocation.command, effect: call.executing ? 'write' : 'read' }
+  } catch { return { command: 'unknown', effect: 'write' } }
+}
+
+function graphqlWrites(source: string): boolean {
+  let depth = 0
+  let definitionStart = true
+  const text = source.replace(/"""(?:\\"""|[\s\S])*?"""|"(?:\\.|[^"\\\n\r])*"|#[^\n\r]*/g, ' ')
+  for (const [token] of text.matchAll(/[{}()[\]]|[_A-Za-z][_0-9A-Za-z]*/g)) {
+    if (definitionStart && token !== 'query' && token !== 'fragment' && token !== '{') return true
+    definitionStart = false
+    if ('{(['.includes(token)) depth++
+    else if ('})]'.includes(token)) depth--
+    if (depth === 0 && token === '}') definitionStart = true
+  }
+  return !definitionStart
 }
 
 function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {
@@ -116,7 +144,6 @@ function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {
   const values = new Map<string, string>()
   const positionals: string[] = []
   const fileValues: [value: string, index: number][] = []
-  let graphqlQuery: { name: string, index: number } | undefined
   const length = selected.command === 'home' ? 0 : selected.command.split(' ').length
   for (let index = length; index < args.length; index++) {
     const token = args[index]
@@ -133,15 +160,15 @@ function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {
       if (value === undefined || value === '' || value.startsWith('--')) throw new ArtiumError('INVALID_INPUT')
       values.set(name, value)
       if (inputFileFlags.includes(name)) fileValues.push([value, index])
-      if (selected.command === 'identity graphql' && name === 'query' && value.startsWith('@')) {
-        if (inline !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
-        graphqlQuery = { name: value.slice(1), index }
-      }
     }
   }
   const uploads = fileValues.filter(([value]) => value !== '-')
   const readsStdin = uploads.length < fileValues.length
-  const uploadNames = [...uploads.map(([value]) => value), ...(graphqlQuery ? [graphqlQuery.name] : [])]
+  const queryIndex = falconGraphqlQueryIndex(args)
+  const queryName = queryIndex === undefined ? undefined : args[queryIndex].slice(1)
+  const query = selected.command === 'identity graphql' && !values.has('help') ? values.get('query') : undefined
+  if (query?.startsWith('@') && queryIndex === undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
+  const uploadNames = [...uploads.map(([value]) => value), ...(queryName === undefined ? [] : [queryName])]
   if (readsStdin !== (input.stdin !== undefined)
     || uploadNames.some(name => !input.files?.some(file => file.name === name))
     || input.files?.some(file => !uploadNames.includes(file.name))) throw new ArtiumError('UNSUPPORTED_INPUT')
@@ -149,7 +176,12 @@ function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {
     const hostname = ['host logins', 'host network'].includes(selected.command) && values.has('hostname')
     if (positionals.length !== (selected.positional && !hostname ? 1 : 0)) throw new ArtiumError('INVALID_INPUT')
   }
-  const operation = selected.effect === 'write' && !values.has('help') ? selected.command : null
+  if (queryIndex !== undefined) args[queryIndex] = `@/proc/self/cwd/${graphqlQueryUpload}`
+  const queryFile = queryName === undefined ? undefined
+    : { name: graphqlQueryUpload, content: Buffer.from(input.files!.find(file => file.name === queryName)!.contentBase64, 'base64') }
+  const graphql = queryFile?.content.toString() ?? query
+  const writes = selected.effect === 'write' || graphql !== undefined && graphqlWrites(graphql)
+  const operation = writes && !values.has('help') ? selected.command : null
   let executing = previewedWrites.includes(operation!) ? values.has('execute') : Boolean(operation && operation !== 'rtr run')
   let device: string | undefined
   if (operation === 'rtr run') {
@@ -159,9 +191,6 @@ function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {
       || executing && values.get('confirm') !== `${positionals[0]}:${command}`) throw new ArtiumError('INVALID_INPUT')
     if (executing) device = positionals[0].toLowerCase()
   }
-  const query = graphqlQuery
-  if (query) args[query.index] = `@/proc/self/cwd/${graphqlQueryUpload}`
-  const queryFile = query && { name: graphqlQueryUpload, content: Buffer.from(input.files!.find(file => file.name === query.name)!.contentBase64, 'base64') }
   return { args, fileArguments: uploads.map(([, index]) => index), invocation: { command: selected.command, help: values.has('help') }, operation, executing, device, queryFile }
 }
 
