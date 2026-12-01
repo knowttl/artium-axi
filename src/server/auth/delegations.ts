@@ -243,10 +243,9 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     const apiInstances = new Map<string, { writes: ReadonlySet<string | undefined>, visible?: ReadonlySet<string | undefined> }>()
     const visibleInstances = new Set<string | undefined>()
     const passthroughWriteInstances = new Set<string | undefined>()
-    const candidates = (command: string) => (adapter.name === 'ssh-axi' || !resolver ? [undefined]
+    const candidates = (command: string) => adapter.name === 'ssh-axi' || !resolver ? [undefined]
       : resolver.usableInstances(userId, adapter.name, delegation, command)
-        .filter(instance => instanceGranted(db, userId, adapter.name, instance.id)))
-      .filter(instance => instanceId === undefined || instance?.id === instanceId)
+        .filter(instance => instanceGranted(db, userId, adapter.name, instance.id))
     const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (classification, invocation) => {
       const { command, effect } = classification
       const open = adapter.openPassthroughs?.includes(command)
@@ -254,7 +253,9 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
       const ws = adapter.name === 'ha-axi' && command === 'ws'
       const rawEffectAvailable = (effect: 'read' | 'write') => rawApiModeAllows(adapter, row.raw_api_mode, effect)
         && (!ws || !rawApiRouteList(row.raw_api_routes, effect).length)
-      const usable = candidates(command).filter(instance => !raw || rawApiGranted(db, userId, adapter.name, instance?.id))
+      const scoped = raw || adapter.name === 'ha-axi'
+      const usable = candidates(command).filter(instance => (!scoped || instanceId === undefined || instance?.id === instanceId)
+        && (!raw || rawApiGranted(db, userId, adapter.name, instance?.id)))
       if (!usable.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
       const writeOnly = effect === 'write' && apiCommand(adapter, command)
       const readable = !writeOnly && (!raw || rawEffectAvailable('read'))
@@ -266,7 +267,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
       const canMatchWriteRoute = !nativeWriteRoutes.length || command === kubernetesRawDelete && nativeWriteRoutes.some(route => route.startsWith('DELETE '))
       const eligible = (writeOnly || open) && (!raw || canMatchWriteRoute && rawEffectAvailable('write')) ? usable.filter(instance => {
         const id = instance?.id
-        if (open && instance?.readOnly) return false
+        if (instanceId !== undefined && id !== instanceId || open && instance?.readOnly) return false
         try { authorizeDelegatedOperation(db, userId, delegation, adapter, { ...classification, effect: 'write' }, id) }
         catch { return false }
         if (open) passthroughWriteInstances.add(id)

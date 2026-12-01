@@ -153,19 +153,20 @@ export async function runTool<Credential>(
         credentialCommands = [...new Set(operations.filter(operation => credentialIssuingCommand(adapter.name, operation.command)).map(operation => operation.command))]
       }
       if (!adapter.prepareForCaller && !reference) {
+        const activeDelegation = delegation
         const command = selectionCommand
         const callerId = userId
         let eligible: ((candidate: CredentialInstance) => boolean) | undefined
-        if (instance === undefined && delegation && command && rawApiCommand(adapter, command)) {
+        if (instance === undefined && activeDelegation && command && rawApiCommand(adapter, command)) {
           if (adapter.rawApi?.help(args, input)) {
-            const visible = delegatedDiscovery(db, callerId, delegation, [adapter], resolver)[0]?.apiInstances.get(command)?.visible
+            const visible = delegatedDiscovery(db, callerId, activeDelegation, [adapter], resolver)[0]?.apiInstances.get(command)?.visible
             if (visible?.size) eligible = candidate => visible.has(candidate.id)
           } else {
             eligible = candidate => rawApiGranted(db, callerId, adapter.name, candidate.id)
-              && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, candidate.id))
+              && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(activeDelegation.scopeJson, adapter, command, candidate.id))
           }
         }
-        try { reference = await resolveReference(callerId, delegation, command, eligible) }
+        try { reference = await resolveReference(callerId, activeDelegation, command, eligible) }
         catch (error) {
           const named = instance === undefined ? undefined : db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND name = ?').get(adapter.name, instance) as { id: string, name: string } | undefined
           resolutionFailure = { error, credentialId: named?.id, instance: named?.name }
