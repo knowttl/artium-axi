@@ -224,7 +224,7 @@ test.each([{ stdin: '' }, { stdin: '{}' }, { files: [{ name: 'body', contentBase
 
 test('materializes an isolated PAT profile and registers both raw and Basic credentials', async () => {
   const call = await adapter().prepare(['--project', 'Other Project', 'project', 'list'], reference)
-  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: credential.token, ADO_AXI_READ_ONLY: 'true' })
+  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: credential.token, ADO_AXI_READ_ONLY: '1' })
   expect(JSON.parse(call.files[0].content as string)).toEqual({ defaultProfile: 'artium', profiles: {
     artium: { org: credential.org, project: credential.project, auth: 'pat', patEnv: 'ARTIUM_SECRET_0' },
   } })
@@ -238,7 +238,7 @@ test('mints and reuses a DevOps token with an isolated az profile and invalidate
   const network = new FakeTokenTransport()
   const adapter = createAdoAdapter({ getCredential: async () => serviceCredential }, new AzureTokenCache(network))
   const call = await adapter.prepare(['project', 'list'], reference)
-  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: azureTestToken, ADO_AXI_READ_ONLY: 'true',
+  expect(call.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: azureTestToken, ADO_AXI_READ_ONLY: '1',
     ARTIUM_ADO_EXPIRES_ON: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) })
   expect(call.pathPrefix).toBe(adoPathPrefix)
   expect(JSON.parse(call.files[0].content as string)).toEqual({ defaultProfile: 'artium', profiles: {
