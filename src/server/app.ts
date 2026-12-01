@@ -14,7 +14,7 @@ import type { Audit } from './audit/audit.js'
 import { checkAuthSettings } from './auth/settings.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
 import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyAccessToken, verifyPasswordToken, verifyPrincipal } from './auth/tokens.js'
-import { authorizeDelegatedOperation, createDelegation, delegatedDiscovery, delegationIncludesTool, delegationScopeWithInstanceNames, revokeDelegation } from './auth/delegations.js'
+import { authorizeDelegatedOperation, createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationIncludesTool, delegationScopeWithInstanceNames, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
 import { kubernetesBinding } from './policy/kubernetes.js'
 import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
@@ -283,12 +283,22 @@ export function createApp(options: {
       const row = db.prepare('SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }
       const discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
       return { username: user.username, displayName: user.display_name, delegation: { label: row.label, expiresAt: delegation.expiresAt,
-        scope: { tools: discovery.flatMap(({ adapter, commands, commandInstances }) => {
+        scope: { tools: discovery.flatMap(({ adapter, commands, apiWriteInstances }) => {
           const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[] }>()
           const usable = resolver.usableInstances(userId, adapter.name, delegation)
+          const commandIds = (command: string) => {
+            const apiIds = apiWriteInstances.get(command)
+            if (apiIds) return apiIds
+            let canonical = command
+            try { canonical = resolveDelegatedCommand(command, adapter) } catch {}
+            return delegatedInstanceIds(delegation, adapter.name, canonical)
+          }
+          const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(commandIds)
           for (const command of commands) {
-            const ids = commandInstances.get(command)
-            const instances = adapter.name === 'ssh-axi' ? undefined : usable.filter(instance => ids?.includes(instance.id)).map(instance => instance.name)
+            const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
+              ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
+              : commandIds(command)
+            const instances = adapter.name === 'ssh-axi' ? undefined : usable.filter(instance => !ids || ids.has(instance.id)).map(instance => instance.name)
             const key = JSON.stringify(instances ?? null)
             const group = groups.get(key) ?? { tool: adapter.name, commands: [], ...(instances ? { instances } : {}) }
             group.commands.push(command)

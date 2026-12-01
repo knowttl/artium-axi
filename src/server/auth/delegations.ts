@@ -91,8 +91,15 @@ export function createDelegation(db: Database.Database, creatorId: string, input
     if (!item.commands) return scoped
     const adapter = adapters.find(adapter => adapter.name === item.tool)
     if (!adapter) throw new ArtiumError('INVALID_INPUT')
-    const commands = item.commands.map(command => resolveDelegatedCommand(command, adapter))
-    if (item.apiWrites && commands.some(command => !apiCommand(adapter, command))) throw apiWriteSelection()
+    const commands = item.commands.map(command => {
+      if (!item.apiWrites) return resolveDelegatedCommand(command, adapter)
+      const requested = command.trim()
+      if (!commandRoutes(adapter.name).some(route =>
+        route.command === requested || route.canonicalCommand === requested || route.aliases?.includes(requested))) throw apiWriteSelection()
+      const canonical = resolveDelegatedCommand(requested, adapter)
+      if (!apiCommand(adapter, canonical)) throw apiWriteSelection()
+      return canonical
+    })
     return { ...scoped, commands }
   }) }
   const sshGrants = scope.tools.filter(item => item.tool === 'ssh-axi')
@@ -135,9 +142,10 @@ export function checkDelegation(scopeJson: string, readOnly: boolean, adapter: A
   }
 }
 
-function commandRoutes(tool: ToolName): { command: string, effect?: string, canonicalCommand?: string }[] {
-  type Route = { command: string, effect?: string, canonicalCommand?: string }
-  const manifest = toolManifests[tool] as { commands: Route[], writeCommands?: Route[], workflows?: Route[], managedCommands?: Route[] }
+type CommandRoute = { command: string, effect?: string, canonicalCommand?: string, aliases?: readonly string[] }
+
+function commandRoutes(tool: ToolName): CommandRoute[] {
+  const manifest = toolManifests[tool] as { commands: CommandRoute[], writeCommands?: CommandRoute[], workflows?: CommandRoute[], managedCommands?: CommandRoute[] }
   return [...manifest.commands, ...manifest.writeCommands ?? [], ...manifest.workflows ?? [], ...manifest.managedCommands ?? [],
     ...(tool === 'kubernetes-axi' ? kubernetesHostedRoutes : []),
     ...(tool === 'proxmox-axi' ? [...proxmox.streamCommands, ...proxmoxHostedRoutes] : [])]
@@ -174,7 +182,7 @@ export function authorizeDelegatedCall(db: Database.Database, userId: string,
   const classification = continuationCommand === undefined ? classifyDelegatedCommand(adapter, args, input)
     : { command: continuationCommand, effect: 'write' as const }
   if (adapter.kubernetesContinuation?.(args, input)?.help) {
-    if (!delegatedDiscovery(db, userId, delegation, [adapter], resolver, instanceId)[0]?.commands.includes(classification.command)) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+    if (!delegatedDiscovery(db, userId, delegation, [adapter], resolver)[0]?.commands.includes(classification.command)) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
     return []
   }
   const operations = [classification, ...(adapter.nestedOperations?.(args, input) ?? [])
@@ -226,53 +234,51 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     if (!delegationIncludesTool(delegation.scopeJson, adapter.name)) return []
     const row = db.prepare('SELECT native_settings, raw_api_mode FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string, raw_api_mode: string }
     const namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, JSON.parse(row.native_settings))
-    const commandInstances = new Map<string, string[]>()
+    const apiWriteInstances = new Map<string, ReadonlySet<string>>()
     const passthroughWriteInstances = new Set<string | undefined>()
     const candidates = (command: string) => adapter.name === 'ssh-axi' || !resolver ? [undefined]
-      : resolver.usableInstances(userId, adapter.name, delegation, command).filter(instance => instanceId === undefined || instance.id === instanceId)
+      : resolver.usableInstances(userId, adapter.name, delegation, command)
+        .filter(instance => instanceGranted(db, userId, adapter.name, instance.id))
     const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (classification, invocation) => {
       const { command, effect } = classification
       const open = adapter.openPassthroughs?.includes(command)
       const raw = open && adapter.rawApi?.commands.includes(command)
-      const eligible = candidates(command).filter(instance => {
-        const id = instance?.id
-        const writable = !instance?.readOnly && (!raw || row.raw_api_mode === 'read-writes' && (id === undefined || instanceGranted(db, userId, adapter.name, id, true)))
-        if (open && effect === 'write' && !writable) return false
-        try {
-          if (adapter.name === 'kubernetes-axi' && kubernetesHostedRoutes.some(route => route.command === command)) {
-            authorizeKubernetesOwner(db, { user: userId, delegation }, adapter, command, id)
-          } else authorizeDelegatedOperation(db, userId, delegation, adapter, classification, id)
-        } catch { return false }
-        if (open && writable && !delegation.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, id)) {
-          passthroughWriteInstances.add(id)
+      const usable = candidates(command)
+      if (!usable.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+      if (effect === 'write' && apiCommand(adapter, command)) {
+        const eligible = usable.filter(instance => {
+          const id = instance?.id
+          if (open && (instance?.readOnly || instanceId !== undefined && id !== instanceId)) return false
+          if (raw && (row.raw_api_mode !== 'read-writes' || id !== undefined && !instanceGranted(db, userId, adapter.name, id, true))) return false
+          try { authorizeDelegatedOperation(db, userId, delegation, adapter, classification, id) }
+          catch { return false }
+          if (open) passthroughWriteInstances.add(id)
+          return true
+        })
+        if (!eligible.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+        if (resolver) apiWriteInstances.set(invocation, new Set(eligible.flatMap(instance => instance ? [instance.id] : [])))
+      } else {
+        if (adapter.name === 'kubernetes-axi' && kubernetesHostedRoutes.some(route => route.command === command)) {
+          authorizeKubernetesOwner(db, { user: userId, delegation }, adapter, command)
+        } else authorizeDelegatedOperation(db, userId, delegation, adapter, classification)
+        if (open && !delegation.readOnly) {
+          for (const instance of usable) {
+            if (!instance?.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, instance?.id)) passthroughWriteInstances.add(instance?.id)
+          }
         }
-        return true
-      })
-      if (!eligible.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-      commandInstances.set(invocation, eligible.flatMap(instance => instance ? [instance.id] : []))
+      }
     })
-    if (commands.includes('confirm') && adapter.name === 'kubernetes-axi') {
-      const prepareIds = [...new Set(commands.filter(command => command.startsWith('prepare -- ')).flatMap(command => commandInstances.get(command) ?? []))]
-      commandInstances.set('preview', prepareIds)
-      commandInstances.set('confirm', prepareIds)
-    }
     if (!delegation.readOnly) {
       const scope = delegationScopeSchema.parse(JSON.parse(delegation.scopeJson))
       for (const option of transferSelectionSchema.options) {
         const operation = option.shape.operation.value
-        if (transferTool(operation) !== adapter.name || !scope.tools.some(item => item.tool === adapter.name && item.commands?.includes(operation))) continue
-        const eligible = candidates(operation)
-        if (!eligible.length) continue
-        try {
-          checkTransferPolicy(db, userId, operation)
-          commands.push(operation)
-          commandInstances.set(operation, eligible.flatMap(instance => instance ? [instance.id] : []))
-        } catch { continue }
+        if (transferTool(operation) !== adapter.name || !candidates(operation).length || !scope.tools.some(item => item.tool === adapter.name && item.commands?.includes(operation))) continue
+        try { checkTransferPolicy(db, userId, operation); commands.push(operation) } catch { continue }
       }
       commands.sort()
     }
     return commands.length ? [{ adapter, readOnly: !namedWrites && !passthroughWriteInstances.size,
-      instanceReadOnly: (id: string) => !namedWrites && !passthroughWriteInstances.has(id), commands, commandInstances }] : []
+      instanceReadOnly: (id: string) => !namedWrites && !passthroughWriteInstances.has(id), commands, apiWriteInstances }] : []
   })
 }
 

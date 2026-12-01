@@ -214,6 +214,8 @@ Account session management requires a normal browser sign-in and CSRF protection
 Temporary access tokens are managed separately on Account.
 When creation is enabled, select tool-wide access, exact commands, or both.
 Choose read-only or writable access, a date or duration within the administrator's lifetime cap, and whether the token can be reused.
+API, raw, native and passthrough commands selected in the browser receive read grants.
+Use `artium-axi token create --api-write` with `--write` to create API write grants.
 For each shared-credential tool, choose instances for all its selections or leave them unselected to allow every instance you can use; see [delegated sessions](safety.md#delegated-sessions) for overlapping grants and the SSH boundary.
 Creation requires recent identity confirmation.
 Copy the token from the **Copy your token now** dialog before selecting **Done**, pressing Escape or leaving the page, since Account displays the value only once.
@@ -506,14 +508,17 @@ Set the tool's mode on its **Raw API** tab, shown only for tools with raw API ro
 Falcon, Tenable and AWX offer all three modes.
 Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes.
 Both [Raw API access](safety.md#raw-api-access) settings must permit a call, and a new tool grant starts without raw access.
-Raw write execution also requires the tool's write gate and native confirmation: Tenable requires Allow writes and its exact raw operation; see the [AWX write boundary](safety.md#write-gates-by-tool) for its additional grants.
-These tool gates also apply to raw write previews.
-Falcon opens its raw writes: in Read and writes mode they need no Allow writes, operation grant, write route or confirmation, and Read mode still refuses them.
+Tenable raw writes and previews require Allow writes and its exact raw operation.
+See the [AWX write boundary](safety.md#write-gates-by-tool) for its additional raw write grants and confirmation rules.
+Falcon `raw write` is write-classified and sends immediately without a preview or confirmation.
+It requires Read and writes mode, a role raw grant for the instance and a match to any configured write routes.
+Read-only instances, read-only delegated tokens and delegated read grants refuse Falcon raw writes.
 Each change is recorded as an `admin-change` audit event for the tool, with actions such as `set-tool-raw-api-read` and `grant-role-raw-api`; a request that changes nothing records nothing.
 
 Each tool with raw API routes also has route patterns, set under **Route patterns** on its **Raw API** tab.
 They are never accepted from a client or forwarded to the tool, and each change is an `admin-change` event with action `set-tool-raw-api-routes` listing the added and removed patterns.
-Write routes are required for any raw write, except on Falcon: with none, every raw write is refused whatever the mode, and Falcon raw writes, like raw reads, may use any path.
+Outside Falcon, an empty write route list refuses all raw writes.
+Falcon may send raw writes with an empty route list.
 Tools whose raw routes can only read show GET routes only.
 Each write route is a method and a relative path, such as `PATCH _apis/wit/workitems/*`; the method is `POST`, `PATCH`, `PUT` or `DELETE`.
 GET routes are optional relative paths; with none, raw reads may use any path, and with some, a raw read must match one.

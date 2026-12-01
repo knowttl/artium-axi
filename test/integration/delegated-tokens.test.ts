@@ -414,6 +414,28 @@ test.each([
   expect(managed.stdout).toContain(text)
 })
 
+test('delegated GitHub help lists permitted commands across instances', async () => {
+  await app.close()
+  const tool = 'gh-axi' as const
+  const actor = 'synthetic-development-user'
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  for (const name of ['east', 'west']) {
+    credentials.createInstance(tool, { name, description: '' },
+      { origin: 'https://git.synthetic.test', auth: 'token', token: 'CANARY-gh-help-token' }, actor, Date.now())
+  }
+  const adapter = createGhAdapter(new EmbeddedSecretSource(credentials))
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-scoped-help')), audit: new Audit(db),
+    adapters: [adapter], environment: {},
+    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: true, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands: ['issue list'], instances: ['east'] }, { tool, commands: ['pr list'], instances: ['west'] }] } }, [adapter])
+  const response = await app.inject({ method: 'POST', url: '/v1/tools/gh-axi/run',
+    headers: { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` },
+    payload: { instance: 'west', args: ['--help'] } })
+  expect(response.statusCode, response.body).toBe(200)
+  expect(decode(response.json().stdout)).toMatchObject({ commands: ['issue list', 'pr list'] })
+})
+
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {
   expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
   const token = await mint()

@@ -212,7 +212,9 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
       return { capable: writes.capable, readOnlyReason: writes.reason ?? 'No write actions.', blockedTitle: awx ? 'Capability boundary' : 'Always blocked', blocked: writes.blocked, unlocks: writes.unlocks,
         grant: writes.enabled ? `Current grant: ${writes.unlocks}` : passthrough ? 'No operations are enabled by this switch.' : 'No write actions are currently granted.',
         unsupported: Boolean(writes.supportedOperations && writes.allowedOperations.some(operation => !writes.supportedOperations!.includes(operation))),
-        confirmation: 'Save write access and the selected operations for this tool? Other native settings stay unchanged. Turning writes on allows the actions described on this page; turning writes off blocks them. This change is audited.',
+        confirmation: passthrough
+          ? 'Save write access and the selected operations for this tool? This switch controls the selected operations. Passthrough writes follow their own access rules. This change is audited.'
+          : 'Save write access and the selected operations for this tool? Other native settings stay unchanged. Turning writes on allows the actions described on this page; turning writes off blocks them. This change is audited.',
         switches, operations: writes.capable && writes.supportedOperations ? operationsProps(writes.supportedOperations) : null }
     }
 

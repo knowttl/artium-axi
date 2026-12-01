@@ -164,8 +164,9 @@ await withFakeService(async ({ directory, send }) => {
     const readGrants = await delegated([{ tool: 'falcon-axi' }, { tool: 'falcon-axi', commands: ['raw write', 'identity graphql'] }])
     await refused(remove('192.0.2.30'), undefined, readGrants, 403)
     await refused([...graphqlWrite], mutation, readGrants, 403)
-    const readOnlyToken = await delegated([{ tool: 'falcon-axi' }], true)
+    const readOnlyToken = await delegated([{ tool: 'falcon-axi', commands: ['identity graphql', 'raw write'] }], true)
     await refused(remove('192.0.2.30'), undefined, readOnlyToken, 403)
+    await refused([...graphqlWrite], mutation, readOnlyToken, 403)
     assert.match(await excluded(), /192\.0\.2\.30/)
     const writeGrants = await delegated([{ tool: 'falcon-axi', commands: ['raw write', 'identity graphql'], apiWrites: true }])
     const asDelegate = async (args: string[], stdin?: string) => {

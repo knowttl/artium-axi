@@ -874,7 +874,7 @@ test('the real server remains available after startup encounters a damaged nativ
       .toEqual(malformedJournals.map(({ content }) => content))
     const listing = await fetch(`${origin}/v1/tools`, { headers })
     expect(listing.status).toBe(200)
-    expect(toolsResponseSchema.parse(await listing.json()).tools).toContainEqual({ name: 'falcon-axi', version: '1.4.0', status: 'unknown', readOnly: true, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: true }] })
+    expect(toolsResponseSchema.parse(await listing.json()).tools).toContainEqual({ name: 'falcon-axi', version: '1.4.0', status: 'unknown', readOnly: false, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: false }] })
     db.exec("UPDATE tools SET enabled = 1, pinned_version = '0.1.6' WHERE name = 'az-axi'")
     const azureListing = await fetch(`${origin}/v1/tools`, { headers })
     expect(toolsResponseSchema.parse(await azureListing.json()).tools).toContainEqual({ name: 'az-axi', version: '0.1.17', status: 'unconfigured', readOnly: true, instances: [] })

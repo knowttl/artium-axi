@@ -471,10 +471,10 @@ test('only open passthroughs set the passthrough read-only switch', () => {
 })
 
 test.each([
-  { name: 'Falcon raw write', adapter: createFalconAdapter(source), args: ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], code: undefined },
-  { name: 'Falcon identity graphql mutation', adapter: createFalconAdapter(source), args: ['identity', 'graphql', '--query', 'mutation { synthetic }'], code: undefined },
-  { name: 'Tenable raw write', adapter: createTenableAdapter(source, writeLog), args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'], code: 'FLAG_BLOCKED' },
-])('a delegated $name write grant with Allow writes off: $code', ({ adapter, args, code }) => {
+  { name: 'Falcon raw write', adapter: createFalconAdapter(source), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], code: undefined },
+  { name: 'Falcon identity graphql mutation', adapter: createFalconAdapter(source), command: 'identity graphql', args: ['identity', 'graphql', '--query', 'mutation { synthetic }'], code: undefined },
+  { name: 'Tenable raw write', adapter: createTenableAdapter(source, writeLog), command: 'raw write', args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'], code: 'FLAG_BLOCKED' },
+])('a delegated $name write grant with Allow writes off: $code', ({ adapter, args, code, command }) => {
   const db = new Database(':memory:')
   try {
     migrate(db)
@@ -484,11 +484,30 @@ test.each([
       INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role')`)
     db.prepare("INSERT INTO tools (name, enabled, pinned_version, native_settings) VALUES (?, 1, 'synthetic', '{}')").run(adapter.name)
     db.prepare("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', ?)").run(adapter.name)
-    const command = classifyDelegatedCommand(adapter, args).command
     const delegation = { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [command], apiWrites: true }] }), readOnly: false }
     const authorize = () => authorizeDelegatedCall(db, 'synthetic-user', delegation, adapter, args)
     if (code) expect(authorize).toThrow(expect.objectContaining({ code }))
-    else expect(authorize).not.toThrow()
+    else expect(authorize()).toEqual([{ command, effect: 'write' }])
+  } finally { db.close() }
+})
+
+test('Azure DevOps API write minting refuses invocation arguments and stores the exact command', () => {
+  const db = new Database(':memory:')
+  try {
+    migrate(db)
+    db.exec(`INSERT INTO users (id, username, display_name, password_hash)
+      VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'CANARY-hash');
+      INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
+      INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role');
+      INSERT INTO tools (name, enabled, pinned_version) VALUES ('ado-axi', 1, 'synthetic');
+      INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'ado-axi')`)
+    const mint = (command: string) => createDelegation(db, 'synthetic-user',
+      { label: 'Synthetic', scope: { tools: [{ tool: 'ado-axi', commands: [command], apiWrites: true }] },
+        readOnly: false, reusable: false, expiresAt: Date.now() + 60_000 }, [createAdoAdapter(source)])
+    expect(() => mint('api PATCH _apis/x')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    const minted = mint('api')
+    const row = db.prepare('SELECT scope_json FROM delegations WHERE id = ?').get(minted.id) as { scope_json: string }
+    expect(JSON.parse(row.scope_json)).toEqual({ tools: [{ tool: 'ado-axi', commands: ['api'], apiWrites: true }] })
   } finally { db.close() }
 })
 

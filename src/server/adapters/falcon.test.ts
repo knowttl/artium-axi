@@ -176,6 +176,15 @@ test('identity graphql classifies an uploaded mutation file as a write', async (
 
 const queryUpload = { name: 'query.graphql', contentBase64: Buffer.from('query { synthetic }').toString('base64') }
 
+test.each(['--query @query.graphql', '--query=@query.graphql'])('identity graphql help skips the file named in %s', async flags => {
+  const { args, files } = await toolInput('falcon-axi', ['identity', 'graphql', ...flags.split(' '), '--help'])
+  const adapter = rawAdapter()
+  expect(files).toBeUndefined()
+  const call = await adapter.prepare(args, synthetic, { files })
+  expect(call).toMatchObject({ effect: 'read', invocation: { command: 'identity graphql', help: true }, fileArguments: [] })
+  await expect(adapter.prepare(args, synthetic, { files: [queryUpload] })).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
+})
+
 test('identity graphql runs the staged copy of an uploaded query file', async () => {
   const call = await rawAdapter().prepare(['identity', 'graphql', '--query', '@query.graphql', '--all'], synthetic, { files: [queryUpload] })
   expect(call).toMatchObject({ effect: 'read', fileArguments: [] })

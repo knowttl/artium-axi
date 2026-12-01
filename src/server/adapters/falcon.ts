@@ -166,7 +166,7 @@ function parseFalconArgs(original: readonly string[], input: RunnerInput = {}) {
   const readsStdin = uploads.length < fileValues.length
   const queryIndex = falconGraphqlQueryIndex(args)
   const queryName = queryIndex === undefined ? undefined : args[queryIndex].slice(1)
-  const query = selected.command === 'identity graphql' ? values.get('query') : undefined
+  const query = selected.command === 'identity graphql' && !values.has('help') ? values.get('query') : undefined
   if (query?.startsWith('@') && queryIndex === undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
   const uploadNames = [...uploads.map(([value]) => value), ...(queryName === undefined ? [] : [queryName])]
   if (readsStdin !== (input.stdin !== undefined)

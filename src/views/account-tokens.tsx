@@ -54,6 +54,7 @@ function CreateForm({ csrf, maxLifetimeHours, choices }: { csrf: string } & Pick
         <label className="check"><input name="readOnly" type="checkbox" data-type="boolean" defaultChecked /> Read-only</label>
         <label className="check"><input name="reusable" type="checkbox" data-type="boolean" /> Reusable token</label>
         <Text as="p" type="supporting">Read-only follows tool inventory labels; some reads send data to external services. Writable SSH access reaches every granted host, including sudo. Credential-issuing commands require an exact selection and can create credentials that token revocation does not end.</Text>
+        <Text as="p" type="supporting">API, raw, native and passthrough picks here receive read grants. Use <code>artium-axi token create --api-write</code> with <code>--write</code> to create API write grants.</Text>
         <fieldset className="options">
           <legend>Tool and exact command access</legend>
           {choices.length ? choices.map(({ tool, instances, commands }) => (

@@ -68,8 +68,9 @@ Raw API calls require both the tool's `raw_api_mode` and a current role tool gra
 For a shared-credential tool, the same role tool grant must also cover the selected instance, either through all-instance access or an explicit instance grant.
 Raw access on one role does not extend to an instance granted only by another role.
 Raw writes require the applicable tool write gate and native confirmation in addition to raw mode and the role grant, except on tools that open their passthrough writes.
-Falcon is the only such tool: its `raw write` and `identity graphql` mutations need no Allow writes, operation grant, write route, preview or confirmation.
-Only an explicit read-only setting refuses them: a read-only instance, a read-only delegated token, a delegated read grant, or for `raw write` the `read` raw API mode.
+Falcon `raw write` and `identity graphql` mutations send immediately without Allow writes, an operation grant, a preview or confirmation.
+A read-only instance, read-only delegated token or delegated read grant refuses either command's writes.
+Falcon `raw write` also requires mode `read-writes`, a role raw grant for the instance and a match to any configured write routes.
 New tool rows default to mode `off`; new role tool grants default to no raw access, including grants removed and later re-added.
 Saving a role's tool selection preserves raw access on retained grants.
 Administrators set the tool mode and the role grant in the browser or through the [administration API](runbook.md#roles-credentials-and-health).
@@ -78,8 +79,8 @@ The reviewed inventories still determine which commands and flags are accepted; 
 Tenable `raw get --out` remains blocked because raw responses are never saved to server files.
 Raw request bodies and Falcon query files must be uploaded with the call; Tenable and Falcon also accept an explicit stdin (`-`), and AWX accepts uploads only.
 
-A tool's administrator route patterns further limit raw calls: any raw write needs a matching write route, and raw reads must match a GET route when any are set; see [route patterns](admin-guide.md#server-settings-and-custody).
-Falcon raw writes, like raw reads, are limited only when write routes are set.
+Raw writes require matching administrator write routes, and Falcon also allows an empty route list.
+Raw reads must match a GET route when any are set. See [route patterns](admin-guide.md#server-settings-and-custody).
 Mode `off` denies raw calls; `read` permits read-classified calls; `read-writes` additionally permits write-classified calls on Azure, Azure DevOps, Gitea, Microsoft Graph, Tenable, Falcon and AWX.
 For tools whose raw routes cannot write, `read-writes` permits reads only and raw writes remain blocked.
 Azure raw GET calls and mutation previews are read-classified, including for read-only instances and delegated tokens; executing a mutation requires `read-writes`.
@@ -89,9 +90,10 @@ Graph's mail and security pack defaults stay in force.
 In `read-writes` mode, for a role with raw access, every Graph `api` call (including `api get`) also lifts the native file-area and `/$batch` denials; no other mode or credential setting does, and members cannot set them.
 A `/$batch` envelope is write-classified like any `api post`, and the native tool checks each inner request against the same pack, sensitive-area, version and method policy as its single call; nested batches and more than twenty requests are refused.
 Delegated calls also require a command grant for each inner request, and those grants are rechecked before execution.
-Tenable and Falcon `raw write` and AWX `api post`, `put`, `patch` and `delete` are write-classified even as previews, so each needs `read-writes`.
+Tenable `raw write` and AWX `api post`, `put`, `patch` and `delete` are write-classified even as previews, so each needs `read-writes`.
 Tenable raw writes require Allow writes and the `raw-write` operation grant, including for previews, and retain native preview, execution confirmation and journaling.
-Falcon `raw write` sends one request once, with no preview, confirmation or journal; reconcile an unknown outcome in Falcon before retrying.
+Falcon `raw write` is write-classified and sends one request immediately without a preview, confirmation or native journal.
+Reconcile an unknown outcome in Falcon before retrying.
 AWX raw writes require Allow writes and an explicit `--confirm` or `--dry-run`; AWX permissions still decide what the token may do.
 For AWX security administration and deletes, including raw API writes to security-administration paths and bulk host deletes, a successful `--dry-run` is required for the same caller, sign-in family, delegation, tool instance, settings and request before `--confirm`; each preview can be used once and is lost when the server restarts.
 AWX raw request body values are masked by value in responses, so a caller's own short numeric or boolean inputs may be echoed when they cannot be distinguished from unrelated data.
@@ -277,9 +279,9 @@ RTR previews without `--execute`; execution also requires native profile `rtr.en
 Shared device custody spans users and case aliases until native session cleanup and process-group settlement finish.
 Native RTR children retain their own device lock in a shared server-owned state directory across calls.
 Host changes, arbitrary scripts and file transfers remain unavailable.
-Falcon `raw get` sends a GET to a validated API path and `raw write` sends one POST, PUT, PATCH or DELETE immediately, without a grant, preview, `--execute`, `--confirm` or journal.
-A caller-written Identity Protection GraphQL mutation can be sent through `identity graphql`, or through `raw write` with the `read-writes` raw API mode.
-See [Raw API access](#raw-api-access) for the separate raw permission.
+Falcon `raw get` sends a GET to a validated API path and `raw write` sends one POST, PUT, PATCH or DELETE immediately, without a preview, `--execute`, `--confirm` or native journal.
+A caller-written Identity Protection GraphQL mutation can be sent through `identity graphql` or `raw write`.
+See [Raw API access](#raw-api-access) for the mode, role and route requirements for `raw write`.
 
 Vectra `host show` and `entity show --type host`, plus the matching raw host reads, retain every returned API field under `host`, separate from CLI metadata.
 Use `--full` on host/entity detail commands for complete returned text; secret redaction still applies, and upstream omissions cannot be restored.

@@ -39,7 +39,7 @@ const data = { generatedBy: 'scripts/falcon-inventory.ts', tool: 'falcon-axi', p
   unsafeOverrides, blockedCommands, adapterBoundary: { inputFileFlags }, commands,
   environment: ['FALCON_AXI_READ_ONLY', 'FALCON_AXI_WRITE_LOG'].map(name => ({ name, disposition: 'injected' })),
   requirements: { runtime: 'node', timeoutMs: 65_000, temporaryFiles: ['falcon-axi/config.json'],
-    nativeWrites: 'Exact administrator command grants and FALCON_AXI_READ_ONLY; search/MalQuery lifecycle dispatches natively, RTR retains profile opt-in, restrictions and exact execute/confirm.' },
+    nativeWrites: 'Named writes require exact administrator command grants. Search and MalQuery dispatch natively. RTR retains profile opt-in, restrictions and exact execute/confirm. Identity GraphQL mutations and raw write send once without preview or confirmation. FALCON_AXI_READ_ONLY refuses both. Hosted raw write requires read-writes mode, an instance role raw grant and a match to any configured write routes.' },
   healthRead: ['auth', 'status'], suggestionFields: ['help'],
   discovery: { commands: [...new Set(admitted.map(entry => entry.command.split(' ')[0]))], example: ['detection', 'list'],
     help: help['detection list'] },
