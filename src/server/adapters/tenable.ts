@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import inventory from '../../../tools/inventories/tenable-axi.json' with { type: 'json' }
 import { classifyCommand } from './classify.js'
-import { toolAllowsWrites } from '../../shared/api.js'
+import { tenableWriteSettings, toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -18,18 +18,13 @@ export const tenableBooleanFlags = ['help', 'full', 'all', 'include-resolved', '
 export const tenableProfile = new CredentialProfile(inventory.credentialSchema, 'tenable-axi')
 export const tenableCredentialSchema = tenableProfile.credentialSchema
 const openPassthroughs = ['raw write']
-const retiredOperation = 'raw-write'
 const capabilityPolicy = writePolicy({ supportedOperations: inventory.nativeWriteSettings.supportedOperations,
   unlocks: 'Selected business writes and export-job creation, with native preview, --execute, exact --confirm and journal gates. Raw write needs no grant here.',
   blocked: 'Operations outside the allow-list, local configuration, output downloads, raw get --out and credential or origin overrides remain blocked.' })
-function capabilitySettings(settings: Record<string, unknown>) {
-  const writes = settings?.writes as { operations?: string[] } | undefined
-  return writes?.operations ? { ...settings, writes: { ...writes, operations: writes.operations.filter(operation => operation !== retiredOperation) } } : settings
-}
 export const tenableWritePolicy = {
-  read: (settings: Record<string, unknown>) => capabilityPolicy.read(capabilitySettings(settings)),
-  authorize: (settings: Record<string, unknown>, accepts: (operation: string) => boolean) => capabilityPolicy.authorize(capabilitySettings(settings), accepts),
-  update: (settings: Record<string, unknown>, input: Parameters<typeof capabilityPolicy.update>[1]) => capabilityPolicy.update(capabilitySettings(settings), input),
+  read: (settings: Record<string, unknown>) => capabilityPolicy.read(tenableWriteSettings(settings)),
+  authorize: (settings: Record<string, unknown>, accepts: (operation: string) => boolean) => capabilityPolicy.authorize(tenableWriteSettings(settings), accepts),
+  update: (settings: Record<string, unknown>, input: Parameters<typeof capabilityPolicy.update>[1]) => capabilityPolicy.update(tenableWriteSettings(settings), input),
 }
 
 const tenableOperations: Record<string, string> = {
@@ -106,10 +101,11 @@ export function createTenableAdapter(source: SecretSource, writeLog: string): Ad
       if (reference.tool !== 'tenable-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const parsed = tenableCredentialSchema.safeParse(await source.getCredential(reference))
       if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
+      const credential = tenableWriteSettings(parsed.data)
       const open = openPassthroughs.includes(normalized.invocation.command)
-      const readOnly = !open && (!toolAllowsWrites('tenable-axi', parsed.data)
+      const readOnly = !open && (!toolAllowsWrites('tenable-axi', credential)
         || Boolean(source.getSettings && !toolAllowsWrites('tenable-axi', source.getSettings(reference))))
-      const profile = tenableProfile.prepare('tenable-axi', parsed.data, writeLog, readOnly)
+      const profile = tenableProfile.prepare('tenable-axi', credential, writeLog, readOnly)
       const content = profile.files[0].content
       const identity = createHash('sha256').update(JSON.stringify([reference.id, reference.revision, content])).digest('hex')
       const directory = join(dirname(writeLog), 'profiles')

@@ -101,7 +101,12 @@ test.each(['certificate', 'create secret', 'create service', 'rollout', 'set'])(
     .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
-test.each(['certificate', 'create secret', 'create service', 'rollout', 'set'])('Kubernetes serves guarded help for %s', async command => {
+test('Kubernetes refuses native registry secret help at admission', () => {
+  expect(() => adapter.validateArgs(['native', '--', 'create', 'secret', 'docker-registry', '--help']))
+    .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+})
+
+test.each(['certificate', 'create secret', 'create secret docker-registry', 'create service', 'rollout', 'set'])('Kubernetes serves guarded help for %s', async command => {
   for (const workflow of ['prepare', 'server-dry-run']) {
     const call = await adapter.prepare([workflow, '--', ...command.split(' '), '--help'], reference)
     expect(call).toMatchObject({ effect: 'read', invocation: { command: `${workflow} -- ${command}`, help: true } })

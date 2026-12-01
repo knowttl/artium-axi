@@ -111,7 +111,7 @@ test('raw write is an open passthrough write while the write switch is off', asy
 })
 
 test('the retired raw-write grant is neither offered nor stored', () => {
-  expect(tenableWritePolicy.read(rawSettings)).toMatchObject({ enabled: true, allowedOperations: [] })
+  expect(tenableWritePolicy.read(rawSettings)).toMatchObject({ enabled: false, allowedOperations: [] })
   expect(tenableWritePolicy.read(rawSettings).supportedOperations).not.toContain('raw-write')
   expect(() => tenableWritePolicy.update({}, { enabled: true, operations: ['raw-write'], expectedRevision: 1 })).toThrow()
   expect(tenableWritePolicy.update(rawSettings, { enabled: false, expectedRevision: 1 })).toEqual({})

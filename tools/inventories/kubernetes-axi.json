@@ -1701,38 +1701,6 @@
       }
     },
     {
-      "command": "native -- create secret docker-registry",
-      "effect": "write",
-      "flags": {
-        "allow-missing-template-keys": "boolean",
-        "append-hash": "boolean",
-        "disable-compression": "boolean",
-        "docker-email": "value",
-        "docker-server": "value",
-        "docker-username": "value",
-        "dry-run": "value",
-        "field-manager": "value",
-        "help": "boolean",
-        "log-flush-frequency": "value",
-        "match-server-version": "boolean",
-        "namespace": "value",
-        "output": "value",
-        "request-timeout": "value",
-        "save-config": "boolean",
-        "show-managed-fields": "boolean",
-        "v": "value",
-        "validate": "value",
-        "vmodule": "value",
-        "warnings-as-errors": "boolean"
-      },
-      "shortFlags": {
-        "h": "help",
-        "n": "namespace",
-        "o": "output",
-        "v": "v"
-      }
-    },
-    {
       "command": "native -- create secret generic",
       "effect": "write",
       "flags": {
@@ -4087,7 +4055,6 @@
       "native -- create quota",
       "native -- create role",
       "native -- create rolebinding",
-      "native -- create secret docker-registry",
       "native -- create secret generic",
       "native -- create service clusterip",
       "native -- create service externalname",

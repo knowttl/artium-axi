@@ -403,8 +403,18 @@ export const nativeSettingsSchemas = {
       registries: z.array(z.string().regex(/^[a-zA-Z0-9]{5,50}$/)).optional(),
     }).optional() }),
 } as const
+export function tenableWriteSettings(settings: Record<string, unknown>): Record<string, unknown> {
+  const writes = settings.writes as { operations?: string[] } | undefined
+  if (!writes?.operations?.includes('raw-write')) return settings
+  const operations = writes.operations.filter(operation => operation !== 'raw-write')
+  if (operations.length) return { ...settings, writes: { ...writes, operations } }
+  const { writes: _, ...rest } = settings
+  return rest
+}
+
 export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): boolean {
   if (!settings || typeof settings !== 'object') return false
+  if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)
   if (tool === 'gitea-axi' || tool === 'unifi-axi') return (settings.writes as { allowWrites?: unknown } | undefined)?.allowWrites === true
   if (tool === 'ssh-axi') return settings.allowWrites === true
   if (tool === 'proxmox-axi' || tool === 'technitium-axi') return (settings.hostWrites as { allowWrites?: unknown } | undefined)?.allowWrites === true

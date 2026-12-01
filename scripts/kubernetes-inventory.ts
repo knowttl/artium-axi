@@ -37,12 +37,12 @@ function route(command: Command, native: boolean) {
     shortFlags: Object.fromEntries(selected.filter(flag => flag.short).map(flag => [flag.short, flag.name])) }
 }
 const home = metadata.commands.find(command => command.path === '')!
-const fileOnlyMutations = ['apply', 'apply set-last-applied', 'auth reconcile', 'create', 'create secret tls', 'replace']
+const unsupportedNativeInputs = ['apply', 'apply set-last-applied', 'auth reconcile', 'create', 'create secret docker-registry', 'create secret tls', 'replace']
 const commands = [route(home, false), ...reads.flatMap(command => [
   ...(Object.hasOwn(compactFlags, command.path) || compactCommands.includes(command.path) || command.effect === 'authorization' ? [route(command, false)] : []),
   route(command, true),
 ]), ...['auth status', 'doctor'].map(command => ({ command, effect: 'read', flags: { help: 'boolean' }, shortFlags: {} })),
-...mutations.filter(command => command.effect === 'clusterWrite' && !fileOnlyMutations.includes(command.path)
+...mutations.filter(command => command.effect === 'clusterWrite' && !unsupportedNativeInputs.includes(command.path)
   && !mutationGroups.includes(command.path)).map(command => {
   const selected = command.flags.filter(flag => ['argument', 'presentation', 'stream', 'clusterWrite'].includes(flag.effect) && !['template', 'rm', 'custom'].includes(flag.name)
     || flag.name === 'raw' || command.path === 'debug' && ['attach', 'stdin', 'tty'].includes(flag.name))

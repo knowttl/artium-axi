@@ -231,6 +231,7 @@ export async function runTool<Credential>(
     let failure: Extract<AuditEvent, { event: 'run-terminal' }>['failure']
     let privateBytes: Buffer | undefined
     let completed: RunnerResult | undefined
+    let nativeErrorCode: string | undefined
     const recordTerminal = (event: Extract<AuditEvent, { event: 'run-terminal' }> & { outputBytes: RunnerResult['outputBytes'] }, primary?: unknown) => {
       try { audit.record(event) }
       catch (error) {
@@ -392,10 +393,13 @@ export async function runTool<Credential>(
         secrets: prepared.secrets,
       }
       result = hostedStatus(adapter.name, prepared.invocation, result)
-      if (adapter.name === 'awx-axi' && write && result.exitCode !== 0
-        && ['CONTROLLER_UNREACHABLE', 'SERVER_BUSY'].includes(toolFailureCode(result.stdout, result.stderr) ?? '')) {
-        throw Object.assign(new RunnerError('UNKNOWN_OUTCOME'), { processStarted: true,
-          durationMs: result.durationMs, outputBytes: result.outputBytes, truncated: result.truncated })
+      if (adapter.name === 'awx-axi' && write && result.exitCode !== 0) {
+        const code = toolFailureCode(result.stdout, result.stderr)
+        if (code === 'CONTROLLER_UNREACHABLE' || code === 'SERVER_BUSY') {
+          nativeErrorCode = code
+          throw Object.assign(new RunnerError('UNKNOWN_OUTCOME'), { processStarted: true,
+            durationMs: result.durationMs, outputBytes: result.outputBytes, truncated: result.truncated })
+        }
       }
       if (journal.auditId && result.exitCode !== 0 && !toolFailureCode(result.stdout, result.stderr)) {
         result = unknownWriteResult(await journal.auditId(), result.durationMs, result.outputBytes)
@@ -434,7 +438,8 @@ export async function runTool<Credential>(
         }
         recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(false) ?? 'unknown',
           outcome: unknownOutcome ? 'UNKNOWN_OUTCOME' : error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR',
-          errorCode: completed && error instanceof ArtiumError ? error.code : undefined, exitCode: recovery?.exitCode ?? completed?.exitCode ?? null,
+          errorCode: nativeErrorCode ?? (completed && error instanceof ArtiumError ? error.code : undefined),
+          exitCode: recovery?.exitCode ?? completed?.exitCode ?? null,
           nativeAuditId: recovery?.receipt.auditId, completedMutation: recovery,
           durationMs: execution?.durationMs ?? Date.now() - started,
           outputBytes: execution?.outputBytes ?? { stdout: 0, stderr: 0 }, failure }, error)

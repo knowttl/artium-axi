@@ -2002,16 +2002,22 @@ test('an unchanged Falcon write-access save drops the retired raw write operatio
   expect(JSON.parse(row.native_settings)).toEqual({ writes: { allowWrites: true, operations: ['malquery search'] } })
 })
 
-test('an unchanged Tenable write-access save drops the retired raw-write operation with an audit record', async () => {
-  const legacy = { writes: { allowWrites: true, operations: ['raw-write', 'inventory-export-assets'] } }
+test.each([
+  { named: [], enabled: false, stored: {} },
+  { named: ['inventory-export-assets'], enabled: true, stored: { writes: { allowWrites: true, operations: ['inventory-export-assets'] } } },
+])('an unchanged Tenable write-access save drops the retired raw-write operation with named picks $named', async ({ named, enabled, stored }) => {
+  const legacy = { writes: { allowWrites: true, operations: ['raw-write', ...named] } }
   db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'tenable-axi'").run(JSON.stringify(legacy))
-  expect(await (await request('GET', '/tenable-axi')).json()).toMatchObject({ writeAccess: { allowedOperations: ['inventory-export-assets'] } })
+  const detail = await (await request('GET', '/tenable-axi')).json()
+  expect(detail.writeAccess).toMatchObject({ enabled, allowedOperations: named })
   const response = await request('PATCH', '/tenable-axi/write-access',
-    { enabled: true, operations: ['inventory-export-assets'], expectedRevision: 1 })
+    { enabled: detail.writeAccess.enabled, operations: detail.writeAccess.allowedOperations, expectedRevision: detail.revision })
   expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ revision: detail.revision + 1, writeAccess: { enabled, allowedOperations: named } })
   const row = db.prepare("SELECT native_settings FROM tools WHERE name = 'tenable-axi'").get() as { native_settings: string }
-  expect(JSON.parse(row.native_settings)).toEqual({ writes: { allowWrites: true, operations: ['inventory-export-assets'] } })
-  expect(db.prepare("SELECT count(*) AS count FROM audit WHERE event = 'tool-write-access' AND tool = 'tenable-axi'").get()).toEqual({ count: 1 })
+  expect(JSON.parse(row.native_settings)).toEqual(stored)
+  const records = db.prepare("SELECT arguments FROM audit WHERE event = 'tool-write-access' AND tool = 'tenable-axi'").all() as { arguments: string }[]
+  expect(records.map(record => JSON.parse(record.arguments))).toEqual([{ enabled, operations: named, unsupportedOperationCount: 0 }])
 })
 
 test.each([
