@@ -296,13 +296,16 @@ See the [capability boundary](safety.md#technitium-dns) and [retention, limits a
 
 ## Home Assistant
 
-Run `artium-axi ha-axi help` for the native command list with effects, and `artium-axi ha-axi status` or `artium-axi ha-axi doctor` for a bounded check.
-Run `artium-axi ha-axi <command> --help` to invoke native global help from an admitted command.
-Artium filters the command list to the hosted inventory and the effective delegation when applicable.
+Run `artium-axi ha-axi status` or `artium-axi ha-axi doctor` for a bounded check.
+With a full session, `artium-axi ha-axi help` shows native help with effects for commands admitted by the hosted inventory.
+With a delegated session, the CLI's global help lists the effective commands across the token's usable instances, including when `--instance` is supplied.
+Run `artium-axi ha-axi <command> --help` from an admitted command to see native global help, filtered to the effective commands for the selected instance in a delegated session.
 Send a REST request with `artium-axi ha-axi api GET states` or `artium-axi ha-axi api POST services/light/turn_on --body-file ./body.json`.
+Use a separate `--query 'name=value'` flag for each REST query parameter.
 Send one WebSocket command with `artium-axi ha-axi ws get_states` or `artium-axi ha-axi ws call_service --payload-file ./payload.json`.
-The client uploads the local body or payload file privately; stdin input is unavailable.
-Writes send once without preview or confirmation; after an uncertain outcome, read the current state before deciding whether to retry.
+The client uploads the local body or payload file privately.
+Stdin input is unavailable.
+For an uncertain write, follow the [recovery guidance](runbook.md#troubleshoot-a-failed-tool-call).
 For authentication or managed-configuration failures, ask an administrator to update the stored credential.
 See the [capability boundary](safety.md#home-assistant).
 

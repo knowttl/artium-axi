@@ -576,16 +576,13 @@ Local fake-service checks do not establish live server acceptance.
 
 #### Home Assistant
 
-The [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) owns the pinned profile schema and command boundary; [tools/package.json](../tools/package.json) owns the `@knowttl/ha-axi` package pin.
-Pin only the scoped `@knowttl/ha-axi` package; `pnpm lint` refuses the unscoped `ha-axi` npm name, which belongs to an unrelated publisher.
+See the [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) for the pinned credential schema.
 Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assistant administrator account in the managed credential editor.
 Artium encrypts the token and supplies a private SecretRef for each invocation.
-Plain HTTP origins are refused; trust a private CA through the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
+To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
 There are no native settings; raw writes follow [Raw API access](safety.md#raw-api-access).
-The connection test runs `doctor`, one authenticated `GET /api/config`.
 
 See [Home Assistant commands](commands.md#home-assistant) and the [supported capability boundary](safety.md#home-assistant).
-Local fake-service checks do not establish live Home Assistant acceptance.
 
 #### Shodan
 

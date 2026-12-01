@@ -78,8 +78,9 @@ The reviewed inventories still determine which commands and flags are accepted; 
 Tenable `raw get --out` remains blocked because raw responses are never saved to server files.
 For the supported body flags, uploads and stdin forms, see the [command reference](commands.md) and [client input handling](client-reference.md#command-surface-and-subcommands).
 
-Falcon and Tenable `raw write`, the Azure, Azure DevOps, Gitea and Home Assistant `api` writes, Home Assistant `ws` writes and the Microsoft Graph, AWX, Vectra and Hybrid Analysis `api` writes allow an empty write route list and require a match when write routes are configured.
-Other raw writes require a matching administrator write route.
+Falcon and Tenable `raw write`, the Azure, Azure DevOps, Gitea and Home Assistant `api` writes, and the Microsoft Graph, AWX, Vectra and Hybrid Analysis `api` writes allow an empty write route list and require a match when write routes are configured.
+Home Assistant WebSocket writes require an empty write route list, as described in the [Home Assistant boundary](#home-assistant).
+All remaining raw writes require a matching administrator write route.
 Raw reads must match a GET route when any are set. See [route patterns](admin-guide.md#server-settings-and-custody).
 Mode `off` denies raw calls.
 Mode `read` permits read-classified calls, and `read-writes` also permits write-classified calls on tools with a reviewed raw write surface.
@@ -103,7 +104,6 @@ Gitea `api` POST, PUT, PATCH and DELETE calls are write-classified and send once
 For these writes, Artium sets `GITEA_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
 Administrative routes and routes outside the reviewed Gitea API inventory are refused before forwarding.
 Reviewed repository and organization Actions secret updates and deletes follow the same Raw API write permissions.
-Home Assistant `api` and `ws` writes send once without administrator Allow writes, a preview or a native journal; see the [Home Assistant boundary](#home-assistant).
 Tenable `raw write`, Vectra `api post`, `put`, `patch` and `delete` and Hybrid Analysis `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, an operation grant, a preview, `--execute`, `--confirm` or a native journal.
 For these writes, Artium sets `TENABLE_AXI_READ_ONLY=true`, `VECTRA_AXI_READ_ONLY=true` or `HYBRID_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
 The pinned Tenable tool still refuses security administration payloads and access-control paths, the pinned Vectra tool still refuses credential, token and secret routes and paths outside its API version, and the pinned Tenable and Hybrid Analysis tools refuse these writes from an environment-only profile; Artium always supplies a file profile.
@@ -518,19 +518,21 @@ Local fake-service checks do not establish live server acceptance.
 
 ## Home Assistant
 
-Artium admits the commands in the [reviewed inventory](../tools/inventories/ha-axi.json), generated from the `artium-inventory.json`, credential schema and skill shipped by the pinned `@knowttl/ha-axi` package.
-`profile set`, `profile remove`, `config path`, `writes status` and `writes pending` are blocked in hosted mode.
+The [reviewed inventory](../tools/inventories/ha-axi.json) lists the hosted commands and flags, including blocked profile, configuration and journal commands.
 Artium refuses `--config` and `--profile` before credential access.
 The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
 Diagnostics commands are reads.
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
 Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
 Reads always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
-Writes need Raw API `read-writes` mode and a role raw grant, and send once without administrator Allow writes, a preview, `--execute` or a native journal; their audit action is `unknown`.
-A read-only instance refuses them with `FLAG_BLOCKED`, and a read-only delegated token or a delegated pick without `--api-write` refuses them with `DELEGATED_SCOPE_DENIED` before they start.
-Configured write routes match `api` paths such as `POST api/services/**`; a `ws` command has no HTTP path, so it cannot match a configured route and is refused while any route list for its effect is set.
+Writes need Raw API `read-writes` mode and a role raw grant for the instance.
+They send once without administrator Allow writes, preview, confirmation or a native journal.
+A read-only instance refuses writes with `FLAG_BLOCKED`.
+Delegated calls require an exact `api` or `ws` pick.
+A read-only token or a pick without API writes refuses writes with `DELEGATED_SCOPE_DENIED`.
+A `ws` command has no HTTP path, so Artium refuses it whenever the route list for its effect is nonempty.
+Delegated discovery applies the same rule independently to WebSocket reads and writes.
 The pinned tool still refuses Supervisor, backup, HACS, integration config flow and auth families for every method.
-Request bodies and WebSocket payloads are uploaded with `--body-file` and `--payload-file`; stdin input is refused.
 The pinned release has no dedicated write command, so the tool's write access shows as unavailable and its native `writes` profile field is not offered.
 See [credential setup](tool-credentials.md#home-assistant) and [command usage](commands.md#home-assistant).
 Local fake-service checks do not establish live Home Assistant acceptance.
@@ -580,7 +582,7 @@ See [credential setup](tool-credentials.md#shodan), [commands](commands.md#shoda
 | UniFi | Exact native operation and variant grants plus native preview, confirmation and stable request ID; see [network appliance access](#network-appliance-reads). |
 | Proxmox | See [network appliance access](#network-appliance-reads) for native write grants, confirmation, private results and managed streams. |
 | Technitium DNS | See the [native write capability boundary](#technitium-dns). |
-| Home Assistant | No named writes; `api` and `ws` passthrough writes follow [Raw API access](#raw-api-access) and the [Home Assistant boundary](#home-assistant). |
+| Home Assistant | See the [Home Assistant boundary](#home-assistant). |
 | Shodan | Confirmed alert, notifier and organization writes, retained search and alert exports and targeted scans need separate administrator `writes`, `exports` and `scans` grants, an owner session, a writable instance and a single-use confirmation; see the [Shodan boundary](#shodan). |
 | BeyondTrust | Administrator `writes.allowWrites` with exact `writes.operations`, native preview, `--execute` and exact `--confirm`; deletes additionally need `writes.allowDeletes` and exact `--confirm-delete`; see the [BeyondTrust boundary](#beyondtrust-endpoint-privilege-management). |
 | Gitea | See the [native write capability boundary](#gitea-reads). |

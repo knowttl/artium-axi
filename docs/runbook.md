@@ -601,6 +601,7 @@ Client-local failures have no server request ID; follow the [client error guidan
 If a write returns `OUTCOME_UNKNOWN` or `UNKNOWN_OUTCOME`, check the affected upstream state before sending it again.
 Use the returned read-back command when available, and inspect related resources and any additional pages.
 A native diagnostic can also accompany an `UNKNOWN_OUTCOME` terminal audit record. See [Audit screen and API](admin-guide.md#audit-screen-and-api).
+For Home Assistant, if a REST or WebSocket write reports that the outcome is unknown after a timeout or lost connection, read the affected state on the same instance before retrying.
 When escalating, send the administrator the request ID, tool name and time, without credentials or potentially sensitive command output.
 
 Administrators can open `/admin/audit?requestId=<id>` to inspect run-start and run-terminal evidence for admitted runs, or denial evidence for refused calls.
