@@ -187,13 +187,13 @@ test.each([
   else expect(check).not.toThrow()
 })
 
-test.each([['create', 'POST'], ['replace', 'PUT'], ['delete', 'DELETE']])('Kubernetes native %s matches its raw HTTP route', (verb, method) => {
-  const path = '/api/v1/namespaces/synthetic/configmaps'
-  const route = `${method} api/v1/namespaces/*/configmaps`
+test('Kubernetes native DELETE matches its raw HTTP route', () => {
+  const path = '/api/v1/namespaces/synthetic/configmaps/synthetic'
+  const route = 'DELETE api/v1/namespaces/*/configmaps/*'
   db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = 'kubernetes-axi'")
     .run(JSON.stringify({ get: [], write: [route] }))
   db.prepare("UPDATE role_tools SET raw_api = 1 WHERE tool = 'kubernetes-axi'").run()
-  expect(checkRawApiPolicy(db, 'synthetic-user', kubernetes, ['native', '--', verb, `--raw=${path}`]).route).toBe(route)
+  expect(checkRawApiPolicy(db, 'synthetic-user', kubernetes, ['native', '--', 'delete', `--raw=${path}`]).route).toBe(route)
   expect(() => checkRawApiPolicy(db, 'synthetic-user', kubernetes, ['native', '--', 'patch', 'configmap', 'synthetic', '-p', '{}']))
     .toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
 })

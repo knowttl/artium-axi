@@ -3,7 +3,8 @@ import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { createDelegationSchema, delegationScopeSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { checkToolPolicy, instanceGranted, rawApiCommand, rawApiGranted, rawApiModeAllows } from '../policy/policy.js'
+import { checkToolPolicy, instanceGranted, parseRawApiRoutes, rawApiCommand, rawApiGranted, rawApiModeAllows } from '../policy/policy.js'
+import { kubernetesRawDelete } from '../policy/raw-api.js'
 import { hashToken, revokeFamily } from './tokens.js'
 import proxmox from '../../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import kubernetes from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
@@ -235,7 +236,9 @@ export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter:
 export function delegatedDiscovery(db: Database.Database, userId: string, delegation: { scopeJson: string, readOnly: boolean }, adapters: readonly Adapter<unknown>[], resolver?: IdentityResolver, instanceId?: string) {
   return adapters.flatMap(adapter => {
     if (!delegationIncludesTool(delegation.scopeJson, adapter.name)) return []
-    const row = db.prepare('SELECT native_settings, raw_api_mode FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string, raw_api_mode: string }
+    const row = db.prepare('SELECT native_settings, raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(adapter.name) as
+      { native_settings: string, raw_api_mode: string, raw_api_routes: string | null }
+    const nativeWriteRoutes = adapter.name === 'kubernetes-axi' ? parseRawApiRoutes(row.raw_api_routes).write : []
     const namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, JSON.parse(row.native_settings))
     const apiInstances = new Map<string, { writes: ReadonlySet<string | undefined>, visible?: ReadonlySet<string | undefined> }>()
     const visibleInstances = new Set<string | undefined>()
@@ -257,7 +260,8 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
           authorizeKubernetesOwner(db, { user: userId, delegation }, adapter, command)
         } else authorizeDelegatedOperation(db, userId, delegation, adapter, classification)
       }
-      const eligible = (writeOnly || open) && (!raw || rawApiModeAllows(adapter, row.raw_api_mode, 'write')) ? usable.filter(instance => {
+      const canMatchWriteRoute = !nativeWriteRoutes.length || command === kubernetesRawDelete && nativeWriteRoutes.some(route => route.startsWith('DELETE '))
+      const eligible = (writeOnly || open) && (!raw || canMatchWriteRoute && rawApiModeAllows(adapter, row.raw_api_mode, 'write')) ? usable.filter(instance => {
         const id = instance?.id
         if (instanceId !== undefined && id !== instanceId || open && instance?.readOnly) return false
         try { authorizeDelegatedOperation(db, userId, delegation, adapter, { ...classification, effect: 'write' }, id) }

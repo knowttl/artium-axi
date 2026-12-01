@@ -51,6 +51,8 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'PUT', path: 'subscriptions/synthetic', query: [{ name: 'api-version', sha256: 'd4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35' }], bodySha256: objectSha, bodyBytes: 2 }],
   ['az-axi', ['api', 'POST', '/subscriptions/synthetic/tags', '--body-file', 'body.json'], { files: [file('body.json', '{}')] },
     { method: 'POST', path: 'subscriptions/synthetic/tags', query: [], bodySha256: objectSha, bodyBytes: 2 }],
+  ['az-axi', ['api', 'PATCH', '/subscriptions/synthetic/tags'], { stdin: '{"a":1}' },
+    { method: 'PATCH', path: 'subscriptions/synthetic/tags', query: [], bodySha256: '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862', bodyBytes: 7 }],
   ['az-axi', ['api', 'POST', '//synthetic/providers/Microsoft.ResourceGraph/resources'], {},
     { method: 'POST', path: 'synthetic/providers/Microsoft.ResourceGraph/resources', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['awx-axi', ['api', 'post', 'jobs/1/cancel/', '--body-file', 'body.json'], { files: [file('body.json', '{}')] },
@@ -83,6 +85,9 @@ test.each<[string, string[], RunnerInput, RawApiCall]>([
     { method: 'GET', path: null, query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'get', 'pods', 'a', 'b'], {},
     { method: 'GET', path: 'pods/a/b', query: [], bodySha256: emptySha, bodyBytes: 0 }],
+  ...['-p', '--patch'].flatMap(flag => [[flag, '{"a":1}'], [`${flag}={"a":1}`]].map(patch =>
+    ['kubernetes-axi', ['native', '--', 'patch', 'deployment', 'synthetic', ...patch], {},
+      { method: 'PATCH', path: null, query: [], bodySha256: '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862', bodyBytes: 7 }] satisfies [string, string[], RunnerInput, RawApiCall])),
   ['kubernetes-axi', ['native', '--', 'rollout', 'history', 'deployments/x'], {},
     { method: 'ROLLOUT', path: 'deployments/x', query: [], bodySha256: emptySha, bodyBytes: 0 }],
   ['kubernetes-axi', ['native', '--', 'logs', 'synthetic', '--container', 'c'], {},

@@ -90,6 +90,8 @@ function fileBody(name: string | undefined, input: RunnerInput): string | Uint8A
   return file ? Buffer.from(file.contentBase64, 'base64') : ''
 }
 const bodyFile = (flags: Map<string, string[]>, input: RunnerInput) => fileBody(last(flags, 'body-file'), input)
+
+export const kubernetesRawDelete = 'native -- delete'
 function jsonQuery(name: string | undefined, input: RunnerInput): [string, string][] {
   if (name === undefined) return []
   try {
@@ -120,7 +122,8 @@ const readers: Record<string, Reader> = {
     const hasMethod = first && (first === 'GET' || first === 'HEAD' || writeMethods.includes(first))
     const url = azureApiUrl(positionals[hasMethod ? 2 : 1] ?? '', last(flags, 'resource'))
     const target = url ? url.pathname + url.search : ''
-    return { method: hasMethod ? first : 'GET', target, body: last(flags, 'body') ?? bodyFile(flags, input) }
+    const body = last(flags, 'body') ?? (flags.has('body-file') ? bodyFile(flags, input) : input.stdin ?? '')
+    return { method: hasMethod ? first : 'GET', target, body }
   } },
   'awx-axi': { inventory: awxInventory, queryFlags: ['query'], request: (positionals, flags, input) => ({
     method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: bodyFile(flags, input) }) },
@@ -143,11 +146,9 @@ const readers: Record<string, Reader> = {
       .sort((left, right) => right.command.length - left.command.length)[0]
     const query = ['namespace', 'selector', 'field-selector'].flatMap(name => (flags.get(name) ?? []).map((value): [string, string] => [name, value]))
     if (route?.effect === 'write') {
-      const methods: Record<string, string> = { create: 'POST', replace: 'PUT', delete: 'DELETE', patch: 'PATCH' }
       const path = last(flags, 'raw') ?? ''
-      const method = methods[positionals[0]]
-      if (method && path.startsWith('/')) return { method, target: path, body: '', query }
-      return { method: positionals[0].toUpperCase(), target: '', body: '', query }
+      if (route.command === kubernetesRawDelete && path.startsWith('/')) return { method: 'DELETE', target: path, body: '', query }
+      return { method: positionals[0].toUpperCase(), target: '', body: last(flags, 'patch') ?? last(flags, 'overrides') ?? '', query }
     }
     const resources = positionals.slice(route ? route.command.split(' ').length - 2 : 1)
     return { method: positionals[0].toUpperCase(), target: resources.length > 1 && resources.some(resource => resource.includes('/')) ? '' : resources.join('/'),

@@ -74,7 +74,7 @@ test.each([
 test.each([
   ['native', '--', 'delete', 'pod', 'synthetic'],
   ['native', '--', 'patch', 'deployment', 'synthetic', '--type=merge', '-p', '{"spec":{"replicas":2}}'],
-  ['native', '--', 'create', '--raw=/api/v1/namespaces/default/configmaps'],
+  ['native', '--', 'delete', '--raw=/api/v1/namespaces/default/configmaps/synthetic'],
 ])('Kubernetes native writes are open passthroughs sent without a write setting: %j', async (...args) => {
   const open = await createKubernetesAdapter({ getCredential: async () => credential, getSettings: () => ({}) }, native)
   expect(open.classify(args)).toEqual({ command: `native -- ${args[2]}`, effect: 'write' })
@@ -87,8 +87,13 @@ test.each([
   expect(call.environment.KUBERNETES_AXI_COLLECTION_DELETE).toBe('false')
 })
 
-test.each(['apply', 'apply set-last-applied', 'auth reconcile', 'create secret tls'])('Kubernetes refuses the file-only native write %s', command => {
+test.each(['apply', 'apply set-last-applied', 'auth reconcile', 'create', 'create secret tls', 'replace'])('Kubernetes refuses the file-only native write %s', command => {
   expect(() => adapter.validateArgs(['native', '--', ...command.split(' '), '--help']))
+    .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+})
+
+test.each(['create', 'replace'])('Kubernetes refuses file-only native %s even with a raw path', command => {
+  expect(() => adapter.validateArgs(['native', '--', command, '--raw=/api/v1/namespaces/default/configmaps']))
     .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 

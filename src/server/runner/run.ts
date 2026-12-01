@@ -9,9 +9,9 @@ import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
 import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, passthroughReadOnly } from '../auth/delegations.js'
-import type { CredentialReference } from '../store/credential-store.js'
+import type { CredentialInstance, CredentialReference } from '../store/credential-store.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { checkRawApiPolicy, checkToolPolicy } from '../policy/policy.js'
+import { checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted } from '../policy/policy.js'
 import { checkShodanQueryCredits } from '../policy/shodan-stream.js'
 import { RunnerError } from './runner.js'
 import type { Runner, RunnerResult, RunnerLimits } from './runner.js'
@@ -62,8 +62,9 @@ export async function runTool<Credential>(
     let continuationCommand: string | undefined
     let args: string[]
     let instance: string | undefined
-    const resolveReference = async (userId: string, delegation: { scopeJson: string } | null | undefined, command?: string) => {
-      const selected = await resolver.resolveForRun(userId, adapter.name, instance, delegation, command)
+    const resolveReference = async (userId: string, delegation: { scopeJson: string } | null | undefined, command?: string,
+      eligible?: (candidate: CredentialInstance) => boolean) => {
+      const selected = await resolver.resolveForRun(userId, adapter.name, instance, delegation, command, eligible)
       instanceReadOnly = selected.readOnly
       instance = (db.prepare('SELECT name FROM credentials WHERE id = ?').get(selected.reference.id) as { name: string } | undefined)?.name
       return selected.reference
@@ -111,7 +112,11 @@ export async function runTool<Credential>(
         if (!delegationIncludesTool(principal.delegation.scopeJson, adapter.name)) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
         adapter.validateArgs(args.length ? args : ['--help'], input)
         validateFileInput(adapter.name, args, input)
-        if (!adapter.prepareForCaller && (instance !== undefined || resolver.hasInstances(adapter.name))) reference = await resolveReference(userId, principal?.delegation)
+        if (!adapter.prepareForCaller && (instance !== undefined || resolver.hasInstances(adapter.name))) {
+          const visible = instance === undefined ? delegatedDiscovery(db, userId, principal.delegation, [adapter], resolver)[0]?.visibleInstances : undefined
+          if (instance === undefined && !visible?.size) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+          reference = await resolveReference(userId, principal.delegation, undefined, visible && (candidate => visible.has(candidate.id)))
+        }
         const discovery = delegatedDiscovery(db, userId, principal.delegation, [adapter], resolver, reference?.id)[0]
         if (!discovery && (resolver.hasInstances(adapter.name) || delegatedInstanceIds(principal.delegation, adapter.name) !== undefined ||
           !delegatedDiscovery(db, userId, principal.delegation, [adapter])[0])) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
@@ -139,7 +144,13 @@ export async function runTool<Credential>(
         credentialCommands = [...new Set(operations.filter(operation => credentialIssuingCommand(adapter.name, operation.command)).map(operation => operation.command))]
       }
       if (!adapter.prepareForCaller && !reference) {
-        try { reference = await resolveReference(userId, principal?.delegation, selectionCommand) }
+        const delegation = principal?.delegation
+        const command = selectionCommand
+        const callerId = userId
+        const raw = delegation && command && rawApiCommand(adapter, command) && !adapter.rawApi?.help(args, input)
+        const eligible = raw ? (candidate: CredentialInstance) => rawApiGranted(db, callerId, adapter.name, candidate.id)
+          && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, candidate.id)) : undefined
+        try { reference = await resolveReference(callerId, delegation, command, eligible) }
         catch (error) {
           const named = instance === undefined ? undefined : db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND name = ?').get(adapter.name, instance) as { id: string, name: string } | undefined
           resolutionFailure = { error, credentialId: named?.id, instance: named?.name }

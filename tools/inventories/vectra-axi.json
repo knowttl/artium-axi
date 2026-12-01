@@ -2062,8 +2062,7 @@
         "config": "value",
         "body": "value",
         "query": "value"
-      },
-      "argument": "path"
+      }
     },
     {
       "command": "api put",
@@ -2073,8 +2072,7 @@
         "config": "value",
         "body": "value",
         "query": "value"
-      },
-      "argument": "path"
+      }
     },
     {
       "command": "api patch",
@@ -2084,8 +2082,7 @@
         "config": "value",
         "body": "value",
         "query": "value"
-      },
-      "argument": "path"
+      }
     },
     {
       "command": "api delete",
@@ -2095,8 +2092,7 @@
         "config": "value",
         "body": "value",
         "query": "value"
-      },
-      "argument": "path"
+      }
     },
     {
       "command": "lockdown list",

@@ -84,8 +84,7 @@ const inventories = {
       positionalInput: Boolean(leaf.positionalInput && !canonical) }
   })),
   'vectra-axi': Object.entries(vectra.catalogue).map(([command, leaf]) => ({ command,
-    flags: Object.fromEntries(Object.entries(leaf.flags).map(([name, flag]) => [name, flag.kind])),
-    ...(leaf.argument ? { argument: leaf.argument.name } : {}) })),
+    flags: Object.fromEntries(Object.entries(leaf.flags).map(([name, flag]) => [name, flag.kind])) })),
   'mg-axi': mg.LEAVES.map(leaf => ({ command: leaf.path,
     flags: { help: 'boolean', ...Object.fromEntries(Object.entries(leaf.flags ?? {})
       .map(([name, flag]) => [name, flag.value ? 'value' : 'boolean'])) },

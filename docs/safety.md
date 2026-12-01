@@ -84,7 +84,7 @@ Raw reads must match a GET route when any are set. See [route patterns](admin-gu
 Mode `off` denies raw calls; `read` permits read-classified calls; `read-writes` additionally permits write-classified calls on Azure, Azure DevOps, Gitea, Microsoft Graph, Tenable, Falcon, AWX, Vectra and Hybrid Analysis.
 For tools whose raw routes cannot write, `read-writes` permits reads only and raw writes remain blocked.
 Kubernetes `native --` cluster writes also need `read-writes` and allow an empty write route list.
-Configured write routes match the HTTP method and endpoint of native writes with a resolvable `--raw` path.
+Configured write routes match `native -- delete --raw=<path>` by its DELETE method and endpoint.
 A native write without a resolvable HTTP path cannot match a configured write route.
 See the [Kubernetes passthrough boundary](#kubernetes-reads).
 Azure raw GET calls and the reviewed query POSTs (Resource Graph, deployment what-if, policy state results, Sentinel incident alerts and entities, Log Analytics queries and Graph `getByIds`) are read-classified, including for read-only instances and delegated tokens; other Azure `api` POST, PUT, PATCH and DELETE calls are write-classified and require `read-writes`.
@@ -415,7 +415,7 @@ The pinned `@knowttl/kubernetes-axi` grammar refuses both with `CAPABILITY_UNAVA
 `get events` is the supported path for bounded event reads.
 Admit `events` and `wait` when a pinned tool release implements them.
 Self-subject access and identity reviews are passive authorization checks, even though Kubernetes uses POST for them.
-Native `--` cluster writes, such as `native -- patch`, `native -- delete` and `native -- create --raw=<route>`, are open passthroughs.
+Native `--` cluster writes, such as `native -- patch` and `native -- delete --raw=<route>`, are open passthroughs.
 They send directly without administrator **Allow writes**, preview, confirmation or a native journal, and need raw API mode `read-writes`, a raw role grant and a match to any configured write routes.
 Artium sets `KUBERNETES_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
 Native writes refuse file, stdin and remote manifest input, `exec`, `attach`, `create token` and raw Secret routes; use the guarded workflow or a byte session for those.

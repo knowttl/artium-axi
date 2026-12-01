@@ -530,7 +530,7 @@ A path that cannot be normalized matches nothing, so it is refused whenever the 
 Empty segments, dot segments, encoded traversal, nested percent encodings, backslashes, controls, query strings and fragments cannot be normalized.
 Azure absolute URLs match by their path, Gitea paths match with their `api/v1/` prefix, and Kubernetes native reads match as `resource/name` for the first `--` command, without subcommand words such as `history` in `rollout history`.
 Hybrid Analysis write routes include the selected API root, such as `POST api/v2/search/terms` or `DELETE api/labs/hunting/yara-rules/*` with `--labs`.
-Kubernetes native writes with a resolvable `--raw` path match the path with the HTTP method for the verb: create uses POST, replace uses PUT, delete uses DELETE and patch uses PATCH.
+Kubernetes `native -- delete --raw=<path>` can match configured `DELETE` write routes.
 Native writes without a resolvable HTTP path cannot match a configured write route.
 Vectra write routes match the versioned path for the selected instance.
 For example, `detections/42/notes` on a QUX instance matches `api/v2.5/detections/42/notes`, and on a RUX instance it matches `api/v3.4/detections/42/notes`.

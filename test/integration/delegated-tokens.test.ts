@@ -17,7 +17,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
-import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
@@ -489,7 +489,7 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
     scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
-  const get = (name: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+  const get = (name?: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
     payload: { instance: name, args: ['api', 'GET', tool === 'az-axi' ? '/subscriptions'
       : tool === 'ado-axi' ? '_apis/projects' : 'repos/synthetic/synthetic'] } })
   const assertDiscovery = async (eastReadable: boolean, eastWritable = false) => {
@@ -511,10 +511,46 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
   await assertDiscovery(false)
   db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = ?").run(tool)
   await assertDiscovery(true)
+  const implicitHelp = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers, payload: { args: ['--help'] } })
+  expect(implicitHelp.statusCode, implicitHelp.body).toBe(200)
+  expect(implicitHelp.json().instance).toBe('east')
+  expect(decode(implicitHelp.json().stdout)).toMatchObject({ commands: ['api'] })
+  const implicitRead = await get()
+  expect(implicitRead.json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
+  expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'raw-api' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: east.id })
   db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
   await assertDiscovery(true, true)
   db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(east.id)
   await assertDiscovery(true)
+})
+
+test('Kubernetes delegated discovery hides native writes that cannot match configured HTTP routes', async () => {
+  await app.close()
+  const tool = 'kubernetes-axi'
+  const actor = 'synthetic-development-user'
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  addDiscoveryInstance(tool)
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
+  const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-kubernetes-discovery')), audit: new Audit(db),
+    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const commands = ['native -- delete', 'native -- patch']
+  const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+    scope: { tools: [{ tool, commands, apiWrites: true }] } }, [adapter])
+  const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+  const discover = async (routes: string[]) => {
+    allowRawApi(db, tool, 'read-writes', routes)
+    const result = await app.inject({ url: '/v1/tools', headers })
+    expect(result.statusCode, result.body).toBe(200)
+    return result.json().tools
+  }
+  expect(await discover([])).toMatchObject([{ name: tool, readOnly: false, commands }])
+  expect(await discover(['DELETE api/v1/namespaces/*/configmaps/*'])).toMatchObject([{ name: tool, readOnly: false, commands: ['native -- delete'] }])
+  const denied = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+    payload: { args: ['native', '--', 'patch', 'configmap', 'synthetic', '-p', '{}'] } })
+  expect(denied.json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+  expect(await discover(['PATCH **'])).toEqual([])
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {
@@ -816,6 +852,7 @@ test.each([
   const run = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers: delegated, payload: { args: [...execution] } })
   expect(run.json()).toMatchObject({ error: { code: 'CREDENTIAL_NOT_CONFIGURED' } })
   addDiscoveryInstance(tool)
+  if (selection === 'native -- get') allowRawApi(db, tool, 'read', [])
   const tools = await app.inject({ url: '/v1/tools', headers: delegated })
   expect(tools.json().tools[0].commands).toContain(discovered)
 })

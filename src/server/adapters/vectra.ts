@@ -138,7 +138,7 @@ export function createVectraAdapter(source: SecretSource, writeLog: string,
         const words = a.findIndex(token => token.startsWith('-'))
         const count = words === -1 ? a.length : words
         const commandWords = route.command === 'home' && count === 0 ? 0 : route.command.split(' ').length
-        const positional = 'argument' in route || route.command.endsWith(' show') && schema.id
+        const positional = route.command.endsWith(' show') && schema.id
         if (count !== commandWords && !(count === commandWords + 1 && positional)) {
           throw new ArtiumError('INVALID_INPUT')
         }
