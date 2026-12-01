@@ -64,7 +64,7 @@ export async function readInstanceRows(app: FastifyInstance, request: FastifyReq
   return instances.map(instance => {
     const identity = endpointFields.map(name => instance.metadata[name]).find(value => typeof value === 'string' && value)
     return { name: instance.name, description: instance.description, endpoint: typeof identity === 'string' ? identity.replace(/^\w+:\/\//, '').replace(/\/.*$/, '') : '',
-      href: `/admin/tools/${tool.name}/instances/${instance.name}`, readOnly: tool.readOnly || instance.readOnly,
+      href: `/admin/tools/${tool.name}/instances/${instance.name}`, readOnly: instance.health.readOnly,
       status: instance.enabled ? setupStatus(toolSetupState({ enabled: true, configured: instance.configured, health: instance.health })) : describe('health', 'disabled'), checkedAt: instance.health.checkedAt, instance }
   })
 }
@@ -123,7 +123,7 @@ export function registerInstancePages(app: FastifyInstance, db: Database.Databas
 
     const props = { csrf, tool: tool.name, product, mark: toolProducts[tool.name].mark, api, path, toolRevision: tool.revision, id: instance.id, name: instance.name,
       revision: instance.revision, enabled: instance.enabled, state: setupStatus(state), outcomes: { ok: setupStatus('healthy'), error: setupStatus('failing') },
-      writes: describeWrites(!tool.writeAccess.capable || tool.readOnly || instance.readOnly, tool.writeAccess.capable, null), checkedAt: iso(instance.health.checkedAt),
+      writes: describeWrites(instance.health.readOnly, tool.writeAccess.capable, null), checkedAt: iso(instance.health.checkedAt),
       setup: [
         { title: 'Credential saved', detail: instance.configured ? '' : 'Not saved yet', at: instance.configured ? iso(instance.updatedAt) : null, state: instance.configured ? 'done' as const : 'todo' as const },
         { title: 'Test passes', detail: state === 'healthy' ? 'Passed' : failing ? `Failing: ${instance.health.errorCode ?? 'error'}` : 'Not run', at: null, test: true,

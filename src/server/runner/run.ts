@@ -111,7 +111,7 @@ export async function runTool<Credential>(
         adapter.validateArgs(args.length ? args : ['--help'], input)
         validateFileInput(adapter.name, args, input)
         if (!adapter.prepareForCaller && (instance !== undefined || resolver.hasInstances(adapter.name))) reference = await resolveReference(userId, principal?.delegation)
-        const discovery = delegatedDiscovery(db, userId, principal.delegation, [adapter], resolver)[0]
+        const discovery = delegatedDiscovery(db, userId, principal.delegation, [adapter], resolver, reference?.id)[0]
         if (!discovery && (resolver.hasInstances(adapter.name) || delegatedInstanceIds(principal.delegation, adapter.name) !== undefined ||
           !delegatedDiscovery(db, userId, principal.delegation, [adapter])[0])) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
         const json = args.includes('--json') || args.includes('--format=json') || args.some((arg, index) => arg === '--format' && args[index + 1] === 'json')

@@ -9,6 +9,7 @@ import { createFalconAdapter, falconManifest, falconWritePolicy, prepareFalcon }
 import { CredentialProfile } from './credential-profile.js'
 import { prepareRunJournal } from './run-journal.js'
 import { toolPaths } from '../config.js'
+import { toolInput } from '../../cli/input.js'
 
 let directory: string
 let configuration: { clientIdFile: string, clientSecretFile: string, region: string, memberCid?: string }
@@ -153,6 +154,9 @@ test.each([{}, { writes: { allowWrites: false, operations: ['identity traffic-ex
 test.each([
   ['an anonymous query', '{ mutation }', 'read'],
   ['a named query selecting a field called mutation', 'query Synthetic { mutation subscription }', 'read'],
+  ['a query named mutation', 'query mutation { __typename }', 'read'],
+  ['a fragment named subscription', 'fragment subscription on Synthetic { id }\nquery { synthetic { ...subscription } }', 'read'],
+  ['a query with a directive named mutation', 'query Synthetic @mutation { __typename }', 'read'],
   ['a query whose comment names a mutation', '# mutation Hidden { x }\nquery { synthetic }', 'read'],
   ['a query whose string argument names a mutation', 'query { synthetic(name: "mutation { x }") }', 'read'],
   ['a query whose block string names a mutation', 'query { synthetic(name: """mutation { x }""") }', 'read'],
@@ -177,6 +181,24 @@ test('identity graphql runs the staged copy of an uploaded query file', async ()
   expect(call).toMatchObject({ effect: 'read', fileArguments: [] })
   expect(call.args.slice(1)).toEqual(['identity', 'graphql', '--query', '@/proc/self/cwd/falcon-axi/uploads/query.graphql', '--all'])
   expect(call.files.at(-1)).toEqual({ name: 'falcon-axi/uploads/query.graphql', content: Buffer.from('query { synthetic }') })
+})
+
+test.each([
+  { flags: ['--query', '@missing.graphql', '--query=mutation { synthetic }'], effect: 'write', staged: false },
+  { flags: ['--query', 'mutation { synthetic }', '--query', '@missing.graphql', '--query', 'query mutation { __typename }'], effect: 'read', staged: false },
+  { flags: ['--query=@missing.graphql', '--query', '@upload.graphql'], effect: 'read', staged: true },
+])('identity graphql stages and classifies only the final query in $flags', async ({ flags, effect, staged }) => {
+  const path = join(directory, 'upload.graphql')
+  await writeFile(path, 'query mutation { __typename }')
+  const last = flags.map(arg => arg === '@upload.graphql' ? `@${path}` : arg)
+  const { args, files } = await toolInput('falcon-axi', ['identity', 'graphql', ...last])
+  const adapter = rawAdapter()
+  expect(adapter.classify(args, { files })).toEqual({ command: 'identity graphql', effect })
+  expect(adapter.executesWrite?.(args, { files })).toBe(effect === 'write')
+  const call = await adapter.prepare(args, synthetic, { files })
+  expect(call.effect).toBe(effect)
+  expect(call.args.at(-1)).toBe(staged ? '@/proc/self/cwd/falcon-axi/uploads/query.graphql' : flags.at(-1))
+  expect(files?.map(file => file.name) ?? []).toEqual(staged ? ['upload.graphql'] : [])
 })
 
 test.each([

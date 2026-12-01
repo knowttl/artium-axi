@@ -335,24 +335,25 @@ test('a retired cached category requires a fresh test without breaking administr
 })
 
 test.each([
-  { tool: 'falcon-axi', settings: { allowWrites: true }, readOnly: false, writableTools: ['falcon-axi'] },
-  { tool: 'az-axi', settings: { allowWrites: true }, readOnly: false, writableTools: ['az-axi'] },
-  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, readOnly: false, writableTools: ['mg-axi'] },
-  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, readOnly: false, writableTools: ['vectra-axi'] },
-] as const)('$tool administrator switch is audited and independent of other tools', async ({ tool, settings, readOnly, writableTools }) => {
+  { tool: 'falcon-axi', settings: { allowWrites: true }, writableTools: ['falcon-axi'] },
+  { tool: 'az-axi', settings: { allowWrites: true }, writableTools: ['az-axi', 'falcon-axi'] },
+  { tool: 'mg-axi', settings: { writes: { allowWrites: true, operations: ['mg.entra.group.member.add'] } }, writableTools: ['falcon-axi', 'mg-axi'] },
+  { tool: 'vectra-axi', settings: { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } }, writableTools: ['falcon-axi', 'vectra-axi'] },
+] as const)('$tool administrator switch is audited and independent of other tools', async ({ tool, settings, writableTools }) => {
   const initial = await request('GET', '')
   const before = (await initial.json() as { tools: Array<{ name: string, readOnly: boolean, health: { readOnly: boolean } }> }).tools
-  expect(before.every(item => item.readOnly && item.health.readOnly)).toBe(true)
+  expect(before.filter(item => !item.readOnly || !item.health.readOnly).map(item => item.name)).toEqual(['falcon-axi'])
   const enabled = await request('PATCH', `/${tool}`, { nativeSettings: settings, expectedRevision: 1 })
   expect(enabled.status).toBe(200)
-  expect(await enabled.json()).toMatchObject({ nativeSettings: settings, readOnly, health: { readOnly } })
+  expect(await enabled.json()).toMatchObject({ nativeSettings: settings, writeAccess: { enabled: true }, readOnly: false, health: { readOnly: false } })
   const list = (await (await request('GET', '')).json() as { tools: Array<{ name: string, readOnly: boolean }> }).tools
-  expect(list.filter(item => !item.readOnly).map(item => item.name)).toEqual(writableTools)
+  expect(new Set(list.filter(item => !item.readOnly).map(item => item.name))).toEqual(new Set(writableTools))
   expect(db.prepare("SELECT action, tool, user_id FROM audit WHERE event = 'admin-change'").all())
     .toEqual([{ action: 'update-tool', tool, user_id: actor }])
   const disabled = await request('PATCH', `/${tool}`, { nativeSettings: {}, expectedRevision: 2 })
   expect(disabled.status).toBe(200)
-  expect(await disabled.json()).toMatchObject({ readOnly: true, health: { readOnly: true } })
+  const readOnly = tool !== 'falcon-axi'
+  expect(await disabled.json()).toMatchObject({ writeAccess: { enabled: false }, readOnly, health: { readOnly } })
 })
 
 function grantUser(tool: string, policy: string, userId: string, operations: string[], expectedRevision: number) {

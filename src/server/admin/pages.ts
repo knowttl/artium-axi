@@ -101,7 +101,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
       tools: visible.map(({ tool, state, count, failing }) => ({ href: `/admin/tools/${tool.name}`, name: tool.name, product: toolProducts[tool.name].name, mark: toolProducts[tool.name].mark,
         version: tool.version, instances: `${count} ${tool.name === 'ssh-axi' ? 'host' : 'instance'}${count === 1 ? '' : 's'}`, failing: failing && count > 1 ? `${failing} of ${count} failing` : null,
         state: setupStatus(state), enabled: tool.enabled,
-        writes: describeWrites(!tool.writeAccess.capable || tool.readOnly, tool.writeAccess.capable, tool.writeAccess.supportedOperations ? tool.writeAccess.allowedOperations.length : null),
+        writes: describeWrites(tool.readOnly, tool.writeAccess.capable, tool.writeAccess.enabled && tool.writeAccess.supportedOperations ? tool.writeAccess.allowedOperations.length : null),
         rawApi: tool.rawApi.modes.length ? rawApiModeWords[tool.rawApi.mode].label : 'None', roles: roles.get(tool.name) ?? 0,
         checkedAt: tool.health.checkedAt === null ? null : new Date(tool.health.checkedAt).toISOString() })),
       certificates: trustedCertificates.map(({ subject, issuer, expiresAt, fingerprint }) => ({ subject, issuer, expiresAt, fingerprint })),
@@ -140,7 +140,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
       { title: 'Enabled', detail: tool.enabled ? 'On' : 'Off', at: null, state: tool.enabled ? 'done' : 'todo' },
       { title: 'Granted to a role', detail: roles.length ? roles.map(role => role.name).join(', ') : 'No roles yet', at: null, state: roles.length ? 'done' : 'todo' },
     ]
-    const writesNote = !writes.capable ? 'Read-only' : tool.readOnly ? 'Off' : writes.supportedOperations ? `${writes.allowedOperations.length} on` : 'On'
+    const writesNote = !writes.capable ? 'Read-only' : !writes.enabled ? 'Off' : writes.supportedOperations ? `${writes.allowedOperations.length} on` : 'On'
     const tabLinks: (Omit<ToolProps['tabs'][number], 'href' | 'current'> & { id: string })[] = [
       { id: 'instances', label: 'Instances', icon: 'globe', note: String(instanceRows.length) },
       { id: 'writes', label: 'Write permissions', icon: 'zap', note: writesNote },
@@ -191,15 +191,17 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
       panel = { tab: 'advanced', writeState: `writes ${writes.enabled ? 'on' : 'off'}`, guide: settingsGuide[tool.name], grantNote: Object.keys(policies).length > 0, settings: JSON.stringify(settings, null, 2) }
     }
     return renderPage(reply, 'Tools', 'tool', { csrf, name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled,
-      state: setupStatus(state), writes: describeWrites(!writes.capable || tool.readOnly, writes.capable, writes.supportedOperations ? writes.allowedOperations.length : null),
+      state: setupStatus(state), writes: describeWrites(tool.readOnly, writes.capable, writes.enabled && writes.supportedOperations ? writes.allowedOperations.length : null),
       checkedAt: tool.health.checkedAt === null ? null : new Date(tool.health.checkedAt).toISOString(), setup, tabs, panel }, current, undefined, undefined, product)
 
     function writesProps(): WritesProps {
       const deletes = (awx ? tool.nativeSettings.allowDeletes : (tool.nativeSettings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes) === true
       const securityAdministration = tool.nativeSettings.allowSecurityAdministration === true
+      const passthrough = tool.rawApi.openWrites || (!writes.enabled && !tool.readOnly)
       const flag = (on: boolean, text: string) => `${on ? 'On.' : 'Off.'} ${text}`
       const switches: WritesProps['switches'] = [{ name: 'enabled', label: 'Allow writes', on: writes.enabled, text: flag(writes.enabled, awx
         ? 'Writes and previews for this tenant. Deletes and bulk host operations also require Allow destructive deletes. Reads and help remain available while off.'
+        : passthrough ? 'This switch controls the operations selected below. Passthrough writes follow their own access rules.'
         : `Agents can only read from ${product} while this is off.${writes.supportedOperations ? ' Turning it on allows only the operations you select below.' : ''}`) }]
       if (awx) {
         switches.push({ name: 'allowDeletes', label: 'Allow destructive deletes', on: deletes, text: flag(deletes, 'Deletes, api delete and bulk host operations also need Allow writes. Preview with --dry-run, then repeat with --confirm.') },
@@ -208,7 +210,7 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
       }
       if (tool.name === 'beyondtrust-axi') switches.push({ name: 'allowDeletes', label: 'Allow deletes', on: deletes, text: flag(deletes, 'Deletes also need their exact operation selected below and both native confirmations.') })
       return { capable: writes.capable, readOnlyReason: writes.reason ?? 'No write actions.', blockedTitle: awx ? 'Capability boundary' : 'Always blocked', blocked: writes.blocked, unlocks: writes.unlocks,
-        grant: writes.enabled ? `Current grant: ${writes.unlocks}` : 'No write actions are currently granted.',
+        grant: writes.enabled ? `Current grant: ${writes.unlocks}` : passthrough ? 'No operations are enabled by this switch.' : 'No write actions are currently granted.',
         unsupported: Boolean(writes.supportedOperations && writes.allowedOperations.some(operation => !writes.supportedOperations!.includes(operation))),
         confirmation: 'Save write access and the selected operations for this tool? Other native settings stay unchanged. Turning writes on allows the actions described on this page; turning writes off blocks them. This change is audited.',
         switches, operations: writes.capable && writes.supportedOperations ? operationsProps(writes.supportedOperations) : null }

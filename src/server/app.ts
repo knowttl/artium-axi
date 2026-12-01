@@ -14,7 +14,7 @@ import type { Audit } from './audit/audit.js'
 import { checkAuthSettings } from './auth/settings.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
 import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyAccessToken, verifyPasswordToken, verifyPrincipal } from './auth/tokens.js'
-import { authorizeDelegatedOperation, createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationIncludesTool, delegationScopeWithInstanceNames, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
+import { authorizeDelegatedOperation, createDelegation, delegatedDiscovery, delegationIncludesTool, delegationScopeWithInstanceNames, revokeDelegation } from './auth/delegations.js'
 import { kubernetesBinding } from './policy/kubernetes.js'
 import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
@@ -33,7 +33,7 @@ import { registerAuditPage } from './admin/audit.js'
 import { registerTokenPage } from './admin/delegated-tokens.js'
 import { renderAuthPage } from './admin/render-page.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { checkToolPolicy } from './policy/policy.js'
+import { checkToolPolicy, toolReadOnly } from './policy/policy.js'
 import { runTool } from './runner/run.js'
 import type { Runner } from './runner/runner.js'
 import type { MutableCredentialStore } from './store/credential-store.js'
@@ -224,8 +224,8 @@ export function createApp(options: {
     const principal = verifyPrincipal(db, bearer(request.headers.authorization))
     const { userId, delegation } = principal
     const discovery = delegation ? delegatedDiscovery(db, userId, delegation, adapters, resolver)
-      : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined }))
-    const tools = discovery.map(({ adapter, commands, readOnly }) => {
+      : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined, instanceReadOnly: undefined }))
+    const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly }) => {
       const row = db.prepare(`SELECT native_settings AS nativeSettings, credentials.revision AS configured
         FROM tools LEFT JOIN credentials ON credentials.tool = tools.name
         WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, configured: number | null }
@@ -233,12 +233,12 @@ export function createApp(options: {
         : adapter.name === 'awx-axi' && options.credentialStore
           ? options.credentialStore.listInstances(adapter.name).some(instance => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(instance)))
           : Boolean(row.configured)
-      const toolReadOnly = readOnly ?? !toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings))
+      const readOnlyByPolicy = readOnly ?? toolReadOnly(adapter, toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings)))
       const instances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation).map(instance => {
         const stored = healthSchema.safeParse(db.prepare(`SELECT status, checked_at AS checkedAt, credential_revision AS credentialRevision,
           error_code AS errorCode FROM tool_health WHERE credential_id = ? AND credential_revision = ?`).get(instance.id, instance.revision))
         const state = stored.success ? stored.data : undefined
-        return { name: instance.name, description: instance.description, readOnly: toolReadOnly || instance.readOnly,
+        return { name: instance.name, description: instance.description, readOnly: (instanceReadOnly?.(instance.id) ?? readOnlyByPolicy) || instance.readOnly,
           status: state?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'),
           ...(state?.status === 'error' && state.errorCode ? { errorCode: state.errorCode } : {}) }
       })
@@ -247,7 +247,7 @@ export function createApp(options: {
         : instances.length && instances.every(instance => instance.status === 'ok') ? 'ok'
           : adapter.name !== 'ssh-axi' && health.checking(adapter.name) ? 'checking' : 'unknown'
       return { name: adapter.name, version: toolManifests[adapter.name].version, ...(commands ? { commands } : {}),
-        readOnly: toolReadOnly, status, ...(failed?.errorCode ? { errorCode: failed.errorCode } : {}), instances }
+        readOnly: readOnlyByPolicy, status, ...(failed?.errorCode ? { errorCode: failed.errorCode } : {}), instances }
     })
     return toolsResponseSchema.parse({ tools })
   })
@@ -283,20 +283,12 @@ export function createApp(options: {
       const row = db.prepare('SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }
       const discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
       return { username: user.username, displayName: user.display_name, delegation: { label: row.label, expiresAt: delegation.expiresAt,
-        scope: { tools: discovery.flatMap(({ adapter, commands }) => {
+        scope: { tools: discovery.flatMap(({ adapter, commands, commandInstances }) => {
           const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[] }>()
           const usable = resolver.usableInstances(userId, adapter.name, delegation)
-          const commandIds = (command: string) => {
-            let canonical = command
-            try { canonical = resolveDelegatedCommand(command, adapter) } catch {}
-            return delegatedInstanceIds(delegation, adapter.name, canonical)
-          }
-          const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(commandIds)
           for (const command of commands) {
-            const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
-              ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
-              : commandIds(command)
-            const instances = adapter.name === 'ssh-axi' ? undefined : usable.filter(instance => !ids || ids.has(instance.id)).map(instance => instance.name)
+            const ids = commandInstances.get(command)
+            const instances = adapter.name === 'ssh-axi' ? undefined : usable.filter(instance => ids?.includes(instance.id)).map(instance => instance.name)
             const key = JSON.stringify(instances ?? null)
             const group = groups.get(key) ?? { tool: adapter.name, commands: [], ...(instances ? { instances } : {}) }
             group.commands.push(command)

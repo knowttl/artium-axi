@@ -51,9 +51,9 @@ export function inputFileFlags(tool: string, args: readonly string[]): string[] 
 }
 
 export function falconGraphqlQueryIndex(args: readonly string[]): number | undefined {
-  if (args[0] !== 'identity' || args[1] !== 'graphql' || args.includes('--help')) return undefined
-  const index = args.indexOf('--query', 2) + 1
-  return /^@./.test(args[index] ?? '') ? index : undefined
+  if (args[0] !== 'identity' || args[1] !== 'graphql') return undefined
+  const index = args.findLastIndex(arg => arg === '--query' || arg.startsWith('--query='))
+  return args[index] === '--query' && args[index + 1]?.startsWith('@') ? index + 1 : undefined
 }
 
 export function ghReleaseUploadFileIndexes(args: readonly string[]): number[] {

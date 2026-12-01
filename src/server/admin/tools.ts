@@ -30,7 +30,7 @@ import { sshWritePolicy } from '../adapters/ssh.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
-import { parseRawApiRoutes, rawApiModes } from '../policy/policy.js'
+import { parseRawApiRoutes, rawApiModes, toolReadOnly } from '../policy/policy.js'
 import { validateRawApiRoutes } from '../policy/raw-api.js'
 import type { Adapter } from '../adapters/types.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
@@ -172,10 +172,10 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
       ...(['disabled', 'unconfigured'].includes(status) || !cached ? { status } : {}) }
     const nativeSettings = JSON.parse(row.nativeSettings)
     const writeAccess = writePolicies[tool].read(nativeSettings)
-    const readOnly = !writeAccess.enabled
+    const adapter = adapters.find(adapter => adapter.name === tool)
+    const readOnly = toolReadOnly(adapter, writeAccess.enabled)
     const diagnostic = cached && selectedId ? options.health.diagnostic(tool, health.credentialRevision, health.checkedAt, selectedId) : undefined
     const { rawApiMode, rawApiRoutes, ...fields } = row
-    const adapter = adapters.find(adapter => adapter.name === tool)
     return adminToolSchema.parse({ ...fields, version: toolManifests[tool].version, enabled: Boolean(row.enabled),
       nativeSettings, readOnly, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false,
         openWrites: adapter?.rawApi?.commands.some(command => adapter.openPassthroughs?.includes(command)) ?? false, routes: parseRawApiRoutes(rawApiRoutes) },

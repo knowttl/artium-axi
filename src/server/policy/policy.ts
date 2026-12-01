@@ -7,6 +7,10 @@ import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
 import { matchRawApiRoute, readRawApiCall } from './raw-api.js'
 
+export function toolReadOnly(adapter: Adapter<unknown> | undefined, writesEnabled: boolean): boolean {
+  return !writesEnabled && !adapter?.openPassthroughs?.length
+}
+
 export function instanceGranted(db: Database.Database, userId: string, tool: ToolName, credentialId: string, rawApiOnly = false): boolean {
   return !!db.prepare(`
     SELECT 1 FROM user_roles
