@@ -30,7 +30,7 @@ auto_fix:
 ignore_patterns: []
 
 review:
-  max_fix_rounds: 4
+  max_fix_rounds: 2
   path_instructions:
     - path: "**"
       instructions: |
