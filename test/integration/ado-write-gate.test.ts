@@ -116,7 +116,7 @@ test('raw API writes receive the native switch only after path and host write au
   expect((await run(['api', '_apis/wit/workitems/42'])).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"true"}\n' })
 })
 
-test('read-only instance refuses raw writes before credential preparation', async () => {
+test('read-only instance refuses raw writes and runs read children with the read-only switch', async () => {
   allowRawApi(db, 'ado-axi', 'read-writes', ['PATCH _apis/wit/workitems/*'])
   db.exec("UPDATE credentials SET read_only = 1 WHERE tool = 'ado-axi'")
   const result = await run(['api', '_apis/wit/workitems/42', '--method', 'PATCH', '--body', '[]'])
@@ -124,7 +124,10 @@ test('read-only instance refuses raw writes before credential preparation', asyn
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
   expect(db.prepare("SELECT event, outcome FROM audit WHERE tool = 'ado-axi' AND event IN ('denial', 'run-start', 'run-terminal')").all())
     .toEqual([{ event: 'denial', outcome: 'FLAG_BLOCKED' }])
-  expect((await run(['work-item', 'delete', '--help'])).json()).toMatchObject({ exitCode: 0 })
+  for (const args of [['api', '_apis/projects', '--no-project'], ['work-item', 'delete', '--help']]) {
+    const read = await run(args)
+    expect(read.json(), read.body).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"true"}\n' })
+  }
 })
 
 test.each([

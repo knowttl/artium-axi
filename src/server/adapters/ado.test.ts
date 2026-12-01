@@ -388,7 +388,7 @@ test.each([
   const document = { error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
     help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }
   const expected = serialize({ ...document,
-    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `artium-axi --instance synthetic-a ado-axi api _apis/pipelines`'] })
+    help: [detail, 'Azure DevOps REST API paths start with _apis/, for example `artium-axi --instance synthetic-a ado-axi api _apis/projects --no-project`'] })
   const invocation = { command: 'api unknown-route', help: false, instance: 'synthetic-a' }
   expect(rewriteSuggestions(serialize(document), 'ado-axi', false, invocation)).toBe(expected)
   expect(rewriteSuggestions(expected, 'ado-axi', false, invocation)).toBe(expected)

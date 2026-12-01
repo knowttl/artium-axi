@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createAdoAdapter } from '../../src/server/adapters/ado.js'
 import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
 import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
@@ -40,7 +39,6 @@ const credentials = {
     tenantId: '00000000-0000-0000-0000-000000000001', clientId: '00000000-0000-0000-0000-000000000002' },
   'gh-axi': { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' },
   'az-axi': { auth: 'secret', tenantId: azureTestTenant, clientId: '22222222-2222-4222-8222-222222222222', clientSecret: 'CANARY-azure-secret' },
-  'ado-axi': { org: 'synthetic-org', project: 'Synthetic Project', auth: 'pat', token: 'CANARY-ado-pat' },
   'awx-axi': { origin: 'https://controller.example', token: 'CANARY-awx-token' },
   'unifi-axi': { origin: 'https://synthetic.invalid', apiKey: 'CANARY-unifi-key' },
   'technitium-axi': { origin: 'https://synthetic.invalid', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' },
@@ -57,7 +55,6 @@ const adapters: Record<AdapterTool, (source: EmbeddedSecretSource, writeLog: str
   'mg-axi': (source, writeLog) => createMgAdapter(source, writeLog, loadCredentialProfile('mg-axi', mgProfile)!),
   'gh-axi': source => createGhAdapter(source),
   'az-axi': (source, writeLog) => createAzAdapter(source, writeLog, new AzureTokenCache(new FakeTokenTransport())),
-  'ado-axi': source => createAdoAdapter(source),
   'awx-axi': source => createAwxAdapter(source),
   'unifi-axi': createUnifiAdapter,
   'technitium-axi': createTechnitiumAdapter,
@@ -149,7 +146,6 @@ const reads: Record<Exclude<AdapterTool, 'vectra-axi'>, { args: string[], settin
   'mg-axi': { args: ['entra', 'user', 'list'], settings: { writes: { allowWrites: true, operations: ['mail.message.trash'] }, enabledPacks: ['entra', 'mail'] } },
   'gh-axi': { args: ['issue', 'list', '-R', 'canary/repo'], settings: { writes: { allowWrites: true, operations: ['issue comment'] } } },
   'az-axi': { args: ['auth', 'status'], settings: { allowWrites: true } },
-  'ado-axi': { args: ['work-item', 'list'], settings: { allowWrites: true } },
   'awx-axi': { args: ['job', 'list'], settings: { allowWrites: true } },
   'unifi-axi': { args: ['site', 'list'], settings: { writes: { allowWrites: true, operations: [] } } },
   'technitium-axi': { args: ['status'], settings: { hostWrites: { allowWrites: true, operations: [] } } },
@@ -162,8 +158,7 @@ test.each(Object.keys(reads) as (keyof typeof reads)[])(
     const switchName = `${tool.toUpperCase().replaceAll('-', '_')}_READ_ONLY`
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(reads[tool].settings), tool)
     await run(tool, reads[tool].args)
-    if (tool === 'ado-axi') expect(native.mock.calls[0][3][switchName]).toBe('true')
-    else expect(native.mock.calls[0][3][switchName]).not.toBe('true')
+    expect(native.mock.calls[0][3][switchName]).not.toBe('true')
     db.prepare('UPDATE credentials SET read_only = 1 WHERE tool = ?').run(tool)
     await run(tool, reads[tool].args)
     expect(native.mock.calls[1][3][switchName]).toBe('true')

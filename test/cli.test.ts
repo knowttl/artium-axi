@@ -700,7 +700,7 @@ test.each([
   { stream: 'stdout', selector: ['--instance', 'synthetic-a'], resolved: 'synthetic-a' },
   { stream: 'stderr', selector: ['--instance', 'synthetic-b'], resolved: undefined },
   { stream: 'stdout', selector: [], resolved: 'synthetic-a' },
-] as const)('ADO route guidance on $stream retains the managed instance', async ({ stream, selector, resolved }) => {
+] as const)('ADO route guidance on $stream checks the organization of the managed instance', async ({ stream, selector, resolved }) => {
   const args = ['api', 'GET', 'unknown-route']
   const native = encode({ error: 'not found: /synthetic-org/unknown-route', code: 'NOT_FOUND',
     help: ['Not Found', 'Azure DevOps REST API paths start with _apis/, for example `ado-axi api _apis/pipelines`'] }) + '\n'
@@ -709,7 +709,7 @@ test.each([
     stdout: '', stderr: '', [stream]: native, outputBytes: { stdout: 0, stderr: 0, [stream]: Buffer.byteLength(native) } } }
   const result = await cli([...selector, 'ado-axi', ...args])
   expect(result.code).toBe(1)
-  expect(result[stream]).toContain(`Azure DevOps REST API paths start with _apis/, for example \`artium-axi --instance ${resolved ?? selector[1]} ado-axi api _apis/pipelines\``)
+  expect(result[stream]).toContain(`Azure DevOps REST API paths start with _apis/, for example \`artium-axi --instance ${resolved ?? selector[1]} ado-axi api _apis/projects --no-project\``)
   expect(requests).toEqual([{ path: '/v1/tools/ado-axi/run', token: 'Bearer CANARY-cli-token',
     body: { args, ...(selector.length ? { instance: selector[1] } : {}) }, version: cliVersion }])
 })
