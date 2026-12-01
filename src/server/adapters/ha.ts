@@ -1,6 +1,8 @@
 import inventory from '../../../tools/inventories/ha-axi.json' with { type: 'json' }
+import { decode, encode } from '@toon-format/toon'
 import { classifyCommand } from './classify.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { beforeOptionTerminator, hasHaHelpOption } from '../../shared/file-input.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -21,11 +23,12 @@ function unsafe(token: string) {
 }
 
 function haArguments(args: readonly string[], input: RunnerInput = {}) {
-  if (args.some(unsafe)) throw new ArtiumError('FLAG_BLOCKED')
-  const informational = !args.length || args.length === 1 && ['--help', '-h', '--version'].includes(args[0])
+  const options = beforeOptionTerminator(args)
+  if (options.some(unsafe)) throw new ArtiumError('FLAG_BLOCKED')
+  const informational = !args.length || args.length === 1 && ['help', '--help', '-h', '--version'].includes(args[0])
   if (informational && (input.files?.length || input.stdin !== undefined)) throw new ArtiumError('UNSUPPORTED_INPUT')
   if (informational) return { args: [...args], fileArguments: [], effect: 'read' as const,
-    invocation: { command: args[0] === '--version' ? 'version' : 'home', help: args[0] !== '--version' } }
+    invocation: { command: args[0] === '--version' ? 'version' : args[0] === 'help' ? 'help' : 'home', help: args[0] !== '--version' } }
   const route = routes.find(entry => entry.command.split(' ').every((word, index) => args[index] === word))
   if (!route) {
     const flag = args.findIndex(arg => arg.startsWith('-'))
@@ -38,7 +41,7 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
   const length = route.command.split(' ').length
   const flags: Record<string, string | undefined> = route.flags
   const rest = args.slice(length)
-  if (rest.includes('--help')) {
+  if (hasHaHelpOption(rest)) {
     if (input.files?.length || input.stdin !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
     return { args: ['--help'], fileArguments: [], effect: 'read' as const, invocation: { command: route.command, help: true } }
   }
@@ -61,11 +64,12 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
     }
     const value = inline ?? rest[++index]
     if (value === undefined || inline === undefined && value.startsWith('-') && value !== '-') throw new ArtiumError('INVALID_INPUT')
-    normalized.push(`--${name}`, value)
     if (inventory.adapterBoundary.inputFileFlags.includes(name)) {
       if (!input.files?.some(file => file.name === value)) throw new ArtiumError('UNSUPPORTED_INPUT')
+      normalized.push(`--${name}`, value)
       fileArguments.push(normalized.length - 1)
-    }
+    } else if (inline === undefined) normalized.push(token, value)
+    else normalized.push(token)
   }
   if (input.stdin !== undefined || input.files?.some(file => !fileArguments.some(index => normalized[index] === file.name))) {
     throw new ArtiumError('UNSUPPORTED_INPUT')
@@ -78,6 +82,13 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
   } else if (route.command === 'ws') read = inventory.webSocketReads.includes(positionals[0] ?? '')
   return { args: normalized, fileArguments, effect: read ? 'read' as const : 'write' as const,
     invocation: { command: route.command, help: false } }
+}
+
+export function haHostedHelp(stdout: string, commands: readonly string[] = inventory.discovery.commands): string {
+  const document = decode(stdout) as { description: string, commands: { name: string, effect: string, summary: string }[] }
+  return encode({ ...document, tool: 'artium-axi ha-axi',
+    commands: document.commands.filter(({ name }) => inventory.discovery.commands.includes(name) && commands.includes(name)),
+    help: [inventory.discovery.help] }) + '\n'
 }
 
 export function createHaAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {

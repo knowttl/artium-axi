@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
-import { createHaAdapter } from '../../src/server/adapters/ha.js'
+import { createHaAdapter, haProfile } from '../../src/server/adapters/ha.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { createDelegation } from '../../src/server/auth/delegations.js'
 import { exchangeDelegation } from '../../src/server/auth/tokens.js'
@@ -27,7 +28,7 @@ const turnOff = { name: 'payload.json', contentBase64: Buffer.from(JSON.stringif
   target: { entity_id: 'light.synthetic' } })).toString('base64') }
 const restWrite = { args: ['api', 'POST', 'services/light/turn_on', '--body-file', 'body.json'], files: [turnOn] }
 const wsWrite = { args: ['ws', 'call_service', '--payload-file', 'payload.json'], files: [turnOff] }
-type Evidence = { requests: { method: string, path: string, body?: unknown }[] }
+type Evidence = { requests: { method: string, path: string, body?: unknown, query?: [string, string][] }[] }
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }) })
 afterEach(() => { vi.useRealTimers() })
@@ -150,4 +151,95 @@ test('local profile changes and configuration overrides are refused before the t
     }
     expect(homeAssistantRequests(await evidence())).toEqual([])
   })
+})
+
+test('native argument values reach the service intact and audit keeps only query names and hashes', async () => {
+  await withHomeAssistant(async ({ app, cli, db, headers, evidence, directory }) => {
+    expect(decode((await cli(['ha-axi', 'template', 'render', '--', '--help'])).stdout)).toEqual({ result: '--help' })
+    const value = 'alpha&private-text=%2B+'
+    expect(decode((await cli(['ha-axi', 'api', 'GET', 'states', '--query', ` search =${value}`,
+      '--query=-name=value', '--query=search='])).stdout)).toMatchObject({ status: 200 })
+    writeFileSync(join(directory, 'body.json'), JSON.stringify({ entity_id: 'light.synthetic' }))
+    expect(decode((await cli(['ha-axi', 'api', `--body-file=${join(directory, 'body.json')}`,
+      '--', 'POST', 'services/light/turn_on'])).stdout)).toMatchObject({ status: 200, body: [{ state: 'on' }] })
+    db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'ha-axi'").run()
+    const refused = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers,
+      payload: { args: ['api', 'GET', 'states', '--query', `search=${value}`] } })
+    expect(refused.json().error?.code).toBe('RAW_API_DENIED')
+    expect(await evidence()).toMatchObject({ requests: [
+      { method: 'POST', path: '/api/template', body: { template: '--help' } },
+      { method: 'GET', path: '/api/states', query: [['search', value], ['-name', 'value'], ['search', '']] },
+      { method: 'POST', path: '/api/services/light/turn_on', body: { entity_id: 'light.synthetic' } },
+    ] })
+    const digest = (text: string) => createHash('sha256').update(text).digest('hex')
+    const search = { name: 'search', sha256: digest(value) }
+    const rows = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api' AND json_extract(arguments, '$.method') = 'GET' ORDER BY id").all() as
+      { arguments: string }[]
+    expect(rows.map(row => JSON.parse(row.arguments))).toMatchObject([
+      { decision: 'allowed', query: [search, { name: '-name', sha256: digest('value') }, { name: 'search', sha256: digest('') }] },
+      { decision: 'refused', query: [search] },
+    ])
+  })
+})
+
+test('delegated discovery and native help respect effective Home Assistant access', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, headers }) => {
+    const auth = (command: string, readOnly: boolean) => {
+      const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
+        scope: { tools: [{ tool: 'ha-axi', commands: [command], ...(!readOnly ? { apiWrites: true as const } : {}) }] } }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    const read = auth('ws', true)
+    const write = auth('ws', false)
+    const status = auth('status', true)
+    const get = async (url: string, headers: { authorization: string }) => (await app.inject({ url, headers })).json()
+    const run = async (args: string[], headers: { authorization: string }) =>
+      (await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })).json()
+    expect((await get('/v1/tools', read)).tools).toMatchObject([{ name: 'ha-axi', commands: ['ws'], readOnly: true }])
+    expect((await get('/v1/skills', read)).skills).toMatchObject([{ name: 'ha-axi', content: expect.stringContaining('`artium-axi ha-axi ws`') }])
+    expect(decode((await run(['ws', 'get_states'], read)).stdout)).toMatchObject({ success: true })
+    expect((await get('/v1/tools', write)).tools).toMatchObject([{ readOnly: false, instances: [{ readOnly: false }] }])
+    expect(decode((await run(['status', '--help'], status)).stdout)).toMatchObject({ commands: [{ name: 'status', effect: 'read' }] })
+    const help = decode((await run(['status', '--help'], headers)).stdout) as { commands: { name: string }[] }
+    expect(help.commands.map(command => command.name)).toContain('ws')
+    expect(help.commands.map(command => command.name)).not.toContain('profile set')
+    expect(help.commands.map(command => command.name)).not.toContain('profile remove')
+    allowRawApi(db, 'ha-axi', 'read-writes', ['POST api/services/**'])
+    expect((await get('/v1/tools', write)).tools).toMatchObject([{ commands: ['ws'], readOnly: true, instances: [{ readOnly: true }] }])
+    expect((await get('/v1/me', write)).delegation.scope.tools).toEqual([{ tool: 'ha-axi', commands: ['ws'], instances: ['default'] }])
+    expect((await run(['ws', 'synthetic_disconnect'], write)).error?.code).toBe('RAW_API_DENIED')
+    db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'ha-axi'").run(JSON.stringify({ get: ['api/states'], write: [] }))
+    expect((await get('/v1/tools', read)).tools).toEqual([])
+    expect((await get('/v1/tools', write)).tools).toMatchObject([{ commands: ['ws'], readOnly: false }])
+    expect((await run(['ws', 'get_states'], read)).error?.code).toBe('RAW_API_DENIED')
+  })
+})
+
+test('raw audit records HTTP status and marks dispatched writes with no reply uncertain', async () => {
+  await withHomeAssistant(async ({ app, db, headers, evidence }) => {
+    for (const args of [['api', 'GET', 'states'], ['api', 'POST', 'events/synthetic_disconnect'], ['ws', 'synthetic_disconnect']]) {
+      await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })
+    }
+    const rejected = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers,
+      payload: { args: ['api', 'POST', 'events/synthetic_disconnect', '--timeout=0'] } })
+    expect(decode(rejected.json().stdout)).toMatchObject({ error: { code: 'INVALID_ARGUMENT' } })
+    const first = db.prepare("SELECT arguments FROM audit WHERE event = 'raw-api-result' ORDER BY id LIMIT 1").get() as { arguments: string }
+    expect(JSON.parse(first.arguments)).toEqual({ upstreamStatus: 200, exitCode: 0 })
+    expect(db.prepare("SELECT outcome, error_code FROM audit WHERE event = 'run-terminal' ORDER BY id").all()).toEqual([
+      { outcome: 'completed', error_code: null },
+      { outcome: 'UNKNOWN_OUTCOME', error_code: 'UPSTREAM_UNREACHABLE' },
+      { outcome: 'UNKNOWN_OUTCOME', error_code: 'UPSTREAM_UNREACHABLE' },
+      { outcome: 'completed', error_code: null },
+    ])
+    expect(homeAssistantRequests(await evidence()).map(request => request.path)).toEqual([
+      '/api/states', '/api/events/synthetic_disconnect', 'synthetic_disconnect',
+    ])
+  })
+})
+
+test('hosted credential input retains the native origin and token constraints', () => {
+  expect(() => haProfile.parseInput({ origin: 'https://ha_service.example', token: 'CANARY-token' })).toThrow(/origin/)
+  expect(() => haProfile.parseInput({ origin: 'https://home.example', token: 'CANARY token' })).toThrow(/token/)
+  expect(haProfile.parseInput({ origin: 'https://HOME.example/', token: 'CANARY-token\n' }).value)
+    .toEqual({ origin: 'https://home.example', token: 'CANARY-token' })
 })

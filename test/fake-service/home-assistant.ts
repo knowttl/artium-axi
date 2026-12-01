@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
 
-type Event = { method: string, path: string, canaryReceived: boolean, body?: unknown }
+type Event = { method: string, path: string, canaryReceived: boolean, body?: unknown, query?: [string, string][] }
 
 const token = 'CANARY-ha-token'
 const config = { version: '2026.11.0', state: 'RUNNING', location_name: 'Synthetic Home', time_zone: 'UTC',
@@ -17,11 +17,17 @@ export function homeAssistantController(record: (event: Event) => void) {
     req.on('data', chunk => { text += chunk })
     req.on('end', () => {
       const body = text ? JSON.parse(text) as unknown : undefined
-      record({ method: req.method ?? 'GET', path: url.pathname, canaryReceived: true, ...(body === undefined ? {} : { body }) })
+      record({ method: req.method ?? 'GET', path: url.pathname, canaryReceived: true, ...(body === undefined ? {} : { body }),
+        ...(url.search ? { query: [...url.searchParams] } : {}) })
       const reply = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }
       if (req.method === 'GET' && url.pathname === '/api/config') reply(200, config)
       else if (req.method === 'GET' && url.pathname === '/api/states') reply(200, states())
-      else if (req.method === 'POST' && url.pathname === '/api/services/light/turn_on') {
+      else if (req.method === 'POST' && url.pathname === '/api/template') {
+        res.writeHead(200, { 'content-type': 'text/plain' })
+        res.end((body as { template: string }).template)
+      } else if (req.method === 'POST' && url.pathname === '/api/events/synthetic_disconnect') {
+        res.destroy()
+      } else if (req.method === 'POST' && url.pathname === '/api/services/light/turn_on') {
         const entity = (body as { entity_id?: string } | undefined)?.entity_id ?? ''
         if (!lights.has(entity)) { reply(400, { message: 'Entity not found' }); return }
         lights.set(entity, 'on')
@@ -63,6 +69,7 @@ export function homeAssistantController(record: (event: Event) => void) {
         const { id, type, ...fields } = message
         record({ method: 'WS', path: type, canaryReceived: true, body: fields })
         if (type === 'get_states') send({ id, type: 'result', success: true, result: states() })
+        else if (type === 'synthetic_disconnect') socket.destroy()
         else if (type === 'call_service' && fields.domain === 'light' && fields.service === 'turn_off') {
           const entity = (fields.target as { entity_id?: string } | undefined)?.entity_id ?? ''
           if (lights.has(entity)) lights.set(entity, 'off')

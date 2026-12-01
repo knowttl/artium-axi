@@ -297,7 +297,8 @@ See the [capability boundary](safety.md#technitium-dns) and [retention, limits a
 ## Home Assistant
 
 Run `artium-axi ha-axi help` for the native command list with effects, and `artium-axi ha-axi status` or `artium-axi ha-axi doctor` for a bounded check.
-Run `artium-axi ha-axi <command> --help` for the same list from any admitted command; the pinned tool has no per-command help.
+Run `artium-axi ha-axi <command> --help` to invoke native global help from an admitted command.
+Artium filters the command list to the hosted inventory and the effective delegation when applicable.
 Send a REST request with `artium-axi ha-axi api GET states` or `artium-axi ha-axi api POST services/light/turn_on --body-file ./body.json`.
 Send one WebSocket command with `artium-axi ha-axi ws get_states` or `artium-axi ha-axi ws call_service --payload-file ./payload.json`.
 The client uploads the local body or payload file privately; stdin input is unavailable.

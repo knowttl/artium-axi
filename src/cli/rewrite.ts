@@ -101,9 +101,6 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       if (typeof code === 'string' && ['AUTH_FAILED', 'CONFIG_INVALID', 'PROFILE_NOT_FOUND'].includes(code)) {
         return encode({ ...document, help: ['Ask an administrator to update the managed Home Assistant credential.'] }) + '\n'
       }
-      if (Array.isArray(document.commands)) return encode({ ...document, tool: 'artium-axi ha-axi',
-        commands: document.commands.filter(entry => !ha.blockedCommands.includes((entry as { name?: string }).name ?? '')),
-        help: [ha.discovery.help] }) + '\n'
     } catch {}
   }
   if (tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') {

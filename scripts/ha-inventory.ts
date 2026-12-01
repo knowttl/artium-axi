@@ -31,7 +31,7 @@ const output = JSON.stringify({ generatedBy: 'scripts/ha-inventory.ts', tool: 'h
   credentialSchema: JSON.parse(readFileSync(source('axi-credential.schema.json'), 'utf8')), commands,
   blockedCommands: upstream.blockedCommands, readPosts: READ_POSTS, webSocketReads: WS_READS,
   discovery: { commands: commands.map(entry => entry.command), example: ['status'],
-    help: 'Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode and grants allow them; a read-only token, read grant or read-only instance refuses them natively.\nLocal profile changes and configuration overrides are unavailable.\n' },
+    help: 'Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nLocal profile changes and configuration overrides are unavailable.\n' },
   adapterBoundary: { inputFileFlags: ['body-file', 'payload-file'], unsafeOverrides } }, null, 2) + '\n'
 const destination = new URL('inventories/ha-axi.json', root)
 if (process.argv.includes('--write')) writeFileSync(destination, output)

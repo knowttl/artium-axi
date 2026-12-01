@@ -345,7 +345,7 @@
     "example": [
       "status"
     ],
-    "help": "Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode and grants allow them; a read-only token, read grant or read-only instance refuses them natively.\nLocal profile changes and configuration overrides are unavailable.\n"
+    "help": "Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nLocal profile changes and configuration overrides are unavailable.\n"
   },
   "adapterBoundary": {
     "inputFileFlags": [

@@ -4,6 +4,15 @@ import { ArtiumError } from './errors.js'
 import type { RunInput } from './api.js'
 import { technitiumInput } from './technitium-input.js'
 
+export function beforeOptionTerminator(args: readonly string[]): readonly string[] {
+  const end = args.indexOf('--')
+  return end < 0 ? args : args.slice(0, end)
+}
+
+export function hasHaHelpOption(args: readonly string[]): boolean {
+  return beforeOptionTerminator(args).some(arg => arg === '--help' || arg === '-h')
+}
+
 export function normalizeGiteaFileArguments(args: readonly string[]): string[] {
   const fileFlags = inputFileFlags('gitea-axi', args)
   if (!fileFlags.length) return [...args]
@@ -77,7 +86,8 @@ export function validateFileInput(tool: string, args: readonly string[], input: 
   if (tool === 'gh-axi') for (const index of ghReleaseUploadFileIndexes(args)) names.add(args[index])
   const graphqlQuery = tool === 'falcon-axi' ? falconGraphqlQueryIndex(args) : undefined
   if (graphqlQuery !== undefined) names.add(args[graphqlQuery].slice(1))
-  if (!args.some(arg => ['--help', '-h', '--version', '-v', '-V'].includes(arg))) {
+  const help = tool === 'ha-axi' ? hasHaHelpOption(args) : args.some(arg => ['--help', '-h', '--version', '-v', '-V'].includes(arg))
+  if (!help) {
     for (let index = 0; index < args.length; index++) {
       const token = args[index]
       if (token === '--') break
