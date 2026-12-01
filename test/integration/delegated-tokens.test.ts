@@ -489,7 +489,7 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
   await app.close()
   const actor = 'synthetic-development-user'
   const east = credentials.createInstance(tool, { name: 'east', description: '' }, {}, actor, Date.now())
-  credentials.createInstance(tool, { name: 'west', description: '' }, {}, actor, Date.now())
+  const west = credentials.createInstance(tool, { name: 'west', description: '' }, {}, actor, Date.now())
   db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
   db.exec(`INSERT INTO roles (id, name) VALUES ('synthetic-raw-role', 'Synthetic Raw Role');
@@ -531,9 +531,12 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
   expect(implicitHelp.statusCode, implicitHelp.body).toBe(200)
   expect(implicitHelp.json().instance).toBe('east')
   expect(decode(implicitHelp.json().stdout)).toMatchObject({ commands: ['api'] })
-  const leafHelp = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers, payload: { args: ['api', '--help'] } })
-  expect(leafHelp.json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
-  expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'run-start' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: east.id })
+  const leafHelp = (instance?: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+    payload: { instance, args: ['api', '--help'] } })
+  for (const [requested, selected] of [[undefined, east], ['west', west]] as const) {
+    expect((await leafHelp(requested)).json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
+    expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'run-start' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: selected.id })
+  }
   const implicitRead = await get()
   expect(implicitRead.json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
   expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'raw-api' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: east.id })

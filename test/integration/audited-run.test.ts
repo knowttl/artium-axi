@@ -678,6 +678,8 @@ test.each([
   ['hybrid-axi', 'TIMEOUT', 'write', 'UNKNOWN_OUTCOME'],
   ['hybrid-axi', 'NETWORK_ERROR', 'write', 'UNKNOWN_OUTCOME'],
   ['hybrid-axi', 'NETWORK_ERROR', 'read', 'completed'],
+  ['ado-axi', 'NETWORK_ERROR', 'write', 'UNKNOWN_OUTCOME'],
+  ['ado-axi', 'NETWORK_ERROR', 'read', 'completed'],
   ['az-axi', 'NETWORK_ERROR', 'write', 'completed'],
 ] as const)('%s preserves native %s and records %s as %s', async (tool, code, effect, outcome) => {
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)

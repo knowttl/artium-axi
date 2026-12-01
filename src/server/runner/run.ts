@@ -25,6 +25,12 @@ import { kubernetesRequestCommand } from './kubernetes-requests.js'
 import { proxmoxTrust, type ProxmoxAccess } from './proxmox.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
+const passthroughUncertaintyCodes: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = {
+  'ado-axi': ['NETWORK_ERROR'],
+  'az-axi': ['UNKNOWN_OUTCOME'],
+  'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'],
+  'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'],
+}
 
 export interface RunContext {
   requestId: string
@@ -437,8 +443,9 @@ export async function runTool<Credential>(
     } finally { privateBytes?.fill(0) }
     recordApiResult(completed)
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
-    const uncertain = errorCode !== null && (['OUTCOME_UNKNOWN', 'UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN'].includes(errorCode)
-      || !!passthroughWrite && adapter.name === 'hybrid-axi' && ['TIMEOUT', 'NETWORK_ERROR'].includes(errorCode))
+    const uncertaintyCodes = passthroughWrite ? passthroughUncertaintyCodes[adapter.name] : undefined
+    const uncertain = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN'
+      || (uncertaintyCodes ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN']).includes(errorCode))
     const outcome = uncertain ? 'UNKNOWN_OUTCOME' : 'completed'
     recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown',
       outcome, exitCode: result.exitCode,
