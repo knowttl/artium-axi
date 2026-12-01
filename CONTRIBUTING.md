@@ -34,6 +34,7 @@ pnpm lint
 pnpm test:gate
 ```
 
+`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks concurrently and prints each check's duration; a failed check prints its diagnostics.
 `pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
 With a baseline, findings on added or changed lines fail lint.
 The check covers the whole file for non-ignored untracked tests and for files renamed into scope.
@@ -84,8 +85,15 @@ Import dependents select module tests; server changes also select matching adapt
 Executable entry points reached by the import graph select their consumer tests; SQL migrations select store dependents, and the shared API selects CLI and server journeys.
 Explicit owners retain CLI bundles and installed package journeys where applicable.
 Embedded skills run CLI and package checks rather than taking the documentation shortcut.
+Admin interface files (`src/views/`, `src/client/` and `src/server/admin/design/*.css`) select their import dependents, the admin interface tests and the server journeys.
+Changes under `test/browser/` run `pnpm test:browser` instead of the full suite.
+`.no-mistakes.yaml` and `.gitignore` changes need no runtime check.
 Generated inventories, schemas, dynamic fixtures, other shared code, toolchain changes, unknown paths, deleted runtime inputs, missing or ambiguous bases, unchanged inputs and empty runtime test selections require the full suite.
 When the gate runs lint, it passes its selected baseline to the flaky-test checker, including for `--full`.
+Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
+A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
+The record key covers the input identity, base, selected checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
+An identical key reuses the pass without running checks; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
 Every selection checks `docs/errors.md` freshness with `scripts/errors-reference.ts`.
 Changes or deletions of `docs/awx-parity-matrix.md` also select `scripts/awx-parity.mjs`; these generated-reference edits and other documentation-only edits select no runtime tests.
 README and license changes also run the package journeys that copy those files.
@@ -93,6 +101,8 @@ Freshness checks and types run for runtime changes.
 Run `pnpm test:gate --full` before every release and at least weekly during active local development to catch missing ownership relationships.
 `pnpm test` and `pnpm check` always retain the full suite, including release automation.
 Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
+Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
+The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
 The GitHub certificate transport tests download and verify the pinned GitHub CLI on Linux amd64; native GitHub CLI checks are skipped on other platforms and architectures.
 CLI and package journeys use private writable copies, install prefixes, npm caches and session directories rather than rebuilding shared `dist/` inputs.
 Preparation always rebuilds from current source and package content; it does not reuse artifacts from previous invocations.

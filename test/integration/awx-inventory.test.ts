@@ -13,6 +13,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { FakeCredentialStore } from '../fixtures/credential-store.js'
+import type { LightMyRequestResponse } from 'fastify'
 import type { RunInput } from '../../src/shared/api.js'
 
 const upload = (name: string, content: string) => ({ name, size: Buffer.byteLength(content), contentBase64: Buffer.from(content).toString('base64') })
@@ -217,17 +218,29 @@ test('AWX inventory variables remain private on later reads with writes disabled
   })
 }, 60_000)
 
-test('AWX bulk host create and delete report mixed and uncertain outcomes without trusting limited reads (S12)', async () => {
+interface BulkHostContext {
+  db: ReturnType<typeof openStore>
+  directory: string
+  permissions: { writes: boolean, deletes: boolean }
+  run: (args: string[], files?: ReturnType<typeof upload>[]) => Promise<LightMyRequestResponse>
+  send: (path: string, method?: string) => Promise<string>
+  evidence: () => Promise<{ mutations: number, requests: unknown[] }>
+  hostIds: (...args: string[]) => Promise<{ count: string, ids: number[] }>
+  create: string[]
+  remove: string[]
+  names: ReturnType<typeof upload>
+}
+
+async function withBulkHostApp(check: (context: BulkHostContext) => Promise<void>) {
   await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
     const db = openStore(join(directory, 'artium.db'), provider)
     await seedToolUser(db)
     db.exec("UPDATE tools SET enabled = 1 WHERE name = 'awx-axi'")
-    let allowWrites = false
-    let allowDeletes = false
+    const permissions = { writes: false, deletes: false }
     const reference = { id: 'synthetic-credential', tool: 'awx-axi' as const }
     const adapter = createAwxAdapter({ getCredential: async () => ({ origin: `https://localhost:${port}`,
-      token: 'CANARY-awx-token', allowWrites, allowDeletes }) })
+      token: 'CANARY-awx-token', allowWrites: permissions.writes, allowDeletes: permissions.deletes }) })
     const prepare = adapter.prepare.bind(adapter)
     adapter.prepare = async (...input) => {
       const call = await prepare(...input)
@@ -252,121 +265,128 @@ test('AWX bulk host create and delete report mixed and uncertain outcomes withou
     const remove = ['inventory', 'host-bulk-delete', '--hosts-file', 'ids.json']
     const names = upload('hosts.json', JSON.stringify([
       { name: 'not-ready', variables: '{"password":"CANARY-bulk-secret"}' }, { name: 'failed' }, { name: 'access-denied' }]))
-    try {
-      // Reads stay available and bulk previews and confirmations are refused while writes are off.
-      for (const [args, files] of [[create, [names]], [remove, [upload('ids.json', '[42]')]]] as const) {
-        for (const flag of ['--dry-run', '--confirm']) {
-          expect((await run([...args, flag], [...files])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
-        }
+    try { await check({ db, directory, permissions, run, send, evidence, hostIds, create, remove, names }) } finally { await app.close(); db.close() }
+  })
+}
+
+test('AWX bulk host create and delete report mixed and uncertain outcomes without trusting limited reads (S12)', async () => {
+  await withBulkHostApp(async ({ db, directory, permissions, run, send, evidence, hostIds, create, remove, names }) => {
+    // Reads stay available and bulk previews and confirmations are refused while writes are off.
+    for (const [args, files] of [[create, [names]], [remove, [upload('ids.json', '[42]')]]] as const) {
+      for (const flag of ['--dry-run', '--confirm']) {
+        expect((await run([...args, flag], [...files])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
       }
-      expect((await hostIds()).ids).toEqual([])
-      expect((await evidence()).mutations).toBe(0)
+    }
+    expect((await hostIds()).ids).toEqual([])
+    expect((await evidence()).mutations).toBe(0)
 
-      allowWrites = true
-      for (const [args, files] of [[create, [names]], [remove, [upload('ids.json', '[42]')]]] as const) {
-        for (const flag of ['--dry-run', '--confirm']) {
-          expect((await run([...args, flag], [...files])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED',
-            next: expect.stringContaining('Allow destructive deletes') } })
-        }
+    permissions.writes = true
+    for (const [args, files] of [[create, [names]], [remove, [upload('ids.json', '[42]')]]] as const) {
+      for (const flag of ['--dry-run', '--confirm']) {
+        expect((await run([...args, flag], [...files])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED',
+          next: expect.stringContaining('Allow destructive deletes') } })
       }
-      expect((await evidence()).mutations).toBe(0)
-      allowDeletes = true
-      expect((await run(['inventory', 'delete', '42', '--confirm'])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: expect.stringContaining('matching successful dry-run') } })
-      const preview = await run([...create, '--dry-run'], [names])
-      expect(preview.json(), preview.body).toMatchObject({ exitCode: 0 })
-      expect(decode(preview.json().stdout)).toMatchObject({ dry_run: { action: 'create', type: 'hosts', would_send: 'POST bulk/host_create/' } })
-      expect(preview.body).not.toContain('CANARY-bulk-secret')
-      const idsPreview = await run([...remove, '--dry-run'], [upload('ids.json', '[42,43,99]')])
-      expect(decode(idsPreview.json().stdout)).toMatchObject({ dry_run: { action: 'delete', type: 'hosts', would_send: 'POST bulk/host_delete/' } })
-      expect((await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: expect.stringContaining('matching successful dry-run') } })
-      expect((await evidence()).mutations).toBe(0)
+    }
+    expect((await evidence()).mutations).toBe(0)
+    permissions.deletes = true
+    expect((await run(['inventory', 'delete', '42', '--confirm'])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: expect.stringContaining('matching successful dry-run') } })
+    const preview = await run([...create, '--dry-run'], [names])
+    expect(preview.json(), preview.body).toMatchObject({ exitCode: 0 })
+    expect(decode(preview.json().stdout)).toMatchObject({ dry_run: { action: 'create', type: 'hosts', would_send: 'POST bulk/host_create/' } })
+    expect(preview.body).not.toContain('CANARY-bulk-secret')
+    const idsPreview = await run([...remove, '--dry-run'], [upload('ids.json', '[42,43,99]')])
+    expect(decode(idsPreview.json().stdout)).toMatchObject({ dry_run: { action: 'delete', type: 'hosts', would_send: 'POST bulk/host_delete/' } })
+    expect((await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: expect.stringContaining('matching successful dry-run') } })
+    expect((await evidence()).mutations).toBe(0)
 
-      await send('/__awx/configuration-permission?enabled=false', 'POST')
-      expect((await run([...create, '--confirm'], [names])).json()).toMatchObject({ exitCode: 1, stdout: expect.stringContaining('FORBIDDEN') })
-      expect((await evidence()).mutations).toBe(0)
-      await send('/__awx/configuration-permission?enabled=true', 'POST')
+    await send('/__awx/configuration-permission?enabled=false', 'POST')
+    expect((await run([...create, '--confirm'], [names])).json()).toMatchObject({ exitCode: 1, stdout: expect.stringContaining('FORBIDDEN') })
+    expect((await evidence()).mutations).toBe(0)
+    await send('/__awx/configuration-permission?enabled=true', 'POST')
 
-      const created = await run([...create, '--confirm'], [names])
-      expect(created.json(), created.body).toMatchObject({ exitCode: 0 })
-      expect(created.body).not.toContain('CANARY-bulk-secret')
-      expect((await evidence()).requests).toContainEqual(expect.objectContaining({ method: 'POST', path: '/api/v2/bulk/host_create/',
-        body: { inventory: 7, hosts: [{ name: 'not-ready', variables: '{"password":"CANARY-bulk-secret"}' },
-          { name: 'failed' }, { name: 'access-denied' }] } }))
-      // A one-row page proves nothing about the other hosts.
-      expect(await hostIds('--limit', '1')).toEqual({ count: '1 of 3 total', ids: [42] })
+    const created = await run([...create, '--confirm'], [names])
+    expect(created.json(), created.body).toMatchObject({ exitCode: 0 })
+    expect(created.body).not.toContain('CANARY-bulk-secret')
+    expect((await evidence()).requests).toContainEqual(expect.objectContaining({ method: 'POST', path: '/api/v2/bulk/host_create/',
+      body: { inventory: 7, hosts: [{ name: 'not-ready', variables: '{"password":"CANARY-bulk-secret"}' },
+        { name: 'failed' }, { name: 'access-denied' }] } }))
+    // A one-row page proves nothing about the other hosts.
+    expect(await hostIds('--limit', '1')).toEqual({ count: '1 of 3 total', ids: [42] })
+    expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
+
+    // A duplicate batch is rejected atomically by the controller.
+    const duplicate = await run([...create, '--confirm'], [names])
+    expect(duplicate.json(), duplicate.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
+    expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
+
+    const freshDuplicate = await run([...create, '--confirm'], [upload('hosts.json', '[{"name":"fresh"},{"name":"fresh"}]')])
+    expect(freshDuplicate.json(), freshDuplicate.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
+    expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
+
+    for (const variables of [{ password: 'CANARY-bulk-secret' }, ['CANARY-bulk-secret']]) {
+      const invalidVariables = await run([...create, '--confirm'], [upload('hosts.json', JSON.stringify([
+        { name: 'fresh-valid', variables: '{}' }, { name: 'fresh-invalid', variables },
+      ]))])
+      expect(invalidVariables.json(), invalidVariables.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
       expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
+    }
 
-      // A duplicate batch is rejected atomically by the controller.
-      const duplicate = await run([...create, '--confirm'], [names])
-      expect(duplicate.json(), duplicate.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
-      expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
+    const invalidBatch = await run([...remove, '--confirm'], [upload('ids.json', '[42,43,99]')])
+    expect(invalidBatch.json(), invalidBatch.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
+    expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
 
-      const freshDuplicate = await run([...create, '--confirm'], [upload('hosts.json', '[{"name":"fresh"},{"name":"fresh"}]')])
-      expect(freshDuplicate.json(), freshDuplicate.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
-      expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
+    const deletePreview = await run([...remove, '--dry-run'], [upload('ids.json', '[42,43,44]')])
+    expect(deletePreview.json(), deletePreview.body).toMatchObject({ exitCode: 0 })
+    expect(decode(deletePreview.json().stdout)).toMatchObject({ dry_run: { action: 'delete', type: 'hosts', would_send: 'POST bulk/host_delete/' } })
+    const deleted = await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])
+    expect(deleted.json(), deleted.body).toMatchObject({ exitCode: 0 })
+    expect((await hostIds('--limit', '100')).ids).toEqual([])
+    expect((await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: expect.stringContaining('matching successful dry-run') } })
+    // Malformed host files are refused by the pinned CLI before any request.
+    const before = (await evidence()).mutations
+    for (const content of ['{"name":"x"}', '["not-an-id"]', '[0]']) {
+      expect((await run([...remove, '--dry-run'], [upload('ids.json', content)])).json()).toMatchObject({ exitCode: 2 })
+    }
+    expect((await evidence()).mutations).toBe(before)
 
-      for (const variables of [{ password: 'CANARY-bulk-secret' }, ['CANARY-bulk-secret']]) {
-        const invalidVariables = await run([...create, '--confirm'], [upload('hosts.json', JSON.stringify([
-          { name: 'fresh-valid', variables: '{}' }, { name: 'fresh-invalid', variables },
-        ]))])
-        expect(invalidVariables.json(), invalidVariables.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
-        expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
-      }
+    // A dropped connection leaves the outcome unknown; the recovery read is a limited page.
+    expect((await run([...create, '--confirm'], [names])).json()).toMatchObject({ exitCode: 0 })
+    await send('/__awx/write-outcome?drop=true', 'POST')
+    expect((await run([...remove, '--dry-run'], [upload('ids.json', '[44]')])).json()).toMatchObject({ exitCode: 0 })
+    const interrupted = await run([...remove, '--confirm'], [upload('ids.json', '[44]')])
+    expect(interrupted.json(), interrupted.body).toMatchObject({ error: { code: 'UNKNOWN_OUTCOME',
+      next: expect.stringMatching(/awx-axi host list --limit 100.*absence from this limited read does not prove failure/) } })
+    await send('/__awx/write-outcome?drop=false', 'POST')
+    expect((await hostIds('--limit', '100')).ids).toEqual([42, 43])
+    const everything = JSON.stringify(db.prepare("SELECT * FROM audit WHERE tool = 'awx-axi'").all())
+    expect(everything).not.toContain('CANARY-')
+    expect(readdirSync(join(directory, 'calls'))).toEqual([])
+  })
+}, 60_000)
 
-      const invalidBatch = await run([...remove, '--confirm'], [upload('ids.json', '[42,43,99]')])
-      expect(invalidBatch.json(), invalidBatch.body).toMatchObject({ exitCode: 2, stdout: expect.stringContaining('VALIDATION_ERROR') })
-      expect((await hostIds('--limit', '100')).ids).toEqual([42, 43, 44])
-
-      const deletePreview = await run([...remove, '--dry-run'], [upload('ids.json', '[42,43,44]')])
-      expect(deletePreview.json(), deletePreview.body).toMatchObject({ exitCode: 0 })
-      expect(decode(deletePreview.json().stdout)).toMatchObject({ dry_run: { action: 'delete', type: 'hosts', would_send: 'POST bulk/host_delete/' } })
-      const deleted = await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])
-      expect(deleted.json(), deleted.body).toMatchObject({ exitCode: 0 })
-      expect((await hostIds('--limit', '100')).ids).toEqual([])
-      expect((await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: expect.stringContaining('matching successful dry-run') } })
-
-      for (const { mode, unconfirmed } of [
-        { mode: 'missing', unconfirmed: [42, 43, 44] },
-        { mode: 'null', unconfirmed: [42, 43, 44] },
-        { mode: 'array', unconfirmed: [42, 43, 44] },
-        { mode: 'no-content', unconfirmed: [42, 43, 44] },
-        { mode: 'empty', unconfirmed: [42, 43, 44] },
-        { mode: 'mixed', unconfirmed: [44] },
-        { mode: 'invalid-message', unconfirmed: [44] },
-      ]) {
-        expect((await run([...create, '--confirm'], [names])).json()).toMatchObject({ exitCode: 0 })
-        await send(`/__awx/bulk-delete-response?mode=${mode}`, 'POST')
-        expect((await run([...remove, '--dry-run'], [upload('ids.json', '[42,43,44]')])).json()).toMatchObject({ exitCode: 0 })
-        const result = await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])
-        expect(result.json(), result.body).toMatchObject({ exitCode: 1 })
-        expect(decode(result.json().stdout)).toMatchObject({ code: 'PARTIAL_OUTCOME', requested: 3, unconfirmed_hosts: unconfirmed })
-        expect(result.json().stdout).not.toContain('status: deleted')
-        expect((await hostIds('--limit', '100')).ids).toEqual([])
-      }
-      await send('/__awx/bulk-delete-response?mode=valid', 'POST')
-      expect(db.prepare("SELECT DISTINCT action, outcome, exit_code FROM audit WHERE tool = 'awx-axi' AND error_code = 'PARTIAL_OUTCOME'").all())
-        .toEqual([{ action: 'unknown', outcome: 'completed', exit_code: 1 }])
-
-      // Malformed host files are refused by the pinned CLI before any request.
-      const before = (await evidence()).mutations
-      for (const content of ['{"name":"x"}', '["not-an-id"]', '[0]']) {
-        expect((await run([...remove, '--dry-run'], [upload('ids.json', content)])).json()).toMatchObject({ exitCode: 2 })
-      }
-      expect((await evidence()).mutations).toBe(before)
-
-      // A dropped connection leaves the outcome unknown; the recovery read is a limited page.
-      expect((await run([...create, '--confirm'], [names])).json()).toMatchObject({ exitCode: 0 })
-      await send('/__awx/write-outcome?drop=true', 'POST')
-      expect((await run([...remove, '--dry-run'], [upload('ids.json', '[44]')])).json()).toMatchObject({ exitCode: 0 })
-      const interrupted = await run([...remove, '--confirm'], [upload('ids.json', '[44]')])
-      expect(interrupted.json(), interrupted.body).toMatchObject({ error: { code: 'UNKNOWN_OUTCOME',
-        next: expect.stringMatching(/awx-axi host list --limit 100.*absence from this limited read does not prove failure/) } })
-      await send('/__awx/write-outcome?drop=false', 'POST')
-      expect((await hostIds('--limit', '100')).ids).toEqual([42, 43])
-      const everything = JSON.stringify(db.prepare("SELECT * FROM audit WHERE tool = 'awx-axi'").all())
-      expect(everything).not.toContain('CANARY-')
-      expect(readdirSync(join(directory, 'calls'))).toEqual([])
-    } finally { await app.close(); db.close() }
+test.each([
+  { mode: 'missing', unconfirmed: [42, 43, 44] },
+  { mode: 'null', unconfirmed: [42, 43, 44] },
+  { mode: 'array', unconfirmed: [42, 43, 44] },
+  { mode: 'no-content', unconfirmed: [42, 43, 44] },
+  { mode: 'empty', unconfirmed: [42, 43, 44] },
+  { mode: 'mixed', unconfirmed: [44] },
+  { mode: 'invalid-message', unconfirmed: [44] },
+])('AWX bulk host delete reports a $mode controller response as a partial outcome without trusting limited reads (S12)', async ({ mode, unconfirmed }) => {
+  await withBulkHostApp(async ({ db, permissions, run, send, hostIds, create, remove, names }) => {
+    permissions.writes = true
+    permissions.deletes = true
+    expect((await run([...create, '--dry-run'], [names])).json()).toMatchObject({ exitCode: 0 })
+    expect((await run([...create, '--confirm'], [names])).json()).toMatchObject({ exitCode: 0 })
+    await send(`/__awx/bulk-delete-response?mode=${mode}`, 'POST')
+    expect((await run([...remove, '--dry-run'], [upload('ids.json', '[42,43,44]')])).json()).toMatchObject({ exitCode: 0 })
+    const result = await run([...remove, '--confirm'], [upload('ids.json', '[42,43,44]')])
+    expect(result.json(), result.body).toMatchObject({ exitCode: 1 })
+    expect(decode(result.json().stdout)).toMatchObject({ code: 'PARTIAL_OUTCOME', requested: 3, unconfirmed_hosts: unconfirmed })
+    expect(result.json().stdout).not.toContain('status: deleted')
+    expect((await hostIds('--limit', '100')).ids).toEqual([])
+    expect(db.prepare("SELECT DISTINCT action, outcome, exit_code FROM audit WHERE tool = 'awx-axi' AND error_code = 'PARTIAL_OUTCOME'").all())
+      .toEqual([{ action: 'unknown', outcome: 'completed', exit_code: 1 }])
   })
 }, 60_000)
 configurationTests(['inventory'])

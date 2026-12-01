@@ -19,6 +19,7 @@
     "scripts/errors-reference.ts",
     "scripts/mg-headless-schema.ts",
     "scripts/test-gate.ts",
+    "scripts/lint.ts",
     "scripts/ado-inventory.ts",
     "scripts/hybrid-inventory.ts",
     "scripts/ldap-inventory.ts",
