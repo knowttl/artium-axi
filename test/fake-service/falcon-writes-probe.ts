@@ -154,9 +154,8 @@ await withFakeService(async ({ directory, send }) => {
     assert.match(await excluded(), /192\.0\.2\.30/)
     db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'falcon-axi'").run()
     const delegated = async (tools: object[], readOnly = false) => {
-      const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens', headers: { ...headers, 'x-artium-reauth-ticket': (await app.inject({
-        method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })).json().ticket },
-      payload: { label: 'Synthetic', scope: { tools }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 } })
+      const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens', headers: proof,
+        payload: { label: 'Synthetic', scope: { tools }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 } })
       assert.equal(minted.statusCode, 200, minted.body)
       const exchanged = await app.inject({ method: 'POST', url: '/v1/auth/delegated', payload: { token: minted.json().token } })
       assert.equal(exchanged.statusCode, 200, exchanged.body)
