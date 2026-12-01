@@ -86,7 +86,7 @@ test('AWX credentials save, test with scoped trust, read and gate operational wr
       expect(trusted.statusCode, trusted.body).toBe(200)
       const health = await checked()
       expect(health.statusCode, health.body).toBe(200)
-      expect(health.json()).toMatchObject({ status: 'ok', readOnly: true })
+      expect(health.json()).toMatchObject({ status: 'ok', readOnly: false })
       expect((await app.inject({ method: 'PATCH', url: '/v1/admin/tools/awx-axi', headers,
         payload: { enabled: true, expectedRevision: 2 } })).statusCode).toBe(200)
       const run = (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/awx-axi/run', headers, payload: { args } })
@@ -139,7 +139,7 @@ test('AWX credentials save, test with scoped trust, read and gate operational wr
       expect((await app.inject({ method: 'PATCH', url: '/v1/admin/tools/awx-axi/write-access', headers,
         payload: { enabled: false, expectedRevision: 4 } })).statusCode).toBe(200)
       const tools = await app.inject({ url: '/v1/tools', headers })
-      expect(tools.json()).toMatchObject({ tools: [expect.objectContaining({ name: 'awx-axi', readOnly: true })] })
+      expect(tools.json()).toMatchObject({ tools: [expect.objectContaining({ name: 'awx-axi', readOnly: false })] })
       const beforeOperational = JSON.parse(await send('/__evidence'))
       expect((await run(['job', 'cancel', '42', '--confirm'])).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
       expect(JSON.parse(await send('/__evidence'))).toEqual(beforeOperational)

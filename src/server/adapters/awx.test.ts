@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest'
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { decode, encode } from '@toon-format/toon'
 import { homeDiagnostic } from '../../../tools/node_modules/@knowttl/awx-axi/dist/commands/home.js'
 import { rawRegion } from '../../../tools/node_modules/@knowttl/awx-axi/dist/core/output.js'
@@ -21,10 +24,18 @@ const { AwxAxiError, formatError } = await import(errorsModule)
 const credential = { origin: 'https://controller.example', token: 'CANARY-awx-token' }
 const reference = { id: 'synthetic-awx', tool: 'awx-axi' as const, revision: 1 }
 const adapter = (allowWrites = false, allowConfigurationWrites = false, allowDeletes = false, allowSecurityAdministration = allowWrites) => createAwxAdapter({ getCredential: async () => ({ ...credential, allowWrites, allowConfigurationWrites, allowDeletes, allowSecurityAdministration }) })
-test.each(['--dry-run', '--confirm'])('raw mutation %s requires the tenant write setting', async flag => {
-  await expect(adapter().prepare(['api', 'post', 'jobs/42/cancel/', flag], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
-  const call = await adapter(true, false, true).prepare(['api', 'post', 'jobs/42/cancel/', flag], reference)
+test.each(['post', 'put', 'patch', 'delete'])('api %s is a write that needs no tenant write switch or native gate', async method => {
+  const call = await adapter().prepare(['api', method, 'jobs/42/cancel/'], reference)
+  expect(call.effect).toBe('write')
+  expect(call.requiresPreview).toBe(false)
   expect(call.environment.AWX_AXI_READ_ONLY).toBe('false')
+  for (const gate of ['AWX_AXI_ALLOW_CONFIG_WRITES', 'AWX_AXI_ALLOW_DELETES', 'AWX_AXI_ALLOW_SECURITY_WRITES', 'AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS']) {
+    expect(call.environment).not.toHaveProperty(gate)
+  }
+})
+
+test.each(['--dry-run', '--confirm'])('api post refuses the retired %s flag before execution', async flag => {
+  await expect(adapter(true, false, true).prepare(['api', 'post', 'jobs/42/cancel/', flag], reference)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
 })
 
 test('ordinary AWX writes never receive the delete switch without the separate grant', async () => {
@@ -108,13 +119,13 @@ test.each([
     next: expect.stringContaining('credential create/edit --inputs-file') })
 })
 
-test.each(['post', 'put', 'patch'].flatMap(method => ['--dry-run', '--confirm'].flatMap(action => [
-  { method, action, body: { scm_url: 'https://scm.example/repo?token=CANARY-secret' } },
-  { method, action, body: { nested: [{ scm_url: 'https://user@scm.example/repo' }] } },
-  { method, action, body: { scm_url: 'https://scm.example/repo#fragment' } },
-])))('raw $method $action rejects unsafe SCM URLs before dispatch', async ({ method, action, body }) => {
+test.each(['post', 'put', 'patch'].flatMap(method => [
+  { method, body: { scm_url: 'https://scm.example/repo?token=CANARY-secret' } },
+  { method, body: { nested: [{ scm_url: 'https://user@scm.example/repo' }] } },
+  { method, body: { scm_url: 'https://scm.example/repo#fragment' } },
+]))('raw $method rejects unsafe SCM URLs before dispatch', async ({ method, body }) => {
   const file = { name: 'body.json', contentBase64: Buffer.from(JSON.stringify(body)).toString('base64') }
-  await expect(adapter(true, false, true).prepare(['api', method, 'projects/42/', '--body-file=body.json', action], reference, { files: [file] }))
+  await expect(adapter().prepare(['api', method, 'projects/42/', '--body-file=body.json'], reference, { files: [file] }))
     .rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
@@ -157,8 +168,8 @@ test('token creation help describes protected delivery through the managed clien
 
 test.each(inventory.commands.filter(route => route.effect !== 'blocked').flatMap(route => Object.keys(route.flags)
   .filter(name => name.endsWith('-file'))
-  .map(flag => ({ command: route.command, flag, required: route.positionals.required }))))('$command --$flag requires secure input', async ({ command, flag, required }) => {
-  await expect(adapter(true, false, true).prepare([...command.split(' '), ...Array<string>(required).fill('42'), `--${flag}`, 'CANARY-input', '--confirm'], reference))
+  .map(flag => ({ command: route.command, flag, required: route.positionals.required, confirm: Object.hasOwn(route.flags, 'confirm') }))))('$command --$flag requires secure input', async ({ command, flag, required, confirm }) => {
+  await expect(adapter(true, false, true).prepare([...command.split(' '), ...Array<string>(required).fill('42'), `--${flag}`, 'CANARY-input', ...confirm ? ['--confirm'] : []], reference))
     .rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
@@ -175,7 +186,7 @@ test.each(inventory.commands.filter(route => ['write', 'configuration-write'].in
 
 test.each(['post', 'put', 'patch', 'delete'])('api %s provides resource reconciliation guidance and keeps the uploaded body private', async method => {
   const body = { name: 'body.json', contentBase64: Buffer.from('{"name":"CANARY-api-body"}').toString('base64') }
-  const call = await adapter(true, false, true).prepare(['api', method, 'labels/7/', ...method === 'delete' ? [] : ['--body-file', 'body.json'], '--confirm'], reference,
+  const call = await adapter().prepare(['api', method, 'labels/7/', ...method === 'delete' ? [] : ['--body-file', 'body.json']], reference,
     method === 'delete' ? {} : { files: [body] })
   expect(call.write).toEqual({ operation: `api ${method}`, target: 'managed resource', checkArgs: [],
     afterCheck: 'Inspect the resource targeted or created by the request before retrying; it may differ from the mutation URL' })
@@ -183,15 +194,25 @@ test.each(['post', 'put', 'patch', 'delete'])('api %s provides resource reconcil
   expect(call.fileArguments?.map(index => call.args[index])).toEqual(method === 'delete' ? [] : ['body.json'])
 })
 
-test.each([['post', 'labels/', 'POST'], ['delete', 'labels/7/', 'DELETE']])('api %s %s reaches the controller under the gates Artium derives from the single write switch', async (method, path, verb) => {
-  const call = await adapter(true, false, true).prepare(['api', method, path, '--confirm'], reference)
+test.each([['post', 'labels/', 'POST'], ['delete', 'labels/7/', 'DELETE']])('api %s %s reaches the controller with the tenant write switch off', async (method, path, verb) => {
+  const call = await adapter().prepare(['api', method, path], reference)
   const transport = new RecordedTransport([{ status: 200, body: { id: 7 } }], { env: call.environment })
   await main({ argv: call.args.slice(4), env: call.environment, createTransport: () => transport, stdout: { write: () => {} } })
   expect(transport.requests).toMatchObject([{ method: verb, route: path }])
 })
 
+test.each([['api', 'post', 'labels/'], ['api', 'delete', 'labels/7/']])('%s %s is refused natively under an explicit read-only injection', async (...args) => {
+  const call = await adapter().prepare(args, reference)
+  const env = { ...call.environment, AWX_AXI_READ_ONLY: 'true' }
+  const transport = new RecordedTransport([], { env })
+  let output = ''
+  await main({ argv: call.args.slice(4), env, createTransport: () => transport, stdout: { write: chunk => { output += chunk } } })
+  expect(output).toContain('READ_ONLY_VIOLATION')
+  expect(transport.requests).toEqual([])
+})
+
 test('native raw bulk job launch is rejected before a controller request', async () => {
-  const call = await adapter(true, false, true).prepare(['api', 'post', 'bulk/job_launch/', '--confirm'], reference)
+  const call = await adapter(true, false, true).prepare(['api', 'post', 'bulk/job_launch/'], reference)
   const transport = new RecordedTransport([], { env: call.environment })
   let output = ''
   await main({ argv: call.args.slice(4), env: call.environment, createTransport: () => transport,
@@ -200,8 +221,21 @@ test('native raw bulk job launch is rejected before a controller request', async
   expect(transport.requests).toEqual([])
 })
 
-test.each([['api', 'post', 'labels/'], ['api', 'delete', 'labels/7/']])('%s %s without confirm or dry-run is refused', async (...args) => {
-  await expect(adapter(true, false, true).prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+test.each([[false, 'LAUNCH_INPUT_REQUIRED', 0], [true, 'status: 201', 1]] as const)('api post launch credential passwords with tenant writes %s', async (allowWrites, expected, requests) => {
+  const directory = mkdtempSync(join(tmpdir(), 'awx-body-'))
+  try {
+    const path = join(directory, 'body.json')
+    writeFileSync(path, JSON.stringify({ credential_passwords: { ssh_password: 'CANARY-password' } }), { mode: 0o600 })
+    const body = { name: 'body.json', contentBase64: readFileSync(path).toString('base64') }
+    const call = await adapter(allowWrites).prepare(['api', 'post', 'job_templates/7/launch/', '--body-file', 'body.json'], reference, { files: [body] })
+    expect(call.environment.AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS).toBe(allowWrites ? '1' : undefined)
+    const transport = new RecordedTransport([{ status: 201, body: { id: 9 } }], { env: call.environment })
+    let output = ''
+    await main({ argv: call.args.slice(4).map(arg => arg === 'body.json' ? path : arg), env: call.environment, createTransport: () => transport,
+      stdout: { write: chunk => { output += chunk } } })
+    expect(output).toContain(expected)
+    expect(transport.requests).toHaveLength(requests)
+  } finally { rmSync(directory, { recursive: true, force: true }) }
 })
 
 test('an authorized dry-run remains a read even when confirm is present', async () => {
@@ -260,13 +294,14 @@ test.each([
   expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('This command additionally requires administrator Allow security administration (allowSecurityAdministration).')
 })
 
-test.each(['post', 'put', 'patch', 'delete'])('api %s managed help names conditional permissions', async operation => {
+test.each(['post', 'put', 'patch', 'delete'])('api %s managed help describes passthrough access', async operation => {
   const call = await adapter().prepare(['api', operation, '--help'], reference)
   const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
-  expect(help).toContain('Requests to security-administration paths also require Allow security administration (allowSecurityAdministration)')
-  expect(help).toContain('api delete also requires Allow destructive deletes (allowDeletes)')
+  expect(help).toContain('without the administrator write switch, a preview or --confirm')
+  expect(help).toContain('Launch credential passwords also need the administrator write switch.')
+  expect(help).not.toContain('--confirm]')
 })
 
 test.each([

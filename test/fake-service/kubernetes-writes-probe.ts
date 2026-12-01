@@ -12,7 +12,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
-import { seedToolUser } from '../fixtures/tokens.js'
+import { allowRawApi, seedToolUser } from '../fixtures/tokens.js'
 import { runnerLimits, toolPaths } from '../../src/server/config.js'
 import { createDelegation } from '../../src/server/auth/delegations.js'
 import { exchangeDelegation } from '../../src/server/auth/tokens.js'
@@ -179,12 +179,32 @@ await withFakeService(async ({ directory, port, send }) => {
     const scopedPlan = await success(['prepare', '--', 'create', 'configmap', 'synthetic-delegated', '--from-literal=mode=scoped'], scopedHeaders)
     const scopedPreview = await success(['preview', scopedPlan.request], scopedHeaders)
     assert.equal((await success(['confirm', scopedPlan.request, '--digest', scopedPreview.digest], scopedHeaders)).complete, true)
+    await writes(false)
+    allowRawApi(db, 'kubernetes-axi', 'read-writes', [])
+    const nativeCreate = (name: string) => ['native', '--', 'create', 'configmap', name, '--from-literal=mode=native']
+    const beforeNative = (await evidence()).mutations
+    const nativeWrite = await invoke(nativeCreate('synthetic-native'))
+    assert.equal(nativeWrite.statusCode, 200, nativeWrite.body)
+    assert.equal(nativeWrite.json().exitCode, 0, nativeWrite.body)
+    assert.equal((await evidence()).mutations, beforeNative + 1)
+    db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'kubernetes-axi'").run()
+    assert.equal((await invoke(nativeCreate('synthetic-read-only'))).json().error.code, 'FLAG_BLOCKED')
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'kubernetes-axi'").run()
+    const nativeToken = (apiWrites?: true) => {
+      const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic native', readOnly: false, reusable: false,
+        scope: { tools: [{ tool: 'kubernetes-axi', commands: ['native -- create configmap'], ...(apiWrites ? { apiWrites } : {}) }] }, expiresAt: Date.now() + 60000 }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    assert.equal((await invoke(nativeCreate('synthetic-read-grant'), nativeToken())).json().error.code, 'DELEGATED_SCOPE_DENIED')
+    const delegatedWrite = await invoke(nativeCreate('synthetic-write-grant'), nativeToken(true))
+    assert.equal(delegatedWrite.json().exitCode, 0, delegatedWrite.body)
+    assert.equal((await evidence()).mutations, beforeNative + 2)
     db.prepare("DELETE FROM role_tools WHERE tool = 'kubernetes-axi'").run()
     assert.equal((await invoke(['preview', prepared.request])).statusCode, 403)
     assert.ok((await evidence()).requests.every(row => row.canaryReceived))
     assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit').all()), /CANARY-|ARTIUM_SECRET_/)
     for (const scope of readdirSync(workflow)) assert.deepEqual(readdirSync(join(workflow, scope)).filter(name => name !== 'requests'), [])
-    console.log(JSON.stringify({ kubernetes: '0.1.3', writes: 'default off and native exact confirmation', scope: 'caller, family and revision',
+    console.log(JSON.stringify({ kubernetes: '0.1.3', writes: 'guarded writes default off with native exact confirmation; native passthrough writes open and refused by explicit read-only', scope: 'caller, family and revision',
       restart: 'saved native requests retained', replay: 'atomic native claims preserved', failures: 'stale, partial and lost response', cleanup: 'per-call profiles removed' }))
   } finally { await app.close(); db.close(); await runner.shutdown() }
 })

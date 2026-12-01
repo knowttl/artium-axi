@@ -50,9 +50,9 @@ const accepts = (tool: string, command: string, operation: string) => {
   return true
 }
 
-test.each(commands)('$tool $command is accepted for an operation the administrator can select', ({ tool, policy, command, extra }) => {
+test.each(commands)('$tool $command is accepted for an operation the administrator can select', ({ tool, adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
-  expect(rawApiWrite.test(command) || selectable.some(operation => accepts(tool, command, operation))).toBe(true)
+  expect(rawApiWrite.test(command) || !!adapter.openPassthroughs?.includes(command) || selectable.some(operation => accepts(tool, command, operation))).toBe(true)
 })
 
 test.each(commands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {

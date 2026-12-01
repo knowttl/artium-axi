@@ -26,8 +26,9 @@ export type MgCredential = z.infer<typeof mgCredentialSchema>
 export const mgManifest = { ...inventory, ...inventory.adapterBoundary }
 export const mgWritePolicy = writePolicy({ supportedOperations: inventory.nativeWriteSettings.supportedOperations,
   unlocks: 'Selected Graph group membership, user account state, session revocation, risk dismissal, conditional-access policy and mail operations; native execution and confirmation gates still apply.',
-  blocked: 'Named operations outside the allow-list, beta writes, unsupported targets and unsafe overrides remain blocked. API post, put, patch and delete additionally require the tool\'s Raw API read-writes mode and a role grant, and keep the native mail and security pack denials. Raw API calls in read-writes mode with a role grant also reach file areas and /$batch, with every batch request checked by the same native policy as a single call. Graph permissions and roles are still required.' })
+  blocked: 'Named operations outside the allow-list, named beta writes, unsupported targets and unsafe overrides remain blocked. API post, put, patch and delete need no grant here: they send once without preview or confirmation in the tool\'s Raw API read-writes mode with a role grant, keep the native mail and security pack denials, and reach beta only with the credential preview setting. Raw API calls in read-writes mode with a role grant also reach file areas and /$batch, with every batch request checked by the same native policy as a single call. Explicit read-only access refuses raw writes. Graph permissions and roles are still required.' })
 
+const openPassthroughs = ['api post', 'api put', 'api patch', 'api delete']
 const mgOperations: Record<string, string> = {
   'entra user revoke-sessions': 'entra.user.revokeSessions', 'entra group member add': 'mg.entra.group.member.add',
 }
@@ -114,9 +115,14 @@ export function createMgAdapter(source: SecretSource, writeLog: string,
     allowedFlagValues: {}, sensitiveArguments: args => ({ flags: mgManifest.sensitiveFlags.map(name => `--${name}`),
       positions: args.slice(0, 3).join(' ') === 'security hunting query' ? args.map((_, index) => index) : [] }),
     validateArgs: (args, input) => { mgArguments(args, input) },
-    authorizeOperation: (command, settings) => mgWritePolicy.authorize(settings, command.startsWith('api ') ? undefined
-      : allowed => allowed === (mgOperations[command] ?? command.replaceAll(' ', '.'))),
-    rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true, help: (args, input) => mgArguments(args, input).invocation.help },
+    executesWrite(args, input) {
+      const { command, help } = mgArguments(args, input).invocation
+      return !help && (openPassthroughs.includes(command) || !args.includes('--dry-run') && args.some(arg => /^--(?:confirm|execute)(?:=|$)/.test(arg)))
+    },
+    authorizeOperation: (command, settings) => mgWritePolicy.authorize(settings,
+      allowed => allowed === (mgOperations[command] ?? command.replaceAll(' ', '.'))),
+    rawApi: { commands: ['api get', ...openPassthroughs], writes: true, help: (args, input) => mgArguments(args, input).invocation.help },
+    openPassthroughs,
     classify: (args: readonly string[], input?: RunnerInput) => classifyCommand(
       inventory.commands.map(route => ({ ...route, effect: mgReadCommands.has(route.command) ? 'read' : 'write' })),
       (a, i) => mgArguments(a, i).invocation, args, input),
@@ -172,13 +178,14 @@ export function createMgAdapter(source: SecretSource, writeLog: string,
     }
     const query = normalized.invocation.command === 'security hunting query' && input?.files?.[0]
       ? Buffer.from(input.files[0].contentBase64, 'base64').toString('utf8').trim() : undefined
-    const rawWrite = !normalized.invocation.help && /^api (?:post|put|patch|delete)$/.test(normalized.invocation.command)
+    const rawWrite = !normalized.invocation.help && openPassthroughs.includes(normalized.invocation.command)
     const rawLift = rawReadWrites && !normalized.invocation.help && normalized.invocation.command.startsWith('api ')
+    const effect = rawWrite ? { effect: 'write' as const } : {}
     if (profile) {
       const prepared = profile.prepare('mg-axi', parsed.data, writeLog,
-        (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true,
-        { ...(rawWrite ? { rawWrites: true } : {}), ...(rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {}) })
-      return { executable: toolPaths['mg-axi'], ...normalized, ...prepared,
+        !rawWrite && (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true,
+        rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {})
+      return { executable: toolPaths['mg-axi'], ...normalized, ...effect, ...prepared,
         secrets: [...prepared.secrets, ...(query ? [query] : [])],
         limits: { timeoutMs: runnerLimits.timeoutMs, nodeHeapMiB: 512 },
       }
@@ -191,13 +198,13 @@ export function createMgAdapter(source: SecretSource, writeLog: string,
       ? { provider: 'client-secret', key: clientId, secretEnv: holder }
       : { provider: 'certificate', key: clientId, thumbprint: credential.thumbprint.toLowerCase(), keyEnv: holder }
     return {
-      executable: toolPaths['mg-axi'], ...normalized,
+      executable: toolPaths['mg-axi'], ...normalized, ...effect,
       environment: { MG_AXI_CONFIG: 'mg-profile.json', MG_AXI_WRITE_LOG: writeLog,
-        MG_AXI_READ_ONLY: String(writes?.allowWrites !== true), [holder]: secret },
+        MG_AXI_READ_ONLY: String(!rawWrite && writes?.allowWrites !== true), [holder]: secret },
       files: [{ name: 'mg-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: {
         artium: { mode: 'application', tenantId, clientId, cloud: 'commercial', preview,
           allowDeviceCode: false, enabledPacks: credential.enabledPacks ?? ['entra'], sensitiveAreas: rawLift ? ['files'] : [], credentialRef,
-          ...(writes === undefined ? {} : { writes }), ...(rawWrite ? { rawWrites: true } : {}), ...(rawLift ? { rawBatch: true } : {}) },
+          ...(writes === undefined ? {} : { writes }), ...(rawLift ? { rawBatch: true } : {}) },
       } }) }],
       secrets: [...new Set([secret, credential.auth === 'secret' ? secret.trim()
         : secret.includes('\n') ? secret : secret.replace(/\\n/g, '\n'), ...(query ? [query] : [])])],

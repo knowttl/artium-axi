@@ -119,9 +119,12 @@ const readers: Record<string, Reader> = {
     method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: bodyFile(flags, input) }) },
   'mg-axi': { inventory: mgInventory, queryFlags: ['query', 'odata'],
     request: (positionals, flags) => ({ method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }) },
-  'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (_, flags) => ({ method: 'GET', target: last(flags, 'path') ?? '', body: '' }) },
+  'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (positionals, flags) => {
+    const method = (positionals[1] ?? '').toUpperCase()
+    return method === 'GET' ? { method, target: last(flags, 'path') ?? '', body: '' } : { method, target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }
+  } },
   'hybrid-axi': { inventory: hybridInventory, booleans: hybridBooleanFlags,
-    request: positionals => ({ method: 'GET', target: positionals[2] ?? '', body: '' }) },
+    request: (positionals, flags) => ({ method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: last(flags, 'body') ?? last(flags, 'form') ?? '' }) },
   'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
   'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
   'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {

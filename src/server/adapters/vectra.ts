@@ -31,7 +31,8 @@ export type VectraCredential = z.infer<typeof vectraCredentialSchema>
 
 export const vectraWritePolicy = writePolicy({ supportedOperations: inventory.nativeWriteSettings.supportedOperations,
   unlocks: 'Selected detection, entity, tag, note, assignment, triage, group, proxy, threat-feed, network, export, notification and Match writes supported by the configured QUX or RUX deployment; native preview, --execute and exact --confirm gates still apply. Warning: host/account close closes all active detections with no single inverse; assignment resolve is permanent; group delete orphans triage rule references; syslog/Kafka redirects detection export (data egress); Match enablement changes cause a reboot.',
-  blocked: 'Operations outside the allow-list, unsupported deployment or API operations, user, role, API-client and credential administration, raw API mutations and unsafe overrides remain blocked. Upstream permissions are still required.' })
+  blocked: 'Operations outside the allow-list, unsupported deployment or API operations, user, role, API-client and credential administration and unsafe overrides remain blocked. Raw API writes need no grant here; credential, token and secret routes stay blocked natively. Upstream permissions are still required.' })
+const openPassthroughs = ['api post', 'api put', 'api patch', 'api delete']
 export const vectraManifest = {
   ...inventory,
   ...inventory.adapterBoundary,
@@ -74,7 +75,7 @@ function vectraArguments(args: readonly string[], input: RunnerInput = {}) {
     } else normalized.push(token)
   }
   return { args: normalized, fileArguments, invocation: { command, help },
-    effect: !help && args.some(arg => arg === '--execute' || arg.startsWith('--execute=')) ? 'write' as const : 'read' as const }
+    effect: !help && (openPassthroughs.includes(command) || args.some(arg => arg === '--execute' || arg.startsWith('--execute='))) ? 'write' as const : 'read' as const }
 }
 
 export function createVectraAdapter(source: SecretSource, writeLog: string,
@@ -83,11 +84,12 @@ export function createVectraAdapter(source: SecretSource, writeLog: string,
   const adapter = withCredentialProfile({
     name: 'vectra-axi', executable: toolPaths['vectra-axi'], credentialSchema: vectraCredentialSchema,
     timeoutMs: runnerLimits.timeoutMs, blockedFlags: vectraManifest.unsafeOverrides.map(name => `--${name}`),
-    allowedFlagValues: {}, sensitiveArguments: () => ({ flags: ['--note'], positions: [] }),
+    allowedFlagValues: {}, sensitiveArguments: () => ({ flags: ['--note', '--body'], positions: [] }),
     validateArgs: (args, input) => { vectraArguments(args, input) },
     executesWrite: (args, input) => vectraArguments(args, input).effect === 'write',
     authorizeOperation: (command, settings, args) => vectraWritePolicy.authorize(settings, allowed => vectraOperationAccepts(command, allowed.replace(/^(?:qux|rux)\./, ''), args)),
-    rawApi: { commands: ['api get'], writes: false, help: (args, input) => vectraArguments(args, input).invocation.help },
+    rawApi: { commands: ['api get', ...openPassthroughs], writes: true, help: (args, input) => vectraArguments(args, input).invocation.help },
+    openPassthroughs,
     classify: (args: readonly string[], input?: RunnerInput) => classifyCommand(
       inventory.commands.map(route => ({ ...route, effect: vectraReadCommands.has(route.command) ? 'read' : 'write' })),
       (a, i) => {
@@ -100,7 +102,8 @@ export function createVectraAdapter(source: SecretSource, writeLog: string,
         const words = a.findIndex(token => token.startsWith('-'))
         const count = words === -1 ? a.length : words
         const commandWords = route.command === 'home' && count === 0 ? 0 : route.command.split(' ').length
-        if (count !== commandWords && !(count === commandWords + 1 && route.command.endsWith(' show') && schema.id)) {
+        const positional = 'argument' in route || route.command.endsWith(' show') && schema.id
+        if (count !== commandWords && !(count === commandWords + 1 && positional)) {
           throw new ArtiumError('INVALID_INPUT')
         }
         for (let index = count; index < a.length; index++) {
@@ -132,7 +135,7 @@ export function createVectraAdapter(source: SecretSource, writeLog: string,
       return {
         executable: toolPaths['vectra-axi'], ...normalized,
         environment: { VECTRA_AXI_CONFIG: 'vectra-profile.json', VECTRA_AXI_WRITE_LOG: writeLog,
-          VECTRA_AXI_READ_ONLY: String(credential.writes?.allowWrites !== true),
+          VECTRA_AXI_READ_ONLY: String(!openPassthroughs.includes(normalized.invocation.command) && credential.writes?.allowWrites !== true),
           ARTIUM_SECRET_0: credential.auth === 'token' ? token! : clientSecret! },
         files: [{ name: 'vectra-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium',
           profiles: { artium: { ...profile, ...(caBundle ? { caBundle: 'vectra-ca.pem' } : {}) } } }) },
@@ -145,11 +148,13 @@ export function createVectraAdapter(source: SecretSource, writeLog: string,
   }, source, writeLog, profile, vectraArguments)
   return { ...adapter, async prepare(args, reference, input, context) {
     const call = vectraArguments(args, input)
-    if (call.effect === 'write') {
+    const open = openPassthroughs.includes(call.invocation.command)
+    if (call.effect === 'write' && !open) {
       const credential = await source.getCredential(reference) as Record<string, unknown>
       vectraWritePolicy.authorize(source.getSettings?.(reference) ?? credential, allowed => allowed.startsWith(`${credential.kind}.`)
         && vectraOperationAccepts(call.invocation.command, allowed.slice(`${credential.kind}.`.length), args))
     }
-    return adapter.prepare(args, reference, input, context)
+    const prepared = await adapter.prepare(args, reference, input, context)
+    return open ? { ...prepared, environment: { ...prepared.environment, VECTRA_AXI_READ_ONLY: 'false' } } : prepared
   } }
 }

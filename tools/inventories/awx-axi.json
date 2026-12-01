@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/awx-inventory.mjs",
   "tool": "awx-axi",
-  "version": "0.1.15",
-  "integrity": "sha512-I4te1Nf3tq3UdtFgzr8Z2FqcrtQIaUk3k1eFWfnKT8bbf5ZjzAR7yp18gmmt8bmNsz2TY5kGaMF3RVBY5rV/UA==",
+  "version": "0.2.0",
+  "integrity": "sha512-vyztN/dLayFULTPMTZZ50N68BLfVEyKZLvaCq7kQde89jU8wwrU3nZeWwFxtiIYCEJ3qKTU7YUpJ/uTxQdhaxQ==",
   "parserEvidence": "Published domain registry, reviewed plan effects and transport safety gates",
   "sources": [
     {
@@ -87,7 +87,7 @@
     },
     {
       "path": "dist/core/transport.js",
-      "sha256": "e5a1075a95919fbcebc77f9c93a88ce12d0fae144b2cc876f5c0c779144e635d"
+      "sha256": "3296569d36498b38ac365560918b024fb9d116a1965d274645c89a65a7dce760"
     },
     {
       "path": "dist/domains/activity-stream/index.js",
@@ -99,7 +99,7 @@
     },
     {
       "path": "dist/domains/api/index.js",
-      "sha256": "8df42506f8c57a2f9be38bcd0d5613281ba7a366d87355fb7ff23310d30e76f2"
+      "sha256": "f56a802d062586d182e6bd20da214b155e500a617ab4bcbd230455e82c2f70ce"
     },
     {
       "path": "dist/domains/approval/index.js",
@@ -187,7 +187,7 @@
     },
     {
       "path": "dist/skill.js",
-      "sha256": "45b317de6af2c0f3cbab088604de00d6176476b78248decaafd9c90c877c1ffc"
+      "sha256": "fc2053fc18bf210178b714a1669fd41d86bbcdf8d27fee38e01e999b2e19d412"
     }
   ],
   "credentialSchema": {
@@ -279,7 +279,7 @@
       }
     }
   },
-  "skillSha256": "c3827349664baf52331c15419f7ca416829489c5a5118affb7ac18585a80e975",
+  "skillSha256": "38adb42b928f6a9ace42e8d04d09af261d495bcb2b86ee04a9e24649cef1d68d",
   "adapterBoundary": {
     "unsafeOverrides": [
       "config",
@@ -361,7 +361,7 @@
       "--limit",
       "1"
     ],
-    "help": "awx-axi job list [--status <s>] [--type <t>] [--failed] [--since <time>] [--limit <n>]\nArtium manages the controller origin, verified TLS and token. Every write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates deletes, api delete and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation, including raw API writes to these resources. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT.\n"
+    "help": "awx-axi job list [--status <s>] [--type <t>] [--failed] [--since <time>] [--limit <n>]\nArtium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT.\n"
   },
   "suggestionFields": [
     "help"
@@ -3869,12 +3869,10 @@
     },
     {
       "command": "api post",
-      "effect": "configuration-write",
+      "effect": "passthrough-write",
       "flags": {
         "help": "boolean",
-        "body-file": "value",
-        "confirm": "boolean",
-        "dry-run": "boolean"
+        "body-file": "value"
       },
       "positionals": {
         "names": [
@@ -3885,12 +3883,10 @@
     },
     {
       "command": "api put",
-      "effect": "configuration-write",
+      "effect": "passthrough-write",
       "flags": {
         "help": "boolean",
-        "body-file": "value",
-        "confirm": "boolean",
-        "dry-run": "boolean"
+        "body-file": "value"
       },
       "positionals": {
         "names": [
@@ -3901,12 +3897,10 @@
     },
     {
       "command": "api patch",
-      "effect": "configuration-write",
+      "effect": "passthrough-write",
       "flags": {
         "help": "boolean",
-        "body-file": "value",
-        "confirm": "boolean",
-        "dry-run": "boolean"
+        "body-file": "value"
       },
       "positionals": {
         "names": [
@@ -3917,11 +3911,9 @@
     },
     {
       "command": "api delete",
-      "effect": "configuration-write",
+      "effect": "passthrough-write",
       "flags": {
-        "help": "boolean",
-        "confirm": "boolean",
-        "dry-run": "boolean"
+        "help": "boolean"
       },
       "positionals": {
         "names": [

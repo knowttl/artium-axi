@@ -704,6 +704,8 @@ Each batch commits its count and cutoff with the deletion.
 Azure, ordinary Graph runs and Vectra use isolated native journals at `<configured write-log path>.runs/run-*/writes.log`.
 At startup and daily, retention removes run directories whose modification time is strictly older than 90 days, after validating any journal present.
 Graph and Vectra keep each run's native intent/outcome entries together; the legacy Vectra journal still retains paired entries with its existing daily cutoff.
+Graph raw `api post`, `put`, `patch` and `delete` writes send once without a native journal; inspect the target with reads before retrying an uncertain result.
+Vectra `api post`, `put`, `patch` and `delete` writes, Hybrid Analysis API writes and Tenable `raw write` also send once without a native journal; inspect the target with reads before retrying an uncertain result.
 Graph mail downloads instead retain native intent/outcome journals at `<configured write-log path>.<transferId>`; run-journal retention does not prune these files.
 Falcon write executions use isolated run directories at `<configured write-log path>.runs/run-*/`, with native journal evidence in `writes.log` when emitted.
 These directories expire under the same 90-day retention.
@@ -827,6 +829,7 @@ There is no automatic pruning of these native records; monitor their growth and 
 
 Gitea keeps its shared dispatch journal at `<database directory>/tool-logs/gitea-axi/writes.log` and native receipts and attempt guards in the adjacent `write-receipts/` directory.
 These files survive calls and restarts and are not automatically pruned; preserve them together when backing up or recovering write state so replay protection remains intact.
+Gitea API POST, PUT, PATCH and DELETE calls send once without a receipt, so `write reconcile` does not cover them; inspect remote state with reads before retrying an uncertain result.
 After an uncertain Gitea result, including native `WRITE_OUTCOME_UNKNOWN`, use `artium-axi gitea-axi write reconcile UUID` with the preview's confirmation UUID to inspect the receipt and current remote observations.
 Reconciliation remains available when writes are disabled, subject to the current tool grant and managed credential.
 Do not retry the mutation or delete its receipt or attempt guards; native guards refuse redispatch.
@@ -1040,6 +1043,7 @@ Existing delegated API selections become [read grants](safety.md#delegated-sessi
 Mint a new token using the [API write grant syntax](client-reference.md#delegated-tokens) where delegated writes are needed.
 Review existing writable Falcon instances against the [passthrough access rules](safety.md#azure-falcon-and-vectra-reads) during upgrade.
 The Write permissions tab ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
+It treats a legacy Tenable `raw-write` operation the same way; Tenable `raw write` and the Vectra and Hybrid Analysis API writes now follow the [Raw API access rules](safety.md#raw-api-access), so review writable instances and Raw API modes for these tools during upgrade.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.
 Existing credentials become `default` instances with an empty description, enabled and without the instance read-only flag, preserving their IDs, encrypted contents, revisions and update attribution.
 Saved health records become keyed by credential ID, certificate trust stays attached, and existing role tool grants default to all instances.

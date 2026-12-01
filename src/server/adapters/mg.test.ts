@@ -76,29 +76,32 @@ test('reviewed API GET retains its path and flags', async () => {
   expect((await adapter.prepare(args, reference)).args).toEqual(args)
 })
 
-const rawWriteArgs = (method: string) => ['api', method, '/users/synthetic', '--body', '{"displayName":"Synthetic"}', '--execute', '--confirm', '/users/synthetic']
+const rawWriteArgs = (method: string) => ['api', method, '/users/synthetic', '--body', '{"displayName":"Synthetic"}']
 const publishedProfile = () => loadCredentialProfile('mg-axi', 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json')
+const switchedOff = { allowWrites: false, operations: ['mg.entra.group.member.add'] }
 
 test.each([false, true].flatMap(published => ['post', 'put', 'patch', 'delete'].map(method => [published, method] as const)))(
-  'published=%s api %s retains its arguments and enables the native raw-write switch', async (published, method) => {
+  'published=%s api %s is an open passthrough write that runs with the write switch off', async (published, method) => {
     const adapter = createMgAdapter({ getCredential: async () => ({ ...identity, ...(published ? { mode: 'application' } : {}),
-      auth: published ? 'client-secret' : 'secret', clientSecret: 'CANARY-secret', writes }) }, '/tmp/writes.log',
+      auth: published ? 'client-secret' : 'secret', clientSecret: 'CANARY-secret', writes: switchedOff }) }, '/tmp/writes.log',
     published ? publishedProfile() : undefined)
     const args = rawWriteArgs(method)
     expect(adapter.classify(args)).toEqual({ command: `api ${method}`, effect: 'write' })
+    expect(adapter.openPassthroughs).toContain(`api ${method}`)
     const call = await adapter.prepare(args, reference)
-    expect(call.args).toEqual(args)
-    expect(JSON.parse(call.files[0].content as string).profiles.artium).toMatchObject({ rawWrites: true, writes })
+    expect(call).toMatchObject({ args, effect: 'write', environment: { MG_AXI_READ_ONLY: 'false' } })
+    expect(JSON.parse(call.files[0].content as string).profiles.artium).not.toHaveProperty('rawWrites')
   })
 
 test.each([
   ['api', 'get', '/users'], ['entra', 'user', 'list'], ['api', 'post', '--help'],
   ['api', 'post', '/users/synthetic', '--help'],
-].map(args => [args]))('%j never enables the native raw-write switch', async args => {
+  ['entra', 'group', 'member', 'add', '--group', 'synthetic', '--user', 'synthetic', '--execute'],
+].map(args => [args]))('%j stays read-only while the write switch is off', async args => {
   const adapter = createMgAdapter({ getCredential: async () => ({ ...identity, mode: 'application', auth: 'client-secret',
-    clientSecret: 'CANARY-secret', writes }) }, '/tmp/writes.log', publishedProfile())
+    clientSecret: 'CANARY-secret', writes: switchedOff }) }, '/tmp/writes.log', publishedProfile())
   const call = await adapter.prepare(args, reference)
-  expect(JSON.parse(call.files[0].content as string).profiles.artium).not.toHaveProperty('rawWrites')
+  expect(call.environment.MG_AXI_READ_ONLY).toBe('true')
 })
 
 test.each([

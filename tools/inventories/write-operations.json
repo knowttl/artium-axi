@@ -682,9 +682,6 @@
         "initiatives-create": { "label": "Create" },
         "initiatives-update": { "label": "Update" },
         "initiatives-delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Raw API", "operations": {
-        "raw-write": { "label": "Raw API write", "risk": ["delete"] }
       } }
     ]
   },

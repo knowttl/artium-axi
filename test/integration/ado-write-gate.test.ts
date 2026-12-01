@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
+import { createDelegation } from '../../src/server/auth/delegations.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -16,6 +18,7 @@ let directory: string
 let db: ReturnType<typeof openStore>
 let app: ReturnType<typeof createApp>
 let headers: Record<string, string>
+let adapter: ReturnType<typeof createAdoAdapter>
 
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-ado-gate-'))
@@ -27,7 +30,7 @@ beforeEach(async () => {
   store.replaceCredential('ado-axi', { org: 'synthetic-org', project: 'Synthetic Project', auth: 'pat',
     token: 'CANARY-ado-pat', allowWrites: true }, 0, 'synthetic-development-user', Date.now())
   db.exec(`UPDATE tools SET enabled = 1, native_settings = '{"allowWrites":true}' WHERE name = 'ado-axi'`)
-  const adapter = createAdoAdapter(new EmbeddedSecretSource(store))
+  adapter = createAdoAdapter(new EmbeddedSecretSource(store))
   const prepare = adapter.prepare.bind(adapter)
   adapter.prepare = async (...input) => {
     const call = await prepare(...input)
@@ -106,14 +109,34 @@ test.each([
   expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
 })
 
-test('raw API writes receive the native switch only after path and host write authorization', async () => {
+test('raw API writes run with the write switch off and still match configured write routes', async () => {
   const args = ['api', '_apis/wit/workitems/42', '--method', 'PATCH', '--body', '[]']
+  db.exec("UPDATE tools SET native_settings = '{}' WHERE name = 'ado-axi'")
   allowRawApi(db, 'ado-axi', 'read-writes', [])
+  expect((await run(args)).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"false"}\n' })
+  allowRawApi(db, 'ado-axi', 'read-writes', ['PATCH _apis/git/**'])
   expect((await run(args)).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
-  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
   allowRawApi(db, 'ado-axi', 'read-writes', ['PATCH _apis/wit/workitems/*'])
-  expect((await run(args)).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":"1","readOnly":null}\n' })
+  expect((await run(args)).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"false"}\n' })
   expect((await run(['api', '_apis/wit/workitems/42'])).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"true"}\n' })
+  expect(readFileSync(join(directory, 'children.jsonl'), 'utf8').trim().split('\n')).toHaveLength(3)
+})
+
+test('a delegated api read grant refuses raw writes while an api write grant sends them with the write switch off', async () => {
+  db.exec("UPDATE tools SET native_settings = '{}' WHERE name = 'ado-axi'")
+  allowRawApi(db, 'ado-axi', 'read-writes', [])
+  const write = ['api', '_apis/wit/workitems/42', '--method', 'PATCH', '--body', '[]']
+  const delegated = (apiWrites: boolean) => {
+    const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', readOnly: false, reusable: false,
+      expiresAt: Date.now() + 600_000, scope: { tools: [{ tool: 'ado-axi', commands: ['api'], ...(apiWrites ? { apiWrites: true as const } : {}) }] } }, [adapter])
+    const authorization = `Bearer ${exchangeDelegation(db, minted.token).accessToken}`
+    return (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/ado-axi/run', headers: { authorization }, payload: { args } })
+  }
+  const reader = delegated(false)
+  expect((await reader(write)).json()).toMatchObject({ error: { code: 'DELEGATED_SCOPE_DENIED' } })
+  expect(existsSync(join(directory, 'children.jsonl'))).toBe(false)
+  expect((await reader(['api', '_apis/wit/workitems/42'])).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"true"}\n' })
+  expect((await delegated(true)(write)).json()).toMatchObject({ exitCode: 0, stdout: '{"writes":null,"readOnly":"false"}\n' })
 })
 
 test('read-only instance refuses raw writes and runs read children with the read-only switch', async () => {

@@ -21,7 +21,7 @@ export function verifySshArtifact(executable: string): void {
   }
 }
 export const sshWritePolicy = writePolicy({
-  unlocks: 'Confirmed one-shot execution requires Allow writes, a writable host and current caller grants. Sudo additionally requires its distinct approved account and credential.',
+  unlocks: 'Delegated connection close. Execution and cancellation are open passthroughs that need no grant here; a writable host and current caller grants still apply. Sudo additionally requires its distinct approved account and credential.',
   blocked: 'Credentials and host trust cannot be overridden in arguments. No automatic reconnection or replay; interactive SSH channels and forwarding are unavailable.' })
 
 function managedInvocation(args: readonly string[], executable: string) {
@@ -53,7 +53,7 @@ function invocation(args: readonly string[], executable: string, input?: RunnerI
 export function createSshAdapter(hosts: SshHosts, writeLog: string, executable: string = toolPaths['ssh-axi']): Adapter<unknown> {
   if (inventory.credentialSchema['x-protocol-revision'] !== 1) throw new ArtiumError('CREDENTIAL_INVALID')
   return { name: 'ssh-axi', executable, credentialSchema: sshProfile.credentialSchema,
-    timeoutMs: inventory.requirements.timeoutMs, blockedFlags: [], allowedFlagValues: {},
+    timeoutMs: inventory.requirements.timeoutMs, blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['exec', 'execution cancel'],
     sensitiveArguments: () => ({ flags: [], positions: [] }),
     validateArgs: (args, input) => { invocation(args, executable, input) },
     classify: (args: readonly string[], input?: RunnerInput) => classifyCommand([...inventory.commands, ...inventory.managedCommands], (a, i) => {

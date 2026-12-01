@@ -30,20 +30,20 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi proxmox-axi stream -- transfer\|duplex <native arguments>` | Use [private managed byte channels](client-reference.md#proxmox-managed-streams) for reviewed transfers and console/migration operations. |
 | `artium-axi technitium-axi [<args>]` | Read Technitium DNS data and use native confirmed writes with managed credentials and private result retrieval. |
 | `artium-axi shodan-axi [<args>]` | Read Shodan data, run a bounded stream session or perform confirmed writes with managed credentials; see [usage](#shodan). |
-| `artium-axi gitea-axi [<args>]` | Read Gitea metadata and perform administrator-enabled native writes with preview, confirmation and reconciliation. |
-| `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
+| `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform administrator-enabled native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
+| `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources, send [native passthrough writes](safety.md#kubernetes-reads) or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
 | `artium-axi ssh-axi [<args>]` | Discover granted SSH hosts, check authentication and run [confirmed managed commands](#ssh). |
 | `artium-axi --managed-session <command> [<args>]` | Supply and persist caller-owned sessions through private pipes; see `artium-axi --managed-session --help`. |
 | `artium-axi --instance <name> <tool> [<args>]` | Select one named instance of a tool for this run, before the tool name; refused for `ssh-axi`, Proxmox `result`, Kubernetes `tunnel`, `credential` and workspace or session commands other than `workspace create` and `session start`, Shodan `radar` and stream session commands other than `preview` and `start`, and against servers that predate instances. |
 | `artium-axi falcon-axi [<args>]` | Run Falcon commands with managed credentials; [tool reference](https://github.com/knowttl/falcon-axi#readme). |
-| `artium-axi vectra-axi [<args>]` | Run Vectra commands with managed credentials; [tool reference](https://www.npmjs.com/package/@knowttl/vectra-axi). |
+| `artium-axi vectra-axi [<args>]` | Run Vectra commands with managed credentials and send API passthrough writes under [Raw API access](safety.md#raw-api-access); [tool reference](https://www.npmjs.com/package/@knowttl/vectra-axi). |
 | `artium-axi az-axi [<args>]` | Run Azure commands with the managed identity; [tool reference](https://www.npmjs.com/package/@knowttl/az-axi). |
 | `artium-axi mg-axi [<args>]` | Run Microsoft Graph commands with the managed identity; [tool reference](https://www.npmjs.com/package/@knowttl/mg-axi). |
 | `artium-axi ldap-axi [<args>]` | Read directory data with the managed LDAP bind identity; [tool reference](https://www.npmjs.com/package/@knowttl/ldap-axi). |
 | `artium-axi ado-axi [<args>]` | Run Azure DevOps commands with managed credentials; [tool reference](https://www.npmjs.com/package/@knowttl/ado-axi). |
 | `artium-axi awx-axi [<args>]` | Inspect AWX automation with managed credentials; [tool reference](https://www.npmjs.com/package/awx-axi). |
-| `artium-axi tenable-axi [<args>]` | Investigate Tenable One with managed API keys; [tool reference](https://www.npmjs.com/package/@knowttl/tenable-axi). |
-| `artium-axi hybrid-axi [<args>]` | Investigate Hybrid Analysis with a managed API key; [tool reference](https://www.npmjs.com/package/@knowttl/hybrid-axi). |
+| `artium-axi tenable-axi [<args>]` | Investigate Tenable One with managed API keys and send `raw write` passthrough writes under [Raw API access](safety.md#raw-api-access); [tool reference](https://www.npmjs.com/package/@knowttl/tenable-axi). |
+| `artium-axi hybrid-axi [<args>]` | Investigate Hybrid Analysis with a managed API key and send API passthrough writes under [Raw API access](safety.md#raw-api-access); [tool reference](https://www.npmjs.com/package/@knowttl/hybrid-axi). |
 | `artium-axi beyondtrust-axi [<args>]` | Inspect BeyondTrust PM Cloud Endpoint Privilege Management with managed credentials; [tool reference](https://www.npmjs.com/package/@knowttl/beyondtrust-axi). |
 | `artium-axi checkpoint-axi [<args>]` | Investigate Check Point Email Security with managed regional credentials; [tool reference](https://www.npmjs.com/package/@knowttl/checkpoint-axi). |
 | `artium-axi gh-axi [<args>]` | Read and update GitHub data with managed credentials; [tool reference](https://www.npmjs.com/package/gh-axi). |
@@ -106,9 +106,9 @@ Use `--fields` without `--raw`.
 An unknown raw GET route can return `NOT_FOUND` after an HTTP 404 or when Azure DevOps serves a sign-in page despite a working credential.
 The path hint checks the organization-level REST API with `_apis/projects --no-project`, bypassing both the default project and any `--project` override from the failing request.
 When the instance is known, the hint includes its selector, as in `artium-axi --instance <instance> ado-axi api _apis/projects --no-project`.
-For a listed write, use `artium-axi ado-axi api _apis/wit/workitems/42 -X PATCH --content-type json-patch --body '[{"op":"add","path":"/fields/System.Title","value":"Synthetic title"}]' --no-project`.
+For a write, use `artium-axi ado-axi api _apis/wit/workitems/42 -X PATCH --content-type json-patch --body '[{"op":"add","path":"/fields/System.Title","value":"Synthetic title"}]' --no-project`.
 Select POST, PATCH, PUT or DELETE with `-X <method>`, `--method <method>` or a positional method before the path; if both forms are supplied, they must agree.
-Writes require the [supported write permissions](safety.md#write-gates-by-tool) and a matching administrator [write route pattern](admin-guide.md#server-settings-and-custody).
+Writes require [Raw API access](safety.md#raw-api-access) in `read-writes` mode but not administrator Allow writes, and must match an administrator [write route pattern](admin-guide.md#server-settings-and-custody) when any are configured.
 The path is relative to the managed organization and selected project, or organization only with `--no-project`.
 Writes refuse `--host` and `--query`; use `--api-version` for the REST version.
 The required `--body` must be valid JSON within [the adapter's `ADO_API_BODY_MAX_BYTES` limit](../src/server/adapters/ado-api.ts), measured in UTF-8 bytes including whitespace, and the [shared argument limit](client-reference.md#command-surface-and-subcommands) also applies.
@@ -135,6 +135,7 @@ Raw `api` writes have separate [permissions and preview rules](safety.md#raw-api
 Delegated read-only sessions refuse previews of commands classified as writes, including AWX configuration previews.
 Run a command with `--help` for its reviewed flags and required AWX resource permissions.
 AWX `--help` returns native help before private input handling; unused structured values are ignored and local input files are not read.
+AWX `api post`, `put`, `patch` and `delete` send immediately and take no `--dry-run` or `--confirm`; for example, `artium-axi awx-axi api post jobs/42/cancel/` sends the request once under [Raw API access](safety.md#raw-api-access).
 See its [scope and managed equivalents](awx-parity.md) for client-local exceptions and planned delivery slices, and the [write boundary](safety.md#write-gates-by-tool) for current permissions.
 
 Host and group mutations use canonical inventory commands: `host-create`, `host-edit`, `group-create`, `group-edit`, `group-add-host`, `group-remove-host`, `group-add-child` and `group-remove-child`.
@@ -456,6 +457,7 @@ artium-axi ssh-axi exec synthetic-host --command 'uname -s' --confirm
 ```
 
 Every arbitrary command requires `--confirm`, including commands intended only to read remote state.
+Execution needs a writable host and caller grants but not the administrator **Allow writes** switch; a read-only host or token refuses it.
 `--sudo` uses the separately approved sudo binding under the [SSH capability boundary](safety.md#ssh-reads).
 `--timeout 30s` selects a deadline from 1s to 600s, default 60s, within the host ceiling.
 `--output-limit <bytes>` accepts 0-1048576, default 65536, within the host ceiling; managed output samples have a separate [retention cap](runbook.md#ssh-execution-recovery-and-retention).

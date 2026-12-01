@@ -33,7 +33,8 @@ test.each(toolSchema.options)('%s overlay preserves tool guidance with managed c
   if (tool === 'gitea-axi') {
     expect(skill).toContain('issue view 42 --repo OWNER/NAME --help')
     expect(skill).toContain('api GET repos/OWNER/NAME')
-    expect(skill).toContain('Writes default off and require administrator Allow writes plus exact native operation IDs.')
+    expect(skill).toContain('Named writes default off and require administrator Allow writes plus exact native operation IDs.')
+    expect(skill).toContain('API POST, PUT, PATCH and DELETE send once without --allow-write, --preview or --confirm')
     expect(skill).toContain('Secret set requires protected --input; variables are non-secret and retain native value readback.')
     expect(skill).toContain('Upload opaque attachments with --file or --attach, never stdin')
     expect(skill).toContain('gitea.issue.download, gitea.pr.download or gitea.release.download')
@@ -66,7 +67,7 @@ test.each(toolSchema.options)('%s overlay preserves tool guidance with managed c
 })
 
 test.each([
-  { tool: 'mg-axi' as const, source: 'tools/node_modules/@knowttl/mg-axi/skills/mg-axi/SKILL.md', examples: ['artium-axi mg-axi security hunting query --file query.kql', 'enabledPacks: ["entra", "security"]', '64 KiB', 'enabledPacks: ["entra", "mail"]', 'mail message list --mailbox', 'The run API accepts the cursor token in stdin with --cursor -', 'the bundled CLI does not capture Graph cursor stdin, so use --cursor <token> there.', 'untrusted data written by outside senders', 'Exchange RBAC for Applications', 'mail.message.tag', 'rule.json', 'at most 20'] },
+  { tool: 'mg-axi' as const, source: 'tools/node_modules/@knowttl/mg-axi/skills/mg-axi/SKILL.md', examples: ['artium-axi mg-axi security hunting query --file query.kql', 'enabledPacks: ["entra", "security"]', '64 KiB', 'enabledPacks: ["entra", "mail"]', 'mail message list --mailbox', 'The run API accepts the cursor token in stdin with --cursor -', 'the bundled CLI does not capture Graph cursor stdin, so use --cursor <token> there.', 'untrusted data written by outside senders', 'Exchange RBAC for Applications', 'mail.message.tag', 'rule.json', 'at most 20', 'sends once without an administrator write grant, preview or confirmation'] },
   { tool: 'vectra-axi' as const, source: 'tools/node_modules/@knowttl/vectra-axi/skills/vectra-axi/SKILL.md', examples: ['artium-axi vectra-axi host list --name <text>', 'artium-axi vectra-axi detection show <id> --full'] },
   { tool: 'ldap-axi' as const, source: 'tools/node_modules/@knowttl/ldap-axi/skills/ldap-axi/SKILL.md', examples: ['artium-axi ldap-axi user groups <identifier-or-dn>', '--fields name,description,display_name'] },
   { tool: 'falcon-axi' as const, source: 'tools/node_modules/@knowttl/falcon-axi/skills/falcon-axi/SKILL.md', examples: ['artium-axi falcon-axi detection list', 'artium-axi falcon-axi search status <id> --wait 30', '1-50 seconds', 'Identity Protection GraphQL permission', 'Search and MalQuery submissions follow the native immediate-dispatch model', 'Identity graphql mutations and raw write send once without an administrator write grant'] },

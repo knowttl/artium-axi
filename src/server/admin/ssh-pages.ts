@@ -18,7 +18,7 @@ export function registerSshPages(app: FastifyInstance, db: Database.Database, au
     const grants = data.grants as { user: string, host: string, shell: number, sudo: number }[]
     return renderPage(reply, 'SSH hosts', 'sshHosts', {
       csrf: reply.generateCsrf(),
-      intro: 'Verify server public keys through an independent trusted route before registration. Ordinary and sudo bindings require different accounts and credentials. Confirmed execution requires Allow writes, a writable host and current caller grants. Changing policy or grants fences connections and interrupts active commands; inspect remote state before preparing another uncertain command.',
+      intro: 'Verify server public keys through an independent trusted route before registration. Ordinary and sudo bindings require different accounts and credentials. Execution requires a writable host and current caller grants; the tool write switch does not gate it. Changing policy or grants fences connections and interrupts active commands; inspect remote state before preparing another uncertain command.',
       hosts: data.hosts.map(host => ({ id: host.id, revision: host.revision, address: host.address, port: host.port, approvedHostKeys: JSON.stringify(host.approvedHostKeys),
         allowedAddresses: JSON.stringify(host.allowedAddresses), independentVerification: host.independentVerification ?? '', enabled: host.enabled, readOnly: host.readOnly,
         commandSeconds: host.commandSeconds, outputBytes: host.outputBytes, idleMinutes: host.idleMinutes })),

@@ -180,7 +180,7 @@
       "config add",
       "update"
     ],
-    "nativeWrites": "host-classified",
+    "nativeWrites": "host-classified. Named writes require the administrator write switch. Raw api writes send once without ADO_AXI_WRITES; ADO_AXI_READ_ONLY refuses them. Hosted raw api writes require read-writes mode, an instance role raw grant and a match to any configured write routes.",
     "inputs": {
       "stdin": "unsupported",
       "files": "unsupported"

@@ -11,7 +11,6 @@ import { withFakeService } from '../fake-service/fixture.js'
 import { FakeTokenTransport, azureTestTenant } from '../fixtures/azure-token-transport.js'
 import { hostedArgs, subscription, withAzureGateway } from '../fixtures/azure-gateway.js'
 
-const apiTarget = `/subscriptions/${subscription}/resourceGroups/runner-timeout-api`
 const incidentTarget = `/subscriptions/${subscription}/resourceGroups/runner-timeout-recovery/providers/Microsoft.OperationalInsights/workspaces/synthetic workspace/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-111111111111`
 
 test('Azure paging flags reach the pinned CLI and remain audited reads', async () => {
@@ -26,10 +25,10 @@ test('Azure paging flags reach the pinned CLI and remain audited reads', async (
   })
 })
 
-test.each([{ flags: ['--execute=false'] }, { flags: ['--execute', 'false'] }])('Azure preview $flags is audited as a read', async ({ flags }) => {
+test('an Azure Resource Graph api query POST is audited as a read', async () => {
   await withAzureGateway(async ({ run, send, db }) => {
-    const response = await run(['api', 'PATCH', apiTarget, '--api-version', '2022-12-01',
-      '--body', '{"tags":{"synthetic":"yes"}}', ...flags])
+    const response = await run(['api', 'POST', '/providers/Microsoft.ResourceGraph/resources', '--api-version', '2022-10-01',
+      '--body', '{"query":"Resources | take 1"}'])
     expect(response.statusCode).toBe(200)
     expect(runSuccessSchema.parse(response.json()).exitCode).toBe(0)
     expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)

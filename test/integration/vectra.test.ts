@@ -124,6 +124,28 @@ test('pinned Vectra native gates, local parity, durable logs and user audit surv
       expect(lostResponse.stdout).toContain('may or may not have been applied')
       expect((await evidence()).mutations).toBe(before + 2)
       expect(journalRecords()).toContainEqual(expect.objectContaining({ outcome: 'OUTCOME_UNKNOWN', httpStatus: 0 }))
+      credential.writes.allowWrites = false
+      db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'vectra-axi'").run(JSON.stringify({ writes: credential.writes }))
+      const passthrough = ['api', 'patch', '/api/v2.5/tagging/detection/42', '--body', '{"tags":["synthetic"]}']
+      const attempt = () => app.inject({ method: 'POST', url: '/v1/tools/vectra-axi/run',
+        headers: { authorization: `Bearer ${token}` }, payload: { args: passthrough } })
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+      db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'vectra-axi'").run()
+      db.prepare("UPDATE role_tools SET raw_api = 1 WHERE tool = 'vectra-axi'").run()
+      identities.credentials[0].readOnly = true
+      db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run('synthetic-vectra')
+      const patches = async () => (await evidence()).requests.filter(request => request.method === 'PATCH' && request.path === '/api/v2.5/tagging/detection/42').length
+      const passthroughBefore = await patches()
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
+      identities.credentials[0].readOnly = false
+      db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run('synthetic-vectra')
+      expect(await patches()).toBe(passthroughBefore)
+      const sent = await run(passthrough)
+      expect(sent.exitCode, sent.stdout).toBe(0)
+      expect(decode(sent.stdout)).toMatchObject({ status: 200, response: { tags: ['synthetic'] } })
+      expect(await patches()).toBe(passthroughBefore + 1)
+      expect(db.prepare("SELECT action FROM audit WHERE event = 'run-terminal' ORDER BY id DESC LIMIT 1").get())
+        .toEqual({ action: 'unknown' })
     } finally { await app.close(); db.close() }
   })
 }, 90_000)

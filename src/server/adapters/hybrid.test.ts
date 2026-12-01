@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { rewriteSuggestions } from '../../cli/rewrite.js'
 import { credentialEditor } from '../admin/credential-form.js'
@@ -136,4 +139,31 @@ test('restricted-key 403 retains upstream denial and vetted-download advice in d
   const error = toolFailure('error:\n  code: PERMISSION_DENIED\n  status: 403\n  message: Restricted key cannot download\nhelp[1]: Request vetted download access\n', '', 1, 'hybrid-axi')
   expect(error).toMatchObject({ code: 'UPSTREAM_AUTH_FAILED', diagnostic: { toolCode: 'PERMISSION_DENIED', upstreamStatus: 403 } })
   expect(error.diagnostic?.message).toContain('Request vetted download access')
+})
+
+test.each([
+  ['api', 'post', 'search/terms', '--form', '{"filename":"synthetic.exe"}'],
+  ['api', 'patch', 'hunting/yara-rules/synthetic-rule', '--labs', '--body', '{"active":true}'],
+  ['api', 'delete', 'hunting/yara-rules/synthetic-rule', '--labs'],
+].map(args => ({ args })))('API writes are open passthrough writes while the write switch is off: $args', async ({ args }) => {
+  const call = await adapter.prepare(args, reference)
+  expect(call).toMatchObject({ args, effect: 'write', invocation: { command: args.slice(0, 2).join(' '), help: false } })
+  expect(call.environment.HYBRID_AXI_READ_ONLY).toBe('false')
+  expect(adapter.openPassthroughs).toContain(args.slice(0, 2).join(' '))
+  expect(adapter.rawApi).toMatchObject({ commands: expect.arrayContaining([args.slice(0, 2).join(' ')]), writes: true })
+})
+
+test('the pinned CLI refuses an API write under the explicit read-only override before sending', async () => {
+  const call = await adapter.prepare(['api', 'post', 'search/terms', '--form', '{}'], reference)
+  const directory = mkdtempSync(join(tmpdir(), 'artium-hybrid-'))
+  try {
+    for (const file of call.files) {
+      mkdirSync(dirname(join(directory, file.name)), { recursive: true })
+      writeFileSync(join(directory, file.name), file.content, { mode: 0o600 })
+    }
+    const result = spawnSync(process.execPath, [join(process.cwd(), 'tools/node_modules/@knowttl/hybrid-axi/bin/hybrid-axi.js'), ...call.args],
+      { cwd: directory, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: directory, ...call.environment, HYBRID_AXI_READ_ONLY: 'true' } })
+    expect(result.status).not.toBe(0)
+    expect(result.stdout + result.stderr).toContain('WRITES_DISABLED')
+  } finally { rmSync(directory, { recursive: true, force: true }) }
 })

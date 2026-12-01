@@ -399,7 +399,7 @@ test.each([
       expect(saved.body).not.toContain('CANARY-')
       const checked = await app.inject({ method: 'POST', url: '/v1/admin/tools/ado-axi/test', headers, payload: {} })
       expect(checked.statusCode, checked.body).toBe(200)
-      expect(checked.json()).toMatchObject({ status: 'ok', readOnly: true })
+      expect(checked.json()).toMatchObject({ status: 'ok', readOnly: false })
       expect(JSON.parse(await send('/__evidence')).requests).toContainEqual(expect.objectContaining({
         host: 'dev.azure.com', path: '/synthetic-org/_apis/projects', auth: header, canaryReceived: true,
       }))
@@ -426,7 +426,7 @@ test.each([
       const rawPath = '_apis/wit/workitems/42'
       allowRawWrites('PATCH _apis/wit/workitems/*')
       const rawWrite = ['api', rawPath, '-X', 'PATCH', '--content-type', 'json-patch', '--body', rawBody, '--no-project']
-      expect((await run(rawWrite)).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
+      expect((await run(rawWrite)).json()).toMatchObject({ exitCode: 0 })
       const switched = await app.inject({ method: 'PATCH', url: '/v1/admin/tools/ado-axi', headers,
         payload: { nativeSettings: { allowWrites: true }, expectedRevision: 3 } })
       expect(switched.statusCode, switched.body).toBe(200)
@@ -441,7 +441,7 @@ test.each([
       expect(redacted.body).not.toContain(secret)
       expect(redacted.body).not.toContain(Buffer.from(':CANARY-ado-pat').toString('base64'))
       const evidence = JSON.parse(await send('/__evidence'))
-      expect(evidence.mutations).toBe(1)
+      expect(evidence.mutations).toBe(2)
       expect(evidence.requests).toEqual(expect.arrayContaining([
         expect.objectContaining({ method: 'GET', path: '/synthetic-org/_apis/projects', auth: header, canaryReceived: true }),
         expect.objectContaining({ method: 'POST', path: '/synthetic-org/Synthetic%20Project/_apis/wit/wiql', auth: header, canaryReceived: true }),
@@ -473,7 +473,7 @@ test.each([
         expect((await run(['api', rawPath, '--method', 'PATCH', '--body', body])).json())
           .toMatchObject({ error: { code: 'INVALID_INPUT' } })
       }
-      for (const write of [[], ['PATCH _apis/projects'], ['POST _apis/wit/workitems/*']]) {
+      for (const write of [['PATCH _apis/projects'], ['POST _apis/wit/workitems/*']]) {
         allowRawWrites(...write)
         expect((await run(rawWrite)).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
       }

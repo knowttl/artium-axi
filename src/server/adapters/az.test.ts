@@ -1,5 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../../../test/fixtures/azure-token-transport.js'
 import { SecretScanner } from '../runner/scan.js'
@@ -47,7 +50,7 @@ test('Azure query help retains usable input examples with the hosted executable'
 })
 
 test('hosted discovery advertises only flags accepted by the managed adapter', () => {
-  const view = toolView({ name: 'az-axi', status: 'ok', version: '0.1.17', instances: [] })
+  const view = toolView({ name: 'az-axi', status: 'ok', version: '0.1.18', instances: [] })
   const help = JSON.parse(view.split('upstreamHelp: ')[1]) as string
   const flags = help.split('\n').find(line => line.startsWith('Flags: '))!.slice(7).split(', ')
   const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog)
@@ -281,8 +284,13 @@ test.each([[['sub', 'list', '--help']], [['home', '--help']], [['--help']], [['-
 
 test.each([
   [['api', 'GET', '/subscriptions'], 'read'],
-  [['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], 'read'],
-  [['api', 'PUT', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--execute'], 'write'],
+  [['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--help'], 'read'],
+  [['api', 'POST', '/providers/Microsoft.ResourceGraph/resources'], 'read'],
+  [['api', 'POST', '/v1/workspaces/synthetic/query', '--resource=logs'], 'read'],
+  [['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], 'write'],
+  [['api', 'PUT', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], 'write'],
+  [['api', 'POST', '/v1.0/users', '--resource=graph'], 'write'],
+  [['api', 'POST', '/subscriptions/synthetic-subscription/resourceGroups/synthetic/providers/Microsoft.Storage/storageAccounts/synthetic/listKeys'], 'write'],
   [['sub', 'list'], 'read'],
 ])('classify %j as %s', (args, effect) => {
   const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog)
@@ -290,16 +298,16 @@ test.each([
 })
 
 test.each([
-  { args: ['api', 'PUT', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--execute'], operation: 'PUT',
+  { args: ['api', 'PUT', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], operation: 'PUT',
     target: '/subscriptions/synthetic-subscription/resourceGroups/synthetic',
     checkArgs: ['api', 'GET', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--full'] },
-  { args: ['api', '--execute', 'patch', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], operation: 'PATCH',
+  { args: ['api', 'patch', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], operation: 'PATCH',
     target: '/subscriptions/synthetic-subscription/resourceGroups/synthetic',
     checkArgs: ['api', 'GET', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--full'] },
-  { args: ['--full', 'api', 'DELETE', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--execute=true'], operation: 'DELETE',
+  { args: ['--full', 'api', 'DELETE', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'], operation: 'DELETE',
     target: '/subscriptions/synthetic-subscription/resourceGroups/synthetic',
     checkArgs: ['api', 'GET', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--full'] },
-  { args: ['api', 'POST', '/subscriptions/synthetic-subscription/resourceGroups/synthetic/action', '--execute'], operation: 'POST',
+  { args: ['api', 'POST', '/subscriptions/synthetic-subscription/resourceGroups/synthetic/action'], operation: 'POST',
     target: '/subscriptions/synthetic-subscription/resourceGroups/synthetic/action',
     checkArgs: ['api', 'GET', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--full'] },
   { args: ['tag', 'update', '--subscription=synthetic-subscription', '--resource-id=/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--operation=merge', '--tags=synthetic=yes', '--execute'],
@@ -332,20 +340,70 @@ test.each([
 })
 
 test.each([
-  ['api', 'GET', '/subscriptions', '--execute'],
-  ['api', 'HEAD', '/subscriptions', '--execute'],
-  ['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'],
-  ['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--execute=false'],
-  ['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--execute', '--help'],
-  ['api', 'POST', '/providers/Microsoft.ResourceGraph/resources', '--execute'],
-  ['api', 'POST', '/subscriptions/synthetic/providers/Microsoft.Resources/deployments/synthetic/whatIf', '--execute'],
-  ['api', 'POST', '/subscriptions/synthetic/providers/Microsoft.PolicyInsights/policyStates/latest/queryResults', '--execute'],
-  ['api', 'POST', '/subscriptions/synthetic/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-111111111111/alerts', '--execute'],
-  ['api', 'POST', '/v1.0/directoryObjects/getByIds', '--resource=graph', '--execute'],
-  ['api', 'POST', '/v1/workspaces/synthetic/query', '--resource=logs', '--execute'],
+  ['api', 'GET', '/subscriptions'],
+  ['api', 'HEAD', '/subscriptions'],
+  ['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--help'],
+  ['api', 'POST', '/providers/Microsoft.ResourceGraph/resources'],
+  ['api', 'POST', '/subscriptions/synthetic/providers/Microsoft.Resources/deployments/synthetic/whatIf'],
+  ['api', 'POST', '/subscriptions/synthetic/providers/Microsoft.PolicyInsights/policyStates/latest/queryResults'],
+  ['api', 'POST', '/subscriptions/synthetic/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-111111111111/alerts'],
+  ['api', 'POST', '/v1.0/directoryObjects/getByIds', '--resource=graph'],
+  ['api', 'POST', '/v1/workspaces/synthetic/query', '--resource=logs'],
+  ['api', 'POST', '/v1.0/users', '--resource=graph'],
   ['tag', 'update', '--resource-id=/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--execute=false'],
-].map(args => [args]))('read, help or preview %j has no ambiguous-write mapping', async args => {
+].map(args => [args]))('read, help, preview or tool-refused non-ARM write %j has no ambiguous-write mapping', async args => {
   const call = await createAzAdapter({ getCredential: async () => credential }, writeLog, new AzureTokenCache(new FakeTokenTransport()))
     .prepare(args, reference)
   expect(call.write).toBeUndefined()
+})
+
+test.each([
+  ['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--body', '{}'],
+  ['api', 'DELETE', '/subscriptions/synthetic-subscription/resourceGroups/synthetic'],
+].map(args => [args]))('ARM api write %j prepares with the write switch off and the native read-only switch false', async args => {
+  const adapter = createAzAdapter({ getCredential: async () => ({ ...credential, allowWrites: false }), getSettings: () => ({}) },
+    writeLog, new AzureTokenCache(new FakeTokenTransport()))
+  expect(adapter.executesWrite!(args)).toBe(true)
+  const call = await adapter.prepare(args, reference)
+  expect(call.environment.AZ_AXI_READ_ONLY).toBe('false')
+  expect(call.args).toEqual(args)
+  expect(call.write?.operation).toBe(args[1])
+})
+
+test('named Azure writes still require the write switch', async () => {
+  const adapter = createAzAdapter({ getCredential: async () => credential, getSettings: () => ({}) }, writeLog,
+    new AzureTokenCache(new FakeTokenTransport()))
+  await expect(adapter.prepare(['tag', 'update', '--subscription=synthetic-subscription',
+    '--resource-id=/subscriptions/synthetic-subscription/resourceGroups/synthetic', '--operation=merge', '--tags=synthetic=yes', '--execute'], reference))
+    .rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+})
+
+test.each(['execute', 'confirm=synthetic', 'timeout=5', 'no-wait', 'dry-run'])('api refuses the retired --%s flag', flag => {
+  const adapter = createAzAdapter({ getCredential: vi.fn() }, writeLog)
+  expect(() => adapter.validateArgs(['api', 'PATCH', '/subscriptions/synthetic-subscription/resourceGroups/synthetic', `--${flag}`]))
+    .toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+})
+
+test.each([
+  { name: 'credential-returning action', args: ['api', 'POST', '/subscriptions/synthetic-subscription/resourceGroups/synthetic/providers/Microsoft.Storage/storageAccounts/synthetic/listKeys', '--api-version=2023-01-01'],
+    message: 'returns credentials' },
+  { name: 'Graph write', args: ['api', 'POST', '/v1.0/users', '--resource=graph', '--body', '{}'], message: 'are not supported' },
+  { name: 'Logs write', args: ['api', 'PUT', '/v1/workspaces/synthetic/query', '--resource=logs', '--body', '{}'], message: 'are not supported' },
+])('the pinned CLI refuses an api $name before sending it', async ({ args, message }) => {
+  const transport = new FakeTokenTransport()
+  const adapter = createAzAdapter({ getCredential: async () => credential }, writeLog, new AzureTokenCache(transport))
+  const call = await adapter.prepare(args, reference)
+  const cwd = mkdtempSync(join(tmpdir(), 'artium-az-boundary-'))
+  try {
+    for (const file of call.files) {
+      mkdirSync(dirname(join(cwd, file.name)), { recursive: true, mode: 0o700 })
+      writeFileSync(join(cwd, file.name), file.content, { mode: 0o600 })
+    }
+    const result = spawnSync(process.execPath, [join(process.cwd(), 'tools/node_modules/@knowttl/az-axi/dist/bin/az-axi.js'), ...call.args],
+      { encoding: 'utf8', cwd, env: { PATH: process.env.PATH, ...call.environment } })
+    expect(result.status).not.toBe(0)
+    expect(decode(result.stdout)).toMatchObject({ code: 'READ_ONLY', error: expect.stringContaining(message) })
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })

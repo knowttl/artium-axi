@@ -100,37 +100,42 @@ test('file inputs normalize uploaded leaves and explicit stdin only', async () =
   await expect(adapter.prepare(['card', 'list'], reference, { stdin: '{}' })).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
-test('raw get reads, raw write previews as a read and executes as a write, and raw-write is a selectable operation', async () => {
+test('raw write is an open passthrough write while the write switch is off', async () => {
   const file = { name: 'body.json', contentBase64: Buffer.from('{}').toString('base64') }
-  const write = ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json']
   const get = await adapter.prepare(['raw', 'get', '--path', '/api/v1/t1/tags/properties', '--query', 'limit=5'], reference)
   expect(get).toMatchObject({ invocation: { command: 'raw get', help: false }, effect: 'read' })
-  const preview = await rawAdapter.prepare(write, reference, { files: [file] })
-  expect(preview).toMatchObject({ invocation: { command: 'raw write', help: false }, effect: 'read', fileArguments: [7] })
-  const execute = await rawAdapter.prepare([...write, '--execute', '--confirm', 'synthetic'], reference, { files: [file] })
-  expect(execute.effect).toBe('write')
-  expect(tenableWritePolicy.update({}, { enabled: true, operations: ['raw-write'], expectedRevision: 1 }))
-    .toEqual({ writes: { allowWrites: true, operations: ['raw-write'] } })
+  expect(get.environment.TENABLE_AXI_READ_ONLY).toBe('true')
+  const write = await adapter.prepare(['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json'], reference, { files: [file] })
+  expect(write).toMatchObject({ invocation: { command: 'raw write', help: false }, effect: 'write', fileArguments: [7] })
+  expect(write.environment.TENABLE_AXI_READ_ONLY).toBe('false')
+  expect(adapter.openPassthroughs).toEqual(['raw write'])
 })
 
-test.each([{ extra: [] }, { extra: ['--execute', '--confirm', 'synthetic'] }])('raw write $extra requires the enabled exact operation', async ({ extra }) => {
-  const args = ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', ...extra]
-  await expect(adapter.prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
-  const denied = createTenableAdapter({ getCredential: async () => ({ ...credential, ...rawSettings }),
-    getSettings: () => ({ writes: { allowWrites: true, operations: ['inventory-export-assets'] } }) }, writeLog)
-  await expect(denied.prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+test('the retired raw-write grant is neither offered nor stored', () => {
+  expect(tenableWritePolicy.read(rawSettings)).toMatchObject({ enabled: true, allowedOperations: [] })
+  expect(tenableWritePolicy.read(rawSettings).supportedOperations).not.toContain('raw-write')
+  expect(() => tenableWritePolicy.update({}, { enabled: true, operations: ['raw-write'], expectedRevision: 1 })).toThrow()
+  expect(tenableWritePolicy.update(rawSettings, { enabled: false, expectedRevision: 1 })).toEqual({})
 })
 
-test('the pinned CLI previews a raw write with the exact write grant', async () => {
+test.each(['--execute', '--dry-run', '--confirm=synthetic', '--intent-id=synthetic'])('raw write refuses the removed %s flag', async flag => {
+  await expect(adapter.prepare(['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', flag], reference))
+    .rejects.toMatchObject({ code: 'INVALID_INPUT' })
+})
+
+test.each([
+  ['an explicit read-only override', { TENABLE_AXI_READ_ONLY: 'true' }, '{"name":"synthetic"}', 'WRITES_DISABLED'],
+  ['a security administration payload', {}, '{"acl":[{"permissions":16}]}', 'Security administration payloads'],
+])('the pinned CLI refuses a raw write under %s before sending', async (_name, environment, body, message) => {
   const runner = await Runner.create(join(directory, 'calls'))
   try {
-    const input = { files: [{ name: 'body.json', contentBase64: Buffer.from('{"synthetic":true}').toString('base64') }] }
-    const call = await rawAdapter.prepare(['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json'], reference, input)
+    const input = { files: [{ name: 'body.json', contentBase64: Buffer.from(body).toString('base64') }] }
+    const call = await adapter.prepare(['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json'], reference, input)
     const result = await runner.run('synthetic-user', process.execPath,
-      [join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args], call.environment, call.secrets,
+      [join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args], { ...call.environment, ...environment }, call.secrets,
       call.limits, { ...input, fileArguments: call.fileArguments?.map(index => index + 1) }, call.files)
-    expect(result.exitCode, result.stdout + result.stderr).toBe(0)
-    expect(result.stdout).toMatch(/preview/)
+    expect(result.exitCode).not.toBe(0)
+    expect(result.stdout + result.stderr).toContain(message)
   } finally { await runner.shutdown() }
 })
 
@@ -139,25 +144,6 @@ test('tenable binds the credential id and revision for reads and writes', async 
     const call = await rawAdapter.prepare(args, { ...reference, revision: 7 })
     expect(call.environment.TENABLE_AXI_CREDENTIAL_REVISION).toBe('synthetic-tenable:7')
   }
-})
-
-test('the pinned CLI refuses a confirmation previewed under another credential instance', async () => {
-  const runner = await Runner.create(join(directory, 'calls'))
-  const input = { files: [{ name: 'body.json', contentBase64: Buffer.from('{"synthetic":true}').toString('base64') }] }
-  const write = ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json']
-  const cli = join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js')
-  const run = async (args: string[], instance: typeof reference) => {
-    const call = await rawAdapter.prepare(args, instance, input)
-    return runner.run('synthetic-user', process.execPath, [cli, ...call.args], call.environment, call.secrets,
-      call.limits, { ...input, fileArguments: call.fileArguments?.map(index => index + 1) }, call.files)
-  }
-  try {
-    const preview = await run(write, reference)
-    const confirm = JSON.parse(/confirm: (".+")/.exec(preview.stdout)![1]) as string
-    const other = await run([...write, '--execute', '--confirm', confirm], { ...reference, id: 'other-tenable' })
-    expect(other.exitCode).not.toBe(0)
-    expect(other.stdout + other.stderr).toContain('CREDENTIAL_CHANGED')
-  } finally { await runner.shutdown() }
 })
 
 test('the write switch preserves the allow-list and disabled source policy wins', async () => {

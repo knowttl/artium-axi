@@ -1061,7 +1061,7 @@ test('an instance run preserves a specific server input diagnostic', async () =>
 test.each([{ args: [] }, { args: ['home'] }, { args: ['help'] }, { args: ['commands'] }, { args: ['--help'] }])('delegated discovery resolves a named instance: $args', async ({ args }) => {
   requests = []
   doctorResponses = {
-    '/v1/tools': { status: 200, body: { tools: [{ name: 'mg-axi', status: 'ok', version: '0.1.21', commands: ['user list'], instances: [] }] } },
+    '/v1/tools': { status: 200, body: { tools: [{ name: 'mg-axi', status: 'ok', version: '0.1.22', commands: ['user list'], instances: [] }] } },
     '/v1/tools/mg-axi/run': { status: 404, body: errorResponse(new ArtiumError('INSTANCE_NOT_FOUND'), 'synthetic-instance') },
   }
   try {
@@ -1074,7 +1074,7 @@ test.each([{ args: [] }, { args: ['home'] }, { args: ['help'] }, { args: ['comma
 test.each([{ args: ['hash-download-bin', '--help'] }, { args: ['help', 'hash-download-bin'] }])('delegated download help resolves a named instance: $args', async ({ args }) => {
   requests = []
   doctorResponses = {
-    '/v1/tools': { status: 200, body: { tools: [{ name: 'hybrid-axi', status: 'ok', version: '0.1.5', commands: ['hash-download-bin'], instances: [] }] } },
+    '/v1/tools': { status: 200, body: { tools: [{ name: 'hybrid-axi', status: 'ok', version: '0.1.6', commands: ['hash-download-bin'], instances: [] }] } },
     '/v1/tools/hybrid-axi/run': { status: 404, body: errorResponse(new ArtiumError('INSTANCE_NOT_FOUND'), 'synthetic-instance') },
   }
   try {
@@ -1086,7 +1086,7 @@ test.each([{ args: ['hash-download-bin', '--help'] }, { args: ['help', 'hash-dow
 
 test('delegated discovery keeps scoped help after instance resolution', async () => {
   doctorResponses = {
-    '/v1/tools': { status: 200, body: { tools: [{ name: 'mg-axi', status: 'ok', version: '0.1.21', commands: ['user list'], instances: [] }] } },
+    '/v1/tools': { status: 200, body: { tools: [{ name: 'mg-axi', status: 'ok', version: '0.1.22', commands: ['user list'], instances: [] }] } },
     '/v1/tools/mg-axi/run': instanceRunResponse,
   }
   try {
@@ -2152,16 +2152,16 @@ test('tool detail refuses an inaccessible tool with an administrator next step',
 })
 
 test.each([
-  { tool: 'az-axi', example: 'sub list', version: '0.1.17' },
-  { tool: 'mg-axi', example: 'entra user list', version: '0.1.21' },
-  { tool: 'vectra-axi', example: 'detection list', version: '0.1.14' },
+  { tool: 'az-axi', example: 'sub list', version: '0.1.18' },
+  { tool: 'mg-axi', example: 'entra user list', version: '0.1.22' },
+  { tool: 'vectra-axi', example: 'detection list', version: '0.1.15' },
   { tool: 'falcon-axi', example: 'detection list', version: '1.4.0' },
   { tool: 'ldap-axi', example: 'user list --limit 1', version: '0.3.4' },
   { tool: 'ado-axi', example: 'project list --limit 1', version: '0.5.4' },
   { tool: 'gh-axi', example: 'repo list --limit 1', version: '0.1.52' },
-  { tool: 'awx-axi', example: 'job list --limit 1', version: '0.1.15' },
-  { tool: 'tenable-axi', example: 'card list --limit 1', version: '0.1.8' },
-  { tool: 'hybrid-axi', example: 'quota', version: '0.1.5' },
+  { tool: 'awx-axi', example: 'job list --limit 1', version: '0.2.0' },
+  { tool: 'tenable-axi', example: 'card list --limit 1', version: '0.1.9' },
+  { tool: 'hybrid-axi', example: 'quota', version: '0.1.6' },
   { tool: 'checkpoint-axi', example: 'email search --limit 1', version: '0.1.6' },
 ])('$tool discovery exposes the pinned version and first read', async ({ tool, example, version }) => {
   response = { status: 200, body: { tools: [{ name: tool, status: 'ok', version, instances: [] }] } }

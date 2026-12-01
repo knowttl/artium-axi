@@ -21,8 +21,10 @@ export const azCredentialSchema = z.discriminatedUnion('auth', [
 ])
 export type AzCredential = z.infer<typeof azCredentialSchema>
 export const azManifest = { ...inventory, ...inventory.adapterBoundary }
-export const azWritePolicy = writePolicy({ unlocks: 'Reviewed Azure writes and ARM API mutations within configured subscriptions; --execute is still required.',
-  blocked: 'Unscoped writes, unsupported commands, unsafe overrides and non-ARM API writes remain blocked.' })
+export const azWritePolicy = writePolicy({ unlocks: 'Reviewed Azure named writes within configured subscriptions; --execute is still required. ARM api writes need no grant here.',
+  blocked: 'Unscoped named writes, unsupported commands, unsafe overrides, credential-returning actions and non-ARM API writes remain blocked.' })
+const openPassthroughs = ['api']
+const writeMethods = ['PUT', 'PATCH', 'POST', 'DELETE']
 
 // Follow the pinned leaf parser while retaining caller spelling for upstream execution.
 function azArguments(args: readonly string[], input: RunnerInput = {}): {
@@ -113,33 +115,43 @@ function azArguments(args: readonly string[], input: RunnerInput = {}): {
   return { args: normalized, invocation: { command: route.canonicalCommand, help: flags.help === 'true' },
     fileArguments, resources: azureCommandResources(route.command, flags),
     write: azWrite(route, flags, positionals),
-    rawEffect: flags.execute === 'true' && ['PUT', 'PATCH', 'POST', 'DELETE'].includes(positionals[0]?.toUpperCase()) ? 'write' : 'read' }
+    rawEffect: route.handlerCommand === 'api' && apiWrite(flags, positionals) ? 'write' : 'read' }
 }
 
-function azWrite(route: typeof inventory.commands[number], flags: Record<string, string>, positionals: string[]): PreparedCall['write'] {
-  if (flags.execute !== 'true' || flags.help === 'true') return
-  if (route.handlerCommand === 'api') {
-    const method = positionals[0]?.toUpperCase()
-    if (!['PUT', 'PATCH', 'POST', 'DELETE'].includes(method) || (flags.resource ?? 'arm') !== 'arm') return
-    const target = positionals[1]
-    if (!target) return
-    let url: URL
-    try { url = new URL(target, 'https://management.azure.com') } catch { return }
-    const path = url.pathname.split('/').filter(Boolean).map(segment => {
-      try { return decodeURIComponent(segment).toLowerCase() } catch { return segment.toLowerCase() }
-    }).join('/')
-    if (method === 'POST' && (
+function apiWrite(flags: Record<string, string>, positionals: string[]) {
+  const method = positionals[0]?.toUpperCase()
+  const target = positionals[1]
+  if (flags.help === 'true' || !writeMethods.includes(method) || !target) return
+  const resource = flags.resource ?? 'arm'
+  let url: URL
+  try { url = new URL(target, 'https://management.azure.com') } catch { return }
+  const path = url.pathname.split('/').filter(Boolean).map(segment => {
+    try { return decodeURIComponent(segment).toLowerCase() } catch { return segment.toLowerCase() }
+  }).join('/')
+  if (method === 'POST' && (
+    resource === 'logs' && /^v1\/workspaces\/[^/]+\/query$/.test(path) ||
+    resource === 'graph' && path === 'v1.0/directoryobjects/getbyids' ||
+    resource === 'arm' && (
       path === 'providers/microsoft.resourcegraph/resources' ||
       /^subscriptions\/[^/]+\/(?:resourcegroups\/[^/]+\/)?providers\/microsoft.resources\/deployments\/[^/]+\/whatif$/.test(path) ||
       /microsoft.policyinsights\/.*policystates\/latest\/queryresults$/.test(path) ||
       /microsoft.securityinsights\/.*incidents\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:alerts|entities)$/.test(path)
-    )) return
+    ))) return
+  return { method, target, url, resource }
+}
+
+function azWrite(route: typeof inventory.commands[number], flags: Record<string, string>, positionals: string[]): PreparedCall['write'] {
+  if (route.handlerCommand === 'api') {
+    const request = apiWrite(flags, positionals)
+    if (!request || request.resource !== 'arm') return
+    const { method, target, url } = request
     if (method === 'POST') url.pathname = url.pathname.replace(/\/[^/]+\/?$/, '')
     const checkArgs = ['api', 'GET', target.startsWith('/') ? url.pathname + url.search : url.toString()]
     for (const name of ['api-version', 'query']) if (flags[name]) checkArgs.push(`--${name}`, flags[name])
     checkArgs.push('--full')
     return { operation: method, target: JSON.stringify(target), checkArgs }
   }
+  if (flags.execute !== 'true' || flags.help === 'true') return
   if (!['write', 'destructive'].includes(route.effect)) return
   flags = Object.fromEntries(Object.entries(flags).map(([name, value]) => [name, value.trim()]))
   flags.subscription = (flags.subscription ?? '').split(',').map(value => value.trim()).filter(Boolean).join(',')
@@ -199,6 +211,7 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
     executesWrite: (args, input) => !!azArguments(args, input).write,
     rawApi: { commands: ['api'], writes: true, help: (args, input) => azArguments(args, input).invocation.help,
       effect: (args, input) => azArguments(args, input).rawEffect },
+    openPassthroughs,
     classify(args: readonly string[], input?: RunnerInput) {
       let rawEffect: 'read' | 'write' | undefined
       const result = classifyCommand(inventory.commands, (a, i) => {
@@ -211,13 +224,15 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
     async prepare(args, reference, input) {
       const normalized = azArguments(args, input)
       if (reference.tool !== 'az-axi' || !reference.revision) throw new ArtiumError('CREDENTIAL_INVALID')
-      if (normalized.write && source.getSettings && !toolAllowsWrites('az-axi', source.getSettings(reference))) {
+      const open = openPassthroughs.includes(normalized.invocation.command)
+      const namedWrite = !!normalized.write && !open
+      if (namedWrite && source.getSettings && !toolAllowsWrites('az-axi', source.getSettings(reference))) {
         throw new ArtiumError('FLAG_BLOCKED')
       }
       const parsed = azCredentialSchema.safeParse(await source.getCredential(reference))
       if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
       const { tenantId, clientId, auth, subscriptions, managementGroup, workspaces, description, allowWrites } = parsed.data
-      if (normalized.write && allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED')
+      if (namedWrite && allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED')
       const credential = auth === 'secret'
         ? { tenantId, clientId, auth, clientSecret: parsed.data.clientSecret }
         : { tenantId, clientId, auth, privateKey: parsed.data.privateKey, thumbprintSha256: parsed.data.thumbprintSha256 }
@@ -227,9 +242,9 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
       const injection = profile ? profile.prepare('az-axi', Object.fromEntries(Object.entries({
         subscriptions, managementGroup, workspaces, description, allowWrites, auth: 'token', tenantId,
         ...Object.fromEntries(Object.entries(tokens).map(([resource, token]) => [`${resource}Token`, token!.accessToken])),
-      }).filter(([, value]) => value !== undefined)), writeLog, allowWrites !== true) : {
+      }).filter(([, value]) => value !== undefined)), writeLog, allowWrites !== true && normalized.rawEffect !== 'write') : {
         environment: { AZ_AXI_CONFIG: 'az-profile.json', AZ_AXI_WRITE_LOG: writeLog,
-          AZ_AXI_READ_ONLY: String(allowWrites !== true),
+          AZ_AXI_READ_ONLY: String(allowWrites !== true && normalized.rawEffect !== 'write'),
           ...Object.fromEntries(Object.entries(tokens).map(([resource, token]) => [holders[resource], token!.accessToken])) },
         files: [{ name: 'az-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: {
           artium: { subscriptions, managementGroup, workspaces, description, allowWrites, auth: 'token', tenantId,

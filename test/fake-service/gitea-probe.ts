@@ -88,9 +88,7 @@ await withFakeService(async ({ directory, port, send }) => {
     const mismatch = await invoke([...changed.filter(arg => arg !== '--preview'), '--confirm', stale.confirmation], { stdin: 'Changed explicit stdin' })
     assert.notEqual(mismatch.json().exitCode, 0, mismatch.body)
     assert.equal(await writes(), 1)
-    const raw = ['api', 'PATCH', 'repos/example/project/issues/42', '--raw-field', 'title=Raw metadata title', '--allow-write', 'issueEditIssue']
-    const rawPreview = await success([...raw, '--preview'])
-    await success([...raw, '--confirm', rawPreview.confirmation])
+    await success(['api', 'PATCH', 'repos/example/project/issues/42', '--raw-field', 'title=Raw metadata title'])
     assert.equal(await writes(), 2)
     const lostArgs = [...edit, '--body', 'Applied before lost reply']
     const lost = await success([...lostArgs, '--preview'])
@@ -108,7 +106,9 @@ await withFakeService(async ({ directory, port, send }) => {
     assert.equal(await writes(), 3)
     const before = (await evidence()).requests.length
     for (const args of [
-      ['api', 'PUT', 'repos/example/project/actions/secrets/name', '--allow-write', 'updateRepoSecret', '--preview'],
+      ['api', 'PUT', 'repos/example/project/actions/secrets/name'],
+      ['api', 'POST', 'admin/hooks', '--raw-field', 'type=gitea'],
+      ['api', 'PATCH', 'repos/example/project/issues/42', '--raw-field', 'title=Retired preview', '--allow-write', 'issueEditIssue', '--preview'],
       ['repo', 'create', 'example/project', '--source', '/tmp/local', '--allow-write', 'createCurrentUserRepo', '--preview'],
       [...edit, '--allow-write=issueCreateIssue', '--preview'],
     ]) assert.ok((await invoke(args)).statusCode >= 400)
@@ -120,10 +120,7 @@ await withFakeService(async ({ directory, port, send }) => {
     const setSecret = ['secret', 'set', 'SYNTHETIC', '--repo', 'example/project', '--input', 'protected.txt', '--allow-write', 'updateRepoSecret']
     const secretPreview = await success([...setSecret, '--preview'], input)
     await success([...setSecret, '--confirm', secretPreview.confirmation], input)
-    const rawSecret = ['api', 'PUT', 'repos/example/project/actions/secrets/SECOND', '--input', '-', '--allow-write', 'updateRepoSecret']
-    const jsonInput = { stdin: JSON.stringify({ data: protectedValue }) }
-    const jsonPreview = await success([...rawSecret, '--preview'], jsonInput)
-    await success([...rawSecret, '--confirm', jsonPreview.confirmation], jsonInput)
+    await success(['api', 'PUT', 'repos/example/project/actions/secrets/SECOND', '--input', '-'], { stdin: JSON.stringify({ data: protectedValue }) })
     const names = await invoke(['secret', 'list', '--repo', 'example/project'])
     assert.equal(names.json().exitCode, 0, names.body)
     assert.match(names.json().stdout, /SYNTHETIC/)

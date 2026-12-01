@@ -45,7 +45,10 @@ test.each([
 
 test.each([
   ['prepare', '--', 'delete', 'pod', 'synthetic'], ['preview', 'synthetic'], ['confirm', 'synthetic'],
-  ['native', '--', 'delete', 'pod', 'synthetic'], ['native', '--', 'get', 'secrets'],
+  ['native', '--', 'apply', '-f', '/tmp/input'], ['native', '--', 'create', 'token', 'synthetic'],
+  ['native', '--', 'debug', 'synthetic', '--attach=false', '--custom', '/tmp/spec'],
+  ['native', '--', 'patch', 'deployment', 'synthetic', '--patch-file', '/tmp/patch'],
+  ['native', '--', 'get', 'secrets'],
   ['native', '--', 'apply', 'view-last-applied', 'secret/synthetic'],
   ['describe', 'secret', 'synthetic-token'],
   ['describe', 'secrets.v1', 'synthetic-token'],
@@ -66,6 +69,29 @@ test.each([
 ])('Kubernetes refuses operations outside the read boundary before credentials: %j', async (...args) => {
   const guarded = await createKubernetesAdapter({ getCredential: async () => { throw new Error('Credential acquisition must not happen') } }, native)
   await expect(guarded.prepare(args, reference)).rejects.toBeInstanceOf(ArtiumError)
+})
+
+test.each([
+  ['native', '--', 'delete', 'pod', 'synthetic'],
+  ['native', '--', 'patch', 'deployment', 'synthetic', '--type=merge', '-p', '{"spec":{"replicas":2}}'],
+  ['native', '--', 'create', '--raw=/api/v1/namespaces/default/configmaps'],
+])('Kubernetes native writes are open passthroughs sent without a write setting: %j', async (...args) => {
+  const open = await createKubernetesAdapter({ getCredential: async () => credential, getSettings: () => ({}) }, native)
+  expect(open.classify(args)).toEqual({ command: `native -- ${args[2]}`, effect: 'write' })
+  expect(open.openPassthroughs).toContain(`native -- ${args[2]}`)
+  expect(open.executesWrite?.(args)).toBe(true)
+  const call = await open.prepare(args, reference)
+  expect(call.args).toEqual([native, ...args])
+  expect(call.effect).toBe('write')
+  expect(call.environment.KUBERNETES_AXI_READ_ONLY).toBe('false')
+  expect(call.environment.KUBERNETES_AXI_COLLECTION_DELETE).toBe('false')
+})
+
+test('Kubernetes native write help stays a read', async () => {
+  const call = await adapter.prepare(['native', '--', 'delete', '--help'], reference)
+  expect(call.effect).toBe('read')
+  expect(call.environment.KUBERNETES_AXI_READ_ONLY).toBe('true')
+  expect(adapter.executesWrite?.(['native', '--', 'delete', '--help'])).toBe(false)
 })
 
 test('Kubernetes uses a private SecretRef and owned CA projection', async () => {

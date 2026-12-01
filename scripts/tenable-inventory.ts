@@ -11,7 +11,7 @@ const unsafeOverrides = ['config', 'profile', 'origin', 'output', 'out']
 const inputFileFlags = ['filter-file', 'body-file', 'ids-file', 'asset-ids-file', 'tag-ids-file']
 const blockedCommands = ['setup hooks', 'config path', 'profile list', 'hook', 'export attack download', 'export inventory download']
 const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => ({
-  command, effect: blockedCommands.includes(command) ? 'blocked' : Object.hasOwn(entry.flags, 'execute') ? 'write' : 'read',
+  command, effect: blockedCommands.includes(command) ? 'blocked' : Object.hasOwn(entry.flags, 'execute') || command === 'raw write' ? 'write' : 'read',
   flags: entry.flags,
 }))
 const skill = readFileSync(new URL('skills/tenable-axi/SKILL.md', packageRoot), 'utf8')
@@ -21,13 +21,13 @@ const data = { generatedBy: 'scripts/tenable-inventory.ts', tool: 'tenable-axi',
   parserEvidence: 'Published command catalogue, mutation registry and reviewed native parsers and transport gates', sources,
   credentialSchema: JSON.parse(readFileSync(new URL('axi-credential.schema.json', packageRoot), 'utf8')),
   skillSha256: createHash('sha256').update(skill).digest('hex'),
-  nativeWriteSettings: { supportedOperations: [...Object.keys(mutationOperations), 'raw-write'].sort() },
+  nativeWriteSettings: { supportedOperations: Object.keys(mutationOperations).sort() },
   adapterBoundary: { unsafeOverrides, inputFileFlags, blockedCommands,
     inputs: { stdin: 'explicit file flag with - only', files: 'uploaded leaves only', downloads: 'unsupported' },
-    nativeWrites: 'native preview, operation allow-list, execute, exact confirm and durable journal' },
+    nativeWrites: 'Named writes use native preview, operation allow-list, execute, exact confirm and durable journal. Raw write sends once without preview, confirmation or journal; TENABLE_AXI_READ_ONLY, the file-profile requirement and the security payload and access-control path blocks still refuse it. Hosted raw write requires read-writes mode, an instance role raw grant and a match to any configured write routes.' },
   discovery: { commands: [...new Set(commands.filter(route => route.effect !== 'blocked').map(route => route.command.split(' ')[0]))],
     example: ['card', 'list', '--limit', '1'],
-    help: 'tenable-axi card list [--limit <n>]\nArtium manages both API keys and the fixed https://cloud.tenable.com origin. Writes and export-job creation require administrator-enabled operations, preview, --execute and exact --confirm. File inputs accept uploaded leaves or explicit stdin (-). Downloads and local configuration are blocked.\n' },
+    help: 'tenable-axi card list [--limit <n>]\nArtium manages both API keys and the fixed https://cloud.tenable.com origin. Named writes and export-job creation require administrator-enabled operations, preview, --execute and exact --confirm. Raw write sends once when the Raw API mode and role allow it. File inputs accept uploaded leaves or explicit stdin (-). Downloads and local configuration are blocked.\n' },
   suggestionFields: ['help'], format: 'TOON', commands }
 for (const [path, contents] of [['inventories/tenable-axi.json', JSON.stringify(data, null, 2) + '\n'], ['skills/tenable-axi/SKILL.md', skill]]) {
   const destination = new URL(path, root)

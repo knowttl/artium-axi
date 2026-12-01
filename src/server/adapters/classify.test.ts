@@ -234,14 +234,18 @@ test.each([
   ['ado-axi', ['api', '_apis/projects'], 'api', 'read', true],
   ['ado-axi', ['api', 'POST', '_apis/projects', '--body', '{}'], 'api', 'write', true],
   ['gitea-axi', ['api', 'repos/search'], 'api', 'read', true],
-  ['gitea-axi', ['api', 'POST', 'repos/synthetic/synthetic/labels', '--allow-write', 'issueCreateLabel', '--preview'], 'api', 'write', true],
+  ['gitea-axi', ['api', 'POST', 'repos/synthetic/synthetic/labels'], 'api', 'write', true],
   ['mg-axi', ['api', 'get', '/users'], 'api get', 'read', true],
   ['mg-axi', ['api', 'post', '/users'], 'api post', 'write', true],
   ['mg-axi', ['api', 'put', '/users/synthetic'], 'api put', 'write', true],
   ['mg-axi', ['api', 'patch', '/users/synthetic'], 'api patch', 'write', true],
   ['mg-axi', ['api', 'delete', '/users/synthetic'], 'api delete', 'write', true],
-  ['vectra-axi', ['api', 'get', '--path', '/detections'], 'api get', 'read', false],
-  ['hybrid-axi', ['api', 'get', '/report'], 'api get', 'read', false],
+  ['vectra-axi', ['api', 'get', '--path', '/detections'], 'api get', 'read', true],
+  ['vectra-axi', ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{"note":"synthetic"}'], 'api post', 'write', true],
+  ['vectra-axi', ['api', 'delete', 'detections/42/notes/7'], 'api delete', 'write', true],
+  ['hybrid-axi', ['api', 'get', '/report'], 'api get', 'read', true],
+  ['hybrid-axi', ['api', 'post', 'search/terms', '--form', '{"filename":"synthetic.exe"}'], 'api post', 'write', true],
+  ['hybrid-axi', ['api', 'delete', 'hunting/yara-rules/7', '--labs'], 'api delete', 'write', true],
 ] as const)('%s declares the raw API route that classifies %j', (tool, args, command, effect, writes) => {
   const adapter = adapters.find(item => item.name === tool)!
   expect(adapter.classify(args)).toEqual({ command, effect })
@@ -250,11 +254,11 @@ test.each([
 
 test.each([
   ['tenable-axi', ['raw', 'get', '--path', '/api/v1/t1/tags/properties'], 'raw get', 'read'],
-  ['tenable-axi', ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--execute', '--confirm', 'synthetic'], 'raw write', 'write'],
+  ['tenable-axi', ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags'], 'raw write', 'write'],
   ['falcon-axi', ['raw', 'get', '--path', '/synthetic/v1'], 'raw get', 'read'],
   ['falcon-axi', ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], 'raw write', 'write'],
   ['awx-axi', ['api', 'get', 'jobs/'], 'api get', 'read'],
-  ...['post', 'put', 'patch', 'delete'].map(method => ['awx-axi', ['api', method, 'jobs/1/cancel/', '--confirm'], `api ${method}`, 'write'] as const),
+  ...['post', 'put', 'patch', 'delete'].map(method => ['awx-axi', ['api', method, 'jobs/1/cancel/'], `api ${method}`, 'write'] as const),
 ] as const)('%s declares the raw API routes that classify %j', (tool, args, command, effect) => {
   const adapter = adapters.find(item => item.name === tool)!
   expect(adapter.classify(args)).toEqual({ command, effect })
@@ -263,10 +267,10 @@ test.each([
 
 test.each([
   [['api', 'GET', '/subscriptions'], 'read'],
-  [['api', 'GET', '/subscriptions', '--execute=false'], 'read'],
-  [['api', 'PUT', '/subscriptions/synthetic'], 'read'],
-  [['api', 'PUT', '/subscriptions/synthetic', '--execute'], 'write'],
-  [['api', 'POST', '/v1.0/directoryObjects/getByIds', '--resource=graph', '--execute'], 'write'],
+  [['api', 'PUT', '/subscriptions/synthetic'], 'write'],
+  [['api', 'DELETE', '/subscriptions/synthetic'], 'write'],
+  [['api', 'POST', '/v1.0/directoryObjects/getByIds', '--resource=graph'], 'read'],
+  [['api', 'POST', '/v1.0/users', '--resource=graph'], 'write'],
 ] as const)('az-axi declares its raw API route and judges %j as %s', (args, effect) => {
   const adapter = adapters.find(item => item.name === 'az-axi')!
   expect(adapter.classify(args).command).toBe('api')
@@ -290,23 +294,22 @@ test.each(['gitea-axi', 'technitium-axi', 'unifi-axi'])('%s uses its parser home
 })
 
 test.each([
-  ['api', 'PUT', 'repos/example/project/actions/secrets/name', '--input', '-', '--allow-write', 'updateRepoSecret', '--preview'],
-  ['api', 'repos/example/project/actions/secrets/name', '-XPUT', '--input', '-', '--allow-write', 'updateRepoSecret', '--preview'],
-])('Gitea raw API mutations remain writes during preview: %j', (...args) => {
+  ['api', 'PUT', 'repos/example/project/actions/secrets/name', '--input', '-'],
+  ['api', 'repos/example/project/actions/secrets/name', '-XPUT', '--input', '-'],
+])('Gitea raw API secret mutations are writes: %j', (...args) => {
   expect(adapters.find(adapter => adapter.name === 'gitea-axi')!.classify(args, { stdin: '{}' })).toEqual({ command: 'api', effect: 'write' })
 })
 
 test.each([
-  { method: 'POST', path: 'repos/example/project/issues', operation: 'issueCreateIssue' },
-  { method: 'PUT', path: 'repos/example/project/actions/secrets/name', operation: 'updateRepoSecret' },
-  { method: 'PATCH', path: 'repos/example/project/issues/1', operation: 'issueEditIssue' },
-  { method: 'DELETE', path: 'repos/example/project/issues/1', operation: 'issueDelete' },
-].flatMap(({ method, path, operation }) => [
+  { method: 'POST', path: 'repos/example/project/issues' },
+  { method: 'PUT', path: 'repos/example/project/actions/secrets/name' },
+  { method: 'PATCH', path: 'repos/example/project/issues/1' },
+  { method: 'DELETE', path: 'repos/example/project/issues/1' },
+].flatMap(({ method, path }) => [
   [method, path], [path, '--method', method], [path, `--method=${method}`],
   [path, '-X', method], [path, `-X${method}`],
 ].flatMap(methodArgs => [
-  { suffix: ['--input', '-', '--allow-write', operation, '--preview'], input: { stdin: '{}' } },
-  { suffix: ['--input', '-', '--allow-write', operation, '--confirm', '11111111-1111-4111-8111-111111111111'], input: { stdin: '{}' } },
+  { suffix: ['--input', '-'], input: { stdin: '{}' } },
   { suffix: ['--help'], input: {} },
 ].map(({ suffix, input }) => ({ args: ['api', '--json', ...methodArgs, ...suffix], input })))))('Gitea API mutations use the parsed method with leading flags: $args', ({ args, input }) => {
   const adapter = adapters.find(adapter => adapter.name === 'gitea-axi')!

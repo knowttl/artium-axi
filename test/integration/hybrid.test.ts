@@ -101,6 +101,20 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
       expect((await run(submit)).stdout).toContain('WRITES_DISABLED')
       expect((await run(['hunting', 'matches'])).stdout).toContain('WRITES_DISABLED')
       expect((await run(['hunting', 'yara', 'delete', 'synthetic-rule'])).stdout).toContain('WRITES_DISABLED')
+      const passthrough = ['api', 'delete', 'hunting/yara-rules/synthetic-rule', '--labs']
+      const attempt = () => app.inject({ method: 'POST', url: '/v1/tools/hybrid-axi/run', headers, payload: { args: passthrough } })
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+      db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run()
+      db.prepare("UPDATE role_tools SET raw_api = 1 WHERE tool = 'hybrid-axi'").run()
+      db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'hybrid-axi'").run()
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
+      db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'hybrid-axi'").run()
+      expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
+      const sent = await run(passthrough)
+      expect(sent.exitCode, sent.stdout).toBe(0)
+      expect(decode(sent.stdout)).toMatchObject({ method: 'DELETE', status: 204 })
+      expect(JSON.parse(await send('/__evidence')).mutations).toBe(1)
+      db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'hybrid-axi'").run()
       const operations = ['submitUrl', 'submitFile', 'yaraCreate', 'yaraUpdate', 'yaraDelete', 'huntingMatches']
       const writes = await app.inject({ method: 'PATCH', url: '/v1/admin/tools/hybrid-axi/write-access', headers,
         payload: { enabled: true, operations, expectedRevision: (await settings()).json().revision } })
@@ -109,7 +123,7 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
       expect(preview.stdout).toContain('community')
       const plan = decode(preview.stdout) as { preview: { confirm: string } }
       expect((await run([...submit, '--execute', '--confirm', 'incorrect'])).stdout).toContain('CONFIRM_MISMATCH')
-      expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
+      expect(JSON.parse(await send('/__evidence')).mutations).toBe(1)
       const execute = [...submit, '--execute', '--confirm', plan.preview.confirm, '--intent-id', 'synthetic-submit']
       expect((await run(execute)).exitCode).toBe(0)
       expect((await run(execute)).stdout).toContain('ALREADY_EXECUTED')
@@ -132,9 +146,9 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
       const deletePlan = decode((await run(remove)).stdout) as { preview: { confirm: string } }
       expect((await run([...remove, '--execute', '--confirm', deletePlan.preview.confirm])).exitCode).toBe(0)
       const matches = decode((await run(['hunting', 'matches'])).stdout) as { preview: { confirm: string } }
-      expect(JSON.parse(await send('/__evidence')).mutations).toBe(5)
-      expect((await run(['hunting', 'matches', '--execute', '--confirm', matches.preview.confirm])).exitCode).toBe(0)
       expect(JSON.parse(await send('/__evidence')).mutations).toBe(6)
+      expect((await run(['hunting', 'matches', '--execute', '--confirm', matches.preview.confirm])).exitCode).toBe(0)
+      expect(JSON.parse(await send('/__evidence')).mutations).toBe(7)
       const download = await app.inject({ method: 'POST', url: '/v1/tools/hybrid-axi/run', headers,
         payload: { args: ['hash', 'file', 'a'.repeat(64), '--output', 'sample.bin', '--execute'] } })
       expect(download.json()).toMatchObject({ error: { code: 'FLAG_BLOCKED', message: 'Use artium-axi download for authenticated archive saving.' } })

@@ -142,7 +142,7 @@ const reads: Record<Exclude<AdapterTool, 'vectra-axi'>, { args: string[], settin
   'hybrid-axi': { args: ['quota'], settings: { writes: { allowWrites: true, operations: ['submitUrl'] } } },
   'checkpoint-axi': { args: ['email', 'search'], settings: { writes: { allowWrites: true, operations: ['email.quarantine'] } } },
   'beyondtrust-axi': { args: ['computer', 'list'], settings: { writes: { allowWrites: true, operations: ['computer.archive'] } } },
-  'tenable-axi': { args: ['card', 'list', '--limit', '1'], settings: { writes: { allowWrites: true, operations: ['raw-write'] } } },
+  'tenable-axi': { args: ['card', 'list', '--limit', '1'], settings: { writes: { allowWrites: true, operations: ['inventory-export-assets'] } } },
   'mg-axi': { args: ['entra', 'user', 'list'], settings: { writes: { allowWrites: true, operations: ['mail.message.trash'] }, enabledPacks: ['entra', 'mail'] } },
   'gh-axi': { args: ['issue', 'list', '-R', 'canary/repo'], settings: { writes: { allowWrites: true, operations: ['issue comment'] } } },
   'az-axi': { args: ['auth', 'status'], settings: { allowWrites: true } },

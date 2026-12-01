@@ -16,7 +16,7 @@ interface RunJournal {
 // These pinned tools journal mutations after their native write gates.
 const journalVariables = ['AZ_AXI_WRITE_LOG', 'MG_AXI_WRITE_LOG', 'VECTRA_AXI_WRITE_LOG', 'FALCON_AXI_WRITE_LOG']
 
-export async function prepareRunJournal(environment: Record<string, string>, tool: ToolName, effect?: 'read' | 'write', write?: PreparedCall['write']): Promise<RunJournal> {
+export async function prepareRunJournal(environment: Record<string, string>, tool: ToolName, effect?: 'read' | 'write', write?: PreparedCall['write'], passthrough = false): Promise<RunJournal> {
   if (tool === 'gitea-axi' || tool === 'kubernetes-axi' || tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'technitium-axi') {
     if (!effect) throw new TypeError('Missing classified native effect')
     return { environment, action: async succeeded => effect === 'read' ? 'read' : succeeded ? 'write' : 'unknown' }
@@ -100,7 +100,7 @@ export async function prepareRunJournal(environment: Record<string, string>, too
   return { environment: { ...environment, [variable]: path }, async action(succeeded: boolean): Promise<RunAction> {
     // Falcon search submissions do not emit RTR's native journal. Missing evidence
     // must not turn a classified submission into a confirmed read.
-    const absent = succeeded && !(tool === 'falcon-axi' && variable === 'FALCON_AXI_WRITE_LOG' && effect === 'write') ? 'read' : 'unknown'
+    const absent = succeeded && !((tool === 'falcon-axi' && variable === 'FALCON_AXI_WRITE_LOG' || passthrough) && effect === 'write') ? 'read' : 'unknown'
     try {
       const content = await readFile(path, 'utf8')
       if (!content.trim()) return absent

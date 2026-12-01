@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/awx-parity.mjs",
   "tool": "@knowttl/awx-axi",
-  "version": "0.1.15",
+  "version": "0.2.0",
   "extraction": "Offline DOMAINS subcommands/flags/positionals/help; main --help and update --help; AUTH_HELP and SETUP_HELP; reviewed inventory router aliases and transport tags",
   "sources": [
     {
@@ -86,7 +86,7 @@
     },
     {
       "path": "dist/core/transport.js",
-      "sha256": "e5a1075a95919fbcebc77f9c93a88ce12d0fae144b2cc876f5c0c779144e635d"
+      "sha256": "3296569d36498b38ac365560918b024fb9d116a1965d274645c89a65a7dce760"
     },
     {
       "path": "dist/domains/activity-stream/index.js",
@@ -98,7 +98,7 @@
     },
     {
       "path": "dist/domains/api/index.js",
-      "sha256": "8df42506f8c57a2f9be38bcd0d5613281ba7a366d87355fb7ff23310d30e76f2"
+      "sha256": "f56a802d062586d182e6bd20da214b155e500a617ab4bcbd230455e82c2f70ce"
     },
     {
       "path": "dist/domains/approval/index.js",
@@ -186,14 +186,15 @@
     },
     {
       "path": "dist/skill.js",
-      "sha256": "45b317de6af2c0f3cbab088604de00d6176476b78248decaafd9c90c877c1ffc"
+      "sha256": "fc2053fc18bf210178b714a1669fd41d86bbcdf8d27fee38e01e999b2e19d412"
     }
   ],
   "globalFlagScope": "Four selection overrides accepted upstream before/after commands; inherited by every leaf. --help is universal. Version flags are bare only.",
   "targetPolicy": {
     "read": "Managed account access; reads always allowed by write policy",
     "write": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; security administration also requires Allow security administration, default OFF; for security administration: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-    "destructive": "Administrator writes switch plus the separate administrator Allow destructive deletes setting, both default OFF; preview with --dry-run, then explicit --confirm, coordination, audit and unknown-outcome recovery; security-administration deletes additionally require Allow security administration, default OFF; for deletes: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+    "destructive": "Administrator writes switch plus the separate administrator Allow destructive deletes setting, both default OFF; preview with --dry-run, then explicit --confirm, coordination, audit and unknown-outcome recovery; security-administration deletes additionally require Allow security administration, default OFF; for deletes: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+    "passthrough": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery"
   },
   "globals": [
     {
@@ -17878,279 +17879,160 @@
     },
     {
       "command": "api post",
-      "effect": "configuration write",
+      "effect": "passthrough write",
       "status": "supported",
-      "targetSlice": "b",
-      "authorization": "write",
-      "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "targetSlice": "f",
+      "authorization": "passthrough",
+      "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
       "positionals": {
         "names": [
           "<path>"
         ],
         "required": 1
       },
-      "help": "awx-axi api post <path> [--body-file <path>] [--confirm] [--dry-run]\n\nSends POST to the AWX API. Previews by default; --confirm sends it.\nRequires AWX_AXI_ALLOW_SECURITY_WRITES=1 and applicable configuration or delete gates.\nLaunch credential passwords require a private body file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\nThe method, timestamp and status go to the write journal; the payload does not.\nRequest bodies must be in a private --body-file (0600).\n\nExamples:\n  awx-axi api post jobs/1839/cancel/ --confirm",
-      "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "help": "awx-axi api post <path> [--body-file <path>]\n\nSends POST to the AWX API.\nWrites send immediately without a preview, --confirm, configuration, deletion or security gates, or a journal entry.\nAWX_AXI_READ_ONLY=1 refuses writes.\nRaw writes refuse bulk/job_launch/.\nRequest bodies must be in a private --body-file (0600).\nCredential passwords for launch, ad hoc command creation, and relaunch of jobs or ad hoc commands require a private --body-file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\n\nExamples:\n  awx-axi api post jobs/1839/cancel/",
       "flags": [
         {
           "name": "help",
           "takesValue": false,
           "description": "Command help",
-          "effect": "configuration write",
+          "effect": "passthrough write",
           "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "targetSlice": "f",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+          "stdin": false
         },
         {
           "name": "body-file",
           "description": "path to a 0600 JSON file holding the request body",
           "takesValue": true,
-          "effect": "configuration write",
+          "effect": "passthrough write",
           "status": "supported",
           "targetSlice": "c",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": true,
           "stdin": false,
-          "delivery": "TD-066 file channel: uploaded bytes, bounded private runner leaf, cleanup and redaction; never arbitrary server paths",
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
-        },
-        {
-          "name": "confirm",
-          "description": "confirm live execution",
-          "takesValue": false,
-          "effect": "configuration write",
-          "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
-        },
-        {
-          "name": "dry-run",
-          "description": "preview without mutating",
-          "takesValue": false,
-          "effect": "configuration write",
-          "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+          "delivery": "TD-066 file channel: uploaded bytes, bounded private runner leaf, cleanup and redaction; never arbitrary server paths"
         }
       ]
     },
     {
       "command": "api put",
-      "effect": "configuration write",
+      "effect": "passthrough write",
       "status": "supported",
-      "targetSlice": "b",
-      "authorization": "write",
-      "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "targetSlice": "f",
+      "authorization": "passthrough",
+      "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
       "positionals": {
         "names": [
           "<path>"
         ],
         "required": 1
       },
-      "help": "awx-axi api put <path> [--body-file <path>] [--confirm] [--dry-run]\n\nSends PUT to the AWX API. Previews by default; --confirm sends it.\nRequires AWX_AXI_ALLOW_SECURITY_WRITES=1 and applicable configuration or delete gates.\nLaunch credential passwords require a private body file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\nThe method, timestamp and status go to the write journal; the payload does not.\nRequest bodies must be in a private --body-file (0600).\n\nExamples:\n  awx-axi api put jobs/1839/cancel/ --confirm",
-      "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "help": "awx-axi api put <path> [--body-file <path>]\n\nSends PUT to the AWX API.\nWrites send immediately without a preview, --confirm, configuration, deletion or security gates, or a journal entry.\nAWX_AXI_READ_ONLY=1 refuses writes.\nRaw writes refuse bulk/job_launch/.\nRequest bodies must be in a private --body-file (0600).\nCredential passwords for launch, ad hoc command creation, and relaunch of jobs or ad hoc commands require a private --body-file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\n\nExamples:\n  awx-axi api put job_templates/7/ --body-file template.json",
       "flags": [
         {
           "name": "help",
           "takesValue": false,
           "description": "Command help",
-          "effect": "configuration write",
+          "effect": "passthrough write",
           "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "targetSlice": "f",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+          "stdin": false
         },
         {
           "name": "body-file",
           "description": "path to a 0600 JSON file holding the request body",
           "takesValue": true,
-          "effect": "configuration write",
+          "effect": "passthrough write",
           "status": "supported",
           "targetSlice": "c",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": true,
           "stdin": false,
-          "delivery": "TD-066 file channel: uploaded bytes, bounded private runner leaf, cleanup and redaction; never arbitrary server paths",
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
-        },
-        {
-          "name": "confirm",
-          "description": "confirm live execution",
-          "takesValue": false,
-          "effect": "configuration write",
-          "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
-        },
-        {
-          "name": "dry-run",
-          "description": "preview without mutating",
-          "takesValue": false,
-          "effect": "configuration write",
-          "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+          "delivery": "TD-066 file channel: uploaded bytes, bounded private runner leaf, cleanup and redaction; never arbitrary server paths"
         }
       ]
     },
     {
       "command": "api patch",
-      "effect": "configuration write",
+      "effect": "passthrough write",
       "status": "supported",
-      "targetSlice": "b",
-      "authorization": "write",
-      "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "targetSlice": "f",
+      "authorization": "passthrough",
+      "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
       "positionals": {
         "names": [
           "<path>"
         ],
         "required": 1
       },
-      "help": "awx-axi api patch <path> [--body-file <path>] [--confirm] [--dry-run]\n\nSends PATCH to the AWX API. Previews by default; --confirm sends it.\nRequires AWX_AXI_ALLOW_SECURITY_WRITES=1 and applicable configuration or delete gates.\nLaunch credential passwords require a private body file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\nThe method, timestamp and status go to the write journal; the payload does not.\nRequest bodies must be in a private --body-file (0600).\n\nExamples:\n  awx-axi api patch jobs/1839/cancel/ --confirm",
-      "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "help": "awx-axi api patch <path> [--body-file <path>]\n\nSends PATCH to the AWX API.\nWrites send immediately without a preview, --confirm, configuration, deletion or security gates, or a journal entry.\nAWX_AXI_READ_ONLY=1 refuses writes.\nRaw writes refuse bulk/job_launch/.\nRequest bodies must be in a private --body-file (0600).\nCredential passwords for launch, ad hoc command creation, and relaunch of jobs or ad hoc commands require a private --body-file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\n\nExamples:\n  awx-axi api patch job_templates/7/ --body-file changes.json",
       "flags": [
         {
           "name": "help",
           "takesValue": false,
           "description": "Command help",
-          "effect": "configuration write",
+          "effect": "passthrough write",
           "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "targetSlice": "f",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+          "stdin": false
         },
         {
           "name": "body-file",
           "description": "path to a 0600 JSON file holding the request body",
           "takesValue": true,
-          "effect": "configuration write",
+          "effect": "passthrough write",
           "status": "supported",
           "targetSlice": "c",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": true,
           "stdin": false,
-          "delivery": "TD-066 file channel: uploaded bytes, bounded private runner leaf, cleanup and redaction; never arbitrary server paths",
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
-        },
-        {
-          "name": "confirm",
-          "description": "confirm live execution",
-          "takesValue": false,
-          "effect": "configuration write",
-          "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
-        },
-        {
-          "name": "dry-run",
-          "description": "preview without mutating",
-          "takesValue": false,
-          "effect": "configuration write",
-          "status": "supported",
-          "targetSlice": "b",
-          "authorization": "write",
-          "requiredAdminControl": "Administrator-controlled per-tenant writes switch, default OFF; preview, explicit confirmation, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false,
-          "currentAdminControl": "Administrator allowWrites; AWX_AXI_ALLOW_CONFIG_WRITES derived from that switch; --confirm without --dry-run; AWX resource permission; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; for security-administration paths: each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart"
+          "delivery": "TD-066 file channel: uploaded bytes, bounded private runner leaf, cleanup and redaction; never arbitrary server paths"
         }
       ]
     },
     {
       "command": "api delete",
-      "effect": "destructive",
+      "effect": "passthrough write",
       "status": "supported",
-      "targetSlice": "d",
-      "authorization": "destructive",
-      "requiredAdminControl": "Administrator writes switch plus the separate administrator Allow destructive deletes setting, both default OFF; preview with --dry-run, then explicit --confirm, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+      "targetSlice": "f",
+      "authorization": "passthrough",
+      "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
       "positionals": {
         "names": [
           "<path>"
         ],
         "required": 1
       },
-      "help": "awx-axi api delete <path> [--confirm] [--dry-run]\n\nSends DELETE to the AWX API. Previews by default; --confirm sends it.\nRequires AWX_AXI_ALLOW_SECURITY_WRITES=1 and applicable configuration or delete gates.\nLaunch credential passwords require a private body file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1.\nThe method, timestamp and status go to the write journal; the payload does not.\n\nExamples:\n  awx-axi api delete labels/7/ --confirm",
+      "help": "awx-axi api delete <path>\n\nSends DELETE to the AWX API.\nWrites send immediately without a preview, --confirm, configuration, deletion or security gates, or a journal entry.\nAWX_AXI_READ_ONLY=1 refuses writes.\nRaw writes refuse bulk/job_launch/.\n\nExamples:\n  awx-axi api delete hosts/7/",
       "flags": [
         {
           "name": "help",
           "takesValue": false,
           "description": "Command help",
-          "effect": "destructive",
+          "effect": "passthrough write",
           "status": "supported",
-          "targetSlice": "d",
-          "authorization": "destructive",
-          "requiredAdminControl": "Administrator writes switch plus the separate administrator Allow destructive deletes setting, both default OFF; preview with --dry-run, then explicit --confirm, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false
-        },
-        {
-          "name": "confirm",
-          "description": "confirm live execution",
-          "takesValue": false,
-          "effect": "destructive",
-          "status": "supported",
-          "targetSlice": "d",
-          "authorization": "destructive",
-          "requiredAdminControl": "Administrator writes switch plus the separate administrator Allow destructive deletes setting, both default OFF; preview with --dry-run, then explicit --confirm, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
-          "secret": false,
-          "file": false,
-          "stdin": false
-        },
-        {
-          "name": "dry-run",
-          "description": "preview without mutating",
-          "takesValue": false,
-          "effect": "destructive",
-          "status": "supported",
-          "targetSlice": "d",
-          "authorization": "destructive",
-          "requiredAdminControl": "Administrator writes switch plus the separate administrator Allow destructive deletes setting, both default OFF; preview with --dry-run, then explicit --confirm, coordination, audit and unknown-outcome recovery; Allow security administration, default OFF, also required for /api/v2/ roles, tokens and personal_tokens paths, and organizations, users and teams collections, individual resources and their users, admins, teams, roles, object_roles, access_list, tokens and personal_tokens subresources; each --confirm requires a successful matching --dry-run for the same caller, sign-in family, delegation, tool instance, settings and request; each preview is single-use and lost on server restart",
+          "targetSlice": "f",
+          "authorization": "passthrough",
+          "requiredAdminControl": "Raw API read-writes mode and a role raw API grant; sends immediately without the writes switch, preview, confirmation or configuration, delete or security gates; explicit read-only on the delegation, the instance or a delegated API read grant refuses; bulk/job_launch is refused; launch credential passwords also need the administrator writes switch; audit and unknown-outcome recovery",
           "secret": false,
           "file": false,
           "stdin": false

@@ -395,7 +395,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
         + '\nThis command additionally requires administrator Allow security administration (allowSecurityAdministration). A successful matching --dry-run is required before each --confirm.\n'
     }
     if (['api post', 'api put', 'api patch', 'api delete'].includes(command ?? '')) help = help.trimEnd()
-      + '\nRequests to security-administration paths also require Allow security administration (allowSecurityAdministration); api delete also requires Allow destructive deletes (allowDeletes).\n'
+      + '\nArtium sends this request immediately, without the administrator write switch, a preview or --confirm. It needs raw API read-writes mode and a role raw API grant, and a read-only token, instance or API read grant refuses it. Launch credential passwords also need the administrator write switch.\n'
     if (['project create', 'project edit', 'job stdout', 'ad-hoc stdout'].includes(command ?? '')) {
       help = help.trimEnd() + '\nSCM URLs must have no userinfo, credential query parameters or fragments. Use --credential with SCM secrets supplied through credential create/edit --inputs-file. Already-retained AWX logs from URLs set outside Artium are AWX-held data, outside Artium SCM input protection.\n'
     }
@@ -426,7 +426,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
     else if (!help.includes(guidance)) help = help.trimEnd() + '\n' + guidance + '\n'
   }
   if (tool === 'ado-axi') {
-    const guidance = 'Artium manages the organization, profile, config and PAT. Only authorized writes receive the native write switch. api defaults to GET. POST/PATCH/PUT/DELETE require allowWrites, a server-listed relative path and a JSON --body up to 65536 bytes; decisions are journaled (TD-067). No write host/query overrides, stdin, attachment uploads or attachment downloads. pipeline runs artifact download <run-id> --name <name> delivers the unextracted ZIP, up to the protected result size limit, through the protected result path, never a file: the same caller retrieves it once within five minutes. Use pipeline watch --timeout 50 or less.'
+    const guidance = 'Artium manages the organization, profile, config and PAT. Only authorized named writes receive the native write switch. api defaults to GET. POST/PATCH/PUT/DELETE require Raw API read-writes access, not allowWrites, a relative path matching any configured write route and a JSON --body up to 65536 bytes; decisions are journaled. No write host/query overrides, stdin, attachment uploads or attachment downloads. pipeline runs artifact download <run-id> --name <name> delivers the unextracted ZIP, up to the protected result size limit, through the protected result path, never a file: the same caller retrieves it once within five minutes. Use pipeline watch --timeout 50 or less.'
     if (/^(?:Usage: |(?:Run|Use) [`'"]?)?(?:artium-axi )?ado-axi api(?:\s|$)/.test(help)) {
       help = 'ado-axi api [GET|POST|PATCH|PUT|DELETE] <relative-path> [-X|--method <method>] [--body <json>] [--content-type json|json-patch|merge-patch] [--api-version <version>] [--no-project] [--raw] [--limit <n>] [--full] [--fields <fields>]\nGET also accepts --query <query> and --host dev|vsrm|vssps|almsearch.\n'
     }

@@ -157,7 +157,7 @@ export async function runTool<Credential>(
         const classification = adapter.classify(args, input)
         if (classification.effect === 'write' && !adapter.openPassthroughs?.includes(classification.command)) adapter.authorizeOperation(classification.command, settings, args, input)
         for (const operation of adapter.nestedOperations?.(args, input) ?? []) {
-          if (operation.effect === 'write') adapter.authorizeOperation(operation.command, settings)
+          if (operation.effect === 'write' && !adapter.openPassthroughs?.includes(operation.command)) adapter.authorizeOperation(operation.command, settings)
         }
       }
       if (principal?.delegation && reference) {
@@ -222,6 +222,7 @@ export async function runTool<Credential>(
       const prepared = adapter.prepareForCaller ? await adapter.prepareForCaller(args, userId, input)
         : await adapter.prepare(args, reference!, input, { rawReadWrites })
       const awxRequiresPreview = adapter.name === 'awx-axi' && !prepared.invocation?.help
+        && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')
         && (prepared.requiresPreview || /(?:^|[ -])delete$/.test(prepared.invocation?.command ?? ''))
       const awxPreviewKey = awxRequiresPreview && reference ? createHash('sha256').update(JSON.stringify({
         userId, delegationId, family: family(), reference, args: args.filter(arg => arg !== '--dry-run' && arg !== '--confirm'), input,
@@ -285,7 +286,8 @@ export async function runTool<Credential>(
           ...(protectedResult.source === 'proxmox' ? { trustRevision: proxmoxTrust(db, reference) } : {}) })
       }
       write = prepared.write
-      const preparedJournal = await prepareRunJournal(prepared.environment, adapter.name, prepared.effect, write)
+      const preparedJournal = await prepareRunJournal(prepared.environment, adapter.name, prepared.effect, write,
+        !!adapter.openPassthroughs?.includes(prepared.invocation?.command ?? ''))
       journal = preparedJournal
       recordApiDecision('allowed')
       result = await observe(async () => {

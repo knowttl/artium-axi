@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/hybrid-inventory.ts",
   "tool": "hybrid-axi",
-  "version": "0.1.5",
-  "integrity": "sha512-iwCPxkAlwni9NRsirBv5F7lBZPHZLzvxY4nhA+VRPDAiPkEr0g2W8/bE2/3ab+5GtiXpY9PI7wJgUPkh/fYf2Q==",
+  "version": "0.1.6",
+  "integrity": "sha512-1VT+C8JuSR3yEmJHqpEFIqSFfDjyLSOZymkboVABa/ZyzNwzPs4gRvwnlpPDILypHHpPIcZTFvmKPQp5+qLUwg==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -15,7 +15,7 @@
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "558763b0bade950ef5b5f6a9372e2ae56c89a941bed956376a114ad0b1013772"
+      "sha256": "55f029c8d13fbeac3389106a52393b8f27a79f31e07c9655aa1650568551301a"
     },
     {
       "path": "dist/src/download-catalogue.js",
@@ -51,7 +51,7 @@
     },
     {
       "path": "dist/src/report-catalogue.js",
-      "sha256": "e22cca8feb6daff90efe18232db07d185b5c84a5630b1ff5322f003fa163c1b1"
+      "sha256": "3565c1600eb69af8edea7133d2e619c6cdca8b24cb5f6ab8a8ced8b4ee64ff0a"
     },
     {
       "path": "dist/src/report-file.js",
@@ -59,7 +59,7 @@
     },
     {
       "path": "dist/src/reports.js",
-      "sha256": "9f25a4430dc0330fdcc7cee8b8369f69af18dbd4558bad81141c7695031c661a"
+      "sha256": "c67bbd6e552fef70c2d1ea065dc8aebb7fd47f6b659428536501dc61152a295a"
     },
     {
       "path": "dist/src/response-diagnostics.js",
@@ -95,7 +95,7 @@
     },
     {
       "path": "dist/src/transport-core.js",
-      "sha256": "99c81f558aa6a4a26af6141f7fce423a75c498d153d9ac9ded6d58cb24e00589"
+      "sha256": "87e2ca12b5dc65ba8f62ccf0b3f7d86f8b0c7ce7fd8ac86c5392a5d305222fe6"
     },
     {
       "path": "dist/src/transport.js",
@@ -190,7 +190,7 @@
       }
     }
   },
-  "skillSha256": "89f8a9d5fc5d7afdaee0b44fc5e09b7c2380df9fce09166bf62f9d70063c92fe",
+  "skillSha256": "b7c53fabc7bb5901968f18716473aba6a5aa49939410b908e3f1464d17323260",
   "nativeWriteSettings": {
     "supportedOperations": [
       "convertQuickScan",
@@ -232,7 +232,7 @@
       "files": "uploaded leaves only",
       "downloads": "artium-axi download only; authenticated one-shot CLI verified save"
     },
-    "nativeWrites": "native preview, operation allow-list, execute, exact confirm and durable journal"
+    "nativeWrites": "Named writes use native preview, operation allow-list, execute, exact confirm and durable journal. API post, put, patch and delete send once without preview, confirmation or journal; HYBRID_AXI_READ_ONLY and the environment-profile bar still refuse them. Hosted API writes require read-writes mode, an instance role raw grant and a match to any configured write routes."
   },
   "discovery": {
     "commands": [
@@ -253,13 +253,25 @@
     "example": [
       "quota"
     ],
-    "help": "hybrid-axi quota\nArtium manages the API key and fixed Hybrid Analysis origin. Submissions, YARA mutations, consuming matches and the four reviewed archive downloads are off by default and selected independently; administrator-enabled operations still require native preview, --execute, exact --confirm and journal. Quick scans transmit the supplied sample or URL as read exceptions. File flags accept uploaded leaves; body-file also accepts explicit stdin (-). Use artium-axi download --help for authenticated one-shot CLI verified saving and live-malware warnings.\n"
+    "help": "hybrid-axi quota\nArtium manages the API key and fixed Hybrid Analysis origin. Submissions, YARA mutations, consuming matches and the four reviewed archive downloads are off by default and selected independently; administrator-enabled operations still require native preview, --execute, exact --confirm and journal. API writes send once when the Raw API mode and role allow it. Quick scans transmit the supplied sample or URL as read exceptions. File flags accept uploaded leaves; body-file also accepts explicit stdin (-). Use artium-axi download --help for authenticated one-shot CLI verified saving and live-malware warnings.\n"
   },
   "suggestionFields": [
     "help"
   ],
   "format": "TOON",
   "commands": [
+    {
+      "command": "api delete",
+      "effect": "write",
+      "flags": {
+        "help": "Show help; default false",
+        "config": "Config path; default platform config",
+        "profile": "Profile name; default profile precedence",
+        "labs": "Select experimental Labs API; default stable",
+        "body": "JSON request body sent as application/json; default none",
+        "form": "JSON object sent as form fields, arrays repeat a field; default none"
+      }
+    },
     {
       "command": "api get",
       "effect": "read",
@@ -271,6 +283,42 @@
         "full": "All fields and untruncated text; default false",
         "limit": "Local row limit; default 100; --full does not change it",
         "labs": "Select experimental Labs API; default stable"
+      }
+    },
+    {
+      "command": "api patch",
+      "effect": "write",
+      "flags": {
+        "help": "Show help; default false",
+        "config": "Config path; default platform config",
+        "profile": "Profile name; default profile precedence",
+        "labs": "Select experimental Labs API; default stable",
+        "body": "JSON request body sent as application/json; default none",
+        "form": "JSON object sent as form fields, arrays repeat a field; default none"
+      }
+    },
+    {
+      "command": "api post",
+      "effect": "write",
+      "flags": {
+        "help": "Show help; default false",
+        "config": "Config path; default platform config",
+        "profile": "Profile name; default profile precedence",
+        "labs": "Select experimental Labs API; default stable",
+        "body": "JSON request body sent as application/json; default none",
+        "form": "JSON object sent as form fields, arrays repeat a field; default none"
+      }
+    },
+    {
+      "command": "api put",
+      "effect": "write",
+      "flags": {
+        "help": "Show help; default false",
+        "config": "Config path; default platform config",
+        "profile": "Profile name; default profile precedence",
+        "labs": "Select experimental Labs API; default stable",
+        "body": "JSON request body sent as application/json; default none",
+        "form": "JSON object sent as form fields, arrays repeat a field; default none"
       }
     },
     {

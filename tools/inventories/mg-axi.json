@@ -1,11 +1,11 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "mg-axi",
-  "version": "0.1.21",
-  "integrity": "sha512-r7vCNTWI38qKd6hmSjytfw4jsib52hWBg26pwCNtCQOPdXXwckUhkQ/U+DY4T4yH0Hex8i5bD/xD0ZJTv1+xTw==",
+  "version": "0.1.22",
+  "integrity": "sha512-mzLhBjXnsXmVSP5QbkED8zsrtEXhU0dO3R4GwlYOQOnGuxKvLzVW8jNdvfzwUYSlhiDwF4v6NezSr29VLoGzFg==",
   "parserEvidence": "Installed pinned catalogue exports",
-  "packageManifestSha256": "c68d809e2ee7e5214103280215d0ec08e398de9163beaf4cc911af998196c735",
-  "skillSha256": "7c45262eed6d4d2c06802be3a8435f70caa079608346b4ff4673205254ea2cc9",
+  "packageManifestSha256": "125ebe74e29ebd1c90d25b40b77500b120d095e5d3cff929f1dad30a91ee1436",
+  "skillSha256": "6f3471eabbe5a444e1b08e34024deec8fa58b52bc3fa7ea872d63dced194c9ee",
   "environment": [
     {
       "name": "MG_AXI_CONFIG"
@@ -47,7 +47,7 @@
     },
     {
       "path": "dist/mutations.js",
-      "sha256": "4addd6cdfe711b6b55bbd0a7cf1973b40510a2cc68082e7bf0a08f4e09f1807a"
+      "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
     },
     {
       "path": "dist/msal-app-provider.js",
@@ -101,7 +101,7 @@
       },
       {
         "path": "dist/mutations.js",
-        "sha256": "4addd6cdfe711b6b55bbd0a7cf1973b40510a2cc68082e7bf0a08f4e09f1807a"
+        "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
       }
     ]
   },
@@ -202,11 +202,11 @@
     "sources": [
       {
         "path": "dist/catalogue.js",
-        "sha256": "e27e659c6e4f076f0e76f189766ca7aec6d215cbb0a6ff6905c4d01c969b5491"
+        "sha256": "2106f1be23a607bfa08ef19a7fd933050f1068c9db5e0c8415edcda192126bff"
       },
       {
         "path": "dist/cli.js",
-        "sha256": "82dc28873691debf768a45e4699fe8931d57db40da20b85df1ca06030c454eb5"
+        "sha256": "6bf10c7b558d40266e1aa22a8573bc1253a99956be48f584588822da99238ba5"
       },
       {
         "path": "dist/profiles.js",
@@ -218,7 +218,7 @@
       },
       {
         "path": "dist/mutations.js",
-        "sha256": "4addd6cdfe711b6b55bbd0a7cf1973b40510a2cc68082e7bf0a08f4e09f1807a"
+        "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
       }
     ]
   },
@@ -302,7 +302,7 @@
       "stdin": "cursor - only",
       "files": "security hunting query or mail rule create/update only: one UTF-8 query.kql or rule.json upload, at most 64 KiB; fixed runner leaf name",
       "cursor": "opaque token or stdin; never a path",
-      "api": "reviewed GET routes, plus POST, PUT, PATCH and DELETE only in the Raw API read-writes mode; pinned Graph destination, built-in denials and native write gates retained"
+      "api": "reviewed GET routes, plus POST, PUT, PATCH and DELETE only in the Raw API read-writes mode, sent once without a write grant, preview or confirmation; pinned Graph destination, built-in denials, the batch and beta profile gates and MG_AXI_READ_ONLY retained"
     },
     "sensitiveFlags": [
       "cursor",
@@ -339,22 +339,25 @@
       "reason": "Pinned 73 MiB operation inventory exceeds the default 128 MiB heap; fake read/write probes measure the bounded adapter allowance."
     },
     "nativeGates": [
-      "configured writes.allowWrites",
-      "configured writes.operations",
-      "v1.0 operation scope",
-      "--execute",
-      "--confirm for disruptive writes",
-      "durable intent before single send",
-      "durable outcome"
+      "configured writes.allowWrites for named writes",
+      "configured writes.operations for named writes",
+      "v1.0 operation scope for named writes",
+      "--execute for named writes",
+      "--confirm for disruptive named writes",
+      "durable intent before single named send",
+      "durable named outcome",
+      "MG_AXI_READ_ONLY for every write",
+      "rawBatch for raw /$batch",
+      "preview for raw beta writes"
     ],
     "parserSources": [
       {
         "path": "dist/catalogue.js",
-        "sha256": "e27e659c6e4f076f0e76f189766ca7aec6d215cbb0a6ff6905c4d01c969b5491"
+        "sha256": "2106f1be23a607bfa08ef19a7fd933050f1068c9db5e0c8415edcda192126bff"
       },
       {
         "path": "dist/cli.js",
-        "sha256": "82dc28873691debf768a45e4699fe8931d57db40da20b85df1ca06030c454eb5"
+        "sha256": "6bf10c7b558d40266e1aa22a8573bc1253a99956be48f584588822da99238ba5"
       },
       {
         "path": "dist/mail-message-writes.js",
@@ -378,7 +381,7 @@
       },
       {
         "path": "dist/mutations.js",
-        "sha256": "4addd6cdfe711b6b55bbd0a7cf1973b40510a2cc68082e7bf0a08f4e09f1807a"
+        "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
       }
     ]
   },

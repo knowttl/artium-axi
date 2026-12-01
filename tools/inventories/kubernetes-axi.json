@@ -2,12 +2,12 @@
   "generatedBy": "scripts/kubernetes-inventory.ts",
   "tool": "kubernetes-axi",
   "package": "@knowttl/kubernetes-axi",
-  "version": "0.1.6",
-  "integrity": "sha512-mS6Nji93WKZ8N6iU9ETH3wzPi/C0bf3CR+ZKLB8/IVVc3MtOp16tR93wgEl0Bw3KHTT3Kl4b6dtKpw/COTxs/g==",
+  "version": "0.1.7",
+  "integrity": "sha512-fj4GIjmokY7YCsp3UZsi6LnqmHQ9kcJWDHBvKks63OcaFvJlm02qB5juyQOkjrQUEES6A2C/PHwOjCtjfpZqiw==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "9f6d6c4a375b11ae4a664701f9dee187778bfdfddc053b9278f1e1f183f5b4ed"
+      "sha256": "c118e77150a36ceb658d2d920dd02d7df7bf882c6e707843b2f857d3b8336ade"
     },
     {
       "path": "axi-credential.schema.json",
@@ -67,11 +67,11 @@
     },
     {
       "path": "dist/grammar.d.ts",
-      "sha256": "108b3eedec31e44323b877d22269673423e2e4e0a29d32302232ecd5c3d40ab9"
+      "sha256": "d093a1d140c58b2aa17a1fb28786c25f2805fa421e2f2226240b3c8507ea2889"
     },
     {
       "path": "dist/grammar.js",
-      "sha256": "25459ae5b3397f9e9aa29df5f9258dde0c1ddcb50070cfbdc28662cc9a659274"
+      "sha256": "29c6d619042474a158c53412b481ffb6b5c11850b9996b27d0bca0ed38723b02"
     },
     {
       "path": "dist/hosted-session.d.ts",
@@ -91,11 +91,11 @@
     },
     {
       "path": "dist/metadata-pin.d.ts",
-      "sha256": "13c6a65db39f72a53ec0646d56a4f3f458ee8476b83a77f2596f93496f8500ad"
+      "sha256": "cbe7644f76e4bd32457d62e0e689f39dcd494b7bd26cb6a936421cddf9c55e03"
     },
     {
       "path": "dist/metadata-pin.js",
-      "sha256": "8d83c744ed8abc322a116dccdab17766bc764340fa91781d0a06aaf2cbd61a33"
+      "sha256": "5e3329ba4f312bea1a234841e470f527f1ece05c5576ae6cc77f881a797d301f"
     },
     {
       "path": "dist/mutations.d.ts",
@@ -103,7 +103,7 @@
     },
     {
       "path": "dist/mutations.js",
-      "sha256": "b7a1935ff061f0045fe028d6d2d1ccaa99e6dbc3332587aa7da56d91bcf9d8e6"
+      "sha256": "6f0943e1585456995bab4cb8b4d2353d2240b22d34b42ccf255dfcd22849325e"
     },
     {
       "path": "dist/native.d.ts",
@@ -155,11 +155,11 @@
     },
     {
       "path": "dist/route-policy.d.ts",
-      "sha256": "cf6ab6d22d5d2933c5c90c2bb3757d930efef7b7278c9fcdb07e104892441502"
+      "sha256": "28bda9eedb3aac36ec572795af507badaf515b7464b4fbcd96e3c44cee47f876"
     },
     {
       "path": "dist/route-policy.js",
-      "sha256": "0f658d088e1a75d617dab5e79af13b02e63f237fd94e916aa7ef6501cf9881f3"
+      "sha256": "5700b2dc3c8fba3113ad6f92ef563fb28d384ba0c695aaf9f123cd574fec8660"
     },
     {
       "path": "dist/runner.d.ts",
@@ -167,15 +167,15 @@
     },
     {
       "path": "dist/runner.js",
-      "sha256": "33c7f2d8e4fbf6b2069aa8afd2108ec0350bc84c5edb96916a2d7c8353391923"
+      "sha256": "c15e7e1d4a8f71d781a651164f8c886dfacaa68d78989472cf77beb95196c694"
     },
     {
       "path": "dist/transport.d.ts",
-      "sha256": "0e7659e3ec3028e306a488ac5a64279abe2fa25462d20a01745601e84f3d3b47"
+      "sha256": "b5d82e2a8b474ea7ad2dc42615b20bec230151cfc78f43e57058afabd08165c9"
     },
     {
       "path": "dist/transport.js",
-      "sha256": "e71aeb5a6f7104b5f21e92834e9201ba39e63c25159537ec6606942c6ae31a6b"
+      "sha256": "332a4e71d5d8df01d20f92f7f271d93fbd149b26732a3562fb812a3334e7ad67"
     },
     {
       "path": "dist/workspace-tar.d.ts",
@@ -195,7 +195,7 @@
     },
     {
       "path": "skills/kubernetes-axi/SKILL.md",
-      "sha256": "9f377d05d6e3bd8d931ba365cfa75a181b5a751cfa2e8c124b67dd842f8c0213"
+      "sha256": "b4c3166965eafe7268371b1883f3c3afd549d7fdcaaa102eb1cc95efeffcb639"
     }
   ],
   "credentialSchema": {
@@ -337,7 +337,6 @@
       "as-current-user",
       "as-group",
       "as-uid",
-      "attach",
       "auth-provider",
       "auth-provider-arg",
       "cache-dir",
@@ -378,12 +377,10 @@
       "profile-output",
       "proxy-url",
       "server",
-      "stdin",
       "template",
       "tls-server-name",
       "token",
       "trust-exec",
-      "tty",
       "username",
       "www"
     ],
@@ -393,7 +390,7 @@
       "setup",
       "update"
     ],
-    "nativeWrites": "administrator-enabled prepare/preview/confirm and server-dry-run; direct mutations refused",
+    "nativeWrites": "native -- cluster writes are open passthroughs sent directly without preview or confirmation; only explicit read-only refuses them. Administrator-enabled prepare/preview/confirm and server-dry-run keep their gates. Native file, stdin and execution input stay refused.",
     "streams": "bounded byte sessions require explicit per-caller kind grants; mutation kinds also require Allow writes"
   },
   "commands": [
@@ -1148,6 +1145,1760 @@
         "help": "boolean"
       },
       "shortFlags": {}
+    },
+    {
+      "command": "native -- annotate",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "all-namespaces": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "field-selector": "value",
+        "help": "boolean",
+        "list": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "overwrite": "boolean",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "resource-version": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "A": "all-namespaces",
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- apply",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "cascade": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "force": "boolean",
+        "force-conflicts": "boolean",
+        "grace-period": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "openapi-patch": "boolean",
+        "output": "value",
+        "overwrite": "boolean",
+        "prune": "boolean",
+        "prune-allowlist": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "server-side": "boolean",
+        "show-managed-fields": "boolean",
+        "timeout": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "wait": "boolean",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- apply set-last-applied",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "create-annotation": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- auth reconcile",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "remove-extra-permissions": "boolean",
+        "remove-extra-subjects": "boolean",
+        "request-timeout": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- autoscale",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "cpu-percent": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "max": "value",
+        "min": "value",
+        "name": "value",
+        "namespace": "value",
+        "output": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- certificate",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- certificate approve",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "force": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- certificate deny",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "force": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- cordon",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "selector": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "raw": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean",
+        "windows-line-endings": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create clusterrole",
+      "effect": "write",
+      "flags": {
+        "aggregation-rule": "value",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "non-resource-url": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "resource": "value",
+        "resource-name": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "verb": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create clusterrolebinding",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "clusterrole": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "group": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "serviceaccount": "value",
+        "show-managed-fields": "boolean",
+        "user": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create configmap",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "append-hash": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "from-literal": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create cronjob",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "image": "value",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "restart": "value",
+        "save-config": "boolean",
+        "schedule": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create deployment",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "image": "value",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "port": "value",
+        "replicas": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "r": "replicas",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create ingress",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "annotation": "value",
+        "class": "value",
+        "default-backend": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "rule": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create job",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "from": "value",
+        "help": "boolean",
+        "image": "value",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create namespace",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create poddisruptionbudget",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "max-unavailable": "value",
+        "min-available": "value",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create priorityclass",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "description": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "global-default": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "preemption-policy": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "value": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create quota",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "hard": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "scopes": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create role",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "resource": "value",
+        "resource-name": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "verb": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create rolebinding",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "clusterrole": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "group": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "role": "value",
+        "save-config": "boolean",
+        "serviceaccount": "value",
+        "show-managed-fields": "boolean",
+        "user": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create secret",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create secret docker-registry",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "append-hash": "boolean",
+        "disable-compression": "boolean",
+        "docker-email": "value",
+        "docker-server": "value",
+        "docker-username": "value",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create secret generic",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "append-hash": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "from-literal": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "type": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create secret tls",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "append-hash": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create service",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create service clusterip",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "clusterip": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "tcp": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create service externalname",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "external-name": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "tcp": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create service loadbalancer",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "tcp": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create service nodeport",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "node-port": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "tcp": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- create serviceaccount",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- debug",
+      "effect": "write",
+      "flags": {
+        "arguments-only": "boolean",
+        "attach": "boolean",
+        "container": "value",
+        "copy-to": "value",
+        "disable-compression": "boolean",
+        "env": "value",
+        "help": "boolean",
+        "image": "value",
+        "image-pull-policy": "value",
+        "keep-annotations": "boolean",
+        "keep-init-containers": "boolean",
+        "keep-labels": "boolean",
+        "keep-liveness": "boolean",
+        "keep-readiness": "boolean",
+        "keep-startup": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "profile": "value",
+        "quiet": "boolean",
+        "replace": "boolean",
+        "request-timeout": "value",
+        "same-node": "boolean",
+        "set-image": "value",
+        "share-processes": "boolean",
+        "stdin": "boolean",
+        "target": "value",
+        "tty": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "c": "container",
+        "h": "help",
+        "n": "namespace",
+        "q": "quiet",
+        "i": "stdin",
+        "t": "tty",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- delete",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "all-namespaces": "boolean",
+        "cascade": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-selector": "value",
+        "force": "boolean",
+        "grace-period": "value",
+        "help": "boolean",
+        "ignore-not-found": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "now": "boolean",
+        "output": "value",
+        "raw": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "wait": "boolean",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "A": "all-namespaces",
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- drain",
+      "effect": "write",
+      "flags": {
+        "chunk-size": "value",
+        "delete-emptydir-data": "boolean",
+        "disable-compression": "boolean",
+        "disable-eviction": "boolean",
+        "dry-run": "value",
+        "force": "boolean",
+        "grace-period": "value",
+        "help": "boolean",
+        "ignore-daemonsets": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "pod-selector": "value",
+        "request-timeout": "value",
+        "selector": "value",
+        "skip-wait-for-delete-timeout": "value",
+        "timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- expose",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "cluster-ip": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "external-ip": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "labels": "value",
+        "load-balancer-ip": "value",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "name": "value",
+        "namespace": "value",
+        "output": "value",
+        "override-type": "value",
+        "overrides": "value",
+        "port": "value",
+        "protocol": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "selector": "value",
+        "session-affinity": "value",
+        "show-managed-fields": "boolean",
+        "target-port": "value",
+        "type": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "l": "labels",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- label",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "all-namespaces": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "field-selector": "value",
+        "help": "boolean",
+        "list": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "overwrite": "boolean",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "resource-version": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "A": "all-namespaces",
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- patch",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "patch": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "show-managed-fields": "boolean",
+        "type": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "p": "patch",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- replace",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "cascade": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "force": "boolean",
+        "grace-period": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "raw": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "timeout": "value",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "wait": "boolean",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- rollout",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- rollout pause",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- rollout restart",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- rollout resume",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- rollout undo",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "to-revision": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- run",
+      "effect": "write",
+      "flags": {
+        "allow-missing-template-keys": "boolean",
+        "annotations": "value",
+        "cascade": "value",
+        "command": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "env": "value",
+        "expose": "boolean",
+        "field-manager": "value",
+        "force": "boolean",
+        "grace-period": "value",
+        "help": "boolean",
+        "image": "value",
+        "image-pull-policy": "value",
+        "labels": "value",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "override-type": "value",
+        "overrides": "value",
+        "pod-running-timeout": "value",
+        "port": "value",
+        "quiet": "boolean",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "restart": "value",
+        "save-config": "boolean",
+        "show-managed-fields": "boolean",
+        "timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "wait": "boolean",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "l": "labels",
+        "n": "namespace",
+        "o": "output",
+        "q": "quiet",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- scale",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "current-replicas": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "replicas": "value",
+        "request-timeout": "value",
+        "resource-version": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set env",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "containers": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "env": "value",
+        "field-manager": "value",
+        "from": "value",
+        "help": "boolean",
+        "keys": "value",
+        "list": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "overwrite": "boolean",
+        "prefix": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "resolve": "boolean",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "c": "containers",
+        "e": "env",
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set image",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set resources",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "containers": "value",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "limits": "value",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "requests": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "c": "containers",
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set selector",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "resource-version": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set serviceaccount",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "record": "boolean",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- set subject",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "group": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "recursive": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "serviceaccount": "value",
+        "show-managed-fields": "boolean",
+        "user": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "R": "recursive",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- taint",
+      "effect": "write",
+      "flags": {
+        "all": "boolean",
+        "allow-missing-template-keys": "boolean",
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "field-manager": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "output": "value",
+        "overwrite": "boolean",
+        "request-timeout": "value",
+        "selector": "value",
+        "show-managed-fields": "boolean",
+        "v": "value",
+        "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "o": "output",
+        "l": "selector",
+        "v": "v"
+      }
+    },
+    {
+      "command": "native -- uncordon",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "dry-run": "value",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "selector": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      },
+      "shortFlags": {
+        "h": "help",
+        "n": "namespace",
+        "l": "selector",
+        "v": "v"
+      }
     }
   ],
   "writeCommands": [
@@ -2617,6 +4368,62 @@
       "native -- version",
       "auth status",
       "doctor",
+      "native -- annotate",
+      "native -- apply",
+      "native -- apply set-last-applied",
+      "native -- auth reconcile",
+      "native -- autoscale",
+      "native -- certificate",
+      "native -- certificate approve",
+      "native -- certificate deny",
+      "native -- cordon",
+      "native -- create",
+      "native -- create clusterrole",
+      "native -- create clusterrolebinding",
+      "native -- create configmap",
+      "native -- create cronjob",
+      "native -- create deployment",
+      "native -- create ingress",
+      "native -- create job",
+      "native -- create namespace",
+      "native -- create poddisruptionbudget",
+      "native -- create priorityclass",
+      "native -- create quota",
+      "native -- create role",
+      "native -- create rolebinding",
+      "native -- create secret",
+      "native -- create secret docker-registry",
+      "native -- create secret generic",
+      "native -- create secret tls",
+      "native -- create service",
+      "native -- create service clusterip",
+      "native -- create service externalname",
+      "native -- create service loadbalancer",
+      "native -- create service nodeport",
+      "native -- create serviceaccount",
+      "native -- debug",
+      "native -- delete",
+      "native -- drain",
+      "native -- expose",
+      "native -- label",
+      "native -- patch",
+      "native -- replace",
+      "native -- rollout",
+      "native -- rollout pause",
+      "native -- rollout restart",
+      "native -- rollout resume",
+      "native -- rollout undo",
+      "native -- run",
+      "native -- scale",
+      "native -- set",
+      "native -- set env",
+      "native -- set image",
+      "native -- set resources",
+      "native -- set selector",
+      "native -- set serviceaccount",
+      "native -- set subject",
+      "native -- taint",
+      "native -- uncordon",
       "prepare -- <mutation>",
       "preview <request-key>",
       "confirm <request-key> --digest <exact-digest>",
@@ -2639,6 +4446,6 @@
       "get",
       "pods"
     ],
-    "help": "Read Kubernetes with the managed HTTPS origin, identity and cluster CA.\nUse compact get for bounded metadata, including Secret metadata without credential bytes.\nUse native -- for reviewed upstream reads and formats; rollout status requires --watch=false.\nIssuing CA trust is supported. Managed token and client-certificate reads and mutation workflows also support saved strict leaf pins. Native kubeconfig certificates, credential helpers, TLS server-name overrides and hosted byte sessions remain refused with pins.\nAdministrator-enabled mutations require prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>; server-dry-run -- <mutation> is separately explicit.\nUse workspace create to stage regular files and session start for one bounded operation. Every session kind needs an explicit caller grant in administrator native settings; mutation kinds also require Allow writes.\nUse session show/output/confirm/cancel and session artifact for owned recovery and verified bytes. Workspace references use workspace:<path>; copy downloads use artifact:<path>.\nLogs and watch sessions start immediately as reads; other session kinds require native preview and exact-digest confirmation.\nUse an explicitly granted port-forward session with tunnel <session-id> --port <remote-port> for authenticated forwarding to local 127.0.0.1 listeners.\nService-account token issuance requires Allow writes and acquireCredential=true; use native prepare/preview/confirm, then credential <result-id> --credential-fd <fd> for one-shot delivery to a private writable pipe or socket numbered 5 or higher.\nLocal configuration, impersonation and interactive execution remain unavailable.\n"
+    "help": "Read Kubernetes with the managed HTTPS origin, identity and cluster CA.\nUse compact get for bounded metadata, including Secret metadata without credential bytes.\nUse native -- for reviewed upstream reads and formats; rollout status requires --watch=false.\nNative cluster writes such as native -- patch, native -- delete and native -- create --raw=<route> are sent directly without preview or confirmation; only explicit read-only refuses them. File, stdin and remote manifest input stay unavailable for native writes.\nIssuing CA trust is supported. Managed token and client-certificate reads and mutation workflows also support saved strict leaf pins. Native kubeconfig certificates, credential helpers, TLS server-name overrides and hosted byte sessions remain refused with pins.\nAdministrator-enabled mutations require prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>; server-dry-run -- <mutation> is separately explicit.\nUse workspace create to stage regular files and session start for one bounded operation. Every session kind needs an explicit caller grant in administrator native settings; mutation kinds also require Allow writes.\nUse session show/output/confirm/cancel and session artifact for owned recovery and verified bytes. Workspace references use workspace:<path>; copy downloads use artifact:<path>.\nLogs and watch sessions start immediately as reads; other session kinds require native preview and exact-digest confirmation.\nUse an explicitly granted port-forward session with tunnel <session-id> --port <remote-port> for authenticated forwarding to local 127.0.0.1 listeners.\nService-account token issuance requires Allow writes and acquireCredential=true; use native prepare/preview/confirm, then credential <result-id> --credential-fd <fd> for one-shot delivery to a private writable pipe or socket numbered 5 or higher.\nLocal configuration, impersonation and interactive execution remain unavailable.\n"
   }
 }

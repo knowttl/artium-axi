@@ -67,15 +67,28 @@ test('AWX security administration defaults off even with writes and deletes enab
           next: expect.stringContaining('Allow security administration') } })
       }
     }
-    db.exec(`UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["PATCH **"]}' WHERE name = 'awx-axi';
-      UPDATE role_tools SET raw_api = 1 WHERE tool = 'awx-axi'`)
-    for (const path of ['users/42/', 'teams/42/', 'roles/7/users/', 'tokens/8/', 'organizations/42/',
-      'organizations/42/users/', 'organizations/42/admins/', 'organizations/42/teams/', 'teams/42/users/']) {
-      const response = await run(['api', 'patch', path, '--confirm'])
-      expect(response.json(), path).toMatchObject({ error: { code: 'FLAG_BLOCKED',
-        next: expect.stringContaining('Allow security administration') } })
-    }
     expect(JSON.parse(await send('/__evidence'))).toEqual({ requests: [], mutations: 0 })
+  })
+}, 60_000)
+
+test('AWX raw api writes send once with the write switch off and refuse only under explicit read-only', async () => {
+  await withReadService(async ({ db, run, send }) => {
+    db.exec(`UPDATE tools SET native_settings = '{"allowWrites":false}', raw_api_mode = 'read-writes' WHERE name = 'awx-axi';
+      UPDATE role_tools SET raw_api = 1 WHERE tool = 'awx-axi'`)
+    const files = [{ name: 'body.json', contentBase64: Buffer.from('{"description":"synthetic"}').toString('base64') }]
+    for (const path of ['users/42/', 'organizations/42/']) {
+      const before = JSON.parse(await send('/__evidence')).mutations
+      const response = await run(['api', 'patch', path, '--body-file', 'body.json'], files)
+      expect(response.json(), response.body).toMatchObject({ exitCode: 0 })
+      expect(JSON.parse(await send('/__evidence')).mutations).toBe(before + 1)
+    }
+    const before = JSON.parse(await send('/__evidence'))
+    const bulk = await run(['api', 'post', 'bulk/job_launch/', '--body-file', 'body.json'], files)
+    expect(bulk.json().stdout, bulk.body).toContain('refuses bulk/job_launch/')
+    db.exec(`UPDATE credentials SET read_only = 1 WHERE tool = 'awx-axi'`)
+    const readOnly = await run(['api', 'patch', 'users/42/', '--body-file', 'body.json'], files)
+    expect(readOnly.json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
+    expect(JSON.parse(await send('/__evidence'))).toEqual(before)
   })
 }, 60_000)
 
@@ -114,9 +127,11 @@ test('AWX ordinary associations and team credentials need only Allow writes', as
     for (const args of cases) {
       const before = JSON.parse(await send('/__evidence')).mutations
       const inputFiles = args[0] === 'api' ? files : undefined
-      const preview = await run([...args, '--dry-run'], inputFiles)
-      expect(preview.json(), preview.body).toMatchObject({ exitCode: 0 })
-      const confirmed = await run([...args, '--confirm'], inputFiles)
+      if (args[0] !== 'api') {
+        const preview = await run([...args, '--dry-run'], inputFiles)
+        expect(preview.json(), preview.body).toMatchObject({ exitCode: 0 })
+      }
+      const confirmed = await run(args[0] === 'api' ? args : [...args, '--confirm'], inputFiles)
       expect(confirmed.json(), confirmed.body).toMatchObject({ exitCode: 0 })
       expect(JSON.parse(await send('/__evidence')).mutations).toBe(before + 1)
     }

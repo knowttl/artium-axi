@@ -102,9 +102,11 @@ export function createDelegation(db: Database.Database, creatorId: string, input
   }) }
   const sshGrants = scope.tools.filter(item => item.tool === 'ssh-axi')
   if (sshGrants.some(item => item.commands?.includes('exec')) && !sshGrants.some(item => item.commands === undefined)) {
-    const missing = sshExecPrerequisites.filter(required => !sshGrants.some(item => item.commands?.includes(required.command)))
+    const execWrites = sshGrants.some(item => item.apiWrites && item.commands?.includes('exec'))
+    const missing = sshExecPrerequisites.filter(required => !sshGrants.some(item => item.commands?.includes(required.command)
+      && (!execWrites || required.effect === 'read' || item.apiWrites)))
     if (missing.length) throw new ArtiumError('INVALID_INPUT',
-      `SSH exec requires missing picks: ${missing.map(item => `ssh-axi:${item.command}`).join(', ')}.`)
+      `SSH exec requires missing picks: ${missing.map(item => `${execWrites && item.effect === 'write' ? '--api-write ' : ''}ssh-axi:${item.command}`).join(', ')}.`)
   }
   const active = db.prepare('SELECT count(*) AS count FROM delegations WHERE creator_id = ? AND revoked_at IS NULL AND expires_at > ?')
     .get(creatorId, now) as { count: number }
@@ -131,7 +133,7 @@ export function checkDelegation(scopeJson: string, readOnly: boolean, adapter: A
     || tool === 'proxmox-axi' && ['transfer get /nodes/{node}/qemu/{vmid}/agent/file-read',
     'transfer get /nodes/{node}/storage/{storage}/file-restore/download'].includes(command)
   const proxmoxStream = tool === 'proxmox-axi' && proxmox.streamCommands.some(route => route.command === command)
-  const apiReadGrant = effect === 'write' && apiCommand(adapter, command) && !grants.some(item => item.apiWrites && item.commands?.includes(command))
+  const apiReadGrant = effect === 'write' && !help && apiCommand(adapter, command) && !grants.some(item => item.apiWrites && item.commands?.includes(command))
   if ((!wide && !exact) || (requiresExact(tool, command) && !exact) || (readOnly && (effect !== 'read' || credentialCommand || download || proxmoxStream)) || apiReadGrant) {
     throw new ArtiumError('DELEGATED_SCOPE_DENIED')
   }
@@ -240,7 +242,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (classification, invocation) => {
       const { command, effect } = classification
       const open = adapter.openPassthroughs?.includes(command)
-      const raw = open && adapter.rawApi?.commands.includes(command)
+      const raw = open && adapter.rawApi?.commands.some(prefix => command === prefix || command.startsWith(`${prefix} `))
       const usable = candidates(command)
       if (!usable.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
       if (effect === 'write' && apiCommand(adapter, command)) {

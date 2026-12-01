@@ -88,7 +88,7 @@ test.each(cases)('$tool reads through the installed public client with managed c
     expect(await evidence()).toMatchObject({ requests: [{ method: 'GET', path: item.path, canaryReceived: true }] })
     expect(readdirSync(join(directory, 'calls'))).toEqual([])
     const tools = (await app.inject({ url: '/v1/tools', headers })).json().tools
-    expect(tools).toMatchObject([{ name: item.tool, readOnly: true }])
+    expect(tools).toMatchObject([{ name: item.tool, readOnly: item.tool !== 'gitea-axi' }])
     expect((await cli(['tools', 'show', item.tool])).stdout).toContain(`artium-axi --instance <name> ${item.tool}`)
     expect((await cli([item.tool, ...item.args, '--help'])).stdout).toContain('help')
     expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain(item.secret)
@@ -109,6 +109,19 @@ test.each([
     expect(document.flags).toEqual({ catalogue: 'value', format: 'value', help: 'boolean', offset: 'value', view: 'value' })
     expect(document.examples).toEqual([`${command} --help`])
     expect((await evidence()).requests).toEqual([])
+  })
+})
+
+test('Gitea API PATCH forwards once with named writes off and stops at an explicitly read-only instance', async () => {
+  await withTool(cases[2], async ({ app, db, headers, evidence }) => {
+    const args = ['api', 'PATCH', 'repos/example/project/issues/42', '--raw-field', 'title=Synthetic passthrough title']
+    const sent = await app.inject({ method: 'POST', url: '/v1/tools/gitea-axi/run', headers, payload: { args } })
+    expect(sent.json()).toMatchObject({ exitCode: 0, stdout: expect.stringContaining('Synthetic passthrough title') })
+    expect((await evidence()).requests).toEqual([{ method: 'PATCH', path: '/api/v1/repos/example/project/issues/42', canaryReceived: true }])
+    db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'gitea-axi'").run()
+    const refused = await app.inject({ method: 'POST', url: '/v1/tools/gitea-axi/run', headers, payload: { args } })
+    expect(refused.json().error.code).toBe('FLAG_BLOCKED')
+    expect((await evidence()).requests).toHaveLength(1)
   })
 })
 
@@ -149,7 +162,7 @@ test('Gitea named item reads preserve selectors and redact upstream secret field
 })
 
 test.each([
-  ['api', 'POST', 'repos/example/project/issues'], ['api', 'user/tokens'], ['api', 'admin/users'],
+  ['api', 'POST', 'admin/hooks'], ['api', 'POST', 'repos/example/project/hooks'], ['api', 'user/tokens'], ['api', 'admin/users'],
   ['api', 'repos/example/project/raw/main/private.txt'], ['api', 'repos/example/project?token=CANARY-forbidden'],
   ['api', 'https://other.invalid/api/v1/version'], ['api', 'repos/example%2fproject'],
   ['issue', 'view', '42', '--repo', 'example/project', '--hostname', 'other.invalid'],

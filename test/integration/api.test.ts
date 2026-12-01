@@ -877,11 +877,11 @@ test('the real server remains available after startup encounters a damaged nativ
     expect(toolsResponseSchema.parse(await listing.json()).tools).toContainEqual({ name: 'falcon-axi', version: '1.4.0', status: 'unknown', readOnly: false, instances: [{ name: 'default', description: '', status: 'unknown', readOnly: false }] })
     db.exec("UPDATE tools SET enabled = 1, pinned_version = '0.1.6' WHERE name = 'az-axi'")
     const azureListing = await fetch(`${origin}/v1/tools`, { headers })
-    expect(toolsResponseSchema.parse(await azureListing.json()).tools).toContainEqual({ name: 'az-axi', version: '0.1.17', status: 'unconfigured', readOnly: true, instances: [] })
+    expect(toolsResponseSchema.parse(await azureListing.json()).tools).toContainEqual({ name: 'az-axi', version: '0.1.18', status: 'unconfigured', readOnly: false, instances: [] })
     db.exec("UPDATE tools SET enabled = 1, pinned_version = '0.1.6' WHERE name = 'mg-axi'")
     const graphListing = await fetch(`${origin}/v1/tools`, { headers })
     expect(graphListing.status, await graphListing.clone().text()).toBe(200)
-    expect(toolsResponseSchema.parse(await graphListing.json()).tools).toContainEqual({ name: 'mg-axi', version: '0.1.21', status: 'unconfigured', readOnly: true, instances: [] })
+    expect(toolsResponseSchema.parse(await graphListing.json()).tools).toContainEqual({ name: 'mg-axi', version: '0.1.22', status: 'unconfigured', readOnly: false, instances: [] })
     expect(readFileSync(journal, 'utf8')).toBe(damaged)
   } finally {
     child.kill('SIGTERM')
