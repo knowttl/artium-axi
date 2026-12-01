@@ -505,6 +505,7 @@ test('Azure DevOps API write minting refuses invocation arguments and stores the
       { label: 'Synthetic', scope: { tools: [{ tool: 'ado-axi', commands: [command], apiWrites: true }] },
         readOnly: false, reusable: false, expiresAt: Date.now() + 60_000 }, [createAdoAdapter(source)])
     expect(() => mint('api PATCH _apis/x')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    expect(() => mint(' api ')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
     const minted = mint('api')
     const row = db.prepare('SELECT scope_json FROM delegations WHERE id = ?').get(minted.id) as { scope_json: string }
     expect(JSON.parse(row.scope_json)).toEqual({ tools: [{ tool: 'ado-axi', commands: ['api'], apiWrites: true }] })

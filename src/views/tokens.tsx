@@ -16,7 +16,7 @@ export interface TokensProps {
   csrf: string
   settings: { mintingEnabled: boolean, maxLifetimeHours: number, ssoWindowDays: number }
   tokens: { id: string, label: string, creator: string, writable: boolean, singleUse: boolean, expiresAt: string, status: Status, revocable: boolean,
-    scope: { tool: string, instances?: string[], commands?: string[] }[] }[]
+    scope: { tool: string, instances?: string[], commands?: string[], apiWrites?: true }[] }[]
 }
 
 function Settings({ csrf, settings }: Pick<TokensProps, 'csrf' | 'settings'>) {
@@ -58,8 +58,8 @@ function TokenRow({ csrf, token }: { csrf: string, token: TokensProps['tokens'][
           <Text>{`${token.writable ? 'Writes allowed' : 'Read-only'} · ${token.singleUse ? 'Single use' : 'Reusable'}`}</Text>
           <ul className="token-scope">
             {token.scope.map(item => (
-              <li key={`${item.tool}:${item.commands?.join(',') ?? ''}`}>
-                {`${item.tool}${item.instances ? ` (instances: ${item.instances.join(', ')})` : ''}: ${item.commands ? item.commands.join(', ') : 'Tool-wide'}`}
+              <li key={JSON.stringify(item)}>
+                {`${item.tool}${item.instances ? ` (instances: ${item.instances.join(', ')})` : ''}: ${item.commands ? item.commands.join(', ') : 'Tool-wide'}${item.apiWrites ? ' (API write grant)' : ''}`}
               </li>
             ))}
           </ul>

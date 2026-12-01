@@ -1037,7 +1037,7 @@ Migration 034 applies the same one-time treatment to Kubernetes, whose `native -
 During upgrade acceptance, check raw reads and mutation refusals separately from named commands; see the [administrative limitations](admin-guide.md#server-settings-and-custody).
 Delegated API, raw, native and Falcon `identity graphql` selections minted before API write grants existed are read grants after upgrade and refuse writes; mint a new token with `--api-write` where writes are needed.
 Falcon `raw write` and `identity graphql` mutations no longer need Allow writes or a `raw write` operation grant.
-A saved `raw write` operation is ignored and has no effect.
+A saved `raw write` operation is ignored and dropped on the next write-access save.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.
 Existing credentials become `default` instances with an empty description, enabled and without the instance read-only flag, preserving their IDs, encrypted contents, revisions and update attribution.
 Saved health records become keyed by credential ID, certificate trust stays attached, and existing role tool grants default to all instances.

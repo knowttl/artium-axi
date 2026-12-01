@@ -18,7 +18,7 @@ export interface AccountTokensProps {
   maxLifetimeHours: number
   choices: { tool: string, instances: string[], commands: string[] }[]
   tokens: { id: string, label: string, writable: boolean, singleUse: boolean, expiresAt: string, status: Status, revocable: boolean,
-    scope: { tool: string, instances?: string[], commands?: string[] }[] }[]
+    scope: { tool: string, instances?: string[], commands?: string[], apiWrites?: true }[] }[]
 }
 
 function tokenBody(fields: FormData, choices: AccountTokensProps['choices']) {
@@ -93,8 +93,8 @@ function TokenRow({ csrf, token }: { csrf: string, token: AccountTokensProps['to
           <Text>{`${token.writable ? 'Writes allowed' : 'Read-only'} · ${token.singleUse ? 'Single use' : 'Reusable'}`}</Text>
           <ul className="token-scope">
             {token.scope.map(item => (
-              <li key={`${item.tool}:${item.commands?.join(',') ?? ''}`}>
-                {`${item.tool}${item.instances ? ` (instances: ${item.instances.join(', ')})` : ''}: ${item.commands ? item.commands.join(', ') : 'Tool-wide'}`}
+              <li key={JSON.stringify(item)}>
+                {`${item.tool}${item.instances ? ` (instances: ${item.instances.join(', ')})` : ''}: ${item.commands ? item.commands.join(', ') : 'Tool-wide'}${item.apiWrites ? ' (API write grant)' : ''}`}
               </li>
             ))}
           </ul>

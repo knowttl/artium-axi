@@ -809,7 +809,7 @@ test('Falcon discovery reports the grant and effect on each eligible instance', 
   const grant = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
     scope: { tools: [
       { tool, instances: ['default'], commands: ['identity graphql', 'raw write'] },
-      { tool, instances: ['west'], commands: ['raw write'], apiWrites: true },
+      { tool, instances: ['west'], commands: ['identity graphql', 'raw write'], apiWrites: true },
     ] } }, [adapter])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, grant.token).accessToken}` }
   const tools = async () => toolsResponseSchema.parse((await app.inject({ url: '/v1/tools', headers })).json()).tools
@@ -818,7 +818,7 @@ test('Falcon discovery reports the grant and effect on each eligible instance', 
     instances: [{ name: 'default', readOnly: true }, { name: 'west', readOnly: false }] }])
   expect(await scope()).toEqual([
     { tool, instances: ['default'], commands: ['identity graphql'] },
-    { tool, instances: ['west'], commands: ['raw write'] },
+    { tool, instances: ['west'], commands: ['identity graphql', 'raw write'], apiWrites: true },
   ])
   const help = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers,
     payload: { instance: 'default', args: ['--help'] } })
@@ -831,6 +831,21 @@ test('Falcon discovery reports the grant and effect on each eligible instance', 
   const skills = (await app.inject({ url: '/v1/skills', headers })).json().skills
   expect(skills.map((skill: { content: string }) => skill.content.match(/^- `(.*)`$/gm))).toEqual([['- `artium-axi falcon-axi identity graphql`']])
 })
+
+test.each([{ apiWrites: undefined, expected: 'true' }, { apiWrites: true as const, expected: 'false' }])(
+  'delegated Falcon GraphQL queries start with native read-only set to $expected', async ({ apiWrites, expected }) => {
+    const tool = 'falcon-axi' as const
+    const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+      scope: { tools: [{ tool, commands: ['identity graphql'], apiWrites }] },
+      readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    vi.mocked(spawn).mockImplementationOnce((_executable, _args, options) =>
+      spawnProcess(process.execPath, ['-p', 'process.env.FALCON_AXI_READ_ONLY'], options))
+    const response = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run',
+      headers: { authorization: `Bearer ${exchangeDelegation(db, grant.token).accessToken}` },
+      payload: { args: ['identity', 'graphql', '--query', 'query { __typename }'] } })
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json()).toMatchObject({ exitCode: 0, stdout: `${expected}\n` })
+  })
 
 test.each(['/v1/auth/login', '/v1/auth/device', '/v1/auth/device/poll'])(
   '%s returns the server version without rejecting an older client', async url => {

@@ -93,10 +93,8 @@ export function createDelegation(db: Database.Database, creatorId: string, input
     if (!adapter) throw new ArtiumError('INVALID_INPUT')
     const commands = item.commands.map(command => {
       if (!item.apiWrites) return resolveDelegatedCommand(command, adapter)
-      const requested = command.trim()
-      if (!commandRoutes(adapter.name).some(route =>
-        route.command === requested || route.canonicalCommand === requested || route.aliases?.includes(requested))) throw apiWriteSelection()
-      const canonical = resolveDelegatedCommand(requested, adapter)
+      if (!commandRoutes(adapter.name).some(route => route.command === command)) throw apiWriteSelection()
+      const canonical = resolveDelegatedCommand(command, adapter)
       if (!apiCommand(adapter, canonical)) throw apiWriteSelection()
       return canonical
     })
@@ -142,7 +140,7 @@ export function checkDelegation(scopeJson: string, readOnly: boolean, adapter: A
   }
 }
 
-type CommandRoute = { command: string, effect?: string, canonicalCommand?: string, aliases?: readonly string[] }
+type CommandRoute = { command: string, effect?: string, canonicalCommand?: string }
 
 function commandRoutes(tool: ToolName): CommandRoute[] {
   const manifest = toolManifests[tool] as { commands: CommandRoute[], writeCommands?: CommandRoute[], workflows?: CommandRoute[], managedCommands?: CommandRoute[] }

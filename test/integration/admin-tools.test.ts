@@ -1981,6 +1981,17 @@ test('Falcon write switch activates only the selected saved MalQuery operation',
   expect([...detail.writeAccess.supportedOperations].sort()).toEqual(['host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'rtr run', 'search start', 'search stop'])
 })
 
+test('an unchanged Falcon write-access save drops the retired raw write operation', async () => {
+  const legacy = { writes: { allowWrites: true, operations: ['raw write', 'malquery search'] } }
+  db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify(legacy))
+  const response = await request('PATCH', '/falcon-axi/write-access',
+    { enabled: true, operations: ['malquery search'], expectedRevision: 1 })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ revision: 2, writeAccess: { enabled: true, allowedOperations: ['malquery search'] } })
+  const row = db.prepare("SELECT native_settings FROM tools WHERE name = 'falcon-axi'").get() as { native_settings: string }
+  expect(JSON.parse(row.native_settings)).toEqual({ writes: { allowWrites: true, operations: ['malquery search'] } })
+})
+
 test.each([
   { grant: 'allowDeletes', label: 'Allow destructive deletes' },
   { grant: 'allowSecurityAdministration', label: 'Allow security administration' },

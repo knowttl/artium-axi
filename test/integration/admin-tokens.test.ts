@@ -6,6 +6,7 @@ import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
+import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
 import { createDelegation, revokeDelegation } from '../../src/server/auth/delegations.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
@@ -128,6 +129,18 @@ test('every token is listed newest first with its label, id, creator, access, sc
     { id: 'token-first', label: 'Synthetic first', creator: owner, writable: true, singleUse: true, scope: [{ tool: 'falcon-axi', commands: ['detection list'] }],
       expiresAt: new Date(now + 3600000).toISOString(), status: { word: 'Active', tone: 'ok' }, revocable: true },
   ])
+})
+
+test.each(['/account', '/admin/tokens'])('the token table at %s marks API write grants', async url => {
+  const tool = 'falcon-axi' as const
+  const adapter = createFalconAdapter({ getCredential: async () => { throw new Error('Unexpected credential access') } })
+  createDelegation(db, owner, { label: 'Synthetic API access', readOnly: false, reusable: false, expiresAt: now + 600_000,
+    scope: { tools: [{ tool, commands: ['identity graphql'] }, { tool, commands: ['identity graphql'], apiWrites: true }] } }, [adapter])
+  const response = await app.inject({ url, headers })
+  expect(response.statusCode).toBe(200)
+  const scopes = nodes(parse(response.body)).filter(element => element.tagName === 'li').map(ownText)
+    .filter(text => text.startsWith('falcon-axi: identity graphql'))
+  expect(scopes).toEqual(['falcon-axi: identity graphql', 'falcon-axi: identity graphql (API write grant)'])
 })
 
 test('the page, its hydration data, headers and audit carry no token value, hash or prefix', async () => {

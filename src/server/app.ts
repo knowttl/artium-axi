@@ -4,7 +4,7 @@ import Fastify from 'fastify'
 import { z, ZodError } from 'zod'
 import type Database from 'better-sqlite3'
 import type { FastifyError } from 'fastify'
-import { certificateDetailsSchema, certificateInspectionSchema, createDelegationSchema, delegatedExchangeSchema, healthSchema, inputLimits, passwordChangeSchema, runRequestSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
+import { certificateDetailsSchema, certificateInspectionSchema, createDelegationSchema, delegatedExchangeSchema, delegationScopeSchema, healthSchema, inputLimits, passwordChangeSchema, runRequestSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, cliOutdatedUpdateNext, errorResponse, errors } from '../shared/errors.js'
 import type { Adapter } from './adapters/types.js'
 import { loadCredentialProfile } from './adapters/credential-profile.js'
@@ -282,27 +282,43 @@ export function createApp(options: {
     if (delegation) {
       const row = db.prepare('SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }
       const discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
+      const writeGrants = delegationScopeSchema.parse(JSON.parse(delegation.scopeJson)).tools.filter(item => item.apiWrites)
       return { username: user.username, displayName: user.display_name, delegation: { label: row.label, expiresAt: delegation.expiresAt,
         scope: { tools: discovery.flatMap(({ adapter, commands, apiWriteInstances }) => {
-          const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[] }>()
+          const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[], apiWrites?: true }>()
           const usable = resolver.usableInstances(userId, adapter.name, delegation)
-          const commandIds = (command: string) => {
-            const apiIds = apiWriteInstances.get(command)
-            if (apiIds) return apiIds
-            let canonical = command
-            try { canonical = resolveDelegatedCommand(command, adapter) } catch {}
-            return delegatedInstanceIds(delegation, adapter.name, canonical)
+          const canonicalCommand = (command: string) => {
+            try { return resolveDelegatedCommand(command, adapter) } catch { return command }
           }
-          const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(commandIds)
-          for (const command of commands) {
-            const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
-              ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
-              : commandIds(command)
-            const instances = adapter.name === 'ssh-axi' ? undefined : usable.filter(instance => !ids || ids.has(instance.id)).map(instance => instance.name)
-            const key = JSON.stringify(instances ?? null)
-            const group = groups.get(key) ?? { tool: adapter.name, commands: [], ...(instances ? { instances } : {}) }
+          const commandIds = (command: string, canonical = canonicalCommand(command)) =>
+            apiWriteInstances.get(command) ?? delegatedInstanceIds(delegation, adapter.name, canonical)
+          const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(command => commandIds(command))
+          const add = (command: string, instances?: string[], apiWrites?: true) => {
+            const key = JSON.stringify([instances, apiWrites])
+            const group = groups.get(key) ?? { tool: adapter.name, commands: [], ...(instances ? { instances } : {}), ...(apiWrites ? { apiWrites } : {}) }
             group.commands.push(command)
             groups.set(key, group)
+          }
+          for (const command of commands) {
+            if (adapter.name === 'ssh-axi') {
+              add(command)
+              continue
+            }
+            const canonical = canonicalCommand(command)
+            const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
+              ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
+              : commandIds(command, canonical)
+            const grants = writeGrants.filter(item => item.tool === adapter.name && item.commands?.includes(canonical))
+            const reads: string[] = []
+            const writes: string[] = []
+            for (const instance of usable) {
+              if (ids && !ids.has(instance.id)) continue
+              const canWrite = grants.some(item => !item.instances || item.instances.includes(instance.id))
+              if (canWrite) writes.push(instance.name)
+              else reads.push(instance.name)
+            }
+            if (reads.length || !writes.length) add(command, reads)
+            if (writes.length) add(command, writes, true)
           }
           return [...groups.values()]
         }) } },
