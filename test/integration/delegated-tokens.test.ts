@@ -449,6 +449,14 @@ test('delegated Tenable help requires a raw write grant on the selected instance
   }
   db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
   const adapter = createTenableAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
+  const prepare = adapter.prepare.bind(adapter)
+  adapter.prepare = async (...input) => {
+    const call = await prepare(...input)
+    return { ...call, executable: process.execPath,
+      args: ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
+        join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
+      environment: { ...call.environment, ARTIUM_TEST_EGRESS_LOG: join(directory, 'egress.log') } }
+  }
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls-raw-help')), audit: new Audit(db),
     adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
@@ -465,6 +473,14 @@ test('delegated Tenable help requires a raw write grant on the selected instance
   }
   expect(await help('east')).toMatchObject({ commands: ['raw get'] })
   expect(await help('west')).toMatchObject({ commands: ['raw get', 'raw write'] })
+  const leafHelp = (instance?: string) => app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
+    payload: { instance, args: ['raw', 'write', '--help'] } })
+  expect((await leafHelp()).json()).toMatchObject({ instance: 'west', exitCode: 0 })
+  expect((await leafHelp('east')).json()).toMatchObject({ error: { code: 'DELEGATED_SCOPE_DENIED' } })
+  db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = ?").run(tool)
+  expect((await leafHelp('west')).json()).toMatchObject({ instance: 'west', exitCode: 0 })
+  expect((await leafHelp()).json()).toMatchObject({ error: { code: 'INSTANCE_REQUIRED' } })
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
   db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = ? AND name = 'west'").run(tool)
   expect(await help('west')).toMatchObject({ commands: ['raw get'] })
 })
@@ -515,6 +531,9 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
   expect(implicitHelp.statusCode, implicitHelp.body).toBe(200)
   expect(implicitHelp.json().instance).toBe('east')
   expect(decode(implicitHelp.json().stdout)).toMatchObject({ commands: ['api'] })
+  const leafHelp = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers, payload: { args: ['api', '--help'] } })
+  expect(leafHelp.json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
+  expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'run-start' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: east.id })
   const implicitRead = await get()
   expect(implicitRead.json()).toMatchObject({ error: { code: 'CREDENTIAL_INVALID' } })
   expect(db.prepare("SELECT credential_id FROM audit WHERE event = 'raw-api' ORDER BY id DESC LIMIT 1").get()).toEqual({ credential_id: east.id })

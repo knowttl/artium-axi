@@ -57,10 +57,6 @@ const accepts = (tool: string, command: string, operation: string) => {
   return true
 }
 
-test.each(tools)('$tool exposes only its reviewed passthrough writes', ({ tool, adapter }) => {
-  expect(new Set(adapter.openPassthroughs ?? [])).toEqual(new Set(passthroughWrites[tool] ?? []))
-})
-
 test.each(namedCommands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
   expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: false, operations: selectable } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))

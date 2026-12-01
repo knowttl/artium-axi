@@ -149,6 +149,10 @@ test('pinned Vectra native gates, local parity, durable logs and user audit surv
       expect(await patches()).toBe(passthroughBefore)
       const route = 'PATCH api/v2.5/tagging/detection/*'
       setRoute(route)
+      db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'vectra-axi'").run()
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+      expect(await patches()).toBe(passthroughBefore)
+      db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'vectra-axi'").run()
       const sent = await run(passthrough)
       expect(sent.exitCode, sent.stdout).toBe(0)
       expect(decode(sent.stdout)).toMatchObject({ status: 200, response: { tags: ['synthetic'] } })

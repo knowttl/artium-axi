@@ -130,7 +130,7 @@ await withFakeService(async ({ directory, port, send }) => {
     assert.equal(writes.count, 0)
     await app.close()
     assert.deepEqual(readdirSync(join(directory, 'calls')), [])
-    console.log(JSON.stringify({ kubernetes: '0.1.3', transport: 'isolated loopback', savedCa: 'projected into kubectl profile',
+    console.log(JSON.stringify({ tool: 'kubernetes-axi', transport: 'isolated loopback', savedCa: 'projected into kubectl profile',
       leafPins: 'managed token reads verified', identity: 'token and client certificate', nativeReads: 'verified', authorizationReviews: 'verified', deny: 'verified' }))
   } finally { await app.close(); db.close(); await runner.shutdown(); Object.assign(healthDefaults, { tickMs: previousTick }) }
 })

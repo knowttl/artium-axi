@@ -97,7 +97,6 @@ test.each(['POST', 'PUT', 'PATCH', 'DELETE'])('Gitea API %s is an open passthrou
     : 'repos/example/project/labels/7'
   const args = ['api', method, path]
   const tool = adapter(false, [])
-  expect(tool.openPassthroughs).toEqual(['api'])
   expect(tool.classify(args)).toEqual({ command: 'api', effect: 'write' })
   expect(tool.executesWrite?.(args)).toBe(true)
   const prepared = await tool.prepare(args, reference)

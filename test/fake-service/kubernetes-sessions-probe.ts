@@ -478,7 +478,7 @@ await withFakeService(async ({ directory, port, send }) => {
     assert.equal(certificate.state, 'exited', JSON.stringify(certificate)); await cancel(certificate.id)
     assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit').all()), /CANARY-|ARTIUM_SECRET_/)
     assert.deepEqual(readdirSync(join(directory, 'data', 'tool-logs', 'kubernetes-axi', 'byte-sessions')), [])
-    console.log(JSON.stringify({ kubernetes: '0.1.3', sessions: 'one operation, explicit grants, native preview and exact confirmation',
+    console.log(JSON.stringify({ tool: 'kubernetes-axi', sessions: 'one operation, explicit grants, native preview and exact confirmation',
       bytes: 'separate channels, binary copy and credential withholding before EOF', cleanup: 'worker profiles removed at settlement' }))
   } finally { await app.close(); db.close(); await runner.shutdown() }
 })

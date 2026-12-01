@@ -78,7 +78,6 @@ test.each([
 ])('Kubernetes native writes are open passthroughs sent without a write setting: %j', async (...args) => {
   const open = await createKubernetesAdapter({ getCredential: async () => credential, getSettings: () => ({}) }, native)
   expect(open.classify(args)).toEqual({ command: `native -- ${args[2]}`, effect: 'write' })
-  expect(open.openPassthroughs).toContain(`native -- ${args[2]}`)
   expect(open.executesWrite?.(args)).toBe(true)
   const call = await open.prepare(args, reference)
   expect(call.args).toEqual([native, ...args])

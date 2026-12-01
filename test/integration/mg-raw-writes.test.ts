@@ -62,7 +62,11 @@ const run = async (args: string[]) => {
 }
 const execute = (method: string) => ['api', method, rawPath, '--body', '{"displayName":"Synthetic"}']
 
-test.each(['post', 'put', 'patch', 'delete'])('api %s sends one request without preview or confirmation once the tool mode and role allow raw writes', async method => {
+test.each(['post', 'put', 'patch', 'delete'])('api %s sends only under a raw write grant with named writes disabled', async method => {
+  db.prepare("UPDATE tools SET native_settings = '{}', raw_api_mode = 'read' WHERE name = 'mg-axi'").run()
+  expect(await run(execute(method))).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+  expect(db.prepare("SELECT COUNT(*) AS count FROM audit WHERE event = 'run-start'").get()).toEqual({ count: 0 })
+  db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'mg-axi'").run()
   expect(await run(execute(method))).toMatchObject({ exitCode: 0, output: { fakeSends: 1,
     rawRequest: { method: method.toUpperCase(), body: { displayName: 'Synthetic' } } } })
 })
@@ -85,11 +89,6 @@ test.each([
   db.exec(change)
   expect(await run(execute('patch'))).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
   expect(await call(['api', 'patch', '--help'])).toMatchObject({ exitCode: 0 })
-})
-
-test('a raw write runs while the administrator write switch is off', async () => {
-  db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'mg-axi'").run()
-  expect(await run(execute('patch'))).toMatchObject({ exitCode: 0, output: { fakeSends: 1 } })
 })
 
 test('a read-only instance refuses a raw write before the native tool starts', async () => {

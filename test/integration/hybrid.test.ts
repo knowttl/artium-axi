@@ -116,6 +116,10 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
       expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
       const labsRoute = 'DELETE api/labs/hunting/yara-rules/*'
       configureRoute(labsRoute)
+      db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'hybrid-axi'").run()
+      expect((await attempt()).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+      expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
+      db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run()
       const sent = await run(passthrough)
       expect(sent.exitCode, sent.stdout).toBe(0)
       expect(decode(sent.stdout)).toMatchObject({ method: 'DELETE', status: 204 })

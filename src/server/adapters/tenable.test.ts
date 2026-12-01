@@ -108,7 +108,6 @@ test('raw write is an open passthrough write while the write switch is off', asy
   const write = await adapter.prepare(['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', 'body.json'], reference, { files: [file] })
   expect(write).toMatchObject({ invocation: { command: 'raw write', help: false }, effect: 'write', fileArguments: [7] })
   expect(write.environment.TENABLE_AXI_READ_ONLY).toBe('false')
-  expect(adapter.openPassthroughs).toEqual(['raw write'])
 })
 
 test('the retired raw-write grant is neither offered nor stored', () => {

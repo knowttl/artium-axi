@@ -87,7 +87,6 @@ test.each([false, true].flatMap(published => ['post', 'put', 'patch', 'delete'].
     published ? publishedProfile() : undefined)
     const args = rawWriteArgs(method)
     expect(adapter.classify(args)).toEqual({ command: `api ${method}`, effect: 'write' })
-    expect(adapter.openPassthroughs).toContain(`api ${method}`)
     const call = await adapter.prepare(args, reference)
     expect(call).toMatchObject({ args, effect: 'write', environment: { MG_AXI_READ_ONLY: 'false' } })
     expect(JSON.parse(call.files[0].content as string).profiles.artium).not.toHaveProperty('rawWrites')

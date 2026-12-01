@@ -147,9 +147,16 @@ export async function runTool<Credential>(
         const delegation = principal?.delegation
         const command = selectionCommand
         const callerId = userId
-        const raw = delegation && command && rawApiCommand(adapter, command) && !adapter.rawApi?.help(args, input)
-        const eligible = raw ? (candidate: CredentialInstance) => rawApiGranted(db, callerId, adapter.name, candidate.id)
-          && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, candidate.id)) : undefined
+        let eligible: ((candidate: CredentialInstance) => boolean) | undefined
+        if (instance === undefined && delegation && command && rawApiCommand(adapter, command)) {
+          if (adapter.rawApi?.help(args, input)) {
+            const visible = delegatedDiscovery(db, callerId, delegation, [adapter], resolver)[0]?.apiInstances.get(command)?.visible
+            if (visible?.size) eligible = candidate => visible.has(candidate.id)
+          } else {
+            eligible = candidate => rawApiGranted(db, callerId, adapter.name, candidate.id)
+              && (!writeRequested() || !candidate.readOnly && !passthroughReadOnly(delegation.scopeJson, adapter, command, candidate.id))
+          }
+        }
         try { reference = await resolveReference(callerId, delegation, command, eligible) }
         catch (error) {
           const named = instance === undefined ? undefined : db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND name = ?').get(adapter.name, instance) as { id: string, name: string } | undefined

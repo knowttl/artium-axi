@@ -149,8 +149,6 @@ test.each([
   const call = await adapter.prepare(args, reference)
   expect(call).toMatchObject({ args, effect: 'write', invocation: { command: args.slice(0, 2).join(' '), help: false } })
   expect(call.environment.HYBRID_AXI_READ_ONLY).toBe('false')
-  expect(adapter.openPassthroughs).toContain(args.slice(0, 2).join(' '))
-  expect(adapter.rawApi).toMatchObject({ commands: expect.arrayContaining([args.slice(0, 2).join(' ')]), writes: true })
 })
 
 test('the pinned CLI refuses an API write under the explicit read-only override before sending', async () => {

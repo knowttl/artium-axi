@@ -230,26 +230,25 @@ test('Azure DevOps API method overrides do not turn mutations into reads', () =>
 })
 
 test.each([
-  ['gh-axi', ['api', 'repos/synthetic/synthetic'], 'api', 'read', false],
-  ['ado-axi', ['api', '_apis/projects'], 'api', 'read', true],
-  ['ado-axi', ['api', 'POST', '_apis/projects', '--body', '{}'], 'api', 'write', true],
-  ['gitea-axi', ['api', 'repos/search'], 'api', 'read', true],
-  ['gitea-axi', ['api', 'POST', 'repos/synthetic/synthetic/labels'], 'api', 'write', true],
-  ['mg-axi', ['api', 'get', '/users'], 'api get', 'read', true],
-  ['mg-axi', ['api', 'post', '/users'], 'api post', 'write', true],
-  ['mg-axi', ['api', 'put', '/users/synthetic'], 'api put', 'write', true],
-  ['mg-axi', ['api', 'patch', '/users/synthetic'], 'api patch', 'write', true],
-  ['mg-axi', ['api', 'delete', '/users/synthetic'], 'api delete', 'write', true],
-  ['vectra-axi', ['api', 'get', '--path', '/detections'], 'api get', 'read', true],
-  ['vectra-axi', ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{"note":"synthetic"}'], 'api post', 'write', true],
-  ['vectra-axi', ['api', 'delete', 'detections/42/notes/7'], 'api delete', 'write', true],
-  ['hybrid-axi', ['api', 'get', '/report'], 'api get', 'read', true],
-  ['hybrid-axi', ['api', 'post', 'search/terms', '--form', '{"filename":"synthetic.exe"}'], 'api post', 'write', true],
-  ['hybrid-axi', ['api', 'delete', 'hunting/yara-rules/7', '--labs'], 'api delete', 'write', true],
-] as const)('%s declares the raw API route that classifies %j', (tool, args, command, effect, writes) => {
+  ['gh-axi', ['api', 'repos/synthetic/synthetic'], 'api', 'read'],
+  ['ado-axi', ['api', '_apis/projects'], 'api', 'read'],
+  ['ado-axi', ['api', 'POST', '_apis/projects', '--body', '{}'], 'api', 'write'],
+  ['gitea-axi', ['api', 'repos/search'], 'api', 'read'],
+  ['gitea-axi', ['api', 'POST', 'repos/synthetic/synthetic/labels'], 'api', 'write'],
+  ['mg-axi', ['api', 'get', '/users'], 'api get', 'read'],
+  ['mg-axi', ['api', 'post', '/users'], 'api post', 'write'],
+  ['mg-axi', ['api', 'put', '/users/synthetic'], 'api put', 'write'],
+  ['mg-axi', ['api', 'patch', '/users/synthetic'], 'api patch', 'write'],
+  ['mg-axi', ['api', 'delete', '/users/synthetic'], 'api delete', 'write'],
+  ['vectra-axi', ['api', 'get', '--path', '/detections'], 'api get', 'read'],
+  ['vectra-axi', ['api', 'post', '/api/v2.5/detections/42/notes', '--body', '{"note":"synthetic"}'], 'api post', 'write'],
+  ['vectra-axi', ['api', 'delete', 'detections/42/notes/7'], 'api delete', 'write'],
+  ['hybrid-axi', ['api', 'get', '/report'], 'api get', 'read'],
+  ['hybrid-axi', ['api', 'post', 'search/terms', '--form', '{"filename":"synthetic.exe"}'], 'api post', 'write'],
+  ['hybrid-axi', ['api', 'delete', 'hunting/yara-rules/7', '--labs'], 'api delete', 'write'],
+] as const)('%s classifies the raw API invocation %j', (tool, args, command, effect) => {
   const adapter = adapters.find(item => item.name === tool)!
   expect(adapter.classify(args)).toEqual({ command, effect })
-  expect(adapter.rawApi).toMatchObject({ commands: expect.arrayContaining([command]), writes })
 })
 
 test.each([
@@ -259,10 +258,9 @@ test.each([
   ['falcon-axi', ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], 'raw write', 'write'],
   ['awx-axi', ['api', 'get', 'jobs/'], 'api get', 'read'],
   ...['post', 'put', 'patch', 'delete'].map(method => ['awx-axi', ['api', method, 'jobs/1/cancel/'], `api ${method}`, 'write'] as const),
-] as const)('%s declares the raw API routes that classify %j', (tool, args, command, effect) => {
+] as const)('%s classifies the raw API invocation %j', (tool, args, command, effect) => {
   const adapter = adapters.find(item => item.name === tool)!
   expect(adapter.classify(args)).toEqual({ command, effect })
-  expect(adapter.rawApi).toMatchObject({ commands: expect.arrayContaining([command]), writes: true })
 })
 
 test.each([
