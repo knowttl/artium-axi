@@ -2738,6 +2738,21 @@
       }
     },
     {
+      "command": "certificate",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      }
+    },
+    {
       "command": "certificate approve",
       "effect": "write",
       "flags": {
@@ -3147,6 +3162,21 @@
       }
     },
     {
+      "command": "create secret",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      }
+    },
+    {
       "command": "create secret docker-registry",
       "effect": "write",
       "flags": {
@@ -3216,6 +3246,21 @@
         "show-managed-fields": "boolean",
         "v": "value",
         "validate": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      }
+    },
+    {
+      "command": "create service",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
         "vmodule": "value",
         "warnings-as-errors": "boolean"
       }
@@ -3568,6 +3613,21 @@
       }
     },
     {
+      "command": "rollout",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      }
+    },
+    {
       "command": "rollout pause",
       "effect": "write",
       "flags": {
@@ -3716,6 +3776,21 @@
         "selector": "value",
         "show-managed-fields": "boolean",
         "timeout": "value",
+        "v": "value",
+        "vmodule": "value",
+        "warnings-as-errors": "boolean"
+      }
+    },
+    {
+      "command": "set",
+      "effect": "write",
+      "flags": {
+        "disable-compression": "boolean",
+        "help": "boolean",
+        "log-flush-frequency": "value",
+        "match-server-version": "boolean",
+        "namespace": "value",
+        "request-timeout": "value",
         "v": "value",
         "vmodule": "value",
         "warnings-as-errors": "boolean"

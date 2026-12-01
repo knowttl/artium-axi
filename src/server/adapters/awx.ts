@@ -13,7 +13,7 @@ import { awxInputBridge, awxPrivateOutput } from './awx-input.js'
 
 export const awxManifest = { ...inventory, ...inventory.adapterBoundary }
 const openPassthroughs = inventory.commands.filter(route => route.effect === 'passthrough-write').map(route => route.command)
-export const awxWritePolicy = writePolicy({ allowDeletes: true, allowSecurityAdministration: true, unlocks: 'Named AWX writes for this tenant support preview and require explicit confirmation and AWX resource permission. Deletes and bulk host operations additionally require Allow destructive deletes. Security administration additionally requires Allow security administration. Both grants default off. Raw api writes need no grant here; this switch only lets them send launch credential passwords.',
+export const awxWritePolicy = writePolicy({ allowDeletes: true, allowSecurityAdministration: true, unlocks: 'Named AWX writes for this tenant support preview and require explicit confirmation and AWX resource permission. Deletes and bulk host operations additionally require Allow destructive deletes. Security administration additionally requires Allow security administration. Both grants default off. Raw api writes need no grant here; this switch only lets them send launch credential passwords. Use user token-create for protected token delivery.',
   blocked: 'Unsafe overrides remain blocked. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. SCM URLs must have no userinfo, credential query parameters or fragments; use --credential and credential create/edit --inputs-file for SCM secrets. Already-retained AWX logs from URLs set outside Artium are AWX-held data, outside Artium SCM input protection. Credential inputs-file and password-file accept stdin (-). Server file paths are refused.' })
 export const awxProfile = new CredentialProfile(inventory.credentialSchema, 'awx-axi')
 export const awxCredentialSchema = awxProfile.credentialSchema
@@ -94,6 +94,14 @@ function awxArguments(args: readonly string[], input: RunnerInput = {}) {
   if (input.stdin !== undefined && (stdinFlags.length !== 1 || !(stdinFlags[0] === 'password-file'
     || stdinFlags[0] === 'inputs-file' && positionals[0] === 'credential'))) throw new ArtiumError('UNSUPPORTED_INPUT')
   if (rest.length > route.positionals.names.length || rest.length < route.positionals.required) throw new ArtiumError('INVALID_INPUT')
+  if (route.command === 'api post') {
+    let target: string
+    try { target = decodeURIComponent(rest[0]) }
+    catch { throw new ArtiumError('INVALID_INPUT') }
+    if (/(?:^|\/)(?:personal_tokens|tokens)\/?$/i.test(target)) throw new ArtiumError('FLAG_BLOCKED',
+      'Raw AWX calls cannot issue credentials.',
+      'Use artium-axi awx-axi user token-create for protected token delivery.')
+  }
   const configuration = route.effect === 'configuration-write'
   if (configuration && !flags.has('dry-run') && !flags.has('confirm')) {
     throw new ArtiumError('FLAG_BLOCKED', 'Configuration writes require --confirm.', 'Preview with --dry-run, then repeat with --confirm.')

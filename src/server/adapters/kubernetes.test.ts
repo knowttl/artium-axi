@@ -101,6 +101,18 @@ test.each(['certificate', 'create secret', 'create service', 'rollout', 'set'])(
     .toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
+test.each(['certificate', 'create secret', 'create service', 'rollout', 'set'])('Kubernetes serves guarded help for %s', async command => {
+  for (const workflow of ['prepare', 'server-dry-run']) {
+    const call = await adapter.prepare([workflow, '--', ...command.split(' '), '--help'], reference)
+    expect(call).toMatchObject({ effect: 'read', invocation: { command: `${workflow} -- ${command}`, help: true } })
+    const stdout = execFileSync(process.execPath, call.args, { encoding: 'utf8' })
+    const result = hostedStatus('kubernetes-axi', call.invocation, { stdout, stderr: '', exitCode: 0,
+      durationMs: 1, outputBytes: { stdout: Buffer.byteLength(stdout), stderr: 0 }, timedOut: false,
+      truncated: { stdout: false, stderr: false } })
+    expect(decode(result.stdout)).toMatchObject({ usage: `artium-axi kubernetes-axi ${workflow} -- ${command} [flags]` })
+  }
+})
+
 test('Kubernetes native write help stays a read', async () => {
   const call = await adapter.prepare(['native', '--', 'delete', '--help'], reference)
   expect(call.effect).toBe('read')

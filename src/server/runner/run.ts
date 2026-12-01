@@ -437,7 +437,9 @@ export async function runTool<Credential>(
     } finally { privateBytes?.fill(0) }
     recordApiResult(completed)
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
-    const outcome = errorCode === 'OUTCOME_UNKNOWN' ? 'UNKNOWN_OUTCOME' : 'completed'
+    const uncertain = errorCode !== null && (['OUTCOME_UNKNOWN', 'UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN'].includes(errorCode)
+      || !!passthroughWrite && adapter.name === 'hybrid-axi' && ['TIMEOUT', 'NETWORK_ERROR'].includes(errorCode))
+    const outcome = uncertain ? 'UNKNOWN_OUTCOME' : 'completed'
     recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown',
       outcome, exitCode: result.exitCode,
       nativeAuditId: result.completedMutation?.receipt.auditId ?? await journal?.auditId?.(), completedMutation: result.completedMutation,

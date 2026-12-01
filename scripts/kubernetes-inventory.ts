@@ -25,7 +25,7 @@ const reads = metadata.commands.filter(command => ['read', 'authorization'].incl
   && !['events', 'wait', 'top', 'auth', 'options'].includes(command.path) && !command.compatibilityLimit)
 const mutationGroups = ['certificate', 'create secret', 'create service', 'rollout', 'set']
 const mutations = metadata.commands.filter(command => (command.effect === 'clusterWrite' || command.path === 'create token')
-  && !command.compatibilityLimit && !mutationGroups.includes(command.path))
+  && !command.compatibilityLimit)
 const safe = (command: Command, flag: Flag) => ['argument', 'presentation', 'stream'].includes(flag.effect)
   || command.path === 'get' && flag.name === 'raw'
 function route(command: Command, native: boolean) {
@@ -42,7 +42,8 @@ const commands = [route(home, false), ...reads.flatMap(command => [
   ...(Object.hasOwn(compactFlags, command.path) || compactCommands.includes(command.path) || command.effect === 'authorization' ? [route(command, false)] : []),
   route(command, true),
 ]), ...['auth status', 'doctor'].map(command => ({ command, effect: 'read', flags: { help: 'boolean' }, shortFlags: {} })),
-...mutations.filter(command => command.effect === 'clusterWrite' && !fileOnlyMutations.includes(command.path)).map(command => {
+...mutations.filter(command => command.effect === 'clusterWrite' && !fileOnlyMutations.includes(command.path)
+  && !mutationGroups.includes(command.path)).map(command => {
   const selected = command.flags.filter(flag => ['argument', 'presentation', 'stream', 'clusterWrite'].includes(flag.effect) && !['template', 'rm', 'custom'].includes(flag.name)
     || flag.name === 'raw' || command.path === 'debug' && ['attach', 'stdin', 'tty'].includes(flag.name))
   return { command: `native -- ${command.path}`, effect: 'write',

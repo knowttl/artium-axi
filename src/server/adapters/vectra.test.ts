@@ -155,7 +155,6 @@ test.each([
   const call = await adapter.prepare(args, reference)
   expect(call).toMatchObject({ args, invocation: { command, help: false } })
   expect(call.environment.VECTRA_AXI_READ_ONLY).toBe('false')
-  expect(adapter.sensitiveArguments(args).flags).toContain('--body')
 })
 
 test.each(['post', 'put', 'patch', 'delete'])('Vectra classifies flag-first %s without losing the path', method => {

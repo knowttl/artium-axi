@@ -238,7 +238,8 @@ New instances start enabled and read-only.
 Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` when more than one enabled, configured instance is granted to the caller; handle-based commands use their existing handle instead, as described in the [command reference](commands.md).
 For AWX, save the controller address in the sheet, then open the instance to inspect its certificate, save credentials and edit its description.
 **Edit** changes the description and the read-only switch.
-An instance can narrow the tool's Write permissions and block [Falcon passthrough writes](safety.md#azure-falcon-and-vectra-reads).
+The instance's **Read-only** switch blocks writes, including passthrough writes.
+Raw API writes on a writable instance require the tool's **Read and writes** mode, a role raw API grant for that instance and a match to any configured write route. See [Raw API access](safety.md#raw-api-access).
 Open an instance to change its connection, test it, inspect and trust its certificates, enable or disable it, or delete it.
 Certificate trust is per instance because it belongs to the instance's credential.
 Deleting needs the instance name typed and removes its credential, certificate trust and health; audit history is kept.

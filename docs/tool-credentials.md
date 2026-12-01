@@ -246,7 +246,9 @@ Tokens inherit their user's rights and clients inherit their assigned role; gran
 See [Vectra's credential issuance guidance](https://github.com/vectranetworks/vectraautomatedresponse#getting-a-vectra-api-token-for-vectra-detect-api-v2) and the pinned [Vectra configuration contract](https://github.com/knowttl/vectra-axi/tree/v0.1.15#configuration) for deployment-specific requirements.
 Saved credential-specific `caBundle` PEM is displayed read-only and retained on edits for the same endpoint; use the certificate controls to replace or remove it.
 For shared trust across tools, follow the [private CA runbook](runbook.md#tls-inspection-and-private-upstream-cas).
-Keep the Advanced tab native settings empty for read-only use; optional writes need the native operation allowlist and upstream permissions.
+Enable the instance's **Read-only** switch for read-only use.
+Named writes require the native operation allowlist and upstream permissions.
+Raw API writes require a writable instance, upstream permissions and [Raw API access](safety.md#raw-api-access), including a match to any configured write route.
 Save, run **Test connection**, enable and grant the tool, then run `artium-axi vectra-axi detection list --limit 1` to check the intended read domain.
 
 #### Entra application registration for Azure and Graph

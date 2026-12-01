@@ -136,6 +136,7 @@ Delegated read-only sessions refuse previews of commands classified as writes, i
 Run a command with `--help` for its reviewed flags and required AWX resource permissions.
 AWX `--help` returns native help before private input handling; unused structured values are ignored and local input files are not read.
 AWX `api post`, `put`, `patch` and `delete` send immediately and take no `--dry-run` or `--confirm`; for example, `artium-axi awx-axi api post jobs/42/cancel/` sends the request once under [Raw API access](safety.md#raw-api-access).
+Use `artium-axi awx-axi user token-create` for token issuance and protected delivery.
 See its [scope and managed equivalents](awx-parity.md) for client-local exceptions and planned delivery slices, and the [write boundary](safety.md#write-gates-by-tool) for current permissions.
 
 Host and group mutations use canonical inventory commands: `host-create`, `host-edit`, `group-create`, `group-edit`, `group-add-host`, `group-remove-host`, `group-add-child` and `group-remove-child`.

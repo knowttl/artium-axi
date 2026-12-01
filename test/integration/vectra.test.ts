@@ -128,7 +128,10 @@ test('pinned Vectra native gates, local parity, durable logs and user audit surv
       credential.writes.allowWrites = false
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'vectra-axi'").run(JSON.stringify({ writes: credential.writes }))
       const filter = 'synthetic-private-filter'
-      const passthrough = ['api', 'patch', '--body', '{"tags":["synthetic"]}', '--query', `filter=${filter}`, 'tagging/detection/42']
+      const tag = 'synthetic-private-body'
+      const body = JSON.stringify({ tags: [tag] })
+      const inlineBody = JSON.stringify({ tags: [`${tag}-inline`] })
+      const passthrough = ['api', 'patch', '--body', body, '--query', `filter=${filter}`, 'tagging/detection/42']
       const attempt = () => app.inject({ method: 'POST', url: '/v1/tools/vectra-axi/run',
         headers: { authorization: `Bearer ${token}` }, payload: { args: passthrough } })
       expect((await attempt()).json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
@@ -157,17 +160,21 @@ test('pinned Vectra native gates, local parity, durable logs and user audit surv
       expect(sent.exitCode, sent.stdout).toBe(0)
       expect(decode(sent.stdout)).toMatchObject({ status: 200, response: { tags: ['synthetic'] } })
       expect(await patches()).toBe(passthroughBefore + 1)
-      await run(['api', 'patch', `--query=filter=${filter}`, 'tagging/detection/42', '--body', '{"tags":["synthetic"]}'])
+      const inline = await run(['api', 'patch', `--query=filter=${filter}`, 'tagging/detection/42', `--body=${inlineBody}`])
+      expect(inline.exitCode, inline.stdout).toBe(0)
       expect(await patches()).toBe(passthroughBefore + 2)
       const passthroughAudit = db.prepare("SELECT event, arguments FROM audit WHERE event IN ('run-start', 'raw-api') ORDER BY id DESC LIMIT 4").all() as
         { event: string, arguments: string }[]
       const decision = { method: 'PATCH', path: 'api/v2.5/tagging/detection/42', route,
         query: [{ name: 'filter', sha256: createHash('sha256').update(filter).digest('hex') }] }
       expect(passthroughAudit.filter(record => record.event === 'raw-api').map(record => JSON.parse(record.arguments)))
-        .toEqual([expect.objectContaining(decision), expect.objectContaining(decision)])
+        .toEqual([inlineBody, body].map(value => expect.objectContaining({ ...decision,
+          bodyBytes: Buffer.byteLength(value), bodySha256: createHash('sha256').update(value).digest('hex') })))
       const starts = passthroughAudit.filter(record => record.event === 'run-start').map(record => JSON.parse(record.arguments))
-      expect(starts).toEqual([expect.arrayContaining(['--query=[redacted]']), expect.arrayContaining(['--query', '[redacted]'])])
+      expect(starts).toEqual([expect.arrayContaining(['--query=[redacted]', '--body=[redacted]']),
+        expect.arrayContaining(['--query', '[redacted]', '--body', '[redacted]'])])
       expect(JSON.stringify(passthroughAudit)).not.toContain(filter)
+      expect(JSON.stringify(passthroughAudit)).not.toContain(tag)
       expect(db.prepare("SELECT action FROM audit WHERE event = 'run-terminal' ORDER BY id DESC LIMIT 1").get())
         .toEqual({ action: 'unknown' })
     } finally { await app.close(); db.close() }

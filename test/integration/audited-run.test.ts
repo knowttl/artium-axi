@@ -671,6 +671,33 @@ test('an open passthrough write ending on a signal reports an unknown outcome wi
   expect(db.prepare("SELECT outcome FROM audit WHERE event = 'run-terminal'").get()).toEqual({ outcome: 'UNKNOWN_OUTCOME' })
 })
 
+test.each([
+  ['gitea-axi', 'WRITE_OUTCOME_UNKNOWN', 'write', 'UNKNOWN_OUTCOME'],
+  ['az-axi', 'UNKNOWN_OUTCOME', 'write', 'UNKNOWN_OUTCOME'],
+  ['vectra-axi', 'OUTCOME_UNKNOWN', 'write', 'UNKNOWN_OUTCOME'],
+  ['hybrid-axi', 'TIMEOUT', 'write', 'UNKNOWN_OUTCOME'],
+  ['hybrid-axi', 'NETWORK_ERROR', 'write', 'UNKNOWN_OUTCOME'],
+  ['hybrid-axi', 'NETWORK_ERROR', 'read', 'completed'],
+  ['az-axi', 'NETWORK_ERROR', 'write', 'completed'],
+] as const)('%s preserves native %s and records %s as %s', async (tool, code, effect, outcome) => {
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+  db.prepare('INSERT INTO role_tools (role_id, tool) VALUES (?, ?)').run('synthetic-role', tool)
+  const identities = new SharedIdentityResolver(new FakeCredentialStore([
+    { reference: { id: 'synthetic-raw-credential', tool }, value: {} },
+  ]).seed(db), db)
+  const execution = { ...adapter, name: tool, rawApi: undefined, openPassthroughs: ['api patch'],
+    async prepare(args: readonly string[], reference: Parameters<typeof adapter.prepare>[1]) {
+      const prepared = await adapter.prepare(args, { ...reference, tool: 'falcon-axi' })
+      return { ...prepared, effect, invocation: { command: effect === 'write' ? 'api patch' : 'api get', help: false },
+        environment: { ...prepared.environment, [`${tool.toUpperCase().replaceAll('-', '_')}_WRITE_LOG`]: join(directory, 'writes.log') } }
+    },
+  }
+  const result = await runTool(db, audit, runner, token, { args: ['tool-failure', code] }, execution, identities, context)
+  expect(result).toMatchObject({ exitCode: 1, stderr: expect.stringContaining(`code: ${code}`) })
+  expect(db.prepare("SELECT outcome, error_code, exit_code FROM audit WHERE event = 'run-terminal'").get())
+    .toEqual({ outcome, error_code: code, exit_code: 1 })
+})
+
 describe('AWX native write failure recovery (R1)', () => {
   function execution(code: string) {
     db.exec(`UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["POST **","PUT **","PATCH **","DELETE **"]}' WHERE name = 'awx-axi';

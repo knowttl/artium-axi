@@ -13,9 +13,11 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { createDelegation } from '../../src/server/auth/delegations.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 
 async function withReadService(check: (context: {
-  app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string },
+  app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string }, adapter: ReturnType<typeof createAwxAdapter>,
   send: (path: string, method?: string) => Promise<string>,
   run: (args: string[], files?: { name: string, contentBase64: string }[]) => Promise<Awaited<ReturnType<ReturnType<typeof createApp>['inject']>>>, lines: string[], directory: string,
 }) => Promise<void>) {
@@ -43,7 +45,7 @@ async function withReadService(check: (context: {
       resolver: new SharedIdentityResolver(store, db), credentialStore: store, environment: {} })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (args: string[], files?: { name: string, contentBase64: string }[]) => app.inject({ method: 'POST', url: '/v1/tools/awx-axi/run', headers, payload: { args, files } })
-    try { await check({ app, db, headers, send, run, lines, directory }) }
+    try { await check({ app, db, headers, adapter, send, run, lines, directory }) }
     finally { await app.close(); db.close() }
   })
 }
@@ -71,7 +73,7 @@ test('AWX security administration defaults off even with writes and deletes enab
   })
 }, 60_000)
 
-test('AWX raw api writes send once with the write switch off and refuse only under explicit read-only', async () => {
+test('AWX ordinary raw API writes send with named writes off and refuse under explicit read-only', async () => {
   await withReadService(async ({ db, run, send }) => {
     db.exec(`UPDATE tools SET native_settings = '{"allowWrites":false}', raw_api_mode = 'read-writes' WHERE name = 'awx-axi';
       UPDATE role_tools SET raw_api = 1 WHERE tool = 'awx-axi'`)
@@ -91,6 +93,25 @@ test('AWX raw api writes send once with the write switch off and refuse only und
     expect(JSON.parse(await send('/__evidence'))).toEqual(before)
   })
 }, 60_000)
+
+test('AWX raw API write grants cannot issue tokens', async () => {
+  await withReadService(async ({ app, db, headers, adapter, send }) => {
+    db.exec(`UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["POST **"]}' WHERE name = 'awx-axi';
+      UPDATE role_tools SET raw_api = 1 WHERE tool = 'awx-axi'`)
+    const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic raw writes', readOnly: false, reusable: false,
+      expiresAt: Date.now() + 600_000, scope: { tools: [{ tool: 'awx-axi', commands: ['api post'], apiWrites: true }] } }, [adapter])
+    const delegated = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    const files = [{ name: 'body.json', contentBase64: Buffer.from('{"scope":"write"}').toString('base64') }]
+    for (const identity of [headers, delegated]) {
+      for (const path of ['users/42/personal_tokens/', 'users/42/%70ersonal_tokens/', 'tokens/', 'applications/7/tokens']) {
+        const response = await app.inject({ method: 'POST', url: '/v1/tools/awx-axi/run', headers: identity,
+          payload: { args: ['api', 'post', path, '--body-file', 'body.json'], files } })
+        expect(response.json(), path).toMatchObject({ error: { code: 'FLAG_BLOCKED', next: expect.stringContaining('user token-create') } })
+      }
+    }
+    expect(JSON.parse(await send('/__evidence'))).toEqual({ requests: [], mutations: 0 })
+  })
+})
 
 test('AWX ordinary configuration still previews and executes with only Allow writes', async () => {
   await withReadService(async ({ db, run, send }) => {
