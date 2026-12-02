@@ -363,18 +363,29 @@ export function unownedAppModules(root: string) {
     for (const dependency of dependencies.get(file) ?? []) underApp.add(dependency)
   }
   const explicitOwnerRules = pathRules.filter(rule => !rule.catchAll)
-  const ruleSelectsSurvivingCheck = (rule: PathRule) =>
-    Boolean(rule.browser || rule.axiCheck) ||
-    rule.tests !== undefined && tests.some(test => rule.tests!.test(test)) ||
-    (rule.groups ?? []).some(group => group !== 'serverJourneys' && tests.some(groupPredicates[group]))
+  const ruleSelectsSurvivingCheck = (rule: PathRule) => {
+    const specificGroups = (rule.groups ?? []).filter(group => group !== 'serverJourneys')
+    const hasSpecificTarget = Boolean(rule.browser || rule.axiCheck || rule.tests || specificGroups.length)
+    if (!hasSpecificTarget) return false
+    if (rule.tests !== undefined && !tests.some(test => rule.tests!.test(test))) return false
+    if (specificGroups.some(group => !tests.some(groupPredicates[group]))) return false
+    return true
+  }
   const unowned: string[] = []
   for (const file of [...underApp].sort()) {
     if (!file.startsWith('src/') || file.endsWith('.test.ts') || compositionRoots.has(file)) continue
     if (fullFallbackSourceRules.some(rule => rule.test(file))) continue
-    if (explicitOwnerRules.some(rule => rule.match.test(file) && ruleSelectsSurvivingCheck(rule))) continue
+    const matchedPathRules = explicitOwnerRules.filter(rule => rule.match.test(file))
     const reachable = propagateDependents(dependents, [file])
-    if ([...reachable].some(dependent => runtimeOwners.some(([source, owned]) => source.test(dependent) && tests.some(test => owned.test(test))))) continue
-    unowned.push(file)
+    const matchedRuntimeOwners = runtimeOwners.filter(([source]) => [...reachable].some(dependent => source.test(dependent)))
+    if (matchedPathRules.length === 0 && matchedRuntimeOwners.length === 0) {
+      unowned.push(file)
+      continue
+    }
+    if (!matchedPathRules.every(ruleSelectsSurvivingCheck) ||
+      !matchedRuntimeOwners.every(([, owned]) => tests.some(test => owned.test(test)))) {
+      unowned.push(file)
+    }
   }
   return unowned
 }

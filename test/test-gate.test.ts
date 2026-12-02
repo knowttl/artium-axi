@@ -909,6 +909,22 @@ test('a stale runtimeOwners mapping whose test was removed fails --check-owners'
   })
 })
 
+test('a stale specific owner mapping fails --check-owners even when an overlapping broad mapping still has surviving tests', () => {
+  write('test/integration/run-authorization.test.ts', 'export {}\n')
+  write('src/server/policy/ssh.ts', 'export const sshPolicy = 1\n')
+  write('src/server/admin/ssh.ts', 'export const sshAdmin = 1\n')
+  write('src/server/app.ts', "import './policy/ssh.js'\nimport './admin/ssh.js'\n")
+  const failed = spawnSync(process.execPath, ['scripts/test-gate.ts', '--check-owners'], { cwd: directory, encoding: 'utf8' })
+  expect(failed.status, failed.stdout + failed.stderr).toBe(1)
+  expect(decode(failed.stdout)).toMatchObject({
+    unowned: ['src/server/admin/ssh.ts', 'src/server/policy/ssh.ts'],
+  })
+  write('test/integration/ssh-execution.test.ts', 'export {}\n')
+  const passed = spawnSync(process.execPath, ['scripts/test-gate.ts', '--check-owners'], { cwd: directory, encoding: 'utf8' })
+  expect(passed.status, passed.stdout + passed.stderr).toBe(0)
+  expect(decode(passed.stdout)).toEqual({ unowned: [] })
+})
+
 test('affected runtime gate schedules --check-owners and fails when a route adds an unowned adapter import without touching app.ts', () => {
   write('package.json', '{"scripts":{"lint":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
