@@ -814,6 +814,7 @@ const securityCoreTests = [
   'test/integration/published-credentials.test.ts',
   'test/integration/rotation.test.ts',
   'test/integration/trusted-ca.test.ts',
+  'test/plugin-security-contract.test.ts',
 ]
 
 test('transitive propagation stops at src/server/app.ts while retaining direct dependents, explicit owners and the security core', () => {

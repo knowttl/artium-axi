@@ -233,6 +233,10 @@ const containerInputRules: ContainerRule[] = [
   { match: /^test\/fake-tool\//, reason: 'fake tool fixtures packaged in runner container image' },
 ]
 
+const mandatoryServerSecurity = (file: string) =>
+  /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file) ||
+  file === 'test/plugin-security-contract.test.ts'
+
 const groupPredicates: Record<GroupName, (file: string) => boolean> = {
   adminInterface: file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
     /^test\/integration\/admin-/.test(file),
@@ -241,9 +245,8 @@ const groupPredicates: Record<GroupName, (file: string) => boolean> = {
     /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file) ||
     /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file),
   serverJourneys: file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file) ||
-    /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file) ||
-    file === 'test/tool-skills.test.ts' ||
-    file === 'test/plugin-security-contract.test.ts',
+    mandatoryServerSecurity(file) ||
+    file === 'test/tool-skills.test.ts',
   inventoryTests: file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file),
   upstreamPinTests: file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file) ||
     /^test\/(?:scoped-pins|pin-freshness|awx-package|tool-skills|fake-service)\.test\.ts$/.test(file),
