@@ -103,6 +103,7 @@ beforeEach(() => {
   write('test/awx-parity.test.ts', 'export {}\n')
   write('test/mg-headless-schema.test.ts', 'export {}\n')
   write('test/tool-skills.test.ts', 'export {}\n')
+  write('test/plugin-security-contract.test.ts', 'export {}\n')
   write('test/integration/ado.test.ts', 'export {}\n')
   write('test/integration/mg-mail.test.ts', 'export {}\n')
   write('src/server/adapters/awx.test.ts', 'export {}\n')
@@ -183,7 +184,7 @@ test('server changes include transitive re-exports, dynamic imports, the server 
     'test/integration/audited-run.test.ts', 'test/integration/cli-auth.test.ts',
     'test/integration/published-credentials.test.ts', 'test/integration/rotation.test.ts',
     'test/integration/tool-skills.test.ts', 'test/integration/transfers.test.ts', 'test/integration/trusted-ca.test.ts',
-    'test/tool-skills.test.ts',
+    'test/plugin-security-contract.test.ts', 'test/tool-skills.test.ts',
   ] })
 })
 

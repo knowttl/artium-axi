@@ -10,7 +10,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
 import type { AuthAttempts } from './attempts.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './local.js'
-import { browserIdentity, browserReauthRemainingMs, createBrowserSession, readBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'
+import { browserCookie, browserIdentity, browserReauthRemainingMs, createBrowserSession, readBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'
 import { escape } from '../admin/escape.js'
 import { readThemeMode, registerThemeRoute } from '../admin/theme-mode.js'
 import { renderAuthPage, renderPage } from '../admin/render-page.js'
@@ -27,7 +27,7 @@ declare module 'fastify' {
   interface FastifyReply { styleNonce: string }
 }
 
-export const browserCookie = 'artium-session'
+export { browserCookie } from './sessions.js'
 export const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 const pages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
 
