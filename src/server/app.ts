@@ -104,16 +104,20 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     },
   })
   const { app } = browserShell
-  const browser = registerBrowser(app, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
-  registerConfirmationGate(app, db, browserShell.services.isBrowser)
-  const device = registerDevice(app, db, audit)
-  sso = registerSso(app, db, audit, options.providerCredentials, options.ssoFetch, device)
+  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
+  registerConfirmationGate(browserShell, db)
+  const device = registerDevice(browserShell, db, audit)
+  sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
   const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
   const reconcileProxmox = async () => { await proxmox.reconcile() }
   const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
   proxmoxMonitor.unref()
   app.addHook('onSend', reconcileProxmox)
-  browserShell.mount(toolRunPlugin, { runner, resolver, adapters, protectedResults, proxmox, shutdownRunner: false })
+  let registerToolRunErrorHook: (() => void) | undefined
+  browserShell.mount(toolRunPlugin, {
+    runner, resolver, adapters, protectedResults, proxmox, shutdownRunner: false,
+    deferErrorHook(register) { registerToolRunErrorHook = register },
+  })
   const proxmoxAdapter = adapters.find(adapter => adapter.name === 'proxmox-axi')
   if (proxmoxAdapter && 'prepareStream' in proxmoxAdapter && 'inspectStream' in proxmoxAdapter) {
     registerProxmoxStreams(app, db, resolver, proxmoxAdapter as ProxmoxAdapter, runner, proxmox, protectedResults, audit, environment, [...proxies])
@@ -382,7 +386,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       { requestId: request.id, clientAddress: request.ip }, Date.now(), token)
     return reply.code(204).send()
   })
-  const authorizeAdmin = registerAdmin(app, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
   app.patch('/v1/admin/token-settings', async request => {
     const userId = authorizeAdmin(request)
     const input = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -416,15 +420,16 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     () => { for (const row of rows) revokeDelegation(db, row.id, userId, true) })
     return reply.code(204).send()
   })
-  if (options.sshHosts && options.sshExecution) registerSshExecutions(app, { ...options.sshExecution,
-    db, hosts: options.sshHosts, runner, audit, environment, authorizeAdmin })
-  registerOverviewPage(app, db)
-  registerUsersPage(app, db)
-  registerRolesPages(app, db)
-  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates, adapters)
-  registerAuditPage(app, db, audit)
-  registerTokenPage(app, db)
+  if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution,
+    db, hosts: options.sshHosts, runner, audit, environment })
+  registerOverviewPage(browserShell, db)
+  registerUsersPage(browserShell, db)
+  registerRolesPages(browserShell, db)
+  registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters)
+  registerAuditPage(browserShell, db, audit)
+  registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
+  registerToolRunErrorHook?.()
   app.addHook('preClose', async () => {
     clearInterval(proxmoxMonitor)
     await proxmox.close(); await runner.shutdown(); await health.stop(); protectedResults.clear()

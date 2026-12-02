@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { accountSessionRoutes, loginSchema, passwordChangeSchema, reauthSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -39,8 +40,9 @@ export function browserDocument(reply: FastifyReply, title: string, body: string
   return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"${mode === 'system' ? '' : ` data-theme="${mode}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} - artium-axi</title><link rel="stylesheet" href="/admin/assets/astryx.css">${head}</head><body${current ? ` class="signed-in" data-session-id="${escape(current.id)}"` : ''}>${body}</body></html>`)
 }
 
-export function registerBrowser(app: FastifyInstance, db: Database.Database, audit: Audit, attempts: AuthAttempts,
+export function registerBrowser(shell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts,
   providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
+  const { app } = shell
   const provider = new LocalAuthProvider(db)
   const context = (request: FastifyRequest) => ({ requestId: request.id, clientAddress: request.ip })
   const session = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
@@ -53,7 +55,7 @@ export function registerBrowser(app: FastifyInstance, db: Database.Database, aud
   const home = (current: BrowserSession) => current.must_change ? '/password' : current.administrator ? '/admin' : '/account'
   const cancel = (current: BrowserSession): AuthButton => ({ label: 'Cancel', tone: 'ghost', href: home(current) })
 
-  registerThemeRoute(app)
+  registerThemeRoute(shell)
   app.get('/admin/assets/reauth-complete.js', async (_request, reply) => reply.type('application/javascript').send(`window.opener?.postMessage('${reauthCompleteMessage}', location.origin);`))
   app.get('/', async (_request, reply) => reply.redirect('/admin'))
   app.get('/login', async (request, reply) => {

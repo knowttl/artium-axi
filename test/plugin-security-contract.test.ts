@@ -116,14 +116,444 @@ function materializeUrl(url: string): string {
     .replaceAll(':id', 'item-1').replaceAll(':sessionId', 'session-1').replaceAll(':name', 'instance-1').replaceAll(':jobId', 'job-1').replace(/:[a-zA-Z0-9_]+/g, 'param-1')
 }
 
-function assertSubsequence(actual: readonly string[] | undefined, expected: readonly string[], phase: string) {
-  const list = actual ?? []
-  let cursor = -1
-  for (const name of expected) {
-    const idx = list.indexOf(name, cursor + 1)
-    expect(idx, `${phase} hooks ${JSON.stringify(list)} must contain "${name}" in order ${JSON.stringify(expected)}`).toBeGreaterThan(cursor)
-    cursor = idx
+function classifyHook(phase: string, fn: (...args: unknown[]) => unknown): string {
+  const src = fn.toString()
+  if (fn.name === 'fastifyCookieHandler' || fn.name === 'fastifyCookieOnSendHandler') return fn.name
+  if (phase === 'onRequest') {
+    if (src.includes('delegation-access')) return 'delegationAccessAudit'
+    if (src.includes('styleNonce')) return 'browserCspHeaders'
+    if (src.includes('guardBeforeBrowser')) return 'preBrowserRequestGuard'
+    if (src.includes('x-artium-request-id')) return 'shellRequestGuard'
   }
+  if (phase === 'preValidation') {
+    if (src.includes('csrfProtection')) return 'browserOriginCsrf'
+    if (src.includes('confirmation')) return 'confirmationGatePreValidation'
+  }
+  if (phase === 'onSend') {
+    if (src.includes('nativeConfirmations')) return 'confirmationGateOnSend'
+    if (src.includes('proxmox.reconcile')) return 'reconcileProxmox'
+    if (src.includes('delegatedReads')) return 'abortRevokedDelegatedReads'
+    if (src.includes('leases.values')) return 'proxmoxStreamsReconcile'
+    if (src.includes('pending.values') && src.includes('authorize(preview)')) return 'shodanPendingReconcile'
+    if (src.includes('plans.values') && src.includes('clearTimeout')) return 'shodanCollectionsReconcile'
+    if (src.includes('plans.values') && src.includes('discard')) return 'shodanWritesReconcile'
+    if (src.includes('await reconcile()') && src.includes('return payload')) return 'kubernetesWorkspacesReconcile'
+    if (src.includes('sessions.values') && src.includes('access(session)')) return 'kubernetesSessionsReconcile'
+    if (src.includes('connections.reconcile')) return 'sshExecutionsReconcile'
+    if (src.includes('active.get(request)') || src.includes('claimed')) return 'transferRoutesOnSend'
+  }
+  if (phase === 'onResponse') {
+    if (src.includes('last_seen_at')) return 'browserLastSeen'
+  }
+  if (phase === 'onError') {
+    if (src.includes('startsWith(prefix)')) return 'proxmoxStreamsOnError'
+    if (src.includes('prefixes.some')) return 'shodanDenialsOnError'
+    if (src.includes('/v1/tools/kubernetes-axi')) return 'kubernetesSessionsOnError'
+    if (src.includes('/v1/ssh/')) return 'sshExecutionsOnError'
+    if (src.includes('protected-result-take')) return 'protectedResultTakeAudit'
+  }
+  if (phase === 'preClose') {
+    if (src.includes('leases.values')) return 'proxmoxStreamsPreClose'
+    if (src.includes('shutdown.map')) return 'shodanSessionsPreClose'
+    if (src.includes('workspaces.values')) return 'kubernetesWorkspacesPreClose'
+    if (src.includes('sessions.values') && src.includes('session.timer')) return 'kubernetesSessionsPreClose'
+    if (src.includes('connections.shutdown')) return 'sshExecutionsPreClose'
+    if (src.includes('entries.values')) return 'transferRoutesPreClose'
+    if (src.includes('proxmoxMonitor')) return 'appPreClose'
+    if (src.includes('ownsProtectedResults')) return 'toolRunPreClose'
+  }
+  if (phase === 'onReady') {
+    if (src.includes('initialized')) return 'initializedOnReady'
+    if (src.includes('await root')) return 'kubernetesWorkspacesOnReady'
+    if (src.includes('health.start')) return 'appHealthOnReady'
+    if (src.includes('prepareArtifact')) return 'transferRoutesOnReady'
+  }
+  if (phase === 'onClose') {
+    if (src.includes('requests.clear')) return 'deviceOnClose'
+    if (src.includes('pending.clear')) return 'ssoOnClose'
+  }
+  if (phase === 'onRoute') {
+    if (src.includes('activePlugin')) return 'shellOnRoute'
+    if (src.includes('onRoute')) return 'optionsOnRoute'
+  }
+  return fn.name || `anon:${src.slice(0, 40).replace(/\s+/g, ' ')}`
+}
+
+const allHookTypes = [
+  'onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization',
+  'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort',
+  'onClose', 'preClose', 'onReady', 'onListen', 'onRoute',
+] as const
+
+const expectedMainHooksWithoutOnRoute: Record<(typeof allHookTypes)[number], readonly string[]> = {
+  onRequest: ['delegationAccessAudit', 'fastifyCookieHandler', 'browserCspHeaders', 'shellRequestGuard'],
+  preParsing: [],
+  preValidation: ['browserOriginCsrf', 'confirmationGatePreValidation'],
+  preHandler: [],
+  preSerialization: [],
+  onSend: [
+    'fastifyCookieOnSendHandler',
+    'confirmationGateOnSend',
+    'reconcileProxmox',
+    'abortRevokedDelegatedReads',
+    'proxmoxStreamsReconcile',
+    'shodanPendingReconcile',
+    'shodanCollectionsReconcile',
+    'shodanWritesReconcile',
+    'shodanPendingReconcile',
+    'kubernetesWorkspacesReconcile',
+    'kubernetesSessionsReconcile',
+    'sshExecutionsReconcile',
+    'transferRoutesOnSend',
+  ],
+  onResponse: ['browserLastSeen'],
+  onError: [
+    'proxmoxStreamsOnError',
+    'shodanDenialsOnError',
+    'kubernetesSessionsOnError',
+    'sshExecutionsOnError',
+    'protectedResultTakeAudit',
+  ],
+  onTimeout: [],
+  onRequestAbort: [],
+  onClose: ['deviceOnClose', 'ssoOnClose'],
+  preClose: [
+    'proxmoxStreamsPreClose',
+    'shodanSessionsPreClose',
+    'kubernetesWorkspacesPreClose',
+    'kubernetesSessionsPreClose',
+    'sshExecutionsPreClose',
+    'transferRoutesPreClose',
+    'appPreClose',
+  ],
+  onReady: [
+    'initializedOnReady',
+    'initializedOnReady',
+    'initializedOnReady',
+    'initializedOnReady',
+    'initializedOnReady',
+    'kubernetesWorkspacesOnReady',
+    'initializedOnReady',
+    'appHealthOnReady',
+    'transferRoutesOnReady',
+  ],
+  onListen: [],
+  onRoute: [],
+}
+
+const expectedProductionRoutes: readonly string[] = [
+  'DELETE /v1/admin/roles/:id',
+  'DELETE /v1/admin/sso/role-rules/:id',
+  'DELETE /v1/admin/tools/:tool/certificates',
+  'DELETE /v1/admin/tools/:tool/instances/:name',
+  'DELETE /v1/admin/tools/:tool/instances/:name/certificates',
+  'DELETE /v1/tools/kubernetes-axi/sessions/:id',
+  'DELETE /v1/tools/kubernetes-axi/workspaces/:id',
+  'DELETE /v1/tools/proxmox-axi/streams/:id',
+  'DELETE /v1/tools/shodan-axi/sessions/:id',
+  'GET /',
+  'GET /account',
+  'GET /admin',
+  'GET /admin/assets/astryx.css',
+  'GET /admin/assets/fonts/figtree-400.woff2',
+  'GET /admin/assets/fonts/figtree-500.woff2',
+  'GET /admin/assets/fonts/figtree-600.woff2',
+  'GET /admin/assets/fonts/figtree-700.woff2',
+  'GET /admin/assets/fonts/figtree-OFL.txt',
+  'GET /admin/assets/hydrate.js',
+  'GET /admin/assets/reauth-complete.js',
+  'GET /admin/audit',
+  'GET /admin/credentials',
+  'GET /admin/invitations',
+  'GET /admin/roles',
+  'GET /admin/roles/:id',
+  'GET /admin/settings/sign-in',
+  'GET /admin/settings/sign-in/:id',
+  'GET /admin/settings/sign-in/:id/matches/:ruleId',
+  'GET /admin/ssh',
+  'GET /admin/ssh/audit',
+  'GET /admin/ssh/credentials',
+  'GET /admin/tokens',
+  'GET /admin/tools',
+  'GET /admin/tools/:tool',
+  'GET /admin/tools/:tool/instances/:name',
+  'GET /admin/users',
+  'GET /admin/users/:id',
+  'GET /auth/sso/:provider/callback',
+  'GET /auth/sso/:provider/start',
+  'GET /cli/artium-axi.mjs',
+  'GET /cli/artium-axi.mjs.sha256',
+  'GET /device',
+  'GET /health/live',
+  'GET /health/ready',
+  'GET /login',
+  'GET /password',
+  'GET /reauth',
+  'GET /v1/account/sessions',
+  'GET /v1/account/tokens',
+  'GET /v1/admin/audit',
+  'GET /v1/admin/audit/export',
+  'GET /v1/admin/roles',
+  'GET /v1/admin/roles/:id',
+  'GET /v1/admin/roles/:id/members',
+  'GET /v1/admin/ssh/audit',
+  'GET /v1/admin/ssh/audit/export',
+  'GET /v1/admin/ssh/credentials',
+  'GET /v1/admin/ssh/hosts',
+  'GET /v1/admin/sso/invitations',
+  'GET /v1/admin/sso/providers',
+  'GET /v1/admin/sso/providers/:id/credential',
+  'GET /v1/admin/sso/role-rules',
+  'GET /v1/admin/tokens',
+  'GET /v1/admin/tools',
+  'GET /v1/admin/tools/:tool',
+  'GET /v1/admin/tools/:tool/certificates',
+  'GET /v1/admin/tools/:tool/credential',
+  'GET /v1/admin/tools/:tool/instances',
+  'GET /v1/admin/tools/:tool/instances/:name',
+  'GET /v1/admin/tools/:tool/instances/:name/certificates',
+  'GET /v1/admin/users',
+  'GET /v1/admin/users/:id',
+  'GET /v1/admin/users/:id/sessions',
+  'GET /v1/me',
+  'GET /v1/results/ado-axi/:operation/:id',
+  'GET /v1/results/awx-axi/:operation/:id',
+  'GET /v1/results/kubernetes-axi/:operation/:id',
+  'GET /v1/results/proxmox-axi/:operation/:id',
+  'GET /v1/results/technitium-axi/:operation/:id',
+  'GET /v1/skills',
+  'GET /v1/tools',
+  'GET /v1/tools/kubernetes-axi/sessions',
+  'GET /v1/tools/kubernetes-axi/sessions/:id',
+  'GET /v1/tools/kubernetes-axi/sessions/:id/artifacts/*',
+  'GET /v1/tools/kubernetes-axi/sessions/:id/output',
+  'GET /v1/tools/kubernetes-axi/workspaces/:id',
+  'GET /v1/tools/kubernetes-axi/workspaces/:id/files/*',
+  'GET /v1/tools/proxmox-axi/streams/limits',
+  'GET /v1/tools/shodan-axi/exports/:id',
+  'GET /v1/tools/shodan-axi/scan-collections/:id',
+  'GET /v1/tools/shodan-axi/sessions/:id',
+  'HEAD /',
+  'HEAD /account',
+  'HEAD /admin',
+  'HEAD /admin/assets/astryx.css',
+  'HEAD /admin/assets/fonts/figtree-400.woff2',
+  'HEAD /admin/assets/fonts/figtree-500.woff2',
+  'HEAD /admin/assets/fonts/figtree-600.woff2',
+  'HEAD /admin/assets/fonts/figtree-700.woff2',
+  'HEAD /admin/assets/fonts/figtree-OFL.txt',
+  'HEAD /admin/assets/hydrate.js',
+  'HEAD /admin/assets/reauth-complete.js',
+  'HEAD /admin/audit',
+  'HEAD /admin/credentials',
+  'HEAD /admin/invitations',
+  'HEAD /admin/roles',
+  'HEAD /admin/roles/:id',
+  'HEAD /admin/settings/sign-in',
+  'HEAD /admin/settings/sign-in/:id',
+  'HEAD /admin/settings/sign-in/:id/matches/:ruleId',
+  'HEAD /admin/ssh',
+  'HEAD /admin/ssh/audit',
+  'HEAD /admin/ssh/credentials',
+  'HEAD /admin/tokens',
+  'HEAD /admin/tools',
+  'HEAD /admin/tools/:tool',
+  'HEAD /admin/tools/:tool/instances/:name',
+  'HEAD /admin/users',
+  'HEAD /admin/users/:id',
+  'HEAD /auth/sso/:provider/callback',
+  'HEAD /auth/sso/:provider/start',
+  'HEAD /cli/artium-axi.mjs',
+  'HEAD /cli/artium-axi.mjs.sha256',
+  'HEAD /device',
+  'HEAD /health/live',
+  'HEAD /health/ready',
+  'HEAD /login',
+  'HEAD /password',
+  'HEAD /reauth',
+  'HEAD /v1/account/sessions',
+  'HEAD /v1/account/tokens',
+  'HEAD /v1/admin/audit',
+  'HEAD /v1/admin/audit/export',
+  'HEAD /v1/admin/roles',
+  'HEAD /v1/admin/roles/:id',
+  'HEAD /v1/admin/roles/:id/members',
+  'HEAD /v1/admin/ssh/audit',
+  'HEAD /v1/admin/ssh/audit/export',
+  'HEAD /v1/admin/ssh/credentials',
+  'HEAD /v1/admin/ssh/hosts',
+  'HEAD /v1/admin/sso/invitations',
+  'HEAD /v1/admin/sso/providers',
+  'HEAD /v1/admin/sso/providers/:id/credential',
+  'HEAD /v1/admin/sso/role-rules',
+  'HEAD /v1/admin/tokens',
+  'HEAD /v1/admin/tools',
+  'HEAD /v1/admin/tools/:tool',
+  'HEAD /v1/admin/tools/:tool/certificates',
+  'HEAD /v1/admin/tools/:tool/credential',
+  'HEAD /v1/admin/tools/:tool/instances',
+  'HEAD /v1/admin/tools/:tool/instances/:name',
+  'HEAD /v1/admin/tools/:tool/instances/:name/certificates',
+  'HEAD /v1/admin/users',
+  'HEAD /v1/admin/users/:id',
+  'HEAD /v1/admin/users/:id/sessions',
+  'HEAD /v1/me',
+  'HEAD /v1/skills',
+  'HEAD /v1/tools',
+  'HEAD /v1/tools/kubernetes-axi/sessions',
+  'HEAD /v1/tools/kubernetes-axi/sessions/:id',
+  'HEAD /v1/tools/kubernetes-axi/sessions/:id/artifacts/*',
+  'HEAD /v1/tools/kubernetes-axi/sessions/:id/output',
+  'HEAD /v1/tools/kubernetes-axi/workspaces/:id',
+  'HEAD /v1/tools/kubernetes-axi/workspaces/:id/files/*',
+  'HEAD /v1/tools/proxmox-axi/streams/limits',
+  'HEAD /v1/tools/shodan-axi/exports/:id',
+  'HEAD /v1/tools/shodan-axi/scan-collections/:id',
+  'HEAD /v1/tools/shodan-axi/sessions/:id',
+  'PATCH /v1/admin/roles/:id',
+  'PATCH /v1/admin/sso/providers/:id',
+  'PATCH /v1/admin/sso/providers/:id/activation',
+  'PATCH /v1/admin/sso/providers/:id/credential',
+  'PATCH /v1/admin/sso/role-rules/:id',
+  'PATCH /v1/admin/token-settings',
+  'PATCH /v1/admin/tools/:tool',
+  'PATCH /v1/admin/tools/:tool/credential',
+  'PATCH /v1/admin/tools/:tool/instances/:name',
+  'PATCH /v1/admin/tools/:tool/instances/:name/credential',
+  'PATCH /v1/admin/tools/:tool/raw-api',
+  'PATCH /v1/admin/tools/:tool/write-access',
+  'PATCH /v1/admin/users/:id',
+  'POST /device',
+  'POST /login',
+  'POST /logout',
+  'POST /password',
+  'POST /reauth',
+  'POST /theme',
+  'POST /v1/account/sessions/:sessionId/revoke',
+  'POST /v1/account/sessions/revoke',
+  'POST /v1/account/tokens',
+  'POST /v1/account/tokens/:id/revoke',
+  'POST /v1/admin/roles',
+  'POST /v1/admin/ssh/binding',
+  'POST /v1/admin/ssh/credential',
+  'POST /v1/admin/ssh/credential-delete',
+  'POST /v1/admin/ssh/grant',
+  'POST /v1/admin/ssh/host-delete',
+  'POST /v1/admin/ssh/hosts',
+  'POST /v1/admin/sso/invitations',
+  'POST /v1/admin/sso/invitations/:id/resend',
+  'POST /v1/admin/sso/invitations/:id/revoke',
+  'POST /v1/admin/sso/providers',
+  'POST /v1/admin/sso/role-rules',
+  'POST /v1/admin/tokens/:id/revoke',
+  'POST /v1/admin/tokens/revoke-all',
+  'POST /v1/admin/tools/:tool/certificates/inspect',
+  'POST /v1/admin/tools/:tool/certificates/trust',
+  'POST /v1/admin/tools/:tool/certificates/use-name',
+  'POST /v1/admin/tools/:tool/instances',
+  'POST /v1/admin/tools/:tool/instances/:name/certificates/inspect',
+  'POST /v1/admin/tools/:tool/instances/:name/certificates/trust',
+  'POST /v1/admin/tools/:tool/instances/:name/certificates/use-name',
+  'POST /v1/admin/tools/:tool/instances/:name/test',
+  'POST /v1/admin/tools/:tool/test',
+  'POST /v1/admin/tools/gh-axi/device',
+  'POST /v1/admin/tools/gh-axi/device/cancel',
+  'POST /v1/admin/tools/gh-axi/device/poll',
+  'POST /v1/admin/users',
+  'POST /v1/admin/users/:id/archive',
+  'POST /v1/admin/users/:id/password-reset',
+  'POST /v1/admin/users/:id/sessions/:sessionId/revoke',
+  'POST /v1/admin/users/:id/sessions/revoke',
+  'POST /v1/admin/users/:id/unlock',
+  'POST /v1/auth/delegated',
+  'POST /v1/auth/device',
+  'POST /v1/auth/device/poll',
+  'POST /v1/auth/login',
+  'POST /v1/auth/logout',
+  'POST /v1/auth/password',
+  'POST /v1/auth/reauth',
+  'POST /v1/auth/refresh',
+  'POST /v1/ssh/cancel',
+  'POST /v1/ssh/connection/close',
+  'POST /v1/ssh/connection/list',
+  'POST /v1/ssh/connection/open',
+  'POST /v1/ssh/connection/set',
+  'POST /v1/ssh/connection/show',
+  'POST /v1/ssh/list',
+  'POST /v1/ssh/prepare',
+  'POST /v1/ssh/show',
+  'POST /v1/ssh/submit',
+  'POST /v1/tools/:tool/run',
+  'POST /v1/tools/kubernetes-axi/sessions',
+  'POST /v1/tools/kubernetes-axi/sessions/:id/confirm',
+  'POST /v1/tools/kubernetes-axi/workspaces',
+  'POST /v1/tools/proxmox-axi/streams',
+  'POST /v1/tools/shodan-axi/exports/:id/retrieve',
+  'POST /v1/tools/shodan-axi/exports/preview',
+  'POST /v1/tools/shodan-axi/exports/start',
+  'POST /v1/tools/shodan-axi/scan-collections/preview',
+  'POST /v1/tools/shodan-axi/scan-collections/start',
+  'POST /v1/tools/shodan-axi/sessions/:id/extend',
+  'POST /v1/tools/shodan-axi/sessions/:id/extend/preview',
+  'POST /v1/tools/shodan-axi/sessions/:id/read',
+  'POST /v1/tools/shodan-axi/sessions/preview',
+  'POST /v1/tools/shodan-axi/sessions/start',
+  'POST /v1/tools/shodan-axi/writes/execute',
+  'POST /v1/tools/shodan-axi/writes/preview',
+  'POST /v1/transfers/beyondtrust/cancel',
+  'POST /v1/transfers/beyondtrust/execute',
+  'POST /v1/transfers/beyondtrust/prepare',
+  'POST /v1/transfers/beyondtrust/receipt',
+  'POST /v1/transfers/beyondtrust/retrieve',
+  'POST /v1/transfers/beyondtrust/status',
+  'POST /v1/transfers/checkpoint/cancel',
+  'POST /v1/transfers/checkpoint/execute',
+  'POST /v1/transfers/checkpoint/prepare',
+  'POST /v1/transfers/checkpoint/receipt',
+  'POST /v1/transfers/checkpoint/retrieve',
+  'POST /v1/transfers/checkpoint/status',
+  'POST /v1/transfers/gitea/cancel',
+  'POST /v1/transfers/gitea/execute',
+  'POST /v1/transfers/gitea/prepare',
+  'POST /v1/transfers/gitea/receipt',
+  'POST /v1/transfers/gitea/retrieve',
+  'POST /v1/transfers/gitea/status',
+  'POST /v1/transfers/hybrid/cancel',
+  'POST /v1/transfers/hybrid/execute',
+  'POST /v1/transfers/hybrid/prepare',
+  'POST /v1/transfers/hybrid/receipt',
+  'POST /v1/transfers/hybrid/retrieve',
+  'POST /v1/transfers/hybrid/status',
+  'POST /v1/transfers/mg/cancel',
+  'POST /v1/transfers/mg/execute',
+  'POST /v1/transfers/mg/prepare',
+  'POST /v1/transfers/mg/receipt',
+  'POST /v1/transfers/mg/retrieve',
+  'POST /v1/transfers/mg/status',
+  'PUT /v1/admin/roles/:id/tools',
+  'PUT /v1/admin/roles/:id/tools/:tool/instances',
+  'PUT /v1/admin/roles/:id/tools/:tool/raw-api',
+  'PUT /v1/admin/tools/:tool/credential',
+  'PUT /v1/admin/tools/:tool/instances/:name/credential',
+  'PUT /v1/admin/tools/:tool/raw-api/routes',
+  'PUT /v1/admin/tools/:tool/user-grants',
+  'PUT /v1/admin/tools/awx-axi/origin',
+  'PUT /v1/admin/users/:id/roles',
+  'PUT /v1/tools/kubernetes-axi/workspaces/:id/files/*',
+]
+
+function snapshotBootedHooks(app: ReturnType<typeof createApp>, onCloseFns: readonly ((...args: unknown[]) => unknown)[] = []): Record<(typeof allHookTypes)[number], string[]> {
+  const hooksSym = Object.getOwnPropertySymbols(app).find(symbol => symbol.description === 'fastify.hooks')!
+  const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[hooksSym]!
+  const result = {} as Record<(typeof allHookTypes)[number], string[]>
+  for (const phase of allHookTypes) {
+    if (phase === 'onClose') {
+      result[phase] = onCloseFns.map(fn => classifyHook(phase, fn))
+    } else {
+      result[phase] = (hooksObj[phase] ?? []).map(fn => classifyHook(phase, fn))
+    }
+  }
+  return result
 }
 
 describe('plugin security contract', () => {
@@ -155,6 +585,58 @@ describe('plugin security contract', () => {
     expect(typecheckVirtual(`
       import type { MountedShell, RoutePlugin } from '../src/server/shell.js'
       export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.authorizeAdmin(r)) } }
+    `).length).toBeGreaterThan(0)
+    expect(typecheckVirtual(`
+      import type { FastifyInstance } from 'fastify'
+      import type Database from 'better-sqlite3'
+      import type { Audit } from '../src/server/audit/audit.js'
+      import type { AuthAttempts } from '../src/server/auth/attempts.js'
+      import type { ToolAdminOptions } from '../src/server/admin/tools.js'
+      import { registerAdmin } from '../src/server/admin/api.js'
+      declare const rawApp: FastifyInstance
+      declare const db: Database.Database
+      declare const audit: Audit
+      declare const attempts: AuthAttempts
+      declare const tools: ToolAdminOptions
+      registerAdmin(rawApp, db, audit, attempts, tools)
+    `).length).toBeGreaterThan(0)
+    expect(typecheckVirtual(`
+      import type Database from 'better-sqlite3'
+      import type { Audit } from '../src/server/audit/audit.js'
+      import type { AuthAttempts } from '../src/server/auth/attempts.js'
+      import type { ToolAdminOptions } from '../src/server/admin/tools.js'
+      import type { MountedShell } from '../src/server/shell.js'
+      import { registerAdmin } from '../src/server/admin/api.js'
+      declare const shell: MountedShell
+      declare const db: Database.Database
+      declare const audit: Audit
+      declare const attempts: AuthAttempts
+      declare const tools: ToolAdminOptions
+      registerAdmin(shell, db, audit, attempts, tools)
+    `).length).toBeGreaterThan(0)
+    expect(typecheckVirtual(`
+      import type Database from 'better-sqlite3'
+      import type { Audit } from '../src/server/audit/audit.js'
+      import type { AuthAttempts } from '../src/server/auth/attempts.js'
+      import type { ToolAdminOptions } from '../src/server/admin/tools.js'
+      import type { BrowserShell } from '../src/server/shell.js'
+      import { registerAdmin } from '../src/server/admin/api.js'
+      import { registerOverviewPage } from '../src/server/admin/overview.js'
+      declare const browserShell: BrowserShell
+      declare const db: Database.Database
+      declare const audit: Audit
+      declare const attempts: AuthAttempts
+      declare const tools: ToolAdminOptions
+      registerAdmin(browserShell, db, audit, attempts, tools)
+      registerOverviewPage(browserShell, db)
+    `)).toEqual([])
+    expect(typecheckVirtual(`
+      import type { FastifyInstance } from 'fastify'
+      import type Database from 'better-sqlite3'
+      import { registerOverviewPage } from '../src/server/admin/overview.js'
+      declare const rawApp: FastifyInstance
+      declare const db: Database.Database
+      registerOverviewPage(rawApp, db)
     `).length).toBeGreaterThan(0)
 
     const { db, audit } = await setupDb()
@@ -208,10 +690,52 @@ describe('plugin security contract', () => {
     }
     deferredShell.mount(deferredBad)
     await expect(deferredShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
+
+    const chainedShell = createServerShell({ db, audit, environment: {} })
+    const chainedBad: RoutePlugin = {
+      name: 'chained-outside',
+      prefixes: ['/v1/allowed'],
+      register(m) {
+        m.app
+          .register(async scoped => { scoped.get('/v1/allowed/one', async () => ({ ok: true })) })
+          .register(async scoped => { scoped.get('/v1/chained-forbidden', async () => ({ ok: true })) })
+      },
+    }
+    chainedShell.mount(chainedBad)
+    await expect(chainedShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
+
+    const afterChainedShell = createServerShell({ db, audit, environment: {} })
+    const afterChainedBad: RoutePlugin = {
+      name: 'after-chained-outside',
+      prefixes: ['/v1/allowed'],
+      register(m) {
+        m.app
+          .register(async scoped => { scoped.get('/v1/allowed/two', async () => ({ ok: true })) })
+          .after(() => {})
+          .register(async scoped => { scoped.get('/v1/after-forbidden', async () => ({ ok: true })) })
+      },
+    }
+    afterChainedShell.mount(afterChainedBad)
+    await expect(afterChainedShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
+
+    const nestedChainedShell = createServerShell({ db, audit, environment: {} })
+    const nestedChainedBad: RoutePlugin = {
+      name: 'nested-chained-outside',
+      prefixes: ['/v1/allowed'],
+      register(m) {
+        m.app.register(async outer => {
+          outer
+            .register(async inner => { inner.get('/v1/allowed/nested', async () => ({ ok: true })) })
+            .register(async inner => { inner.get('/v1/nested-chained-forbidden', async () => ({ ok: true })) })
+        })
+      },
+    }
+    nestedChainedShell.mount(nestedChainedBad)
+    await expect(nestedChainedShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
     db.close()
   })
 
-  test('createApp boots the full production plugin set and registers no route outside declared prefixes', async () => {
+  test('createApp boots the full production plugin set and registers the exact production route inventory', async () => {
     const { db, resolver, audit, runner, fullAdapters, sshHosts, sshExecution } = await setupDb()
     const routes: { method: string, url: string }[] = []
     const shell = createAppShell({
@@ -222,21 +746,14 @@ describe('plugin security contract', () => {
       await shell.app.ready()
       expect([...shell.mountedPlugins].sort()).toEqual([...productionPluginNames].sort())
       expect(routes.filter(r => !productionRoutePrefixes.some(p => matchesRoutePrefix(r.url, p)))).toEqual([])
-      expect(routes.some(r => r.method === 'POST' && r.url === '/v1/tools/:tool/run')).toBe(true)
-      expect(routes.some(r => r.method === 'GET' && r.url === '/v1/results/awx-axi/:operation/:id')).toBe(true)
-      expect(routes.some(r => r.url.startsWith('/v1/tools/proxmox-axi/streams'))).toBe(true)
-      expect(routes.some(r => r.url.startsWith('/v1/tools/kubernetes-axi/'))).toBe(true)
-      expect(routes.some(r => r.url.startsWith('/v1/tools/shodan-axi/'))).toBe(true)
-      expect(routes.some(r => r.url.startsWith('/v1/ssh/'))).toBe(true)
+      expect(routes.map(r => `${r.method} ${r.url}`).sort()).toEqual(expectedProductionRoutes)
     } finally { await shell.app.close(); db.close() }
   })
 
-  test('every booted production route reachable with the browser cookie runs CSP, Origin, and CSRF hooks independently', async () => {
+  test('every expected production route reachable with the browser cookie runs CSP, Origin, session-cookie, and CSRF validator hooks', async () => {
     const { db, resolver, audit, runner, fullAdapters, sshHosts, sshExecution } = await setupDb()
-    const routes: { method: string, url: string }[] = []
     const app = createApp({
       db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {},
-      onRoute(method, url) { for (const m of Array.isArray(method) ? method : [method]) routes.push({ method: m, url }) },
     })
     try {
       await app.ready()
@@ -247,8 +764,12 @@ describe('plugin security contract', () => {
       expect(validCsrfToken).toBeTruthy()
       const session = createBrowserSession(db, 'admin-1', csrfCookie.value)
       const fullCookie = `${browserCookie}=${session.id}; _csrf=${csrfCookie.value}`
+      const expectedParsed = expectedProductionRoutes.map(entry => {
+        const space = entry.indexOf(' ')
+        return { method: entry.slice(0, space), url: entry.slice(space + 1) }
+      })
 
-      const mutating = routes.filter(r => r.method !== 'GET' && r.method !== 'HEAD')
+      const mutating = expectedParsed.filter(r => r.method !== 'GET' && r.method !== 'HEAD')
       expect(mutating.length).toBeGreaterThan(25)
       for (const route of mutating) {
         const url = materializeUrl(route.url)
@@ -262,18 +783,27 @@ describe('plugin security contract', () => {
         expect(noOrigin.body, `${route.method} ${route.url} missing Origin must report CSRF_INVALID`).toContain('CSRF_INVALID')
 
         if (route.url !== '/theme') {
-          const noCsrf = await app.inject({
+          const missingCsrfCookie = await app.inject({
             method: route.method as 'POST' | 'PUT' | 'PATCH' | 'DELETE',
             url,
             headers: { cookie: `${browserCookie}=${session.id}`, origin: 'http://localhost:80' },
             payload: {},
           })
-          expect(noCsrf.statusCode, `${route.method} ${route.url} must reject missing CSRF even with valid Origin`).toBe(403)
-          expect(noCsrf.body, `${route.method} ${route.url} missing CSRF must report CSRF_INVALID`).toContain('CSRF_INVALID')
+          expect(missingCsrfCookie.statusCode, `${route.method} ${route.url} must reject missing _csrf cookie`).toBe(403)
+          expect(missingCsrfCookie.body, `${route.method} ${route.url} missing _csrf cookie must report CSRF_INVALID`).toContain('CSRF_INVALID')
+
+          const missingCsrfToken = await app.inject({
+            method: route.method as 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+            url,
+            headers: { cookie: fullCookie, origin: 'http://localhost:80' },
+            payload: {},
+          })
+          expect(missingCsrfToken.statusCode, `${route.method} ${route.url} must reject missing submitted CSRF token with valid session+_csrf cookies`).toBe(403)
+          expect(missingCsrfToken.body, `${route.method} ${route.url} missing submitted CSRF token must report CSRF_INVALID`).toContain('CSRF_INVALID')
         }
       }
 
-      const readRoutes = routes.filter(r => r.method === 'GET' || r.method === 'HEAD')
+      const readRoutes = expectedParsed.filter(r => r.method === 'GET' || r.method === 'HEAD')
       expect(readRoutes.length).toBeGreaterThan(20)
       for (const route of readRoutes) {
         if (route.url === '/' || route.url.startsWith('/health/') || route.url.startsWith('/cli/')) continue
@@ -284,15 +814,14 @@ describe('plugin security contract', () => {
     } finally { await app.close(); db.close() }
   })
 
-  test('Fastify hook order for onRequest, preValidation, and onSend on mounted routes matches main', async () => {
-    const { db, resolver, audit, runner, adapter } = await setupDb()
-    const shell = createAppShell({ db, audit, runner, resolver, adapters: [adapter], environment: {} })
+  test('Fastify hook lists across all hook types on booted createApp with all conditional adapters match main exactly', async () => {
+    const { db, resolver, audit, runner, adapter, fullAdapters, sshHosts, sshExecution } = await setupDb()
+    const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {} })
     const { app } = shell
     try {
       await app.ready()
-      assertSubsequence(shell.registeredHooks.onRequest, ['delegationAccessAudit', 'browserCspHeaders', 'shellRequestGuard'], 'onRequest')
-      assertSubsequence(shell.registeredHooks.preValidation, ['browserOriginCsrf', 'confirmationGatePreValidation'], 'preValidation')
-      assertSubsequence(shell.registeredHooks.onSend, ['confirmationGateOnSend', 'reconcileProxmox', 'abortRevokedDelegatedReads'], 'onSend')
+      const actualHooks = snapshotBootedHooks(app, (shell as unknown as { onCloseHooks?: readonly ((...args: unknown[]) => unknown)[] }).onCloseHooks ?? [])
+      expect(actualHooks).toEqual(expectedMainHooksWithoutOnRoute)
 
       const session = createBrowserSession(db, 'admin-1', 'csrf-secret-value')
       const cookieHeader = `${browserCookie}=${session.id}`

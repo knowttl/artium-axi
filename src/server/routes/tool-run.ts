@@ -19,6 +19,7 @@ export interface ToolRunDeps {
   readonly protectedResults?: ProtectedResults
   readonly proxmox?: ProxmoxAccess
   readonly shutdownRunner?: boolean
+  readonly deferErrorHook?: (register: () => void) => void
 }
 
 type ResultTool = 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi'
@@ -52,18 +53,22 @@ export const toolRunPlugin: RoutePlugin<ToolRunDeps, MountedShell> = {
       }
     })
 
-    app.addHook('onError', async (request, _reply, error) => {
-      const attempt = resultTakes.get(request)
-      if (attempt) {
-        audit.record({
-          ...attempt,
-          event: 'protected-result-take',
-          requestId: request.id,
-          clientAddress: request.ip,
-          outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR',
-        })
-      }
-    })
+    const registerResultTakeErrorHook = () => {
+      app.addHook('onError', async (request, _reply, error) => {
+        const attempt = resultTakes.get(request)
+        if (attempt) {
+          audit.record({
+            ...attempt,
+            event: 'protected-result-take',
+            requestId: request.id,
+            clientAddress: request.ip,
+            outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR',
+          })
+        }
+      })
+    }
+    if (deps.deferErrorHook) deps.deferErrorHook(registerResultTakeErrorHook)
+    else registerResultTakeErrorHook()
 
     for (const tool of resultTools) {
       app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, { exposeHeadRoute: false }, async (request, reply) => {
@@ -188,9 +193,11 @@ export const toolRunPlugin: RoutePlugin<ToolRunDeps, MountedShell> = {
       }
     })
 
-    app.addHook('preClose', async () => {
-      if (ownsProtectedResults) protectedResults.clear()
-      if (deps.shutdownRunner !== false) await runner.shutdown()
-    })
+    if (ownsProtectedResults || deps.shutdownRunner !== false) {
+      app.addHook('preClose', async () => {
+        if (ownsProtectedResults) protectedResults.clear()
+        if (deps.shutdownRunner !== false) await runner.shutdown()
+      })
+    }
   },
 }

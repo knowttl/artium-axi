@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminRoleToolParamsSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -12,7 +12,7 @@ import { hashPassword } from '../auth/local.js'
 import { revokeUserSessions } from '../auth/tokens.js'
 import { browserCookie } from '../auth/browser.js'
 import { readBrowserSession } from '../auth/sessions.js'
-import { createAuthorizeAdmin } from '../auth/authorize-admin.js'
+import type { BrowserShell } from '../shell.js'
 import { registerToolAdmin, type ToolAdminOptions } from './tools.js'
 import { registerProviderAdmin } from './providers.js'
 import { registerRoleRuleAdmin } from './role-rules.js'
@@ -25,9 +25,10 @@ import { listUserSessions, revokeUserSession } from '../auth/user-sessions.js'
 
 type PublicUser = z.infer<typeof adminUserSchema>
 
-export function registerAdmin(app: FastifyInstance, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
+export function registerAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
+  const { app } = shell
   db.function('unicode_lower', { deterministic: true }, (value: string | null) => value === null ? null : value.toLowerCase())
-  const authorize = createAuthorizeAdmin(db, audit)
+  const authorize = shell.services.authorizeAdmin
 
   function readUser(id: string): PublicUser {
     const row = db.prepare(`SELECT id, username, display_name AS displayName, source, disabled, administrator, break_glass AS breakGlass,
@@ -44,11 +45,11 @@ export function registerAdmin(app: FastifyInstance, db: Database.Database, audit
       breakGlass: Boolean(row.breakGlass), mustChange: Boolean(row.mustChange), roleIds, roleGrants })
   }
 
-  registerToolAdmin(app, db, audit, authorize, tools)
-  registerSshAdmin(app, db, audit, authorize, tools.sshHosts)
-  registerProviderAdmin(app, db, audit, authorize, providerCredentials)
-  registerRoleRuleAdmin(app, db, audit, authorize)
-  registerInvitationAdmin(app, db, audit, authorize)
+  registerToolAdmin(shell, db, audit, authorize, tools)
+  registerSshAdmin(shell, db, audit, authorize, tools.sshHosts)
+  registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
+  registerRoleRuleAdmin(shell, db, audit, authorize)
+  registerInvitationAdmin(shell, db, audit, authorize)
 
   app.route({ method: adminAuditRoute.method, url: adminAuditRoute.path, handler: async request => {
     authorize(request)

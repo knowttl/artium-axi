@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import type { z } from 'zod'
 import { adminInstanceParamsSchema, adminInstanceRoutes, adminInstanceSchema, adminToolRoutes, adminToolSchema, githubDeviceRoutes } from '../../shared/api.js'
 import { ArtiumError, errors } from '../../shared/errors.js'
@@ -96,7 +97,8 @@ export function instancesPanel(options: { tool: Tool, rows: InstanceRow[], profi
     github: tool.name === 'gh-axi' ? githubConnection(tool) : null, addInstance }
 }
 
-export function registerInstancePages(app: FastifyInstance, db: Database.Database, credentialProfiles: Partial<Record<ToolName, CredentialProfile>>): void {
+export function registerInstancePages(shell: BrowserShell, db: Database.Database, credentialProfiles: Partial<Record<ToolName, CredentialProfile>>): void {
+  const { app } = shell
   app.get('/admin/tools/:tool/instances/:name', async (request, reply) => {
     requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
     const current = readBrowserSession(db, request.cookies[browserCookie]!)

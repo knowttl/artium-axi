@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import type { Adapter } from '../adapters/types.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
@@ -47,7 +47,8 @@ export function accountTokens(db: Database.Database, current: BrowserSession, ad
   }
 }
 
-export function registerTokenPage(app: FastifyInstance, db: Database.Database): void {
+export function registerTokenPage(shell: BrowserShell, db: Database.Database): void {
+  const { app } = shell
   app.get('/admin/tokens', async (request, reply) => {
     requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
     const current = readBrowserSession(db, request.cookies[browserCookie]!)

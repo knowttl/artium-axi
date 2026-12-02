@@ -81,21 +81,20 @@ export interface ServerShell {
   readonly mountedPlugins: ReadonlySet<string>
   readonly declaredPrefixes: readonly string[]
   readonly registeredHooks: Readonly<Record<string, readonly string[]>>
+  readonly onCloseHooks: readonly ((...args: unknown[]) => unknown)[]
   mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, MountedShell>): void
   registerUpgradePrefix(prefix: string): void
   installBrowserSecurity(options?: BrowserSecurityOptions): BrowserServerShell
 }
 
-export interface BrowserServerShell {
-  readonly app: FastifyInstance
-  readonly services: BrowserShellServices
+export interface BrowserServerShell extends BrowserShell {
   readonly mountedPlugins: ReadonlySet<string>
   readonly declaredPrefixes: readonly string[]
   readonly registeredHooks: Readonly<Record<string, readonly string[]>>
+  readonly onCloseHooks: readonly ((...args: unknown[]) => unknown)[]
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
-  registerUpgradePrefix(prefix: string): void
 }
 
 export function matchesRoutePrefix(url: string, prefix: string): boolean {
@@ -130,23 +129,25 @@ export function createServerShell(options: ShellOptions): ServerShell {
   const declaredPrefixes: string[] = []
   const upgradePrefixes: string[] = []
   const hooksByPhase: Record<string, string[]> = {}
+  const onCloseHooks: ((...args: unknown[]) => unknown)[] = []
   let upgradeListenerInstalled = false
-  let activePlugin: { name: string, prefixes: readonly string[] } | null = null
+  let requestGuardInstalled = false
   let browserInstalled = false
   let browserIsBrowser: ((request: FastifyRequest) => boolean) | null = null
   let browserRenderError: BrowserSecurityOptions['renderError']
-  let guardBeforeBrowser = true
 
   const rawAddHook = app.addHook
   app.addHook = function patchedAddHook(this: FastifyInstance, name: string, fn: (...args: unknown[]) => unknown) {
     if (fn.name) (hooksByPhase[name] ??= []).push(fn.name)
+    if (name === 'onClose') onCloseHooks.push(fn)
     return rawAddHook.call(this, name as Parameters<FastifyInstance['addHook']>[0], fn as Parameters<FastifyInstance['addHook']>[1])
   } as FastifyInstance['addHook']
 
-  app.addHook('onRoute', route => {
-    if (activePlugin) assertPluginRoute(activePlugin, route.url)
-    options.onRoute?.(route.method, route.url)
-  })
+  if (options.onRoute) {
+    app.addHook('onRoute', route => {
+      options.onRoute!(route.method, route.url)
+    })
+  }
 
   const bearer = (authorization: string | undefined) => /^Bearer ([^\s]+)$/.exec(authorization ?? '')?.[1] ?? ''
   const services: ShellServices = {
@@ -190,9 +191,11 @@ export function createServerShell(options: ShellOptions): ServerShell {
     }
   }
 
-  app.addHook('onRequest', async function preBrowserRequestGuard(request, reply) {
-    if (guardBeforeBrowser) await shellRequestGuard(request, reply)
-  })
+  function ensureRequestGuard() {
+    if (requestGuardInstalled) return
+    requestGuardInstalled = true
+    app.addHook('onRequest', shellRequestGuard)
+  }
 
   app.setErrorHandler<FastifyError>((error, request, reply) => {
     const failure = error instanceof ArtiumError ? error
@@ -235,14 +238,16 @@ export function createServerShell(options: ShellOptions): ServerShell {
     }
   }
 
-  function scopedAppForPlugin(target: FastifyInstance, plugin: { name: string, prefixes: readonly string[] }): FastifyInstance {
-    return new Proxy(target, {
+  const routeShorthands = new Set<string | symbol>(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all'])
+
+  function scopedAppForPlugin(target: FastifyInstance, plugin: { name: string, prefixes: readonly string[] }, hasScopedOnRoute = false): FastifyInstance {
+    const proxy: FastifyInstance = new Proxy(target, {
       get(obj, prop, receiver) {
         if (prop === 'register') {
           return (pluginFn: FastifyPluginCallback<Record<string, unknown>>, opts?: Record<string, unknown>) => {
             const wrapper = async (scoped: FastifyInstance, pluginOpts: Record<string, unknown>) => {
               scoped.addHook('onRoute', route => { assertPluginRoute(plugin, route.url) })
-              const wrappedScoped = scopedAppForPlugin(scoped, plugin)
+              const wrappedScoped = scopedAppForPlugin(scoped, plugin, true)
               if (pluginFn.length >= 3) {
                 await new Promise<void>((resolvePromise, rejectPromise) => {
                   pluginFn(wrappedScoped, pluginOpts, err => err ? rejectPromise(err) : resolvePromise())
@@ -251,13 +256,38 @@ export function createServerShell(options: ShellOptions): ServerShell {
                 await (pluginFn as unknown as (instance: FastifyInstance, o: Record<string, unknown>) => unknown)(wrappedScoped, pluginOpts)
               }
             }
-            return opts === undefined ? obj.register(wrapper) : obj.register(wrapper, opts)
+            const result = opts === undefined ? obj.register(wrapper) : obj.register(wrapper, opts)
+            return result === obj ? proxy : result
+          }
+        }
+        if (prop === 'after') {
+          return (...args: unknown[]) => {
+            const wrappedArgs = typeof args[0] === 'function'
+              ? [function wrappedAfter(this: unknown, ...cbArgs: unknown[]) {
+                return (args[0] as (...a: unknown[]) => unknown).apply(this === obj ? proxy : this, cbArgs.map(arg => arg === obj ? proxy : arg))
+              }, ...args.slice(1)]
+              : args
+            const result = (obj.after as unknown as (...a: unknown[]) => unknown).apply(obj, wrappedArgs)
+            return result === obj ? proxy : result
           }
         }
         const value = Reflect.get(obj, prop, receiver)
-        return typeof value === 'function' ? value.bind(obj) : value
+        if (typeof value !== 'function') return value
+        return function (this: unknown, ...args: unknown[]) {
+          if (!hasScopedOnRoute) {
+            if (prop === 'route') {
+              const opts = args[0] as { url?: unknown } | undefined
+              if (typeof opts?.url === 'string') assertPluginRoute(plugin, opts.url)
+            } else if (routeShorthands.has(prop) && typeof args[0] === 'string') {
+              assertPluginRoute(plugin, args[0])
+            }
+          }
+          const result = (value as (...a: unknown[]) => unknown).apply(obj, args)
+          return result === obj ? proxy : result
+        }
       },
     })
+    return proxy
   }
 
   function mountWithHandle<TDeps, TShell extends MountedShell>(
@@ -268,12 +298,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
     if (mountedPlugins.has(plugin.name)) {
       throw new Error(`Plugin "${plugin.name}" is already mounted`)
     }
-    activePlugin = plugin
-    try {
-      plugin.register(buildHandle(scopedAppForPlugin(app, plugin)), deps)
-    } finally {
-      activePlugin = null
-    }
+    plugin.register(buildHandle(scopedAppForPlugin(app, plugin)), deps)
     mountedPlugins.add(plugin.name)
     for (const prefix of plugin.prefixes) declaredPrefixes.push(prefix)
   }
@@ -284,14 +309,16 @@ export function createServerShell(options: ShellOptions): ServerShell {
     mountedPlugins,
     declaredPrefixes,
     registeredHooks: hooksByPhase,
+    onCloseHooks,
     mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps?: TDeps) {
+      ensureRequestGuard()
       mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, app: scopedApp, services, registerUpgradePrefix }), plugin, deps as TDeps)
     },
     registerUpgradePrefix,
     installBrowserSecurity(browserOptions: BrowserSecurityOptions = {}) {
       if (browserInstalled) throw new Error('Browser security is already installed')
+      if (requestGuardInstalled) throw new Error('installBrowserSecurity() must be called before mounting plugins')
       browserInstalled = true
-      guardBeforeBrowser = false
       browserRenderError = browserOptions.renderError
       const isBrowser = (request: FastifyRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
         request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) ||
@@ -337,7 +364,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
           if (!(error instanceof ArtiumError)) throw error
         }
       })
-      app.addHook('onRequest', shellRequestGuard)
+      ensureRequestGuard()
 
       const browserServices: BrowserShellServices = {
         ...services,
@@ -345,11 +372,14 @@ export function createServerShell(options: ShellOptions): ServerShell {
         isBrowser,
       }
       return {
+        [SHELL_BRAND]: true as const,
+        [BROWSER_SHELL_BRAND]: true as const,
         app,
         services: browserServices,
         mountedPlugins,
         declaredPrefixes,
         registeredHooks: hooksByPhase,
+        onCloseHooks,
         mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) {
           mountWithHandle(scopedApp => ({
             [SHELL_BRAND]: true as const,
