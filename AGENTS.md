@@ -1,6 +1,6 @@
 # AGENTS.md
 
-- Local validation runs through `pnpm test:gate` as the single required local check per PR head, backed by a post-merge full-suite workflow on `main`; there is no hosted PR CI.
+- Local validation runs through `pnpm test:gate` as the single required local check per PR head; there is no hosted PR CI.
 - Development runs only against fakes, synthetic identities and canary credentials. Never contact a real tenant, appliance or service.
 - Keep code, docs and tests generic: no real employer hostnames, tenant names, secret names or credentials.
 
