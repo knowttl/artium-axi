@@ -10,27 +10,45 @@ const covers = (patterns, command) => patterns.some(pattern => command === patte
 const words = text => text.split(' ').filter(Boolean)
 
 export const pinnedGhBinary = fileURLToPath(new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root))
-const pinnedGhCli = new URL('node_modules/gh-axi/dist/src/cli.js', root)
-let ghCliMain
+const pinnedGhBinaryUrl = new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root).href
+let ghHelpCall = 0
+let pinnedGhTopHelp
+
+function ghHelpSpawn(binary, args) {
+  const result = spawnSync(process.execPath, [binary, ...args, '--help'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+  if (result.status !== 0) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${result.stderr}`)
+  return result.stdout
+}
 
 async function ghHelp(source, args) {
   if (typeof source === 'function') return await source(args)
   if (source === pinnedGhBinary) {
-    ghCliMain ??= (await import(pinnedGhCli.href)).main
+    if (args.length === 0) {
+      pinnedGhTopHelp ??= ghHelpSpawn(pinnedGhBinary, [])
+      return pinnedGhTopHelp
+    }
     let output = ''
+    let stderr = ''
+    const previousArgv = process.argv
     const previousExitCode = process.exitCode
+    const previousStdoutWrite = process.stdout.write
+    const previousStderrWrite = process.stderr.write
+    process.argv = [process.execPath, pinnedGhBinary, ...args, '--help']
     process.exitCode = undefined
+    process.stdout.write = chunk => { output += String(chunk); return true }
+    process.stderr.write = chunk => { stderr += String(chunk); return true }
     try {
-      await ghCliMain({ argv: [...args, '--help'], stdout: { write(chunk) { output += String(chunk); return true } } })
-      if (process.exitCode) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${output}`)
+      await import(`${pinnedGhBinaryUrl}?help=${++ghHelpCall}`)
+      if (process.exitCode) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${stderr || output}`)
       return output
     } finally {
+      process.argv = previousArgv
       process.exitCode = previousExitCode
+      process.stdout.write = previousStdoutWrite
+      process.stderr.write = previousStderrWrite
     }
   }
-  const result = spawnSync(process.execPath, [source, ...args, '--help'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
-  if (result.status !== 0) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${result.stderr}`)
-  return result.stdout
+  return ghHelpSpawn(source, args)
 }
 
 function ghEntries(help, name) {

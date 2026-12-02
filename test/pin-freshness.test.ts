@@ -7,6 +7,7 @@ const pins = JSON.parse(readFileSync('tools/package.json', 'utf8')).dependencies
 const state = vi.hoisted(() => ({
   latest: {} as Record<string, string>,
   stdout: [] as string[],
+  stderr: [] as string[],
 }))
 
 vi.mock('node:child_process', async importOriginal => {
@@ -27,8 +28,12 @@ beforeEach(() => {
   vi.resetModules()
   state.latest = {}
   state.stdout = []
+  state.stderr = []
   vi.spyOn(console, 'log').mockImplementation((...args) => {
     state.stdout.push(args.map(String).join(' '))
+  })
+  vi.spyOn(console, 'error').mockImplementation((...args) => {
+    state.stderr.push(args.map(String).join(' '))
   })
 })
 
@@ -41,15 +46,10 @@ async function run(latest: Record<string, string>) {
   vi.resetModules()
   state.latest = latest
   state.stdout = []
+  state.stderr = []
   process.exitCode = undefined
-  let status = 0
-  try {
-    await import(new URL('../scripts/pin-freshness.mjs', import.meta.url).href)
-    status = process.exitCode ?? 0
-  } catch {
-    status = 1
-  }
-  return { status, stdout: state.stdout.join('\n') }
+  await import(new URL('../scripts/pin-freshness.mjs', import.meta.url).href)
+  return { status: process.exitCode ?? 0, stdout: state.stdout.join('\n'), stderr: state.stderr.join('\n') }
 }
 
 test('the scheduled workflow runs the freshness check with read-only access', () => {
@@ -77,6 +77,8 @@ test('a published release newer than its pin fails and names the package', async
 test('an unreachable registry fails instead of reporting current pins', async () => {
   const { 'axi-sdk-js': _, ...partial } = pins
   const result = await run(partial)
-  expect(result.status).not.toBe(0)
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain('registry lookup failed for axi-sdk-js')
+  expect(result.stderr).toContain('npm error 404 axi-sdk-js')
   expect(result.stdout).not.toContain('pins checked')
 })
