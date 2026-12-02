@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 import { pathToFileURL } from 'node:url'
 
 const root = new URL('../tools/', import.meta.url)
@@ -115,7 +116,7 @@ route('config', 'blocked')
 for (const sub of ['list', 'show', 'path', 'init', 'add']) route(`config ${sub}`, 'blocked')
 route('update', 'blocked')
 const sourcePaths = ['dist/bin/ado-axi.js', ...['auth', 'client', 'args', 'argv', 'config', 'adoUrl', 'stdin', 'context', 'writes', 'audit'].map(name => `dist/lib/${name}.js`),
-  ...readdirSync(new URL('dist/commands/', packageRoot)).filter(name => name.endsWith('.js')).sort().map(name => `dist/commands/${name}`)]
+  ...sortedReaddirSync(new URL('dist/commands/', packageRoot)).filter(name => name.endsWith('.js')).map(name => `dist/commands/${name}`)]
 const digest = (path: URL) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const sdk = new URL('../../axi-sdk-js/dist/cli.js', pathToFileURL(realpathSync(packageRoot) + '/'))
 const data = { generatedBy: 'scripts/ado-inventory.ts', tool: 'ado-axi', ...pin,

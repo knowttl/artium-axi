@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 
 type Route = { command: string, flags: Record<string, string>, effect: string, operation?: string, stream?: boolean,
   operationId?: string, method?: string, path?: string, sensitiveInputs?: string[], privateResult?: boolean }
@@ -54,7 +55,7 @@ const writeOperations = [...new Set(catalogue.filter(route => route.effect === '
 }))].sort()
 const specifications = {
   'unifi-axi': { schema: 'dist/axi-credential.schema.json', example: ['info'],
-    sources: ['package.json', ...readdirSync(new URL('node_modules/@knowttl/unifi-axi/dist/', root))
+    sources: ['package.json', ...sortedReaddirSync(new URL('node_modules/@knowttl/unifi-axi/dist/', root))
       .filter(path => /\.(js|json)$/.test(path)).map(path => `dist/${path}`), 'dist/SKILL.md',
       'evidence/sources/network-10.6.109-openapi.json', 'evidence/sources/network-11.0.97-openapi.json'],
     commands: [{ command: '', flags: { help: 'boolean', site: 'value', full: 'boolean' }, effect: 'read' },
@@ -71,7 +72,7 @@ const specifications = {
       }))] as Route[] },
   'proxmox-axi': { schema: 'axi-credential.schema.json', example: ['get', '/version'],
     sources: ['package.json', 'README.md', 'artium-invocations.json', 'bin/proxmox-axi.mjs',
-      ...readdirSync(new URL('node_modules/@knowttl/proxmox-axi/dist/', root))
+      ...sortedReaddirSync(new URL('node_modules/@knowttl/proxmox-axi/dist/', root))
         .filter(path => /\.(js|json)$/.test(path)).map(path => `dist/${path}`)],
     commands: proxmoxCommands },
 }

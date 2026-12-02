@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 import { catalogue, mutationOperations } from '../tools/node_modules/@knowttl/hybrid-axi/dist/src/catalogue.js'
 import { downloadOperations } from '../tools/node_modules/@knowttl/hybrid-axi/dist/src/download-catalogue.js'
 
@@ -21,7 +22,7 @@ const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)
   flags: Object.fromEntries(Object.entries(entry.flags).map(([flag, description]) => [flag.slice(2), description])),
 }))
 const skill = readFileSync(new URL('skills/hybrid-axi/SKILL.md', packageRoot), 'utf8')
-const sources = readdirSync(new URL('dist/src/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort()
+const sources = sortedReaddirSync(new URL('dist/src/', packageRoot), { recursive: true }).filter(path => path.endsWith('.js'))
   .map(path => ({ path: `dist/src/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/src/${path}`, packageRoot))).digest('hex') }))
 const data = { generatedBy: 'scripts/hybrid-inventory.ts', tool: 'hybrid-axi', ...pin,
   parserEvidence: 'Published command catalogue, mutation registry and reviewed native parsers and transport gates', sources,

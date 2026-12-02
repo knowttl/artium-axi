@@ -11,6 +11,7 @@ const checks: string[][] = [
   ['scripts/tls-policy.ts'],
   ['scripts/flaky-test-patterns.ts'],
   ['scripts/scoped-pins.ts'],
+  ['scripts/sorted-readdir-check.ts'],
 ]
 
 function run(args: string[]) {

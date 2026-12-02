@@ -313,6 +313,7 @@ test('inventory drift fails the executable freshness check', () => {
     mkdirSync(join(directory, 'tools/inventories'), { recursive: true })
     symlinkSync(resolve('tools/node_modules'), join(directory, 'tools/node_modules'), 'dir')
     copyFileSync('scripts/gh-inventory.mjs', join(directory, 'scripts/gh-inventory.mjs'))
+    copyFileSync('scripts/sorted-readdir.mjs', join(directory, 'scripts/sorted-readdir.mjs'))
     copyFileSync('tools/integrity.json', join(directory, 'tools/integrity.json'))
     copyFileSync('tools/gh-source.json', join(directory, 'tools/gh-source.json'))
     const changed = structuredClone(inventory)

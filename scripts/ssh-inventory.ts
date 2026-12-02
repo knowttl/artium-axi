@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 
 const root = new URL('../tools/', import.meta.url)
 const base = new URL('node_modules/@knowttl/ssh-axi/', root)
@@ -13,7 +14,7 @@ const commands = metadata.commands.filter(command => ['home', 'host list', 'host
 const managedCommands = metadata.commands.filter(command => command.command === 'exec'
   || command.command.startsWith('execution ') || command.command.startsWith('connection '))
 const sources = ['package.json', 'axi-credential.schema.json', 'artium-invocations.json', 'README.md',
-  ...readdirSync(new URL('dist/', base)).sort().map(name => `dist/${name}`)].map(path => ({ path,
+  ...sortedReaddirSync(new URL('dist/', base)).map(name => `dist/${name}`)].map(path => ({ path,
   sha256: createHash('sha256').update(readFileSync(new URL(path, base))).digest('hex') }))
 const data = { generatedBy: 'scripts/ssh-inventory.ts', tool: 'ssh-axi', package: pkg.name, ...pins[pkg.name], sources,
   credentialSchema: JSON.parse(read('axi-credential.schema.json')) as Record<string, unknown>, commands, managedCommands,
