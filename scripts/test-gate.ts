@@ -24,10 +24,12 @@ function git(root: string, args: string[]) {
   return result.status === 0 ? result.stdout.trimEnd() : null
 }
 
+const moduleSourceExtension = /\.(?:[cm]?ts|tsx|[cm]?js)$/
+
 function affectedFiles(root: string, files: string[], changed: string[]) {
   const dependents = new Map<string, Set<string>>()
   const options = { moduleResolution: ts.ModuleResolutionKind.NodeNext, resolveJsonModule: true, allowJs: true }
-  for (const file of files.filter(file => /\.(?:ts|tsx|mjs)$/.test(file) && existsSync(resolve(root, file)))) {
+  for (const file of files.filter(file => moduleSourceExtension.test(file) && existsSync(resolve(root, file)))) {
     const path = resolve(root, file)
     for (const imported of ts.preProcessFile(readFileSync(path, 'utf8'), true, true).importedFiles) {
       if (!imported.fileName.startsWith('.')) continue
@@ -55,7 +57,7 @@ function baseAffectedFiles(root: string, base: string, changed: string[], delete
     fileExists: filePath => baseFileSet.has(relative(root, filePath)),
     readFile: () => undefined,
   }
-  for (const file of baseFiles.filter(file => /\.(?:ts|tsx|mjs)$/.test(file))) {
+  for (const file of baseFiles.filter(file => moduleSourceExtension.test(file))) {
     const path = resolve(root, file)
     const source = !changedSet.has(file) && existsSync(path)
       ? readFileSync(path, 'utf8')
@@ -81,7 +83,6 @@ type PathRule = {
   tests?: RegExp
   browser?: boolean
   axiCheck?: boolean
-  runtimeOwners?: boolean
 }
 type ContainerRule = { match: RegExp; reason: string }
 
@@ -106,7 +107,7 @@ const graphSeedRules: { match: RegExp; seeds: string[] }[] = [
 ]
 
 const deletableSourceRules: RegExp[] = [
-  /^src\/.*\.(?:ts|tsx|css)$/,
+  /^src\/.*\.(?:[cm]?ts|tsx|css)$/,
   /^(?:src|test)\/.*\.test\.ts$/,
 ]
 
@@ -144,7 +145,7 @@ const pathRules: PathRule[] = [
   { match: /^(?:src\/(?:views|client)\/.*\.tsx?|src\/server\/admin\/design\/.*\.css)$/, groups: ['adminInterface', 'serverJourneys'] },
   { match: /^src\/shared\/.*\.(?:ts|json)$/, groups: ['cli', 'serverJourneys'] },
   { match: /^src\/server\/store\/migrations\/.*\.sql$/, groups: ['serverJourneys'] },
-  { match: /^src\/server\/(?!(?:app|config|adapters\/types)\.ts$).*\.tsx?$/, runtimeOwners: true, groups: ['serverJourneys'] },
+  { match: /^src\/server\/(?!(?:app|config|adapters\/types)\.ts$).*\.tsx?$/, groups: ['serverJourneys'] },
   { match: /^Dockerfile$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^\.dockerignore$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, tests: /^test\/release-workflow\.test\.ts$/ },
@@ -202,7 +203,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     hash.update(JSON.stringify([file, bytes?.length ?? null]) + '\n')
     if (bytes) hash.update(bytes)
   }
-  const tests = files.filter(file => /^(src|test)\/.*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
+  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
   const deletedSources = changed.filter(file => !existsSync(resolve(root, file)) && deletableSourceRules.some(rule => rule.test(file)))
   const baseAffected = selectedBase !== null ? baseAffectedFiles(root, selectedBase, changed, deletedSources) : new Set<string>()
   const graphSeeds = [...new Set([...changed, ...(baseAffected ?? [])])].flatMap(file => {
@@ -215,11 +216,19 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   const referenceChecks = new Set(['scripts/errors-reference.ts'])
   const reasons: string[] = []
   if (baseAffected === null) reasons.push('deleted source consumers could not be resolved from base')
+  else {
+    for (const file of baseAffected) {
+      if (/^src\/server\/(?:app|config|adapters\/types)\.ts$/.test(file)) {
+        reasons.push(`deleted source reached full-suite owner: ${file}`)
+      }
+    }
+  }
   let runtime = false
   let browser = false
   let axiCheck = false
   const add = (predicate: (file: string) => boolean) => tests.filter(predicate).forEach(file => selected.add(file))
   for (const [source, owned] of executableOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
+  for (const [source, owned] of runtimeOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
   const groups: Record<GroupName, () => void> = {
     adminInterface: () => add(file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
       /^test\/integration\/admin-/.test(file)),
@@ -261,16 +270,13 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
       reasons.push(`deleted runtime input: ${file}`)
       continue
     }
-    if (/^(?:src|test)\/.*\.test\.ts$/.test(file)) continue
+    if (/^(?:src|test\/(?!browser\/)).*\.test\.ts$/.test(file)) continue
     const matchedRules = pathRules.filter(candidate => candidate.match.test(file))
     if (matchedRules.length) {
       for (const rule of matchedRules) {
         if (rule.browser) browser = true
         if (rule.axiCheck) axiCheck = true
         if (rule.tests) add(test => rule.tests!.test(test))
-        if (rule.runtimeOwners) {
-          for (const [source, owned] of runtimeOwners) if (source.test(file)) add(test => owned.test(test))
-        }
         for (const group of rule.groups ?? []) groups[group]()
       }
       continue

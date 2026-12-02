@@ -283,6 +283,35 @@ test('staged deleted src file with unchanged consumers still selects its base de
   expect(result.tests).not.toContain('src/server/unrelated.test.ts')
 })
 
+test('deleted shared helper reaching an unchanged adapter selects its runtime-owned integration tests', () => {
+  write('src/server/ado-helper.ts', 'export const helper = 1\n')
+  write('src/server/adapters/ado.ts', "export { helper } from '../ado-helper.js'\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Adapter helper fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('rm', '--quiet', 'src/server/ado-helper.ts')
+  const result = plan()
+  expect(result.mode).toBe('affected')
+  expect(result.tests).toEqual(expect.arrayContaining(['test/integration/ado.test.ts']))
+  expect(result.tests).not.toContain('test/integration/shodan-reads.test.ts')
+})
+
+test('deleted src file imported through an .mts intermediary selects its surviving test consumer', () => {
+  write('src/server/mts-feature.ts', 'export const value = 1\n')
+  write('src/server/mts-bridge.mts', "export { value } from './mts-feature.js'\n")
+  write('src/server/mts-consumer.test.ts', "import { value } from './mts-bridge.mjs'\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'MTS intermediary fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('rm', '--quiet', 'src/server/mts-feature.ts')
+  const result = plan()
+  expect(result.mode).toBe('affected')
+  expect(result.tests).toEqual(expect.arrayContaining(['src/server/mts-consumer.test.ts']))
+  expect(result.tests).not.toContain('src/server/unrelated.test.ts')
+})
+
 test('deleted non-source runtime input still falls back to full', () => {
   unlinkSync(join(directory, 'tools/inventories/example.json'))
   expect(plan()).toMatchObject({ mode: 'full', reasons: ['deleted runtime input: tools/inventories/example.json'] })
@@ -410,7 +439,7 @@ test('a test importing a view is selected when that view changes', () => {
   expect(plan()).toMatchObject({ mode: 'affected', tests: expect.arrayContaining(['src/views/page.test.ts']) })
 })
 
-test.each(['test/browser/admin-shell.ts', 'test/browser/harness.d.mts'])('%s runs the browser runner without the vitest suite', path => {
+test.each(['test/browser/admin-shell.ts', 'test/browser/harness.d.mts', 'test/browser/example.test.ts'])('%s runs the browser runner without the vitest suite', path => {
   write(path, 'export {}\n')
   expect(plan()).toMatchObject({ mode: 'affected', tests: [], checks: [
     ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
