@@ -245,9 +245,11 @@ test('sessions bind the previewed instance and deleting one instance closes only
 })
 
 test('scan collection previews bind the selected instance and reject a start that names another', async () => {
-  const fixture = await sessionFixture(2, 30)
-  const { app, db, store, headers } = fixture
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  let fixture: Awaited<ReturnType<typeof sessionFixture>> | undefined
   try {
+    fixture = await sessionFixture(2, 30)
+    const { app, db, store, headers } = fixture
     const settings = JSON.parse((db.prepare("SELECT native_settings FROM tools WHERE name='shodan-axi'").get() as { native_settings: string }).native_settings)
     db.prepare("UPDATE tools SET native_settings=? WHERE name='shodan-axi'").run(JSON.stringify({ ...settings,
       scans: { grants: { 'synthetic-development-user': ['OP-009'] }, maxScanCredits: 10, maxRequests: 10 } }))
@@ -274,7 +276,14 @@ test('scan collection previews bind the selected instance and reject a start tha
     const refused = await app.inject({ method: 'POST', url: `${prefix}/start`, headers,
       payload: { ...scan, instance: 'lab', confirm: stale.json().confirm } })
     expect(refused.statusCode).toBe(409)
-    store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, locked.id, locked.revision, 'synthetic-development-user', Date.now())
+    const unlocked = store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, locked.id, locked.revision, 'synthetic-development-user', Date.now())
+    const swept = await app.inject({ method: 'POST', url: `${prefix}/preview`, headers, payload: { ...scan, instance: 'lab' } })
+    const relocked = store.setInstanceFlags('shodan-axi', 'lab', { readOnly: true }, unlocked.id, unlocked.revision, 'synthetic-development-user', Date.now())
+    await vi.advanceTimersByTimeAsync(1000)
+    const purged = await app.inject({ method: 'POST', url: `${prefix}/start`, headers,
+      payload: { ...scan, instance: 'lab', confirm: swept.json().confirm } })
+    expect(purged.statusCode).toBe(404)
+    store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, relocked.id, relocked.revision, 'synthetic-development-user', Date.now())
     const start = async (instance: string) => {
       const plan = await app.inject({ method: 'POST', url: `${prefix}/preview`, headers, payload: { ...scan, instance } })
       expect(plan.statusCode, plan.body).toBe(200)
@@ -293,7 +302,10 @@ test('scan collection previews bind the selected instance and reject a start tha
     expect((await app.inject({ method: 'GET', url: `${prefix}/${labId}`, headers })).statusCode).toBe(404)
     expect((await app.inject({ method: 'GET', url: `${prefix}/${defaultId}`, headers })).json())
       .toMatchObject({ state: 'completed', result: { scanId: 'synthetic-scan' } })
-  } finally { await fixture.close() }
+  } finally {
+    await fixture?.close()
+    vi.useRealTimers()
+  }
 })
 
 test('deleting an instance leaves another active scan collection running', async () => {
