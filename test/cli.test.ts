@@ -185,7 +185,8 @@ async function cli(args: string[], environment: NodeJS.ProcessEnv = {}, controll
   const env = { PATH: process.env.PATH, ARTIUM_AXI_URL: url, XDG_CONFIG_HOME: configuration,
     ARTIUM_AXI_CA_FILE: join(directory, 'ca.crt'), ...environment }
   if (controlled) return controlledCli(args, env)
-  if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined) {
+  const standaloneVersion = args.length === 1 && ['--version', '-v', '-V'].includes(args[0])
+  if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined && !standaloneVersion) {
     return inProcessCli(args, env, input, executable)
   }
   try {
@@ -472,9 +473,11 @@ async function controlledCli(args: string[], env: NodeJS.ProcessEnv) {
 }
 
 test('standalone bundle prints the package version offline without configuration or sign-in', async () => {
-  const result = await execute(process.execPath, [bundle, '--version'], { cwd: directory, timeout: 10_000,
-    env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, 'unsigned-config') } })
-  expect(result).toEqual({ stdout: `${cliVersion}\n`, stderr: '' })
+  for (const flag of ['--version', '-v', '-V']) {
+    const result = await execute(process.execPath, [bundle, flag], { cwd: directory, timeout: 10_000,
+      env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, 'unsigned-config') } })
+    expect(result).toEqual({ stdout: `${cliVersion}\n`, stderr: '' })
+  }
 })
 
 test('update replaces the running bundle using saved TLS settings and keeps one backup', async () => {
