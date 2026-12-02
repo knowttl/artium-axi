@@ -231,6 +231,23 @@ const containerInputRules: ContainerRule[] = [
   { match: /^test\/fake-tool\//, reason: 'fake tool fixtures packaged in runner container image' },
 ]
 
+const groupPredicates: Record<GroupName, (file: string) => boolean> = {
+  adminInterface: file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
+    /^test\/integration\/admin-/.test(file),
+  packages: file => /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file),
+  cli: file => file.startsWith('src/cli/') || /^test\/cli(?:[.-])/.test(file) ||
+    /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file) ||
+    /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file),
+  serverJourneys: file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file) ||
+    /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file) ||
+    file === 'test/tool-skills.test.ts',
+  inventoryTests: file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file),
+  upstreamPinTests: file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file) ||
+    /^test\/(?:scoped-pins|pin-freshness|awx-package|tool-skills|fake-service)\.test\.ts$/.test(file),
+  allIntegration: file => file.startsWith('test/integration/'),
+  allAdapters: file => file.startsWith('src/server/adapters/'),
+}
+
 function selectGate(root: string, { base, full = false }: { base?: string; full?: boolean } = {}) {
   const tracked = git(root, ['ls-files', '-z'])
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
@@ -277,26 +294,14 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   for (const [source, owned] of executableOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
   for (const [source, owned] of runtimeOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
   const groups: Record<GroupName, () => void> = {
-    adminInterface: () => add(file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
-      /^test\/integration\/admin-/.test(file)),
-    packages: () => add(file => /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file)),
-    cli: () => {
-      add(file => file.startsWith('src/cli/') || /^test\/cli(?:[.-])/.test(file))
-      add(file => /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file))
-      groups.packages()
-    },
-    serverJourneys: () => {
-      add(file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file))
-      add(file => /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file))
-      add(file => file === 'test/tool-skills.test.ts')
-    },
-    inventoryTests: () => add(file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file)),
-    upstreamPinTests: () => {
-      groups.inventoryTests()
-      add(file => /^test\/(?:scoped-pins|pin-freshness|awx-package|tool-skills|fake-service)\.test\.ts$/.test(file))
-    },
-    allIntegration: () => add(file => file.startsWith('test/integration/')),
-    allAdapters: () => add(file => file.startsWith('src/server/adapters/')),
+    adminInterface: () => add(groupPredicates.adminInterface),
+    packages: () => add(groupPredicates.packages),
+    cli: () => add(groupPredicates.cli),
+    serverJourneys: () => add(groupPredicates.serverJourneys),
+    inventoryTests: () => add(groupPredicates.inventoryTests),
+    upstreamPinTests: () => add(groupPredicates.upstreamPinTests),
+    allIntegration: () => add(groupPredicates.allIntegration),
+    allAdapters: () => add(groupPredicates.allAdapters),
   }
   const containerMatches = selectedBase === null || diff === null
     ? []
@@ -336,7 +341,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   const mode = reasons.length ? 'full' : selected.size || browser || axiCheck || containers.run ? 'affected' : 'docs'
   const checks = [...referenceChecks].map((script): [string, ...string[]] => ['node', script])
   if (mode === 'full' || runtime) checks.push(['node', 'scripts/upstream-inventory.mjs'],
-    ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'])
+    ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'])
   const selectedTests = mode === 'full' ? tests : [...selected].sort()
   if (selectedTests.length) checks.push(['pnpm', 'exec', 'vitest', 'run', ...(mode === 'full' ? [] : selectedTests)])
   if (browser) checks.push(['pnpm', 'test:browser'])
@@ -351,19 +356,24 @@ export function unownedAppModules(root: string) {
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
   if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
   const files = [...new Set((tracked + '\0' + untracked).split('\0').filter(Boolean))].sort()
+  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
   const { dependencies, dependents } = buildImportGraphs(root, files)
   const underApp = new Set(['src/server/app.ts'])
   for (const file of underApp) {
     for (const dependency of dependencies.get(file) ?? []) underApp.add(dependency)
   }
   const explicitOwnerRules = pathRules.filter(rule => !rule.catchAll)
+  const ruleSelectsSurvivingCheck = (rule: PathRule) =>
+    Boolean(rule.browser || rule.axiCheck) ||
+    rule.tests !== undefined && tests.some(test => rule.tests!.test(test)) ||
+    (rule.groups ?? []).some(group => group !== 'serverJourneys' && tests.some(groupPredicates[group]))
   const unowned: string[] = []
   for (const file of [...underApp].sort()) {
     if (!file.startsWith('src/') || file.endsWith('.test.ts') || compositionRoots.has(file)) continue
     if (fullFallbackSourceRules.some(rule => rule.test(file))) continue
-    if (explicitOwnerRules.some(rule => rule.match.test(file))) continue
+    if (explicitOwnerRules.some(rule => rule.match.test(file) && ruleSelectsSurvivingCheck(rule))) continue
     const reachable = propagateDependents(dependents, [file])
-    if ([...reachable].some(dependent => runtimeOwners.some(([source]) => source.test(dependent)))) continue
+    if ([...reachable].some(dependent => runtimeOwners.some(([source, owned]) => source.test(dependent) && tests.some(test => owned.test(test))))) continue
     unowned.push(file)
   }
   return unowned

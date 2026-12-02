@@ -229,7 +229,7 @@ test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/typ
     write(path, '{"changed":true}\n')
     expect(plan()).toMatchObject({ mode: 'full', containers: { run: false, matched: [] }, checks: [
       ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-      ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+      ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
     ] })
   })
 
@@ -238,7 +238,7 @@ test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-l
     write(path, '{"changed":true}\n')
     expect(plan()).toMatchObject({ mode: 'full', containers: { run: true, matched: [path] }, checks: [
       ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-      ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+      ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
       ['pnpm', 'test:containers'],
     ] })
   })
@@ -447,7 +447,7 @@ test.each(['test/browser/admin-shell.ts', 'test/browser/harness.d.mts', 'test/br
   write(path, 'export {}\n')
   expect(plan()).toMatchObject({ mode: 'affected', tests: [], checks: [
     ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-    ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
+    ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
   ] })
 })
 
@@ -743,7 +743,7 @@ test('test/fake-service/browser-auth.mjs selects browser checks without containe
     tests: [],
     checks: [
       ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-      ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
+      ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
     ],
     containers: { run: false, matched: [], reason: 'no container inputs changed; skipping pnpm test:containers' },
   })
@@ -885,6 +885,7 @@ test('every module wired behind src/server/app.ts in the repository has an expli
 
 test('seeded unowned modules wired behind src/server/app.ts fail --check-owners', () => {
   write('src/server/adapters/ha.ts', 'export const ha = 1\n')
+  write('test/integration/ha.test.ts', 'export {}\n')
   write('src/server/adapters/unowned-adapter.ts', 'export const unowned = 1\n')
   write('src/views/page.tsx', 'export const page = 1\n')
   write('src/server/admin/tools.ts', "import '../adapters/ha.js'\nimport '../adapters/unowned-adapter.js'\nimport '../../views/page.js'\n")
@@ -895,4 +896,38 @@ test('seeded unowned modules wired behind src/server/app.ts fail --check-owners'
   expect(decode(result.stdout)).toMatchObject({
     unowned: ['src/server/adapters/unowned-adapter.ts', 'src/server/unowned-route.ts'],
   })
+})
+
+test('a stale runtimeOwners mapping whose test was removed fails --check-owners', () => {
+  write('src/server/adapters/ha.ts', 'export const ha = 1\n')
+  write('src/server/admin/tools.ts', "import '../adapters/ha.js'\n")
+  write('src/server/app.ts', "import './admin/tools.js'\n")
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--check-owners'], { cwd: directory, encoding: 'utf8' })
+  expect(result.status, result.stdout + result.stderr).toBe(1)
+  expect(decode(result.stdout)).toMatchObject({
+    unowned: ['src/server/adapters/ha.ts'],
+  })
+})
+
+test('affected runtime gate schedules --check-owners and fails when a route adds an unowned adapter import without touching app.ts', () => {
+  write('package.json', '{"scripts":{"lint":"node -e \\"\\""}}\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('vitest.config.mjs', "export default { test: { include: ['test/integration/admin-tools.test.ts'] } }\n")
+  write('test/integration/admin-tools.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  write('src/server/admin/tools.ts', 'export const tools = 1\n')
+  write('src/server/app.ts', "import './admin/tools.js'\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Affected ownership gate fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+  write('src/server/adapters/unowned-adapter.ts', 'export const unowned = 1\n')
+  write('src/server/admin/tools.ts', "import '../adapters/unowned-adapter.js'\nexport const tools = 2\n")
+  const selected = plan()
+  expect(selected.mode).toBe('affected')
+  expect(selected.checks).toEqual(expect.arrayContaining([['node', 'scripts/test-gate.ts', '--check-owners']]))
+  const result = runGate()
+  expect(result.status, result.stdout + result.stderr).toBe(1)
+  expect(result.stderr).toContain('src/server/adapters/unowned-adapter.ts')
 })
