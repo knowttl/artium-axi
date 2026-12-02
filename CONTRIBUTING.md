@@ -60,7 +60,6 @@ It does not run container acceptance or the private hygiene check.
 Before publication, follow the [private hygiene requirements](#private-hygiene-check).
 
 Every change ships from a feature branch through a single required local check (`pnpm test:gate`) per PR head; there is no hosted PR CI.
-After merge, the [main-full-suite workflow](.github/workflows/main-full-suite.yml) runs `pnpm test:gate --full --fresh` on `push` to `main` as the post-merge safety net with the same isolation as the local gate.
 Release automation is separate from local acceptance.
 Before submission, check the intended public outcomes across sibling callers and error paths.
 For startup changes, cover installed executable paths, every supported host hook, account replacement, cancellation and session-lock release.
@@ -94,7 +93,7 @@ Every selection checks `docs/errors.md` freshness with `scripts/errors-reference
 Changes or deletions of `docs/awx-parity-matrix.md` also select `scripts/awx-parity.mjs`; these generated-reference edits and other documentation-only edits select no runtime tests.
 README and license changes also run the package journeys that copy those files.
 Freshness checks and types run for runtime changes.
-Run `pnpm test:gate --full` before every release; post-merge pushes to `main` also run `pnpm test:gate --full --fresh` automatically.
+Run `pnpm test:gate --full` before every release.
 `pnpm test` and `pnpm check` always retain the full suite, including release automation.
 Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
 Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
