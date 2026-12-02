@@ -1,29 +1,55 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { parse } from 'yaml'
 
 const pins = JSON.parse(readFileSync('tools/package.json', 'utf8')).dependencies as Record<string, string>
-let directory: string
 
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'artium-pins-'))
-  writeFileSync(join(directory, 'npm'), `#!${process.execPath}
-const [view, name] = process.argv.slice(2)
-const latest = JSON.parse(process.env.FAKE_NPM_LATEST)[name]
-if (view !== 'view' || latest === undefined) { console.error('npm error 404 ' + name); process.exit(1) }
-console.log(latest)
-`)
-  chmodSync(join(directory, 'npm'), 0o755)
+const state = vi.hoisted(() => ({
+  latest: {} as Record<string, string>,
+  stdout: [] as string[],
+}))
+
+vi.mock('node:child_process', async importOriginal => {
+  const original = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...original,
+    execFileSync: (bin: string, args: string[] = [], options?: Parameters<typeof original.execFileSync>[2]) => {
+      if (bin !== 'npm') return original.execFileSync(bin, args, options)
+      const [view, name, field] = args
+      const version = view === 'view' && field === 'version' ? state.latest[name] : undefined
+      if (version === undefined) throw new Error(`npm error 404 ${name}`)
+      return `${version}\n`
+    },
+  }
 })
 
-afterEach(() => rmSync(directory, { recursive: true, force: true }))
+beforeEach(() => {
+  vi.resetModules()
+  state.latest = {}
+  state.stdout = []
+  vi.spyOn(console, 'log').mockImplementation((...args) => {
+    state.stdout.push(args.map(String).join(' '))
+  })
+})
 
-function run(latest: Record<string, string>) {
-  return spawnSync(process.execPath, ['scripts/pin-freshness.mjs'], { encoding: 'utf8',
-    env: { PATH: `${directory}:${process.env.PATH}`, FAKE_NPM_LATEST: JSON.stringify(latest) } })
+afterEach(() => {
+  vi.restoreAllMocks()
+  process.exitCode = undefined
+})
+
+async function run(latest: Record<string, string>) {
+  vi.resetModules()
+  state.latest = latest
+  state.stdout = []
+  process.exitCode = undefined
+  let status = 0
+  try {
+    await import(new URL('../scripts/pin-freshness.mjs', import.meta.url).href)
+    status = process.exitCode ?? 0
+  } catch {
+    status = 1
+  }
+  return { status, stdout: state.stdout.join('\n') }
 }
 
 test('the scheduled workflow runs the freshness check with read-only access', () => {
@@ -35,22 +61,22 @@ test('the scheduled workflow runs the freshness check with read-only access', ()
   expect(workflow.jobs['pin-freshness'].steps.map(step => step.run)).toContain('node scripts/pin-freshness.mjs')
 })
 
-test('current pins pass', () => {
-  const result = run(pins)
-  expect(result.status, result.stdout + result.stderr).toBe(0)
+test('current pins pass', async () => {
+  const result = await run(pins)
+  expect(result.status, result.stdout).toBe(0)
   expect(result.stdout).toContain(`${Object.keys(pins).length} pins checked, 0 stale`)
 })
 
-test('a published release newer than its pin fails and names the package', () => {
-  const result = run({ ...pins, 'axi-sdk-js': '0.1.15' })
+test('a published release newer than its pin fails and names the package', async () => {
+  const result = await run({ ...pins, 'axi-sdk-js': '0.1.15' })
   expect(result.status).toBe(1)
   expect(result.stdout).toContain(`stale pin: axi-sdk-js is pinned at ${pins['axi-sdk-js']}, npm latest is 0.1.15`)
   expect(result.stdout).toContain('1 stale')
 })
 
-test('an unreachable registry fails instead of reporting current pins', () => {
+test('an unreachable registry fails instead of reporting current pins', async () => {
   const { 'axi-sdk-js': _, ...partial } = pins
-  const result = run(partial)
+  const result = await run(partial)
   expect(result.status).not.toBe(0)
   expect(result.stdout).not.toContain('pins checked')
 })

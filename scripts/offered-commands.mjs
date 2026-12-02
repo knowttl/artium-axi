@@ -10,9 +10,25 @@ const covers = (patterns, command) => patterns.some(pattern => command === patte
 const words = text => text.split(' ').filter(Boolean)
 
 export const pinnedGhBinary = fileURLToPath(new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root))
+const pinnedGhCli = new URL('node_modules/gh-axi/dist/src/cli.js', root)
+let ghCliMain
 
-function ghHelp(binary, args) {
-  const result = spawnSync(process.execPath, [binary, ...args, '--help'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
+async function ghHelp(source, args) {
+  if (typeof source === 'function') return await source(args)
+  if (source === pinnedGhBinary) {
+    ghCliMain ??= (await import(pinnedGhCli.href)).main
+    let output = ''
+    const previousExitCode = process.exitCode
+    process.exitCode = undefined
+    try {
+      await ghCliMain({ argv: [...args, '--help'], stdout: { write(chunk) { output += String(chunk); return true } } })
+      if (process.exitCode) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${output}`)
+      return output
+    } finally {
+      process.exitCode = previousExitCode
+    }
+  }
+  const result = spawnSync(process.execPath, [source, ...args, '--help'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
   if (result.status !== 0) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${result.stderr}`)
   return result.stdout
 }
@@ -22,23 +38,29 @@ function ghEntries(help, name) {
   return match ? match[1].split(/, (?![^<]*>)/).map(entry => words(entry)[0]) : null
 }
 
-export function ghSurface(binary = pinnedGhBinary) {
+export async function ghSurface(source = pinnedGhBinary) {
   const entry = inventory('gh-axi')
-  const groups = ghEntries(ghHelp(binary, []), 'commands').map(name => name === '(none)=dashboard' ? 'home' : name)
-  const offered = groups.flatMap(group => {
-    if (group === 'home') return [group]
-    const help = ghHelp(binary, [group])
+  const groups = ghEntries(await ghHelp(source, []), 'commands').map(name => name === '(none)=dashboard' ? 'home' : name)
+  const offered = []
+  for (const group of groups) {
+    if (group === 'home') {
+      offered.push(group)
+      continue
+    }
+    const help = await ghHelp(source, [group])
     const verbs = ghEntries(help, 'subcommands') ?? ghEntries(help, 'types')
-    return verbs ? verbs.flatMap(verb => (ghEntries(help, verb) ?? ['']).map(nested => `${group} ${verb} ${nested}`.trim())) : [group]
-  })
+    offered.push(...(verbs ? verbs.flatMap(verb => (ghEntries(help, verb) ?? ['']).map(nested => `${group} ${verb} ${nested}`.trim())) : [group]))
+  }
   const blocked = entry.adapterBoundary.blockedCommands
   const admitted = new Set(entry.commands.map(route => route.command))
   return { groups, knownGroups: [...entry.discovery.commands, ...blocked.map(command => words(command)[0])],
     offered, admits: command => admitted.has(command), blocked }
 }
 
-export function unknownGhGroups(binary = pinnedGhBinary) {
-  const { groups, knownGroups } = ghSurface(binary)
+export async function unknownGhGroups(source = pinnedGhBinary) {
+  const entry = inventory('gh-axi')
+  const groups = ghEntries(await ghHelp(source, []), 'commands').map(name => name === '(none)=dashboard' ? 'home' : name)
+  const knownGroups = [...entry.discovery.commands, ...entry.adapterBoundary.blockedCommands.map(command => words(command)[0])]
   return groups.filter(group => !knownGroups.includes(group))
 }
 
