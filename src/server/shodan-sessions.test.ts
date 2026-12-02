@@ -276,7 +276,14 @@ test('scan collection previews bind the selected instance and reject a start tha
     const refused = await app.inject({ method: 'POST', url: `${prefix}/start`, headers,
       payload: { ...scan, instance: 'lab', confirm: stale.json().confirm } })
     expect(refused.statusCode).toBe(409)
-    store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, locked.id, locked.revision, 'synthetic-development-user', Date.now())
+    const unlocked = store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, locked.id, locked.revision, 'synthetic-development-user', Date.now())
+    const swept = await app.inject({ method: 'POST', url: `${prefix}/preview`, headers, payload: { ...scan, instance: 'lab' } })
+    const relocked = store.setInstanceFlags('shodan-axi', 'lab', { readOnly: true }, unlocked.id, unlocked.revision, 'synthetic-development-user', Date.now())
+    await vi.advanceTimersByTimeAsync(1000)
+    const purged = await app.inject({ method: 'POST', url: `${prefix}/start`, headers,
+      payload: { ...scan, instance: 'lab', confirm: swept.json().confirm } })
+    expect(purged.statusCode).toBe(404)
+    store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, relocked.id, relocked.revision, 'synthetic-development-user', Date.now())
     const start = async (instance: string) => {
       const plan = await app.inject({ method: 'POST', url: `${prefix}/preview`, headers, payload: { ...scan, instance } })
       expect(plan.statusCode, plan.body).toBe(200)
