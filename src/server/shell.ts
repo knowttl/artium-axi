@@ -1,5 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
+import cookie from '@fastify/cookie'
+import csrf from '@fastify/csrf-protection'
+import formbody from '@fastify/formbody'
 import Fastify from 'fastify'
 import { ZodError } from 'zod'
 import type Database from 'better-sqlite3'
@@ -9,16 +12,24 @@ import { ArtiumError, cliOutdatedUpdateNext, errorResponse, errors, type ErrorCo
 import { acceptsCliVersion, cliVersion, hasCliUpdateCommand } from '../shared/version.js'
 import type { Audit } from './audit/audit.js'
 import { AuthAttempts, AuthRateLimits } from './auth/attempts.js'
+import { createAuthorizeAdmin, type AuthorizeAdmin } from './auth/authorize-admin.js'
+import { browserCookie, readBrowserSession } from './auth/sessions.js'
 import { checkAuthSettings } from './auth/settings.js'
 import { hashToken, verifyAccessToken, verifyPrincipal } from './auth/tokens.js'
 import { errorDiagnostic } from './error-diagnostic.js'
 import { log } from './log.js'
 import { RunnerError } from './runner/runner.js'
 
+declare module 'fastify' {
+  interface FastifyReply { styleNonce: string }
+}
+
 const SHELL_BRAND: unique symbol = Symbol('ServerShell')
 const BROWSER_SHELL_BRAND: unique symbol = Symbol('BrowserShell')
+const browserPages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
+export const browserCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 
-export type AuthorizeAdmin = (request: FastifyRequest) => string
+export type { AuthorizeAdmin }
 
 export interface ShellServices {
   readonly db: Database.Database
@@ -57,17 +68,9 @@ export interface RoutePlugin<TDeps = void, TShell extends MountedShell = Mounted
   readonly register: (shell: TShell, deps: TDeps) => void
 }
 
-export interface BrowserSecurityHooks {
-  readonly isBrowser: (request: FastifyRequest) => boolean
-  readonly authorizeAdmin: AuthorizeAdmin
-  handleError(failure: ArtiumError, request: FastifyRequest, reply: FastifyReply): unknown
+export interface BrowserSecurityOptions {
+  handleError?: (failure: ArtiumError, request: FastifyRequest, reply: FastifyReply) => unknown
 }
-
-export type BrowserSecurityInstaller = (context: {
-  readonly app: FastifyInstance
-  readonly services: ShellServices
-  setOnRequest(hook: (request: FastifyRequest, reply: FastifyReply) => Promise<void>): void
-}) => BrowserSecurityHooks
 
 export interface ServerShellOptions {
   db: Database.Database
@@ -85,7 +88,7 @@ export interface ServerShell {
   mount<TDeps = void>(plugin: RoutePlugin<TDeps, MountedShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, MountedShell>): void
   registerUpgradePrefix(prefix: string): void
-  installBrowserSecurity(installer: BrowserSecurityInstaller): BrowserShell
+  installBrowserSecurity(options?: BrowserSecurityOptions): BrowserShell
 }
 
 export function matchesRoutePrefix(url: string, prefix: string): boolean {
@@ -114,13 +117,22 @@ export function createServerShell(options: ServerShellOptions): ServerShell {
   const mountedPlugins = new Set<string>()
   const declaredPrefixes: string[] = []
   const upgradePrefixes: string[] = []
+  let upgradeListenerAttached = false
   let activePlugin: { name: string, prefixes: readonly string[] } | undefined
-  let browserSecurity: (BrowserSecurityHooks & { onRequest?: (request: FastifyRequest, reply: FastifyReply) => Promise<void> }) | undefined
+  let browserSecurity: {
+    readonly isBrowser: (request: FastifyRequest) => boolean
+    readonly onRequest: (request: FastifyRequest, reply: FastifyReply) => Promise<void>
+    readonly handleError?: (failure: ArtiumError, request: FastifyRequest, reply: FastifyReply) => unknown
+  } | undefined
+
+  const assertRoutePrefix = (plugin: { name: string, prefixes: readonly string[] }, url: string) => {
+    if (!plugin.prefixes.some(prefix => matchesRoutePrefix(url, prefix))) {
+      throw new Error(`Plugin "${plugin.name}" registered route "${url}" outside declared prefixes: ${plugin.prefixes.join(', ')}`)
+    }
+  }
 
   app.addHook('onRoute', route => {
-    if (activePlugin && !activePlugin.prefixes.some(prefix => matchesRoutePrefix(route.url, prefix))) {
-      throw new Error(`Plugin "${activePlugin.name}" registered route "${route.url}" outside declared prefixes: ${activePlugin.prefixes.join(', ')}`)
-    }
+    if (activePlugin) assertRoutePrefix(activePlugin, route.url)
     options.onRoute?.(route.method, route.url)
   })
   app.addHook('onRequest', async request => {
@@ -135,7 +147,7 @@ export function createServerShell(options: ServerShellOptions): ServerShell {
     if (delegation) audit.record({ event: 'delegation-access', userId: delegation.creator_id,
       delegationId: delegation.id, tool: null, requestId: request.id, clientAddress: request.ip, outcome })
   })
-  app.addHook('onRequest', async (request, reply) => { await browserSecurity?.onRequest?.(request, reply) })
+  app.addHook('onRequest', async (request, reply) => { await browserSecurity?.onRequest(request, reply) })
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-artium-request-id', request.id)
     const path = request.url.split('?')[0]
@@ -152,11 +164,6 @@ export function createServerShell(options: ServerShellOptions): ServerShell {
       Object.keys(request.headers).some(name => name === 'forwarded' || name.startsWith('x-forwarded-'))) {
       throw new ArtiumError('PROXY_HEADERS_UNTRUSTED')
     }
-  })
-  app.server.on('upgrade', (request, socket) => {
-    const path = request.url ?? ''
-    if (upgradePrefixes.some(prefix => path.startsWith(prefix))) return
-    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
   })
   app.setErrorHandler<FastifyError>((error, request, reply) => {
     const failure = error instanceof ArtiumError ? error
@@ -176,45 +183,129 @@ export function createServerShell(options: ServerShellOptions): ServerShell {
         route: request.routeOptions.url ?? '(unmatched)', ...(validationFields ? { validationFields } : {}),
         ...errorDiagnostic(error instanceof RunnerError && error.spawnError ? error.spawnError : error) })
     }
-    if (browserSecurity?.isBrowser(request)) return browserSecurity.handleError(failure, request, reply)
+    if (browserSecurity?.handleError && browserSecurity.isBrowser(request)) {
+      return browserSecurity.handleError(failure, request, reply)
+    }
     reply.code(errors[failure.code].status).send(errorResponse(failure, request.id))
   })
   app.setNotFoundHandler(() => { throw new ArtiumError('NOT_FOUND') })
 
-  const registerUpgradePrefix = (prefix: string) => { if (!upgradePrefixes.includes(prefix)) upgradePrefixes.push(prefix) }
-  const mountedShell: MountedShell = { [SHELL_BRAND]: true, app, services, registerUpgradePrefix }
+  const registerUpgradePrefix = (prefix: string) => {
+    if (!upgradePrefixes.includes(prefix)) upgradePrefixes.push(prefix)
+    if (!upgradeListenerAttached) {
+      upgradeListenerAttached = true
+      app.server.on('upgrade', (request, socket) => {
+        const path = request.url ?? ''
+        if (upgradePrefixes.some(allowed => path.startsWith(allowed))) return
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      })
+    }
+  }
 
-  function mountPlugin<TDeps, TShell extends MountedShell>(handle: TShell, plugin: RoutePlugin<TDeps, TShell>, deps: TDeps): void {
+  function scopedAppFor(plugin: { name: string, prefixes: readonly string[] }): FastifyInstance {
+    return new Proxy(app, {
+      get(target, property, receiver) {
+        if (property === 'register') {
+          return (child: unknown, childOptions?: unknown) => {
+            return target.register(async instance => {
+              instance.addHook('onRoute', route => assertRoutePrefix(plugin, route.url))
+              const register = instance.register as (nested: unknown, opts?: unknown) => FastifyInstance
+              await register.call(instance, child, childOptions)
+            })
+          }
+        }
+        const value = Reflect.get(target, property, receiver)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+  }
+
+  function mountPlugin<TDeps, TShell extends MountedShell>(
+    createHandle: (scopedApp: FastifyInstance) => TShell,
+    plugin: RoutePlugin<TDeps, TShell>,
+    deps: TDeps,
+  ): void {
     if (mountedPlugins.has(plugin.name)) throw new Error(`Plugin "${plugin.name}" is already mounted`)
     if (plugin.prefixes.length === 0) throw new Error(`Plugin "${plugin.name}" must declare at least one prefix`)
-    activePlugin = { name: plugin.name, prefixes: plugin.prefixes }
-    try { plugin.register(handle, deps) } finally { activePlugin = undefined }
+    const owner = { name: plugin.name, prefixes: plugin.prefixes }
+    activePlugin = owner
+    try { plugin.register(createHandle(scopedAppFor(owner)), deps) } finally { activePlugin = undefined }
     mountedPlugins.add(plugin.name)
     declaredPrefixes.push(...plugin.prefixes)
     options.onMount?.(plugin.name, plugin.prefixes)
   }
 
+  const createMountedHandle = (scopedApp: FastifyInstance): MountedShell => ({
+    [SHELL_BRAND]: true,
+    app: scopedApp,
+    services,
+    registerUpgradePrefix,
+  })
+
   function mount<TDeps = void>(plugin: RoutePlugin<TDeps, MountedShell>, deps?: TDeps): void {
-    mountPlugin(mountedShell, plugin, deps as TDeps)
+    mountPlugin(createMountedHandle, plugin, deps as TDeps)
   }
 
-  function installBrowserSecurity(installer: BrowserSecurityInstaller): BrowserShell {
+  function installBrowserSecurity(browserOptions: BrowserSecurityOptions = {}): BrowserShell {
     if (browserSecurity) throw new Error('Browser security is already installed')
-    let onRequest: ((request: FastifyRequest, reply: FastifyReply) => Promise<void>) | undefined
-    const hooks = installer({ app, services, setOnRequest(hook) { onRequest = hook } })
-    browserSecurity = { ...hooks, onRequest }
-    const browserServices: BrowserShellServices = { ...services, authorizeAdmin: hooks.authorizeAdmin, isBrowser: hooks.isBrowser }
-    const browserShell: BrowserShell = {
+    app.decorateReply('styleNonce', '')
+    app.register(cookie)
+    app.register(formbody)
+    app.register(csrf, { cookieOpts: browserCookieOptions })
+    const session = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
+    const isBrowser = (request: FastifyRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
+      request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) || browserPages.includes(request.url.split('?')[0]!) ||
+      Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
+    const onRequest = async (request: FastifyRequest, reply: FastifyReply) => {
+      if (isBrowser(request)) {
+        reply.styleNonce = randomBytes(16).toString('base64')
+        reply.header('cache-control', 'no-store')
+        reply.header('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${reply.styleNonce}'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`)
+      }
+    }
+    app.addHook('preValidation', (request, reply, done) => {
+      if (!isBrowser(request) || ['GET', 'HEAD'].includes(request.method)) return done()
+      if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
+      if (request.url.split('?')[0] === '/theme') return done()
+      if (request.cookies[browserCookie]) {
+        try {
+          if (session(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID'))
+        } catch (error) { return done(error as Error) }
+      }
+      app.csrfProtection(request, reply, () => {
+        if (request.body && typeof request.body === 'object') {
+          const { _csrf: _token, ...input } = request.body as Record<string, unknown>
+          request.body = input
+        }
+        done()
+      })
+    })
+    app.addHook('onResponse', async (request, reply) => {
+      if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
+      try {
+        const current = session(request)
+        db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), current.id)
+      } catch (error) {
+        if (!(error instanceof ArtiumError)) throw error
+      }
+    })
+    browserSecurity = { isBrowser, onRequest, handleError: browserOptions.handleError }
+    const browserServices: BrowserShellServices = {
+      ...services,
+      authorizeAdmin: createAuthorizeAdmin(db, audit),
+      isBrowser,
+    }
+    const createBrowserHandle = (scopedApp: FastifyInstance): BrowserShell => ({
       [SHELL_BRAND]: true,
       [BROWSER_SHELL_BRAND]: true,
-      app,
+      app: scopedApp,
       services: browserServices,
       registerUpgradePrefix,
       mount<TDeps = void>(plugin: RoutePlugin<TDeps, MountedShell> | RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) {
-        mountPlugin(browserShell, plugin as RoutePlugin<TDeps, BrowserShell>, deps as TDeps)
+        mountPlugin(createBrowserHandle, plugin as RoutePlugin<TDeps, BrowserShell>, deps as TDeps)
       },
-    }
-    return browserShell
+    })
+    return createBrowserHandle(app)
   }
 
   return { app, services, mountedPlugins, declaredPrefixes, mount, registerUpgradePrefix, installBrowserSecurity }

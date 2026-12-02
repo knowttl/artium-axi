@@ -1,10 +1,6 @@
-import { randomBytes } from 'node:crypto'
-import cookie from '@fastify/cookie'
-import csrf from '@fastify/csrf-protection'
-import formbody from '@fastify/formbody'
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import { accountSessionRoutes, loginSchema, passwordChangeSchema, reauthSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -22,14 +18,10 @@ import { listUserSessions, revokeUserSession } from './user-sessions.js'
 import { revokeUserSessions } from './tokens.js'
 import { accountProps, accountRoles } from '../admin/account.js'
 import type { Adapter } from '../adapters/types.js'
-
-declare module 'fastify' {
-  interface FastifyReply { styleNonce: string }
-}
+import { browserCookieOptions, type BrowserShell } from '../shell.js'
 
 export { browserCookie }
-export const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
-const pages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
+export const cookieOptions = browserCookieOptions
 
 export function browserViewer(reply: FastifyReply, current: BrowserSession): Viewer {
   return {
@@ -48,53 +40,13 @@ export function browserDocument(reply: FastifyReply, title: string, body: string
   return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"${mode === 'system' ? '' : ` data-theme="${mode}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} - artium-axi</title><link rel="stylesheet" href="/admin/assets/astryx.css">${head}</head><body${current ? ` class="signed-in" data-session-id="${escape(current.id)}"` : ''}>${body}</body></html>`)
 }
 
-export function registerBrowser(app: FastifyInstance, db: Database.Database, audit: Audit, attempts: AuthAttempts,
-  providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[],
-  addOnRequest: (hook: (request: FastifyRequest, reply: FastifyReply) => Promise<void>) => void = hook => { app.addHook('onRequest', hook) }) {
-  app.decorateReply('styleNonce', '')
-  app.register(cookie)
-  app.register(formbody)
-  app.register(csrf, { cookieOpts: cookieOptions })
+export function registerBrowser(browserShell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts,
+  providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
+  const { app } = browserShell
+  const { isBrowser } = browserShell.services
   const provider = new LocalAuthProvider(db)
   const context = (request: FastifyRequest) => ({ requestId: request.id, clientAddress: request.ip })
   const session = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
-  const isBrowser = (request: FastifyRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
-    request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) || pages.includes(request.url.split('?')[0]!) ||
-    Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
-
-  addOnRequest(async (request, reply) => {
-    if (isBrowser(request)) {
-      reply.styleNonce = randomBytes(16).toString('base64')
-      reply.header('cache-control', 'no-store')
-      reply.header('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${reply.styleNonce}'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`)
-    }
-  })
-  app.addHook('preValidation', (request, reply, done) => {
-    if (!isBrowser(request) || ['GET', 'HEAD'].includes(request.method)) return done()
-    if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
-    if (request.url.split('?')[0] === '/theme') return done()
-    if (request.cookies[browserCookie]) {
-      try {
-        if (session(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID'))
-      } catch (error) { return done(error as Error) }
-    }
-    app.csrfProtection(request, reply, () => {
-      if (request.body && typeof request.body === 'object') {
-        const { _csrf: _token, ...input } = request.body as Record<string, unknown>
-        request.body = input
-      }
-      done()
-    })
-  })
-  app.addHook('onResponse', async (request, reply) => {
-    if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
-    try {
-      const current = session(request)
-      db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), current.id)
-    } catch (error) {
-      if (!(error instanceof ArtiumError)) throw error
-    }
-  })
 
   const passwordForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[]): AuthBlock =>
     ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf() }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })

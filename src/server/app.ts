@@ -15,7 +15,6 @@ import { ProxmoxAccess } from './runner/proxmox.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
 import type { ProxmoxAdapter } from './adapters/proxmox.js'
 import { loginSchema, reauthSchema, refreshSchema } from '../shared/api.js'
-import { createAuthorizeAdmin } from './auth/authorize-admin.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
 import { readBrowserSession, recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { registerAdmin } from './admin/api.js'
@@ -106,35 +105,30 @@ export function createApp(options: {
   const protectedResults = new ProtectedResults()
   const proxmox = new ProxmoxAccess(db, resolver, runner, protectedResults)
   const localAuth = new LocalAuthProvider(db)
-  let browser!: ReturnType<typeof registerBrowser>
   let sso!: ReturnType<typeof registerSso>
-  const browserShell = shell.installBrowserSecurity(({ setOnRequest }) => {
-    browser = registerBrowser(app, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters, setOnRequest)
-    registerConfirmationGate(app, db, browser.isBrowser)
-    return {
-      isBrowser: browser.isBrowser,
-      authorizeAdmin: createAuthorizeAdmin(db, audit),
-      handleError(failure, request, reply) {
-        if (failure.code === 'REAUTH_REQUIRED' && !(request.url.startsWith('/v1/') && request.headers.accept === 'application/json')) return reply.redirect('/reauth', 303)
-        if (failure.code === 'PASSWORD_CHANGE_REQUIRED') return reply.redirect('/password', 303)
-        if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED'].includes(failure.code) && !request.url.startsWith('/auth/sso/')) {
-          return reply.clearCookie(browserCookie, { path: '/' }).redirect('/login', 303)
-        }
-        reply.code(errors[failure.code].status)
-        if (request.url.startsWith('/v1/')) return reply.send(errorResponse(failure, request.id))
-        let current: BrowserSession | undefined
-        if (request.cookies?.[browserCookie]) {
-          try { current = readBrowserSession(db, request.cookies[browserCookie]!) }
-          catch (error) { if (!(error instanceof ArtiumError)) throw error }
-        }
-        const [href, label] = !current ? ['/login', 'Sign in'] : current.must_change ? ['/password', 'Change password'] : current.administrator ? ['/admin', 'Overview'] : ['/account', 'Your account']
-        return renderAuthPage(reply, { title: 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
-          { kind: 'text', parts: [`${errors[failure.code].message} ${errors[failure.code].next}`] },
-          { kind: 'details', rows: [{ label: 'Code', value: failure.code, mono: true }, { label: 'Request ID', value: request.id, mono: true, copyLabel: 'request ID' }] },
-          { kind: 'buttons', row: true, buttons: [{ label: 'Go back', tone: 'secondary', back: true }, { label, tone: 'primary', href }] }] }, current)
-      },
-    }
+  const browserShell = shell.installBrowserSecurity({
+    handleError(failure, request, reply) {
+      if (failure.code === 'REAUTH_REQUIRED' && !(request.url.startsWith('/v1/') && request.headers.accept === 'application/json')) return reply.redirect('/reauth', 303)
+      if (failure.code === 'PASSWORD_CHANGE_REQUIRED') return reply.redirect('/password', 303)
+      if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED'].includes(failure.code) && !request.url.startsWith('/auth/sso/')) {
+        return reply.clearCookie(browserCookie, { path: '/' }).redirect('/login', 303)
+      }
+      reply.code(errors[failure.code].status)
+      if (request.url.startsWith('/v1/')) return reply.send(errorResponse(failure, request.id))
+      let current: BrowserSession | undefined
+      if (request.cookies?.[browserCookie]) {
+        try { current = readBrowserSession(db, request.cookies[browserCookie]!) }
+        catch (error) { if (!(error instanceof ArtiumError)) throw error }
+      }
+      const [href, label] = !current ? ['/login', 'Sign in'] : current.must_change ? ['/password', 'Change password'] : current.administrator ? ['/admin', 'Overview'] : ['/account', 'Your account']
+      return renderAuthPage(reply, { title: 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
+        { kind: 'text', parts: [`${errors[failure.code].message} ${errors[failure.code].next}`] },
+        { kind: 'details', rows: [{ label: 'Code', value: failure.code, mono: true }, { label: 'Request ID', value: request.id, mono: true, copyLabel: 'request ID' }] },
+        { kind: 'buttons', row: true, buttons: [{ label: 'Go back', tone: 'secondary', back: true }, { label, tone: 'primary', href }] }] }, current)
+    },
   })
+  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
+  registerConfirmationGate(app, db, browserShell.services.isBrowser)
   const device = registerDevice(app, db, audit)
   sso = registerSso(app, db, audit, options.providerCredentials, options.ssoFetch, device)
   const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
