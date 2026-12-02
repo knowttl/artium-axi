@@ -77,10 +77,13 @@ beforeEach(() => {
   write('tools/inventories/example.json', '{}\n')
   write('tools/skills/awx-axi/SKILL.md', '# Tool skill\n')
   write('tools/package.json', '{"name":"tools"}\n')
+  write('tools/pnpm-lock.yaml', 'lockfileVersion: 9.0\n')
+  write('tools/integrity.json', '{}\n')
   write('skill/artium-axi/SKILL.md', '# Runtime skill\n')
   write('Dockerfile', 'FROM node:24-slim\n')
   write('.dockerignore', 'node_modules\n')
   write('compose.example.yaml', 'services: {}\n')
+  write('docker-compose.override.yml', 'services: {}\n')
   write('scripts/build.mjs', 'export {}\n')
   write('scripts/build-cli.mjs', 'export {}\n')
   write('scripts/build-admin-client.mjs', 'export {}\n')
@@ -109,6 +112,7 @@ beforeEach(() => {
   write('test/fake-service/browser-auth.mjs', 'export {}\n')
   write('test/fake-service/falcon-writes-probe.ts', 'export {}\n')
   write('test/fake-service/ado-transport.mjs', 'export {}\n')
+  write('test/fake-service/ado-example-probe.mjs', 'export {}\n')
   write('test/walking-skeleton/probe.mjs', 'export {}\n')
   write('test/fake-tool/mg-headless.mjs', 'export {}\n')
   write('test/fake-tool/ado-gate-child.ts', 'export {}\n')
@@ -217,8 +221,9 @@ test('shared API changes select cli and server journeys without the full suite',
   expect(tests).not.toContain('test/integration/shodan-reads.test.ts')
 })
 
-test.each(['src/server/config.ts', 'test/fixtures/input.json', 'unowned.txt',
-  '.github/workflows/release.yml', 'scripts/lint.ts', 'scripts/flaky-test-patterns.ts'])(
+test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts',
+  'test/fixtures/input.json', 'unowned.txt', '.github/workflows/release.yml',
+  'scripts/lint.ts', 'scripts/flaky-test-patterns.ts'])(
   '%s requires the full suite without container acceptance', path => {
     write(path, '{"changed":true}\n')
     expect(plan()).toMatchObject({ mode: 'full', containers: { run: false, matched: [] }, checks: [
@@ -227,7 +232,7 @@ test.each(['src/server/config.ts', 'test/fixtures/input.json', 'unowned.txt',
     ] })
   })
 
-test.each(['package.json', 'pnpm-lock.yaml', 'test/fake-service/fixture.ts'])(
+test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-lock.yaml', 'test/fake-service/fixture.ts'])(
   '%s requires the full suite and container acceptance', path => {
     write(path, '{"changed":true}\n')
     expect(plan()).toMatchObject({ mode: 'full', containers: { run: true, matched: [path] }, checks: [
@@ -255,14 +260,27 @@ test('staged, unstaged and untracked inputs all contribute to selection and iden
   expect(plan().inputSha256).not.toBe(initial.inputSha256)
 })
 
-test('deleted src file stays affected with server journeys and lint rather than forcing full', () => {
-  unlinkSync(join(directory, 'src/server/feature.ts'))
+test('staged deleted src file resolves base consumers alongside server journeys and lint rather than forcing full', () => {
+  git('rm', '--quiet', 'src/server/feature.ts')
+  write('src/server/bridge.ts', 'export const value = 2\n')
   const result = plan()
   expect(result.mode).toBe('affected')
-  expect(result.tests).toEqual(expect.arrayContaining(['test/integration/api.test.ts', 'test/cli.test.ts']))
+  expect(result.tests).toEqual(expect.arrayContaining([
+    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/cli.test.ts',
+  ]))
   expect(result.tests).not.toContain('src/server/unrelated.test.ts')
   expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'lint']]))
   expect(result.containers).toMatchObject({ run: false, matched: [] })
+})
+
+test('staged deleted src file with unchanged consumers still selects its base dependents', () => {
+  git('rm', '--quiet', 'src/server/feature.ts')
+  const result = plan()
+  expect(result.mode).toBe('affected')
+  expect(result.tests).toEqual(expect.arrayContaining([
+    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/cli.test.ts',
+  ]))
+  expect(result.tests).not.toContain('src/server/unrelated.test.ts')
 })
 
 test('deleted non-source runtime input still falls back to full', () => {
@@ -541,6 +559,13 @@ test.each([
     extraCheck: ['pnpm', 'test:containers'],
   },
   {
+    path: 'docker-compose.override.yml',
+    owners: ['test/release-workflow.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
     path: 'scripts/build.mjs',
     owners: ['test/admin-client-assets.test.ts', 'test/cli.test.ts', 'test/client-package.test.ts', 'test/npm-package.test.ts', 'test/integration/api.test.ts', 'test/release-workflow.test.ts'],
     excluded: 'test/integration/shodan-reads.test.ts',
@@ -611,6 +636,13 @@ test.each([
     extraCheck: ['pnpm', 'test:containers'],
   },
   {
+    path: 'test/fake-service/ado-example-probe.mjs',
+    owners: ['test/integration/ado.test.ts', 'test/integration/published-credentials.test.ts', 'test/fake-service.test.ts', 'test/fake-service-cleanup.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
     path: 'test/walking-skeleton/probe.mjs',
     owners: ['test/fake-service-cleanup.test.ts'],
     excluded: 'test/integration/shodan-reads.test.ts',
@@ -653,7 +685,7 @@ test.each([
     extraCheck: ['pnpm', 'test:containers'],
   },
   {
-    path: 'tools/package.json',
+    path: 'tools/integrity.json',
     owners: ['test/scoped-pins.test.ts', 'test/upstreams.test.ts', 'src/server/adapters/awx.test.ts', 'test/integration/shodan-reads.test.ts'],
     excluded: 'src/server/unrelated.test.ts',
     containers: true,

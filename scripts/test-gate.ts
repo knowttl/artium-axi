@@ -42,6 +42,38 @@ function affectedFiles(root: string, files: string[], changed: string[]) {
   return affected
 }
 
+function baseAffectedFiles(root: string, base: string, changed: string[], deleted: string[]) {
+  if (deleted.length === 0) return new Set<string>()
+  const baseList = git(root, ['ls-tree', '-r', '--name-only', '-z', base])
+  if (baseList === null) return null
+  const baseFiles = baseList.split('\0').filter(Boolean)
+  const baseFileSet = new Set(baseFiles)
+  const changedSet = new Set(changed)
+  const dependents = new Map<string, Set<string>>()
+  const options = { moduleResolution: ts.ModuleResolutionKind.NodeNext, resolveJsonModule: true, allowJs: true }
+  const host: ts.ModuleResolutionHost = {
+    fileExists: filePath => baseFileSet.has(relative(root, filePath)),
+    readFile: () => undefined,
+  }
+  for (const file of baseFiles.filter(file => /\.(?:ts|tsx|mjs)$/.test(file))) {
+    const path = resolve(root, file)
+    const source = !changedSet.has(file) && existsSync(path)
+      ? readFileSync(path, 'utf8')
+      : git(root, ['show', `${base}:${file}`])
+    if (source === null) return null
+    for (const imported of ts.preProcessFile(source, true, true).importedFiles) {
+      if (!imported.fileName.startsWith('.')) continue
+      const resolved = ts.resolveModuleName(imported.fileName, path, options, host).resolvedModule
+      const dependency = relative(root, resolved?.resolvedFileName ?? resolve(dirname(path), imported.fileName))
+      if (!dependents.has(dependency)) dependents.set(dependency, new Set())
+      dependents.get(dependency)!.add(file)
+    }
+  }
+  const affected = new Set(deleted)
+  for (const file of affected) for (const dependent of dependents.get(file) ?? []) affected.add(dependent)
+  return affected
+}
+
 type GroupName = 'adminInterface' | 'packages' | 'cli' | 'serverJourneys' | 'inventoryTests' | 'upstreamPinTests' | 'allIntegration' | 'allAdapters'
 type PathRule = {
   match: RegExp
@@ -108,15 +140,14 @@ const pathRules: PathRule[] = [
   { match: /^test\/browser\/.*\.(?:mjs|mts|ts)$/, browser: true },
   { match: /^test\/fake-service\/browser-auth\.mjs$/, browser: true },
   { match: /^skill\//, groups: ['cli'] },
-  { match: /^(?:src|test)\/.*\.test\.ts$/ },
   { match: /^src\/cli\/.*\.ts$/, groups: ['cli'] },
   { match: /^(?:src\/(?:views|client)\/.*\.tsx?|src\/server\/admin\/design\/.*\.css)$/, groups: ['adminInterface', 'serverJourneys'] },
   { match: /^src\/shared\/.*\.(?:ts|json)$/, groups: ['cli', 'serverJourneys'] },
   { match: /^src\/server\/store\/migrations\/.*\.sql$/, groups: ['serverJourneys'] },
-  { match: /^src\/server\/(?!config\.ts$).*\.tsx?$/, runtimeOwners: true, groups: ['serverJourneys'] },
+  { match: /^src\/server\/(?!(?:app|config|adapters\/types)\.ts$).*\.tsx?$/, runtimeOwners: true, groups: ['serverJourneys'] },
   { match: /^Dockerfile$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^\.dockerignore$/, tests: /^test\/release-workflow\.test\.ts$/ },
-  { match: /^compose(?:\.[^/]+)?\.ya?ml$/, tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^scripts\/build-admin-client\.mjs$/, groups: ['adminInterface', 'serverJourneys'] },
   { match: /^scripts\/build-cli\.mjs$/, groups: ['cli'] },
   { match: /^scripts\/build-npm\.mjs$/, groups: ['packages'] },
@@ -132,13 +163,13 @@ const pathRules: PathRule[] = [
   { match: /^test\/fake-tool\/ado-/, tests: /^(?:test\/integration\/ado|test\/fake-tool)/ },
   { match: /^tools\/inventories\//, groups: ['inventoryTests', 'serverJourneys'] },
   { match: /^tools\/skills\//, tests: /^(?:test\/tool-skills|test\/integration\/tool-skills)\.test\.ts$/, groups: ['cli'] },
-  { match: /^tools\/(?:package\.json|pnpm-lock\.yaml|integrity\.json)$/, groups: ['upstreamPinTests', 'allAdapters', 'allIntegration', 'cli'] },
+  { match: /^tools\/integrity\.json$/, groups: ['upstreamPinTests', 'allAdapters', 'allIntegration', 'cli'] },
 ]
 
 const containerInputRules: ContainerRule[] = [
   { match: /^Dockerfile$/, reason: 'production container image definition' },
   { match: /^\.dockerignore$/, reason: 'production container build context filter' },
-  { match: /^compose(?:\.[^/]+)?\.ya?ml$/, reason: 'Docker Compose deployment definition' },
+  { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, reason: 'Docker Compose deployment definition' },
   { match: /^scripts\/build.*\.mjs$/, reason: 'container image and bundle build scripts' },
   { match: /^scripts\/(?:install-gh|native-smoke|falcon-smoke)\.mjs$/, reason: 'scripts packaged and run inside Dockerfile' },
   { match: /^scripts\/(?:container-checks|fake-services|mg-headless-check|runner-container-check|walking-skeleton|host-limits)\.mjs$/, reason: 'container acceptance harness scripts' },
@@ -172,14 +203,18 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     if (bytes) hash.update(bytes)
   }
   const tests = files.filter(file => /^(src|test)\/.*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
-  const graphSeeds = changed.flatMap(file => {
+  const deletedSources = changed.filter(file => !existsSync(resolve(root, file)) && deletableSourceRules.some(rule => rule.test(file)))
+  const baseAffected = selectedBase !== null ? baseAffectedFiles(root, selectedBase, changed, deletedSources) : new Set<string>()
+  const graphSeeds = [...new Set([...changed, ...(baseAffected ?? [])])].flatMap(file => {
     const extra = graphSeedRules.filter(rule => rule.match.test(file)).flatMap(rule => rule.seeds)
     return [file, ...extra]
   })
   const affected = affectedFiles(root, files, graphSeeds)
+  if (baseAffected) for (const file of baseAffected) affected.add(file)
   const selected = new Set(tests.filter(file => affected.has(file)))
   const referenceChecks = new Set(['scripts/errors-reference.ts'])
   const reasons: string[] = []
+  if (baseAffected === null) reasons.push('deleted source consumers could not be resolved from base')
   let runtime = false
   let browser = false
   let axiCheck = false
@@ -226,15 +261,18 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
       reasons.push(`deleted runtime input: ${file}`)
       continue
     }
-    const rule = pathRules.find(candidate => candidate.match.test(file))
-    if (rule) {
-      if (rule.browser) browser = true
-      if (rule.axiCheck) axiCheck = true
-      if (rule.tests) add(test => rule.tests!.test(test))
-      if (rule.runtimeOwners) {
-        for (const [source, owned] of runtimeOwners) if (source.test(file)) add(test => owned.test(test))
+    if (/^(?:src|test)\/.*\.test\.ts$/.test(file)) continue
+    const matchedRules = pathRules.filter(candidate => candidate.match.test(file))
+    if (matchedRules.length) {
+      for (const rule of matchedRules) {
+        if (rule.browser) browser = true
+        if (rule.axiCheck) axiCheck = true
+        if (rule.tests) add(test => rule.tests!.test(test))
+        if (rule.runtimeOwners) {
+          for (const [source, owned] of runtimeOwners) if (source.test(file)) add(test => owned.test(test))
+        }
+        for (const group of rule.groups ?? []) groups[group]()
       }
-      for (const group of rule.groups ?? []) groups[group]()
       continue
     }
     reasons.push(`full-suite owner or unknown path: ${file}`)
