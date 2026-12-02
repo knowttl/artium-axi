@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { decode } from '@toon-format/toon'
@@ -48,7 +48,7 @@ async function withHomeAssistant(check: (fixture: {
     allowRawApi(db, 'ha-axi', 'read-writes', [])
     const previousPath = toolPaths['ha-axi']
     Object.assign(toolPaths, { 'ha-axi': join(process.cwd(), 'tools/node_modules/@knowttl/ha-axi/dist/cli.js') })
-    const adapter = createHaAdapter(new EmbeddedSecretSource(store))
+    const adapter = createHaAdapter(new EmbeddedSecretSource(store), join(directory, 'ha-writes.log'))
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     const app = createApp({ db, runner, audit: new Audit(db), environment: {}, credentialStore: store,
       resolver: new SharedIdentityResolver(store, db), adapters: [adapter] })
@@ -79,7 +79,7 @@ test('managed reads and open passthrough writes reach Home Assistant through the
     const status = decode((await cli(['ha-axi', 'status'])).stdout) as Record<string, unknown>
     expect(status).toMatchObject({ version: '2026.11.0', state: 'RUNNING' })
     const states = decode((await cli(['ha-axi', 'ws', 'get_states'])).stdout) as { success: boolean, result: { state: string }[] }
-    expect(states).toMatchObject({ success: true, result: [{ entity_id: 'light.synthetic', state: 'off' }] })
+    expect(states).toMatchObject({ success: true, result: expect.arrayContaining([expect.objectContaining({ entity_id: 'light.synthetic', state: 'off' })]) })
 
     const upload = join(directory, '-')
     const body = Buffer.from(turnOn.contentBase64, 'base64')
@@ -121,7 +121,7 @@ test('read-only tokens, read grants and read-only instances refuse passthrough w
         expect(refused.json().error?.code, refused.body).toBe('DELEGATED_SCOPE_DENIED')
       }
       const read = await run(headers, { args: ['api', 'GET', 'states'] })
-      expect(decode(read.json().stdout)).toMatchObject({ status: 200, body: [{ entity_id: 'light.synthetic', state: 'off' }] })
+      expect(decode(read.json().stdout)).toMatchObject({ status: 200, body: expect.arrayContaining([expect.objectContaining({ entity_id: 'light.synthetic', state: 'off' })]) })
     }
 
     db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'ha-axi'").run()
@@ -275,4 +275,95 @@ test('hosted credential input retains the native origin and token constraints', 
   expect(() => haProfile.parseInput({ origin: 'https://home.example', token: 'CANARY token' })).toThrow(/token/)
   expect(haProfile.parseInput({ origin: 'https://HOME.example/', token: 'CANARY-token\n' }).value)
     .toEqual({ origin: 'https://home.example', token: 'CANARY-token' })
+})
+
+const jsonUpload = (value: unknown, name = 'payload.json') => ({ name, contentBase64: Buffer.from(JSON.stringify(value)).toString('base64') })
+
+test('managed reads cover diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards', async () => {
+  await withHomeAssistant(async ({ app, headers }) => {
+    const run = async (args: string[]) => {
+      const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })
+      expect(response.statusCode, `${args.join(' ')}: ${response.body}`).toBe(200)
+      expect(response.json().exitCode, `${args.join(' ')}: ${response.json().stdout}`).toBe(0)
+      return decode(response.json().stdout) as Record<string, unknown>
+    }
+    expect(await run(['logs', 'list', '--level', 'warning'])).toMatchObject({ count: 1 })
+    expect(await run(['states', 'list', '--domain', 'light'])).toMatchObject({ count: 1 })
+    expect(await run(['actions', 'list', '--domain', 'light'])).toMatchObject({ count: 1 })
+    expect(await run(['automations', 'list'])).toMatchObject({ count: 1 })
+    expect(await run(['automations', 'get', 'existing_auto'])).toMatchObject({ id: 'existing_auto', config: { alias: 'Existing Automation' } })
+    expect(await run(['scripts', 'list'])).toMatchObject({ count: 1 })
+    expect(await run(['scripts', 'get', 'existing_script'])).toMatchObject({ id: 'existing_script', config: { alias: 'Existing Script' } })
+    expect(await run(['scenes', 'list'])).toMatchObject({ count: 1 })
+    expect(await run(['scenes', 'get', 'existing_scene'])).toMatchObject({ id: 'existing_scene', config: { name: 'Existing Scene' } })
+    expect(await run(['registries', 'areas', 'list'])).toMatchObject({ count: 1 })
+    expect(await run(['helpers', 'list', '--type', 'input_boolean'])).toMatchObject({ count: 1 })
+    expect(await run(['dashboards', 'list'])).toMatchObject({ count: 1 })
+    expect(await run(['dashboards', 'get', '--url-path', 'synthetic-dash'])).toMatchObject({ kind: 'views' })
+  })
+})
+
+test('dedicated writes keep preview, execute, intent journal and refuse read-only instances, read-only tokens and read grants', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, headers, directory, evidence }) => {
+    const run = (auth: { authorization: string }, payload: { args: string[], files?: { name: string, contentBase64: string }[] }) =>
+      app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers: auth, payload })
+    const allGrants = [
+      'states.set', 'actions.call', 'events.fire',
+      'automations.write', 'scripts.write', 'scenes.write',
+      'registries.write', 'helpers.create', 'helpers.update', 'dashboards.write',
+    ]
+    const samples: { args: string[], files?: { name: string, contentBase64: string }[], outcome: string }[] = [
+      { args: ['states', 'set', 'light.synthetic', 'on', '--payload-file', 'payload.json'], files: [jsonUpload({ brightness: 120 })], outcome: 'executed_verified' },
+      { args: ['actions', 'call', 'light.turn_off', '--payload-file', 'payload.json'], files: [jsonUpload({ target: { entity_id: 'light.synthetic' } })], outcome: 'executed_verified' },
+      { args: ['events', 'fire', 'synthetic_event', '--payload-file', 'payload.json'], files: [jsonUpload({ source: 'synthetic' })], outcome: 'executed_unverified' },
+      { args: ['automations', 'create', 'new_auto', '--payload-file', 'payload.json'], files: [jsonUpload({ alias: 'New Auto', triggers: [], conditions: [], actions: [] })], outcome: 'executed_verified' },
+      { args: ['scripts', 'create', 'new_script', '--payload-file', 'payload.json'], files: [jsonUpload({ alias: 'New Script', sequence: [] })], outcome: 'executed_verified' },
+      { args: ['scenes', 'create', 'new_scene', '--payload-file', 'payload.json'], files: [jsonUpload({ name: 'New Scene', entities: {} })], outcome: 'executed_verified' },
+      { args: ['registries', 'areas', 'create', '--payload-file', 'payload.json'], files: [jsonUpload({ name: 'New Area' })], outcome: 'executed_verified' },
+      { args: ['helpers', 'create', 'input_boolean', '--payload-file', 'payload.json'], files: [jsonUpload({ name: 'New Flag' })], outcome: 'executed_verified' },
+      { args: ['helpers', 'update', 'input_boolean', 'synthetic_flag', '--clear-icon'], outcome: 'executed_verified' },
+      { args: ['dashboards', 'create', '--payload-file', 'payload.json'], files: [jsonUpload({ url_path: 'new-dash', title: 'New Dashboard' })], outcome: 'executed_verified' },
+    ]
+    const refusedNoGrant = await run(headers, { args: [...samples[0].args, '--execute', '--confirm', '1.0'], files: samples[0].files })
+    expect(refusedNoGrant.json().error?.code, refusedNoGrant.body).toBe('FLAG_BLOCKED')
+
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
+      .run(JSON.stringify({ writes: { allowWrites: true, operations: allGrants } }))
+    const delegated = (readOnly: boolean, commands: string[]) => {
+      const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
+        scope: { tools: [{ tool: 'ha-axi', commands }] } }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    const readOnlyToken = delegated(true, samples.map(sample => sample.args.slice(0, sample.args[0] === 'registries' ? 3 : 2).join(' ')))
+    const readGrant = delegated(false, ['states list', 'actions list', 'automations list', 'scripts list', 'scenes list', 'registries areas list', 'helpers list', 'dashboards list'])
+
+    db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'ha-axi'").run()
+    for (const sample of samples) {
+      const roInstance = await run(headers, { args: [...sample.args, '--execute', '--confirm', '1.0'], files: sample.files })
+      expect(roInstance.json().error?.code, `ro-instance ${sample.args.join(' ')}`).toBe('FLAG_BLOCKED')
+      const roToken = await run(readOnlyToken, { args: [...sample.args, '--execute', '--confirm', '1.0'], files: sample.files })
+      expect(roToken.json().error?.code, `ro-token ${sample.args.join(' ')}`).toBe('DELEGATED_SCOPE_DENIED')
+      const rg = await run(readGrant, { args: [...sample.args, '--execute', '--confirm', '1.0'], files: sample.files })
+      expect(rg.json().error?.code, `read-grant ${sample.args.join(' ')}`).toBe('DELEGATED_SCOPE_DENIED')
+    }
+    expect(homeAssistantRequests(await evidence())).toEqual([])
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'ha-axi'").run()
+
+    for (const sample of samples) {
+      const preview = await run(headers, { args: sample.args, files: sample.files })
+      expect(preview.statusCode, `preview ${sample.args.join(' ')}: ${preview.body}`).toBe(200)
+      expect(preview.json().exitCode, `preview ${sample.args.join(' ')}: ${preview.json().stdout}`).toBe(0)
+      const previewOut = preview.json().stdout as string
+      expect(previewOut, `preview ${sample.args.join(' ')}`).toContain('outcome: preview\n')
+      const confirm = /^confirm: (\S+)$/m.exec(previewOut)?.[1]
+      expect(confirm, `preview confirm ${sample.args.join(' ')}: ${previewOut}`).toBeTruthy()
+      const execute = await run(headers, { args: [...sample.args, '--execute', '--confirm', confirm!], files: sample.files })
+      expect(execute.statusCode, `execute ${sample.args.join(' ')}: ${execute.body}`).toBe(200)
+      expect(execute.json().exitCode, `execute ${sample.args.join(' ')}: ${execute.json().stdout}`).toBe(0)
+      expect(decode(execute.json().stdout)).toMatchObject({ outcome: sample.outcome })
+    }
+    const journalLines = readFileSync(join(directory, 'ha-writes.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line) as { kind: string })
+    expect(journalLines.filter(entry => entry.kind === 'intent')).toHaveLength(samples.length)
+    expect(journalLines.filter(entry => entry.kind === 'outcome')).toHaveLength(samples.length)
+  })
 })

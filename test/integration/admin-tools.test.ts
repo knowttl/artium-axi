@@ -1947,7 +1947,7 @@ test('admin list and detail expose write capability for every tool, including un
       { name: 'gitea-axi', capable: true, enabled: false, reason: null },
       { name: 'kubernetes-axi', capable: true, enabled: false, reason: null },
       { name: 'ssh-axi', capable: true, enabled: false, reason: null },
-      { name: 'ha-axi', capable: false, enabled: false, reason: expect.stringContaining('no dedicated write command') },
+      { name: 'ha-axi', capable: true, enabled: false, reason: null },
     ])
   for (const tool of tools) {
     const detail = await request('GET', `/${tool.name}`)
@@ -2376,7 +2376,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
     { name: 'gitea-axi', version: '0.1.5', health: { status: 'disabled' } },
     { name: 'kubernetes-axi', version: '0.1.7', health: { status: 'disabled' } },
     { name: 'ssh-axi', version: '0.2.0', health: { status: 'disabled' } },
-    { name: 'ha-axi', version: '0.1.0-alpha.0', health: { status: 'disabled' } },
+    { name: 'ha-axi', version: '0.1.0-alpha.6', health: { status: 'disabled' } },
   ])
   expect(read).not.toHaveBeenCalled()
   expect(network.requests).toEqual([])

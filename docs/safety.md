@@ -521,19 +521,19 @@ Local fake-service checks do not establish live server acceptance.
 The [reviewed inventory](../tools/inventories/ha-axi.json) lists the hosted commands and flags, including blocked profile, configuration and journal commands.
 Artium refuses `--config` and `--profile` before credential access.
 The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
-Diagnostics commands are reads.
+Diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards read commands always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
+Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) default off and require administrator write enablement with the matching grant ID in `writes.operations`.
+Dedicated writes preview without `--execute` (running with `HA_AXI_READ_ONLY=true`) and require `--execute --confirm <digest>` to dispatch with the tool's durable intent journal and readback verification.
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
 Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
-Reads always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
-Writes need Raw API `read-writes` mode and a role raw grant for the instance.
+Raw passthrough writes need Raw API `read-writes` mode and a role raw grant for the instance.
 They send once without administrator Allow writes, preview, confirmation or a native journal.
-A read-only instance refuses writes with `FLAG_BLOCKED`.
-Delegated calls require an exact `api` or `ws` pick.
-A read-only token or a pick without API writes refuses writes with `DELEGATED_SCOPE_DENIED`.
+A read-only instance refuses dedicated and passthrough writes with `FLAG_BLOCKED`.
+Delegated calls require an exact command pick.
+A read-only token, a read grant or a passthrough pick without API writes refuses writes with `DELEGATED_SCOPE_DENIED`.
 A `ws` command has no HTTP path, so Artium refuses it whenever the route list for its effect is nonempty.
 Delegated discovery applies the same rule independently to WebSocket reads and writes.
 The pinned tool still refuses Supervisor, backup, HACS, integration config flow and auth families for every method.
-The pinned release has no dedicated write command, so the tool's write access shows as unavailable and its native `writes` profile field is not offered.
 See [credential setup](tool-credentials.md#home-assistant) and [command usage](commands.md#home-assistant).
 Local fake-service checks do not establish live Home Assistant acceptance.
 

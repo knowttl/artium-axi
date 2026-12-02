@@ -880,5 +880,35 @@
         "OP-POST-c4fdd6f30b": { "label": "Execute reviewed node-relative batch", "risk": ["bulk"] }
       } }
     ]
+  },
+  "ha-axi": {
+    "groups": [
+      { "title": "States, actions and events", "operations": {
+        "states.set": { "label": "Set entity state and attributes" },
+        "actions.call": { "label": "Call Home Assistant action" },
+        "events.fire": { "label": "Fire custom event" }
+      } },
+      { "title": "Automations, scripts and scenes", "operations": {
+        "automations.write": { "label": "Create or update UI automation" },
+        "automations.delete": { "label": "Delete UI automation", "risk": ["delete"] },
+        "scripts.write": { "label": "Create or update UI script" },
+        "scripts.delete": { "label": "Delete UI script", "risk": ["delete"] },
+        "scenes.write": { "label": "Create or update UI scene" },
+        "scenes.delete": { "label": "Delete UI scene", "risk": ["delete"] }
+      } },
+      { "title": "Registries", "operations": {
+        "registries.write": { "label": "Create or update registry entries" },
+        "registries.delete": { "label": "Delete area, floor or label", "risk": ["delete"] }
+      } },
+      { "title": "Helpers", "operations": {
+        "helpers.create": { "label": "Create helper" },
+        "helpers.update": { "label": "Update helper" },
+        "helpers.delete": { "label": "Delete helper", "risk": ["delete"] }
+      } },
+      { "title": "Dashboards", "operations": {
+        "dashboards.write": { "label": "Create, update or save dashboard" },
+        "dashboards.delete": { "label": "Delete storage dashboard", "risk": ["delete"] }
+      } }
+    ]
   }
 }

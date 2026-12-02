@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path'
 import inventory from '../../../tools/inventories/ha-axi.json' with { type: 'json' }
 import { decode, encode } from '@toon-format/toon'
 import { classifyCommand } from './classify.js'
@@ -12,10 +13,18 @@ import { invalidCommand, unknownFlag } from './input-diagnostics.js'
 import { writePolicy } from './write-policy.js'
 
 export const haProfile = new CredentialProfile(inventory.credentialSchema, 'ha-axi')
-export const haWritePolicy = writePolicy({ reason: 'The pinned Home Assistant release has no dedicated write command. Raw api and ws writes are open passthroughs set by the Raw API mode.',
-  unlocks: 'No named write actions.', blocked: 'Local profile changes and configuration overrides remain unavailable.' })
+export const haWritePolicy = writePolicy({ supportedOperations: inventory.writeOperations,
+  unlocks: 'Selected dedicated Home Assistant write commands with native preview, --execute, exact --confirm and intent journal. Raw api and ws writes are open passthroughs set by the Raw API mode.',
+  blocked: 'Unselected write grants, local profile changes, config path, native journal inspection and configuration overrides remain unavailable.' })
 const openPassthroughs = ['api', 'ws']
 const routes = [...inventory.commands].sort((left, right) => right.command.length - left.command.length)
+
+function authorizeOperation(command: string, settings: Record<string, unknown>) {
+  const route = inventory.commands.find(entry => entry.command === command)
+  const grant = route && 'grantId' in route ? route.grantId : undefined
+  if (!grant) throw new ArtiumError('FLAG_BLOCKED')
+  haWritePolicy.authorize(settings, allowed => allowed === grant)
+}
 
 function unsafe(token: string) {
   const name = /^--([^=]+)/.exec(token)?.[1]
@@ -27,7 +36,7 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
   if (options.some(unsafe)) throw new ArtiumError('FLAG_BLOCKED')
   const informational = !args.length || args.length === 1 && ['help', '--help', '-h', '--version'].includes(args[0])
   if (informational && (input.files?.length || input.stdin !== undefined)) throw new ArtiumError('UNSUPPORTED_INPUT')
-  if (informational) return { args: [...args], fileArguments: [], effect: 'read' as const,
+  if (informational) return { args: [...args], fileArguments: [], effect: 'read' as const, grantId: undefined,
     invocation: { command: args[0] === '--version' ? 'version' : args[0] === 'help' ? 'help' : 'home', help: args[0] !== '--version' } }
   const route = routes.find(entry => entry.command.split(' ').every((word, index) => args[index] === word))
   if (!route) {
@@ -43,7 +52,7 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
   const rest = args.slice(length)
   if (hasHaHelpOption(rest)) {
     if (input.files?.length || input.stdin !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
-    return { args: ['--help'], fileArguments: [], effect: 'read' as const, invocation: { command: route.command, help: true } }
+    return { args: ['--help'], fileArguments: [], effect: 'read' as const, grantId: undefined, invocation: { command: route.command, help: true } }
   }
   const normalized = args.slice(0, length)
   const positionals: string[] = []
@@ -53,7 +62,7 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
     const token = rest[index]
     if (token === '--') { normalized.push(...rest.slice(index)); positionals.push(...rest.slice(index + 1)); break }
     if (!token.startsWith('-') || token === '-') { normalized.push(token); positionals.push(token); continue }
-    const match = /^--([a-z][a-z-]*)(?:=(.*))?$/s.exec(token)
+    const match = /^--([a-z][a-z_-]*)(?:=(.*))?$/s.exec(token)
     if (!match || !Object.hasOwn(flags, match[1])) throw unknownFlag('ha-axi', route.command, token, Object.keys(flags))
     const [, name, inline] = match
     seen.add(name)
@@ -80,7 +89,9 @@ function haArguments(args: readonly string[], input: RunnerInput = {}) {
     const path = (target.startsWith('/') ? target : `/api/${target}`).replace(/\/{2,}/g, '/')
     read = verb.toUpperCase() === 'GET' && !seen.has('body-file') || verb.toUpperCase() === 'POST' && inventory.readPosts.includes(path)
   } else if (route.command === 'ws') read = inventory.webSocketReads.includes(positionals[0] ?? '')
-  return { args: normalized, fileArguments, effect: read ? 'read' as const : 'write' as const,
+  else if (route.effect === 'write') read = !seen.has('execute')
+  const grantId = 'grantId' in route ? route.grantId : undefined
+  return { args: normalized, fileArguments, effect: read ? 'read' as const : 'write' as const, grantId,
     invocation: { command: route.command, help: false } }
 }
 
@@ -91,7 +102,7 @@ export function haHostedHelp(stdout: string, commands: readonly string[] = inven
     help: [inventory.discovery.help] }) + '\n'
 }
 
-export function createHaAdapter(source: SecretSource): Adapter<unknown> {
+export function createHaAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return { name: 'ha-axi', executable: toolPaths['ha-axi'], credentialProfile: haProfile,
     credentialSchema: haProfile.credentialSchema, timeoutMs: runnerLimits.timeoutMs,
     blockedFlags: inventory.adapterBoundary.unsafeOverrides.map(name => `--${name}`), allowedFlagValues: {},
@@ -99,6 +110,7 @@ export function createHaAdapter(source: SecretSource): Adapter<unknown> {
       positions: args.map((_, index) => index) }),
     validateArgs: (args, input) => haArguments(args, input).invocation,
     executesWrite: (args, input) => haArguments(args, input).effect === 'write',
+    authorizeOperation,
     rawApi: { commands: openPassthroughs, writes: true, help: (args, input) => haArguments(args, input).invocation.help },
     openPassthroughs,
     classify(args, input) {
@@ -108,9 +120,15 @@ export function createHaAdapter(source: SecretSource): Adapter<unknown> {
     async prepare(args, reference, input) {
       const call = haArguments(args, input)
       if (reference.tool !== 'ha-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      const profile = haProfile.prepare('ha-axi', await source.getCredential(reference), undefined, call.effect !== 'write')
+      const dedicatedWrite = call.effect === 'write' && !openPassthroughs.includes(call.invocation.command)
+      if (dedicatedWrite) {
+        authorizeOperation(call.invocation.command, source.getSettings?.(reference) ?? {})
+        if (!writeLog || !isAbsolute(writeLog)) throw new ArtiumError('TEMP_UNAVAILABLE')
+      }
+      const profile = haProfile.prepare('ha-axi', await source.getCredential(reference), dedicatedWrite ? writeLog : undefined, call.effect !== 'write')
       return { executable: process.execPath, args: [toolPaths['ha-axi'], ...call.args],
         fileArguments: call.fileArguments.map(index => index + 1), invocation: call.invocation, effect: call.effect,
+        ...(dedicatedWrite && call.grantId ? { write: { operation: call.grantId, target: call.invocation.command, checkArgs: [] } } : {}),
         ...profile, limits: { timeoutMs: runnerLimits.timeoutMs } }
     } }
 }
