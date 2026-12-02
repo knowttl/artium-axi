@@ -373,7 +373,7 @@ async function main(args: string[]) {
   }
 }
 
-function printError(error: unknown) {
+function printError(error: unknown, args: string[]) {
   // Never serialize exception messages, names or stacks: they may contain input or credentials.
   const errorClass = error instanceof TypeError ? 'TypeError' : error instanceof SyntaxError ? 'SyntaxError'
     : error instanceof RangeError ? 'RangeError' : error instanceof ReferenceError ? 'ReferenceError'
@@ -382,8 +382,9 @@ function printError(error: unknown) {
   const response = errorResponse(error instanceof ArtiumError ? error : new ArtiumError('INTERNAL_ERROR',
     `The CLI failed locally (${errorClass} in ${failureContext}).`,
     'Report the error class and function to the CLI maintainer. Check the previous call outcome before retrying.'), '')
-  if (process.argv[2] === 'download' || process.argv[2] === '--managed-session' && process.argv[3] === 'download') {
-    output('stdout', `warning: ${JSON.stringify(transferWarningFor(process.argv[process.argv.indexOf('--operation') + 1] ?? ''))}\n`)
+  if (args[0] === 'download' || args[0] === '--managed-session' && args[1] === 'download') {
+    const operation = args.indexOf('--operation')
+    output('stdout', `warning: ${JSON.stringify(transferWarningFor(operation >= 0 ? args[operation + 1] ?? '' : ''))}\n`)
   }
   output('stdout', `error:\n${Object.entries(response.error).filter(([key, value]) => key !== 'requestId' || value)
     .map(([key, value]) => key === 'recovery'
@@ -392,12 +393,21 @@ function printError(error: unknown) {
   process.exitCode = errors[response.error.code].exitCode
 }
 
-main(process.argv.slice(2))
-  .catch(printError)
-  .then(() => {
-    try { managed?.flush() }
-    catch {
-      managed = undefined
-      printError(new ArtiumError('SECRET_IN_OUTPUT'))
+export async function runCli(args = process.argv.slice(2)): Promise<void> {
+  try {
+    try {
+      await main(args)
+    } catch (error) {
+      printError(error, args)
     }
-  })
+    try {
+      managed?.flush()
+    } catch {
+      managed = undefined
+      printError(new ArtiumError('SECRET_IN_OUTPUT'), args)
+    }
+  } finally {
+    managed = undefined
+    failureContext = 'main'
+  }
+}

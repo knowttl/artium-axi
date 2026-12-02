@@ -1,6 +1,6 @@
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, watch, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -22,6 +22,7 @@ import { FakeCredentialStore } from '../fixtures/credential-store.js'
 import { fakeTool, createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { hashPassword, LocalAuthProvider } from '../../src/server/auth/local.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { serverBundlePath } from '../fixtures/server-bundle.js'
 
 let directory: string
 let db: Database.Database
@@ -786,10 +787,7 @@ test.each(['0', '1', 'true', '01', ''])('production startup rejects development 
 })
 
 test('the real server process exits at startup with a development setting', async () => {
-  const { build } = await import('esbuild')
-  const entry = join(directory, 'server.mjs')
-  symlinkSync(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir')
-  await build({ entryPoints: ['src/server/main.ts'], outfile: entry, bundle: true, platform: 'node', format: 'esm', packages: 'external' })
+  const entry = serverBundlePath()
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(entry)})`], {
     cwd: process.cwd(), env: { ...process.env, ...environment, ARTIUM_AXI_DEV: '0' }, encoding: 'utf8', timeout: 60_000,
   })
@@ -801,11 +799,11 @@ test('the real server process exits at startup with a development setting', asyn
 }, 120_000)
 
 test('the real server remains available after startup encounters a damaged native journal', async () => {
+  await app.close()
   db.exec(`INSERT INTO users (id, username, display_name, password_hash, administrator)
     VALUES ('synthetic-admin', 'synthetic-admin', 'Synthetic Admin', 'unusable', 1);
     INSERT INTO bootstrap_metadata VALUES (1, 1)`)
-  const { build } = await import('esbuild')
-  const entry = join(directory, 'server.mjs')
+  const entry = serverBundlePath()
   const logDirectory = join(directory, 'data', 'tool-logs', 'vectra-axi')
   const journal = join(logDirectory, 'writes.log')
   const damaged = '{"kind":"intent","synthetic":"CANARY-partial'
@@ -840,23 +838,11 @@ test('the real server remains available after startup encounters a damaged nativ
     writeFileSync(path, content)
     utimesSync(join(path, '..'), new Date(0), new Date(0))
   }
-  symlinkSync(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir')
-  cpSync('src/server/store/migrations', join(directory, 'migrations'), { recursive: true })
-  cpSync('src/server/admin/client', join(directory, 'client'), { recursive: true })
-  await build({ stdin: { contents: `
-    import { Server } from 'node:net';
-    import { serverDefaults } from './src/server/config.ts';
-    Object.assign(serverDefaults, { host: '127.0.0.1', port: 0, temporaryDirectory: ${JSON.stringify(join(directory, 'startup-calls'))} });
-    const listen = Server.prototype.listen;
-    Server.prototype.listen = function (...args) {
-      this.once('listening', () => process.stdout.write(JSON.stringify(this.address()) + '\\n'));
-      return listen.apply(this, args);
-    };
-    await import('./src/server/main.ts');
-  `, resolveDir: process.cwd() }, outfile: entry, bundle: true, platform: 'node', format: 'esm', packages: 'external' })
   const child = spawn(process.execPath, [entry], { cwd: directory,
     env: { ...process.env, ARTIUM_AXI_DATABASE_FILE: join(directory, 'data', 'artium.db'),
-      ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') }, stdio: ['ignore', 'pipe', 'pipe'] })
+      ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+      ARTIUM_TEST_SERVER_EPHEMERAL: '1',
+      ARTIUM_TEST_SERVER_TEMP_DIR: join(directory, 'startup-calls') }, stdio: ['ignore', 'pipe', 'pipe'] })
   let stderr = ''
   child.stderr.on('data', chunk => { stderr += chunk.toString() })
   const closed = once(child, 'close')
