@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { expect, test } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { toolRunPlugin } from '../../src/server/routes/tool-run.js'
+import { createPluginApp } from '../fixtures/plugin-app.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
@@ -22,8 +23,8 @@ const installed = join(process.cwd(), 'tools/node_modules/.bin/ado-axi')
 const pinned = join(process.cwd(), 'tools/node_modules/@knowttl/ado-axi/dist/bin/ado-axi.js')
 
 async function withAdoService(check: (context: {
-  app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string },
-  run: (args: string[]) => Promise<Awaited<ReturnType<ReturnType<typeof createApp>['inject']>>>,
+  app: ReturnType<typeof createPluginApp>, db: ReturnType<typeof openStore>, headers: { authorization: string },
+  run: (args: string[]) => Promise<Awaited<ReturnType<ReturnType<typeof createPluginApp>['inject']>>>,
   requests: () => Promise<{ host: string, path: string, query: Record<string, string> }[]>, lines: string[], directory: string,
 }) => Promise<void>, { occupyResultPath = false } = {}) {
   await withFakeService(async ({ directory, port, send }) => {
@@ -49,8 +50,8 @@ async function withAdoService(check: (context: {
     }
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     const lines: string[] = []
-    const app = createApp({ db, runner, audit: new Audit(db, Date.now, line => lines.push(line)), adapters: [adapter],
-      resolver: new SharedIdentityResolver(store, db), credentialStore: store, environment: {} })
+    const app = createPluginApp({ db, audit: new Audit(db, Date.now, line => lines.push(line)), environment: {},
+      mount: shell => shell.mount(toolRunPlugin, { runner, adapters: [adapter], resolver: new SharedIdentityResolver(store, db) }) })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/ado-axi/run', headers, payload: { args } })
     const requests = async () => (JSON.parse(await send('/__evidence')) as { requests: { host: string, path: string, query: Record<string, string> }[] })

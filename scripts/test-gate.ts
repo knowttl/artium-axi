@@ -110,7 +110,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   const serverJourneys = () => {
     add(file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file))
     add(file => /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file))
-    add(file => file === 'test/cli.test.ts' || file === 'test/tool-skills.test.ts')
+    add(file => file === 'test/cli.test.ts' || file === 'test/tool-skills.test.ts' || file === 'test/plugin-security-contract.test.ts')
   }
   if (full) reasons.push('explicit full suite')
   if (selectedBase === null || diff === null) reasons.push('missing or ambiguous ancestor base')

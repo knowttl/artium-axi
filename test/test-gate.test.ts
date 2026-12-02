@@ -49,6 +49,7 @@ beforeEach(() => {
   write('src/cli/session.test.ts', "import { value } from './session.js'\n")
   write('src/shared/api.ts', 'export const value = 1\n')
   write('test/cli.test.ts', 'export {}\n')
+  write('test/plugin-security-contract.test.ts', 'export {}\n')
   write('test/client-package.test.ts', 'export {}\n')
   write('test/npm-package.test.ts', 'export {}\n')
   for (const name of ['api', 'beyondtrust', 'checkpoint', 'cli-auth', 'file-input', 'hybrid',
@@ -140,6 +141,7 @@ test('server changes include transitive re-exports, dynamic imports, the server 
     'test/integration/audited-run.test.ts', 'test/integration/cli-auth.test.ts',
     'test/integration/published-credentials.test.ts', 'test/integration/rotation.test.ts',
     'test/integration/tool-skills.test.ts', 'test/integration/transfers.test.ts', 'test/integration/trusted-ca.test.ts',
+    'test/plugin-security-contract.test.ts',
   ] })
 })
 

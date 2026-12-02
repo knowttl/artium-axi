@@ -9,9 +9,9 @@ import type { Audit } from '../audit/audit.js'
 import type { AuthAttempts } from '../auth/attempts.js'
 import { readUsername } from '../auth/bootstrap.js'
 import { hashPassword } from '../auth/local.js'
-import { requireRecentAuth, revokeUserSessions, verifyAccessToken } from '../auth/tokens.js'
-import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
+import { revokeUserSessions } from '../auth/tokens.js'
+import { createAuthorizeAdmin } from '../auth/authorize-admin.js'
+import { browserCookie, readBrowserSession } from '../auth/sessions.js'
 import { registerToolAdmin, type ToolAdminOptions } from './tools.js'
 import { registerProviderAdmin } from './providers.js'
 import { registerRoleRuleAdmin } from './role-rules.js'
@@ -26,26 +26,7 @@ type PublicUser = z.infer<typeof adminUserSchema>
 
 export function registerAdmin(app: FastifyInstance, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
   db.function('unicode_lower', { deterministic: true }, (value: string | null) => value === null ? null : value.toLowerCase())
-  function authorize(request: FastifyRequest): string {
-    const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
-    let userId: string | null = null
-    try {
-      if (!request.headers.authorization && request.cookies[browserCookie]) {
-        userId = readBrowserSession(db, request.cookies[browserCookie]!).user_id
-        return requireBrowserAdmin(db, request.cookies[browserCookie]!, !['GET', 'HEAD'].includes(request.method))
-      }
-      userId = verifyAccessToken(db, token)
-      const user = db.prepare('SELECT administrator FROM users WHERE id = ?').get(userId) as { administrator: number }
-      if (!user.administrator) throw new ArtiumError('ADMIN_REQUIRED')
-      const ticket = request.headers['x-artium-reauth-ticket']
-      return requireRecentAuth(db, token, typeof ticket === 'string' ? ticket : '')
-    } catch (error) {
-      if (!db.inTransaction && error instanceof ArtiumError) {
-        audit.record({ event: 'denial', userId, tool: null, outcome: error.code, requestId: request.id, clientAddress: request.ip })
-      }
-      throw error
-    }
-  }
+  const authorize = createAuthorizeAdmin(db, audit)
 
   function readUser(id: string): PublicUser {
     const row = db.prepare(`SELECT id, username, display_name AS displayName, source, disabled, administrator, break_glass AS breakGlass,

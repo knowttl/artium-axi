@@ -10,7 +10,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
 import type { AuthAttempts } from './attempts.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './local.js'
-import { browserIdentity, browserReauthRemainingMs, createBrowserSession, readBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'
+import { browserCookie, browserIdentity, browserReauthRemainingMs, createBrowserSession, readBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'
 import { escape } from '../admin/escape.js'
 import { readThemeMode, registerThemeRoute } from '../admin/theme-mode.js'
 import { renderAuthPage, renderPage } from '../admin/render-page.js'
@@ -27,7 +27,7 @@ declare module 'fastify' {
   interface FastifyReply { styleNonce: string }
 }
 
-export const browserCookie = 'artium-session'
+export { browserCookie }
 export const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 const pages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
 
@@ -49,7 +49,8 @@ export function browserDocument(reply: FastifyReply, title: string, body: string
 }
 
 export function registerBrowser(app: FastifyInstance, db: Database.Database, audit: Audit, attempts: AuthAttempts,
-  providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
+  providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[],
+  addOnRequest: (hook: (request: FastifyRequest, reply: FastifyReply) => Promise<void>) => void = hook => { app.addHook('onRequest', hook) }) {
   app.decorateReply('styleNonce', '')
   app.register(cookie)
   app.register(formbody)
@@ -61,7 +62,7 @@ export function registerBrowser(app: FastifyInstance, db: Database.Database, aud
     request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) || pages.includes(request.url.split('?')[0]!) ||
     Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
 
-  app.addHook('onRequest', async (request, reply) => {
+  addOnRequest(async (request, reply) => {
     if (isBrowser(request)) {
       reply.styleNonce = randomBytes(16).toString('base64')
       reply.header('cache-control', 'no-store')

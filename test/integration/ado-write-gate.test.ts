@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { toolRunPlugin } from '../../src/server/routes/tool-run.js'
+import { createPluginApp } from '../fixtures/plugin-app.js'
 import { createAdoAdapter } from '../../src/server/adapters/ado.js'
 import { createDelegation } from '../../src/server/auth/delegations.js'
 import { exchangeDelegation } from '../../src/server/auth/tokens.js'
@@ -16,7 +17,7 @@ import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tok
 
 let directory: string
 let db: ReturnType<typeof openStore>
-let app: ReturnType<typeof createApp>
+let app: ReturnType<typeof createPluginApp>
 let headers: Record<string, string>
 let adapter: ReturnType<typeof createAdoAdapter>
 
@@ -38,9 +39,9 @@ beforeEach(async () => {
       args: [join(process.cwd(), 'test/fake-tool/ado-gate-child.ts'), ...call.args],
       environment: { ...call.environment, ARTIUM_TEST_ADO_RECORD: join(directory, 'children.jsonl') } }
   }
-  app = createApp({ db, audit: new Audit(db, Date.now, () => {}),
-    runner: await Runner.create(join(directory, 'calls')), adapters: [adapter], credentialStore: store,
-    resolver: new SharedIdentityResolver(store, db), environment: {} })
+  const runner = await Runner.create(join(directory, 'calls'))
+  app = createPluginApp({ db, audit: new Audit(db, Date.now, () => {}), environment: {},
+    mount: shell => shell.mount(toolRunPlugin, { runner, adapters: [adapter], resolver: new SharedIdentityResolver(store, db) }) })
   headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
   // Ambient server settings must never unlock a read child.
   vi.stubEnv('ADO_AXI_WRITES', '1')
