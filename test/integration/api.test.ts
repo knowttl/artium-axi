@@ -799,6 +799,7 @@ test('the real server process exits at startup with a development setting', asyn
 }, 120_000)
 
 test('the real server remains available after startup encounters a damaged native journal', async () => {
+  await app.close()
   db.exec(`INSERT INTO users (id, username, display_name, password_hash, administrator)
     VALUES ('synthetic-admin', 'synthetic-admin', 'Synthetic Admin', 'unusable', 1);
     INSERT INTO bootstrap_metadata VALUES (1, 1)`)
