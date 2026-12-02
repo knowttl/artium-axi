@@ -12,6 +12,7 @@ import { verifyAccessToken } from '../../src/server/auth/tokens.js'
 import { openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { acquireMaintenanceLock } from '../../src/server/store/maintenance-lock.js'
+import { serverBundlePath } from '../fixtures/server-bundle.js'
 import { issueTestAccessToken } from '../fixtures/tokens.js'
 
 let directory: string
@@ -296,18 +297,11 @@ test.each(['missing-store', 'missing-user', 'missing-marker'])('recovery refuses
 })
 
 test('real entry point bootstraps local authentication and repeat starts ignore absent settings', async () => {
-  cpSync('src/server/admin/client', join(directory, 'client'), { recursive: true })
-  const entry = await bundle(`
-    import { Server } from 'node:net';
-    const listen = Server.prototype.listen;
-    Server.prototype.listen = function(options, ...args) { return listen.call(this, { ...options, port: 0, host: '127.0.0.1' }, ...args); };
-    const emit = Server.prototype.emit;
-    Server.prototype.emit = function(event, ...args) { if (event === 'listening') console.log(JSON.stringify(this.address())); return emit.call(this, event, ...args); };
-    await import('./src/server/main.ts');
-  `)
+  const entry = serverBundlePath()
   const environment = { ...process.env,
     ARTIUM_AXI_DATABASE_FILE: file, ARTIUM_AXI_MASTER_KEY_FILE: '',
-    ARTIUM_AXI_MASTER_KEY: provider.getKey().bytes.toString('base64'), ARTIUM_AXI_AUDIT_STDOUT: '0' }
+    ARTIUM_AXI_MASTER_KEY: provider.getKey().bytes.toString('base64'), ARTIUM_AXI_AUDIT_STDOUT: '0',
+    ARTIUM_TEST_SERVER_EPHEMERAL: '1' }
   async function start(settings: NodeJS.ProcessEnv) {
     const child = spawn(process.execPath, [entry], { env: { ...environment, ...settings } })
     const closed = once(child, 'close')
