@@ -1,13 +1,13 @@
-import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import { ArtiumError } from '../../shared/errors.js'
-import type { Audit } from '../audit/audit.js'
+import type { BrowserShell } from '../shell.js'
 import { browserCookie, readBrowserSession, requireBrowserAdmin } from './sessions.js'
 import { requireRecentAuth, verifyAccessToken } from './tokens.js'
 
 export type AuthorizeAdmin = (request: FastifyRequest) => string
 
-export function createAuthorizeAdmin(db: Database.Database, audit: Audit): AuthorizeAdmin {
+export function createAuthorizeAdmin(shell: BrowserShell): AuthorizeAdmin {
+  const { db, audit } = shell.services
   return function authorizeAdmin(request: FastifyRequest): string {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     let userId: string | null = null

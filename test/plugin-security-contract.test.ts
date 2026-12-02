@@ -111,6 +111,34 @@ function findDirectFastifyUsage(filePath: string): string[] {
   return findings
 }
 
+function findAuthorizeAdminFactoryImport(filePath: string): string[] {
+  const source = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true)
+  const findings: string[] = []
+  function visit(node: ts.Node) {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.endsWith('authorize-admin.js') && node.importClause && !node.importClause.isTypeOnly) {
+      const bindings = node.importClause.namedBindings
+      if (bindings && ts.isNamespaceImport(bindings)) {
+        findings.push(`namespace import "* as ${bindings.name.text}" from "${node.moduleSpecifier.text}"`)
+      } else if (bindings && ts.isNamedImports(bindings)) {
+        for (const el of bindings.elements) {
+          if (el.isTypeOnly) continue
+          const imported = el.propertyName?.text ?? el.name.text
+          if (imported === 'createAuthorizeAdmin') findings.push(`value import "createAuthorizeAdmin" from "${node.moduleSpecifier.text}"`)
+        }
+      }
+    }
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression
+      if (expr.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0]!) && node.arguments[0]!.text.endsWith('authorize-admin.js')) {
+        findings.push(`dynamic import("${node.arguments[0]!.text}")`)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return findings
+}
+
 function materializeUrl(url: string): string {
   return url.replaceAll(':tool', 'awx-axi').replaceAll(':operation', 'token-create').replaceAll(':provider', 'provider-1')
     .replaceAll(':id', 'item-1').replaceAll(':sessionId', 'session-1').replaceAll(':name', 'instance-1').replaceAll(':jobId', 'job-1').replace(/:[a-zA-Z0-9_]+/g, 'param-1')
@@ -134,7 +162,8 @@ function classifyHook(phase: string, fn: (...args: unknown[]) => unknown): strin
     if (src.includes('proxmox.reconcile')) return 'reconcileProxmox'
     if (src.includes('delegatedReads')) return 'abortRevokedDelegatedReads'
     if (src.includes('leases.values')) return 'proxmoxStreamsReconcile'
-    if (src.includes('pending.values') && src.includes('authorize(preview)')) return 'shodanPendingReconcile'
+    if (src.includes('pending.values') && src.includes('sessions.values')) return 'shodanSessionsReconcile'
+    if (src.includes('pending.values') && src.includes('jobs.values')) return 'shodanExportsReconcile'
     if (src.includes('plans.values') && src.includes('clearTimeout')) return 'shodanCollectionsReconcile'
     if (src.includes('plans.values') && src.includes('discard')) return 'shodanWritesReconcile'
     if (src.includes('await reconcile()') && src.includes('return payload')) return 'kubernetesWorkspacesReconcile'
@@ -197,10 +226,10 @@ const expectedMainHooksWithoutOnRoute: Record<(typeof allHookTypes)[number], rea
     'reconcileProxmox',
     'abortRevokedDelegatedReads',
     'proxmoxStreamsReconcile',
-    'shodanPendingReconcile',
+    'shodanSessionsReconcile',
     'shodanCollectionsReconcile',
     'shodanWritesReconcile',
-    'shodanPendingReconcile',
+    'shodanExportsReconcile',
     'kubernetesWorkspacesReconcile',
     'kubernetesSessionsReconcile',
     'sshExecutionsReconcile',
@@ -638,6 +667,26 @@ describe('plugin security contract', () => {
       declare const db: Database.Database
       registerOverviewPage(rawApp, db)
     `).length).toBeGreaterThan(0)
+    expect(typecheckVirtual(`
+      import type Database from 'better-sqlite3'
+      import type { Audit } from '../src/server/audit/audit.js'
+      import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'
+      declare const db: Database.Database
+      declare const audit: Audit
+      createAuthorizeAdmin(db, audit)
+    `).length).toBeGreaterThan(0)
+    expect(typecheckVirtual(`
+      import type { MountedShell } from '../src/server/shell.js'
+      import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'
+      declare const shell: MountedShell
+      createAuthorizeAdmin(shell)
+    `).length).toBeGreaterThan(0)
+    expect(typecheckVirtual(`
+      import type { BrowserShell } from '../src/server/shell.js'
+      import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'
+      declare const browserShell: BrowserShell
+      createAuthorizeAdmin(browserShell)
+    `)).toEqual([])
 
     const { db, audit } = await setupDb()
     const shell = createServerShell({ db, audit, environment: {} })
@@ -658,81 +707,186 @@ describe('plugin security contract', () => {
     } finally { await browserShell.app.close(); db.close() }
   }, 30000)
 
-  test('no file under src/server other than shell.ts imports or calls Fastify factories directly', () => {
-    const violations: string[] = []
+  test('no file under src/server other than shell.ts imports or calls Fastify factories or createAuthorizeAdmin directly', () => {
+    const fastifyViolations: string[] = []
+    const authorizeAdminViolations: string[] = []
     let shellHasFastify = false
+    let shellHasAuthorizeAdmin = false
     for (const file of walkServerFiles(resolve('src/server'))) {
       const rel = relative(resolve('.'), file)
-      const findings = findDirectFastifyUsage(file)
-      if (rel === 'src/server/shell.ts') shellHasFastify = findings.length > 0
-      else if (findings.length > 0) violations.push(`${rel}: ${findings.join(', ')}`)
+      const fastifyFindings = findDirectFastifyUsage(file)
+      if (rel === 'src/server/shell.ts') shellHasFastify = fastifyFindings.length > 0
+      else if (fastifyFindings.length > 0) fastifyViolations.push(`${rel}: ${fastifyFindings.join(', ')}`)
+      const authorizeFindings = findAuthorizeAdminFactoryImport(file)
+      if (rel === 'src/server/shell.ts') shellHasAuthorizeAdmin = authorizeFindings.length > 0
+      else if (authorizeFindings.length > 0) authorizeAdminViolations.push(`${rel}: ${authorizeFindings.join(', ')}`)
     }
     expect(shellHasFastify).toBe(true)
-    expect(violations).toEqual([])
+    expect(fastifyViolations).toEqual([])
+    expect(shellHasAuthorizeAdmin).toBe(true)
+    expect(authorizeAdminViolations).toEqual([])
   })
 
-  test('shell.mount rejects routes outside declared prefixes both synchronously and through deferred app.register', async () => {
+  test('shell.mount rejects routes outside declared prefixes across all Fastify registration paths and preserves native after and register overloads', async () => {
     const { db, audit } = await setupDb()
-    const shell = createServerShell({ db, audit, environment: {} })
-    const badPrefix: RoutePlugin = { name: 'outside', prefixes: ['/v1/allowed'], register(m) { m.app.get('/v1/forbidden', async () => ({ ok: true })) } }
-    expect(() => shell.mount(badPrefix)).toThrow(/outside declared prefixes/)
-    const boundary: RoutePlugin = { name: 'boundary', prefixes: ['/v1/admin'], register(m) { m.app.get('/v1/admin-other', async () => ({ ok: true })) } }
-    expect(() => shell.mount(boundary)).toThrow(/outside declared prefixes/)
-    const valid: RoutePlugin = { name: 'unique', prefixes: ['/v1/unique'], register(m) { m.app.get('/v1/unique', async () => ({ ok: true })) } }
-    shell.mount(valid)
-    expect(() => shell.mount(valid)).toThrow(/already mounted/)
+    try {
+      const valid: RoutePlugin = { name: 'unique', prefixes: ['/v1/unique'], register(m) { m.app.get('/v1/unique', async () => ({ ok: true })) } }
+      const dupShell = createServerShell({ db, audit, environment: {} })
+      dupShell.mount(valid)
+      expect(() => dupShell.mount(valid)).toThrow(/already mounted/)
+      await dupShell.app.close()
 
-    const deferredShell = createServerShell({ db, audit, environment: {} })
-    const deferredBad: RoutePlugin = {
-      name: 'deferred-outside',
-      prefixes: ['/v1/allowed'],
-      register(m) { m.app.register(async scoped => { scoped.get('/v1/deferred-forbidden', async () => ({ ok: true })) }) },
-    }
-    deferredShell.mount(deferredBad)
-    await expect(deferredShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
+      const prefixCases: { name: string, expectedMethod: RegExp, expectedUrl: string, register: RoutePlugin['register'] }[] = [
+        {
+          name: 'direct-get',
+          expectedMethod: /GET/,
+          expectedUrl: '/v1/forbidden',
+          register(m) { m.app.get('/v1/forbidden', async () => ({ ok: true })) },
+        },
+        {
+          name: 'boundary',
+          expectedMethod: /GET/,
+          expectedUrl: '/allowed-other',
+          register(m) { m.app.get('/allowed-other', async () => ({ ok: true })) },
+        },
+        {
+          name: 'trace-shorthand',
+          expectedMethod: /TRACE/,
+          expectedUrl: '/outside',
+          register(m) { m.app.trace('/outside', async () => ({ ok: true })) },
+        },
+        {
+          name: 'query-shorthand',
+          expectedMethod: /QUERY/,
+          expectedUrl: '/outside',
+          register(m) { m.app.query('/outside', async () => ({ ok: true })) },
+        },
+        {
+          name: 'route-method-array',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) { m.app.route({ method: ['GET', 'POST'], url: '/outside', handler: async () => ({ ok: true }) }) },
+        },
+        {
+          name: 'register-options-callback',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) { m.app.register(async () => {}, parent => { parent.get('/outside', async () => ({ ok: true })); return {} }) },
+        },
+        {
+          name: 'onRegister-hook',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) {
+            m.app.addHook('onRegister', instance => { instance.get('/outside', async () => ({ ok: true })) })
+            m.app.register(async () => {})
+          },
+        },
+        {
+          name: 'deferred-register',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) { m.app.register(async scoped => { scoped.get('/outside', async () => ({ ok: true })) }) },
+        },
+        {
+          name: 'chained-register',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) {
+            m.app
+              .register(async scoped => { scoped.get('/allowed/one', async () => ({ ok: true })) })
+              .register(async scoped => { scoped.get('/outside', async () => ({ ok: true })) })
+          },
+        },
+        {
+          name: 'after-chained-register',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) {
+            m.app
+              .register(async scoped => { scoped.get('/allowed/two', async () => ({ ok: true })) })
+              .after(() => {})
+              .register(async scoped => { scoped.get('/outside', async () => ({ ok: true })) })
+          },
+        },
+        {
+          name: 'nested-chained-register',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) {
+            m.app.register(async outer => {
+              outer
+                .register(async inner => { inner.get('/allowed/nested', async () => ({ ok: true })) })
+                .register(async inner => { inner.get('/outside', async () => ({ ok: true })) })
+            })
+          },
+        },
+        {
+          name: 'promise-plugin-outside',
+          expectedMethod: /GET/,
+          expectedUrl: '/outside',
+          register(m) {
+            m.app.register(Promise.resolve({ default: async (scoped: typeof m.app) => { scoped.get('/outside', async () => ({ ok: true })) } }))
+          },
+        },
+      ]
 
-    const chainedShell = createServerShell({ db, audit, environment: {} })
-    const chainedBad: RoutePlugin = {
-      name: 'chained-outside',
-      prefixes: ['/v1/allowed'],
-      register(m) {
-        m.app
-          .register(async scoped => { scoped.get('/v1/allowed/one', async () => ({ ok: true })) })
-          .register(async scoped => { scoped.get('/v1/chained-forbidden', async () => ({ ok: true })) })
-      },
-    }
-    chainedShell.mount(chainedBad)
-    await expect(chainedShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
+      for (const c of prefixCases) {
+        const s = createServerShell({ db, audit, environment: {} })
+        const plugin: RoutePlugin = { name: c.name, prefixes: ['/allowed'], register: c.register }
+        let caught: unknown
+        try {
+          s.mount(plugin)
+          await s.app.ready()
+        } catch (err) {
+          caught = err
+        } finally {
+          await s.app.close().catch(() => {})
+        }
+        expect(caught, `${c.name} must fail boot`).toBeInstanceOf(Error)
+        const message = (caught as Error).message
+        expect(message, `${c.name} error must name plugin`).toContain(c.name)
+        expect(message, `${c.name} error must name method`).toMatch(c.expectedMethod)
+        expect(message, `${c.name} error must name URL`).toContain(c.expectedUrl)
+        expect(message, `${c.name} error must mention declared prefixes`).toMatch(/outside declared prefixes/)
+      }
 
-    const afterChainedShell = createServerShell({ db, audit, environment: {} })
-    const afterChainedBad: RoutePlugin = {
-      name: 'after-chained-outside',
-      prefixes: ['/v1/allowed'],
-      register(m) {
-        m.app
-          .register(async scoped => { scoped.get('/v1/allowed/two', async () => ({ ok: true })) })
-          .after(() => {})
-          .register(async scoped => { scoped.get('/v1/after-forbidden', async () => ({ ok: true })) })
-      },
-    }
-    afterChainedShell.mount(afterChainedBad)
-    await expect(afterChainedShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
+      const afterShell = createServerShell({ db, audit, environment: {} })
+      let seenAfterError: string | undefined
+      afterShell.mount({
+        name: 'after-arity',
+        prefixes: ['/allowed'],
+        register(m) {
+          m.app
+            .register(async () => { throw new Error('plugin-boom') })
+            .after(err => {
+              seenAfterError = err?.message
+            })
+        },
+      })
+      await afterShell.app.ready()
+      expect(seenAfterError).toBe('plugin-boom')
+      await afterShell.app.close()
 
-    const nestedChainedShell = createServerShell({ db, audit, environment: {} })
-    const nestedChainedBad: RoutePlugin = {
-      name: 'nested-chained-outside',
-      prefixes: ['/v1/allowed'],
-      register(m) {
-        m.app.register(async outer => {
-          outer
-            .register(async inner => { inner.get('/v1/allowed/nested', async () => ({ ok: true })) })
-            .register(async inner => { inner.get('/v1/nested-chained-forbidden', async () => ({ ok: true })) })
-        })
-      },
+      const promiseShell = createServerShell({ db, audit, environment: {} })
+      promiseShell.mount({
+        name: 'promise-plugin-valid',
+        prefixes: ['/allowed'],
+        register(m) {
+          m.app.register(Promise.resolve({
+            default: async (scoped: typeof m.app) => {
+              scoped.get('/allowed/async', async () => ({ ok: true }))
+            },
+          }))
+        },
+      })
+      const promiseRes = await promiseShell.app.inject({ method: 'GET', url: '/allowed/async' })
+      expect(promiseRes.statusCode).toBe(200)
+      expect(promiseRes.json()).toEqual({ ok: true })
+      await promiseShell.app.close()
+    } finally {
+      db.close()
     }
-    nestedChainedShell.mount(nestedChainedBad)
-    await expect(nestedChainedShell.app.ready()).rejects.toThrow(/outside declared prefixes/)
-    db.close()
   })
 
   test('createApp boots the full production plugin set and registers the exact production route inventory', async () => {

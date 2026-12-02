@@ -51,7 +51,7 @@ import { registerShodanCollections } from './shodan-collections.js'
 import { registerShodanWrites } from './shodan-writes.js'
 import { registerShodanExports } from './shodan-exports.js'
 import { createServerShell, type BrowserServerShell } from './shell.js'
-import { toolRunPlugin } from './routes/tool-run.js'
+import { createToolRunHooks, toolRunPlugin } from './routes/tool-run.js'
 
 export interface AppOptions {
   db: Database.Database, audit: Audit, runner: Runner, resolver: IdentityResolver,
@@ -113,10 +113,11 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
   proxmoxMonitor.unref()
   app.addHook('onSend', reconcileProxmox)
-  let registerToolRunErrorHook: (() => void) | undefined
+  const toolRunHooks = createToolRunHooks(db, audit)
+  app.addHook('onSend', toolRunHooks.onSend)
   browserShell.mount(toolRunPlugin, {
     runner, resolver, adapters, protectedResults, proxmox, shutdownRunner: false,
-    deferErrorHook(register) { registerToolRunErrorHook = register },
+    hooks: toolRunHooks,
   })
   const proxmoxAdapter = adapters.find(adapter => adapter.name === 'proxmox-axi')
   if (proxmoxAdapter && 'prepareStream' in proxmoxAdapter && 'inspectStream' in proxmoxAdapter) {
@@ -429,7 +430,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   registerAuditPage(browserShell, db, audit)
   registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
-  registerToolRunErrorHook?.()
+  app.addHook('onError', toolRunHooks.onError)
   app.addHook('preClose', async () => {
     clearInterval(proxmoxMonitor)
     await proxmox.close(); await runner.shutdown(); await health.stop(); protectedResults.clear()

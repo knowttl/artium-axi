@@ -4,7 +4,7 @@ import cookie from '@fastify/cookie'
 import csrf from '@fastify/csrf-protection'
 import formbody from '@fastify/formbody'
 import Fastify from 'fastify'
-import type { FastifyError, FastifyInstance, FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { ZodError } from 'zod'
 import type Database from 'better-sqlite3'
 import { certificateDetailsSchema, certificateInspectionSchema, inputLimits } from '../shared/api.js'
@@ -68,7 +68,7 @@ export interface BrowserShell extends MountedShell {
 export interface RoutePlugin<TDeps = void, TShell extends MountedShell = MountedShell> {
   readonly name: string
   readonly prefixes: readonly string[]
-  readonly register: (shell: TShell, deps: TDeps) => void
+  readonly register: (shell: TShell, deps: TDeps) => void | Promise<void>
 }
 
 export interface BrowserSecurityOptions {
@@ -103,10 +103,10 @@ export function matchesRoutePrefix(url: string, prefix: string): boolean {
   return url === prefix || url.startsWith(`${prefix}/`)
 }
 
-function assertPluginRoute(plugin: { name: string, prefixes: readonly string[] }, url: string) {
-  if (!plugin.prefixes.some(prefix => matchesRoutePrefix(url, prefix))) {
-    throw new Error(`Plugin "${plugin.name}" registered route "${url}" outside declared prefixes: ${plugin.prefixes.join(', ')}`)
-  }
+function pluginRouteError(plugin: { name: string, prefixes: readonly string[] }, method: string | string[], url: string): Error | undefined {
+  if (plugin.prefixes.some(prefix => matchesRoutePrefix(url, prefix))) return undefined
+  const methods = Array.isArray(method) ? method.join(',') : method
+  return new Error(`Plugin "${plugin.name}" registered route "${methods} ${url}" outside declared prefixes: ${plugin.prefixes.join(', ')}`)
 }
 
 export function createServerShell(options: ShellOptions): ServerShell {
@@ -238,58 +238,6 @@ export function createServerShell(options: ShellOptions): ServerShell {
     }
   }
 
-  const routeShorthands = new Set<string | symbol>(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all'])
-
-  function scopedAppForPlugin(target: FastifyInstance, plugin: { name: string, prefixes: readonly string[] }, hasScopedOnRoute = false): FastifyInstance {
-    const proxy: FastifyInstance = new Proxy(target, {
-      get(obj, prop, receiver) {
-        if (prop === 'register') {
-          return (pluginFn: FastifyPluginCallback<Record<string, unknown>>, opts?: Record<string, unknown>) => {
-            const wrapper = async (scoped: FastifyInstance, pluginOpts: Record<string, unknown>) => {
-              scoped.addHook('onRoute', route => { assertPluginRoute(plugin, route.url) })
-              const wrappedScoped = scopedAppForPlugin(scoped, plugin, true)
-              if (pluginFn.length >= 3) {
-                await new Promise<void>((resolvePromise, rejectPromise) => {
-                  pluginFn(wrappedScoped, pluginOpts, err => err ? rejectPromise(err) : resolvePromise())
-                })
-              } else {
-                await (pluginFn as unknown as (instance: FastifyInstance, o: Record<string, unknown>) => unknown)(wrappedScoped, pluginOpts)
-              }
-            }
-            const result = opts === undefined ? obj.register(wrapper) : obj.register(wrapper, opts)
-            return result === obj ? proxy : result
-          }
-        }
-        if (prop === 'after') {
-          return (...args: unknown[]) => {
-            const wrappedArgs = typeof args[0] === 'function'
-              ? [function wrappedAfter(this: unknown, ...cbArgs: unknown[]) {
-                return (args[0] as (...a: unknown[]) => unknown).apply(this === obj ? proxy : this, cbArgs.map(arg => arg === obj ? proxy : arg))
-              }, ...args.slice(1)]
-              : args
-            const result = (obj.after as unknown as (...a: unknown[]) => unknown).apply(obj, wrappedArgs)
-            return result === obj ? proxy : result
-          }
-        }
-        const value = Reflect.get(obj, prop, receiver)
-        if (typeof value !== 'function') return value
-        return function (this: unknown, ...args: unknown[]) {
-          if (!hasScopedOnRoute) {
-            if (prop === 'route') {
-              const opts = args[0] as { url?: unknown } | undefined
-              if (typeof opts?.url === 'string') assertPluginRoute(plugin, opts.url)
-            } else if (routeShorthands.has(prop) && typeof args[0] === 'string') {
-              assertPluginRoute(plugin, args[0])
-            }
-          }
-          const result = (value as (...a: unknown[]) => unknown).apply(obj, args)
-          return result === obj ? proxy : result
-        }
-      },
-    })
-    return proxy
-  }
-
   function mountWithHandle<TDeps, TShell extends MountedShell>(
     buildHandle: (scopedApp: FastifyInstance) => TShell,
     plugin: RoutePlugin<TDeps, TShell>,
@@ -298,9 +246,18 @@ export function createServerShell(options: ShellOptions): ServerShell {
     if (mountedPlugins.has(plugin.name)) {
       throw new Error(`Plugin "${plugin.name}" is already mounted`)
     }
-    plugin.register(buildHandle(scopedAppForPlugin(app, plugin)), deps)
     mountedPlugins.add(plugin.name)
     for (const prefix of plugin.prefixes) declaredPrefixes.push(prefix)
+    app.register(async scoped => {
+      let violation: Error | undefined
+      scoped.addHook('onRoute', route => {
+        violation ??= pluginRouteError(plugin, route.method, route.url)
+      })
+      scoped.addHook('onReady', async () => {
+        if (violation) throw violation
+      })
+      await plugin.register(buildHandle(scoped), deps)
+    })
   }
 
   const shell: ServerShell = {
@@ -366,12 +323,11 @@ export function createServerShell(options: ShellOptions): ServerShell {
       })
       ensureRequestGuard()
 
-      const browserServices: BrowserShellServices = {
+      const browserServices = {
         ...services,
-        authorizeAdmin: createAuthorizeAdmin(db, audit),
         isBrowser,
-      }
-      return {
+      } as BrowserShellServices
+      const browserShell: BrowserServerShell = {
         [SHELL_BRAND]: true as const,
         [BROWSER_SHELL_BRAND]: true as const,
         app,
@@ -391,6 +347,8 @@ export function createServerShell(options: ShellOptions): ServerShell {
         },
         registerUpgradePrefix,
       }
+      ;(browserServices as { authorizeAdmin: AuthorizeAdmin }).authorizeAdmin = createAuthorizeAdmin(browserShell)
+      return browserShell
     },
   }
 

@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto'
+import type Database from 'better-sqlite3'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import { runRequestSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter } from '../adapters/types.js'
+import type { Audit } from '../audit/audit.js'
 import { authorizeDelegatedOperation, delegationIncludesTool } from '../auth/delegations.js'
+import { verifyPrincipal } from '../auth/tokens.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { kubernetesBinding } from '../policy/kubernetes.js'
 import { checkToolPolicy } from '../policy/policy.js'
@@ -12,6 +16,13 @@ import { runTool } from '../runner/run.js'
 import type { Runner } from '../runner/runner.js'
 import type { MountedShell, RoutePlugin } from '../shell.js'
 
+export interface ToolRunHooks {
+  readonly delegatedReads: Map<AbortController, string>
+  readonly resultTakes: WeakMap<object, ResultTake>
+  readonly onSend: () => Promise<void>
+  readonly onError: (request: FastifyRequest, reply: FastifyReply, error: Error) => Promise<void>
+}
+
 export interface ToolRunDeps {
   readonly runner: Runner
   readonly resolver: IdentityResolver
@@ -19,7 +30,7 @@ export interface ToolRunDeps {
   readonly protectedResults?: ProtectedResults
   readonly proxmox?: ProxmoxAccess
   readonly shutdownRunner?: boolean
-  readonly deferErrorHook?: (register: () => void) => void
+  readonly hooks?: ToolRunHooks
 }
 
 type ResultTool = 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi'
@@ -35,40 +46,48 @@ type ResultTake = {
 
 const resultTools: readonly ResultTool[] = ['technitium-axi', 'awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi']
 
+export function createToolRunHooks(db: Database.Database, audit: Audit): ToolRunHooks {
+  const delegatedReads = new Map<AbortController, string>()
+  const resultTakes = new WeakMap<object, ResultTake>()
+  return {
+    delegatedReads,
+    resultTakes,
+    async onSend() {
+      for (const [controller, token] of delegatedReads) {
+        try { verifyPrincipal(db, token) } catch { controller.abort() }
+      }
+    },
+    async onError(request, _reply, error) {
+      const attempt = resultTakes.get(request)
+      if (attempt) {
+        audit.record({
+          ...attempt,
+          event: 'protected-result-take',
+          requestId: request.id,
+          clientAddress: request.ip,
+          outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR',
+        })
+      }
+    },
+  }
+}
+
 export const toolRunPlugin: RoutePlugin<ToolRunDeps, MountedShell> = {
   name: 'tool-run',
   prefixes: ['/v1/tools/:tool/run', '/v1/results/'],
   register(shell, deps) {
     const { app, services } = shell
-    const { db, audit, bearer, verifyPrincipal, authenticate } = services
+    const { db, audit, bearer, authenticate } = services
     const { runner, resolver, adapters, proxmox } = deps
     const ownsProtectedResults = !deps.protectedResults
     const protectedResults = deps.protectedResults ?? new ProtectedResults()
-    const delegatedReads = new Map<AbortController, string>()
-    const resultTakes = new WeakMap<object, ResultTake>()
+    const hooks = deps.hooks ?? createToolRunHooks(db, audit)
+    const { delegatedReads, resultTakes } = hooks
 
-    app.addHook('onSend', async function abortRevokedDelegatedReads() {
-      for (const [controller, token] of delegatedReads) {
-        try { verifyPrincipal(db, token) } catch { controller.abort() }
-      }
-    })
-
-    const registerResultTakeErrorHook = () => {
-      app.addHook('onError', async (request, _reply, error) => {
-        const attempt = resultTakes.get(request)
-        if (attempt) {
-          audit.record({
-            ...attempt,
-            event: 'protected-result-take',
-            requestId: request.id,
-            clientAddress: request.ip,
-            outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR',
-          })
-        }
-      })
+    if (!deps.hooks) {
+      app.addHook('onSend', hooks.onSend)
+      app.addHook('onError', hooks.onError)
     }
-    if (deps.deferErrorHook) deps.deferErrorHook(registerResultTakeErrorHook)
-    else registerResultTakeErrorHook()
 
     for (const tool of resultTools) {
       app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, { exposeHeadRoute: false }, async (request, reply) => {
