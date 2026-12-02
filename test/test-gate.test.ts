@@ -178,7 +178,7 @@ test.each([
 test('server changes include transitive re-exports, dynamic imports, the server journeys and the security core', () => {
   write('src/server/feature.ts', 'export const value = 2\n')
   expect(plan()).toMatchObject({ mode: 'affected', tests: [
-    'src/server/dynamic.test.ts', 'src/server/feature.test.ts', 'test/cli.test.ts',
+    'src/server/dynamic.test.ts', 'src/server/feature.test.ts',
     'test/integration/ado-auth.test.ts', 'test/integration/api.test.ts', 'test/integration/audit.test.ts',
     'test/integration/audited-run.test.ts', 'test/integration/cli-auth.test.ts',
     'test/integration/published-credentials.test.ts', 'test/integration/rotation.test.ts',
@@ -191,7 +191,8 @@ test('adapter changes select only that adapter owner tests beside dependents and
   write('src/server/adapters/awx.ts', 'export const awx = 2\n')
   const { tests } = plan()
   expect(tests).toEqual(expect.arrayContaining(['test/integration/awx-flags.test.ts', 'test/integration/awx-tokens.test.ts',
-    'test/integration/api.test.ts', 'test/cli.test.ts']))
+    'test/integration/api.test.ts', 'test/tool-skills.test.ts']))
+  expect(tests).not.toContain('test/cli.test.ts')
   expect(tests).not.toContain('test/integration/shodan-reads.test.ts')
   expect(tests).not.toContain('test/integration/beyondtrust.test.ts')
 })
@@ -221,8 +222,8 @@ test('shared API changes select cli and server journeys without the full suite',
   expect(tests).not.toContain('test/integration/shodan-reads.test.ts')
 })
 
-test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts',
-  'test/fixtures/input.json', 'unowned.txt', '.github/workflows/release.yml',
+test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts', 'src/shared/errors.ts',
+  'vitest.config.ts', 'tsconfig.scripts.json', 'test/fixtures/input.json', 'unowned.txt', '.github/workflows/release.yml',
   'scripts/lint.ts', 'scripts/flaky-test-patterns.ts'])(
   '%s requires the full suite without container acceptance', path => {
     write(path, '{"changed":true}\n')
@@ -266,8 +267,9 @@ test('staged deleted src file resolves base consumers alongside server journeys 
   const result = plan()
   expect(result.mode).toBe('affected')
   expect(result.tests).toEqual(expect.arrayContaining([
-    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/cli.test.ts',
+    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/tool-skills.test.ts',
   ]))
+  expect(result.tests).not.toContain('test/cli.test.ts')
   expect(result.tests).not.toContain('src/server/unrelated.test.ts')
   expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'lint']]))
   expect(result.containers).toMatchObject({ run: false, matched: [] })
@@ -278,8 +280,9 @@ test('staged deleted src file with unchanged consumers still selects its base de
   const result = plan()
   expect(result.mode).toBe('affected')
   expect(result.tests).toEqual(expect.arrayContaining([
-    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/cli.test.ts',
+    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/tool-skills.test.ts',
   ]))
+  expect(result.tests).not.toContain('test/cli.test.ts')
   expect(result.tests).not.toContain('src/server/unrelated.test.ts')
 })
 
@@ -419,12 +422,13 @@ test.each([
   ['src/views/page.tsx', ['test/admin-client-assets.test.ts', 'test/integration/admin-tools.test.ts', 'test/integration/api.test.ts']],
   ['src/client/hydrate.tsx', ['test/admin-client-assets.test.ts', 'test/design-system.test.ts', 'test/integration/admin-tools.test.ts']],
   ['src/server/admin/design/tokens.css', ['test/admin-client-assets.test.ts', 'test/design-system.test.ts', 'test/integration/admin-tools.test.ts']],
-  ['src/server/admin/render-page.tsx', ['test/integration/api.test.ts', 'test/cli.test.ts']],
+  ['src/server/admin/render-page.tsx', ['test/admin-client-assets.test.ts', 'test/integration/admin-tools.test.ts', 'test/integration/api.test.ts']],
 ])('%s selects the admin interface owners without the full suite', (path, owners) => {
   write(path, 'export const changed = true\n')
   const { mode, tests } = plan()
   expect(mode).toBe('affected')
   expect(tests).toEqual(expect.arrayContaining(owners))
+  expect(tests).not.toContain('test/cli.test.ts')
   expect(tests).not.toContain('test/integration/awx-flags.test.ts')
 })
 
@@ -447,8 +451,8 @@ test.each(['test/browser/admin-shell.ts', 'test/browser/harness.d.mts', 'test/br
   ] })
 })
 
-test.each([['.no-mistakes.yaml', 'changed\n'], ['.gitignore', 'node_modules\nbuild\n']])('%s changes need no runtime check', (path, content) => {
-  write(path, content)
+test('.gitignore changes need no runtime check', () => {
+  write('.gitignore', 'node_modules\nbuild\n')
   expect(plan()).toMatchObject({ mode: 'docs', tests: [], checks: [['node', 'scripts/errors-reference.ts']] })
 })
 
@@ -800,4 +804,95 @@ test('a container-touching change runs pnpm test:containers and a seeded failure
   write('Dockerfile', 'FROM node:24-slim\nENV SYNTHETIC=2\n')
   const failed = runGate('--fresh')
   expect(failed.status, failed.stdout + failed.stderr).toBe(19)
+})
+
+const securityCoreTests = [
+  'test/integration/ado-auth.test.ts',
+  'test/integration/audit.test.ts',
+  'test/integration/audited-run.test.ts',
+  'test/integration/published-credentials.test.ts',
+  'test/integration/rotation.test.ts',
+  'test/integration/trusted-ca.test.ts',
+]
+
+test('transitive propagation stops at src/server/app.ts while retaining direct dependents, explicit owners and the security core', () => {
+  write('src/server/adapters/ha.ts', 'export const ha = 1\n')
+  write('src/server/adapters/ha.test.ts', "import { ha } from './ha.js'\nexport const x = ha\n")
+  write('test/integration/ha.test.ts', "import '../../src/server/app.js'\n")
+  write('src/views/page.tsx', 'export const page = 1\n')
+  write('src/views/page.test.ts', "import { page } from './page.js'\nexport const x = page\n")
+  write('src/server/admin/tools.ts', "import '../adapters/ha.js'\nexport const tools = 1\n")
+  write('src/server/admin/users.ts', "import '../../views/page.js'\nexport const users = 1\n")
+  write('test/integration/admin-users.test.ts', "import '../../src/server/app.js'\n")
+  write('src/server/app.ts', "import './admin/tools.js'\nimport './admin/users.js'\nexport const app = 1\n")
+  write('test/integration/unrelated-app-consumer.test.ts', "import '../../src/server/app.js'\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Composition root fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+  write('src/server/adapters/ha.ts', 'export const ha = 2\n')
+  const haPlan = plan()
+  expect(haPlan.mode).toBe('affected')
+  expect(haPlan.tests).toEqual(expect.arrayContaining([
+    'src/server/adapters/ha.test.ts',
+    'test/integration/ha.test.ts',
+    ...securityCoreTests,
+  ]))
+  expect(haPlan.tests).not.toContain('test/integration/unrelated-app-consumer.test.ts')
+  expect(haPlan.tests).not.toContain('test/integration/admin-tools.test.ts')
+  expect(haPlan.tests).not.toContain('test/cli.test.ts')
+
+  git('checkout', '--', 'src/server/adapters/ha.ts')
+  write('src/views/page.tsx', 'export const page = 2\n')
+  const viewPlan = plan()
+  expect(viewPlan.mode).toBe('affected')
+  expect(viewPlan.tests).toEqual(expect.arrayContaining([
+    'src/views/page.test.ts',
+    'test/admin-client-assets.test.ts',
+    'test/integration/admin-tools.test.ts',
+    'test/integration/admin-users.test.ts',
+    ...securityCoreTests,
+  ]))
+  expect(viewPlan.tests).not.toContain('test/integration/unrelated-app-consumer.test.ts')
+  expect(viewPlan.tests).not.toContain('test/integration/ha.test.ts')
+  expect(viewPlan.tests).not.toContain('test/cli.test.ts')
+
+  git('checkout', '--', 'src/views/page.tsx')
+  write('src/server/admin/users.ts', "import '../../views/page.js'\nexport const users = 2\n")
+  const adminPlan = plan()
+  expect(adminPlan.mode).toBe('affected')
+  expect(adminPlan.tests).toEqual(expect.arrayContaining([
+    'test/integration/admin-users.test.ts',
+    'test/integration/admin-tools.test.ts',
+    ...securityCoreTests,
+  ]))
+  expect(adminPlan.tests).not.toContain('test/integration/unrelated-app-consumer.test.ts')
+  expect(adminPlan.tests).not.toContain('test/cli.test.ts')
+
+  git('checkout', '--', 'src/server/admin/users.ts')
+  write('src/server/app.ts', "import './admin/tools.js'\nimport './admin/users.js'\nexport const app = 2\n")
+  const appPlan = plan()
+  expect(appPlan.mode).toBe('full')
+  expect(appPlan.tests).toContain('test/integration/unrelated-app-consumer.test.ts')
+})
+
+test('every module wired behind src/server/app.ts in the repository has an explicit owner rule', () => {
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--check-owners'], { cwd: resolve('.'), encoding: 'utf8' })
+  expect(result.status, result.stdout + result.stderr).toBe(0)
+  expect(decode(result.stdout)).toEqual({ unowned: [] })
+})
+
+test('seeded unowned modules wired behind src/server/app.ts fail --check-owners', () => {
+  write('src/server/adapters/ha.ts', 'export const ha = 1\n')
+  write('src/server/adapters/unowned-adapter.ts', 'export const unowned = 1\n')
+  write('src/views/page.tsx', 'export const page = 1\n')
+  write('src/server/admin/tools.ts', "import '../adapters/ha.js'\nimport '../adapters/unowned-adapter.js'\nimport '../../views/page.js'\n")
+  write('src/server/unowned-route.ts', 'export const route = 1\n')
+  write('src/server/app.ts', "import './admin/tools.js'\nimport './unowned-route.js'\n")
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--check-owners'], { cwd: directory, encoding: 'utf8' })
+  expect(result.status, result.stdout + result.stderr).toBe(1)
+  expect(decode(result.stdout)).toMatchObject({
+    unowned: ['src/server/adapters/unowned-adapter.ts', 'src/server/unowned-route.ts'],
+  })
 })

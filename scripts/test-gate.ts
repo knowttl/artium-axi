@@ -8,12 +8,13 @@ import { parseArgs } from 'node:util'
 import { encode } from '@toon-format/toon'
 import ts from 'typescript'
 
-const help = 'node scripts/test-gate.ts [--base <commit>] [--plan] [--full] [--fresh]\n' +
+const help = 'node scripts/test-gate.ts [--base <commit>] [--plan] [--full] [--fresh] [--check-owners]\n' +
   'Select local checks against the unique merge base with origin/main.\n' +
   '--base <commit>  Use an explicit ancestor instead.\n' +
   '--plan           Print selection and input identity without running checks.\n' +
   '--full           Require the full suite (releases and weekly local validation).\n' +
   '--fresh          Run the checks even when an identical pass is recorded.\n' +
+  '--check-owners   Verify every module wired behind src/server/app.ts has an explicit owner rule.\n' +
   'Examples: pnpm test:gate; pnpm test:gate --plan; pnpm test:gate --full; pnpm test:gate --full --fresh'
 const recordedEnvironment = /^(?:CI|TZ|LANG|LC_ALL|NODE_ENV|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|ARTIUM_.*)$/
 const unrecordedEnvironment = new Set(['ARTIUM_AXI_GATE_RECORDS'])
@@ -25,8 +26,14 @@ function git(root: string, args: string[]) {
 }
 
 const moduleSourceExtension = /\.(?:[cm]?ts|tsx|[cm]?js)$/
+const compositionRoots = new Set(['src/server/app.ts'])
+const fullFallbackSourceRules: RegExp[] = [
+  /^src\/server\/(?:app|config|adapters\/types)\.ts$/,
+  /^src\/shared\/errors\.ts$/,
+]
 
-function affectedFiles(root: string, files: string[], changed: string[]) {
+function buildImportGraphs(root: string, files: string[]) {
+  const dependencies = new Map<string, Set<string>>()
   const dependents = new Map<string, Set<string>>()
   const options = { moduleResolution: ts.ModuleResolutionKind.NodeNext, resolveJsonModule: true, allowJs: true }
   for (const file of files.filter(file => moduleSourceExtension.test(file) && existsSync(resolve(root, file)))) {
@@ -35,13 +42,27 @@ function affectedFiles(root: string, files: string[], changed: string[]) {
       if (!imported.fileName.startsWith('.')) continue
       const resolved = ts.resolveModuleName(imported.fileName, path, options, ts.sys).resolvedModule
       const dependency = relative(root, resolved?.resolvedFileName ?? resolve(dirname(path), imported.fileName))
+      if (!dependencies.has(file)) dependencies.set(file, new Set())
+      dependencies.get(file)!.add(dependency)
       if (!dependents.has(dependency)) dependents.set(dependency, new Set())
       dependents.get(dependency)!.add(file)
     }
   }
-  const affected = new Set(changed)
-  for (const file of affected) for (const dependent of dependents.get(file) ?? []) affected.add(dependent)
+  return { dependencies, dependents }
+}
+
+function propagateDependents(dependents: Map<string, Set<string>>, seeds: string[]) {
+  const seedSet = new Set(seeds)
+  const affected = new Set(seeds)
+  for (const file of affected) {
+    if (compositionRoots.has(file) && !seedSet.has(file)) continue
+    for (const dependent of dependents.get(file) ?? []) affected.add(dependent)
+  }
   return affected
+}
+
+function affectedFiles(root: string, files: string[], changed: string[]) {
+  return propagateDependents(buildImportGraphs(root, files).dependents, changed)
 }
 
 function baseAffectedFiles(root: string, base: string, changed: string[], deleted: string[]) {
@@ -71,9 +92,7 @@ function baseAffectedFiles(root: string, base: string, changed: string[], delete
       dependents.get(dependency)!.add(file)
     }
   }
-  const affected = new Set(deleted)
-  for (const file of affected) for (const dependent of dependents.get(file) ?? []) affected.add(dependent)
-  return affected
+  return propagateDependents(dependents, deleted)
 }
 
 type GroupName = 'adminInterface' | 'packages' | 'cli' | 'serverJourneys' | 'inventoryTests' | 'upstreamPinTests' | 'allIntegration' | 'allAdapters'
@@ -83,6 +102,7 @@ type PathRule = {
   tests?: RegExp
   browser?: boolean
   axiCheck?: boolean
+  catchAll?: boolean
 }
 type ContainerRule = { match: RegExp; reason: string }
 
@@ -94,7 +114,7 @@ const generatedReferences = new Map([
 const nonRuntimeRules: RegExp[] = [
   /^docs\//,
   /^(?:CONTRIBUTING|AGENTS)\.md$/,
-  /^\.(?:no-mistakes\.yaml|gitignore)$/,
+  /^\.gitignore$/,
 ]
 
 const packageDocFiles = new Set(['README.md', 'LICENSE'])
@@ -122,6 +142,9 @@ const runtimeOwners: [RegExp, RegExp][] = [
   [/^src\/server\/adapters\/az(?:ure-.+)?\.ts$/, /^test\/integration\/azure-/],
   [/^src\/server\/adapters\/beyondtrust\.ts$/, /^test\/integration\/beyondtrust\.test\.ts$/],
   [/^src\/server\/adapters\/checkpoint\.ts$/, /^test\/integration\/checkpoint\.test\.ts$/],
+  [/^src\/server\/adapters\/falcon\.ts$/, /^test\/integration\/(?:audited-run|run-authorization|delegated-tokens)\.test\.ts$/],
+  [/^src\/server\/adapters\/(?:gh(?:-output)?|github-.+)\.ts$/, /^test\/integration\/(?:audited-run|run-authorization|certificate-trust|admin-providers)\.test\.ts$/],
+  [/^src\/server\/adapters\/gitea\.ts$/, /^test\/integration\/(?:audited-run|run-authorization|credential-instances|network-reads)\.test\.ts$/],
   [/^src\/server\/adapters\/hybrid\.ts$/, /^test\/integration\/hybrid\.test\.ts$/],
   [/^src\/server\/(?:adapters\/)?kubernetes/, /^test\/integration\/kubernetes-workspaces\.test\.ts$/],
   [/^src\/server\/adapters\/ldap\.ts$/, /^test\/integration\/ldap\.test\.ts$/],
@@ -134,6 +157,28 @@ const runtimeOwners: [RegExp, RegExp][] = [
   [/^src\/server\/adapters\/ha\.ts$/, /^test\/integration\/ha\.test\.ts$/],
   [/^src\/server\/adapters\/tenable\.ts$/, /^test\/integration\/tenable\.test\.ts$/],
   [/^src\/server\/adapters\/vectra\.ts$/, /^test\/integration\/vectra\.test\.ts$/],
+  [/^src\/server\/audit\//, /^test\/integration\/(?:audit|audited-run|admin-audit)\.test\.ts$/],
+  [/^src\/server\/auth\/(?:sso|oidc-credential|entra-credential|role-claims)\.ts$/, /^test\/integration\/(?:browser-sso|generic-sso|admin-providers)\.test\.ts$/],
+  [/^src\/server\/auth\/delegations\.ts$/, /^test\/integration\/(?:delegated-|admin-tokens\.test\.ts$)/],
+  [/^src\/server\/auth\//, /^test\/integration\/(?:browser-auth|account-guide|bootstrap|cli-auth|admin-users)\.test\.ts$/],
+  [/^src\/server\/health\//, /^test\/integration\/health\.test\.ts$/],
+  [/^src\/server\/(?:certificate-|credential-tls|trusted-ca\.ts$|ldap-starttls\.ts$)/, /^test\/integration\/(?:certificate-|trusted-ca\.test\.ts$|ldap\.test\.ts$)/],
+  [/^src\/server\/policy\/kubernetes\.ts$/, /^test\/integration\/kubernetes-workspaces\.test\.ts$/],
+  [/^src\/server\/policy\/shodan-stream\.ts$/, /^test\/integration\/shodan-/],
+  [/^src\/server\/policy\/ssh\.ts$/, /^test\/integration\/ssh-/],
+  [/^src\/server\/policy\//, /^test\/integration\/(?:run-authorization|credential-instances|instance-discovery|delegated-instances|delegated-routes|delegated-tokens)\.test\.ts$/],
+  [/^src\/server\/runner\/proxmox/, /^test\/integration\/(?:proxmox-instances|delegated-proxmox-streams)\.test\.ts$/],
+  [/^src\/server\/runner\/kubernetes-requests\.ts$/, /^test\/integration\/kubernetes-workspaces\.test\.ts$/],
+  [/^src\/server\/runner\/falcon-rtr-lock\.ts$/, /^test\/integration\/(?:run-authorization|audited-run)\.test\.ts$/],
+  [/^src\/server\/runner\//, /^test\/integration\/(?:run-authorization|file-input|certificate-trust|health)\.test\.ts$/],
+  [/^src\/server\/store\/provider-credentials\.ts$/, /^test\/integration\/(?:admin-providers|browser-sso|generic-sso)\.test\.ts$/],
+  [/^src\/server\/store\/ssh-hosts\.ts$/, /^test\/integration\/ssh-/],
+  [/^src\/server\/store\/trusted-certificates\.ts$/, /^test\/integration\/(?:certificate-|trusted-ca\.test\.ts$)/],
+  [/^src\/server\/store\//, /^test\/integration\/(?:credential-instances|instance-discovery|delegated-instances|rotation|bootstrap)\.test\.ts$/],
+  [/^src\/server\/artifacts\.ts$/, /^test\/integration\/(?:transfers|file-input)\.test\.ts$/],
+  [/^src\/server\/protected-results\.ts$/, /^test\/integration\/(?:awx-tokens|ado-artifact|kubernetes-workspaces|proxmox-instances|technitium-reads)\.test\.ts$/],
+  [/^src\/server\/tool-endpoints\.ts$/, /^test\/integration\/(?:admin-tools|certificate-trust|health)\.test\.ts$/],
+  [/^src\/server\/(?:cli-download|error-diagnostic|log|tool-skills)\.ts$/, /^test\/integration\/(?:api|audited-run|cli-auth|tool-skills)\.test\.ts$/],
   [/^src\/server\/transfer/, /^test\/integration\/(?:mg-mail-)?transfers\.test\.ts$/],
 ]
 
@@ -143,9 +188,11 @@ const pathRules: PathRule[] = [
   { match: /^skill\//, groups: ['cli'] },
   { match: /^src\/cli\/.*\.ts$/, groups: ['cli'] },
   { match: /^(?:src\/(?:views|client)\/.*\.tsx?|src\/server\/admin\/design\/.*\.css)$/, groups: ['adminInterface', 'serverJourneys'] },
-  { match: /^src\/shared\/.*\.(?:ts|json)$/, groups: ['cli', 'serverJourneys'] },
+  { match: /^src\/server\/admin\/ssh.*\.tsx?$/, groups: ['adminInterface', 'serverJourneys'], tests: /^test\/integration\/ssh-/ },
+  { match: /^src\/server\/admin\/.*\.tsx?$/, groups: ['adminInterface', 'serverJourneys'] },
+  { match: /^src\/shared\/(?!errors\.ts$).*\.(?:ts|json)$/, groups: ['cli', 'serverJourneys'] },
   { match: /^src\/server\/store\/migrations\/.*\.sql$/, groups: ['serverJourneys'] },
-  { match: /^src\/server\/(?!(?:app|config|adapters\/types)\.ts$).*\.tsx?$/, groups: ['serverJourneys'] },
+  { match: /^src\/server\/(?!(?:app|config|adapters\/types)\.ts$).*\.tsx?$/, groups: ['serverJourneys'], catchAll: true },
   { match: /^Dockerfile$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^\.dockerignore$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, tests: /^test\/release-workflow\.test\.ts$/ },
@@ -218,7 +265,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   if (baseAffected === null) reasons.push('deleted source consumers could not be resolved from base')
   else {
     for (const file of baseAffected) {
-      if (/^src\/server\/(?:app|config|adapters\/types)\.ts$/.test(file)) {
+      if (fullFallbackSourceRules.some(rule => rule.test(file))) {
         reasons.push(`deleted source reached full-suite owner: ${file}`)
       }
     }
@@ -241,7 +288,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     serverJourneys: () => {
       add(file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file))
       add(file => /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file))
-      add(file => file === 'test/cli.test.ts' || file === 'test/tool-skills.test.ts')
+      add(file => file === 'test/tool-skills.test.ts')
     },
     inventoryTests: () => add(file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file)),
     upstreamPinTests: () => {
@@ -297,6 +344,29 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   if (containers.run) checks.push(['pnpm', 'test:containers'])
   return { mode, reasons: reasons.length ? reasons : [mode === 'docs' ? 'documentation and generated references' : 'import dependents and explicit runtime owners'],
     base: selectedBase, head, inputSha256: hash.digest('hex'), node: process.version, changed, tests: selectedTests, checks, containers }
+}
+
+export function unownedAppModules(root: string) {
+  const tracked = git(root, ['ls-files', '-z'])
+  const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
+  if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
+  const files = [...new Set((tracked + '\0' + untracked).split('\0').filter(Boolean))].sort()
+  const { dependencies, dependents } = buildImportGraphs(root, files)
+  const underApp = new Set(['src/server/app.ts'])
+  for (const file of underApp) {
+    for (const dependency of dependencies.get(file) ?? []) underApp.add(dependency)
+  }
+  const explicitOwnerRules = pathRules.filter(rule => !rule.catchAll)
+  const unowned: string[] = []
+  for (const file of [...underApp].sort()) {
+    if (!file.startsWith('src/') || file.endsWith('.test.ts') || compositionRoots.has(file)) continue
+    if (fullFallbackSourceRules.some(rule => rule.test(file))) continue
+    if (explicitOwnerRules.some(rule => rule.match.test(file))) continue
+    const reachable = propagateDependents(dependents, [file])
+    if ([...reachable].some(dependent => runtimeOwners.some(([source]) => source.test(dependent)))) continue
+    unowned.push(file)
+  }
+  return unowned
 }
 
 function recordDirectory() {
@@ -368,13 +438,20 @@ async function main() {
   let values
   try {
     ;({ values } = parseArgs({ options: { base: { type: 'string' }, plan: { type: 'boolean' },
-      full: { type: 'boolean' }, fresh: { type: 'boolean' }, help: { type: 'boolean' } }, strict: true, allowPositionals: false }))
+      full: { type: 'boolean' }, fresh: { type: 'boolean' }, 'check-owners': { type: 'boolean' }, help: { type: 'boolean' } }, strict: true, allowPositionals: false }))
   } catch (error) {
     console.log(encode({ error: (error as Error).message, help: [help] }))
     return 2
   }
   if (values.help) { console.log(help); return 0 }
   const root = process.cwd()
+  if (values['check-owners']) {
+    const unowned = unownedAppModules(root)
+    console.log(encode(unowned.length
+      ? { unowned, help: ['Add a runtimeOwners entry or explicit owner rule in scripts/test-gate.ts for each unowned module wired behind src/server/app.ts.'] }
+      : { unowned }))
+    return unowned.length ? 1 : 0
+  }
   const plan = selectGate(root, values)
   const key = recordKey(root, plan)
   console.log(encode({ ...plan, record: key }))

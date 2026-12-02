@@ -17,7 +17,7 @@ beforeEach(() => {
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   for (const name of ['tls-policy', 'flaky-test-patterns', 'scoped-pins', 'axi-check']) write(`scripts/${name}.ts`, 'export {}\n')
   for (const name of ['', '.scripts', '.axi-check', '.client']) {
-    write(`tsconfig${name}.json`, '{"compilerOptions":{"noEmit":true,"strict":true},"include":["src/**/*.ts"]}\n')
+    write(`tsconfig${name}.json`, '{"compilerOptions":{"noEmit":true,"strict":true,"types":[],"skipLibCheck":true},"include":["src/**/*.ts"]}\n')
   }
   mkdirSync(join(directory, 'src'))
   write('src/value.ts', 'export const value: number = 1\n')
@@ -36,7 +36,7 @@ test('a clean tree passes every check', () => {
 })
 
 test('a type error and a failing script check both fail lint with their diagnostics while the other checks still report', () => {
-  write('tsconfig.client.json', '{"compilerOptions":{"noEmit":true,"strict":true},"include":["client/**/*.ts"]}\n')
+  write('tsconfig.client.json', '{"compilerOptions":{"noEmit":true,"strict":true,"types":[],"skipLibCheck":true},"include":["client/**/*.ts"]}\n')
   mkdirSync(join(directory, 'client'))
   write('client/broken.ts', "export const broken: number = 'text'\n")
   write('scripts/scoped-pins.ts', 'process.exit(5)\n')

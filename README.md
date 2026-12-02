@@ -182,7 +182,7 @@ Installation details live in the [client reference](docs/client-reference.md#ver
 ## Contributing
 
 Use Linux and follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
-Development validation runs locally through no-mistakes with fakes and synthetic identities; see [container acceptance](CONTRIBUTING.md#container-acceptance) for release checks.
+Development validation runs locally through `pnpm test:gate` with fakes and synthetic identities; see [container acceptance](CONTRIBUTING.md#container-acceptance) for release checks.
 
 ## Security
 
