@@ -25,7 +25,8 @@ function plan(...args: string[]) {
   const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--plan', ...args], { cwd: directory, encoding: 'utf8' })
   expect(result.status, result.stdout + result.stderr).toBe(0)
   return decode(result.stdout) as { mode: string; base: string | null; changed: string[];
-    tests: string[]; checks: string[][]; inputSha256: string; reasons: string[] }
+    tests: string[]; checks: string[][]; inputSha256: string; reasons: string[];
+    containers: { run: boolean; matched: string[]; reason: string } }
 }
 
 beforeEach(() => {
@@ -74,7 +75,45 @@ beforeEach(() => {
   write('test/integration/shodan-reads.test.ts', 'export {}\n')
   write('test/integration/store-user.test.ts', "import { db } from '../../src/server/store/db.js'\n")
   write('tools/inventories/example.json', '{}\n')
+  write('tools/skills/awx-axi/SKILL.md', '# Tool skill\n')
+  write('tools/package.json', '{"name":"tools"}\n')
   write('skill/artium-axi/SKILL.md', '# Runtime skill\n')
+  write('Dockerfile', 'FROM node:24-slim\n')
+  write('.dockerignore', 'node_modules\n')
+  write('compose.example.yaml', 'services: {}\n')
+  write('scripts/build.mjs', 'export {}\n')
+  write('scripts/build-cli.mjs', 'export {}\n')
+  write('scripts/build-admin-client.mjs', 'export {}\n')
+  write('scripts/build-npm.mjs', 'export {}\n')
+  write('scripts/build-inputs.mjs', 'export {}\n')
+  write('scripts/axi-check.ts', 'export {}\n')
+  write('scripts/falcon-inventory.ts', 'export {}\n')
+  write('src/shared/diagnostic.ts', 'export const diag = 1\n')
+  write('test/error-diagnostic.test.ts', "import { diag } from '../src/shared/diagnostic.js'\n")
+  write('test/release-workflow.test.ts', 'export {}\n')
+  write('test/fake-service.test.ts', 'export {}\n')
+  write('test/fake-service-cleanup.test.ts', 'export {}\n')
+  write('test/fake-tool.test.ts', 'export {}\n')
+  write('test/lint.test.ts', 'export {}\n')
+  write('test/upstreams.test.ts', 'export {}\n')
+  write('test/scoped-pins.test.ts', 'export {}\n')
+  write('test/awx-parity.test.ts', 'export {}\n')
+  write('test/mg-headless-schema.test.ts', 'export {}\n')
+  write('test/tool-skills.test.ts', 'export {}\n')
+  write('test/integration/ado.test.ts', 'export {}\n')
+  write('test/integration/mg-mail.test.ts', 'export {}\n')
+  write('src/server/adapters/awx.test.ts', 'export {}\n')
+  write('test/fake-service/fixture.ts', 'export const fixture = 1\n')
+  write('test/integration/fake-fixture-consumer.test.ts', "import { fixture } from '../fake-service/fixture.js'\n")
+  write('test/fake-service/server.mjs', 'export {}\n')
+  write('test/fake-service/browser-auth.mjs', 'export {}\n')
+  write('test/fake-service/falcon-writes-probe.ts', 'export {}\n')
+  write('test/fake-service/ado-transport.mjs', 'export {}\n')
+  write('test/walking-skeleton/probe.mjs', 'export {}\n')
+  write('test/fake-tool/mg-headless.mjs', 'export {}\n')
+  write('test/fake-tool/ado-gate-child.ts', 'export {}\n')
+  write('bin/artium-axi-server', '#!/usr/bin/env node\n')
+  write('libexec/ado-axi/az', '#!/usr/bin/env node\n')
   git('init', '--quiet')
   git('add', '.')
   git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
@@ -140,6 +179,7 @@ test('server changes include transitive re-exports, dynamic imports, the server 
     'test/integration/audited-run.test.ts', 'test/integration/cli-auth.test.ts',
     'test/integration/published-credentials.test.ts', 'test/integration/rotation.test.ts',
     'test/integration/tool-skills.test.ts', 'test/integration/transfers.test.ts', 'test/integration/trusted-ca.test.ts',
+    'test/tool-skills.test.ts',
   ] })
 })
 
@@ -177,14 +217,23 @@ test('shared API changes select cli and server journeys without the full suite',
   expect(tests).not.toContain('test/integration/shodan-reads.test.ts')
 })
 
-test.each(['src/server/app.ts', 'src/server/adapters/types.ts', 'pnpm-lock.yaml', 'tools/inventories/example.json',
-  'test/fixtures/input.json', 'unowned.txt',
-  '.github/workflows/release.yml', 'package.json', 'scripts/build-cli.mjs'])(
-  '%s requires the full suite', path => {
+test.each(['src/server/config.ts', 'test/fixtures/input.json', 'unowned.txt',
+  '.github/workflows/release.yml', 'scripts/lint.ts', 'scripts/flaky-test-patterns.ts'])(
+  '%s requires the full suite without container acceptance', path => {
     write(path, '{"changed":true}\n')
-    expect(plan()).toMatchObject({ mode: 'full', checks: [
+    expect(plan()).toMatchObject({ mode: 'full', containers: { run: false, matched: [] }, checks: [
       ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
       ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+    ] })
+  })
+
+test.each(['package.json', 'pnpm-lock.yaml', 'test/fake-service/fixture.ts'])(
+  '%s requires the full suite and container acceptance', path => {
+    write(path, '{"changed":true}\n')
+    expect(plan()).toMatchObject({ mode: 'full', containers: { run: true, matched: [path] }, checks: [
+      ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+      ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+      ['pnpm', 'test:containers'],
     ] })
   })
 
@@ -206,9 +255,19 @@ test('staged, unstaged and untracked inputs all contribute to selection and iden
   expect(plan().inputSha256).not.toBe(initial.inputSha256)
 })
 
-test('deleted runtime input falls back instead of losing old graph edges', () => {
+test('deleted src file stays affected with server journeys and lint rather than forcing full', () => {
   unlinkSync(join(directory, 'src/server/feature.ts'))
-  expect(plan()).toMatchObject({ mode: 'full', reasons: ['deleted runtime input: src/server/feature.ts'] })
+  const result = plan()
+  expect(result.mode).toBe('affected')
+  expect(result.tests).toEqual(expect.arrayContaining(['test/integration/api.test.ts', 'test/cli.test.ts']))
+  expect(result.tests).not.toContain('src/server/unrelated.test.ts')
+  expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'lint']]))
+  expect(result.containers).toMatchObject({ run: false, matched: [] })
+})
+
+test('deleted non-source runtime input still falls back to full', () => {
+  unlinkSync(join(directory, 'tools/inventories/example.json'))
+  expect(plan()).toMatchObject({ mode: 'full', reasons: ['deleted runtime input: tools/inventories/example.json'] })
 })
 
 test('missing base falls back instead of accepting documentation-only evidence', () => {
@@ -414,7 +473,7 @@ process.exit(existsSync(other) ? 0 : 9)
 
 function concurrentFixture() {
   write('scripts/handshake.mjs', handshake)
-  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started"}}\n')
+  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started","test:containers":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/handshake.test.ts'] } }\n")
@@ -446,4 +505,238 @@ test('outlives the failing lint', async () => {
   const result = runGate('--full')
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
   expect(existsSync(join(directory, 'suite-finished'))).toBe(false)
+})
+
+test.each(['docs/cards-css-parity.zip', 'docs/acceptance-results.json'])(
+  'documentation asset %s skips runtime tests and container acceptance', path => {
+    write(path, 'synthetic\n')
+    expect(plan()).toMatchObject({
+      mode: 'docs',
+      tests: [],
+      checks: [['node', 'scripts/errors-reference.ts']],
+      containers: { run: false, matched: [], reason: 'no container inputs changed; skipping pnpm test:containers' },
+    })
+  })
+
+test.each([
+  {
+    path: 'Dockerfile',
+    owners: ['test/release-workflow.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: '.dockerignore',
+    owners: ['test/release-workflow.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'compose.example.yaml',
+    owners: ['test/release-workflow.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'scripts/build.mjs',
+    owners: ['test/admin-client-assets.test.ts', 'test/cli.test.ts', 'test/client-package.test.ts', 'test/npm-package.test.ts', 'test/integration/api.test.ts', 'test/release-workflow.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'scripts/build-admin-client.mjs',
+    owners: ['test/admin-client-assets.test.ts', 'test/integration/admin-tools.test.ts', 'test/integration/api.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'scripts/build-cli.mjs',
+    owners: ['src/cli/session.test.ts', 'test/cli.test.ts', 'test/npm-package.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'scripts/build-npm.mjs',
+    owners: ['test/client-package.test.ts', 'test/npm-package.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'scripts/build-inputs.mjs',
+    owners: ['test/fake-service-cleanup.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'scripts/axi-check.ts',
+    owners: ['test/lint.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: false,
+    extraCheck: ['pnpm', 'test:axi'],
+  },
+  {
+    path: 'scripts/falcon-inventory.ts',
+    owners: ['test/upstreams.test.ts', 'test/awx-parity.test.ts', 'test/integration/api.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: false,
+    extraCheck: undefined,
+  },
+  {
+    path: 'test/fake-service/falcon-writes-probe.ts',
+    owners: ['test/fake-service.test.ts', 'test/fake-service-cleanup.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'test/fake-service/server.mjs',
+    owners: ['test/fake-service.test.ts', 'test/fake-service-cleanup.test.ts', 'test/integration/fake-fixture-consumer.test.ts', 'test/integration/api.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'test/fake-service/ado-transport.mjs',
+    owners: ['test/integration/ado.test.ts', 'test/integration/published-credentials.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'test/walking-skeleton/probe.mjs',
+    owners: ['test/fake-service-cleanup.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'test/fake-tool/mg-headless.mjs',
+    owners: ['test/integration/mg-mail.test.ts', 'test/mg-headless-schema.test.ts', 'test/fake-tool.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'test/fake-tool/ado-gate-child.ts',
+    owners: ['test/integration/ado.test.ts', 'test/fake-tool.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'src/shared/diagnostic.ts',
+    owners: ['test/error-diagnostic.test.ts', 'src/cli/session.test.ts', 'test/integration/api.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: false,
+    extraCheck: undefined,
+  },
+  {
+    path: 'tools/inventories/example.json',
+    owners: ['test/upstreams.test.ts', 'test/awx-parity.test.ts', 'test/integration/api.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'tools/skills/awx-axi/SKILL.md',
+    owners: ['test/tool-skills.test.ts', 'test/integration/tool-skills.test.ts', 'test/cli.test.ts'],
+    excluded: 'test/integration/shodan-reads.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+  {
+    path: 'tools/package.json',
+    owners: ['test/scoped-pins.test.ts', 'test/upstreams.test.ts', 'src/server/adapters/awx.test.ts', 'test/integration/shodan-reads.test.ts'],
+    excluded: 'src/server/unrelated.test.ts',
+    containers: true,
+    extraCheck: ['pnpm', 'test:containers'],
+  },
+])('seeded change to $path selects its owning tests and container disposition', ({ path, owners, excluded, containers, extraCheck }) => {
+  write(path, 'export const changed = true\n')
+  const result = plan()
+  expect(result.mode).toBe('affected')
+  expect(result.tests).toEqual(expect.arrayContaining(owners))
+  expect(result.tests).not.toContain(excluded)
+  expect(result.containers.run).toBe(containers)
+  if (containers) expect(result.containers.matched).toEqual([path])
+  else expect(result.containers.matched).toEqual([])
+  if (extraCheck) expect(result.checks).toEqual(expect.arrayContaining([extraCheck]))
+})
+
+test('test/fake-service/browser-auth.mjs selects browser checks without containers', () => {
+  write('test/fake-service/browser-auth.mjs', 'export const changed = true\n')
+  expect(plan()).toMatchObject({
+    mode: 'affected',
+    tests: [],
+    checks: [
+      ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+      ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
+    ],
+    containers: { run: false, matched: [], reason: 'no container inputs changed; skipping pnpm test:containers' },
+  })
+})
+
+test.each(['bin/artium-axi-server', 'libexec/ado-axi/az'])(
+  'container entrypoint %s triggers the container stage', path => {
+    write(path, '#!/usr/bin/env node\nconsole.log(1)\n')
+    const result = plan()
+    expect(result.containers).toMatchObject({ run: true, matched: [path] })
+    expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:containers']]))
+  })
+
+test('full fallback still retains pnpm test:axi when scripts/axi-check.ts changes', () => {
+  write('scripts/axi-check.ts', 'export const changed = true\n')
+  write('package.json', '{"changed":true}\n')
+  const result = plan()
+  expect(result.mode).toBe('full')
+  expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:axi'], ['pnpm', 'test:containers']]))
+})
+
+test('a container-touching change runs pnpm test:containers and a seeded failure fails the gate', () => {
+  write('package.json', JSON.stringify({
+    scripts: {
+      lint: 'node -e ""',
+      'test:containers': 'node scripts/fake-containers.mjs',
+    },
+  }) + '\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('scripts/fake-containers.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('containers-ran', 'ok')\n")
+  write('vitest.config.mjs', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Container stage fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(2).toBe(2))\n")
+  const skipped = runGate()
+  expect(skipped.status, skipped.stdout + skipped.stderr).toBe(0)
+  expect(skipped.stdout).toContain('no container inputs changed; skipping pnpm test:containers')
+  expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
+
+  git('checkout', '--', 'test/release-workflow.test.ts')
+  write('Dockerfile', 'FROM node:24-slim\nENV SYNTHETIC=1\n')
+  const passed = runGate()
+  expect(passed.status, passed.stdout + passed.stderr).toBe(0)
+  expect(passed.stdout).toContain('container inputs changed: Dockerfile')
+  expect(readFileSync(join(directory, 'containers-ran'), 'utf8')).toBe('ok')
+
+  rmSync(join(directory, 'containers-ran'))
+  write('scripts/fake-containers.mjs', 'process.exit(19)\n')
+  git('add', 'scripts/fake-containers.mjs')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Seeded container failure')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('Dockerfile', 'FROM node:24-slim\nENV SYNTHETIC=2\n')
+  const failed = runGate('--fresh')
+  expect(failed.status, failed.stdout + failed.stderr).toBe(19)
 })

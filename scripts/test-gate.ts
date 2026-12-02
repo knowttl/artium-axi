@@ -42,6 +42,116 @@ function affectedFiles(root: string, files: string[], changed: string[]) {
   return affected
 }
 
+type GroupName = 'adminInterface' | 'packages' | 'cli' | 'serverJourneys' | 'inventoryTests' | 'upstreamPinTests' | 'allIntegration' | 'allAdapters'
+type PathRule = {
+  match: RegExp
+  groups?: GroupName[]
+  tests?: RegExp
+  browser?: boolean
+  axiCheck?: boolean
+  runtimeOwners?: boolean
+}
+type ContainerRule = { match: RegExp; reason: string }
+
+const generatedReferences = new Map([
+  ['docs/errors.md', 'scripts/errors-reference.ts'],
+  ['docs/awx-parity-matrix.md', 'scripts/awx-parity.mjs'],
+])
+
+const nonRuntimeRules: RegExp[] = [
+  /^docs\//,
+  /^(?:CONTRIBUTING|AGENTS)\.md$/,
+  /^\.(?:no-mistakes\.yaml|gitignore)$/,
+]
+
+const packageDocFiles = new Set(['README.md', 'LICENSE'])
+
+const graphSeedRules: { match: RegExp; seeds: string[] }[] = [
+  { match: /^src\/server\/store\/migrations\//, seeds: ['src/server/store/db.ts'] },
+  { match: /^test\/fake-service\/server\.mjs$/, seeds: ['test/fake-service/fixture.ts'] },
+  { match: /^test\/fake-service\/ado-artifact\.mjs$/, seeds: ['test/fake-service/ado-artifact.d.mts'] },
+  { match: /^test\/fake-service\/ldap\.mjs$/, seeds: ['test/fake-service/ldap.d.mts'] },
+]
+
+const deletableSourceRules: RegExp[] = [
+  /^src\/.*\.(?:ts|tsx|css)$/,
+  /^(?:src|test)\/.*\.test\.ts$/,
+]
+
+const executableOwners: [RegExp, RegExp][] = [
+  [/^src\/server\/maintenance\.ts$/, /^(?:test\/integration\/bootstrap|src\/server\/store\/(?:backup|rotate-key))\.test\.ts$/],
+  [/^src\/server\/main\.ts$/, /^(?:test\/integration\/(?:api|bootstrap)|src\/server\/store\/rotate-key)\.test\.ts$/],
+]
+
+const runtimeOwners: [RegExp, RegExp][] = [
+  [/^src\/server\/adapters\/ado/, /^test\/integration\/ado/],
+  [/^src\/server\/adapters\/awx/, /^test\/integration\/awx-/],
+  [/^src\/server\/adapters\/az(?:ure-.+)?\.ts$/, /^test\/integration\/azure-/],
+  [/^src\/server\/adapters\/beyondtrust\.ts$/, /^test\/integration\/beyondtrust\.test\.ts$/],
+  [/^src\/server\/adapters\/checkpoint\.ts$/, /^test\/integration\/checkpoint\.test\.ts$/],
+  [/^src\/server\/adapters\/hybrid\.ts$/, /^test\/integration\/hybrid\.test\.ts$/],
+  [/^src\/server\/(?:adapters\/)?kubernetes/, /^test\/integration\/kubernetes-workspaces\.test\.ts$/],
+  [/^src\/server\/adapters\/ldap\.ts$/, /^test\/integration\/ldap\.test\.ts$/],
+  [/^src\/server\/adapters\/mg\.ts$/, /^test\/integration\/mg-mail/],
+  [/^src\/server\/adapters\/(?:network-reads|unifi)\.ts$/, /^test\/integration\/network-reads\.test\.ts$/],
+  [/^src\/server\/(?:adapters\/proxmox|proxmox-streams)/, /^test\/integration\/(?:proxmox-instances|delegated-proxmox-streams)\.test\.ts$/],
+  [/^src\/server\/(?:adapters\/)?shodan/, /^test\/integration\/shodan-/],
+  [/^src\/server\/(?:adapters\/ssh|ssh-)/, /^test\/integration\/ssh-/],
+  [/^src\/server\/adapters\/technitium\.ts$/, /^test\/integration\/technitium/],
+  [/^src\/server\/adapters\/ha\.ts$/, /^test\/integration\/ha\.test\.ts$/],
+  [/^src\/server\/adapters\/tenable\.ts$/, /^test\/integration\/tenable\.test\.ts$/],
+  [/^src\/server\/adapters\/vectra\.ts$/, /^test\/integration\/vectra\.test\.ts$/],
+  [/^src\/server\/transfer/, /^test\/integration\/(?:mg-mail-)?transfers\.test\.ts$/],
+]
+
+const pathRules: PathRule[] = [
+  { match: /^test\/browser\/.*\.(?:mjs|mts|ts)$/, browser: true },
+  { match: /^test\/fake-service\/browser-auth\.mjs$/, browser: true },
+  { match: /^skill\//, groups: ['cli'] },
+  { match: /^(?:src|test)\/.*\.test\.ts$/ },
+  { match: /^src\/cli\/.*\.ts$/, groups: ['cli'] },
+  { match: /^(?:src\/(?:views|client)\/.*\.tsx?|src\/server\/admin\/design\/.*\.css)$/, groups: ['adminInterface', 'serverJourneys'] },
+  { match: /^src\/shared\/.*\.(?:ts|json)$/, groups: ['cli', 'serverJourneys'] },
+  { match: /^src\/server\/store\/migrations\/.*\.sql$/, groups: ['serverJourneys'] },
+  { match: /^src\/server\/(?!config\.ts$).*\.tsx?$/, runtimeOwners: true, groups: ['serverJourneys'] },
+  { match: /^Dockerfile$/, tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^\.dockerignore$/, tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^compose(?:\.[^/]+)?\.ya?ml$/, tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^scripts\/build-admin-client\.mjs$/, groups: ['adminInterface', 'serverJourneys'] },
+  { match: /^scripts\/build-cli\.mjs$/, groups: ['cli'] },
+  { match: /^scripts\/build-npm\.mjs$/, groups: ['packages'] },
+  { match: /^scripts\/build\.mjs$/, groups: ['adminInterface', 'cli', 'serverJourneys'], tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^scripts\/build-(?:inputs|fake-service-image)\.mjs$/, tests: /^test\/fake-service-cleanup\.test\.ts$/ },
+  { match: /^scripts\/axi-check\.ts$/, axiCheck: true, tests: /^test\/lint\.test\.ts$/ },
+  { match: /^scripts\/(?:[a-z0-9-]+-inventory\.(?:ts|mjs)|upstream-inventory\.mjs|awx-parity\.mjs)$/, groups: ['inventoryTests', 'serverJourneys'] },
+  { match: /^test\/fake-service\/ado-/, tests: /^test\/integration\/(?:ado|published-credentials)/ },
+  { match: /^test\/fake-service\/server\.mjs$/, tests: /^test\/fake-service(?:-cleanup)?\.test\.ts$/, groups: ['serverJourneys'] },
+  { match: /^test\/fake-service\/(?:.*-probe\.(?:ts|mjs)|probe\.mjs|no-egress\.mjs|Dockerfile)$/, tests: /^test\/fake-service(?:-cleanup)?\.test\.ts$/ },
+  { match: /^test\/walking-skeleton\//, tests: /^test\/fake-service-cleanup\.test\.ts$/ },
+  { match: /^test\/fake-tool\/mg-headless\.mjs$/, tests: /^(?:test\/integration\/mg-mail|test\/mg-headless-schema|test\/fake-tool)/ },
+  { match: /^test\/fake-tool\/ado-/, tests: /^(?:test\/integration\/ado|test\/fake-tool)/ },
+  { match: /^tools\/inventories\//, groups: ['inventoryTests', 'serverJourneys'] },
+  { match: /^tools\/skills\//, tests: /^(?:test\/tool-skills|test\/integration\/tool-skills)\.test\.ts$/, groups: ['cli'] },
+  { match: /^tools\/(?:package\.json|pnpm-lock\.yaml|integrity\.json)$/, groups: ['upstreamPinTests', 'allAdapters', 'allIntegration', 'cli'] },
+]
+
+const containerInputRules: ContainerRule[] = [
+  { match: /^Dockerfile$/, reason: 'production container image definition' },
+  { match: /^\.dockerignore$/, reason: 'production container build context filter' },
+  { match: /^compose(?:\.[^/]+)?\.ya?ml$/, reason: 'Docker Compose deployment definition' },
+  { match: /^scripts\/build.*\.mjs$/, reason: 'container image and bundle build scripts' },
+  { match: /^scripts\/(?:install-gh|native-smoke|falcon-smoke)\.mjs$/, reason: 'scripts packaged and run inside Dockerfile' },
+  { match: /^scripts\/(?:container-checks|fake-services|mg-headless-check|runner-container-check|walking-skeleton|host-limits)\.mjs$/, reason: 'container acceptance harness scripts' },
+  { match: /^bin\//, reason: 'packaged container server executable' },
+  { match: /^libexec\//, reason: 'packaged container helper executables' },
+  { match: /^tools\//, reason: 'pinned upstream tools and inventories packaged in the image' },
+  { match: /^(?:package\.json|pnpm-lock\.yaml|tsconfig\.json)$/, reason: 'root manifests and TypeScript config packaged in the image' },
+  { match: /^test\/fake-service\/(?!browser-auth\.mjs$)/, reason: 'fake-service image, TLS helper and container probes' },
+  { match: /^test\/runner\//, reason: 'runner container image and probes' },
+  { match: /^test\/walking-skeleton\//, reason: 'walking-skeleton container image and probes' },
+  { match: /^test\/fake-tool\//, reason: 'fake tool fixtures packaged in runner container image' },
+]
+
 function selectGate(root: string, { base, full = false }: { base?: string; full?: boolean } = {}) {
   const tracked = git(root, ['ls-files', '-z'])
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
@@ -61,95 +171,88 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     hash.update(JSON.stringify([file, bytes?.length ?? null]) + '\n')
     if (bytes) hash.update(bytes)
   }
-  const tests = files.filter(file => /^(src|test)\/.*\.test\.ts$/.test(file))
-  const graphSeeds = changed.flatMap(file => file.startsWith('src/server/store/migrations/') ? [file, 'src/server/store/db.ts'] : [file])
+  const tests = files.filter(file => /^(src|test)\/.*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
+  const graphSeeds = changed.flatMap(file => {
+    const extra = graphSeedRules.filter(rule => rule.match.test(file)).flatMap(rule => rule.seeds)
+    return [file, ...extra]
+  })
   const affected = affectedFiles(root, files, graphSeeds)
   const selected = new Set(tests.filter(file => affected.has(file)))
-  const executableOwners: [RegExp, RegExp][] = [
-    [/^src\/server\/maintenance\.ts$/, /^(?:test\/integration\/bootstrap|src\/server\/store\/(?:backup|rotate-key))\.test\.ts$/],
-    [/^src\/server\/main\.ts$/, /^(?:test\/integration\/(?:api|bootstrap)|src\/server\/store\/rotate-key)\.test\.ts$/],
-  ]
-  const runtimeOwners: [RegExp, RegExp][] = [
-    [/^src\/server\/adapters\/ado/, /^test\/integration\/ado/],
-    [/^src\/server\/adapters\/awx/, /^test\/integration\/awx-/],
-    [/^src\/server\/adapters\/az(?:ure-.+)?\.ts$/, /^test\/integration\/azure-/],
-    [/^src\/server\/adapters\/beyondtrust\.ts$/, /^test\/integration\/beyondtrust\.test\.ts$/],
-    [/^src\/server\/adapters\/checkpoint\.ts$/, /^test\/integration\/checkpoint\.test\.ts$/],
-    [/^src\/server\/adapters\/hybrid\.ts$/, /^test\/integration\/hybrid\.test\.ts$/],
-    [/^src\/server\/(?:adapters\/)?kubernetes/, /^test\/integration\/kubernetes-workspaces\.test\.ts$/],
-    [/^src\/server\/adapters\/ldap\.ts$/, /^test\/integration\/ldap\.test\.ts$/],
-    [/^src\/server\/adapters\/mg\.ts$/, /^test\/integration\/mg-mail/],
-    [/^src\/server\/adapters\/(?:network-reads|unifi)\.ts$/, /^test\/integration\/network-reads\.test\.ts$/],
-    [/^src\/server\/(?:adapters\/proxmox|proxmox-streams)/, /^test\/integration\/(?:proxmox-instances|delegated-proxmox-streams)\.test\.ts$/],
-    [/^src\/server\/(?:adapters\/)?shodan/, /^test\/integration\/shodan-/],
-    [/^src\/server\/(?:adapters\/ssh|ssh-)/, /^test\/integration\/ssh-/],
-    [/^src\/server\/adapters\/technitium\.ts$/, /^test\/integration\/technitium/],
-    [/^src\/server\/adapters\/ha\.ts$/, /^test\/integration\/ha\.test\.ts$/],
-    [/^src\/server\/adapters\/tenable\.ts$/, /^test\/integration\/tenable\.test\.ts$/],
-    [/^src\/server\/adapters\/vectra\.ts$/, /^test\/integration\/vectra\.test\.ts$/],
-    [/^src\/server\/transfer/, /^test\/integration\/(?:mg-mail-)?transfers\.test\.ts$/],
-  ]
-  const generatedReferences = new Map([
-    ['docs/errors.md', 'scripts/errors-reference.ts'],
-    ['docs/awx-parity-matrix.md', 'scripts/awx-parity.mjs'],
-  ])
   const referenceChecks = new Set(['scripts/errors-reference.ts'])
   const reasons: string[] = []
   let runtime = false
+  let browser = false
+  let axiCheck = false
   const add = (predicate: (file: string) => boolean) => tests.filter(predicate).forEach(file => selected.add(file))
   for (const [source, owned] of executableOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
-  let browser = false
-  const adminInterface = () => add(file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
-    /^test\/integration\/admin-/.test(file))
-  const packages = () => add(file => /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file))
-  const cli = () => {
-    add(file => file.startsWith('src/cli/') || /^test\/cli(?:[.-])/.test(file))
-    add(file => /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file))
-    packages()
+  const groups: Record<GroupName, () => void> = {
+    adminInterface: () => add(file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
+      /^test\/integration\/admin-/.test(file)),
+    packages: () => add(file => /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file)),
+    cli: () => {
+      add(file => file.startsWith('src/cli/') || /^test\/cli(?:[.-])/.test(file))
+      add(file => /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file))
+      groups.packages()
+    },
+    serverJourneys: () => {
+      add(file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file))
+      add(file => /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file))
+      add(file => file === 'test/cli.test.ts' || file === 'test/tool-skills.test.ts')
+    },
+    inventoryTests: () => add(file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file)),
+    upstreamPinTests: () => {
+      groups.inventoryTests()
+      add(file => /^test\/(?:scoped-pins|pin-freshness|awx-package|tool-skills|fake-service)\.test\.ts$/.test(file))
+    },
+    allIntegration: () => add(file => file.startsWith('test/integration/')),
+    allAdapters: () => add(file => file.startsWith('src/server/adapters/')),
   }
-  const serverJourneys = () => {
-    add(file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file))
-    add(file => /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file))
-    add(file => file === 'test/cli.test.ts' || file === 'test/tool-skills.test.ts')
-  }
+  const containerMatches = selectedBase === null || diff === null
+    ? []
+    : changed.filter(file => containerInputRules.some(rule => rule.match.test(file)))
+  const containers = selectedBase === null || diff === null
+    ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:containers' }
+    : containerMatches.length > 0
+      ? { run: true, matched: containerMatches, reason: `container inputs changed: ${containerMatches.join(', ')}` }
+      : { run: false, matched: [] as string[], reason: 'no container inputs changed; skipping pnpm test:containers' }
   if (full) reasons.push('explicit full suite')
   if (selectedBase === null || diff === null) reasons.push('missing or ambiguous ancestor base')
   for (const file of changed) {
     if (generatedReferences.has(file)) { referenceChecks.add(generatedReferences.get(file)!); continue }
-    if (file.startsWith('docs/') && file.endsWith('.md') || file === 'CONTRIBUTING.md' || file === 'AGENTS.md') continue
-    if (file === '.no-mistakes.yaml' || file === '.gitignore') continue
-    if (file === 'README.md' || file === 'LICENSE') { packages(); continue }
+    if (nonRuntimeRules.some(rule => rule.test(file))) continue
+    if (packageDocFiles.has(file)) { groups.packages(); continue }
     runtime = true
-    if (!existsSync(resolve(root, file))) { reasons.push(`deleted runtime input: ${file}`); continue }
-    if (file.startsWith('test/browser/') && /\.(?:mjs|mts|ts)$/.test(file)) { browser = true; continue }
-    if (file.startsWith('skill/')) { cli(); continue }
-    if (/^(src|test)\/.*\.test\.ts$/.test(file)) continue
-    if (file.startsWith('src/cli/') && file.endsWith('.ts')) { cli(); continue }
-    if (/^src\/(?:views|client)\/.*\.tsx?$/.test(file) || /^src\/server\/admin\/design\/.*\.css$/.test(file)) {
-      adminInterface()
-      serverJourneys()
+    if (!existsSync(resolve(root, file)) && !deletableSourceRules.some(rule => rule.test(file))) {
+      reasons.push(`deleted runtime input: ${file}`)
       continue
     }
-    if (file === 'src/shared/api.ts') { cli(); serverJourneys(); continue }
-    if (file.startsWith('src/server/store/migrations/') && file.endsWith('.sql') ||
-      file.startsWith('src/server/') && /\.tsx?$/.test(file) &&
-      !/^src\/server\/(?:config|app)\.ts$/.test(file) && file !== 'src/server/adapters/types.ts') {
-      for (const [source, owned] of runtimeOwners) if (source.test(file)) add(test => owned.test(test))
-      serverJourneys()
+    const rule = pathRules.find(candidate => candidate.match.test(file))
+    if (rule) {
+      if (rule.browser) browser = true
+      if (rule.axiCheck) axiCheck = true
+      if (rule.tests) add(test => rule.tests!.test(test))
+      if (rule.runtimeOwners) {
+        for (const [source, owned] of runtimeOwners) if (source.test(file)) add(test => owned.test(test))
+      }
+      for (const group of rule.groups ?? []) groups[group]()
       continue
     }
     reasons.push(`full-suite owner or unknown path: ${file}`)
   }
-  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !browser)) reasons.push('empty affected selection')
-  const mode = reasons.length ? 'full' : selected.size || browser ? 'affected' : 'docs'
+  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !browser && !axiCheck && !containers.run)) {
+    reasons.push('empty affected selection')
+  }
+  const mode = reasons.length ? 'full' : selected.size || browser || axiCheck || containers.run ? 'affected' : 'docs'
   const checks = [...referenceChecks].map((script): [string, ...string[]] => ['node', script])
   if (mode === 'full' || runtime) checks.push(['node', 'scripts/upstream-inventory.mjs'],
     ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'])
   const selectedTests = mode === 'full' ? tests : [...selected].sort()
   if (selectedTests.length) checks.push(['pnpm', 'exec', 'vitest', 'run', ...(mode === 'full' ? [] : selectedTests)])
-  if (browser && mode !== 'full') checks.push(['pnpm', 'test:browser'])
+  if (browser) checks.push(['pnpm', 'test:browser'])
+  if (axiCheck) checks.push(['pnpm', 'test:axi'])
+  if (containers.run) checks.push(['pnpm', 'test:containers'])
   return { mode, reasons: reasons.length ? reasons : [mode === 'docs' ? 'documentation and generated references' : 'import dependents and explicit runtime owners'],
-    base: selectedBase, head, inputSha256: hash.digest('hex'), node: process.version, changed, tests: selectedTests, checks }
+    base: selectedBase, head, inputSha256: hash.digest('hex'), node: process.version, changed, tests: selectedTests, checks, containers }
 }
 
 function recordDirectory() {
@@ -187,7 +290,7 @@ function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, .
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
     const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
-    const streamed = args.includes('vitest')
+    const streamed = args.includes('vitest') || args[0] === 'test:containers'
     const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
     const chunks: Buffer[] = []
@@ -237,7 +340,13 @@ async function main() {
     console.log(encode({ reused: recorded }))
     return 0
   }
-  const stages = [plan.checks.filter(check => check[1] !== 'test:browser'), plan.checks.filter(check => check[1] === 'test:browser')]
+  const stageChecks = new Set(['test:browser', 'test:axi', 'test:containers'])
+  const stages = [
+    plan.checks.filter(check => !stageChecks.has(check[1])),
+    plan.checks.filter(check => check[1] === 'test:browser'),
+    plan.checks.filter(check => check[1] === 'test:axi'),
+    plan.checks.filter(check => check[1] === 'test:containers'),
+  ]
   for (const stage of stages) {
     const failure = stage.length ? await runStage(root, plan, stage) : undefined
     if (failure) return failure.exit ?? 1

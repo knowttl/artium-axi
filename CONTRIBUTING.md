@@ -86,9 +86,12 @@ Executable entry points reached by the import graph select their consumer tests;
 Explicit owners retain CLI bundles and installed package journeys where applicable.
 Embedded skills run CLI and package checks rather than taking the documentation shortcut.
 Admin interface files (`src/views/`, `src/client/` and `src/server/admin/design/*.css`) select their import dependents, the admin interface tests and the server journeys.
-Changes under `test/browser/` run `pnpm test:browser` instead of the full suite.
-`.no-mistakes.yaml` and `.gitignore` changes need no runtime check.
-Generated inventories, schemas, dynamic fixtures, other shared code, toolchain changes, unknown paths, deleted runtime inputs, missing or ambiguous bases, unchanged inputs and empty runtime test selections require the full suite.
+Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` run `pnpm test:browser` instead of the full suite.
+Changes to `scripts/axi-check.ts` run `pnpm test:axi` and `test/lint.test.ts`.
+Documentation under `docs/` of any extension (other than generated references), `CONTRIBUTING.md`, `AGENTS.md`, `.no-mistakes.yaml` and `.gitignore` need no runtime check.
+Explicit data rules in `scripts/test-gate.ts` map `Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, inventory scripts, `tools/`, fake-service probes, walking-skeleton probes, `src/shared/` and deleted `src/` or `*.test.ts` files to their owning tests while keeping the server journey and security core intact.
+Changes to `package.json`, `pnpm-lock.yaml`, `tsconfig*.json`, `vitest.config.ts`, `src/server/config.ts`, `test/fixtures/`, `test/fake-service/fixture.ts`, `scripts/test-gate.ts`, `scripts/lint.ts`, unknown paths, non-source deletions, missing or ambiguous bases, unchanged inputs and empty runtime test selections require the full suite.
+When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint and Vitest; otherwise it skips the container stage with a printed reason.
 When the gate runs lint, it passes its selected baseline to the flaky-test checker, including for `--full`.
 Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
 A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
@@ -115,9 +118,8 @@ Keep process evidence uncommitted.
 
 ## Container acceptance
 
-Run `pnpm test:containers` for pull requests touching `Dockerfile`, `.dockerignore`, `scripts/`, `tools/`, `bin/`, `test/fake-service/`, `test/runner/`, `test/walking-skeleton/`, `package.json` or `pnpm-lock.yaml`.
-Changes only to `src/server/`, `src/cli/`, docs, workflows or skills do not require it.
-The [gate configuration](.no-mistakes.yaml) owns the triggering paths and exemptions.
+`pnpm test:gate` automatically triggers `pnpm test:containers` as a gate stage when changed paths against the merge base touch container inputs (defined as data in `scripts/test-gate.ts`) and skips it with a printed reason for `src/server/`, `src/cli/`, docs, workflow or skill-only changes.
+The [gate configuration](.no-mistakes.yaml) and `scripts/test-gate.ts` own the triggering paths and exemptions.
 After release-please creates a release, the release workflow's `containers` job runs acceptance against the release tag and must pass before npm and image publication.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.
