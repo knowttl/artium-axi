@@ -2,7 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { encode } from '@toon-format/toon'
@@ -17,7 +17,7 @@ const help = 'node scripts/test-gate.ts [--base <commit>] [--plan] [--full] [--f
   '--check-owners   Verify every module wired behind src/server/app.ts has an explicit owner rule.\n' +
   'Examples: pnpm test:gate; pnpm test:gate --plan; pnpm test:gate --full; pnpm test:gate --full --fresh'
 const recordedEnvironment = /^(?:CI|TZ|LANG|LC_ALL|NODE_ENV|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|ARTIUM_.*)$/
-const unrecordedEnvironment = new Set(['ARTIUM_AXI_GATE_RECORDS', 'ARTIUM_AXI_GATE_LOCK_NAME'])
+const unrecordedEnvironment = new Set(['ARTIUM_AXI_GATE_RECORDS'])
 const recordRetentionMs = 30 * 24 * 60 * 60 * 1000
 
 function git(root: string, args: string[]) {
@@ -420,14 +420,12 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
-type HostLock = { path: string; release: () => Promise<void> }
+type HostLock = { path: string; release: (kill?: boolean) => Promise<void> }
 
 export function hostLockPath(
-  env: NodeJS.ProcessEnv = process.env,
   options: { uid?: number | null; runtimeBase?: string; tempBase?: string } = {},
 ) {
-  const customName = env.ARTIUM_AXI_GATE_LOCK_NAME?.trim()
-  const lockName = customName ? basename(customName) : 'test-gate.lock'
+  const lockName = 'test-gate.lock'
   const uid = options.uid !== undefined ? options.uid : (typeof process.getuid === 'function' ? process.getuid() : null)
   const runtimeBase = options.runtimeBase ?? '/run/user'
   if (uid !== null) {
@@ -461,9 +459,24 @@ function signalProcessTree(child: ChildProcess, signal: NodeJS.Signals) {
 function isProcessGroupAlive(pgid: number) {
   try {
     process.kill(-pgid, 0)
-    return true
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+  if (process.platform !== 'linux') return true
+  try {
+    for (const entry of readdirSync('/proc')) {
+      if (!/^\d+$/.test(entry)) continue
+      try {
+        const stat = readFileSync(`/proc/${entry}/stat`, 'utf8')
+        const closeParen = stat.lastIndexOf(')')
+        if (closeParen === -1) continue
+        const fields = stat.slice(closeParen + 2).split(' ')
+        if (Number(fields[2]) === pgid && fields[0] !== 'Z' && fields[0] !== 'X') return true
+      } catch {}
+    }
+    return false
+  } catch {
+    return true
   }
 }
 
@@ -489,7 +502,7 @@ async function waitForProcessTrees(children: Set<ChildProcess>, groups: Set<numb
 function spawnLockHolder(lockPath: string, nonBlocking: boolean, onSpawn: (child: ChildProcess) => void) {
   return new Promise<{ child: ChildProcess | null; busy: boolean }>((resolvePromise, rejectPromise) => {
     const args = [nonBlocking ? '-n' : '-x', lockPath, 'sh', '-c', 'printf "acquired\\n"; IFS= read -r _']
-    const child = spawn('flock', args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn('flock', args, { detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
     onSpawn(child)
     let stdout = ''
     let stderr = ''
@@ -514,12 +527,11 @@ function spawnLockHolder(lockPath: string, nonBlocking: boolean, onSpawn: (child
   })
 }
 
-async function acquireHostLock(lockPath: string, activeChildren: Set<ChildProcess>, activeGroups: Set<number>): Promise<HostLock> {
+async function acquireHostLock(lockPath: string, registerHolder: (release: (kill?: boolean) => Promise<void>) => void): Promise<HostLock> {
   mkdirSync(dirname(lockPath), { recursive: true })
   let holder: ChildProcess | null = null
   let released = false
-  let shutdownPromise: Promise<void> | null = null
-  const releaseHolder = async (kill: boolean) => {
+  const releaseHolder = async (kill = false) => {
     if (released) return
     released = true
     const current = holder
@@ -527,37 +539,10 @@ async function acquireHostLock(lockPath: string, activeChildren: Set<ChildProces
     await new Promise<void>(resolvePromise => {
       current.once('close', () => resolvePromise())
       current.stdin?.end()
-      if (kill && current.exitCode === null && current.signalCode === null) current.kill('SIGTERM')
+      if (kill && current.exitCode === null && current.signalCode === null) signalProcessTree(current, 'SIGTERM')
     })
   }
-  const signalHandlers = new Map<NodeJS.Signals, () => void>()
-  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
-  const cleanupSignals = () => {
-    for (const [sig, fn] of signalHandlers) process.off(sig, fn)
-  }
-  for (const signal of signals) {
-    const handler = () => {
-      if (shutdownPromise) {
-        for (const child of activeChildren) signalProcessTree(child, 'SIGKILL')
-        for (const pgid of activeGroups) {
-          try { process.kill(-pgid, 'SIGKILL') } catch {}
-        }
-        return
-      }
-      shutdownPromise = (async () => {
-        for (const child of activeChildren) signalProcessTree(child, 'SIGTERM')
-        for (const pgid of activeGroups) {
-          try { process.kill(-pgid, 'SIGTERM') } catch {}
-        }
-        await waitForProcessTrees(activeChildren, activeGroups)
-        await releaseHolder(true)
-        cleanupSignals()
-        process.kill(process.pid, signal)
-      })()
-    }
-    signalHandlers.set(signal, handler)
-    process.on(signal, handler)
-  }
+  registerHolder(releaseHolder)
   try {
     const first = await spawnLockHolder(lockPath, true, child => { holder = child })
     if (first.busy) {
@@ -566,19 +551,9 @@ async function acquireHostLock(lockPath: string, activeChildren: Set<ChildProces
     }
   } catch (error) {
     await releaseHolder(true)
-    cleanupSignals()
     throw error
   }
-  const release = async () => {
-    if (shutdownPromise) {
-      await shutdownPromise
-      return
-    }
-    cleanupSignals()
-    await waitForProcessTrees(activeChildren, activeGroups)
-    await releaseHolder(false)
-  }
-  return { path: lockPath, release }
+  return { path: lockPath, release: releaseHolder }
 }
 
 function isHeavyStage(stage: Check[]) {
@@ -672,20 +647,60 @@ async function main() {
   ]
   const activeChildren = new Set<ChildProcess>()
   const activeGroups = new Set<number>()
-  for (const stage of stages) {
-    if (!stage.length) continue
-    let failure: Outcome | undefined
-    if (isHeavyStage(stage)) {
-      const lock = await acquireHostLock(hostLockPath(), activeChildren, activeGroups)
-      try {
-        failure = await runStage(root, plan, stage, activeChildren, activeGroups)
-      } finally {
-        await lock.release()
+  let releaseActiveLock: ((kill?: boolean) => Promise<void>) | null = null
+  let shutdownPromise: Promise<void> | null = null
+  const signalHandlers = new Map<NodeJS.Signals, () => void>()
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  const cleanupSignals = () => {
+    for (const [sig, fn] of signalHandlers) process.off(sig, fn)
+  }
+  for (const signal of signals) {
+    const handler = () => {
+      if (shutdownPromise) {
+        for (const child of activeChildren) signalProcessTree(child, 'SIGKILL')
+        for (const pgid of activeGroups) {
+          try { process.kill(-pgid, 'SIGKILL') } catch {}
+        }
+        return
       }
-    } else {
-      failure = await runStage(root, plan, stage, activeChildren, activeGroups)
+      shutdownPromise = (async () => {
+        for (const child of activeChildren) signalProcessTree(child, 'SIGTERM')
+        for (const pgid of activeGroups) {
+          try { process.kill(-pgid, 'SIGTERM') } catch {}
+        }
+        await waitForProcessTrees(activeChildren, activeGroups)
+        if (releaseActiveLock) await releaseActiveLock(true)
+        cleanupSignals()
+        process.kill(process.pid, signal)
+      })()
     }
-    if (failure) return failure.exit ?? 1
+    signalHandlers.set(signal, handler)
+    process.on(signal, handler)
+  }
+  try {
+    for (const stage of stages) {
+      if (!stage.length) continue
+      let failure: Outcome | undefined
+      if (isHeavyStage(stage)) {
+        const lock = await acquireHostLock(hostLockPath(), release => { releaseActiveLock = release })
+        try {
+          failure = await runStage(root, plan, stage, activeChildren, activeGroups)
+        } finally {
+          if (shutdownPromise) await shutdownPromise
+          else {
+            await waitForProcessTrees(activeChildren, activeGroups)
+            await lock.release(false)
+          }
+          releaseActiveLock = null
+        }
+      } else {
+        failure = await runStage(root, plan, stage, activeChildren, activeGroups)
+      }
+      if (shutdownPromise) await shutdownPromise
+      if (failure) return failure.exit ?? 1
+    }
+  } finally {
+    cleanupSignals()
   }
   recordPass(key, plan)
   return 0
