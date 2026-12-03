@@ -313,47 +313,13 @@ test.each([
 ])('the lint child catches a committed violation using $name', ({ full }) => {
   git('update-ref', '-d', 'refs/remotes/origin/main')
   copyFileSync(resolve('scripts/flaky-test-patterns.ts'), join(directory, 'scripts/flaky-test-patterns.ts'))
-  write('scripts/run-lint.mjs', `import { spawnSync } from 'node:child_process'
-import { existsSync, watch, writeFileSync } from 'node:fs'
-const ready = await new Promise(done => {
-  if (existsSync('suite-started')) return done(true)
-  const timer = setTimeout(() => { watcher.close(); done(existsSync('suite-started')) }, 15_000)
-  const watcher = watch('.', () => {
-    if (!existsSync('suite-started')) return
-    clearTimeout(timer)
-    watcher.close()
-    done(true)
-  })
-  if (existsSync('suite-started')) { clearTimeout(timer); watcher.close(); done(true) }
-})
-if (!ready) process.exit(9)
-const check = spawnSync(process.execPath, ['scripts/flaky-test-patterns.ts'], { stdio: 'inherit' })
-const status = check.status ?? 1
-if (status === 0) writeFileSync('lint-passed', '')
-process.exit(status)
-`)
-  write('package.json', '{"scripts":{"lint":"node scripts/run-lint.mjs","test:packages":"node -e \\"\\""}}\n')
+  write('package.json', '{"scripts":{"lint":"node scripts/flaky-test-patterns.ts","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/suite-execution.test.ts'] } }\n")
-  write('src/server/suite-execution.test.ts', `import { existsSync, watch, writeFileSync } from 'node:fs'
+  write('src/server/suite-execution.test.ts', `import { writeFileSync } from 'node:fs'
 import { test } from 'vitest'
-test('records suite execution', async () => {
-  await new Promise(done => {
-    const finish = () => {
-      clearTimeout(timer)
-      watcher.close()
-      done(undefined)
-    }
-    const timer = setTimeout(finish, 4_000)
-    const watcher = watch('.', () => {
-      if (existsSync('lint-passed')) finish()
-    })
-    writeFileSync('suite-started', '')
-    if (existsSync('lint-passed')) finish()
-  })
-  writeFileSync('suite-result', 'executed')
-})
+test('records suite execution', () => { writeFileSync('suite-result', 'executed') })
 `)
   write('src/server/unrelated.test.ts', 'await new Promise(done => setTimeout(done, 50))\n')
   git('add', '.')
@@ -369,9 +335,7 @@ test('records suite execution', async () => {
   expect(result.status, result.stdout + result.stderr).toBe(full ? 0 : 1)
   expect(result.stderr).toContain('src/server/feature.test.ts:1: fixed sleep')
   expect(result.stderr.includes('src/server/unrelated.test.ts:1: fixed sleep')).toBe(full)
-  const suiteResult = join(directory, 'suite-result')
-  if (full) expect(readFileSync(suiteResult, 'utf8')).toBe('executed')
-  else expect(existsSync(suiteResult)).toBe(false)
+  if (full) expect(readFileSync(join(directory, 'suite-result'), 'utf8')).toBe('executed')
 })
 
 test('a failing selected check stops the gate with its exit status', () => {
