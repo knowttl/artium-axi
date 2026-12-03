@@ -113,10 +113,10 @@ export const CredentialEditor = memo(function CredentialEditor({ intro, schema, 
   const editor = useRef<HTMLDivElement>(null)
   const certificate = useRef<HTMLTextAreaElement>(null)
   const pemUpload = usePemUpload(certificate, 'certificatePem')
+  const refresh = () => setSnapshot(readSnapshot(editor.current!))
   useLayoutEffect(() => {
     const root = editor.current!
     const dialog = root.closest('dialog')
-    const refresh = () => setSnapshot(readSnapshot(root))
     const clear = () => {
       for (const typed of root.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('[data-secret] textarea, [data-certificate-pem], [data-certificate-file], [data-tls-file], textarea[data-tls-input]')) typed.value = ''
       refresh()
@@ -128,13 +128,9 @@ export const CredentialEditor = memo(function CredentialEditor({ intro, schema, 
       return [field.dataset.profileField!, field.value]
     })))
     refresh()
-    root.addEventListener('input', refresh)
-    root.addEventListener('change', refresh)
     dialog?.addEventListener('close', clear)
     window.addEventListener('pagehide', clear)
     return () => {
-      root.removeEventListener('input', refresh)
-      root.removeEventListener('change', refresh)
       dialog?.removeEventListener('close', clear)
       window.removeEventListener('pagehide', clear)
     }
@@ -143,7 +139,7 @@ export const CredentialEditor = memo(function CredentialEditor({ intro, schema, 
   const certificateHidden = forbidden.has('auth') || snapshot.values.auth !== 'certificate' || !controls.some(control => ['thumbprint', 'thumbprintSha256'].includes(control.name))
   const combinedCertificate = !certificateHidden && snapshot.certificateEntered
   return (
-    <div ref={editor} data-credential-editor="">
+    <div ref={editor} data-credential-editor="" onInput={refresh} onChange={refresh}>
       <Text as="p" type="supporting">{intro}</Text>
       {controls.map(control => {
         const hidden = forbidden.has(control.name)
