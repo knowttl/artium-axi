@@ -113,6 +113,7 @@ After an unknown outcome, inspect state before retrying.
 Shared credentials are encrypted and never returned to clients; protect the entire data volume because it also holds the plaintext master key.
 Client tokens are stored privately; never share session files or paste credentials into chat.
 Linux client and Linux amd64 container paths have fake-service acceptance; Windows/macOS execution and agent-host loading remain unverified.
+Saving requires Linux or WSL. The destination parent must be a directory you own with mode 0700. A Windows drive mounted under `/mnt` may not support that mode, so use a directory on the Linux file system.
 See [per-tool gates, storage and limits](docs/safety.md), [permissions](docs/tool-credentials.md), [deployment prerequisites](docs/runbook.md#scope-and-prerequisites) and [security boundaries](docs/admin-guide.md#security-and-acceptance-boundaries).
 
 ## Configuration
@@ -182,7 +183,7 @@ Installation details live in the [client reference](docs/client-reference.md#ver
 ## Contributing
 
 Use Linux and follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
-Development validation runs locally through no-mistakes with fakes and synthetic identities; see [container acceptance](CONTRIBUTING.md#container-acceptance) for release checks.
+Development validation runs locally through `pnpm test:gate` with fakes and synthetic identities; see [container acceptance](CONTRIBUTING.md#container-acceptance) for release checks.
 
 ## Security
 

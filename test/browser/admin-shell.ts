@@ -2833,6 +2833,70 @@ for (const field of ['certificate', 'fingerprint']) test('UniFi ' + field + ' re
   assert.deepEqual(stored.tls, tls)
 })
 
+test('UniFi Add instance accepts a typed URL and saves the new instance', async () => {
+  browser(`
+    await page.open(base + '/admin/tools/unifi-axi');
+    await page.wait('a[data-sheet="sheet-add-instance"]');
+    await page.click('a[data-sheet="sheet-add-instance"]');
+    await page.wait('#sheet-add-instance:modal');
+    await page.fill('#sheet-add-instance [name=name]', 'default');
+    await page.fill('#sheet-add-instance [data-profile-field="tls.connectAddress"]', '127.0.0.1');
+    check(await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=origin]').required), 'URL should remain required when Connect via IP address is set');
+    await page.fill('#sheet-add-instance [data-profile-field="tls.connectAddress"]', '');
+    await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=origin]').focus());
+    await page.type('https://unifi.example');
+    check(await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=origin]').value === 'https://unifi.example'), 'Typed URL was not preserved');
+    await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=siteId]').focus());
+    await page.type('default');
+    check(await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=siteId]').value === 'default'), 'Typed Site ID was not preserved');
+    await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=apiKey]').focus());
+    await page.type('CANARY-typed-unifi-key');
+    await page.click('#sheet-add-instance [data-save-and-test]');
+    await page.click('#sheet-add-instance button[type=submit]');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('a[href="/admin/tools/unifi-axi/instances/default"]');
+    await page.open(base + '/admin/tools/gitea-axi');
+    await page.wait('a[data-sheet="sheet-add-instance"]');
+    await page.click('a[data-sheet="sheet-add-instance"]');
+    await page.wait('#sheet-add-instance:modal');
+    await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=origin]').focus());
+    await page.type('https://gitea.example');
+    check(await page.eval(() => document.querySelector('#sheet-add-instance [data-profile-field=origin]').value === 'https://gitea.example'), 'Other tool Add instance URL did not accept typed input');
+  `)
+  const { stored } = await (await fetch(fixture.clock.replace('/test/clock', '/test/tools/unifi-axi'))).json() as {
+    stored: { origin: string; siteId?: string; apiKey: string }
+  }
+  assert.equal(stored.origin, 'https://unifi.example')
+  assert.equal(stored.siteId, 'default')
+  assert.equal(stored.apiKey, 'CANARY-typed-unifi-key')
+})
+
+test('editing a saved UniFi instance URL via typing requires a new API key', async () => {
+  browser(`
+    await createInstance('unifi-axi', { origin: 'https://controller.example', apiKey: 'CANARY-initial-key' });
+    await page.wait('form[action$="/credential"] [name=expectedRevision][value="1"]');
+    check(await page.eval(() => document.querySelector('[data-profile-field=origin]').value === 'https://controller.example'), 'Saved URL was not prefilled');
+    check(await page.eval(() => !document.querySelector('[data-profile-field=apiKey]').required), 'Unchanged URL should not require a new API key');
+    await page.eval(() => {
+      const origin = document.querySelector('[data-profile-field=origin]');
+      origin.focus();
+      origin.setSelectionRange(origin.value.length, origin.value.length);
+    });
+    await page.type('2');
+    await page.wait('[data-profile-field=apiKey][required]');
+    check(await page.eval(() => document.querySelector('[data-profile-field=origin]').value === 'https://controller.example2'), 'Typed URL edit was not preserved');
+    check(await page.eval(() => {
+      const form = document.querySelector('form[action$="/credential"]');
+      const key = document.querySelector('[data-profile-field=apiKey]');
+      const hint = document.querySelector('[data-stored-secret]').textContent;
+      return !form.checkValidity() && key.validity.valueMissing && hint.includes('Identity changed. Enter a new secret before saving.');
+    }), 'Changing saved URL did not require a new API key');
+    await page.press('Backspace');
+    await page.wait('[data-profile-field=apiKey]:not([required])');
+  `)
+})
+
 for (const tool of ['az-axi', 'mg-axi']) test(tool + ' certificate PEM calculates the fingerprint and saves the matching key', async () => {
   browser(`
     await addInstance('${tool}');

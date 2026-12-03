@@ -12,7 +12,7 @@ Upload local JSON, CSV or policy files with `--file <local-path>`; the CLI sends
 For `API_RESPONSE_INVALID`, use the [response diagnostic guidance](runbook.md#scripted-administrator-sessions) to check API compatibility.
 
 Use `artium-axi download --operation policy.download --selector <uuid> --type content --destination <absolute-new-path>` for preview.
-Repeat the selection and destination with the returned --transfer, --execute and exact --confirm, following the [download identity confirmation guidance](#hybrid-analysis-archive-saving).
+Repeat the selection and destination with the returned --transfer, --execute and exact --confirm.
 computer.log.download and policy.revision.download also use a UUID selector and type content.
 api-definition.download uses selector api and type yaml.
 Complete the [shared artifact-mount and controlled-client prerequisites](runbook.md#scope-and-prerequisites) before using downloads.
@@ -102,11 +102,10 @@ Administrators enable the mail pack, application sign-in, `writes.allowWrites` a
 Follow [Graph credential setup](tool-credentials.md#microsoft-graph) for the scoped Exchange role, prohibited Entra mail grants and credential-test limitations.
 The [shared API contract](../src/shared/api.ts) owns accepted operation/type pairs, selectors and transfer limits.
 The [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) must pass before saving is available.
-Run `artium-axi download --operation mail.message.export --selector mailbox@contoso.example/<message-id> --type mime --destination /controlled/artifacts/new-message.eml --sso` to preview.
+Run `artium-axi download --operation mail.message.export --selector mailbox@contoso.example/<message-id> --type mime --destination /controlled/artifacts/new-message.eml` to preview.
 For attachments use `--operation mail.attachment.save --selector mailbox@contoso.example/<message-id>/<attachment-id> --type attachment`.
 The mailbox must be a user ID or UPN; `me` is unavailable.
 Repeat the exact selection and destination with the returned `--transfer <transferId> --execute --confirm <exact-confirm>`.
-For both invocations, follow the [download identity confirmation guidance](#hybrid-analysis-archive-saving) when choosing flags for these examples.
 Host-owned confirmation binds selection, destination digest, credential revision and absolute ten-minute expiry.
 The host supplies native resource-ID confirmation and verifies the intent/outcome journal, size and SHA-256 before one-shot retrieval.
 Files are capped at 50 MiB and reference attachments are refused.
@@ -215,7 +214,7 @@ Repeat identical file or stdin bytes when confirming a preview.
 Secret set requires protected `--input`; variable values are non-secret.
 Attachment `--file` and `--attach` accept local files, never stdin or server paths, within the existing upload limits.
 Save exact issue, pull request or release assets through `artium-axi download --help` after completing the [shared artifact-mount and controlled-client prerequisites](runbook.md#scope-and-prerequisites).
-For example, preview `artium-axi download --operation gitea.issue.download --selector OWNER/REPO/42/77 --type attachment --destination /controlled/artifacts/new-attachment.bin --sso`, then repeat the selection and destination with the returned `--transfer <transferId> --execute --confirm <exact-confirm>` and fresh identity confirmation.
+For example, preview `artium-axi download --operation gitea.issue.download --selector OWNER/REPO/42/77 --type attachment --destination /controlled/artifacts/new-attachment.bin`, then repeat the selection and destination with the returned `--transfer <transferId> --execute --confirm <exact-confirm>`.
 See the [Gitea capability boundary](safety.md#gitea-reads) for download grants, selectors, limits and native write confirmation, and [recovery guidance](runbook.md#retention-and-export) for uncertain outcomes.
 For Graph hunting and mail rule create/update, `--file <local-path>` and `--file=<local-path>` upload the local file and rewrite the argument to the fixed name `query.kql` for hunting or `rule.json` for rules.
 Local paths containing a `..` component are refused.
@@ -280,12 +279,11 @@ All operations are off by default and require the write switch plus their exact 
 | `attachment.download-all` | Entity ID | `zip` |
 
 ```sh
-artium-axi download --operation email.download --selector <entity-id> --type email --destination /controlled/artifacts/new-message.eml --sso
-artium-axi download --operation attachment.download --selector <entity-id>/<attachment-id> --type attachment --destination /controlled/artifacts/new-attachment.bin --sso
-artium-axi download --operation attachment.download-all --selector <entity-id> --type zip --destination /controlled/artifacts/new-attachments.zip --sso
+artium-axi download --operation email.download --selector <entity-id> --type email --destination /controlled/artifacts/new-message.eml
+artium-axi download --operation attachment.download --selector <entity-id>/<attachment-id> --type attachment --destination /controlled/artifacts/new-attachment.bin
+artium-axi download --operation attachment.download-all --selector <entity-id> --type zip --destination /controlled/artifacts/new-attachments.zip
 ```
 
-For identity confirmation, follow the [shared download guidance](#hybrid-analysis-archive-saving) when choosing flags for these examples.
 Preview launches no native downloader and makes no upstream request.
 Review the exact selection and new destination, then repeat them with `--transfer <transferId> --execute --confirm <exact-confirm>`.
 The host-owned confirmation binds the transfer ID, destination digest, credential revision, exact selection and absolute expiry.
@@ -310,9 +308,8 @@ The CLI checks the destination before preparation or execution; it never overwri
 Preview supplies `--operation`, `--selector`, `--type` and `--destination` without `--execute`.
 Review the warning, exact selection, local destination, limits, expiry and native confirmation returned by preview.
 Then repeat the exact selection and destination with `--transfer <transferId> --execute --confirm <exact-confirm>`.
-For full sessions, both invocations require identity confirmation: use `--sso` for browser approval, or a local password through a terminal prompt or `--password-stdin`.
-For delegated sessions, omit both flags; see the [delegated download boundary](safety.md#delegated-sessions) for authorization requirements and the recent-authentication exception.
-`ARTIUM_AXI_PASSWORD` is not a password source for this command.
+For SSO full sessions, pass `--sso` on both invocations for browser identity confirmation.
+Local full sessions and delegated sessions omit `--sso` and do not require per-request password re-authentication; see the [delegated download boundary](safety.md#delegated-sessions) for delegated token requirements.
 
 Retrieval writes a private temporary file, verifies the advertised size and archive SHA-256, then atomically publishes to the confirmed destination without overwrite or symlink traversal.
 Bytes never appear in command output.

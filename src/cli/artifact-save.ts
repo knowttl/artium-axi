@@ -8,29 +8,66 @@ import { ArtiumError } from '../shared/errors.js'
 import type { transferArchiveSchema } from '../shared/api.js'
 import type { z } from 'zod'
 
+export function assertArtifactPlatform(platform: NodeJS.Platform = process.platform) {
+  if (platform !== 'linux') throw new ArtiumError('ARTIFACT_PLATFORM_UNSUPPORTED')
+}
+
 async function privateParent(destination: string): Promise<FileHandle> {
   let parent = await open('/', constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
   try {
     for (const component of dirname(destination).split('/').filter(Boolean)) {
-      const child = await open(`/proc/self/fd/${parent.fd}/${component}`, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+      const nextPath = `/proc/self/fd/${parent.fd}/${component}`
+      let child: FileHandle
+      try {
+        child = await open(nextPath, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'ENOENT') {
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination parent directory does not exist.', 'Create a private parent directory owned by you with mode 0700, then try again.')
+        }
+        if (code === 'ELOOP') {
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination path contains a symbolic link.', 'Use a real directory path without symlink components.')
+        }
+        if (code === 'ENOTDIR') {
+          let entry
+          try { entry = await lstat(nextPath) } catch { entry = undefined }
+          if (entry?.isSymbolicLink()) {
+            throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination path contains a symbolic link.', 'Use a real directory path without symlink components.')
+          }
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'A component of the destination parent path is not a directory.', 'Choose a destination inside an existing private directory (mode 0700).')
+        }
+        if (code === 'EACCES' || code === 'EPERM') {
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination parent directory is not accessible.', 'Use a private directory owned by you with mode 0700.')
+        }
+        throw error
+      }
       await parent.close()
       parent = child
     }
     const info = await parent.stat()
-    if (info.uid !== process.getuid?.() || (info.mode & 0o777) !== 0o700) throw new ArtiumError('ARTIFACT_SAVE_FAILED')
+    if (info.uid !== process.getuid?.()) {
+      throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination parent directory is not owned by the current user.', 'Use a private directory owned by you with mode 0700 on a Linux file system.')
+    }
+    if ((info.mode & 0o777) !== 0o700) {
+      throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination parent directory is not private (mode 0700).', 'Run chmod 0700 on the parent directory, or use a private directory on the Linux file system (a Windows drive mounted under /mnt may not support mode 0700).')
+    }
     return parent
   } catch (error) { await parent.close(); throw error }
 }
 
 // Linux directory descriptors keep all subsequent operations relative to the
 // checked private directory. No artifact path is ever followed through a symlink.
-export async function artifactDestination(destination: string, replaceRegular = false) {
-  if (process.platform !== 'linux' || !isAbsolute(destination) || resolve(destination) !== destination || basename(destination) === '') {
-    throw new ArtiumError('ARTIFACT_SAVE_FAILED')
+export async function artifactDestination(destination: string, replaceRegular = false, platform: NodeJS.Platform = process.platform) {
+  assertArtifactPlatform(platform)
+  if (!isAbsolute(destination) || resolve(destination) !== destination || basename(destination) === '') {
+    throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination must be a normalized absolute file path.', 'Pass an absolute path without relative segments, ending in a new file name.')
   }
   let parent: FileHandle
   try { parent = await privateParent(destination) }
-  catch { throw new ArtiumError('ARTIFACT_SAVE_FAILED') }
+  catch (error) {
+    if (error instanceof ArtiumError) throw error
+    throw new ArtiumError('ARTIFACT_SAVE_FAILED')
+  }
   let temporary: string | undefined
   let file: FileHandle | undefined
   let closed = false
@@ -41,11 +78,18 @@ export async function artifactDestination(destination: string, replaceRegular = 
       const current = await privateParent(destination)
       try {
         const actual = await current.stat()
-        if (info.dev !== actual.dev || info.ino !== actual.ino) throw new ArtiumError('ARTIFACT_SAVE_FAILED')
+        if (info.dev !== actual.dev || info.ino !== actual.ino) {
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination parent directory changed during preparation.', 'Use a dedicated private directory that is not moved or replaced during the transfer, then start a fresh preview and confirmation.')
+        }
       } finally { await current.close() }
       try {
         const existing = await lstat(target)
-        if (!replaceRegular || !existing.isFile()) throw new ArtiumError('ARTIFACT_SAVE_FAILED')
+        if (existing.isSymbolicLink()) {
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination path is a symbolic link.', 'Choose a new file path without symlink components.')
+        }
+        if (!replaceRegular || !existing.isFile()) {
+          throw new ArtiumError('ARTIFACT_SAVE_FAILED', 'The destination already exists.', 'Choose a new file path that does not already exist.')
+        }
       } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
     }
     await check()
@@ -114,8 +158,9 @@ export async function artifactDestination(destination: string, replaceRegular = 
         }
       },
     }
-  } catch {
+  } catch (error) {
     await parent.close()
+    if (error instanceof ArtiumError) throw error
     throw new ArtiumError('ARTIFACT_SAVE_FAILED')
   }
 }

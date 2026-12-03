@@ -164,7 +164,7 @@ export class Client {
         const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
           method, ca, rejectUnauthorized: true, signal,
           headers: { authorization: `Bearer ${token}`, 'x-artium-cli-version': cliVersion,
-            'x-artium-reauth-ticket': ticket, 'accept-encoding': 'identity', 'content-type': 'application/json' },
+            ...(ticket ? { 'x-artium-reauth-ticket': ticket } : {}), 'accept-encoding': 'identity', 'content-type': 'application/json' },
         }, response => {
           incoming = response
           void (async () => {

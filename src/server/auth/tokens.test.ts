@@ -62,7 +62,7 @@ test('delegated sessions expose a principal but refuse ordinary verification and
   db.prepare(`INSERT INTO delegations (id, creator_id, token_hash, label, scope_json, read_only, single_use, created_at, expires_at)
     VALUES ('delegation', 'synthetic-user', 'synthetic-hash', 'Synthetic', '{}', 1, 1, ?, ?)`).run(now, now + 10000)
   db.exec("UPDATE session_families SET delegation_id = 'delegation'")
-  expect(verifyPrincipal(db, token, now)).toEqual({ userId: 'synthetic-user', familyId: expect.any(String),
+  expect(verifyPrincipal(db, token, now)).toEqual({ userId: 'synthetic-user', familyId: expect.any(String), source: 'local',
     delegation: { id: 'delegation', scopeJson: '{}', readOnly: true, expiresAt: now + 10000 } })
   for (const verify of [() => verifyAccessToken(db, token, now), () => verifyAccessFamily(db, token),
     () => verifyPasswordToken(db, token, now), () => issueRecentAuthTicket(db, token, now),
