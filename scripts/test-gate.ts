@@ -321,11 +321,14 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
   }
   const packageMatches = selectedBase === null || diff === null
     ? []
-    : changed.filter(file => packageInputRules.some(rule => rule.match.test(file)))
+    : [...new Set([
+      ...changed.filter(file => packageInputRules.some(rule => rule.match.test(file))),
+      ...[...affected].filter(file => file === 'src/cli/main.ts' || packageTestPattern.test(file)),
+    ])].sort()
   let packages = full
     ? { run: true, matched: packageMatches, reason: 'explicit full suite; running pnpm test:packages' }
     : selectedBase === null || diff === null
-      ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:packages' }
+      ? { run: true, matched: [] as string[], reason: 'missing or ambiguous ancestor base; running pnpm test:packages' }
       : packageMatches.length > 0
         ? { run: true, matched: packageMatches, reason: `packaging inputs changed: ${packageMatches.join(', ')}` }
         : { run: false, matched: [] as string[], reason: 'no packaging inputs changed; skipping pnpm test:packages' }

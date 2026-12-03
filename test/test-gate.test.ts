@@ -227,49 +227,69 @@ test('shared API changes select cli and server journeys without the full suite',
   expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
 })
 
-test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts',
+test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts', 'src/shared/errors.ts',
   'vitest.config.ts', 'tsconfig.scripts.json', 'test/fixtures/input.json', 'unowned.txt', '.github/workflows/release.yml',
   'scripts/lint.ts', 'scripts/flaky-test-patterns.ts'])(
-  '%s requires the full suite without package or container stages', path => {
+  '%s requires the full suite without container acceptance', path => {
     write(path, '{"changed":true}\n')
-    expect(plan()).toMatchObject({ mode: 'full', packages: { run: false, matched: [] }, containers: { run: false, matched: [] }, checks: [
-      ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-      ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
-    ] })
+    const expectsPackages = path === 'src/shared/errors.ts'
+    expect(plan()).toMatchObject({
+      mode: 'full',
+      packages: { run: expectsPackages, matched: expectsPackages ? [path] : [] },
+      containers: { run: false, matched: [] },
+      checks: [
+        ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+        ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+        ...(expectsPackages ? [['pnpm', 'test:packages']] : []),
+      ],
+    })
   })
 
-test('src/shared/errors.ts requires the full suite and package acceptance without container acceptance', () => {
-  write('src/shared/errors.ts', 'export const changed = true\n')
-  expect(plan()).toMatchObject({ mode: 'full', packages: { run: true, matched: ['src/shared/errors.ts'] }, containers: { run: false, matched: [] }, checks: [
-    ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-    ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
-    ['pnpm', 'test:packages'],
-  ] })
-})
-
-test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-lock.yaml'])(
-  '%s requires the full suite, package acceptance and container acceptance', path => {
+test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-lock.yaml', 'test/fake-service/fixture.ts'])(
+  '%s requires the full suite and container acceptance', path => {
     write(path, '{"changed":true}\n')
-    expect(plan()).toMatchObject({ mode: 'full', packages: { run: true, matched: [path] }, containers: { run: true, matched: [path] }, checks: [
-      ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-      ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
-      ['pnpm', 'test:packages'], ['pnpm', 'test:containers'],
-    ] })
+    const expectsPackages = path !== 'test/fake-service/fixture.ts'
+    expect(plan()).toMatchObject({
+      mode: 'full',
+      packages: { run: expectsPackages, matched: expectsPackages ? [path] : [] },
+      containers: { run: true, matched: [path] },
+      checks: [
+        ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+        ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+        ...(expectsPackages ? [['pnpm', 'test:packages']] : []),
+        ['pnpm', 'test:containers'],
+      ],
+    })
   })
 
-test('test/fake-service/fixture.ts requires the full suite and container acceptance without package acceptance', () => {
-  write('test/fake-service/fixture.ts', 'export const changed = true\n')
-  expect(plan()).toMatchObject({ mode: 'full', packages: { run: false, matched: [] }, containers: { run: true, matched: ['test/fake-service/fixture.ts'] }, checks: [
-    ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
-    ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
-    ['pnpm', 'test:containers'],
-  ] })
-})
-
-test.each(['README.md', 'LICENSE'])('%s changes retain the installed-package journeys without server tests', path => {
-  write(path, '# Updated package documentation\n')
-  expect(plan()).toMatchObject({ mode: 'affected', tests: [], packages: { run: true, matched: [path] },
-    checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'test:packages']] })
+test('README changes retain the installed-package journeys without server tests', () => {
+  for (const doc of ['README.md', 'LICENSE']) {
+    write(doc, '# Updated package documentation\n')
+    expect(plan()).toMatchObject({ mode: 'affected', tests: [], packages: { run: true, matched: [doc] },
+      checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'test:packages']] })
+    if (doc === 'README.md') git('checkout', '--', doc)
+    else unlinkSync(join(directory, doc))
+  }
+  for (const path of ['test/npm-package.test.ts', 'test/client-package.test.ts', 'vitest.packages.config.ts']) {
+    write(path, 'export const changed = true\n')
+    const result = plan()
+    expect(result).toMatchObject({ mode: 'affected', tests: [], packages: { run: true, matched: [path] },
+      checks: expect.arrayContaining([['pnpm', 'test:packages']]) })
+    expect(result.checks.some(check => check[1] === 'exec' && check[2] === 'vitest')).toBe(false)
+    if (path === 'vitest.packages.config.ts') unlinkSync(join(directory, path))
+    else git('checkout', '--', path)
+  }
+  write('tools/inventories/gh-axi.json', '{"commands":[]}\n')
+  write('src/cli/main.ts', "import '../../tools/inventories/gh-axi.json'\n")
+  git('add', 'tools/inventories/gh-axi.json', 'src/cli/main.ts')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'CLI inventory import fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('tools/inventories/gh-axi.json', '{"commands":["pr"]}\n')
+  const transitive = plan()
+  expect(transitive.mode).toBe('affected')
+  expect(transitive.packages).toMatchObject({ run: true, matched: ['src/cli/main.ts'] })
+  expect(transitive.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
 })
 
 test('staged, unstaged and untracked inputs all contribute to selection and identity', () => {
@@ -344,8 +364,13 @@ test('deleted non-source runtime input still falls back to full', () => {
 
 test('missing base falls back instead of accepting documentation-only evidence', () => {
   write('docs/guide.md', '# Guide changed\n')
-  expect(plan('--base', 'missing-revision')).toMatchObject({ mode: 'full', base: null,
-    reasons: ['missing or ambiguous ancestor base'] })
+  expect(plan('--base', 'missing-revision')).toMatchObject({
+    mode: 'full',
+    base: null,
+    reasons: ['missing or ambiguous ancestor base'],
+    packages: { run: true, reason: 'missing or ambiguous ancestor base; running pnpm test:packages' },
+    checks: expect.arrayContaining([['pnpm', 'test:packages']]),
+  })
 })
 
 test('non-ancestor base falls back', () => {
@@ -377,7 +402,7 @@ test('multiple merge bases fall back instead of choosing one arbitrarily', () =>
   expect(plan()).toMatchObject({ mode: 'full', base: null, reasons: ['missing or ambiguous ancestor base'] })
 })
 
-test('release and periodic full override includes otherwise unrelated tests and separate suites', () => {
+test('release and periodic full override includes otherwise unrelated tests', () => {
   write('docs/guide.md', '# Guide changed\n')
   const result = plan('--full')
   expect(result).toMatchObject({
@@ -410,7 +435,7 @@ test.each([
 ])('the lint child catches a committed violation using $name', ({ full }) => {
   git('update-ref', '-d', 'refs/remotes/origin/main')
   copyFileSync(resolve('scripts/flaky-test-patterns.ts'), join(directory, 'scripts/flaky-test-patterns.ts'))
-  write('package.json', '{"scripts":{"lint":"node scripts/flaky-test-patterns.ts"}}\n')
+  write('package.json', '{"scripts":{"lint":"node scripts/flaky-test-patterns.ts","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/suite-execution.test.ts'] } }\n")
@@ -816,11 +841,15 @@ test('a container-touching change runs pnpm test:containers and a seeded failure
   write('package.json', JSON.stringify({
     scripts: {
       lint: 'node -e ""',
+      'test:packages': 'node scripts/fake-packages.mjs',
+      'test:browser': 'node scripts/fake-browser.mjs',
       'test:containers': 'node scripts/fake-containers.mjs',
     },
   }) + '\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
+  write('scripts/fake-packages.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('packages-ran', 'ok')\n")
+  write('scripts/fake-browser.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('browser-ran', 'ok')\n")
   write('scripts/fake-containers.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('containers-ran', 'ok')\n")
   write('vitest.config.mjs', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
   write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
@@ -833,9 +862,31 @@ test('a container-touching change runs pnpm test:containers and a seeded failure
   const skipped = runGate()
   expect(skipped.status, skipped.stdout + skipped.stderr).toBe(0)
   expect(skipped.stdout).toContain('no container inputs changed; skipping pnpm test:containers')
+  expect(skipped.stdout).toContain('no packaging inputs changed; skipping pnpm test:packages')
+  expect(existsSync(join(directory, 'packages-ran'))).toBe(false)
+  expect(existsSync(join(directory, 'browser-ran'))).toBe(false)
   expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
 
+  const preRelease = runGate('--full', '--fresh')
+  expect(preRelease.status, preRelease.stdout + preRelease.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok')
+  expect(readFileSync(join(directory, 'browser-ran'), 'utf8')).toBe('ok')
+  expect(readFileSync(join(directory, 'containers-ran'), 'utf8')).toBe('ok')
+  rmSync(join(directory, 'packages-ran'))
+  rmSync(join(directory, 'browser-ran'))
+  rmSync(join(directory, 'containers-ran'))
+
   git('checkout', '--', 'test/release-workflow.test.ts')
+  write('README.md', '# Packaging path change\n')
+  const packaging = runGate('--fresh')
+  expect(packaging.status, packaging.stdout + packaging.stderr).toBe(0)
+  expect(packaging.stdout).toContain('packaging inputs changed: README.md')
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok')
+  expect(existsSync(join(directory, 'browser-ran'))).toBe(false)
+  expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
+  rmSync(join(directory, 'packages-ran'))
+  git('checkout', '--', 'README.md')
+
   write('Dockerfile', 'FROM node:24-slim\nENV SYNTHETIC=1\n')
   const passed = runGate()
   expect(passed.status, passed.stdout + passed.stderr).toBe(0)
@@ -994,76 +1045,6 @@ test('affected runtime gate schedules --check-owners and fails when a route adds
   expect(result.status, result.stdout + result.stderr).toBe(1)
   expect(result.stderr).toContain('src/server/adapters/unowned-adapter.ts')
 })
-
-test('packaging-path diffs run pnpm test:packages, unrelated diffs skip it, and --full runs all separate suites', () => {
-  write('package.json', JSON.stringify({
-    scripts: {
-      lint: 'node -e ""',
-      'test:packages': 'node scripts/fake-packages.mjs',
-      'test:browser': 'node scripts/fake-browser.mjs',
-      'test:containers': 'node scripts/fake-containers.mjs',
-    },
-  }) + '\n')
-  write('scripts/upstream-inventory.mjs', '')
-  write('scripts/mg-headless-schema.ts', '')
-  write('scripts/fake-packages.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('packages-ran', 'ok')\n")
-  write('scripts/fake-browser.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('browser-ran', 'ok')\n")
-  write('scripts/fake-containers.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('containers-ran', 'ok')\n")
-  write('vitest.config.mjs', "export default { test: { include: ['src/server/feature.test.ts'] } }\n")
-  write('src/server/feature.test.ts', "import './bridge.js'\nimport { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
-  git('add', '.')
-  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
-    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Separate suites stage fixture')
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-
-  write('src/server/feature.ts', 'export const value = 2\n')
-  const unrelated = runGate()
-  expect(unrelated.status, unrelated.stdout + unrelated.stderr).toBe(0)
-  expect(unrelated.stdout).toContain('no packaging inputs changed; skipping pnpm test:packages')
-  expect(existsSync(join(directory, 'packages-ran'))).toBe(false)
-  expect(existsSync(join(directory, 'browser-ran'))).toBe(false)
-  expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
-
-  const preRelease = runGate('--full', '--fresh')
-  expect(preRelease.status, preRelease.stdout + preRelease.stderr).toBe(0)
-  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok')
-  expect(readFileSync(join(directory, 'browser-ran'), 'utf8')).toBe('ok')
-  expect(readFileSync(join(directory, 'containers-ran'), 'utf8')).toBe('ok')
-
-  rmSync(join(directory, 'packages-ran'))
-  rmSync(join(directory, 'browser-ran'))
-  rmSync(join(directory, 'containers-ran'))
-  git('checkout', '--', 'src/server/feature.ts')
-
-  write('README.md', '# Packaging path change\n')
-  const packaging = runGate('--fresh')
-  expect(packaging.status, packaging.stdout + packaging.stderr).toBe(0)
-  expect(packaging.stdout).toContain('packaging inputs changed: README.md')
-  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok')
-  expect(existsSync(join(directory, 'browser-ran'))).toBe(false)
-  expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
-
-  rmSync(join(directory, 'packages-ran'))
-  write('scripts/fake-packages.mjs', 'process.exit(21)\n')
-  git('add', 'scripts/fake-packages.mjs')
-  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
-    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Seeded package failure')
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  write('README.md', '# Packaging path failure\n')
-  const failed = runGate('--fresh')
-  expect(failed.status, failed.stdout + failed.stderr).toBe(21)
-})
-
-test.each(['test/npm-package.test.ts', 'test/client-package.test.ts', 'vitest.packages.config.ts'])(
-  'editing %s schedules pnpm test:packages without running it through default vitest', path => {
-    write(path, 'export const changed = true\n')
-    const result = plan()
-    expect(result.mode).toBe('affected')
-    expect(result.tests).toEqual([])
-    expect(result.packages).toMatchObject({ run: true, matched: [path] })
-    expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
-    expect(result.checks.some(check => check[1] === 'exec' && check[2] === 'vitest')).toBe(false)
-  })
 
 test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_WORKERS', () => {
   expect(resolveMaxWorkers(2)).toBe(2)
