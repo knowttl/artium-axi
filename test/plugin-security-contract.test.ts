@@ -66,11 +66,11 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
       const ec = node.exportClause
       if (!ec || ts.isNamespaceExport(ec)) fastify.push(ec ? `namespace re-export "* as ${ec.name.text}" from "fastify"` : 'star re-export from "fastify"')
       else { if (!ec.elements.length) fastify.push('empty re-export from "fastify"'); else for (const el of ec.elements) if (!el.isTypeOnly) fastify.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "fastify"`) }
-    } else if (ts.isCallExpression(node) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
-      const spec = node.arguments[0].text
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword && spec === 'fastify') fastify.push('dynamic import("fastify")')
-      else if (node.expression.kind === ts.SyntaxKind.ImportKeyword && spec.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`)
-      else if (ts.isIdentifier(node.expression) && node.expression.text === 'require' && spec === 'fastify') fastify.push('require("fastify")')
+    } else if (ts.isCallExpression(node) && node.arguments[0]) {
+      const unwrap = (n: ts.Expression): ts.Expression => ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n, arg = unwrap(node.arguments[0]), callee = unwrap(node.expression), inner = ts.isCallExpression(callee) ? unwrap(callee.expression) : undefined
+      const spec = ts.isStringLiteralLike(arg) ? arg.text : undefined, isReq = (ts.isIdentifier(callee) && callee.text === 'require') || (inner !== undefined && ((ts.isIdentifier(inner) && inner.text === 'createRequire') || (ts.isPropertyAccessExpression(inner) && inner.name.text === 'createRequire')))
+      if (callee.kind === ts.SyntaxKind.ImportKeyword) { if (spec === 'fastify') fastify.push('dynamic import("fastify")'); else if (spec?.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`) }
+      else if (spec === 'fastify' && isReq) fastify.push('require("fastify")')
     }
     ts.forEachChild(node, visit)
   }
@@ -181,7 +181,7 @@ describe('plugin security contract', () => {
       for (const c of checks) { if (rel === 'src/server/shell.ts') c.shellFound = result[c.key].length > 0; else if (result[c.key].length > 0) c.violations.push(`${rel}: ${result[c.key].join(', ')}`) }
     }
     for (const c of checks) { expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true); expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([]) }
-    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
