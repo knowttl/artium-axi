@@ -1,10 +1,21 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { realpathSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
 import { buildInputs, digest } from './build-inputs.mjs'
 import { cpuLimit, memoryLimit } from './host-limits.mjs'
 
+export function builderRunArgs({ builder, root, token }) {
+  return ['run', '--detach', '--pull', 'never', '--privileged', '--name', builder,
+    '--label', `artium-test.root=${root}`, '--label', `artium-test.token=${token}`,
+    '--cpus', cpuLimit(6), '--memory', memoryLimit(4096), '--tmpfs', '/var/lib/buildkit:rw,exec,size=3221225472',
+    '--mount', `type=bind,src=${root},dst=/context,readonly`,
+    'moby/buildkit:buildx-stable-1', '--oci-worker-snapshotter=overlayfs']
+}
+
+export async function runContainerChecks(argv = process.argv.slice(2)) {
 const root = fileURLToPath(new URL('../', import.meta.url))
 process.chdir(root)
 const builder = `artium-test-build-${randomUUID()}`
@@ -13,13 +24,13 @@ const images = []
 const recoveryContainers = []
 const recoveryVolumes = []
 const started = performance.now()
-const command = (executable, args, env = process.env) => new Promise((resolve, reject) => {
+const command = (executable, args, env = process.env) => new Promise((resolvePromise, reject) => {
   const started = performance.now()
   const child = spawn(executable, args, { stdio: 'inherit', env })
   child.once('error', reject)
   child.once('close', status => {
     console.log(`container-command: ${JSON.stringify({ executable, args, status, elapsedMs: Math.round(performance.now() - started) })}`)
-    if (status === 0) resolve()
+    if (status === 0) resolvePromise()
     else reject(new Error(`${executable} failed (${status})`))
   })
 })
@@ -28,17 +39,13 @@ let inputs
 let output
 let cleanupPassed = true
 try {
+  await command('docker', ['info', '--format', '{{.ServerVersion}}'])
+  attempted = true
+  await command('docker', builderRunArgs({ builder, root, token }))
   await command(process.execPath, ['scripts/build.mjs'])
   inputs = buildInputs()
   output = digest(['dist/'])
   console.log(`container-inputs: ${JSON.stringify({ ...inputs, output, platform: process.platform, arch: process.arch, builder })}`)
-  await command('docker', ['info', '--format', '{{.ServerVersion}}'])
-  attempted = true
-  await command('docker', ['run', '--detach', '--pull', 'never', '--privileged', '--name', builder,
-    '--label', `artium-test.root=${root}`, '--label', `artium-test.token=${token}`,
-    '--cpus', cpuLimit(6), '--memory', memoryLimit(4096), '--tmpfs', '/var/lib/buildkit:rw,exec,size=3221225472',
-    '--mount', `type=bind,src=${root},dst=/context,readonly`,
-    'moby/buildkit:buildx-stable-1', '--oci-worker-snapshotter=overlayfs'])
   const env = { ...process.env, ARTIUM_TEST_BUILDER: builder, ARTIUM_TEST_BUILD_TOKEN: token }
   const checkServices = async flag => {
     const probe = flag ? ['--falcon'] : []
@@ -179,7 +186,7 @@ try {
   const phases = await Promise.allSettled([
     (async () => {
       await command(process.execPath, ['scripts/runner-container-check.mjs'], env)
-      if (process.argv.includes('--measure-cache')) await command(process.execPath, ['scripts/runner-container-check.mjs'], env)
+      if (argv.includes('--measure-cache')) await command(process.execPath, ['scripts/runner-container-check.mjs'], env)
     })(),
     command(process.execPath, ['scripts/walking-skeleton.mjs'], env),
     ...[null, '--production'].map(checkServices),
@@ -202,3 +209,16 @@ try {
   }
 }
 console.log(`container-evidence: ${JSON.stringify({ ...inputs, output, passed: !process.exitCode, elapsedMs: Math.round(performance.now() - started), cacheRemoved: cleanupPassed })}`)
+}
+
+function canonicalPath(path) {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+if (process.argv[1] && canonicalPath(process.argv[1]) === canonicalPath(fileURLToPath(import.meta.url))) {
+  await runContainerChecks()
+}

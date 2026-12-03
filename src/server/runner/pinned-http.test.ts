@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import { X509Certificate } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -6,7 +5,6 @@ import { request, type IncomingMessage } from 'node:http'
 import { createServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { decode } from '@toon-format/toon'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createInspectionCertificates, createTestClientCertificate } from '../../../test/fake-service/certificates.js'
@@ -61,8 +59,12 @@ function serve(name: string) {
   server.setSecureContext({ key: readFileSync(join(directory, 'server.key')), cert: pem(name) + pem('intermediate') })
 }
 beforeAll(async () => {
-  if (ghSupported) await promisify(execFile)(process.execPath, ['scripts/install-gh.mjs', 'tools/gh-source.json', gh])
-  else console.warn(`Skipping native gh and kubectl transport tests: no verified pins for ${process.platform}/${process.arch}`)
+  if (ghSupported) {
+    const { installGh } = await import(new URL('../../../scripts/install-gh.mjs', import.meta.url).href) as {
+      installGh: (source: string, destination: string) => Promise<unknown>
+    }
+    await installGh('tools/gh-source.json', gh)
+  } else console.warn(`Skipping native gh and kubectl transport tests: no verified pins for ${process.platform}/${process.arch}`)
   createInspectionCertificates(directory, 'http://localhost:1/unused-issuer')
   createTestClientCertificate(directory)
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
