@@ -6,10 +6,32 @@ import { createTestCertificates } from './certificates.js'
 import { createFakeService, type FakeService } from './server.mjs'
 
 const CLOSE_DEADLINE_MS = 5_000
+const realSetTimeout = globalThis.setTimeout
+const realClearTimeout = globalThis.clearTimeout
 
 type Endpoint = {
   port: number
   hosts: string[]
+}
+
+let vitestOnTestFinished: ((fn: () => void | Promise<void>) => void) | null | undefined
+
+async function registerTestCleanup(cleanup: () => void | Promise<void>) {
+  if (!process.env.VITEST) return
+  if (vitestOnTestFinished === undefined) {
+    try {
+      const vitest = await import('vitest')
+      vitestOnTestFinished = vitest.onTestFinished
+    } catch {
+      vitestOnTestFinished = null
+    }
+  }
+  if (!vitestOnTestFinished) return
+  try {
+    vitestOnTestFinished(cleanup)
+  } catch {
+    return
+  }
 }
 
 function prepareCertificates(directory: string, hosts: string[]) {
@@ -39,18 +61,18 @@ function makeSend(directory: string, port: number) {
 }
 
 async function closeWithDeadline(service: FakeService, deadlineMs = CLOSE_DEADLINE_MS) {
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: ReturnType<typeof realSetTimeout> | undefined
   try {
     await Promise.race([
       service.close(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
+        timer = realSetTimeout(() => {
           reject(new Error(`Fake service did not close within ${deadlineMs}ms`))
         }, deadlineMs)
       }),
     ])
   } finally {
-    if (timer) clearTimeout(timer)
+    if (timer) realClearTimeout(timer)
   }
 }
 
@@ -61,15 +83,36 @@ export async function withFakeService(check: (fixture: {
 }) => Promise<void>, onHeldRequest?: () => void, endpoint: Endpoint = { port: 0, hosts: ['localhost'] }) {
   const directory = mkdtempSync(join(tmpdir(), 'artium-tls-'))
   let service: FakeService | undefined
+  let cleanedUp = false
+  let settledInFinally = false
+  let cleanupPromise: Promise<void> | undefined
+
+  const cleanup = () => {
+    if (cleanupPromise) return cleanupPromise
+    cleanedUp = true
+    cleanupPromise = (async () => {
+      try {
+        if (service) await closeWithDeadline(service)
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
+    })()
+    return cleanupPromise
+  }
+
+  await registerTestCleanup(() => (settledInFinally ? undefined : cleanup()))
+
   try {
     prepareCertificates(directory, endpoint.hosts)
-    service = await createFakeService({ certs: directory, port: endpoint.port, onHeldRequest })
-    await check({ directory, port: service.port, send: makeSend(directory, service.port) })
-  } finally {
-    try {
-      if (service) await closeWithDeadline(service)
-    } finally {
-      rmSync(directory, { recursive: true, force: true })
+    const created = await createFakeService({ certs: directory, port: endpoint.port, onHeldRequest })
+    service = created
+    if (cleanedUp) {
+      await closeWithDeadline(created)
+      return
     }
+    await check({ directory, port: created.port, send: makeSend(directory, created.port) })
+  } finally {
+    settledInFinally = true
+    await cleanup()
   }
 }
