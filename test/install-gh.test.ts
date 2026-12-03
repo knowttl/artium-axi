@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -171,6 +171,43 @@ linuxTest('existing directory at cache path is preserved intact while verified d
   expect(requests).toBe(1)
   expect(statSync(cachePath).isDirectory()).toBe(true)
   expect(readFileSync(sentinel, 'utf8')).toBe('preserve-me')
+  expect(statSync(destination).mode & 0o111).not.toBe(0)
+  expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
+})
+
+linuxTest('FIFO at cache path does not block, is preserved intact, and verified download still installs', async () => {
+  const xdgCache = mkdtempSync(join(workdir, 'cache-fifo-collision-'))
+  const cacheDir = defaultCacheDir({ XDG_CACHE_HOME: xdgCache })
+  const cachePath = join(cacheDir, `${archiveSha256}.tar.gz`)
+  mkdirSync(cacheDir, { recursive: true })
+  execFileSync('mkfifo', [cachePath])
+  const destination = join(workdir, 'gh-fifo-collision')
+
+  const result = await installGh(sourcePath, destination, { env: { ...process.env, XDG_CACHE_HOME: xdgCache } })
+
+  expect(result.cacheHit).toBe(false)
+  expect(requests).toBe(1)
+  expect(lstatSync(cachePath).isFIFO()).toBe(true)
+  expect(statSync(destination).mode & 0o111).not.toBe(0)
+  expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
+})
+
+linuxTest('symlink at cache path is treated as unavailable, preserved intact, and verified download still installs', async () => {
+  const xdgCache = mkdtempSync(join(workdir, 'cache-symlink-collision-'))
+  const cacheDir = defaultCacheDir({ XDG_CACHE_HOME: xdgCache })
+  const cachePath = join(cacheDir, `${archiveSha256}.tar.gz`)
+  const target = join(workdir, 'symlink-target.tar.gz')
+  mkdirSync(cacheDir, { recursive: true })
+  writeFileSync(target, archiveBytes)
+  symlinkSync(target, cachePath)
+  const destination = join(workdir, 'gh-symlink-collision')
+
+  const result = await installGh(sourcePath, destination, { env: { ...process.env, XDG_CACHE_HOME: xdgCache } })
+
+  expect(result.cacheHit).toBe(false)
+  expect(requests).toBe(1)
+  expect(lstatSync(cachePath).isSymbolicLink()).toBe(true)
+  expect(readlinkSync(cachePath)).toBe(target)
   expect(statSync(destination).mode & 0o111).not.toBe(0)
   expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
 })

@@ -54,9 +54,7 @@ test.each([
   'scripts/container-checks.mjs',
 ])(
   '%s requests four CPUs from a four-CPU Docker daemon', async script => {
-    process.argv = script === 'scripts/container-checks.mjs'
-      ? [process.execPath, script, '--no-build']
-      : [process.execPath, script]
+    process.argv = [process.execPath, script]
     await import(new URL(`../${script}`, import.meta.url).href)
     const run = state.requests.find(args => args[0] === 'run')!
     expect(run).toBeDefined()

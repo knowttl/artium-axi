@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -17,16 +18,24 @@ export function defaultCacheDir(env = process.env) {
 }
 
 async function readVerifiedCache(cachePath, expectedSha256) {
+  let handle
   try {
-    const cached = await readFile(cachePath)
+    handle = await open(cachePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const entry = await handle.stat()
+    if (!entry.isFile()) return null
+    const cached = await handle.readFile()
     return sha256(cached) === expectedSha256 ? cached : null
   } catch {
     return null
+  } finally {
+    await handle?.close().catch(() => {})
   }
 }
 
 async function writeCacheAtomic(cacheDir, cachePath, bytes, expectedSha256) {
   await mkdir(cacheDir, { recursive: true })
+  const existing = await lstat(cachePath).catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)))
+  if (existing && !existing.isFile()) return
   const staged = join(cacheDir, `.${expectedSha256}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
   try {
     await writeFile(staged, bytes)
