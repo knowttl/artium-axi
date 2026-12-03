@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, watch, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -976,8 +976,8 @@ test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_
   expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
 })
 
-function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [], env: NodeJS.ProcessEnv = process.env) {
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code, pathToFileURL(selector).href, lockPath, ...extraArgs], {
+function spawnTrackedProcess(command: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
+  const child = spawn(command, args, {
     detached: process.platform !== 'win32',
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -1058,26 +1058,64 @@ function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [
   }
 }
 
-function waitForFile(filePath: string, timeoutMs: number) {
+function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [], env: NodeJS.ProcessEnv = process.env) {
+  return spawnTrackedProcess(process.execPath, ['--input-type=module', '-e', code, pathToFileURL(selector).href, lockPath, ...extraArgs], env)
+}
+
+function lockInodeKey(lockPath: string) {
+  const stats = statSync(lockPath, { bigint: true })
+  const major = ((stats.dev >> 8n) & 0xfffn) | ((stats.dev >> 32n) & ~0xfffn)
+  const minor = (stats.dev & 0xffn) | ((stats.dev >> 12n) & ~0xffn)
+  return `${major.toString(16).padStart(2, '0')}:${minor.toString(16).padStart(2, '0')}:${stats.ino}`
+}
+
+function hasBlockedKernelLock(inodeKey: string) {
+  const table = readFileSync('/proc/locks', 'utf8')
+  for (const line of table.split('\n')) {
+    const fields = line.trim().split(/\s+/)
+    if (fields[1] === '->' && fields[2] === 'FLOCK' && fields[6] === inodeKey) return true
+  }
+  return false
+}
+
+function waitForBlockedKernelLock(lockPath: string, waiter: ReturnType<typeof spawnTrackedProcess>, timeoutMs: number) {
+  const inodeKey = lockInodeKey(lockPath)
   return new Promise<void>((resolveWait, rejectWait) => {
     let settled = false
-    const finish = (error?: Error) => {
+    const cleanup = () => {
+      clearInterval(poll)
+      clearTimeout(timer)
+    }
+    const check = () => {
+      if (settled) return
+      if (hasBlockedKernelLock(inodeKey)) {
+        settled = true
+        cleanup()
+        resolveWait()
+        return
+      }
+      if (waiter.child.exitCode !== null || waiter.child.signalCode !== null) {
+        settled = true
+        cleanup()
+        rejectWait(new Error(
+          `Lock waiter exited before blocking in /proc/locks (code=${waiter.child.exitCode} signal=${waiter.child.signalCode}); stdout=${waiter.getStdout()} stderr=${waiter.getStderr()}`,
+        ))
+      }
+    }
+    const poll = setInterval(check, 10)
+    const timer = setTimeout(() => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
-      watcher.close()
-      if (error) rejectWait(error)
-      else resolveWait()
-    }
-    const watcher = watch(dirname(filePath), () => {
-      if (existsSync(filePath)) finish()
-    })
-    const timer = setTimeout(() => finish(new Error(`Timed out waiting for ${filePath}`)), timeoutMs)
-    if (existsSync(filePath)) finish()
+      cleanup()
+      rejectWait(new Error(
+        `Timed out waiting for blocked kernel lock on ${inodeKey} in /proc/locks; stdout=${waiter.getStdout()} stderr=${waiter.getStderr()}`,
+      ))
+    }, timeoutMs)
+    check()
   })
 }
 
-async function teardownLockWorkers(workers: Array<ReturnType<typeof spawnLockWorker>>, lockRoot: string) {
+async function teardownLockWorkers(workers: Array<ReturnType<typeof spawnTrackedProcess>>, lockRoot: string) {
   for (const worker of workers) worker.killGroup('SIGKILL')
   await Promise.allSettled(workers.map(worker => worker.waitForExit(3_000)))
   rmSync(lockRoot, { recursive: true, force: true })
@@ -1119,31 +1157,14 @@ test('a second lock acquirer blocks, prints one waiting message, and proceeds on
   const remainingMs = () => Math.max(1, deadlineAt - Date.now())
   const lockRoot = mkdtempSync(join(tmpdir(), 'artium-lock-wait-'))
   const lockPath = hostLockPath(lockRoot)
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
   const timelinePath = join(lockRoot, 'timeline.log')
-  const blockingMarker = join(lockRoot, 'blocking-flock-entered')
-  const shimBin = join(lockRoot, 'bin')
-  mkdirSync(shimBin, { recursive: true })
-  const realFlock = spawnSync('which', ['flock'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
-  expect(realFlock.error).toBeUndefined()
-  expect(realFlock.status).toBe(0)
-  const flockShim = join(shimBin, 'flock')
-  writeFileSync(flockShim, [
-    '#!/bin/sh',
-    'if [ "$1" = "-x" ]; then',
-    `  printf '%s\\n' "$$" > ${JSON.stringify(blockingMarker)}`,
-    'fi',
-    `exec ${JSON.stringify(realFlock.stdout.trim())} "$@"`,
-    '',
-  ].join('\n'), { mode: 0o755 })
-  const waiterEnv = { ...process.env, PATH: `${shimBin}:${process.env.PATH ?? ''}` }
   const holderCode = [
     "import { appendFileSync } from 'node:fs'",
-    "const { acquireHostLock } = await import(process.argv[1])",
-    "const release = await acquireHostLock(process.argv[2])",
-    "appendFileSync(process.argv[3], 'holder-locked\\n')",
+    "appendFileSync(process.argv[1], 'holder-locked\\n')",
     "process.stdout.write('LOCKED\\n')",
     "process.stdin.resume()",
-    "process.stdin.once('end', () => { appendFileSync(process.argv[3], 'holder-releasing\\n'); release(); process.exit(0) })",
+    "process.stdin.once('end', () => { appendFileSync(process.argv[1], 'holder-releasing\\n'); process.exit(0) })",
   ].join('\n')
   const waiterCode = [
     "import { appendFileSync } from 'node:fs'",
@@ -1154,15 +1175,15 @@ test('a second lock acquirer blocks, prints one waiting message, and proceeds on
     "process.stdin.resume()",
     "process.stdin.once('end', () => { release(); process.exit(0) })",
   ].join('\n')
-  const workers: Array<ReturnType<typeof spawnLockWorker>> = []
+  const workers: Array<ReturnType<typeof spawnTrackedProcess>> = []
   try {
-    const first = spawnLockWorker(holderCode, lockPath, [timelinePath])
+    const first = spawnTrackedProcess('flock', ['-x', lockPath, process.execPath, '--input-type=module', '-e', holderCode, timelinePath])
     workers.push(first)
     await first.waitForStdout('LOCKED\n', remainingMs())
-    const second = spawnLockWorker(waiterCode, lockPath, [timelinePath], waiterEnv)
+    const second = spawnLockWorker(waiterCode, lockPath, [timelinePath])
     workers.push(second)
     await second.waitForStderr(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`, remainingMs())
-    await waitForFile(blockingMarker, remainingMs())
+    await waitForBlockedKernelLock(lockPath, second, remainingMs())
     expect(readFileSync(timelinePath, 'utf8')).toBe('holder-locked\n')
     expect(second.getStdout()).toBe('')
     expect(second.child.exitCode).toBeNull()
