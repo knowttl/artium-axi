@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import type Database from 'better-sqlite3'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { createApp } from '../../src/server/app.js'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
@@ -45,7 +45,6 @@ import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
 import { encryptCredential } from '../../src/server/store/crypto.js'
 import { preflight } from '../../src/server/health/preflight.js'
-import { ToolHealth } from '../../src/server/health/health.js'
 
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
@@ -97,36 +96,14 @@ function request(method: string, path: string, body?: unknown, proof = headers) 
   return fetch(`${url}/v1/admin/tools${path}`, { method, headers: body === undefined ? withoutContentType : proof,
     body: body === undefined ? undefined : JSON.stringify(body) })
 }
+
+let sharedDir: string
 let sharedDb: Database.Database
-let sharedApp: ReturnType<typeof createApp>
-let sharedRunner: Runner
-let sharedStore: MutableCredentialStore
-let baseAdapters: Adapter<unknown>[]
-let basePrepares: Adapter<unknown>['prepare'][]
-let baseSchemas: Adapter<unknown>['credentialSchema'][]
-let sharedUrl: string
-let sharedNetwork: FakeTokenTransport
-let sharedCache: AzureTokenCache
 let sharedAdminHeaders: Record<string, string>
 let sharedOrdinaryHeaders: Record<string, string>
 let sharedBrowserCookie: string
 let resetStore: (targetDb?: Database.Database) => void
-const pendingHealth = new Set<Promise<unknown>>()
-const pendingGithubConnections = new Set<string>()
-
-function trackPendingHealth<T>(promise: Promise<T>): Promise<T>
-function trackPendingHealth<T>(promise: Promise<T> | undefined): Promise<T> | undefined
-function trackPendingHealth<T>(promise: Promise<T> | undefined): Promise<T> | undefined {
-  if (!promise) return promise
-  const tracked = promise.then(() => undefined, () => undefined)
-  pendingHealth.add(tracked)
-  void tracked.finally(() => pendingHealth.delete(tracked))
-  return promise
-}
-
-async function drainPendingHealth() {
-  while (pendingHealth.size > 0) await Promise.allSettled([...pendingHealth])
-}
+let freshDefaultApp: ReturnType<typeof createApp> | undefined
 
 async function loginHeaders(targetUrl: string, username: string) {
   const login = await fetch(`${targetUrl}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -151,109 +128,158 @@ async function failure(response: Response, code: ErrorCode) {
   expect(await response.json()).toMatchObject({ error: { code } })
 }
 
-async function openSharedServer() {
-  sharedStore = createCredentialStore(sharedDb, provider)
-  const source = new EmbeddedSecretSource(sharedStore)
-  sharedNetwork = new FakeTokenTransport()
-  sharedCache = new AzureTokenCache(sharedNetwork)
-  baseAdapters = [createFalconAdapter(source), createVectraAdapter(source, join(directory, 'writes.log')),
-    createAzAdapter(source, join(directory, 'az-writes.log'), sharedCache)]
-  basePrepares = baseAdapters.map(adapter => adapter.prepare.bind(adapter))
-  baseSchemas = baseAdapters.map(adapter => adapter.credentialSchema)
-  sharedRunner = await Runner.create(join(directory, 'calls'))
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  try {
-    sharedApp = createApp({ db: sharedDb, runner: sharedRunner, audit: new Audit(sharedDb), credentialStore: sharedStore,
-      environment: {}, adapters: baseAdapters, resolver: new SharedIdentityResolver(sharedStore, sharedDb) })
-    sharedUrl = await sharedApp.listen({ host: '127.0.0.1', port: 0 })
-  } finally {
+function useSharedAppSuite() {
+  let suiteDir: string
+  let sharedApp: ReturnType<typeof createApp>
+  let sharedRunner: Runner
+  let sharedStore: MutableCredentialStore
+  let baseAdapters: Adapter<unknown>[]
+  let basePrepares: Adapter<unknown>['prepare'][]
+  let baseSchemas: Adapter<unknown>['credentialSchema'][]
+  let sharedUrl: string
+  let sharedNetwork: FakeTokenTransport
+  let sharedCache: AzureTokenCache
+
+  beforeAll(async () => {
+    if (!sharedDb.open) sharedDb = openStore(join(sharedDir, 'data', 'artium.db'), provider)
+    suiteDir = mkdtempSync(join(sharedDir, 'shared-'))
+    sharedStore = createCredentialStore(sharedDb, provider)
+    const source = new EmbeddedSecretSource(sharedStore)
+    sharedNetwork = new FakeTokenTransport()
+    sharedCache = new AzureTokenCache(sharedNetwork)
+    baseAdapters = [createFalconAdapter(source), createVectraAdapter(source, join(suiteDir, 'writes.log')),
+      createAzAdapter(source, join(suiteDir, 'az-writes.log'), sharedCache)]
+    basePrepares = baseAdapters.map(adapter => adapter.prepare.bind(adapter))
+    baseSchemas = baseAdapters.map(adapter => adapter.credentialSchema)
+    sharedRunner = await Runner.create(join(suiteDir, 'calls'))
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      sharedApp = createApp({ db: sharedDb, runner: sharedRunner, audit: new Audit(sharedDb), credentialStore: sharedStore,
+        environment: {}, adapters: baseAdapters, resolver: new SharedIdentityResolver(sharedStore, sharedDb) })
+      sharedUrl = await sharedApp.listen({ host: '127.0.0.1', port: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  beforeEach(() => {
+    directory = sharedDir
+    db = sharedDb
+    store = sharedStore
+    runner = sharedRunner
+    app = sharedApp
+    url = sharedUrl
+    network = sharedNetwork
+    cache = sharedCache
+    adapters = baseAdapters
+    resetStore(db)
+    delete (network as Partial<FakeTokenTransport>).sendPostRequestAsync
+    network.requests.length = 0
+    network.status = 200
+    network.failure = undefined
+    network.response = { access_token: azureTestToken, token_type: 'Bearer', expires_in: 3600 }
+    adapters.length = basePrepares.length
+    for (let index = 0; index < basePrepares.length; index++) {
+      const adapter = adapters[index]!
+      const prepare = basePrepares[index]!
+      adapter.credentialSchema = baseSchemas[index]!
+      vi.spyOn(adapter, 'prepare').mockImplementation(async (args, reference, input) => {
+        const prepared = await prepare(args, reference, input)
+        return { ...prepared, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'synthetic-health-output'],
+          limits: { timeoutMs: 5000 } }
+      })
+    }
+    vi.mocked(credentialTls.credentialFetch).mockReset().mockRejectedValue(new Error('Unexpected synthetic network request'))
+    headers = { ...sharedAdminHeaders }
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.mocked(spawn).mockReset()
     vi.useRealTimers()
-  }
+  })
+
+  afterAll(async () => {
+    if (sharedApp) await sharedApp.close()
+    rmSync(suiteDir, { recursive: true, force: true })
+  })
+}
+
+function useFreshAppSuite() {
+  beforeEach(async () => {
+    if (!sharedDb.open) sharedDb = openStore(join(sharedDir, 'data', 'artium.db'), provider)
+    db = sharedDb
+    resetStore(db)
+    directory = sharedDir
+    const caseDir = mkdtempSync(join(sharedDir, 'case-'))
+    store = createCredentialStore(db, provider)
+    const source = new EmbeddedSecretSource(store)
+    network = new FakeTokenTransport()
+    cache = new AzureTokenCache(network)
+    adapters = [createFalconAdapter(source), createVectraAdapter(source, join(caseDir, 'writes.log')),
+      createAzAdapter(source, join(caseDir, 'az-writes.log'), cache)]
+    for (const adapter of adapters) {
+      const prepare = adapter.prepare.bind(adapter)
+      vi.spyOn(adapter, 'prepare').mockImplementation(async (args, reference, input) => {
+        const prepared = await prepare(args, reference, input)
+        return { ...prepared, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'synthetic-health-output'],
+          limits: { timeoutMs: 5000 } }
+      })
+    }
+    runner = await Runner.create(join(caseDir, 'calls'))
+    vi.mocked(credentialTls.credentialFetch).mockReset().mockRejectedValue(new Error('Unexpected synthetic network request'))
+    freshDefaultApp = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
+      resolver: new SharedIdentityResolver(store, db) })
+    app = freshDefaultApp
+    url = await app.listen({ host: '127.0.0.1', port: 0 })
+    headers = { ...sharedAdminHeaders }
+  })
+
+  afterEach(async () => {
+    if (app && app !== freshDefaultApp) await app.close()
+    if (freshDefaultApp) {
+      await freshDefaultApp.close()
+      freshDefaultApp = undefined
+    }
+    if (db !== sharedDb && db.open) db.close()
+    vi.restoreAllMocks()
+    vi.mocked(spawn).mockReset()
+    vi.useRealTimers()
+  })
 }
 
 beforeAll(async () => {
-  directory = mkdtempSync(join(tmpdir(), 'artium-admin-tools-'))
-  sharedDb = openStore(join(directory, 'data', 'artium.db'), provider)
+  sharedDir = mkdtempSync(join(tmpdir(), 'artium-admin-tools-'))
+  sharedDb = openStore(join(sharedDir, 'data', 'artium.db'), provider)
   await seedToolUser(sharedDb)
   sharedDb.exec(`UPDATE users SET administrator = 1;
     INSERT INTO users (id, username, display_name, password_hash, must_change)
       SELECT 'synthetic-ordinary', 'synthetic-ordinary', 'Ordinary', password_hash, 0 FROM users LIMIT 1;
     INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-ordinary', 'synthetic-role'); UPDATE tools SET enabled = 1;`)
-  await openSharedServer()
-  sharedAdminHeaders = await loginHeaders(sharedUrl, 'synthetic-user')
-  sharedOrdinaryHeaders = await loginHeaders(sharedUrl, 'synthetic-ordinary')
-  const loginPage = await sharedApp.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
+  const seedStore = createCredentialStore(sharedDb, provider)
+  const seedRunner = await Runner.create(join(sharedDir, 'calls-seed'))
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const seedApp = createApp({ db: sharedDb, runner: seedRunner, audit: new Audit(sharedDb), credentialStore: seedStore,
+    environment: {}, adapters: [], resolver: new SharedIdentityResolver(seedStore, sharedDb) })
+  const seedUrl = await seedApp.listen({ host: '127.0.0.1', port: 0 })
+  vi.useRealTimers()
+  sharedAdminHeaders = await loginHeaders(seedUrl, 'synthetic-user')
+  sharedOrdinaryHeaders = await loginHeaders(seedUrl, 'synthetic-ordinary')
+  const loginPage = await seedApp.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
   const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await sharedApp.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
+  const login = await seedApp.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
     cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
   payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
   expect(login.statusCode).toBe(303)
   sharedBrowserCookie = login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  await seedApp.close()
   sharedDb.exec('DELETE FROM audit')
   resetStore = createStoreSnapshot(sharedDb)
 })
 
-beforeEach(async () => {
-  await drainPendingHealth()
-  if (!sharedDb.open) {
-    sharedDb = openStore(join(directory, 'data', 'artium.db'), provider)
-    await openSharedServer()
-  }
-  db = sharedDb
-  store = sharedStore
-  runner = sharedRunner
-  app = sharedApp
-  url = sharedUrl
-  network = sharedNetwork
-  cache = sharedCache
-  adapters = baseAdapters
-  resetStore(db)
-  const originalRefresh = ToolHealth.prototype.refresh
-  vi.spyOn(ToolHealth.prototype, 'refresh').mockImplementation(function (this: ToolHealth, ...args) {
-    return trackPendingHealth(originalRefresh.apply(this, args))
-  })
-  const originalCheck = ToolHealth.prototype.check
-  vi.spyOn(ToolHealth.prototype, 'check').mockImplementation(function (this: ToolHealth, ...args) {
-    return trackPendingHealth(originalCheck.apply(this, args))!
-  })
-  delete (network as Partial<FakeTokenTransport>).sendPostRequestAsync
-  network.requests.length = 0
-  network.status = 200
-  network.failure = undefined
-  network.response = { access_token: azureTestToken, token_type: 'Bearer', expires_in: 3600 }
-  adapters.length = basePrepares.length
-  for (let index = 0; index < basePrepares.length; index++) {
-    const adapter = adapters[index]!
-    const prepare = basePrepares[index]!
-    adapter.credentialSchema = baseSchemas[index]!
-    vi.spyOn(adapter, 'prepare').mockImplementation(async (args, reference, input) => {
-      const prepared = await prepare(args, reference, input)
-      return { ...prepared, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'synthetic-health-output'],
-        limits: { timeoutMs: 5000 } }
-    })
-  }
-  vi.mocked(credentialTls.credentialFetch).mockReset().mockRejectedValue(new Error('Unexpected synthetic network request'))
-  headers = { ...sharedAdminHeaders }
-})
-afterEach(async () => {
-  if (app === sharedApp && pendingGithubConnections.size > 0) {
-    for (const connectionId of pendingGithubConnections) {
-      await sharedApp.inject({ method: 'POST', url: '/v1/admin/tools/gh-axi/device/cancel',
-        headers: sharedAdminHeaders, payload: { connectionId } })
-    }
-    pendingGithubConnections.clear()
-  }
-  if (app !== sharedApp) await app.close()
-  await drainPendingHealth()
-  if (db !== sharedDb && db.open) db.close()
-  vi.restoreAllMocks()
-  vi.mocked(spawn).mockReset()
-  vi.useRealTimers()
-})
 afterAll(async () => {
-  if (sharedApp) await sharedApp.close()
   if (sharedDb?.open) sharedDb.close()
-  rmSync(directory, { recursive: true, force: true })
+  rmSync(sharedDir, { recursive: true, force: true })
 })
 
 const diagnosticCases = [
@@ -272,6 +298,10 @@ const diagnosticCases = [
   { code: 'UPSTREAM_NETWORK_FAILED', stage: 'token acquisition', text: 'code: AUTH_EXCHANGE_FAILED\nmessage: OAuth credential exchange could not complete' },
   { code: 'TOOL_FAILED', stage: 'token acquisition', text: 'code: AUTH_EXCHANGE_FAILED\nmessage: OAuth credential exchange failed' },
 ] as const
+
+
+describe('health checks, diagnostics, and runner concurrency', () => {
+  useFreshAppSuite()
 
 test.each(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi', 'ldap-axi'] as const)(
   '%s administrator sees each tool failure category and diagnostic; users and audit see no detail', async tool => {
@@ -434,6 +464,11 @@ test.each([
   } finally { vi.useRealTimers() }
 })
 
+})
+
+describe('SQLite-only admin tools', () => {
+  useSharedAppSuite()
+
 test('a retired cached category requires a fresh test without breaking administrator listing', async () => {
   await replace('falcon-axi')
   db.prepare("UPDATE tool_health SET status = 'error', error_code = ?").run('RETIRED_CATEGORY')
@@ -441,6 +476,8 @@ test('a retired cached category requires a fresh test without breaking administr
   expect(response.status).toBe(200)
   const tool = (await response.json()).tools.find((entry: { name: string }) => entry.name === 'falcon-axi')
   expect(tool.health).toMatchObject({ status: 'unknown', checkedAt: null, credentialRevision: null, errorCode: null })
+})
+
 })
 
 const passthroughTools: ReadonlySet<ToolName> = new Set(['az-axi', 'falcon-axi', 'vectra-axi'])
@@ -451,6 +488,10 @@ async function expectWritableTools(expected: ReadonlySet<ToolName>) {
   expect(new Set(list.filter(tool => !tool.readOnly).map(tool => tool.name))).toEqual(expected)
   expect(new Set(list.filter(tool => !tool.health.readOnly).map(tool => tool.name))).toEqual(expected)
 }
+
+
+describe('health checks, diagnostics, and runner concurrency (2)', () => {
+  useFreshAppSuite()
 
 test.each([
   { tool: 'falcon-axi', settings: { allowWrites: true } },
@@ -471,6 +512,8 @@ test.each([
   expect(await disabled.json()).toMatchObject({ writeAccess: { enabled: false }, readOnly, health: { readOnly } })
 })
 
+})
+
 function grantUser(tool: string, policy: string, userId: string, operations: string[], expectedRevision: number) {
   return request('PUT', `/${tool}/user-grants`, { policy, userId, operations, expectedRevision })
 }
@@ -482,6 +525,10 @@ const grantPolicyCases = [
   { tool: 'shodan-axi', policy: 'writes', operation: 'OP-021', limits: { maxQueryCredits: 1, maxRequests: 1 }, updated: { maxQueryCredits: 2, maxRequests: 1 } },
   { tool: 'shodan-axi', policy: 'exports', operation: 'CLI-005', limits: { maxQueryCredits: 1, maxRequests: 1, maxRecords: 1, maxBytes: 1, retentionSeconds: 1 }, updated: { maxQueryCredits: 2, maxRequests: 1, maxRecords: 1, maxBytes: 1, retentionSeconds: 1 } },
 ] as const
+
+
+describe('SQLite-only admin tools (2)', () => {
+  useSharedAppSuite()
 
 test.each(grantPolicyCases)('$tool $policy removes and journals an empty grant entry', async ({ tool, policy, limits }) => {
   db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?')
@@ -775,6 +822,11 @@ test.each([
   await expectWritableTools(new Set([...passthroughTools, tool]))
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (3)', () => {
+  useFreshAppSuite()
+
 test('Proxmox offers independent exact native and host write grants off by default', async () => {
   const list = await (await request('GET', '')).json() as { tools: unknown[] }
   const tool = list.tools.map(item => adminToolSchema.parse(item)).find(item => item.name === 'proxmox-axi')!
@@ -824,6 +876,11 @@ test('Falcon discovery and health report the preserved legacy RTR grant', async 
   expect(advanced.body).toContain('Omitting write settings disables the permissions those settings control.')
 })
 
+})
+
+describe('SQLite-only admin tools (3)', () => {
+  useSharedAppSuite()
+
 test('Kubernetes Advanced guidance describes admitted workflows and remaining exclusions', async () => {
   const page = await app.inject({ method: 'GET', url: '/admin/tools/kubernetes-axi?tab=advanced',
     headers: { cookie: await browserCookie() } })
@@ -836,6 +893,11 @@ test('Kubernetes Advanced guidance describes admitted workflows and remaining ex
   expect(page.body).toContain('Interactive/editor/helper execution remains unavailable.')
   expect(page.body).not.toContain('File inputs, execution, credential issuance and streaming sessions remain unavailable.')
 })
+
+})
+
+describe('custom app and schema isolation', () => {
+  useFreshAppSuite()
 
 test('schema-driven replacement reaches the isolated runner and keeps secrets out of metadata', async () => {
   const profile = new CredentialProfile(profileSchema)
@@ -884,6 +946,11 @@ test.each([
   expect(store.findCredential('mg-axi')).toBeUndefined()
 })
 
+})
+
+describe('SQLite-only admin tools (4)', () => {
+  useSharedAppSuite()
+
 test.each([
   ['entra', 'security'], ['entra', 'mail'], ['entra', 'security', 'mail'],
 ])('mg-axi administrator can opt into packs %j and clear the opt-in', async (...enabledPacks) => {
@@ -897,6 +964,11 @@ test.each([
   expect(db.prepare("SELECT action FROM audit WHERE event = 'admin-change'").all())
     .toEqual([{ action: 'update-tool' }, { action: 'update-tool' }])
 })
+
+})
+
+describe('custom app and schema isolation (2)', () => {
+  useFreshAppSuite()
 
 test.each([
   { mode: 'delegated', auth: undefined, token: 'CANARY-msal-cache', clientSecret: undefined,
@@ -1068,6 +1140,11 @@ test.each([
     .toEqual([replacement.clientSecret])
 })
 
+})
+
+describe('SQLite-only admin tools (5)', () => {
+  useSharedAppSuite()
+
 test.each([
   { tool: 'checkpoint-axi', help: 'Required region code for your tenant&#x27;s regional gateway: us, eu, ca, au, uk, uae or in. Obtain it from your tenant administrator. There is no default; URLs are not accepted.', otherHelp: 'Falcon API region, for example us-1.' },
   { tool: 'falcon-axi', help: 'Falcon API region, for example us-1.', otherHelp: 'Required region code for your tenant' },
@@ -1085,6 +1162,11 @@ test.each([
     expect(downloads).toContain('Artium manages download permissions. This value does not enable downloads. Use artium-axi download with Allow writes on and the exact download operation selected. Default: {&quot;allow&quot;:false}.</span>')
   }
 })
+
+})
+
+describe('health checks, diagnostics, and runner concurrency (4)', () => {
+  useFreshAppSuite()
 
 test.each([false, true])('rendered Azure and Graph controls reflect enabled=%s without exposing secrets', async enabled => {
   for (const tool of ['falcon-axi', 'vectra-axi', 'az-axi'] as const) {
@@ -1122,6 +1204,11 @@ test.each([false, true])('rendered Azure and Graph controls reflect enabled=%s w
     }
   }
 })
+})
+
+describe('SQLite-only admin tools (6)', () => {
+  useSharedAppSuite()
+
 test.each([
   ['kubernetes-axi', true], ['technitium-axi', true], ['unifi-axi', true], ['proxmox-axi', true], ['ldap-axi', true], ['vectra-axi', true],
   ['shodan-axi', false], ['gitea-axi', false], ['ha-axi', false], ['gh-axi', false], ['hybrid-axi', false], ['beyondtrust-axi', false],
@@ -1134,23 +1221,6 @@ test.each([
   const { props } = JSON.parse(/data-astryx-props>(.*?)<\/script>/s.exec(page.body)![1]!) as { props: { certificates: { trust: { fills: boolean } } } }
   expect(props.certificates.trust.fills).toBe(supported)
 })
-
-type Element = DefaultTreeAdapterMap['element']
-const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
-const text = (element: Element): string => element.childNodes.map(child => 'value' in child ? child.value : 'tagName' in child ? text(child) : '').join('')
-const attribute = (element: Element, name: string) => element.attrs.find(item => item.name === name)?.value
-const fields = (body: string, name: string) => nodes(parse(body)).filter(element => ['input', 'textarea'].includes(element.tagName) && attribute(element, 'name') === name)
-const formsFor = (body: string, action: string) => nodes(parse(body)).filter(element => element.tagName === 'form' && attribute(element, 'action') === action)
-
-function toolsTable(body: string) {
-  const table = nodes(parse(body)).find(element => element.tagName === 'table' && attribute(element, 'aria-label') === 'Tools')!
-  const headings = nodes(table).filter(element => element.tagName === 'th' && attribute(element, 'scope') === 'col').map(text)
-  const cells = (tool: string) => {
-    const row = nodes(table).find(element => element.tagName === 'tr' && nodes(element).some(link => link.tagName === 'a' && attribute(link, 'href') === `/admin/tools/${tool}`))!
-    return Object.fromEntries(nodes(row).filter(element => element.tagName === 'th' || element.tagName === 'td').map((cell, index) => [headings[index]!, text(cell)]))
-  }
-  return { headings, cells }
-}
 
 test('the tools list and Instances tab report every instance, with SSH hosts shown as instances', async () => {
   for (const name of ['lab', 'production']) {
@@ -1209,6 +1279,26 @@ test('the tools list shows each Raw API mode and read-only raw tools offer only 
   expect(fields(readOnly, 'get').map(field => field.tagName)).toEqual(['textarea'])
   expect(fields(readOnly, 'write').map(field => [field.tagName, attribute(field, 'type')])).toEqual([['input', 'hidden']])
 })
+})
+
+type Element = DefaultTreeAdapterMap['element']
+const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
+const text = (element: Element): string => element.childNodes.map(child => 'value' in child ? child.value : 'tagName' in child ? text(child) : '').join('')
+const attribute = (element: Element, name: string) => element.attrs.find(item => item.name === name)?.value
+const fields = (body: string, name: string) => nodes(parse(body)).filter(element => ['input', 'textarea'].includes(element.tagName) && attribute(element, 'name') === name)
+const formsFor = (body: string, action: string) => nodes(parse(body)).filter(element => element.tagName === 'form' && attribute(element, 'action') === action)
+
+function toolsTable(body: string) {
+  const table = nodes(parse(body)).find(element => element.tagName === 'table' && attribute(element, 'aria-label') === 'Tools')!
+  const headings = nodes(table).filter(element => element.tagName === 'th' && attribute(element, 'scope') === 'col').map(text)
+  const cells = (tool: string) => {
+    const row = nodes(table).find(element => element.tagName === 'tr' && nodes(element).some(link => link.tagName === 'a' && attribute(link, 'href') === `/admin/tools/${tool}`))!
+    return Object.fromEntries(nodes(row).filter(element => element.tagName === 'th' || element.tagName === 'td').map((cell, index) => [headings[index]!, text(cell)]))
+  }
+  return { headings, cells }
+}
+
+
 async function replace(tool: Exclude<ToolName, 'ssh-axi'>, value: unknown = values[tool], expectedRevision = 0) {
   const listed = await request('GET', '')
   const { tools } = await listed.json() as { tools: unknown[] }
@@ -1222,6 +1312,10 @@ async function save(tool: ToolName, value: Record<string, unknown>, expectedRevi
   return request('PATCH', `/${tool}/credential`, { value, expectedRevision,
     expectedToolRevision: tools.find(item => item.name === tool)!.revision })
 }
+
+
+describe('health checks, diagnostics, and runner concurrency (5)', () => {
+  useFreshAppSuite()
 
 test.each([
   { name: 'ordinary binding and shell grant', enabled: 1, sudo: 0, shell: 1, configured: true, status: 'unknown' },
@@ -1264,6 +1358,11 @@ test.each([
   const writes = await app.inject({ url: '/admin/tools/ssh-axi?tab=writes', headers: { cookie } })
   expect(writes.body).toContain('Passthrough writes follow their own access rules.')
 })
+
+})
+
+describe('SQLite-only admin tools (7)', () => {
+  useSharedAppSuite()
 
 test('SSH write settings cannot create a generic credential or dedicated identity', async () => {
   for (const method of ['PUT', 'PATCH'] as const) {
@@ -1477,6 +1576,11 @@ test('save can configure credentials without repeating separately saved settings
     .toEqual([{ instance: 'default', credential_id: store.findCredential('az-axi')!.id }])
 })
 
+})
+
+describe('in-memory provider token caches', () => {
+  useFreshAppSuite()
+
 test('save replaces supplied secrets and evicts old Azure tokens', async () => {
   await replace('az-axi')
   const old = store.findCredential('az-axi')!
@@ -1488,6 +1592,11 @@ test('save replaces supplied secrets and evicts old Azure tokens', async () => {
   expect(network.requests.map(entry => entry.form.get('client_secret'))).toEqual(['CANARY-azure', 'CANARY-rotated'])
   expect(store.readCredential(store.findCredential('az-axi')!)).toEqual({ ...values['az-axi'], clientSecret: 'CANARY-rotated' })
 })
+
+})
+
+describe('health checks, diagnostics, and runner concurrency (6)', () => {
+  useFreshAppSuite()
 
 test('GitHub PAT save, rotation and health use private shared credentials and refuse write settings', async () => {
   db.exec("UPDATE tools SET enabled = 0 WHERE name = 'gh-axi'")
@@ -1513,6 +1622,11 @@ test('GitHub PAT save, rotation and health use private shared credentials and re
   await failure(await request('PATCH', '/gh-axi/write-access', { enabled: true, expectedRevision: detail.revision }), 'INVALID_INPUT')
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toMatch(/CANARY-github-token|github_pat_CANARY-rotated/)
 })
+
+})
+
+describe('in-memory provider token caches (2)', () => {
+  useFreshAppSuite()
 
 test('GitHub App save encrypts the key, rotates tokens and requires a key for a new installation', async () => {
   const privateKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -1542,6 +1656,8 @@ test('GitHub App save encrypts the key, rotates tokens and requires a key for a 
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toMatch(/PRIVATE KEY|CANARY-app-installation/)
 })
 
+})
+
 function fakeGithubDevice() {
   return vi.mocked(credentialTls.credentialFetch).mockResolvedValueOnce(new Response(JSON.stringify({
     device_code: 'CANARY-private-device-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.com/login/device', expires_in: 900, interval: 5,
@@ -1554,9 +1670,12 @@ async function startGithubDevice(expectedRevision = 0) {
   const response = await request('POST', '/gh-axi/device', { origin: 'https://github.com', expectedRevision, expectedToolRevision: detail.revision })
   expect(response.status).toBe(200)
   const { connectionId } = await response.json() as { connectionId: string }
-  if (app === sharedApp) pendingGithubConnections.add(connectionId)
   return { connectionId }
 }
+
+
+describe('GitHub device flow state', () => {
+  useFreshAppSuite()
 
 test('GitHub credential HTTP is denied by the fake installed before application creation', async () => {
   const detail = await (await request('GET', '/gh-axi')).json()
@@ -1810,6 +1929,11 @@ test.each(['/gh-axi/device', '/gh-axi/device/poll', '/gh-axi/device/cancel'])(
     expect(network).not.toHaveBeenCalled()
   })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (7)', () => {
+  useFreshAppSuite()
+
 test('GitHub revoked device credentials turn health red with reconnect guidance', async () => {
   store.replaceCredential('gh-axi', { origin: 'https://github.com', auth: 'device', accessToken: 'gho_CANARY-revoked',
     login: 'synthetic-machine' }, 0, actor, Date.now())
@@ -1822,11 +1946,21 @@ test('GitHub revoked device credentials turn health red with reconnect guidance'
   expect(await (await request('GET', '/gh-axi')).json()).toMatchObject({ health: { status: 'error', errorCode: 'CREDENTIAL_EXPIRED' } })
 })
 
+})
+
+describe('SQLite-only admin tools (8)', () => {
+  useSharedAppSuite()
+
 test('save removes omitted optional non-secret fields', async () => {
   await replace('falcon-axi', { ...values['falcon-axi'], memberCid: 'synthetic-member' })
   expect((await save('falcon-axi', { clientId: values['falcon-axi'].clientId, region: 'us-2' }, 1)).status).toBe(200)
   expect(store.readCredential(store.findCredential('falcon-axi')!)).toEqual(values['falcon-axi'])
 })
+
+})
+
+describe('custom app and schema isolation (3)', () => {
+  useFreshAppSuite()
 
 test.each([
   values['ado-axi'],
@@ -1886,6 +2020,11 @@ test.each([
   await failure(await save(tool, { ...nonSecrets, ...changed }, 2), 'INVALID_INPUT')
   expect(store.findCredential(tool)!.revision).toBe(2)
 })
+
+})
+
+describe('SQLite-only admin tools (9)', () => {
+  useSharedAppSuite()
 
 test.each([
   { tool: 'falcon-axi', value: { clientId: 'CANARY-other-client', region: 'us-2' } },
@@ -1958,16 +2097,6 @@ test('concurrent saves retain one secret revision and reject the competing edit'
   expect(store.findCredential('falcon-axi')!.revision).toBe(2)
 })
 
-const routes = [
-  { method: 'GET', path: '/az-axi', body: undefined },
-  { method: 'PATCH', path: '/az-axi/write-access', body: { enabled: true, expectedRevision: 1 } },
-  { method: 'GET', path: '', body: undefined },
-  { method: 'PATCH', path: '/falcon-axi', body: { enabled: false, expectedRevision: 1 } },
-  { method: 'GET', path: '/falcon-axi/credential', body: undefined },
-  { method: 'PUT', path: '/falcon-axi/credential', body: { value: values['falcon-axi'], expectedRevision: 0, expectedToolRevision: 1 } },
-  { method: 'PATCH', path: '/falcon-axi/credential', body: { value: values['falcon-axi'], expectedRevision: 0, expectedToolRevision: 1 } },
-  { method: 'POST', path: '/falcon-axi/test', body: {} },
-]
 test('admin list and detail expose write capability for every tool, including unavailable runtime adapters', async () => {
   const response = await request('GET', '')
   const { tools } = await response.json()
@@ -2002,6 +2131,22 @@ test('admin list and detail expose write capability for every tool, including un
     expect(tool.writeAccess.blocked.length).toBeGreaterThan(0)
   }
 })
+
+})
+
+const routes = [
+  { method: 'GET', path: '/az-axi', body: undefined },
+  { method: 'PATCH', path: '/az-axi/write-access', body: { enabled: true, expectedRevision: 1 } },
+  { method: 'GET', path: '', body: undefined },
+  { method: 'PATCH', path: '/falcon-axi', body: { enabled: false, expectedRevision: 1 } },
+  { method: 'GET', path: '/falcon-axi/credential', body: undefined },
+  { method: 'PUT', path: '/falcon-axi/credential', body: { value: values['falcon-axi'], expectedRevision: 0, expectedToolRevision: 1 } },
+  { method: 'PATCH', path: '/falcon-axi/credential', body: { value: values['falcon-axi'], expectedRevision: 0, expectedToolRevision: 1 } },
+  { method: 'POST', path: '/falcon-axi/test', body: {} },
+]
+
+describe('health checks, diagnostics, and runner concurrency (8)', () => {
+  useFreshAppSuite()
 
 test('GitHub admin selects exact write operations and preserves them through disable and credential rotation', async () => {
   db.exec("UPDATE tools SET enabled = 0 WHERE name = 'gh-axi'")
@@ -2190,6 +2335,11 @@ test.each([
   expect((await changed.json()).writeAccess.allowedOperations).toEqual([operations[1]])
 })
 
+})
+
+describe('SQLite-only admin tools (10)', () => {
+  useSharedAppSuite()
+
 test('Graph choices use native operation identities, including names that differ from command spelling', async () => {
   const response = await request('GET', '/mg-axi')
   expect((await response.json()).writeAccess.supportedOperations).toEqual([
@@ -2199,6 +2349,11 @@ test('Graph choices use native operation identities, including names that differ
     'mail.message.trash', 'mail.rule.create', 'mail.rule.delete', 'mail.rule.update', 'mg.entra.group.member.add',
   ])
 })
+
+})
+
+describe('health checks, diagnostics, and runner concurrency (9)', () => {
+  useFreshAppSuite()
 
 test('Vectra choices contain implemented QUX and RUX operations without placeholder names', async () => {
   const response = await request('GET', '/vectra-axi')
@@ -2373,6 +2528,11 @@ test('Gitea administrator policy can select every admitted native write operatio
   expect((await response.json()).writeAccess).toMatchObject({ enabled: true, allowedOperations: operations })
 })
 
+})
+
+describe('SQLite-only admin tools (11)', () => {
+  useSharedAppSuite()
+
 test.each(['mg-axi', 'vectra-axi', 'gitea-axi'] as const)('%s can clear the allow-list when disabling and audit a list-only edit', async tool => {
   const operation = tool === 'mg-axi' ? 'entra.user.update' : tool === 'gitea-axi' ? 'issueEditIssue' : 'qux.host.tag.set'
   const selected = await request('PATCH', `/${tool}/write-access`, { enabled: false, operations: [operation], expectedRevision: 1 })
@@ -2425,6 +2585,11 @@ test('fixed tools list has pinned versions and performs no credential reads or r
   expect(network.requests).toEqual([])
   await failure(await request('POST', '', { executable: '/synthetic' }), 'NOT_FOUND')
 })
+})
+
+describe('custom app and schema isolation (4)', () => {
+  useFreshAppSuite()
+
 test.each([
   { tool: 'az-axi', previousVersion: '0.1.7', version: '0.1.18' },
   { tool: 'mg-axi', previousVersion: '0.1.6', version: '0.1.22' },
@@ -2461,6 +2626,11 @@ test.each([
   expect(store.readCredential(store.findCredential(tool)!)).toEqual(credential)
   expect(network.requests).toEqual([])
 })
+})
+
+describe('SQLite-only admin tools (12)', () => {
+  useSharedAppSuite()
+
 test.each(['falcon-axi', 'vectra-axi', 'az-axi'] as const)('%s replacement and reads expose only safe metadata, revision and actor', async tool => {
   const absent = await request('GET', `/${tool}/credential`)
   expect(await absent.json()).toEqual({ tool, configured: false, metadata: {}, revision: 0, updatedAt: null, updatedBy: null })
@@ -2501,6 +2671,11 @@ test.each([
   expect(db.prepare('SELECT * FROM tools').all()).toEqual(tools)
   expect(db.prepare('SELECT * FROM audit').all()).toEqual(audit)
 })
+})
+
+describe('health checks, diagnostics, and runner concurrency (10)', () => {
+  useFreshAppSuite()
+
 test.each([
   { tool: 'falcon-axi', value: values['falcon-axi'] },
   { tool: 'vectra-axi', value: values['vectra-axi'] },
@@ -2521,6 +2696,11 @@ test.each([
   expect(db.prepare('SELECT * FROM tool_health').all()).toEqual(health)
   expect(db.prepare('SELECT * FROM audit').all()).toEqual(audit)
 })
+})
+
+describe('SQLite-only admin tools (13)', () => {
+  useSharedAppSuite()
+
 test.each(['falcon-axi', 'vectra-axi', 'az-axi'] as const)('%s settings edit rejects a newer credential replacement without mutation', async tool => {
   await replace(tool)
   const credentials = db.prepare('SELECT * FROM credentials').all()
@@ -2549,6 +2729,11 @@ test.each([undefined, 0, -1, 1.5, '1'])('credential replacement requires a posit
   expect(db.prepare('SELECT revision FROM tools WHERE name = ?').get('falcon-axi')).toEqual({ revision: 1 })
   expect(db.prepare('SELECT * FROM audit').all()).toEqual([])
 })
+})
+
+describe('health checks, diagnostics, and runner concurrency (11)', () => {
+  useFreshAppSuite()
+
 test('native settings apply to adapter profiles and clearing them removes the previous write policy', async () => {
   await replace('vectra-axi')
   const first = await request('PATCH', '/vectra-axi', { nativeSettings: { writes: { allowWrites: false, operations: ['notes.set'] } }, expectedRevision: 2 })
@@ -2592,6 +2777,11 @@ test.each([
   expect(store.readCredential(store.findCredential(tool)!)).toEqual(credential)
   expect(db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool)).toEqual({ native_settings: '{}' })
 })
+})
+
+describe('SQLite-only admin tools (14)', () => {
+  useSharedAppSuite()
+
 test.each([
   { tool: 'falcon-axi', settings: { executable: '/synthetic' } },
   { tool: 'vectra-axi', settings: { writes: { allowWrites: 'yes', operations: [] } } },
@@ -2611,6 +2801,11 @@ test.each(['PATCH', 'PUT'] as const)('%s audit failure rolls back credentials, s
   expect(db.prepare('SELECT * FROM credentials').all()).toEqual(before)
   expect(db.prepare('SELECT * FROM tools').all()).toEqual(tools)
 })
+})
+
+describe('in-memory provider token caches (3)', () => {
+  useFreshAppSuite()
+
 test('Azure replacement immediately evicts old tokens and refuses a previously resolved reference', async () => {
   await replace('az-axi')
   const old = store.findCredential('az-axi')!
@@ -2624,6 +2819,11 @@ test('Azure replacement immediately evicts old tokens and refuses a previously r
   await adapters[2].prepare(['account', 'list'], store.findCredential('az-axi')!)
   expect(network.requests.map(entry => entry.form.get('client_secret'))).toEqual(['CANARY-azure', 'CANARY-new-azure'])
 })
+})
+
+describe('health checks, diagnostics, and runner concurrency (12)', () => {
+  useFreshAppSuite()
+
 test.each([
   { tool: 'falcon-axi', args: ['auth', 'status'] },
   { tool: 'vectra-axi', args: ['health', 'list'] },
@@ -2706,6 +2906,11 @@ test('manual tests share the administrator four-call quota and release it after 
   } finally { controller.abort(); await completed }
   expect((await request('POST', '/falcon-axi/test', {})).status).toBe(200)
 })
+})
+
+describe('custom app and schema isolation (5)', () => {
+  useFreshAppSuite()
+
 test('runner shutdown rejects a manual test without changing cached health', async () => {
   runner = await Runner.create(join(directory, 'calls-shutdown'))
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
@@ -2720,6 +2925,11 @@ test('runner shutdown rejects a manual test without changing cached health', asy
   expect(db.prepare("SELECT outcome FROM audit WHERE event = 'credential-test' ORDER BY id DESC LIMIT 1").get())
     .toEqual({ outcome: 'RUNNER_CLOSED' })
 })
+})
+
+describe('health checks, diagnostics, and runner concurrency (13)', () => {
+  useFreshAppSuite()
+
 test.each([
   { code: 'TOKEN_INVALID', revoke: async () => {
     const response = await fetch(`${url}/v1/auth/logout`, { method: 'POST', headers: { authorization: headers.authorization } })
@@ -2789,6 +2999,11 @@ test.each([
   await failure(await request(route.method, route.path, route.body), route.code)
   expect(db.prepare('SELECT * FROM credentials').all()).toEqual([])
 })
+})
+
+describe('SQLite-only admin tools (15)', () => {
+  useSharedAppSuite()
+
 test('concurrent credential replacements accept one revision and return 409 for the other', async () => {
   const responses = await Promise.all([
     request('PUT', '/falcon-axi/credential', { value: values['falcon-axi'], expectedRevision: 0, expectedToolRevision: 1 }),
@@ -2797,6 +3012,11 @@ test('concurrent credential replacements accept one revision and return 409 for 
   expect(responses.map(response => response.status).sort()).toEqual([200, 409])
   expect(db.prepare("SELECT COUNT(*) AS count FROM audit WHERE event = 'admin-change'").get()).toEqual({ count: 1 })
 })
+})
+
+describe('in-memory provider token caches (4)', () => {
+  useFreshAppSuite()
+
 test('Azure replacement discards an in-flight old-revision acquisition', async () => {
   db.exec("UPDATE tools SET enabled = 0 WHERE name = 'az-axi'")
   await replace('az-axi')
@@ -2818,6 +3038,11 @@ test('Azure replacement discards an in-flight old-revision acquisition', async (
   await adapters[2].prepare(['account', 'list'], store.findCredential('az-axi')!)
   expect(network.requests.map(entry => entry.form.get('client_secret')).sort()).toEqual(['CANARY-azure', 'CANARY-new-azure'])
 })
+})
+
+describe('health checks, diagnostics, and runner concurrency (14)', () => {
+  useFreshAppSuite()
+
 test('manual tests never overlap for one tool and reject a credential replaced during preparation', async () => {
   await replace('falcon-axi')
   const prepare = adapters[0].prepare.bind(adapters[0])
@@ -2875,6 +3100,11 @@ test('test admission audit failure prevents credential preparation and child cre
   expect(adapters[0].prepare).not.toHaveBeenCalled()
   expect(db.prepare('SELECT * FROM tool_health').all()).toEqual(health)
 })
+})
+
+describe('custom app and schema isolation (6)', () => {
+  useFreshAppSuite()
+
 test('Graph canonical credential can be tested while disabled and enabled for audited fake reads', async () => {
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
@@ -2908,6 +3138,11 @@ test('Graph canonical credential can be tested while disabled and enabled for au
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain(credential.clientSecret)
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (15)', () => {
+  useFreshAppSuite()
+
 test('Azure configuration can enable the runtime and test credentials', async () => {
   await replace('az-axi')
   const settings = await request('PATCH', '/az-axi', { enabled: false, nativeSettings: { allowWrites: false }, expectedRevision: 2 })
@@ -2917,6 +3152,18 @@ test('Azure configuration can enable the runtime and test credentials', async ()
   expect((await request('POST', '/az-axi/test', {})).status).toBe(200)
   expect(db.prepare("SELECT checked_at, credential_revision, error_code FROM audit WHERE event = 'credential-test'").get())
     .toEqual({ checked_at: expect.any(Number), credential_revision: 2, error_code: null })
+})
+
+test('a write access save bumps the revision of every instance', async () => {
+  await createInstance('east', eastValue)
+  await createInstance('west', westValue)
+  const revisions = () => ['east', 'west'].map(name => store.findInstance('falcon-axi', name)!.revision)
+  const before = revisions()
+  expect((await request('PATCH', '/falcon-axi/write-access', { enabled: true, operations: ['malquery search'],
+    expectedRevision: await toolRevision('falcon-axi') })).status).toBe(200)
+  expect(revisions()).toEqual(before.map(revision => revision + 1))
+})
+
 })
 
 async function toolRevision(tool: ToolName): Promise<number> {
@@ -2934,15 +3181,9 @@ async function instanceHeader(name: string, tool: ToolName = 'falcon-axi') {
 const eastValue = { ...values['falcon-axi'], clientSecret: 'CANARY-east-secret' }
 const westValue = { ...values['falcon-axi'], clientSecret: 'CANARY-west-secret', region: 'eu-1' }
 
-test('a write access save bumps the revision of every instance', async () => {
-  await createInstance('east', eastValue)
-  await createInstance('west', westValue)
-  const revisions = () => ['east', 'west'].map(name => store.findInstance('falcon-axi', name)!.revision)
-  const before = revisions()
-  expect((await request('PATCH', '/falcon-axi/write-access', { enabled: true, operations: ['malquery search'],
-    expectedRevision: await toolRevision('falcon-axi') })).status).toBe(200)
-  expect(revisions()).toEqual(before.map(revision => revision + 1))
-})
+
+describe('SQLite-only admin tools (16)', () => {
+  useSharedAppSuite()
 
 test('an unchanged write access save bumps the revision of every instance', async () => {
   await createInstance('east', eastValue)
@@ -2963,6 +3204,11 @@ test('a native settings save bumps the revision of every instance', async () => 
     expectedRevision: await toolRevision('falcon-axi') })).status).toBe(200)
   expect(revisions()).toEqual(before.map(revision => revision + 1))
 })
+
+})
+
+describe('health checks, diagnostics, and runner concurrency (16)', () => {
+  useFreshAppSuite()
 
 test('instance credential changes preserve shared write access', async () => {
   await createInstance('east', eastValue)
@@ -2992,6 +3238,11 @@ test('AWX summary aggregates configured instances and legacy credential requires
   expect((await (await request('GET', '/awx-axi')).json()).health.status).not.toBe('unconfigured')
 })
 
+})
+
+describe('SQLite-only admin tools (17)', () => {
+  useSharedAppSuite()
+
 test('AWX aggregate health excludes origin-only instances', async () => {
   adapters.push(createAwxAdapter(new EmbeddedSecretSource(store)))
   const configured = store.createInstance('awx-axi', { name: 'configured', description: '' }, values['awx-axi'], actor, Date.now())
@@ -3000,6 +3251,11 @@ test('AWX aggregate health excludes origin-only instances', async () => {
     .run(configured.id, configured.revision, Date.now())
   expect(await (await request('GET', '/awx-axi')).json()).toMatchObject({ health: { status: 'ok' } })
 })
+
+})
+
+describe('health checks, diagnostics, and runner concurrency (17)', () => {
+  useFreshAppSuite()
 
 test('instance create stores an enabled read-only instance, hides secrets and audits it', async () => {
   const created = await createInstance('east', eastValue)
@@ -3013,6 +3269,11 @@ test('instance create stores an enabled read-only instance, hides secrets and au
     .toEqual([{ user_id: actor, action: 'create-instance', tool: 'falcon-axi', instance: 'east', credential_id: created.id, outcome: 'success' }])
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-east-secret')
 })
+
+})
+
+describe('SQLite-only admin tools (18)', () => {
+  useSharedAppSuite()
 
 test.each([
   { name: 'duplicate name', body: { name: 'east' }, code: 'REVISION_CONFLICT' },
@@ -3053,6 +3314,11 @@ test.each([
   expect(store.readCredential(store.findInstance('falcon-axi', 'east')!)).toEqual(eastValue)
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (18)', () => {
+  useFreshAppSuite()
+
 test('instance read-only and disable changes are audited per flag and revision checked', async () => {
   const east = await createInstance('east', eastValue)
   const response = await request('PATCH', '/falcon-axi/instances/east', { expectedId: east.id, expectedRevision: 1, readOnly: false, enabled: false })
@@ -3083,6 +3349,8 @@ test('instance delete is revision checked, removes dependent state and is audite
     .toEqual([{ user_id: actor, instance: 'east', credential_id: east.id }])
 })
 
+})
+
 const instanceRoutes = [
   { method: 'GET', path: '/falcon-axi/instances' },
   { method: 'POST', path: '/falcon-axi/instances', body: {} },
@@ -3099,6 +3367,10 @@ const instanceRoutes = [
   { method: 'PUT', path: '/awx-axi/origin', body: { instance: 'lab' } },
   { method: 'POST', path: '/gh-axi/device', body: { instance: 'lab' } },
 ] as const
+
+describe('SQLite-only admin tools (19)', () => {
+  useSharedAppSuite()
+
 test.each(instanceRoutes)('instance route $method $path requires an administrator', async route => {
   await createInstance('east', eastValue)
   await failure(await request(route.method, route.path, 'body' in route ? route.body : undefined, await adminHeaders('synthetic-ordinary')), 'ADMIN_REQUIRED')
@@ -3109,6 +3381,11 @@ test.each(instanceRoutes)('instance route $method $path requires recent authenti
   await failure(await request(route.method, route.path, 'body' in route ? route.body : undefined, missing), 'REAUTH_REQUIRED')
   expect(store.listInstances('falcon-axi')).toHaveLength(1)
 })
+
+})
+
+describe('health checks, diagnostics, and runner concurrency (19)', () => {
+  useFreshAppSuite()
 
 test('instance test checks and caches only the named instance', async () => {
   const east = await createInstance('east', eastValue)
@@ -3123,6 +3400,11 @@ test('instance test checks and caches only the named instance', async () => {
     .toEqual([{ instance: 'east', credential_id: east.id, error_code: null }])
   await failure(await request('POST', '/falcon-axi/instances/missing/test', {}), 'NOT_FOUND')
 })
+
+})
+
+describe('SQLite-only admin tools (20)', () => {
+  useSharedAppSuite()
 
 test('instance certificates are scoped to the named instance', async () => {
   await createInstance('east', eastValue)
@@ -3144,6 +3426,11 @@ test('AWX origin save creates and then revision-checks a named instance', async 
   expect(db.prepare("SELECT action, instance, credential_id FROM audit WHERE action = 'save-awx-origin' ORDER BY id").all())
     .toEqual([{ action: 'save-awx-origin', instance: 'lab', credential_id: lab.id }, { action: 'save-awx-origin', instance: 'lab', credential_id: lab.id }])
 })
+
+})
+
+describe('GitHub device flow state (2)', () => {
+  useFreshAppSuite()
 
 test('GitHub device connection rotates the named instance and leaves its sibling untouched', async () => {
   const network = fakeGithubDevice()
@@ -3174,6 +3461,11 @@ test('GitHub device connection for an instance rejects an identity other than th
   expect(network).not.toHaveBeenCalled()
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (20)', () => {
+  useFreshAppSuite()
+
 test('instance description edit is revision checked and audited', async () => {
   const east = await createInstance('east', eastValue)
   const response = await request('PATCH', '/falcon-axi/instances/east', { expectedId: east.id, expectedRevision: 1, description: 'Primary region' })
@@ -3203,6 +3495,11 @@ test('aggregate health includes the failing named instance diagnostic', async ()
     .toMatchObject({ status: 'error', errorCode: 'UPSTREAM_AUTH_FAILED', diagnostic })
 })
 
+})
+
+describe('SQLite-only admin tools (21)', () => {
+  useSharedAppSuite()
+
 test('kubernetes-axi accepts a second instance', async () => {
   await createInstance('lab', values['kubernetes-axi'], 'kubernetes-axi')
   await createInstance('production', values['kubernetes-axi'], 'kubernetes-axi')
@@ -3221,6 +3518,11 @@ test('shodan-axi accepts a second instance', async () => {
   expect(store.listInstances('shodan-axi').map(instance => instance.name)).toEqual(['lab', 'production'])
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (21)', () => {
+  useFreshAppSuite()
+
 test('a tool reports its failing enabled instance and recovers when that instance is disabled', async () => {
   await createInstance('east', eastValue)
   const west = await createInstance('west', westValue)
@@ -3231,6 +3533,8 @@ test('a tool reports its failing enabled instance and recovers when that instanc
   expect((await (await request('GET', '/falcon-axi')).json()).health).toMatchObject({ status: 'ok', errorCode: null })
 })
 
+})
+
 function roleRequest(method: string, path: string, body?: unknown, proof = headers) {
   const { 'content-type': _contentType, ...withoutContentType } = proof
   return fetch(`${url}/v1/admin/roles${path}`, { method, headers: body === undefined ? withoutContentType : proof,
@@ -3238,6 +3542,10 @@ function roleRequest(method: string, path: string, body?: unknown, proof = heade
 }
 const adminChanges = () => db.prepare("SELECT action, target_id AS targetId, tool, user_id AS userId, outcome FROM audit WHERE event = 'admin-change' ORDER BY id").all()
 const rawApiMode = (tool: string) => db.prepare('SELECT raw_api_mode AS mode, revision FROM tools WHERE name = ?').get(tool)
+
+
+describe('SQLite-only admin tools (22)', () => {
+  useSharedAppSuite()
 
 test('tools report the Raw API modes they can be set to', async () => {
   const source = new EmbeddedSecretSource(store)
@@ -3253,8 +3561,6 @@ test('tools report the Raw API modes they can be set to', async () => {
   expect(rawApi['falcon-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: true, routes })
   expect(rawApi['ldap-axi']).toEqual({ mode: 'off', modes: [], writes: false, openWrites: false, routes })
 })
-
-const rawApiRoutes = (tool: string) => db.prepare('SELECT raw_api_routes AS routes, revision FROM tools WHERE name = ?').get(tool)
 
 test('saving empty raw routes records an explicit setting', async () => {
   const before = adminToolSchema.parse(await (await request('GET', '/az-axi')).json())
@@ -3295,6 +3601,14 @@ test.each([
   expect(adminChanges()).toEqual([])
 })
 
+})
+
+const rawApiRoutes = (tool: string) => db.prepare('SELECT raw_api_routes AS routes, revision FROM tools WHERE name = ?').get(tool)
+
+
+describe('health checks, diagnostics, and runner concurrency (22)', () => {
+  useFreshAppSuite()
+
 test.each(['falcon-axi', 'tenable-axi', 'awx-axi'])('an administrator enables Raw API mode and role access for %s', async tool => {
   const source = new EmbeddedSecretSource(store)
   adapters.push(createAwxAdapter(source), createTenableAdapter(source, join(directory, 'tenable-writes.log')))
@@ -3307,6 +3621,11 @@ test.each(['falcon-axi', 'tenable-axi', 'awx-axi'])('an administrator enables Ra
   expect(granted.status).toBe(200)
   expect(adminRoleSchema.parse(await granted.json()).rawApiTools).toContain(tool)
 })
+
+})
+
+describe('SQLite-only admin tools (23)', () => {
+  useSharedAppSuite()
 
 test('an administrator changes a tool Raw API mode, the change is journaled and a repeat records nothing', async () => {
   const before = adminToolSchema.parse(await (await request('GET', '/az-axi')).json())
@@ -3342,6 +3661,11 @@ test('only an administrator changes a tool Raw API mode', async () => {
   expect(rawApiMode('az-axi')).toMatchObject({ mode: 'off' })
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (23)', () => {
+  useFreshAppSuite()
+
 test('an administrator allows and removes Raw API on a role grant, journaled against the tool', async () => {
   const before = adminRoleSchema.parse(await (await roleRequest('GET', '/synthetic-role')).json())
   expect(before.rawApiTools).toEqual([])
@@ -3369,6 +3693,11 @@ test.each([
   expect(db.prepare('SELECT COUNT(*) AS granted FROM role_tools WHERE raw_api = 1').get()).toEqual({ granted: 0 })
   expect(adminChanges()).toEqual([])
 })
+
+})
+
+describe('SQLite-only admin tools (24)', () => {
+  useSharedAppSuite()
 
 test('Raw API settings made through the admin routes decide raw calls', async () => {
   const az = adapters.find(adapter => adapter.name === 'az-axi')!
@@ -3403,6 +3732,11 @@ test('Raw API settings made through the admin routes decide raw calls', async ()
   expect(raw(read)).toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
 })
 
+})
+
+describe('health checks, diagnostics, and runner concurrency (24)', () => {
+  useFreshAppSuite()
+
 test('read-writes mode on a read-only raw tool permits reads', async () => {
   const vectra = adapters.find(adapter => adapter.name === 'vectra-axi')!
   const tool = adminToolSchema.parse(await (await request('GET', '/vectra-axi')).json())
@@ -3412,6 +3746,11 @@ test('read-writes mode on a read-only raw tool permits reads', async () => {
   expect((await roleRequest('PUT', '/synthetic-role/tools/vectra-axi/raw-api', { enabled: true, expectedRevision: role.revision })).status).toBe(200)
   expect(() => checkRawApiPolicy(db, actor, vectra, ['api', 'get', '--path', '/detections'])).not.toThrow()
 })
+
+})
+
+describe('SQLite-only admin tools (25)', () => {
+  useSharedAppSuite()
 
 test('the tool and role pages offer the Raw API controls', async () => {
   const source = new EmbeddedSecretSource(store)
@@ -3437,10 +3776,6 @@ test('the tool and role pages offer the Raw API controls', async () => {
   }
   expect(role.body).not.toContain('/tools/ldap-axi/raw-api"')
 })
-
-async function browserCookie() {
-  return sharedBrowserCookie
-}
 
 test.each((Object.keys(values) as ToolName[]).filter(tool => tool !== 'ssh-axi'))('%s Add and Edit sheets and their page data carry no saved credential value', async tool => {
   store.createInstance(tool, { name: 'lab', description: 'Synthetic lab.' }, values[tool as keyof typeof values], actor, Date.now())
@@ -3538,6 +3873,16 @@ test('a typed certificate is never returned, logged or audited when an Add insta
   expect(db.prepare("SELECT outcome FROM audit WHERE action = 'create-instance' AND outcome = 'success'").all()).toEqual([])
 })
 
+})
+
+async function browserCookie() {
+  return sharedBrowserCookie
+}
+
+
+describe('browser login rate-limit state', () => {
+  useFreshAppSuite()
+
 test('adding an instance needs an administrator and recent authentication, and an ordinary person is refused the sheet', async () => {
   const revision = await toolRevision('falcon-axi')
   const body = { name: 'east', description: '', value: values['falcon-axi'], expectedToolRevision: revision }
@@ -3554,8 +3899,14 @@ test('adding an instance needs an administrator and recent authentication, and a
   expect(page.body).not.toContain('sheet-add-instance')
 })
 
+})
+
 type EditorData = { props: { connection: { controls: { name: string, secret: boolean, value: string, options?: { value: string, selected: boolean }[] }[] } } }
 const instanceEditor = (page: string) => (JSON.parse(/data-astryx-props>(.*?)<\/script>/s.exec(page)![1]!) as EditorData).props.connection.controls
+
+
+describe('SQLite-only admin tools (26)', () => {
+  useSharedAppSuite()
 
 test.each((Object.keys(values) as ToolName[]).filter(tool => tool !== 'ssh-axi'))('%s instance page and its page data carry no saved secret and prefill only non-secret values', async tool => {
   const saved = values[tool as keyof typeof values] as Record<string, unknown>
@@ -3606,6 +3957,11 @@ test('a typed secret is never returned, logged or audited when an instance Conne
   expect(db.prepare("SELECT action, instance, outcome FROM audit WHERE action = 'replace-credential' AND outcome = 'success'").all()).toEqual([{ action: 'replace-credential', instance: 'east', outcome: 'success' }])
 })
 
+})
+
+describe('browser login rate-limit state (2)', () => {
+  useFreshAppSuite()
+
 test('changing an instance credential needs an administrator and recent authentication and the page refuses an ordinary person', async () => {
   const east = await createInstance('east', eastValue)
   const body = { value: { clientId: 'synthetic-client', region: 'eu-2' }, expectedId: east.id, expectedRevision: 1, expectedToolRevision: await toolRevision('falcon-axi') }
@@ -3620,4 +3976,5 @@ test('changing an instance credential needs an administrator and recent authenti
   const page = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi/instances/east', headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
   expect(page.statusCode).toBeGreaterThanOrEqual(300)
   expect(page.body).not.toContain('data-profile-field=')
+})
 })
