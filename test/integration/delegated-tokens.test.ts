@@ -8,7 +8,8 @@ import { createHash, createHmac } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import type { Readable, Writable } from 'node:stream'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import type { Adapter } from '../../src/server/adapters/types.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -18,6 +19,7 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
@@ -31,13 +33,14 @@ import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
 import { checkDelegation, classifyDelegatedCommand, createDelegation } from '../../src/server/auth/delegations.js'
-import { exchangeDelegation, verifyPrincipal } from '../../src/server/auth/tokens.js'
+import { exchangeDelegation, issueLoginTokens, issueRecentAuthTicket, verifyPrincipal } from '../../src/server/auth/tokens.js'
 import { ArtiumError } from '../../src/shared/errors.js'
 import { decode } from '@toon-format/toon'
 import { SessionStore } from '../../src/cli/session.js'
 import type { ToolName } from '../../src/server/store/credential-store.js'
 import proxmoxInventory from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 
+let sharedDir: string
 let directory: string
 let db: Database.Database
 let app: ReturnType<typeof createApp>
@@ -45,25 +48,87 @@ let url: string
 let bundle: string
 let auditLines: string[]
 let credentials: ReturnType<typeof createCredentialStore>
+let resetStore: (targetDb?: Database.Database) => void
+let ownerAccessToken: string
+let ownerTicket: string
+let ownerLogin: Extract<ReturnType<typeof issueLoginTokens>, { status: 'authenticated' }>
 const password = 'CANARY-local-password'
+const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
 
-beforeEach(async () => {
+interface CachedApp {
+  app: ReturnType<typeof createApp>
+  url?: string
+  runner: Runner
+  adapters: Adapter<unknown>[]
+}
+const cachedApps = new Map<string, CachedApp>()
+
+async function useApp(key: string, buildAdapters: () => Adapter<unknown>[] | Promise<Adapter<unknown>[]>, listen = false): Promise<CachedApp> {
+  let entry = cachedApps.get(key)
+  if (!entry) {
+    const runner = await Runner.create(join(sharedDir, `calls-${key}`))
+    const adapters = await buildAdapters()
+    const created = createApp({ db, runner, audit: new Audit(db, Date.now, line => auditLines.push(line)),
+      adapters, environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    entry = { app: created, runner, adapters }
+    cachedApps.set(key, entry)
+  }
+  if (listen && !entry.url) entry.url = await entry.app.listen({ host: '127.0.0.1', port: 0 })
+  app = entry.app
+  if (entry.url) url = entry.url
+  return entry
+}
+
+function seedOwnerSession(targetUrl = url) {
+  new SessionStore(targetUrl, join(directory, 'owner', 'artium-axi', 'session.json')).write(ownerLogin)
+}
+
+function ownerAdminHeaders() {
+  return { authorization: `Bearer ${ownerAccessToken}`, 'x-artium-reauth-ticket': ownerTicket }
+}
+
+beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  directory = mkdtempSync(join(tmpdir(), 'artium-delegated-cli-'))
-  bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
-  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-  db = openStore(join(directory, 'db', 'artium.db'), provider)
+  sharedDir = mkdtempSync(join(tmpdir(), 'artium-delegated-cli-'))
+  bundle = copyClientInput('bundle', join(sharedDir, 'client.mjs'))
+  db = openStore(join(sharedDir, 'db', 'artium.db'), provider)
   await seedToolUser(db)
   db.exec("UPDATE users SET administrator = 1; UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'")
   credentials = createCredentialStore(db, provider)
   credentials.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-secret', region: 'us-2' }, 0, 'synthetic-development-user', Date.now())
+  ownerAccessToken = issueTestAccessToken(db, 'synthetic-development-user')
+  ownerTicket = issueRecentAuthTicket(db, ownerAccessToken).ticket
+  const issued = issueLoginTokens(db, 'synthetic-development-user')
+  if (issued.status !== 'authenticated') throw new Error('Expected authenticated login tokens')
+  ownerLogin = issued
+  resetStore = createStoreSnapshot(db)
   auditLines = []
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db, Date.now, line => auditLines.push(line)),
-    adapters: [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), true)], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  await useApp('falcon', () => [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), true)], true)
+  vi.useRealTimers()
 })
-afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }); vi.useRealTimers() })
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  resetStore(db)
+  directory = mkdtempSync(join(sharedDir, 'case-'))
+  auditLines = []
+  const entry = cachedApps.get('falcon')!
+  app = entry.app
+  url = entry.url!
+})
+afterEach(async () => {
+  const isCached = [...cachedApps.values()].some(entry => entry.app === app)
+  if (!isCached) await app.close()
+  rmSync(directory, { recursive: true, force: true })
+  rmSync(join(sharedDir, 'k8s-requests'), { recursive: true, force: true })
+  vi.useRealTimers()
+})
+afterAll(async () => {
+  for (const entry of cachedApps.values()) await entry.app.close()
+  cachedApps.clear()
+  if (db?.open) db.close()
+  rmSync(sharedDir, { recursive: true, force: true })
+})
 
 async function cli(args: string[], input = '', config = 'owner', privateOutput = false, environment: NodeJS.ProcessEnv = {}, managedSession?: { accessToken: string }) {
   const child = spawn(process.execPath, [bundle, ...args], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
@@ -95,15 +160,9 @@ function addDiscoveryInstance(tool: ToolName) {
 }
 
 test('minting writable SSH access warns about all granted hosts and sudo', async () => {
-  await app.close()
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'ssh-axi'")
-  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-  const hosts = new SshHosts(db, provider)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-ssh')), audit: new Audit(db),
-    adapters: [createSshAdapter(hosts, join(directory, 'writes.log'))], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  await useApp('ssh-default', () => [createSshAdapter(new SshHosts(db, provider), join(sharedDir, 'ssh-writes.log'))], true)
+  seedOwnerSession()
   const result = await cli(['token', 'create', '--label', 'Synthetic', '--tool', 'ssh-axi', '--expires',
     new Date(Date.now() + 600_000).toISOString(), '--write', '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
   expect(result.code, result.stdout).toBe(0)
@@ -111,7 +170,7 @@ test('minting writable SSH access warns about all granted hosts and sudo', async
 })
 
 test('token --command refuses wildcard selections without storing a token (R12)', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const minted = await cli(['token', 'create', '--label', 'Synthetic', '--command', 'falcon-axi:detection *', '--expires',
     new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
   expect(minted.code, minted.stdout).toBe(2)
@@ -123,7 +182,7 @@ test('token --command refuses wildcard selections without storing a token (R12)'
 test('token create applies tool instances to every selection', async () => {
   for (const name of ['lab', 'production']) credentials.createInstance('falcon-axi', { name, description: '' },
     { clientId: 'CANARY-client', clientSecret: 'CANARY-secret', region: 'us-2' }, 'synthetic-development-user', Date.now())
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const result = await cli(['token', 'create', '--label', 'Split', '--expires', new Date(Date.now() + 600_000).toISOString(),
     '--tool', 'falcon-axi', '--instance', 'falcon-axi:lab',
     '--command', 'falcon-axi:detection list', '--exact', 'falcon-axi:host list',
@@ -138,7 +197,7 @@ test('token create applies tool instances to every selection', async () => {
 })
 
 test('token create stores --api-write picks as write grants and --exact picks as read grants', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const result = await cli(['token', 'create', '--label', 'Passthrough', '--expires', new Date(Date.now() + 600_000).toISOString(),
     '--exact', 'falcon-axi:raw get', '--api-write', 'falcon-axi:identity graphql', '--write',
     '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
@@ -151,7 +210,7 @@ test('token create stores --api-write picks as write grants and --exact picks as
 })
 
 test('token create refuses an --api-write pick on a named command without storing a token', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const minted = await cli(['token', 'create', '--label', 'Synthetic', '--api-write', 'falcon-axi:host list', '--write', '--expires',
     new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
   expect(minted.code, minted.stdout).toBe(2)
@@ -172,24 +231,18 @@ test.each([
   { command: 'execution show', grants: ['execution show'] },
   { command: 'execution cancel', grants: ['execution cancel'] },
 ])('granted managed SSH $command help preserves native output with $grants (R2, R3)', async ({ command, grants }) => {
-  await app.close()
   db.exec(`UPDATE tools SET enabled = 1, native_settings = '{"allowWrites":true}' WHERE name = 'ssh-axi'`)
-  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-  const adapter = createSshAdapter(new SshHosts(db, provider), join(directory, 'writes.log'),
-    join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js'))
-  const runner = await Runner.create(join(directory, 'calls-ssh-help'))
-  app = createApp({ db, runner, audit: new Audit(db), adapters: [adapter], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const { runner, adapters: [adapter] } = await useApp('ssh-hosted', () => [createSshAdapter(new SshHosts(db, provider), join(sharedDir, 'ssh-hosted-writes.log'),
+    join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js'))], true)
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
     scope: { tools: [{ tool: 'ssh-axi' }] }, readOnly: false, reusable: false,
-    expiresAt: Date.now() + 600_000 }, [adapter])
+    expiresAt: Date.now() + 600_000 }, [adapter!])
   db.prepare('UPDATE delegations SET scope_json = ? WHERE id = ?')
     .run(JSON.stringify({ tools: [{ tool: 'ssh-axi', commands: grants }] }), minted.id)
   expect((await cli(['login', '--token-stdin'], `${minted.token}\n`, 'agent')).code).toBe(0)
   const args = [...command.split(' '), '--help']
-  const native = await runner.run('synthetic-development-user', process.execPath, [adapter.executable, ...args], {}, [],
-    { timeoutMs: adapter.timeoutMs, trustedIpc: { revision: 1, hosts: [] } })
+  const native = await runner.run('synthetic-development-user', process.execPath, [adapter!.executable, ...args], {}, [],
+    { timeoutMs: adapter!.timeoutMs, trustedIpc: { revision: 1, hosts: [] } })
   expect(native.exitCode, native.stdout + native.stderr).toBe(0)
   const result = await cli(['ssh-axi', ...args], '', 'agent')
   expect(result.code, result.stdout + result.stderr).toBe(0)
@@ -198,17 +251,12 @@ test.each([
 })
 
 test('non-granted managed SSH command help is refused (R2)', async () => {
-  await app.close()
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'ssh-axi'")
-  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-  const adapter = createSshAdapter(new SshHosts(db, provider), join(directory, 'writes.log'),
-    join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-ssh-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const { adapters: [adapter] } = await useApp('ssh-hosted', () => [createSshAdapter(new SshHosts(db, provider), join(sharedDir, 'ssh-hosted-writes.log'),
+    join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js'))], true)
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
     scope: { tools: [{ tool: 'ssh-axi', commands: ['execution list'] }] }, readOnly: true, reusable: false,
-    expiresAt: Date.now() + 600_000 }, [adapter])
+    expiresAt: Date.now() + 600_000 }, [adapter!])
   expect((await cli(['login', '--token-stdin'], `${minted.token}\n`, 'agent')).code).toBe(0)
   const result = await cli(['ssh-axi', 'connection', 'list', '--help'], '', 'agent')
   expect(result.code).toBe(1)
@@ -222,15 +270,10 @@ test.each([
   { pattern: 'security *' },
   { pattern: 'security alert list *' },
 ])('minting refuses $pattern and cannot store its scope (R25)', async ({ pattern }) => {
-  await app.close()
   db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true}', 'az-axi')
-  const adapter = createAzAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-wildcards')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  const owner = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
-  const recent = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: owner, payload: { password } })
+  await useApp('az', () => [createAzAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'az-writes.log'))])
   const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
-    headers: { ...owner, 'x-artium-reauth-ticket': recent.json().ticket }, payload: { label: 'Synthetic',
+    headers: ownerAdminHeaders(), payload: { label: 'Synthetic',
       scope: { tools: [{ tool: 'az-axi', commands: [pattern] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
   expect(minted.statusCode, minted.body).toBe(400)
   expect(minted.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'Wildcards are not supported yet.' } })
@@ -249,21 +292,18 @@ test.each<{ tool: ToolName, command: string, args: string[], parse?: (text: stri
   { tool: 'unifi-axi', command: 'info', args: ['unifi-axi', '--help'], expected: { commands: ['info'], example: 'artium-axi --instance <name> unifi-axi ...' } },
   { tool: 'gh-axi', command: 'issue list', args: ['tools', 'show', 'gh-axi', '--help'], expected: { commands: ['issue list'], example: 'artium-axi --instance <name> gh-axi ...' } },
 ])('delegated CLI discovery $args stays scoped (R14, R20)', async ({ tool, command, args, parse = decode, code = 0, expected = { commands: [command] } }) => {
-  await app.close()
   if (tool !== 'ssh-axi') addDiscoveryInstance(tool)
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-  const source = new EmbeddedSecretSource(credentials)
-  const writeLog = join(directory, 'writes.log')
-  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-  const adapter = tool === 'kubernetes-axi'
-    ? await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))
-    : tool === 'ssh-axi' ? createSshAdapter(new SshHosts(db, provider), writeLog)
-    : tool === 'unifi-axi' ? createUnifiAdapter(source, writeLog) : createGhAdapter(source)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-discovery')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const key = tool === 'kubernetes-axi' ? 'kubernetes-hosted' : tool === 'ssh-axi' ? 'ssh-default' : tool === 'unifi-axi' ? 'unifi' : 'gh'
+  const { adapters: [adapter] } = await useApp(key, async () => {
+    const source = new EmbeddedSecretSource(credentials)
+    return [tool === 'kubernetes-axi'
+      ? await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))
+      : tool === 'ssh-axi' ? createSshAdapter(new SshHosts(db, provider), join(sharedDir, 'ssh-writes.log'))
+      : tool === 'unifi-axi' ? createUnifiAdapter(source, join(sharedDir, 'unifi-writes.log')) : createGhAdapter(source)]
+  }, true)
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-    scope: { tools: [{ tool, commands: [command] }] }, readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    scope: { tools: [{ tool, commands: [command] }] }, readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   expect((await cli(['login', '--token-stdin'], `${minted.token}\n`, 'agent')).code).toBe(0)
   const result = await cli([...args], '', 'agent')
   expect(result.code, result.stdout).toBe(code)
@@ -278,7 +318,7 @@ test.each<{ tool: ToolName, command: string, args: string[], parse?: (text: stri
 })
 
 test('token creation refreshes an idle owner before password reauthentication (R6)', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const sessions = new SessionStore(url, join(directory, 'owner', 'artium-axi', 'session.json'))
   const session = sessions.read()
   if (session?.status !== 'authenticated') throw new Error('Expected ordinary session')
@@ -308,18 +348,15 @@ test.each([
   { commands: ['create /nodes/{node}/execute', 'get /nodes/{node}/version', 'create /nodes/{node}/qemu/{vmid}/vncproxy'],
     request: { args: [...batchRoute, '--protected-input', '--confirm', batchConfirmation], stdin: custodyInput } },
 ])('Proxmox private-result $commands refuses dispatch without result access (review-2)', async ({ commands, request }) => {
-  await app.close()
   db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run(JSON.stringify({
     hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations },
     writes: { operations: proxmoxInventory.writeOperations },
   }), 'proxmox-axi')
   credentials.replaceCredential('proxmox-axi', { origin: 'https://synthetic.invalid', auth: 'api-token', tokenId: 'reader@pve!test', token: 'CANARY-token' },
     0, 'synthetic-development-user', Date.now())
-  const adapter = createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-private-result')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const { adapters: [adapter] } = await useApp('proxmox', () => [createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'proxmox-writes.log'))])
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-    scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600000 }, [adapter])
+    scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600000 }, [adapter!])
   const response = await app.inject({ method: 'POST', url: '/v1/tools/proxmox-axi/run',
     headers: { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }, payload: request })
   expect(response.statusCode).toBe(403)
@@ -344,17 +381,13 @@ test.each([
   { label: 'read-only batch', commands: ['create /nodes/{node}/execute', 'set /nodes/{node}/qemu/{vmid}/config'], readOnly: true,
     request: { args: [...batchRoute, '--protected-input', '--preview'], stdin: updateInput }, code: 'DELEGATED_SCOPE_DENIED' },
 ])('Proxmox $label enforces child scope before credential resolution (custody probe, R22)', async ({ commands, readOnly, request, code }) => {
-  await app.close()
   db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run(JSON.stringify({
     hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations },
     writes: { allowWrites: true, operations: proxmoxInventory.writeOperations },
   }), 'proxmox-axi')
-  const adapter = createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-batch')), audit: new Audit(db),
-    adapters: [adapter], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const { adapters: [adapter] } = await useApp('proxmox', () => [createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'proxmox-writes.log'))])
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-    scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   const exchanged = exchangeDelegation(db, minted.token)
   const response = await app.inject({ method: 'POST', url: '/v1/tools/proxmox-axi/run',
     headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: request })
@@ -368,15 +401,16 @@ test.each<{ tool: 'proxmox-axi' | 'unifi-axi', args: string[], allowed: string, 
   { tool: 'proxmox-axi', args: ['--format', 'json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
   { tool: 'proxmox-axi', args: ['--format=json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
 ])('$tool API discovery $args is filtered before credentials (R21)', async ({ tool, args, allowed, blocked, parse = decode }) => {
-  await app.close()
   addDiscoveryInstance(tool)
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-  const source = new EmbeddedSecretSource(credentials)
-  const adapter = tool === 'proxmox-axi' ? createProxmoxAdapter(source) : createUnifiAdapter(source)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-listings')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const key = tool === 'proxmox-axi' ? 'proxmox' : 'unifi'
+  const { adapters: [adapter] } = await useApp(key, () => {
+    const source = new EmbeddedSecretSource(credentials)
+    return [tool === 'proxmox-axi' ? createProxmoxAdapter(source, join(sharedDir, 'proxmox-writes.log'))
+      : createUnifiAdapter(source, join(sharedDir, 'unifi-writes.log'))]
+  })
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools: [{ tool }] },
-    readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   const exchanged = exchangeDelegation(db, minted.token)
   const response = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`,
     headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: { args } })
@@ -390,21 +424,18 @@ test.each([
   { command: 'create', code: 0, text: '--title' },
   { command: 'edit', code: 1, text: 'DELEGATED_SCOPE_DENIED' },
 ])('delegated leaf issue $command help retains authorization and argument help (R20)', async ({ command, code, text }) => {
-  await app.close()
   credentials.replaceCredential('gh-axi', { origin: 'https://git.synthetic.test', auth: 'token', token: 'CANARY-gh-help-token' },
     0, 'synthetic-development-user', Date.now())
   db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?')
     .run(JSON.stringify({ writes: { allowWrites: true, operations: ['issue create'] } }), 'gh-axi')
-  const native = createGhAdapter(new EmbeddedSecretSource(credentials))
-  const adapter = { ...native, async prepare(...args: Parameters<typeof native.prepare>) {
-    return { ...await native.prepare(...args), executable: join(process.cwd(), 'tools/node_modules/.bin/gh-axi') }
-  } }
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-leaf-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const { adapters: [adapter] } = await useApp('gh-leaf', () => {
+    const native = createGhAdapter(new EmbeddedSecretSource(credentials))
+    return [{ ...native, async prepare(...args: Parameters<typeof native.prepare>) {
+      return { ...await native.prepare(...args), executable: join(process.cwd(), 'tools/node_modules/.bin/gh-axi') }
+    } }]
+  }, true)
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-    scope: { tools: [{ tool: 'gh-axi', commands: ['issue create'] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    scope: { tools: [{ tool: 'gh-axi', commands: ['issue create'] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   expect((await cli(['login', '--token-stdin'], `${minted.token}\n`, 'agent')).code).toBe(0)
   const result = await cli(['gh-axi', 'issue', command, '--help'], '', 'agent')
   expect(result.code, result.stdout).toBe(code)
@@ -417,7 +448,6 @@ test.each([
 })
 
 test('delegated GitHub help lists permitted commands across instances', async () => {
-  await app.close()
   const tool = 'gh-axi' as const
   const actor = 'synthetic-development-user'
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
@@ -425,12 +455,9 @@ test('delegated GitHub help lists permitted commands across instances', async ()
     credentials.createInstance(tool, { name, description: '' },
       { origin: 'https://git.synthetic.test', auth: 'token', token: 'CANARY-gh-help-token' }, actor, Date.now())
   }
-  const adapter = createGhAdapter(new EmbeddedSecretSource(credentials))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-scoped-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const { adapters: [adapter] } = await useApp('gh', () => [createGhAdapter(new EmbeddedSecretSource(credentials))])
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: true, reusable: false, expiresAt: Date.now() + 600_000,
-    scope: { tools: [{ tool, commands: ['issue list'], instances: ['east'] }, { tool, commands: ['pr list'], instances: ['west'] }] } }, [adapter])
+    scope: { tools: [{ tool, commands: ['issue list'], instances: ['east'] }, { tool, commands: ['pr list'], instances: ['west'] }] } }, [adapter!])
   const response = await app.inject({ method: 'POST', url: '/v1/tools/gh-axi/run',
     headers: { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` },
     payload: { instance: 'west', args: ['--help'] } })
@@ -439,7 +466,6 @@ test('delegated GitHub help lists permitted commands across instances', async ()
 })
 
 test('delegated Tenable help requires a raw write grant on the selected instance', async () => {
-  await app.close()
   const tool = 'tenable-axi' as const
   const actor = 'synthetic-development-user'
   db.prepare("UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
@@ -448,22 +474,22 @@ test('delegated Tenable help requires a raw write grant on the selected instance
     credentials.createInstance(tool, { name, description: '' }, { accessKey: 'CANARY-access', secretKey: 'CANARY-secret' }, actor, Date.now())
   }
   db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
-  const adapter = createTenableAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
-  const prepare = adapter.prepare.bind(adapter)
-  adapter.prepare = async (...input) => {
-    const call = await prepare(...input)
-    return { ...call, executable: process.execPath,
-      args: ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
-        join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
-      environment: { ...call.environment, ARTIUM_TEST_EGRESS_LOG: join(directory, 'egress.log') } }
-  }
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-raw-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const { adapters: [adapter] } = await useApp('tenable', () => {
+    const created = createTenableAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'tenable-writes.log'))
+    const prepare = created.prepare.bind(created)
+    created.prepare = async (...input) => {
+      const call = await prepare(...input)
+      return { ...call, executable: process.execPath,
+        args: ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
+          join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
+        environment: { ...call.environment, ARTIUM_TEST_EGRESS_LOG: join(sharedDir, 'egress.log') } }
+    }
+    return [created]
+  })
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
     scope: { tools: [{ tool, commands: ['raw get', 'raw write'], instances: ['east'] },
       { tool, commands: ['raw get'], instances: ['west'] },
-      { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter])
+      { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter!])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
   const help = async (instance: string) => {
     const response = await app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
@@ -486,7 +512,6 @@ test('delegated Tenable help requires a raw write grant on the selected instance
 })
 
 test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies current raw access to mixed API writes', async tool => {
-  await app.close()
   const actor = 'synthetic-development-user'
   const east = credentials.createInstance(tool, { name: 'east', description: '' }, {}, actor, Date.now())
   const west = credentials.createInstance(tool, { name: 'west', description: '' }, {}, actor, Date.now())
@@ -496,14 +521,14 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
     INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-development-user', 'synthetic-raw-role')`)
   db.prepare('INSERT INTO role_tools (role_id, tool, raw_api, all_instances) VALUES (?, ?, 1, 0)').run('synthetic-raw-role', tool)
   db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)').run('synthetic-raw-role', tool, east.id)
-  const source = new EmbeddedSecretSource(credentials)
-  const writeLog = join(directory, 'writes.log')
-  const adapter = tool === 'ado-axi' ? createAdoAdapter(source)
-    : tool === 'az-axi' ? createAzAdapter(source, writeLog) : createGiteaAdapter(source, writeLog)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-mixed-api')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const key = tool === 'ado-axi' ? 'ado' : tool === 'az-axi' ? 'az' : 'gitea'
+  const { adapters: [adapter] } = await useApp(key, () => {
+    const source = new EmbeddedSecretSource(credentials)
+    return [tool === 'ado-axi' ? createAdoAdapter(source)
+      : tool === 'az-axi' ? createAzAdapter(source, join(sharedDir, 'az-writes.log')) : createGiteaAdapter(source, join(sharedDir, 'gitea-writes.log'))]
+  })
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
-    scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter])
+    scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter!])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
   const get = (name?: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
     payload: { instance: name, args: ['api', 'GET', tool === 'az-axi' ? '/subscriptions'
@@ -547,19 +572,16 @@ test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies cur
 })
 
 test('Kubernetes delegated discovery hides native writes that cannot match configured HTTP routes', async () => {
-  await app.close()
   const tool = 'kubernetes-axi'
   const actor = 'synthetic-development-user'
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
   addDiscoveryInstance(tool)
   db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
-  const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
-    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-kubernetes-discovery')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const { adapters: [adapter] } = await useApp('kubernetes-hosted', async () => [await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))])
   const commands = ['native -- delete', 'native -- patch']
   const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
-    scope: { tools: [{ tool, commands, apiWrites: true }] } }, [adapter])
+    scope: { tools: [{ tool, commands, apiWrites: true }] } }, [adapter!])
   const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
   const discover = async (routes: string[]) => {
     allowRawApi(db, tool, 'read-writes', routes)
@@ -576,7 +598,7 @@ test('Kubernetes delegated discovery hides native writes that cannot match confi
 })
 
 test.each(['stream', 'result'])('delegated Proxmox %s help refuses an ungranted tool', async command => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const token = await mint()
   expect((await cli(['login', '--token-stdin'], `${token}\n`, 'agent')).code).toBe(0)
   const session = new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).read()
@@ -605,18 +627,14 @@ test.each([
   { selection: 'credential', args: ['credential'], code: 0, text: 'artium-axi kubernetes-axi credential' },
   { selection: 'workspace create', args: ['session', 'start', 'exec'], code: 1, text: 'DELEGATED_SCOPE_DENIED' },
 ])('delegated hosted help respects the exact pick: $selection, $args', async ({ selection, args, code, text }) => {
-  await app.close()
   addDiscoveryInstance('kubernetes-axi')
   db.prepare("UPDATE tools SET enabled=1, native_settings=? WHERE name='kubernetes-axi'")
     .run(JSON.stringify({ allowWrites: true, sessions: { grants: { 'synthetic-development-user': ['exec'] } } }))
-  const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
-    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-hosted-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const { adapters: [adapter] } = await useApp('kubernetes-hosted', async () => [await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))], true)
   const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
     scope: { tools: [{ tool: 'kubernetes-axi', commands: [selection] }] }, readOnly: false, reusable: false,
-    expiresAt: Date.now() + 600_000 }, [adapter])
+    expiresAt: Date.now() + 600_000 }, [adapter!])
   const session = exchangeDelegation(db, grant.token)
   new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).write(session, undefined, true)
   const stored = await cli(['kubernetes-axi', ...args, '--help'], '', 'agent')
@@ -633,18 +651,14 @@ test.each([
     commands: ['session start <kind> [--workspace <id>] [--stdin-file <file>] -- <native arguments>'],
     help: ['Kinds: exec. Every kind needs its explicit caller grant; mutations additionally need Allow writes.'] },
 ])('delegated hosted help only advertises permitted commands and kinds: $selection', async ({ selection, args, commands, help }) => {
-  await app.close()
   addDiscoveryInstance('kubernetes-axi')
   db.prepare("UPDATE tools SET enabled=1, native_settings=? WHERE name='kubernetes-axi'")
     .run(JSON.stringify({ allowWrites: true, sessions: { grants: { 'synthetic-development-user': ['exec'] } } }))
-  const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
-    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-hosted-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const { adapters: [adapter] } = await useApp('kubernetes-hosted', async () => [await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))], true)
   const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
     scope: { tools: [{ tool: 'kubernetes-axi', commands: [selection] }] }, readOnly: false, reusable: false,
-    expiresAt: Date.now() + 600_000 }, [adapter])
+    expiresAt: Date.now() + 600_000 }, [adapter!])
   const session = exchangeDelegation(db, grant.token)
   new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).write(session, undefined, true)
   for (const format of [[], ['--json']]) {
@@ -660,7 +674,7 @@ test.each([
 })
 
 test('read-only token limits real CLI calls and revocation stops the session', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const token = await mint()
   expect(JSON.stringify(db.prepare('SELECT * FROM delegations').all()).includes(token)).toBe(false)
   expect((await cli(['login', '--token-stdin'], `${token}\n`, 'owner')).code).toBe(2)
@@ -692,11 +706,8 @@ test('read-only token limits real CLI calls and revocation stops the session', a
     .toEqual([{ user_id: 'synthetic-development-user', delegation_id: row.id }])
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all()).includes(token)).toBe(false)
   expect(auditLines.join('').includes(token)).toBe(false)
-  const admin = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
-  const headers = { authorization: `Bearer ${admin.json().accessToken}` }
-  const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password } })
   const filtered = await app.inject({ method: 'GET', url: `/v1/admin/audit?delegationId=${row.id}`,
-    headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket } })
+    headers: ownerAdminHeaders() })
   expect(filtered.statusCode).toBe(200)
   expect(filtered.json().records.every((record: { delegation_id: string, user_id: string }) =>
     record.delegation_id === row.id && record.user_id === 'synthetic-development-user')).toBe(true)
@@ -704,12 +715,9 @@ test('read-only token limits real CLI calls and revocation stops the session', a
 })
 
 test('disabling minting preserves existing tokens and revoke-all ends them', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const token = await mint(['--reusable'])
-  const signIn = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
-  const headers = { authorization: `Bearer ${signIn.json().accessToken}` }
-  const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password } })
-  const adminHeaders = { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }
+  const adminHeaders = ownerAdminHeaders()
   expect((await app.inject({ method: 'PATCH', url: '/v1/admin/token-settings', headers: adminHeaders,
     payload: { mintingEnabled: false, maxLifetimeMs: 30 * 86400000 } })).statusCode).toBe(200)
   const refused = await cli(['token', 'create', '--label', 'Synthetic', '--tool', 'falcon-axi', '--expires',
@@ -737,7 +745,7 @@ test('cookie-session token mutations require CSRF protection', async () => {
 })
 
 test('token expiry cannot exceed the administrator cap', async () => {
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   db.exec('UPDATE delegation_settings SET max_lifetime_ms = 60000')
   const result = await cli(['token', 'create', '--label', 'Synthetic', '--tool', 'falcon-axi', '--expires',
     new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3'], `${password}\n`, 'owner', true)
@@ -747,13 +755,12 @@ test('token expiry cannot exceed the administrator cap', async () => {
 })
 
 test('revocation aborts an in-flight delegated read', async () => {
-  await app.close()
   const readyFile = join(directory, 'ready.json')
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls-running')), audit: new Audit(db),
     adapters: [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), { readyFile })], environment: {},
     resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  seedOwnerSession()
   const token = await mint()
   expect((await cli(['login', '--token-stdin'], `${token}\n`, 'agent')).code).toBe(0)
   const ready = new Promise<void>((resolve, reject) => {
@@ -770,17 +777,12 @@ test('revocation aborts an in-flight delegated read', async () => {
 })
 
 test.each(['get /version', 'create /access/users/{userid}/token/{tokenid}'])('minting preserves the exact Proxmox route %s (R1)', async command => {
-  await app.close()
   addDiscoveryInstance('proxmox-axi')
   db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run(JSON.stringify({
     hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations } }), 'proxmox-axi')
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-proxmox')), audit: new Audit(db),
-    adapters: [createProxmoxAdapter(new EmbeddedSecretSource(credentials))], environment: {},
-    resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
-  const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password } })
+  await useApp('proxmox', () => [createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'proxmox-writes.log'))])
   const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
-    headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: { label: 'Synthetic',
+    headers: ownerAdminHeaders(), payload: { label: 'Synthetic',
       scope: { tools: [{ tool: 'proxmox-axi', commands: [command] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
   expect(minted.statusCode, minted.body).toBe(200)
   const exchanged = exchangeDelegation(db, minted.json().token)
@@ -789,16 +791,12 @@ test.each(['get /version', 'create /access/users/{userid}/token/{tokenid}'])('mi
 })
 
 test('managed Proxmox stream help requires the selected operation', async () => {
-  await app.close()
   addDiscoveryInstance('proxmox-axi')
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'proxmox-axi'")
-  const adapter = createProxmoxAdapter(new EmbeddedSecretSource(credentials))
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-proxmox-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const { adapters: [adapter] } = await useApp('proxmox', () => [createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'proxmox-writes.log'))], true)
   const delegation = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
     scope: { tools: [{ tool: 'proxmox-axi', commands: ['transfer get /nodes/{node}/rrd'] }] },
-    readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   const session = exchangeDelegation(db, delegation.token)
   const allowed = await cli(['--managed-session', 'proxmox-axi', 'stream', '--', 'transfer', 'get', '/nodes/{node}/rrd', '--help'], '', 'agent', false, {}, session)
   expect(allowed.code, allowed.stdout).toBe(0)
@@ -816,15 +814,15 @@ test.each([
   { tool: 'gh-axi', args: ['--help'], pattern: 'repo list', allowed: 'repo list' },
   { tool: 'gh-axi', args: ['-h'], pattern: 'repo list', allowed: 'repo list' },
 ] as const)('$tool root discovery $args remains filtered before credential access (R8)', async ({ tool, args, pattern, allowed }) => {
-  await app.close()
   addDiscoveryInstance(tool)
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-  const source = new EmbeddedSecretSource(credentials)
-  const adapter = tool === 'az-axi' ? createAzAdapter(source, join(directory, 'writes.log')) : createGhAdapter(source)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-help')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const key = tool === 'az-axi' ? 'az' : 'gh'
+  const { adapters: [adapter] } = await useApp(key, () => {
+    const source = new EmbeddedSecretSource(credentials)
+    return [tool === 'az-axi' ? createAzAdapter(source, join(sharedDir, 'az-writes.log')) : createGhAdapter(source)]
+  })
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-    scope: { tools: [{ tool, commands: [pattern] }] }, readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    scope: { tools: [{ tool, commands: [pattern] }] }, readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   const exchanged = exchangeDelegation(db, minted.token)
   const response = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`,
     headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: { args: [...args] } })
@@ -847,28 +845,27 @@ test.each([
   { tool: 'az-axi', selection: 'role assignment list', canonical: 'rbac list', execution: ['role', 'assignment', 'list', '--help'], discovered: 'rbac list' },
   { tool: 'proxmox-axi', selection: 'post /access/users/{userid}/token/{tokenid}', canonical: 'create /access/users/{userid}/token/{tokenid}', execution: ['post', '/access/users/{userid}/token/{tokenid}', '--help'], discovered: 'create /access/users/{userid}/token/{tokenid}' },
 ] as const)('$tool normalizes $selection from mint through execution and discovery (R15)', async ({ tool, selection, canonical, execution, discovered }) => {
-  await app.close()
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
   db.exec(`UPDATE tools SET native_settings = '{"allowWrites":true,"acquireCredential":true}' WHERE name = 'kubernetes-axi'`)
   db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({
     hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations } }), 'proxmox-axi')
-  const source = new EmbeddedSecretSource(credentials)
-  const adapters = [createAdoAdapter(source), createGhAdapter(source), createAzAdapter(source, join(directory, 'writes.log')),
-    createProxmoxAdapter(source), await createKubernetesAdapter(source,
-      join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))]
-  const adapter = adapters.find(item => item.name === tool)!
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-canonical')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
-  const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password } })
+  const key = tool === 'kubernetes-axi' ? 'kubernetes-hosted' : tool === 'ado-axi' ? 'ado' : tool === 'gh-axi' ? 'gh' : tool === 'az-axi' ? 'az' : 'proxmox'
+  const { adapters: [adapter] } = await useApp(key, async () => {
+    const source = new EmbeddedSecretSource(credentials)
+    return [tool === 'ado-axi' ? createAdoAdapter(source)
+      : tool === 'gh-axi' ? createGhAdapter(source)
+      : tool === 'az-axi' ? createAzAdapter(source, join(sharedDir, 'az-writes.log'))
+      : tool === 'proxmox-axi' ? createProxmoxAdapter(source, join(sharedDir, 'proxmox-writes.log'))
+      : await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))]
+  })
   const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
-    headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: { label: 'Synthetic',
+    headers: ownerAdminHeaders(), payload: { label: 'Synthetic',
       scope: { tools: [{ tool, commands: [selection] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
   expect(minted.statusCode, minted.body).toBe(200)
   const stored = db.prepare('SELECT scope_json FROM delegations WHERE id = ?').get(minted.json().id) as { scope_json: string }
   expect(JSON.parse(stored.scope_json)).toEqual({ tools: [{ tool, commands: [canonical] }] })
-  const classification = classifyDelegatedCommand(adapter, execution)
-  expect(() => checkDelegation(stored.scope_json, false, adapter, classification.command, classification.effect)).not.toThrow()
+  const classification = classifyDelegatedCommand(adapter!, execution)
+  expect(() => checkDelegation(stored.scope_json, false, adapter!, classification.command, classification.effect)).not.toThrow()
   const exchanged = exchangeDelegation(db, minted.json().token)
   const delegated = { authorization: `Bearer ${exchanged.accessToken}` }
   const run = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers: delegated, payload: { args: [...execution] } })
@@ -880,14 +877,10 @@ test.each([
 })
 
 test('Kubernetes token preparation requires an exact writable pick before resolving credentials', async () => {
-  await app.close()
   db.exec(`UPDATE tools SET enabled = 1, native_settings = '{"allowWrites":true,"acquireCredential":true}' WHERE name = 'kubernetes-axi'`)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-kubernetes')), audit: new Audit(db),
-    adapters: [await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
-      join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))],
-    environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
-  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  await useApp('kubernetes-hosted', async () => [await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+    join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))], true)
+  seedOwnerSession()
   for (const [config, extra, expected] of [
     ['wide', ['--tool', 'kubernetes-axi', '--write'], 'DELEGATED_SCOPE_DENIED'],
     ['readonly', ['--exact', 'kubernetes-axi:create token'], 'DELEGATED_SCOPE_DENIED'],
@@ -913,17 +906,15 @@ test.each([
   { grant: 'apply', operation: 'apply', readOnly: true, code: 'DELEGATED_SCOPE_DENIED' },
   { grant: 'preview', operation: 'apply', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
 ])('$grant authorizes saved $operation continuations before secret access, readOnly=$readOnly (R23)', async ({ grant, operation, readOnly, code }) => {
-  await app.close()
-  const root = join(directory, 'requests')
+  const root = join(sharedDir, 'k8s-requests')
   const reference = credentials.replaceCredential('kubernetes-axi', { origin: 'https://cluster.synthetic.test', auth: 'token',
     namespace: 'synthetic', certificateAuthority: 'CANARY-CA', token: 'CANARY-kubernetes-token' }, 0, 'synthetic-development-user', Date.now())
   db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true,"acquireCredential":true}', 'kubernetes-axi')
-  const adapter = await createKubernetesAdapter({ getCredential: async () => { throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED') },
-    getSettings: () => ({ allowWrites: true, acquireCredential: true }) }, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), root)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls-continuations')), audit: new Audit(db),
-    adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+  const { adapters: [adapter] } = await useApp('kubernetes-continuations', async () => [await createKubernetesAdapter({
+    getCredential: async () => { throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED') },
+    getSettings: () => ({ allowWrites: true, acquireCredential: true }) }, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), root)])
   const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-    scope: { tools: [{ tool: 'kubernetes-axi', commands: [grant] }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    scope: { tools: [{ tool: 'kubernetes-axi', commands: [grant] }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
   const exchanged = exchangeDelegation(db, minted.token)
   const scope = createHash('sha256').update(JSON.stringify({ userId: 'synthetic-development-user',
     family: verifyPrincipal(db, exchanged.accessToken).familyId, reference })).digest('hex')
@@ -947,7 +938,7 @@ test.each([
 
 test.each(['expiry', 'role removal', 'creator disabled', 'password change'] as const)(
   '%s immediately removes a delegated session', async change => {
-    expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+    seedOwnerSession()
     const token = await mint(['--reusable'])
     expect((await cli(['login', '--token-stdin'], `${token}\n`, 'agent')).code).toBe(0)
     if (change === 'expiry') db.exec('UPDATE delegations SET expires_at = created_at')

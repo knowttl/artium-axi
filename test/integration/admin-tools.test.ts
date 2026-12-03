@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { createApp } from '../../src/server/app.js'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
@@ -34,7 +34,8 @@ import { checkRawApiPolicy } from '../../src/server/policy/policy.js'
 import { adminCredentialSchema, adminInstanceSchema, adminRoleSchema, adminToolSchema, errorResponseSchema, healthSchema, loginResponseSchema, toolsResponseSchema } from '../../src/shared/api.js'
 import { toolsView, toolView } from '../../src/cli/views.js'
 import { errors, type ErrorCode } from '../../src/shared/errors.js'
-import { FakeTokenTransport, azureTestTenant } from '../fixtures/azure-token-transport.js'
+import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
+import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { seedToolUser } from '../fixtures/tokens.js'
 import { fakeTool } from '../fake-tool/tool.js'
 import { CredentialProfile, loadCredentialProfile } from '../../src/server/adapters/credential-profile.js'
@@ -48,6 +49,10 @@ import { preflight } from '../../src/server/health/preflight.js'
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
   return { ...original, spawn: vi.fn(original.spawn) }
+})
+vi.mock('../../src/server/credential-tls.js', async importOriginal => {
+  const original = await importOriginal<typeof import('../../src/server/credential-tls.js')>()
+  return { ...original, credentialFetch: vi.fn(original.credentialFetch) }
 })
 
 let directory: string
@@ -91,60 +96,124 @@ function request(method: string, path: string, body?: unknown, proof = headers) 
   return fetch(`${url}/v1/admin/tools${path}`, { method, headers: body === undefined ? withoutContentType : proof,
     body: body === undefined ? undefined : JSON.stringify(body) })
 }
-async function adminHeaders(username = 'synthetic-user') {
-  const login = await fetch(`${url}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
+let sharedDb: Database.Database
+let sharedApp: ReturnType<typeof createApp>
+let sharedRunner: Runner
+let sharedStore: MutableCredentialStore
+let baseAdapters: Adapter<unknown>[]
+let basePrepares: Adapter<unknown>['prepare'][]
+let baseSchemas: Adapter<unknown>['credentialSchema'][]
+let sharedUrl: string
+let sharedNetwork: FakeTokenTransport
+let sharedCache: AzureTokenCache
+let sharedAdminHeaders: Record<string, string>
+let sharedOrdinaryHeaders: Record<string, string>
+let sharedBrowserCookie: string
+let resetStore: (targetDb?: Database.Database) => void
+
+async function loginHeaders(targetUrl: string, username: string) {
+  const login = await fetch(`${targetUrl}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ username, password: 'CANARY-local-password' }) })
   expect(login.status).toBe(200)
   const session = loginResponseSchema.parse(await login.json())
   if (session.status !== 'authenticated') throw new Error('Expected local login')
   const proof = { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json' }
-  const response = await fetch(`${url}/v1/auth/reauth`, { method: 'POST', headers: proof,
+  const response = await fetch(`${targetUrl}/v1/auth/reauth`, { method: 'POST', headers: proof,
     body: JSON.stringify({ password: 'CANARY-local-password' }) })
   expect(response.status).toBe(200)
   const { ticket } = await response.json() as { ticket: string }
   return { ...proof, 'x-artium-reauth-ticket': ticket }
+}
+async function adminHeaders(username = 'synthetic-user') {
+  if (username === 'synthetic-user') return { ...sharedAdminHeaders }
+  if (username === 'synthetic-ordinary') return { ...sharedOrdinaryHeaders }
+  return loginHeaders(url, username)
 }
 async function failure(response: Response, code: ErrorCode) {
   expect(response.status).toBe(errors[code].status)
   expect(await response.json()).toMatchObject({ error: { code } })
 }
 
-beforeEach(async () => {
+async function openSharedServer() {
+  sharedStore = createCredentialStore(sharedDb, provider)
+  const source = new EmbeddedSecretSource(sharedStore)
+  sharedNetwork = new FakeTokenTransport()
+  sharedCache = new AzureTokenCache(sharedNetwork)
+  baseAdapters = [createFalconAdapter(source), createVectraAdapter(source, join(directory, 'writes.log')),
+    createAzAdapter(source, join(directory, 'az-writes.log'), sharedCache)]
+  basePrepares = baseAdapters.map(adapter => adapter.prepare.bind(adapter))
+  baseSchemas = baseAdapters.map(adapter => adapter.credentialSchema)
+  sharedRunner = await Runner.create(join(directory, 'calls'))
+  sharedApp = createApp({ db: sharedDb, runner: sharedRunner, audit: new Audit(sharedDb), credentialStore: sharedStore,
+    environment: {}, adapters: baseAdapters, resolver: new SharedIdentityResolver(sharedStore, sharedDb) })
+  sharedUrl = await sharedApp.listen({ host: '127.0.0.1', port: 0 })
+}
+
+beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-admin-tools-'))
-  db = openStore(join(directory, 'data', 'artium.db'), provider)
-  await seedToolUser(db)
-  db.exec(`UPDATE users SET administrator = 1;
+  sharedDb = openStore(join(directory, 'data', 'artium.db'), provider)
+  await seedToolUser(sharedDb)
+  sharedDb.exec(`UPDATE users SET administrator = 1;
     INSERT INTO users (id, username, display_name, password_hash, must_change)
       SELECT 'synthetic-ordinary', 'synthetic-ordinary', 'Ordinary', password_hash, 0 FROM users LIMIT 1;
     INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-ordinary', 'synthetic-role'); UPDATE tools SET enabled = 1;`)
-  store = createCredentialStore(db, provider)
-  const source = new EmbeddedSecretSource(store)
-  network = new FakeTokenTransport()
-  cache = new AzureTokenCache(network)
-  adapters = [createFalconAdapter(source), createVectraAdapter(source, join(directory, 'writes.log')),
-    createAzAdapter(source, join(directory, 'az-writes.log'), cache)]
-  for (const adapter of adapters) {
-    const prepare = adapter.prepare.bind(adapter)
+  await openSharedServer()
+  sharedAdminHeaders = await loginHeaders(sharedUrl, 'synthetic-user')
+  sharedOrdinaryHeaders = await loginHeaders(sharedUrl, 'synthetic-ordinary')
+  const loginPage = await sharedApp.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
+  const login = await sharedApp.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
+    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
+  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
+  expect(login.statusCode).toBe(303)
+  sharedBrowserCookie = login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  sharedDb.exec('DELETE FROM audit')
+  resetStore = createStoreSnapshot(sharedDb)
+})
+
+beforeEach(async () => {
+  if (!sharedDb.open) {
+    sharedDb = openStore(join(directory, 'data', 'artium.db'), provider)
+    await openSharedServer()
+  }
+  db = sharedDb
+  store = sharedStore
+  runner = sharedRunner
+  app = sharedApp
+  url = sharedUrl
+  network = sharedNetwork
+  cache = sharedCache
+  adapters = baseAdapters
+  resetStore(db)
+  delete (network as Partial<FakeTokenTransport>).sendPostRequestAsync
+  network.requests.length = 0
+  network.status = 200
+  network.failure = undefined
+  network.response = { access_token: azureTestToken, token_type: 'Bearer', expires_in: 3600 }
+  adapters.length = basePrepares.length
+  for (let index = 0; index < basePrepares.length; index++) {
+    const adapter = adapters[index]!
+    const prepare = basePrepares[index]!
+    adapter.credentialSchema = baseSchemas[index]!
     vi.spyOn(adapter, 'prepare').mockImplementation(async (args, reference, input) => {
       const prepared = await prepare(args, reference, input)
       return { ...prepared, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'synthetic-health-output'],
         limits: { timeoutMs: 5000 } }
     })
   }
-  runner = await Runner.create(join(directory, 'calls'))
-  vi.spyOn(credentialTls, 'credentialFetch').mockRejectedValue(new Error('Unexpected synthetic network request'))
-  app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
-    resolver: new SharedIdentityResolver(store, db) })
-  url = await app.listen({ host: '127.0.0.1', port: 0 })
-  headers = await adminHeaders()
-  db.exec('DELETE FROM audit')
+  vi.mocked(credentialTls.credentialFetch).mockReset().mockRejectedValue(new Error('Unexpected synthetic network request'))
+  headers = { ...sharedAdminHeaders }
 })
 afterEach(async () => {
-  await app.close()
-  db.close()
+  if (app !== sharedApp) await app.close()
+  if (db !== sharedDb && db.open) db.close()
   vi.restoreAllMocks()
   vi.mocked(spawn).mockReset()
   vi.useRealTimers()
+})
+afterAll(async () => {
+  if (sharedApp) await sharedApp.close()
+  if (sharedDb?.open) sharedDb.close()
   rmSync(directory, { recursive: true, force: true })
 })
 
@@ -706,33 +775,19 @@ test('Falcon discovery and health report the preserved legacy RTR grant', async 
   expect(tool).toMatchObject({ status: 'ok', readOnly: false })
   expect(toolView(tool)).toContain('readOnly: false\n')
   expect(toolsView([tool])).toContain('falcon-axi,ok,"1.4.0",false,1\n')
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
-  const page = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi?tab=writes',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+  const cookie = await browserCookie()
+  const page = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi?tab=writes', headers: { cookie } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain('exact --execute/--confirm')
-  const advanced = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi?tab=advanced',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+  const advanced = await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi?tab=advanced', headers: { cookie } })
   expect(advanced.statusCode).toBe(200)
   expect(advanced.body).toContain('Current: named write permissions on.')
   expect(advanced.body).toContain('Omitting write settings disables the permissions those settings control.')
 })
 
 test('Kubernetes Advanced guidance describes admitted workflows and remaining exclusions', async () => {
-  // Regression T1: the rendered guidance incorrectly excluded admitted byte sessions and workspaces.
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
   const page = await app.inject({ method: 'GET', url: '/admin/tools/kubernetes-axi?tab=advanced',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain('Caller-owned workspaces support file inputs.')
   expect(page.body).toContain('Bounded watch, logs, exec, attach, apply, create, cp and port-forward sessions require explicit per-user grants; no sessions are granted by default.')
@@ -744,8 +799,6 @@ test('Kubernetes Advanced guidance describes admitted workflows and remaining ex
 })
 
 test('schema-driven replacement reaches the isolated runner and keeps secrets out of metadata', async () => {
-  await app.close()
-  runner = await Runner.create(join(directory, 'calls'))
   const profile = new CredentialProfile(profileSchema)
   const adapter = createVectraAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
   const prepare = adapter.prepare.bind(adapter)
@@ -753,6 +806,7 @@ test('schema-driven replacement reaches the isolated runner and keeps secrets ou
     ...await prepare(args, reference, input), executable: fakeTool.executable,
     args: [...fakeTool.args, 'hosted-profile', 'vectra-axi'],
   }))
+  runner = await Runner.create(join(directory, 'calls'))
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -779,7 +833,6 @@ test('schema-driven replacement reaches the isolated runner and keeps secrets ou
 test.each([
   { enabledPacks: ['security'] }, { enabledPacks: ['entra', 'unknown'] },
 ])('mg-axi rejects invalid pack selections without saving a credential: $enabledPacks', async ({ enabledPacks }) => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
@@ -812,7 +865,6 @@ test.each([
   { mode: 'application', auth: 'client-secret', token: undefined, clientSecret: 'CANARY-graph-secret',
     status: 200, revision: 1 },
 ])('mg-axi saving $mode credentials with mail enabled returns $status', async ({ mode, auth, token, clientSecret, status, revision }) => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
@@ -830,7 +882,6 @@ test.each([
 })
 
 test('mg-axi refuses enabling mail for an existing delegated credential', async () => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
@@ -866,7 +917,6 @@ test.each([
   { tool: 'vectra-axi', value: { kind: 'qux', apiVersion: '2.5', auth: 'oauth', origin: 'http://appliance.test', clientId: 'synthetic', clientSecret: 'CANARY-secret' } },
   { tool: 'vectra-axi', value: { kind: 'rux', apiVersion: '3.4', auth: 'oauth', origin: 'https://appliance.test?query', clientId: 'synthetic', clientSecret: 'CANARY-secret' } },
 ] as const)('published $tool rejects unusable replacement without overwriting credentials', async ({ tool, value }) => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile(tool, join(process.cwd(), `tools/node_modules/@knowttl/${tool}/axi-credential.schema.json`))!
   const source = new EmbeddedSecretSource(store)
@@ -887,7 +937,6 @@ test.each([
 })
 
 test.each(['PUT', 'PATCH'])('%s credential normalizes safe input and reports changes without secrets', async method => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))!
   const adapter = createVectraAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
@@ -925,7 +974,6 @@ test.each([
   { kind: 'qux', apiVersion: '2.5', auth: 'oauth', clientId: 'synthetic', clientSecret: 'CANARY-secret', origin: 'https://appliance.test:8443' },
   { kind: 'rux', apiVersion: '3.4', auth: 'oauth', clientId: 'synthetic', clientSecret: 'CANARY-secret', origin: 'https://[::1]:8443' },
 ])('published Vectra stores canonical origin $origin for $kind $auth', async value => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))!
   const adapter = createVectraAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
@@ -947,7 +995,7 @@ test.each([
     privateKey: 'CANARY-legacy-key', thumbprint: 'a'.repeat(40) },
 ])('schema activation leaves incompatible credentials replaceable: $auth', async value => {
   store.replaceCredential('mg-axi', value, 0, actor, 123)
-  await app.close()
+  runner = await Runner.create(join(directory, 'calls'))
   const profile = new CredentialProfile(profileSchema)
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [...adapters, adapter],
@@ -961,14 +1009,8 @@ test.each([
     .rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })
   await failure(await request('PUT', '/mg-axi/credential', { value, expectedRevision: 1, expectedToolRevision: 1 }), 'INVALID_INPUT')
 
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
   const page = await app.inject({ method: 'GET', url: '/admin/tools/mg-axi/instances/default',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(page.statusCode).toBe(200)
   expect(page.body).not.toContain('CANARY-')
   expect(page.body).toContain('action="/v1/admin/tools/mg-axi/instances/default/credential"')
@@ -985,14 +1027,8 @@ test.each([
   { tool: 'checkpoint-axi', help: 'Required region code for your tenant&#x27;s regional gateway: us, eu, ca, au, uk, uae or in. Obtain it from your tenant administrator. There is no default; URLs are not accepted.', otherHelp: 'Falcon API region, for example us-1.' },
   { tool: 'falcon-axi', help: 'Falcon API region, for example us-1.', otherHelp: 'Required region code for your tenant' },
 ])('$tool credential page displays provider-specific region guidance', async ({ tool, help, otherHelp }) => {
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
   const page = await app.inject({ method: 'GET', url: `/admin/tools/${tool}`,
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain(`${help}</span>`)
   expect(page.body).not.toContain(otherHelp)
@@ -1011,13 +1047,7 @@ test.each([false, true])('rendered Azure and Graph controls reflect enabled=%s w
   }
   db.prepare("UPDATE tools SET enabled = ? WHERE name = 'az-axi'").run(Number(enabled))
   db.prepare("UPDATE tools SET enabled = ? WHERE name = 'mg-axi'").run(Number(enabled))
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
-  const cookie = login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  const cookie = await browserCookie()
   for (const path of ['/admin', '/admin/tools', '/admin/tools/az-axi', '/admin/tools/az-axi/instances/default', '/admin/tools/mg-axi', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=writes', '/admin/roles']) {
     const page = await app.inject({ method: 'GET', url: path, headers: { cookie } })
     expect(page.statusCode).toBe(200)
@@ -1053,13 +1083,8 @@ test.each([
   ['checkpoint-axi', false], ['tenable-axi', false], ['awx-axi', false], ['ado-axi', false], ['mg-axi', false], ['falcon-axi', false], ['az-axi', false],
 ] as const)('%s displays its shared certificate field support', async (tool, supported) => {
   store.createInstance(tool, { name: 'certificate-support', description: '' }, values[tool], actor, Date.now())
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
   const page = await app.inject({ method: 'GET', url: `/admin/tools/${tool}/instances/certificate-support`,
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(page.statusCode, page.body).toBe(200)
   const { props } = JSON.parse(/data-astryx-props>(.*?)<\/script>/s.exec(page.body)![1]!) as { props: { certificates: { trust: { fills: boolean } } } }
   expect(props.certificates.trust.fills).toBe(supported)
@@ -1088,12 +1113,7 @@ test('the tools list and Instances tab report every instance, with SSH hosts sho
   }
   db.prepare(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled)
     VALUES ('synthetic-host', 'host.example', 22, '[]', '[]', 1)`).run()
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  const cookie = login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  const cookie = await browserCookie()
   const list = (await app.inject({ method: 'GET', url: '/admin/tools', headers: { cookie } })).body
   const { cells } = toolsTable(list)
   expect(cells('falcon-axi').Instances).toBe('2 instances')
@@ -1128,12 +1148,7 @@ test('the tools list and Instances tab report every instance, with SSH hosts sho
 })
 test('the tools list shows each Raw API mode and read-only raw tools offer only GET routes', async () => {
   db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'az-axi'").run()
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  const cookie = login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  const cookie = await browserCookie()
   const list = (await app.inject({ method: 'GET', url: '/admin/tools', headers: { cookie } })).body
   const { headings, cells } = toolsTable(list)
   expect(headings).toEqual(['Tool', 'Instances', 'State', 'Enabled', 'Writes', 'Raw API', 'Roles', 'Last checked'])
@@ -1194,12 +1209,7 @@ test.each([
   })
   await failure(await request('POST', '/ssh-axi/test', {}), 'INVALID_INPUT')
 
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  const cookie = login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  const cookie = await browserCookie()
   const page = await app.inject({ method: 'GET', url: '/admin/tools/ssh-axi', headers: { cookie } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain(configured ? 'Check per host' : 'Needs credential')
@@ -1588,7 +1598,6 @@ test.each([
   { status: 'ok', errorCode: null, output: ['print', 'remaining: 4999'] },
   { status: 'error', errorCode: 'CREDENTIAL_EXPIRED', output: ['failure', 'error: Bad credentials (HTTP 401)\ncode: UNKNOWN'] },
 ])('first GitHub device connection records $status health while disabled', async ({ status, errorCode, output }) => {
-  await app.close()
   db.prepare('UPDATE tools SET enabled = 0 WHERE name = ?').run('gh-axi')
   const network = fakeGithubDevice()
   const adapter = createGhAdapter(new EmbeddedSecretSource(store))
@@ -1622,7 +1631,6 @@ test.each([
 })
 
 test('disabled GitHub device connection checks its revision once runner capacity returns', async () => {
-  await app.close()
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   db.prepare('UPDATE tools SET enabled = 0 WHERE name = ?').run('gh-axi')
   fakeGithubDevice()
@@ -1671,7 +1679,6 @@ test('disabled GitHub device connection checks its revision once runner capacity
 })
 
 test('GitHub reconnect during an in-flight check checks the new revision while disabled', async () => {
-  await app.close()
   db.prepare('UPDATE tools SET enabled = 0 WHERE name = ?').run('gh-axi')
   store.replaceCredential('gh-axi', values['gh-axi'], 0, actor, Date.now())
   fakeGithubDevice()
@@ -1780,7 +1787,6 @@ test.each([
   { org: 'synthetic-org', auth: 'client-secret', tenantId: azureTestTenant,
     clientId: '22222222-2222-4222-8222-222222222222', clientSecret: 'CANARY-ado-client-secret' },
 ])('ADO retains $auth secrets only for the same identity and exposes a secret-free editor', async value => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const adapter = createAdoAdapter(new EmbeddedSecretSource(store))
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
@@ -1794,14 +1800,8 @@ test.each([
   expect(store.readCredential(store.findCredential('ado-axi')!)).toEqual({ ...value, project: 'Other Project' })
   expect(JSON.stringify(await saved.json())).not.toContain('CANARY-')
   await failure(await save('ado-axi', { ...identity, org: 'other-org' }, 2), 'INVALID_INPUT')
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
   const page = await app.inject({ method: 'GET', url: '/admin/tools/ado-axi',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(page.statusCode).toBe(200)
   expect(page.body).toContain('data-profile-field="org"')
   expect(page.body).toContain('data-profile-field="token"')
@@ -1821,7 +1821,6 @@ test.each([
   { tool: 'mg-axi', value: { mode: 'application', tenantId: azureTestTenant, clientId: values['mg-axi'].clientId,
     auth: 'federated', token: 'CANARY-federated' }, secret: 'token', changed: { mode: 'delegated', auth: undefined } },
 ] as const)('published $tool save retains $secret only for an unchanged identity ($changed)', async ({ tool, value, secret, changed }) => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile(tool, join(process.cwd(), `tools/node_modules/@knowttl/${tool}/axi-credential.schema.json`))!
   const source = new EmbeddedSecretSource(store)
@@ -2029,13 +2028,8 @@ test.each([
   await replace('awx-axi')
   const initial = await (await request('GET', '/awx-axi')).json()
   expect(initial.nativeSettings[grant]).toBeUndefined()
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
   const page = await app.inject({ method: 'GET', url: '/admin/tools/awx-axi?tab=writes',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(page.statusCode).toBe(200)
   const switchRow = (body: string) => {
     const [input] = fields(body, grant)
@@ -2046,7 +2040,7 @@ test.each([
   expect(enabled.status).toBe(200)
   expect(await enabled.json()).toMatchObject({ nativeSettings: { allowWrites: true, [grant]: true } })
   const grantedPage = await app.inject({ method: 'GET', url: '/admin/tools/awx-axi?tab=writes',
-    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+    headers: { cookie: await browserCookie() } })
   expect(switchRow(grantedPage.body)).toEqual({ checked: true, label })
   const disabled = await request('PATCH', '/awx-axi/write-access', { enabled: true, [grant]: false, expectedRevision: 3 })
   expect(disabled.status).toBe(200)
@@ -2231,9 +2225,8 @@ test('write-access change reports checking while its re-check runs, then ok with
 test('a write-access check stays pending while ordinary calls fill the runner and succeeds on the next free tick', async () => {
   await replace('az-axi')
   const current = await (await request('GET', '/az-axi')).json() as { revision: number }
-  await app.close()
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-  runner = await Runner.create(join(directory, 'calls'))
+  runner = await Runner.create(join(directory, 'calls-pending'))
   let completed!: () => void
   const terminal = new Promise<void>(resolve => { completed = resolve })
   let rejectedAgain!: () => void
@@ -2399,6 +2392,7 @@ test.each([
   const source = new EmbeddedSecretSource(store)
   const adapter = tool === 'az-axi' ? createAzAdapter(source, join(directory, 'az-writes.log'), cache)
     : createMgAdapter(source, join(directory, 'mg-writes.log'))
+  runner = await Runner.create(join(directory, 'calls'))
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters: [adapter],
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -2663,6 +2657,10 @@ test('manual tests share the administrator four-call quota and release it after 
   expect((await request('POST', '/falcon-axi/test', {})).status).toBe(200)
 })
 test('runner shutdown rejects a manual test without changing cached health', async () => {
+  runner = await Runner.create(join(directory, 'calls-shutdown'))
+  app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
+    resolver: new SharedIdentityResolver(store, db) })
+  url = await app.listen({ host: '127.0.0.1', port: 0 })
   await replace('falcon-axi')
   expect((await request('POST', '/falcon-axi/test', {})).status).toBe(200)
   const health = db.prepare('SELECT * FROM tool_health').all()
@@ -2828,7 +2826,6 @@ test('test admission audit failure prevents credential preparation and child cre
   expect(db.prepare('SELECT * FROM tool_health').all()).toEqual(health)
 })
 test('Graph canonical credential can be tested while disabled and enabled for audited fake reads', async () => {
-  await app.close()
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'mg-writes.log'), profile)
@@ -3392,13 +3389,7 @@ test('the tool and role pages offer the Raw API controls', async () => {
 })
 
 async function browserCookie() {
-  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
-  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
-  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
-    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
-  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
-  expect(login.statusCode).toBe(303)
-  return login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+  return sharedBrowserCookie
 }
 
 test.each((Object.keys(values) as ToolName[]).filter(tool => tool !== 'ssh-axi'))('%s Add and Edit sheets and their page data carry no saved credential value', async tool => {
