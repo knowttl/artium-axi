@@ -27,6 +27,7 @@ function plan(...args: string[]) {
   expect(result.status, result.stdout + result.stderr).toBe(0)
   return decode(result.stdout) as { mode: string; base: string | null; changed: string[];
     tests: string[]; checks: string[][]; inputSha256: string; reasons: string[];
+    packages: { run: boolean; matched: string[]; reason: string };
     containers: { run: boolean; matched: string[]; reason: string } }
 }
 
@@ -167,13 +168,13 @@ test.each([
   ['skill/artium-axi/SKILL.md', '# Updated runtime guidance\n'],
 ])('%s retains all bundle consumers and installed-package journeys', (path, content) => {
   write(path, content)
-  expect(plan()).toMatchObject({ mode: 'affected', tests: [
-    'src/cli/session.test.ts', 'test/cli.test.ts', 'test/client-package.test.ts',
+  expect(plan()).toMatchObject({ mode: 'affected', packages: { run: true, matched: [path] }, tests: [
+    'src/cli/session.test.ts', 'test/cli.test.ts',
     'test/integration/api.test.ts', 'test/integration/beyondtrust.test.ts', 'test/integration/checkpoint.test.ts',
     'test/integration/cli-auth.test.ts', 'test/integration/file-input.test.ts', 'test/integration/hybrid.test.ts',
     'test/integration/mg-mail-transfers.test.ts', 'test/integration/tool-skills.test.ts',
-    'test/integration/transfers.test.ts', 'test/npm-package.test.ts',
-  ] })
+    'test/integration/transfers.test.ts',
+  ], checks: expect.arrayContaining([['pnpm', 'test:packages']]) })
 })
 
 test('server changes include transitive re-exports, dynamic imports, the server journeys and the security core', () => {
@@ -216,39 +217,59 @@ test('migrations select the store dependents without the full suite', () => {
 
 test('shared API changes select cli and server journeys without the full suite', () => {
   write('src/shared/api.ts', 'export const value = 2\n')
-  const { mode, tests } = plan()
-  expect(mode).toBe('affected')
-  expect(tests).toEqual(expect.arrayContaining(['src/cli/session.test.ts', 'test/cli.test.ts',
-    'test/integration/api.test.ts', 'test/integration/transfers.test.ts', 'test/npm-package.test.ts']))
-  expect(tests).not.toContain('test/integration/shodan-reads.test.ts')
+  const result = plan()
+  expect(result.mode).toBe('affected')
+  expect(result.tests).toEqual(expect.arrayContaining(['src/cli/session.test.ts', 'test/cli.test.ts',
+    'test/integration/api.test.ts', 'test/integration/transfers.test.ts']))
+  expect(result.tests).not.toContain('test/integration/shodan-reads.test.ts')
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.packages).toMatchObject({ run: true, matched: ['src/shared/api.ts'] })
+  expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
 })
 
-test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts', 'src/shared/errors.ts',
+test.each(['src/server/app.ts', 'src/server/config.ts', 'src/server/adapters/types.ts',
   'vitest.config.ts', 'tsconfig.scripts.json', 'test/fixtures/input.json', 'unowned.txt', '.github/workflows/release.yml',
   'scripts/lint.ts', 'scripts/flaky-test-patterns.ts'])(
-  '%s requires the full suite without container acceptance', path => {
+  '%s requires the full suite without package or container stages', path => {
     write(path, '{"changed":true}\n')
-    expect(plan()).toMatchObject({ mode: 'full', containers: { run: false, matched: [] }, checks: [
+    expect(plan()).toMatchObject({ mode: 'full', packages: { run: false, matched: [] }, containers: { run: false, matched: [] }, checks: [
       ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
       ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
     ] })
   })
 
-test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-lock.yaml', 'test/fake-service/fixture.ts'])(
-  '%s requires the full suite and container acceptance', path => {
+test('src/shared/errors.ts requires the full suite and package acceptance without container acceptance', () => {
+  write('src/shared/errors.ts', 'export const changed = true\n')
+  expect(plan()).toMatchObject({ mode: 'full', packages: { run: true, matched: ['src/shared/errors.ts'] }, containers: { run: false, matched: [] }, checks: [
+    ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+    ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+    ['pnpm', 'test:packages'],
+  ] })
+})
+
+test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-lock.yaml'])(
+  '%s requires the full suite, package acceptance and container acceptance', path => {
     write(path, '{"changed":true}\n')
-    expect(plan()).toMatchObject({ mode: 'full', containers: { run: true, matched: [path] }, checks: [
+    expect(plan()).toMatchObject({ mode: 'full', packages: { run: true, matched: [path] }, containers: { run: true, matched: [path] }, checks: [
       ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
       ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
-      ['pnpm', 'test:containers'],
+      ['pnpm', 'test:packages'], ['pnpm', 'test:containers'],
     ] })
   })
 
-test('README changes retain the installed-package journeys without server tests', () => {
-  write('README.md', '# Updated package documentation\n')
-  expect(plan()).toMatchObject({ mode: 'affected', tests: ['test/client-package.test.ts', 'test/npm-package.test.ts'],
-    checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'exec', 'vitest', 'run',
-      'test/client-package.test.ts', 'test/npm-package.test.ts']] })
+test('test/fake-service/fixture.ts requires the full suite and container acceptance without package acceptance', () => {
+  write('test/fake-service/fixture.ts', 'export const changed = true\n')
+  expect(plan()).toMatchObject({ mode: 'full', packages: { run: false, matched: [] }, containers: { run: true, matched: ['test/fake-service/fixture.ts'] }, checks: [
+    ['node', 'scripts/errors-reference.ts'], ['node', 'scripts/upstream-inventory.mjs'],
+    ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'],
+    ['pnpm', 'test:containers'],
+  ] })
+})
+
+test.each(['README.md', 'LICENSE'])('%s changes retain the installed-package journeys without server tests', path => {
+  write(path, '# Updated package documentation\n')
+  expect(plan()).toMatchObject({ mode: 'affected', tests: [], packages: { run: true, matched: [path] },
+    checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'test:packages']] })
 })
 
 test('staged, unstaged and untracked inputs all contribute to selection and identity', () => {
@@ -356,10 +377,24 @@ test('multiple merge bases fall back instead of choosing one arbitrarily', () =>
   expect(plan()).toMatchObject({ mode: 'full', base: null, reasons: ['missing or ambiguous ancestor base'] })
 })
 
-test('release and periodic full override includes otherwise unrelated tests', () => {
+test('release and periodic full override includes otherwise unrelated tests and separate suites', () => {
   write('docs/guide.md', '# Guide changed\n')
-  expect(plan('--full')).toMatchObject({ mode: 'full', reasons: ['explicit full suite'],
-    tests: expect.arrayContaining(['src/server/unrelated.test.ts']) })
+  const result = plan('--full')
+  expect(result).toMatchObject({
+    mode: 'full',
+    reasons: ['explicit full suite'],
+    packages: { run: true, reason: 'explicit full suite; running pnpm test:packages' },
+    containers: { run: true, reason: 'explicit full suite; running pnpm test:containers' },
+    tests: expect.arrayContaining(['src/server/unrelated.test.ts']),
+    checks: expect.arrayContaining([
+      ['pnpm', 'exec', 'vitest', 'run'],
+      ['pnpm', 'test:packages'],
+      ['pnpm', 'test:browser'],
+      ['pnpm', 'test:containers'],
+    ]),
+  })
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.tests).not.toContain('test/client-package.test.ts')
 })
 
 test('the executable runs the selected reference check', () => {
@@ -525,7 +560,7 @@ process.exit(existsSync(other) ? 0 : 9)
 
 function concurrentFixture() {
   write('scripts/handshake.mjs', handshake)
-  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started","test:containers":"node -e \\"\\""}}\n')
+  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started","test:packages":"node -e \\"\\"","test:browser":"node -e \\"\\"","test:containers":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/handshake.test.ts'] } }\n")
@@ -601,8 +636,9 @@ test.each([
   },
   {
     path: 'scripts/build.mjs',
-    owners: ['test/admin-client-assets.test.ts', 'test/cli.test.ts', 'test/client-package.test.ts', 'test/npm-package.test.ts', 'test/integration/api.test.ts', 'test/release-workflow.test.ts'],
+    owners: ['test/admin-client-assets.test.ts', 'test/cli.test.ts', 'test/integration/api.test.ts', 'test/release-workflow.test.ts'],
     excluded: 'test/integration/shodan-reads.test.ts',
+    packages: true,
     containers: true,
     extraCheck: ['pnpm', 'test:containers'],
   },
@@ -610,22 +646,25 @@ test.each([
     path: 'scripts/build-admin-client.mjs',
     owners: ['test/admin-client-assets.test.ts', 'test/integration/admin-tools.test.ts', 'test/integration/api.test.ts'],
     excluded: 'test/integration/shodan-reads.test.ts',
+    packages: false,
     containers: true,
     extraCheck: ['pnpm', 'test:containers'],
   },
   {
     path: 'scripts/build-cli.mjs',
-    owners: ['src/cli/session.test.ts', 'test/cli.test.ts', 'test/npm-package.test.ts'],
+    owners: ['src/cli/session.test.ts', 'test/cli.test.ts'],
     excluded: 'test/integration/shodan-reads.test.ts',
+    packages: true,
     containers: true,
     extraCheck: ['pnpm', 'test:containers'],
   },
   {
     path: 'scripts/build-npm.mjs',
-    owners: ['test/client-package.test.ts', 'test/npm-package.test.ts'],
+    owners: [],
     excluded: 'test/integration/shodan-reads.test.ts',
+    packages: true,
     containers: true,
-    extraCheck: ['pnpm', 'test:containers'],
+    extraCheck: ['pnpm', 'test:packages'],
   },
   {
     path: 'scripts/build-inputs.mjs',
@@ -725,12 +764,19 @@ test.each([
     containers: true,
     extraCheck: ['pnpm', 'test:containers'],
   },
-])('seeded change to $path selects its owning tests and container disposition', ({ path, owners, excluded, containers, extraCheck }) => {
+])('seeded change to $path selects its owning tests and container disposition', ({ path, owners, excluded, packages, containers, extraCheck }) => {
   write(path, 'export const changed = true\n')
   const result = plan()
   expect(result.mode).toBe('affected')
-  expect(result.tests).toEqual(expect.arrayContaining(owners))
+  if (owners.length) expect(result.tests).toEqual(expect.arrayContaining(owners))
   expect(result.tests).not.toContain(excluded)
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.tests).not.toContain('test/client-package.test.ts')
+  if (packages !== undefined) {
+    expect(result.packages.run).toBe(packages)
+    if (packages) expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
+    else expect(result.checks).not.toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
+  }
   expect(result.containers.run).toBe(containers)
   if (containers) expect(result.containers.matched).toEqual([path])
   else expect(result.containers.matched).toEqual([])
@@ -948,6 +994,76 @@ test('affected runtime gate schedules --check-owners and fails when a route adds
   expect(result.status, result.stdout + result.stderr).toBe(1)
   expect(result.stderr).toContain('src/server/adapters/unowned-adapter.ts')
 })
+
+test('packaging-path diffs run pnpm test:packages, unrelated diffs skip it, and --full runs all separate suites', () => {
+  write('package.json', JSON.stringify({
+    scripts: {
+      lint: 'node -e ""',
+      'test:packages': 'node scripts/fake-packages.mjs',
+      'test:browser': 'node scripts/fake-browser.mjs',
+      'test:containers': 'node scripts/fake-containers.mjs',
+    },
+  }) + '\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('scripts/fake-packages.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('packages-ran', 'ok')\n")
+  write('scripts/fake-browser.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('browser-ran', 'ok')\n")
+  write('scripts/fake-containers.mjs', "import { writeFileSync } from 'node:fs'; writeFileSync('containers-ran', 'ok')\n")
+  write('vitest.config.mjs', "export default { test: { include: ['src/server/feature.test.ts'] } }\n")
+  write('src/server/feature.test.ts', "import './bridge.js'\nimport { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Separate suites stage fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+  write('src/server/feature.ts', 'export const value = 2\n')
+  const unrelated = runGate()
+  expect(unrelated.status, unrelated.stdout + unrelated.stderr).toBe(0)
+  expect(unrelated.stdout).toContain('no packaging inputs changed; skipping pnpm test:packages')
+  expect(existsSync(join(directory, 'packages-ran'))).toBe(false)
+  expect(existsSync(join(directory, 'browser-ran'))).toBe(false)
+  expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
+
+  const preRelease = runGate('--full', '--fresh')
+  expect(preRelease.status, preRelease.stdout + preRelease.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok')
+  expect(readFileSync(join(directory, 'browser-ran'), 'utf8')).toBe('ok')
+  expect(readFileSync(join(directory, 'containers-ran'), 'utf8')).toBe('ok')
+
+  rmSync(join(directory, 'packages-ran'))
+  rmSync(join(directory, 'browser-ran'))
+  rmSync(join(directory, 'containers-ran'))
+  git('checkout', '--', 'src/server/feature.ts')
+
+  write('README.md', '# Packaging path change\n')
+  const packaging = runGate('--fresh')
+  expect(packaging.status, packaging.stdout + packaging.stderr).toBe(0)
+  expect(packaging.stdout).toContain('packaging inputs changed: README.md')
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok')
+  expect(existsSync(join(directory, 'browser-ran'))).toBe(false)
+  expect(existsSync(join(directory, 'containers-ran'))).toBe(false)
+
+  rmSync(join(directory, 'packages-ran'))
+  write('scripts/fake-packages.mjs', 'process.exit(21)\n')
+  git('add', 'scripts/fake-packages.mjs')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Seeded package failure')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('README.md', '# Packaging path failure\n')
+  const failed = runGate('--fresh')
+  expect(failed.status, failed.stdout + failed.stderr).toBe(21)
+})
+
+test.each(['test/npm-package.test.ts', 'test/client-package.test.ts', 'vitest.packages.config.ts'])(
+  'editing %s schedules pnpm test:packages without running it through default vitest', path => {
+    write(path, 'export const changed = true\n')
+    const result = plan()
+    expect(result.mode).toBe('affected')
+    expect(result.tests).toEqual([])
+    expect(result.packages).toMatchObject({ run: true, matched: [path] })
+    expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
+    expect(result.checks.some(check => check[1] === 'exec' && check[2] === 'vitest')).toBe(false)
+  })
 
 test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_WORKERS', () => {
   expect(resolveMaxWorkers(2)).toBe(2)

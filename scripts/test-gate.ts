@@ -95,16 +95,19 @@ function baseAffectedFiles(root: string, base: string, changed: string[], delete
   return propagateDependents(dependents, deleted)
 }
 
-type GroupName = 'adminInterface' | 'packages' | 'cli' | 'serverJourneys' | 'inventoryTests' | 'upstreamPinTests' | 'allIntegration' | 'allAdapters'
+type GroupName = 'adminInterface' | 'cli' | 'serverJourneys' | 'inventoryTests' | 'upstreamPinTests' | 'allIntegration' | 'allAdapters'
 type PathRule = {
   match: RegExp
   groups?: GroupName[]
   tests?: RegExp
+  packages?: boolean
   browser?: boolean
   axiCheck?: boolean
   catchAll?: boolean
 }
-type ContainerRule = { match: RegExp; reason: string }
+type InputRule = { match: RegExp; reason: string }
+
+const packageTestPattern = /^test\/(?:npm-package|client-package)\.test\.ts$/
 
 const generatedReferences = new Map([
   ['docs/errors.md', 'scripts/errors-reference.ts'],
@@ -197,9 +200,10 @@ const pathRules: PathRule[] = [
   { match: /^\.dockerignore$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, tests: /^test\/release-workflow\.test\.ts$/ },
   { match: /^scripts\/build-admin-client\.mjs$/, groups: ['adminInterface', 'serverJourneys'] },
-  { match: /^scripts\/build-cli\.mjs$/, groups: ['cli'] },
-  { match: /^scripts\/build-npm\.mjs$/, groups: ['packages'] },
-  { match: /^scripts\/build\.mjs$/, groups: ['adminInterface', 'cli', 'serverJourneys'], tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^scripts\/build-cli\.mjs$/, groups: ['cli'], packages: true },
+  { match: /^scripts\/build-npm\.mjs$/, packages: true },
+  { match: /^scripts\/build\.mjs$/, groups: ['adminInterface', 'cli', 'serverJourneys'], packages: true, tests: /^test\/release-workflow\.test\.ts$/ },
+  { match: /^vitest\.packages\.config\.ts$/, packages: true },
   { match: /^scripts\/build-(?:inputs|fake-service-image)\.mjs$/, tests: /^test\/fake-service-cleanup\.test\.ts$/ },
   { match: /^scripts\/axi-check\.ts$/, axiCheck: true, tests: /^test\/lint\.test\.ts$/ },
   { match: /^scripts\/(?:[a-z0-9-]+-inventory\.(?:ts|mjs)|upstream-inventory\.mjs|awx-parity\.mjs)$/, groups: ['inventoryTests', 'serverJourneys'] },
@@ -214,7 +218,21 @@ const pathRules: PathRule[] = [
   { match: /^tools\/integrity\.json$/, groups: ['upstreamPinTests', 'allAdapters', 'allIntegration', 'cli'] },
 ]
 
-const containerInputRules: ContainerRule[] = [
+const packageInputRules: InputRule[] = [
+  { match: /^(?:tools\/)?package\.json$/, reason: 'package manifest' },
+  { match: /^(?:tools\/)?pnpm-lock\.yaml$/, reason: 'dependency lockfile' },
+  { match: /^scripts\/build(?:-(?:cli|npm))?\.mjs$/, reason: 'client and npm package build scripts' },
+  { match: /^(?:README\.md|LICENSE)$/, reason: 'files allowlist package documentation' },
+  { match: /^skill\//, reason: 'files allowlist embedded skill' },
+  { match: /^bin\//, reason: 'packaged bin entrypoints' },
+  { match: /^src\/cli\//, reason: 'packaged client CLI source' },
+  { match: /^src\/shared\//, reason: 'shared modules bundled into the client CLI' },
+  { match: packageTestPattern, reason: 'package acceptance tests' },
+  { match: /^vitest\.packages\.config\.ts$/, reason: 'package test configuration' },
+  { match: /^test\/fixtures\/client-inputs(?:-setup)?\.ts$/, reason: 'package test tarball fixture' },
+]
+
+const containerInputRules: InputRule[] = [
   { match: /^Dockerfile$/, reason: 'production container image definition' },
   { match: /^\.dockerignore$/, reason: 'production container build context filter' },
   { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, reason: 'Docker Compose deployment definition' },
@@ -234,10 +252,8 @@ const containerInputRules: ContainerRule[] = [
 const groupPredicates: Record<GroupName, (file: string) => boolean> = {
   adminInterface: file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
     /^test\/integration\/admin-/.test(file),
-  packages: file => /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file),
   cli: file => file.startsWith('src/cli/') || /^test\/cli(?:[.-])/.test(file) ||
-    /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file) ||
-    /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file),
+    /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file),
   serverJourneys: file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file) ||
     /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file) ||
     file === 'test/tool-skills.test.ts',
@@ -267,7 +283,8 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     hash.update(JSON.stringify([file, bytes?.length ?? null]) + '\n')
     if (bytes) hash.update(bytes)
   }
-  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
+  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) &&
+    !packageTestPattern.test(file) && existsSync(resolve(root, file)))
   const deletedSources = changed.filter(file => !existsSync(resolve(root, file)) && deletableSourceRules.some(rule => rule.test(file)))
   const baseAffected = selectedBase !== null ? baseAffectedFiles(root, selectedBase, changed, deletedSources) : new Set<string>()
   const graphSeeds = [...new Set([...changed, ...(baseAffected ?? [])])].flatMap(file => {
@@ -288,14 +305,13 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     }
   }
   let runtime = false
-  let browser = false
+  let browser = full
   let axiCheck = false
   const add = (predicate: (file: string) => boolean) => tests.filter(predicate).forEach(file => selected.add(file))
   for (const [source, owned] of executableOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
   for (const [source, owned] of runtimeOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
   const groups: Record<GroupName, () => void> = {
     adminInterface: () => add(groupPredicates.adminInterface),
-    packages: () => add(groupPredicates.packages),
     cli: () => add(groupPredicates.cli),
     serverJourneys: () => add(groupPredicates.serverJourneys),
     inventoryTests: () => add(groupPredicates.inventoryTests),
@@ -303,20 +319,35 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     allIntegration: () => add(groupPredicates.allIntegration),
     allAdapters: () => add(groupPredicates.allAdapters),
   }
+  const packageMatches = selectedBase === null || diff === null
+    ? []
+    : changed.filter(file => packageInputRules.some(rule => rule.match.test(file)))
+  let packages = full
+    ? { run: true, matched: packageMatches, reason: 'explicit full suite; running pnpm test:packages' }
+    : selectedBase === null || diff === null
+      ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:packages' }
+      : packageMatches.length > 0
+        ? { run: true, matched: packageMatches, reason: `packaging inputs changed: ${packageMatches.join(', ')}` }
+        : { run: false, matched: [] as string[], reason: 'no packaging inputs changed; skipping pnpm test:packages' }
   const containerMatches = selectedBase === null || diff === null
     ? []
     : changed.filter(file => containerInputRules.some(rule => rule.match.test(file)))
-  const containers = selectedBase === null || diff === null
-    ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:containers' }
-    : containerMatches.length > 0
-      ? { run: true, matched: containerMatches, reason: `container inputs changed: ${containerMatches.join(', ')}` }
-      : { run: false, matched: [] as string[], reason: 'no container inputs changed; skipping pnpm test:containers' }
+  const containers = full
+    ? { run: true, matched: containerMatches, reason: 'explicit full suite; running pnpm test:containers' }
+    : selectedBase === null || diff === null
+      ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:containers' }
+      : containerMatches.length > 0
+        ? { run: true, matched: containerMatches, reason: `container inputs changed: ${containerMatches.join(', ')}` }
+        : { run: false, matched: [] as string[], reason: 'no container inputs changed; skipping pnpm test:containers' }
   if (full) reasons.push('explicit full suite')
   if (selectedBase === null || diff === null) reasons.push('missing or ambiguous ancestor base')
   for (const file of changed) {
     if (generatedReferences.has(file)) { referenceChecks.add(generatedReferences.get(file)!); continue }
     if (nonRuntimeRules.some(rule => rule.test(file))) continue
-    if (packageDocFiles.has(file)) { groups.packages(); continue }
+    if (packageDocFiles.has(file)) {
+      if (!packages.run) packages = { run: true, matched: [file], reason: `packaging inputs changed: ${file}` }
+      continue
+    }
     runtime = true
     if (!existsSync(resolve(root, file)) && !deletableSourceRules.some(rule => rule.test(file))) {
       reasons.push(`deleted runtime input: ${file}`)
@@ -326,6 +357,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     const matchedRules = pathRules.filter(candidate => candidate.match.test(file))
     if (matchedRules.length) {
       for (const rule of matchedRules) {
+        if (rule.packages && !packages.run) packages = { run: true, matched: [file], reason: `packaging inputs changed: ${file}` }
         if (rule.browser) browser = true
         if (rule.axiCheck) axiCheck = true
         if (rule.tests) add(test => rule.tests!.test(test))
@@ -335,20 +367,21 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     }
     reasons.push(`full-suite owner or unknown path: ${file}`)
   }
-  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !browser && !axiCheck && !containers.run)) {
+  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !packages.run && !browser && !axiCheck && !containers.run)) {
     reasons.push('empty affected selection')
   }
-  const mode = reasons.length ? 'full' : selected.size || browser || axiCheck || containers.run ? 'affected' : 'docs'
+  const mode = reasons.length ? 'full' : selected.size || packages.run || browser || axiCheck || containers.run ? 'affected' : 'docs'
   const checks = [...referenceChecks].map((script): [string, ...string[]] => ['node', script])
   if (mode === 'full' || runtime) checks.push(['node', 'scripts/upstream-inventory.mjs'],
     ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'])
   const selectedTests = mode === 'full' ? tests : [...selected].sort()
   if (selectedTests.length) checks.push(['pnpm', 'exec', 'vitest', 'run', ...(mode === 'full' ? [] : selectedTests)])
+  if (packages.run) checks.push(['pnpm', 'test:packages'])
   if (browser) checks.push(['pnpm', 'test:browser'])
   if (axiCheck) checks.push(['pnpm', 'test:axi'])
   if (containers.run) checks.push(['pnpm', 'test:containers'])
   return { mode, reasons: reasons.length ? reasons : [mode === 'docs' ? 'documentation and generated references' : 'import dependents and explicit runtime owners'],
-    base: selectedBase, head, inputSha256: hash.digest('hex'), node: process.version, changed, tests: selectedTests, checks, containers }
+    base: selectedBase, head, inputSha256: hash.digest('hex'), node: process.version, changed, tests: selectedTests, checks, packages, containers }
 }
 
 export function unownedAppModules(root: string) {
@@ -356,7 +389,8 @@ export function unownedAppModules(root: string) {
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
   if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
   const files = [...new Set((tracked + '\0' + untracked).split('\0').filter(Boolean))].sort()
-  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) && existsSync(resolve(root, file)))
+  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) &&
+    !packageTestPattern.test(file) && existsSync(resolve(root, file)))
   const { dependencies, dependents } = buildImportGraphs(root, files)
   const underApp = new Set(['src/server/app.ts'])
   for (const file of underApp) {
@@ -365,7 +399,7 @@ export function unownedAppModules(root: string) {
   const explicitOwnerRules = pathRules.filter(rule => !rule.catchAll)
   const ruleSelectsSurvivingCheck = (rule: PathRule) => {
     const specificGroups = (rule.groups ?? []).filter(group => group !== 'serverJourneys')
-    const hasSpecificTarget = Boolean(rule.browser || rule.axiCheck || rule.tests || specificGroups.length)
+    const hasSpecificTarget = Boolean(rule.packages || rule.browser || rule.axiCheck || rule.tests || specificGroups.length)
     if (!hasSpecificTarget) return false
     if (rule.tests !== undefined && !tests.some(test => rule.tests!.test(test))) return false
     if (specificGroups.some(group => !tests.some(groupPredicates[group]))) return false
@@ -425,7 +459,7 @@ function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, .
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
     const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
-    const streamed = args.includes('vitest') || args[0] === 'test:containers'
+    const streamed = args.includes('vitest') || args[0] === 'test:packages' || args[0] === 'test:containers'
     const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
     const chunks: Buffer[] = []
@@ -482,9 +516,10 @@ async function main() {
     console.log(encode({ reused: recorded }))
     return 0
   }
-  const stageChecks = new Set(['test:browser', 'test:axi', 'test:containers'])
+  const stageChecks = new Set(['test:packages', 'test:browser', 'test:axi', 'test:containers'])
   const stages = [
     plan.checks.filter(check => !stageChecks.has(check[1])),
+    plan.checks.filter(check => check[1] === 'test:packages'),
     plan.checks.filter(check => check[1] === 'test:browser'),
     plan.checks.filter(check => check[1] === 'test:axi'),
     plan.checks.filter(check => check[1] === 'test:containers'),
