@@ -94,8 +94,8 @@ Every selection checks `docs/errors.md` freshness with `scripts/errors-reference
 Changes or deletions of `docs/awx-parity-matrix.md` also select `scripts/awx-parity.mjs`; these generated-reference edits and other documentation-only edits select no runtime tests.
 README and license changes run `pnpm test:packages` without server tests.
 Freshness checks and types run for runtime changes.
-Run `pnpm test:gate --full` before every release; `--full` runs the full default Vitest suite plus `pnpm test:packages`, `pnpm test:browser` and `pnpm test:containers`.
-`pnpm test` runs the per-change Vitest suite (excluding `test/npm-package.test.ts` and `test/client-package.test.ts`, which run through `pnpm test:packages` on packaging-path diffs and `pnpm test:gate --full`).
+Every `pnpm test:gate` run executes `pnpm test:packages` as its own stage, including `pnpm test:gate --full` before every release.
+`pnpm test` runs the default Vitest suite (excluding `test/npm-package.test.ts` and `test/client-package.test.ts`, which run through `pnpm test:packages` on every `pnpm test:gate` run and `pnpm test:gate --full`).
 Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
 Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
 The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
