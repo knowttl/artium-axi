@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -9,8 +10,7 @@ import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
-let runtime: string
-let previousRuntimeDir: string | undefined
+let lockName: string
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
@@ -36,10 +36,9 @@ function plan(...args: string[]) {
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
-  runtime = mkdtempSync(join(tmpdir(), 'artium-gate-runtime-'))
-  previousRuntimeDir = process.env.XDG_RUNTIME_DIR
+  lockName = `test-gate-${randomUUID()}.lock`
   process.env.ARTIUM_AXI_GATE_RECORDS = records
-  process.env.XDG_RUNTIME_DIR = runtime
+  process.env.ARTIUM_AXI_GATE_LOCK_NAME = lockName
   write('.gitignore', 'node_modules\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
   copyFileSync(selector, join(directory, 'scripts/test-gate.ts'))
@@ -134,12 +133,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  const lockFile = hostLockPath()
   delete process.env.ARTIUM_AXI_GATE_RECORDS
-  if (previousRuntimeDir === undefined) delete process.env.XDG_RUNTIME_DIR
-  else process.env.XDG_RUNTIME_DIR = previousRuntimeDir
+  delete process.env.ARTIUM_AXI_GATE_LOCK_NAME
+  rmSync(lockFile, { force: true })
   rmSync(directory, { recursive: true, force: true })
   rmSync(records, { recursive: true, force: true })
-  rmSync(runtime, { recursive: true, force: true })
 })
 
 test('documentation selects only generated-reference validation', () => {
@@ -971,11 +970,27 @@ test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_
   expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
 })
 
-test('hostLockPath prefers XDG_RUNTIME_DIR and falls back to tmpdir', () => {
-  expect(hostLockPath({ XDG_RUNTIME_DIR: '/run/user/1000' })).toBe('/run/user/1000/artium-axi/test-gate.lock')
-  const fallback = hostLockPath({})
-  expect(fallback.startsWith(tmpdir())).toBe(true)
-  expect(fallback.endsWith('test-gate.lock')).toBe(true)
+test('hostLockPath uses a common per-user lock path regardless of XDG_RUNTIME_DIR and falls back to temp', () => {
+  const uid = process.getuid!()
+  const baseDir = mkdtempSync(join(tmpdir(), 'artium-lock-base-'))
+  const runtimeBase = join(baseDir, 'run-user')
+  const emptyRuntimeBase = join(baseDir, 'missing-run-user')
+  const tempBase = join(baseDir, 'tmp')
+  mkdirSync(join(runtimeBase, String(uid)), { recursive: true })
+  mkdirSync(tempBase, { recursive: true })
+  try {
+    const withXdg = hostLockPath({ XDG_RUNTIME_DIR: '/custom/runtime' }, { uid, runtimeBase, tempBase })
+    const withoutXdg = hostLockPath({}, { uid, runtimeBase, tempBase })
+    expect(withXdg).toBe(join(runtimeBase, String(uid), 'artium-axi', 'test-gate.lock'))
+    expect(withoutXdg).toBe(withXdg)
+
+    const fallbackWithXdg = hostLockPath({ XDG_RUNTIME_DIR: '/custom/runtime' }, { uid, runtimeBase: emptyRuntimeBase, tempBase })
+    const fallbackWithoutXdg = hostLockPath({}, { uid, runtimeBase: emptyRuntimeBase, tempBase })
+    expect(fallbackWithXdg).toBe(join(tempBase, `artium-axi-${uid}`, 'test-gate.lock'))
+    expect(fallbackWithoutXdg).toBe(fallbackWithXdg)
+  } finally {
+    rmSync(baseDir, { recursive: true, force: true })
+  }
 })
 
 async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000) {
@@ -986,7 +1001,7 @@ async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000) {
   }
 }
 
-function setupLockFixture(root: string, lintScript: string) {
+function setupLockFixture(root: string, lintScript: string, extraFiles: Record<string, string> = {}) {
   const writeAt = (path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -1002,6 +1017,7 @@ function setupLockFixture(root: string, lintScript: string) {
   copyFileSync(selector, join(root, 'scripts/test-gate.ts'))
   symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
   writeAt('scripts/hold-lint.mjs', lintScript)
+  for (const [path, text] of Object.entries(extraFiles)) writeAt(path, text)
   writeAt('package.json', '{"scripts":{"lint":"node scripts/hold-lint.mjs"}}\n')
   writeAt('vitest.config.mjs', "export default { test: { include: ['src/pass.test.ts'] } }\n")
   writeAt('src/pass.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
@@ -1012,28 +1028,73 @@ function setupLockFixture(root: string, lintScript: string) {
   gitAt('update-ref', 'refs/remotes/origin/main', 'HEAD')
 }
 
-test('a second test:gate run waits for the host lock and proceeds after normal exit or SIGTERM', async () => {
+test('a second test:gate run contends across differing XDG_RUNTIME_DIR environments and waits for grandchild shutdown on SIGTERM', async () => {
   const firstDir = mkdtempSync(join(tmpdir(), 'artium-lock-first-'))
   const secondDir = mkdtempSync(join(tmpdir(), 'artium-lock-second-'))
   const stateDir = mkdtempSync(join(tmpdir(), 'artium-lock-state-'))
   const startedMarker = join(stateDir, 'first-started')
   const releaseMarker = join(stateDir, 'release-first')
   const finishedMarker = join(stateDir, 'first-finished')
+  const grandchildStoppingMarker = join(stateDir, 'grandchild-stopping')
+  const allowGrandchildExitMarker = join(stateDir, 'allow-grandchild-exit')
+  const grandchildExitedMarker = join(stateDir, 'grandchild-exited')
   const secondObserved = join(stateDir, 'second-observed')
   try {
     setupLockFixture(firstDir, `
+import { spawn } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
-writeFileSync(${JSON.stringify(startedMarker)}, 'started')
+const child = spawn(process.execPath, ['scripts/grandchild.mjs'], { stdio: 'ignore' })
+process.on('SIGTERM', () => process.exit(0))
 const deadline = Date.now() + 20_000
 while (!existsSync(${JSON.stringify(releaseMarker)}) && Date.now() < deadline) await new Promise(done => setImmediate(done))
+child.kill('SIGTERM')
+await new Promise(done => child.on('close', done))
 writeFileSync(${JSON.stringify(finishedMarker)}, 'finished')
-`)
+`, {
+      'scripts/grandchild.mjs': `
+import { existsSync, writeFileSync } from 'node:fs'
+let stopping = false
+process.on('SIGTERM', () => {
+  stopping = true
+  writeFileSync(${JSON.stringify(grandchildStoppingMarker)}, 'stopping')
+})
+writeFileSync(${JSON.stringify(startedMarker)}, 'started')
+const deadline = Date.now() + 20_000
+while (!stopping && Date.now() < deadline) await new Promise(done => setImmediate(done))
+if (stopping) {
+  while (!existsSync(${JSON.stringify(allowGrandchildExitMarker)}) && Date.now() < deadline) await new Promise(done => setImmediate(done))
+  writeFileSync(${JSON.stringify(grandchildExitedMarker)}, 'exited')
+}
+`,
+    })
     setupLockFixture(secondDir, `
 import { existsSync, writeFileSync } from 'node:fs'
-writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(finishedMarker)}) ? 'after-first' : 'overlapped')
+const status = existsSync(${JSON.stringify(finishedMarker)})
+  ? 'after-first'
+  : existsSync(${JSON.stringify(grandchildExitedMarker)})
+    ? 'after-grandchild'
+    : 'overlapped'
+writeFileSync(${JSON.stringify(secondObserved)}, status)
 `)
-    const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ARTIUM_AXI_GATE_RECORDS: records }
-    const spawnGate = (cwd: string) => {
+    const envWithXdg: NodeJS.ProcessEnv = {
+      ...process.env,
+      XDG_RUNTIME_DIR: join(stateDir, 'custom-xdg-runtime'),
+      TMPDIR: join(stateDir, 'tmp-a'),
+      ARTIUM_AXI_GATE_RECORDS: records,
+      ARTIUM_AXI_GATE_LOCK_NAME: lockName,
+    }
+    const envWithoutXdg: NodeJS.ProcessEnv = {
+      ...process.env,
+      TMPDIR: join(stateDir, 'tmp-b'),
+      ARTIUM_AXI_GATE_RECORDS: records,
+      ARTIUM_AXI_GATE_LOCK_NAME: lockName,
+    }
+    delete envWithoutXdg.XDG_RUNTIME_DIR
+    mkdirSync(envWithXdg.XDG_RUNTIME_DIR!, { recursive: true })
+    mkdirSync(envWithXdg.TMPDIR!, { recursive: true })
+    mkdirSync(envWithoutXdg.TMPDIR!, { recursive: true })
+
+    const spawnGate = (cwd: string, env: NodeJS.ProcessEnv) => {
       const child = spawn(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
       let stderr = ''
       child.stderr.setEncoding('utf8')
@@ -1044,32 +1105,36 @@ writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(fin
       return { child, getStderr: () => stderr, exit }
     }
 
-    const first = spawnGate(firstDir)
+    const first = spawnGate(firstDir, envWithXdg)
     await waitForCondition(() => existsSync(startedMarker))
-    const second = spawnGate(secondDir)
+    const second = spawnGate(secondDir, envWithoutXdg)
     await waitForCondition(() => second.getStderr().includes('waiting for another test:gate run to finish'))
     expect(existsSync(secondObserved)).toBe(false)
+    writeFileSync(allowGrandchildExitMarker, 'go')
     writeFileSync(releaseMarker, 'go')
     const [firstResult, secondResult] = await Promise.all([first.exit, second.exit])
     expect(firstResult.code, first.getStderr()).toBe(0)
     expect(secondResult.code, second.getStderr()).toBe(0)
     expect(readFileSync(secondObserved, 'utf8')).toBe('after-first')
 
-    unlinkSync(startedMarker)
-    unlinkSync(releaseMarker)
-    unlinkSync(finishedMarker)
-    unlinkSync(secondObserved)
+    for (const marker of [startedMarker, releaseMarker, finishedMarker, grandchildStoppingMarker,
+      allowGrandchildExitMarker, grandchildExitedMarker, secondObserved]) {
+      rmSync(marker, { force: true })
+    }
 
-    const interrupted = spawnGate(firstDir)
+    const interrupted = spawnGate(firstDir, envWithXdg)
     await waitForCondition(() => existsSync(startedMarker))
-    const waiter = spawnGate(secondDir)
+    const waiter = spawnGate(secondDir, envWithoutXdg)
     await waitForCondition(() => waiter.getStderr().includes('waiting for another test:gate run to finish'))
     expect(existsSync(secondObserved)).toBe(false)
     interrupted.child.kill('SIGTERM')
+    await waitForCondition(() => existsSync(grandchildStoppingMarker))
+    expect(existsSync(secondObserved)).toBe(false)
+    writeFileSync(allowGrandchildExitMarker, 'go')
     const [interruptedResult, waiterResult] = await Promise.all([interrupted.exit, waiter.exit])
     expect(interruptedResult.signal).toBe('SIGTERM')
     expect(waiterResult.code, waiter.getStderr()).toBe(0)
-    expect(existsSync(secondObserved)).toBe(true)
+    expect(readFileSync(secondObserved, 'utf8')).toBe('after-grandchild')
   } finally {
     rmSync(firstDir, { recursive: true, force: true })
     rmSync(secondDir, { recursive: true, force: true })
