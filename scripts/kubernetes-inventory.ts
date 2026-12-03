@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirEntriesSync } from './sorted-readdir.mjs'
 import { build } from 'esbuild'
 const compiled = await build({ entryPoints: ['src/shared/kubernetes.ts'], bundle: true, write: false, format: 'esm', platform: 'node' })
 const { kubernetesHostedCommands } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`) as typeof import('../src/shared/kubernetes.js')
@@ -61,7 +62,7 @@ const workflows = [
   ['confirm', 'confirm <request-key> --digest <exact-digest>', 'write'], ['server-dry-run', 'server-dry-run -- <mutation>', 'write'],
 ].map(([command, usage, effect]) => ({ command, usage, effect, flags: { help: 'boolean', ...(command === 'confirm' ? { digest: 'value' } : {}) } }))
 function files(path: string): string[] {
-  return readdirSync(new URL(path, base), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+  return sortedReaddirEntriesSync(new URL(path, base))
     .flatMap(entry => entry.isDirectory() ? files(`${path}/${entry.name}`) : [`${path}/${entry.name}`])
 }
 const sources = ['package.json', 'axi-credential.schema.json', 'command-metadata.json', 'kubectl-pins.json',

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 import { pathToFileURL } from 'node:url'
 import { DOMAINS } from '../tools/node_modules/@knowttl/awx-axi/dist/cli.js'
 import { createSkillMarkdown } from '../tools/node_modules/@knowttl/awx-axi/dist/skill.js'
@@ -43,7 +44,7 @@ for (const command of ['home', 'doctor', 'auth status']) commands.push({ command
 for (const command of ['auth login', 'auth logout', 'setup', 'config path', 'profile list', 'update']) {
   commands.push({ command, effect: 'blocked', flags: { help: 'boolean' }, positionals: { names: [], required: 0 } })
 }
-const sources = readdirSync(new URL('dist/', packageRoot), { recursive: true }).filter(path => path.endsWith('.js')).sort()
+const sources = sortedReaddirSync(new URL('dist/', packageRoot), { recursive: true }).filter(path => path.endsWith('.js'))
   .map(path => ({ path: `dist/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/${path}`, packageRoot))).digest('hex') }))
 const skill = createSkillMarkdown().replace('Raw writes refuse `bulk/job_launch/`.', 'Raw writes refuse `bulk/job_launch/`.\n' + tokenIssuanceHelp)
 export const data = { generatedBy: 'scripts/awx-inventory.mjs', tool: 'awx-axi', ...pin,

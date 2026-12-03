@@ -15,7 +15,7 @@ beforeEach(() => {
   mkdirSync(join(directory, 'scripts'))
   copyFileSync(resolve('scripts/lint.ts'), join(directory, 'scripts/lint.ts'))
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
-  for (const name of ['tls-policy', 'flaky-test-patterns', 'scoped-pins', 'axi-check']) write(`scripts/${name}.ts`, 'export {}\n')
+  for (const name of ['tls-policy', 'flaky-test-patterns', 'scoped-pins', 'sorted-readdir-check', 'axi-check']) write(`scripts/${name}.ts`, 'export {}\n')
   for (const name of ['', '.scripts', '.axi-check', '.client']) {
     write(`tsconfig${name}.json`, '{"compilerOptions":{"noEmit":true,"strict":true,"types":[],"skipLibCheck":true},"include":["src/**/*.ts"]}\n')
   }
@@ -32,7 +32,7 @@ function lint() {
 test('a clean tree passes every check', () => {
   const result = lint()
   expect(result.status, result.stderr).toBe(0)
-  expect(result.stderr.match(/lint: ok /g)).toHaveLength(8)
+  expect(result.stderr.match(/lint: ok /g)).toHaveLength(9)
 })
 
 test('a type error and a failing script check both fail lint with their diagnostics while the other checks still report', () => {
@@ -45,7 +45,7 @@ test('a type error and a failing script check both fail lint with their diagnost
   expect(result.stderr).toContain('lint: FAILED tsc -p tsconfig.client.json')
   expect(result.stderr).toContain("client/broken.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'")
   expect(result.stderr).toContain('lint: FAILED scripts/scoped-pins.ts')
-  expect(result.stderr.match(/lint: ok /g)).toHaveLength(6)
+  expect(result.stderr.match(/lint: ok /g)).toHaveLength(7)
 })
 
 test('runs at most two checks concurrently', () => {

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirEntriesSync } from './sorted-readdir.mjs'
 
 type Command = { command: string, flags: Record<string, string> }
 type NativeCommand = { name: string, positional?: string }
@@ -25,7 +26,7 @@ const commands = [{ command: 'home', flags: globalFlags, effect: 'read', positio
   ...admitted.map(entry => ({ ...entry, effect: writeCommands.includes(entry.command) ? 'write' : 'read',
     positional: metadata.commands.find(command => command.name === entry.command)?.positional ?? null }))]
 function files(path: string): string[] {
-  return readdirSync(new URL(path, base), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => entry.isDirectory()
+  return sortedReaddirEntriesSync(new URL(path, base)).flatMap(entry => entry.isDirectory()
     ? files(`${path}/${entry.name}`) : [`${path}/${entry.name}`])
 }
 const sources = ['package.json', 'artium-invocations.json', ...files('.typescript-build'), ...files('native/prebuilds'),

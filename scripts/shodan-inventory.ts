@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 
 interface Command { command: string, operation?: string, effect: string, cost?: string, flags: string[], arguments: { name: string }[], selectors?: string[], outputSchema?: object }
 const root = new URL('../tools/', import.meta.url)
@@ -46,7 +47,7 @@ const datasetSchemas = ['description', 'size'].map(field => {
   return { ...dataSchema, properties: { ...dataSchema.properties, items: { ...dataSchema.properties.items, items: item } } }
 })
 const sources = ['package.json', 'command-inventory.json', 'axi-credential.schema.json', 'bin/shodan-axi.js',
-  ...readdirSync(source('dist/')).filter(name => name.endsWith('.js')).sort().map(name => `dist/${name}`),
+  ...sortedReaddirSync(source('dist/')).filter(name => name.endsWith('.js')).map(name => `dist/${name}`),
   'skills/shodan-axi/SKILL.md'].map(path => ({ path,
   sha256: createHash('sha256').update(readFileSync(source(path))).digest('hex') }))
 const output = JSON.stringify({ generatedBy: 'scripts/shodan-inventory.ts', tool: 'shodan-axi', package: pkg.name,

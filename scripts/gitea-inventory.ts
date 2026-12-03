@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 
 type Flag = { type: 'boolean' | 'string', short?: string, gap?: string, multiple?: boolean }
 type Command = { path: string[], effect: string, flags: Record<string, Flag> }
@@ -24,7 +25,7 @@ const commands = inventory.commands.filter(entry => (['read', 'download'].includ
     repeatableFlags: Object.entries(entry.flags).filter(([name, flag]) => flag.multiple && !unsafeOverrides.includes(name) && !flag.gap).map(([name]) => name) }))
 const sources = ['package.json', 'axi-credential.schema.json', 'README.md', 'generated/SKILL.md', 'generated/host-inventory.json',
   'generated/routes.json', 'generated/help.txt', 'schemas/vendor.json', 'schemas/responses.json', 'schemas/catalogue.json',
-  ...readdirSync(new URL('node_modules/@knowttl/gitea-axi/dist/', root)).filter(path => path.endsWith('.js')).map(path => `dist/${path}`)]
+  ...sortedReaddirSync(new URL('node_modules/@knowttl/gitea-axi/dist/', root)).filter(path => path.endsWith('.js')).map(path => `dist/${path}`)]
 const checksWatchTimeoutSeconds = 50
 const data = { generatedBy: 'scripts/gitea-inventory.ts', tool: 'gitea-axi', package: pkg.name, ...pins[pkg.name],
   sources: sources.map(path => ({ path, sha256: createHash('sha256').update(read(path)).digest('hex') })),

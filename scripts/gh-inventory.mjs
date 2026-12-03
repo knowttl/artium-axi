@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { sortedReaddirEntriesSync } from './sorted-readdir.mjs'
 import { pathToFileURL } from 'node:url'
 
 const root = new URL('../tools/', import.meta.url)
@@ -133,7 +134,7 @@ for (const group of groups) {
 }
 const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex')
 function sources(directory, prefix) {
-  return readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
+  return sortedReaddirEntriesSync(directory).flatMap(entry => {
     const path = new URL(entry.name + (entry.isDirectory() ? '/' : ''), directory)
     return entry.isDirectory() ? sources(path, `${prefix}${entry.name}/`)
       : entry.name.endsWith('.js') ? [{ path: `${prefix}${entry.name}`, sha256: digest(path) }] : []

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 import { catalogue } from '../tools/node_modules/@knowttl/checkpoint-axi/dist/src/catalogue.js'
 import { REGIONS } from '../tools/node_modules/@knowttl/checkpoint-axi/dist/src/regions.js'
 
@@ -23,7 +24,7 @@ const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)
   flags: entry.flags,
 }))
 const skill = readFileSync(new URL('skills/checkpoint-axi/SKILL.md', packageRoot), 'utf8')
-const sources = readdirSync(new URL('dist/src/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort()
+const sources = sortedReaddirSync(new URL('dist/src/', packageRoot), { recursive: true }).filter(path => path.endsWith('.js'))
   .map(path => ({ path: `dist/src/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/src/${path}`, packageRoot))).digest('hex') }))
 const data = { generatedBy: 'scripts/checkpoint-inventory.ts', tool: 'checkpoint-axi', ...pin,
   parserEvidence: 'Published catalogue, fixed regional map and reviewed native parsers, write coordinator and download contracts', sources,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { DOMAINS, main } from '../tools/node_modules/@knowttl/awx-axi/dist/cli.js'
 import { AUTH_HELP } from '../tools/node_modules/@knowttl/awx-axi/dist/commands/auth.js'
@@ -10,7 +11,7 @@ const upstream = new URL('tools/node_modules/@knowttl/awx-axi/', root)
 const readJson = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
 const pkg = readJson('tools/node_modules/@knowttl/awx-axi/package.json')
 if (pkg.version !== readJson('tools/package.json').dependencies['@knowttl/awx-axi']) throw new Error('AWX parity pin mismatch')
-const sourceFiles = readdirSync(new URL('dist/', upstream), { recursive: true }).filter(path => path.endsWith('.js')).sort()
+const sourceFiles = sortedReaddirSync(new URL('dist/', upstream), { recursive: true }).filter(path => path.endsWith('.js'))
 const executableDigest = createHash('sha256')
 for (const path of sourceFiles) executableDigest.update(path).update('\0').update(readFileSync(new URL(`dist/${path}`, upstream))).update('\0')
 if (executableDigest.digest('hex') !== 'b85366b6c75bcc800697860e3dbbeb61b2898e89750a2761bae6e2edcbd5870c') throw new Error('upstream executable surface changed; re-review support decisions')

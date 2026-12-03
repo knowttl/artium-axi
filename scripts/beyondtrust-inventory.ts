@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { sortedReaddirSync } from './sorted-readdir.mjs'
 import { catalogue } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/catalogue.js'
 import { identityWrites } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/identity-writes.js'
 import { downloads } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/downloads.js'
@@ -20,7 +21,7 @@ const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)
 const supportedOperations = [...commands.filter(route => route.effect === 'write').map(route => identityWrites[route.command]?.operation ?? route.command.replaceAll(' ', '.')),
   'policy.delete.force', ...downloadCommands.map(command => command.replaceAll(' ', '.'))].sort()
 const skill = readFileSync(new URL('skills/beyondtrust-axi/SKILL.md', packageRoot), 'utf8')
-const sources = readdirSync(new URL('dist/src/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort()
+const sources = sortedReaddirSync(new URL('dist/src/', packageRoot), { recursive: true }).filter(path => path.endsWith('.js'))
   .map(path => ({ path: `dist/src/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/src/${path}`, packageRoot))).digest('hex') }))
 const data = { generatedBy: 'scripts/beyondtrust-inventory.ts', tool: 'beyondtrust-axi', ...pin,
   parserEvidence: 'Published catalogue and reviewed native parsers, write coordinator, delete gates and download contracts', sources,
