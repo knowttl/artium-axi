@@ -1,19 +1,31 @@
-import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { hostLockPath } from '../scripts/test-gate.js'
 import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
+let lockName: string
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
 function write(path: string, text: string) {
   mkdirSync(dirname(join(directory, path)), { recursive: true })
   writeFileSync(join(directory, path), text)
+}
+
+function installFixtureGate(targetDir: string, fixtureLockName: string) {
+  const source = readFileSync(selector, 'utf8')
+  const updated = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
+  if (updated === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
+  mkdirSync(join(targetDir, 'scripts'), { recursive: true })
+  writeFileSync(join(targetDir, 'scripts/test-gate.ts'), updated)
 }
 
 function git(...args: string[]) {
@@ -33,10 +45,11 @@ function plan(...args: string[]) {
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
+  lockName = `test-gate-${randomUUID()}.lock`
   process.env.ARTIUM_AXI_GATE_RECORDS = records
   write('.gitignore', 'node_modules\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
-  copyFileSync(selector, join(directory, 'scripts/test-gate.ts'))
+  installFixtureGate(directory, lockName)
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   write('docs/guide.md', '# Guide\n')
   write('docs/errors.md', '# Synthetic error reference\n')
@@ -129,6 +142,7 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.ARTIUM_AXI_GATE_RECORDS
+  rmSync(join(dirname(hostLockPath()), lockName), { recursive: true, force: true })
   rmSync(directory, { recursive: true, force: true })
   rmSync(records, { recursive: true, force: true })
 })
@@ -960,4 +974,271 @@ test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_
   expect(resolveMaxWorkers(12, '')).toBe(4)
   expect(() => resolveMaxWorkers(12, '0')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
   expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
+})
+
+function spawnTrackedProcess(command: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
+  const child = spawn(command, args, {
+    detached: process.platform !== 'win32',
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  })
+  let stdout = ''
+  let stderr = ''
+  const waiters: Array<() => void> = []
+  const notify = () => {
+    for (const check of [...waiters]) check()
+  }
+  child.stdout.setEncoding('utf8')
+  child.stderr.setEncoding('utf8')
+  child.stdout.on('data', chunk => {
+    stdout += chunk
+    notify()
+  })
+  child.stderr.on('data', chunk => {
+    stderr += chunk
+    notify()
+  })
+  const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(resolveExit => {
+    child.on('close', (exitCode, signal) => {
+      notify()
+      resolveExit({ code: exitCode, signal })
+    })
+  })
+  const waitForExit = (timeoutMs: number) =>
+    new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, rejectExit) => {
+      let settled = false
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        rejectExit(new Error(`Timed out waiting for lock worker exit; stdout=${stdout} stderr=${stderr}`))
+      }, timeoutMs)
+      exit.then(result => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolveExit(result)
+      })
+    })
+  const killGroup = (signal: NodeJS.Signals = 'SIGKILL') => {
+    if (child.pid !== undefined && process.platform !== 'win32') {
+      try { process.kill(-child.pid, signal) } catch {}
+    }
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill(signal) } catch {}
+    }
+  }
+  const waitFor = (read: () => string, needle: string, timeoutMs: number) =>
+    new Promise<void>((resolveWait, rejectWait) => {
+      const check = () => {
+        if (read().includes(needle)) {
+          cleanup()
+          resolveWait()
+        }
+      }
+      const timer = setTimeout(() => {
+        cleanup()
+        rejectWait(new Error(`Timed out waiting for ${JSON.stringify(needle)}; stdout=${stdout} stderr=${stderr}`))
+      }, timeoutMs)
+      const cleanup = () => {
+        clearTimeout(timer)
+        const index = waiters.indexOf(check)
+        if (index !== -1) waiters.splice(index, 1)
+      }
+      waiters.push(check)
+      check()
+    })
+  return {
+    child,
+    killGroup,
+    waitForExit,
+    getStdout: () => stdout,
+    getStderr: () => stderr,
+    waitForStdout: (needle: string, timeoutMs: number) => waitFor(() => stdout, needle, timeoutMs),
+    waitForStderr: (needle: string, timeoutMs: number) => waitFor(() => stderr, needle, timeoutMs),
+  }
+}
+
+function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [], env: NodeJS.ProcessEnv = process.env) {
+  return spawnTrackedProcess(process.execPath, ['--input-type=module', '-e', code, pathToFileURL(selector).href, lockPath, ...extraArgs], env)
+}
+
+function lockInodeKey(lockPath: string) {
+  const stats = statSync(lockPath, { bigint: true })
+  const major = ((stats.dev >> 8n) & 0xfffn) | ((stats.dev >> 32n) & ~0xfffn)
+  const minor = (stats.dev & 0xffn) | ((stats.dev >> 12n) & ~0xffn)
+  return `${major.toString(16).padStart(2, '0')}:${minor.toString(16).padStart(2, '0')}:${stats.ino}`
+}
+
+function hasBlockedKernelLock(inodeKey: string) {
+  const table = readFileSync('/proc/locks', 'utf8')
+  for (const line of table.split('\n')) {
+    const fields = line.trim().split(/\s+/)
+    if (fields[1] === '->' && fields[2] === 'FLOCK' && fields[6] === inodeKey) return true
+  }
+  return false
+}
+
+function waitForBlockedKernelLock(lockPath: string, waiter: ReturnType<typeof spawnTrackedProcess>, timeoutMs: number) {
+  const inodeKey = lockInodeKey(lockPath)
+  return new Promise<void>((resolveWait, rejectWait) => {
+    let settled = false
+    const cleanup = () => {
+      clearInterval(poll)
+      clearTimeout(timer)
+    }
+    const check = () => {
+      if (settled) return
+      if (hasBlockedKernelLock(inodeKey)) {
+        settled = true
+        cleanup()
+        resolveWait()
+        return
+      }
+      if (waiter.child.exitCode !== null || waiter.child.signalCode !== null) {
+        settled = true
+        cleanup()
+        rejectWait(new Error(
+          `Lock waiter exited before blocking in /proc/locks (code=${waiter.child.exitCode} signal=${waiter.child.signalCode}); stdout=${waiter.getStdout()} stderr=${waiter.getStderr()}`,
+        ))
+      }
+    }
+    const poll = setInterval(check, 10)
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      cleanup()
+      rejectWait(new Error(
+        `Timed out waiting for blocked kernel lock on ${inodeKey} in /proc/locks; stdout=${waiter.getStdout()} stderr=${waiter.getStderr()}`,
+      ))
+    }, timeoutMs)
+    check()
+  })
+}
+
+async function teardownLockWorkers(workers: Array<ReturnType<typeof spawnTrackedProcess>>, lockRoot: string) {
+  for (const worker of workers) worker.killGroup('SIGKILL')
+  await Promise.allSettled(workers.map(worker => worker.waitForExit(3_000)))
+  rmSync(lockRoot, { recursive: true, force: true })
+}
+
+test('host lock blocks a flock probe while held and releases when the holder is SIGKILLed', async () => {
+  const deadlineAt = Date.now() + 20_000
+  const remainingMs = () => Math.max(1, deadlineAt - Date.now())
+  const lockRoot = mkdtempSync(join(tmpdir(), 'artium-lock-direct-'))
+  const lockPath = hostLockPath(lockRoot)
+  const holderCode = [
+    "const { acquireHostLock } = await import(process.argv[1])",
+    "await acquireHostLock(process.argv[2])",
+    "process.stdout.write('LOCKED\\n')",
+    "process.stdin.resume()",
+  ].join('\n')
+  const workers: Array<ReturnType<typeof spawnLockWorker>> = []
+  try {
+    const holder = spawnLockWorker(holderCode, lockPath)
+    workers.push(holder)
+    await holder.waitForStdout('LOCKED\n', remainingMs())
+    expect(statSync(dirname(lockPath)).mode & 0o777).toBe(0o700)
+    const busy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
+    expect(busy.error).toBeUndefined()
+    expect(busy.status).toBe(1)
+    holder.killGroup('SIGKILL')
+    const killed = await holder.waitForExit(remainingMs())
+    expect(killed.signal).toBe('SIGKILL')
+    const free = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
+    expect(free.error).toBeUndefined()
+    expect(free.status, free.stderr).toBe(0)
+  } finally {
+    await teardownLockWorkers(workers, lockRoot)
+  }
+})
+
+test('a second lock acquirer blocks, prints one waiting message, and proceeds once released', async () => {
+  const deadlineAt = Date.now() + 20_000
+  const remainingMs = () => Math.max(1, deadlineAt - Date.now())
+  const lockRoot = mkdtempSync(join(tmpdir(), 'artium-lock-wait-'))
+  const lockPath = hostLockPath(lockRoot)
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
+  const timelinePath = join(lockRoot, 'timeline.log')
+  const holderCode = [
+    "import { appendFileSync } from 'node:fs'",
+    "appendFileSync(process.argv[1], 'holder-locked\\n')",
+    "process.stdout.write('LOCKED\\n')",
+    "process.stdin.resume()",
+    "process.stdin.once('end', () => { appendFileSync(process.argv[1], 'holder-releasing\\n'); process.exit(0) })",
+  ].join('\n')
+  const waiterCode = [
+    "import { appendFileSync } from 'node:fs'",
+    "const { acquireHostLock } = await import(process.argv[1])",
+    "const release = await acquireHostLock(process.argv[2])",
+    "appendFileSync(process.argv[3], 'waiter-acquired\\n')",
+    "process.stdout.write('ACQUIRED\\n')",
+    "process.stdin.resume()",
+    "process.stdin.once('end', () => { release(); process.exit(0) })",
+  ].join('\n')
+  const workers: Array<ReturnType<typeof spawnTrackedProcess>> = []
+  try {
+    const first = spawnTrackedProcess('flock', ['-x', lockPath, process.execPath, '--input-type=module', '-e', holderCode, timelinePath])
+    workers.push(first)
+    await first.waitForStdout('LOCKED\n', remainingMs())
+    const second = spawnLockWorker(waiterCode, lockPath, [timelinePath])
+    workers.push(second)
+    await second.waitForStderr(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`, remainingMs())
+    await waitForBlockedKernelLock(lockPath, second, remainingMs())
+    expect(readFileSync(timelinePath, 'utf8')).toBe('holder-locked\n')
+    expect(second.getStdout()).toBe('')
+    expect(second.child.exitCode).toBeNull()
+    const stillBusy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
+    expect(stillBusy.error).toBeUndefined()
+    expect(stillBusy.status).toBe(1)
+
+    first.child.stdin.end()
+    const firstExit = await first.waitForExit(remainingMs())
+    expect(firstExit.code, first.getStderr()).toBe(0)
+
+    await second.waitForStdout('ACQUIRED\n', remainingMs())
+    const heldBySecond = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
+    expect(heldBySecond.error).toBeUndefined()
+    expect(heldBySecond.status).toBe(1)
+
+    second.child.stdin.end()
+    const secondExit = await second.waitForExit(remainingMs())
+    expect(secondExit.code, second.getStderr()).toBe(0)
+
+    const released = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
+    expect(released.error).toBeUndefined()
+    expect(released.status, released.stderr).toBe(0)
+    expect(readFileSync(timelinePath, 'utf8').trim().split('\n')).toEqual([
+      'holder-locked',
+      'holder-releasing',
+      'waiter-acquired',
+    ])
+    expect(second.getStderr().match(/waiting for another test:gate run to finish/g)).toHaveLength(1)
+  } finally {
+    await teardownLockWorkers(workers, lockRoot)
+  }
+})
+
+test('running test:gate with an unusable lock path exits non-zero and names the path', () => {
+  write('package.json', '{"scripts":{"lint":"node -e \\"\\""}}\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('vitest.config.mjs', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Unusable lock fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(2).toBe(2))\n")
+
+  const unusableLockPath = join(dirname(hostLockPath()), lockName)
+  mkdirSync(unusableLockPath, { recursive: true })
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    timeout: 15_000,
+    killSignal: 'SIGKILL',
+  })
+  expect(result.error).toBeUndefined()
+  expect(result.status).not.toBe(0)
+  expect(result.stdout + result.stderr).toContain(unusableLockPath)
 })
