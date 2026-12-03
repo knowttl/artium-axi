@@ -15,7 +15,6 @@ import { Audit } from '../src/server/audit/audit.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
 import { browserCookie, createBrowserSession, readBrowserSession } from '../src/server/auth/sessions.js'
 import { exchangeDelegation, issueLoginTokens } from '../src/server/auth/tokens.js'
-import { ArtiumError } from '../src/shared/errors.js'
 import { mintConfirmation } from '../src/server/admin/confirmation-token.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
@@ -74,7 +73,7 @@ function findRestrictedImports(filePath: string) {
 }
 
 void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserShell) {
-  const { app } = shell
+  const { app } = shell, sharedOpts = { schema: {}, errorHandler() {} }
   // @ts-expect-error
   app.addHook('onRoute', () => {})
   // @ts-expect-error
@@ -107,6 +106,8 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   app.addHook('onRequest', function () { this.addHook('onRoute', () => {}) })
   // @ts-expect-error
   app.get('/h', { onRequest() { this.addHook('onRoute', () => {}) } }, async () => ({}))
+  // @ts-expect-error
+  app.get('/m', sharedOpts, async () => ({}))
   app.addHook('onRequest', async (request, reply) => { void request.id; void reply.statusCode }); app.addHook('preParsing', async (_req, _rep, payload) => payload)
   app.addHook('preValidation', (req, _rep, done) => { void req.url; done() }); app.addHook('preHandler', async () => {})
   app.addHook('preSerialization', async (_req, _rep, payload) => payload); app.addHook('onSend', async (_req, _rep, payload) => payload)
@@ -239,22 +240,18 @@ describe('plugin security contract', () => {
   })
 
   test('createPluginApp enforces global shell security invariants and installs upgrade listener only when an upgrade prefix is registered', async () => {
-    const { db, audit } = await setupDb(), probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.post('/v1/probe', async () => ({ ok: true })); s.app.get('/v1/probe/:id', async r => { s.services.authenticate(db, s.services.bearer(r.headers.authorization)); throw new ArtiumError('NOT_FOUND') }) } }
-    const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin) } }), login = issueLoginTokens(db, 'user-1')
-    if (login.status !== 'authenticated') throw new Error('expected authenticated login')
+    const { db, resolver, audit, runner, adapter } = await setupDb(), probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.post('/v1/probe', async () => ({ ok: true })) } }
+    const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin) } })
     try {
       expect(app.server.listenerCount('upgrade')).toBe(0)
       for (const [name, req, status, code, checkRequestId] of [
-        ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true], ['untrusted-proxy', { method: 'POST', url: '/v1/probe', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: {} }, 400, 'PROXY_HEADERS_UNTRUSTED', false],
-        ['outdated-cli', { method: 'POST', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' }, payload: {} }, 426, 'CLI_OUTDATED', false], ['missing-protected-result', { method: 'GET', url: '/v1/probe/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }, 404, null, false],
+        ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true], ['untrusted-proxy', { method: 'POST', url: '/v1/probe', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: {} }, 400, 'PROXY_HEADERS_UNTRUSTED', false], ['outdated-cli', { method: 'POST', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' }, payload: {} }, 426, 'CLI_OUTDATED', false],
       ] as const) { const res = await app.inject(req); expect(res.statusCode, name).toBe(status); if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy(); if (code) expect(res.json().error.code, name).toBe(code) }
     } finally { await app.close() }
+    const fullApp = createApp({ db, audit, runner, resolver, adapters: [adapter], environment: {} }), login = issueLoginTokens(db, 'user-1')
+    if (login.status !== 'authenticated') throw new Error('expected authenticated login')
+    try { const missing = await fullApp.inject({ method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }); expect(missing.statusCode).toBe(404); expect(audit.query({ event: 'protected-result-take', limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND')).toBe(true) } finally { await fullApp.close() }
     const upgradeApp = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } })
-    try {
-      expect(upgradeApp.server.listenerCount('upgrade')).toBe(1); await upgradeApp.listen({ port: 0, host: '127.0.0.1' })
-      const { port } = upgradeApp.server.address() as net.AddressInfo
-      const upgradeResponse = await new Promise<string>((res, rej) => { const socket = net.connect(port, '127.0.0.1', () => socket.write('GET /v1/tools/proxmox-axi/streams/1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')); let data = ''; socket.on('data', c => { data += c.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) })
-      expect(upgradeResponse).toContain('403 Forbidden')
-    } finally { await upgradeApp.close(); db.close() }
+    try { expect(upgradeApp.server.listenerCount('upgrade')).toBe(1); await upgradeApp.listen({ port: 0, host: '127.0.0.1' }); expect(await new Promise<string>((res, rej) => { const socket = net.connect((upgradeApp.server.address() as net.AddressInfo).port, '127.0.0.1', () => socket.write('GET /v1/tools/proxmox-axi/streams/1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')); let data = ''; socket.on('data', c => { data += c.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) })).toContain('403 Forbidden') } finally { await upgradeApp.close(); db.close() }
   })
 })
