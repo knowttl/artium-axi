@@ -32,7 +32,7 @@
     "errors:generate": "node scripts/errors-reference.ts --write",
     "offered:generate": "node scripts/offered-commands.mjs",
     "pin:freshness": "node scripts/pin-freshness.mjs",
-    "check": "node scripts/errors-reference.ts && pnpm lint && pnpm test && pnpm build && pnpm test:axi",
+    "check": "node scripts/errors-reference.ts && pnpm lint && pnpm test && pnpm test:packages && pnpm build && pnpm test:axi",
     "hygiene:check": "node scripts/hygiene-check.ts"
   },
   "devDependencies": {

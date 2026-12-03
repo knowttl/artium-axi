@@ -264,10 +264,13 @@ test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-l
   })
 
 test('README changes retain the installed-package journeys without server tests', () => {
-  write('README.md', '# Updated package documentation\n')
-  expect(plan()).toMatchObject({ mode: 'docs', tests: [],
-    checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'test:packages']] })
-  git('checkout', '--', 'README.md')
+  for (const doc of ['README.md', 'LICENSE']) {
+    write(doc, '# Updated package documentation\n')
+    expect(plan()).toMatchObject({ mode: 'docs', tests: [],
+      checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'test:packages']] })
+    if (doc === 'README.md') git('checkout', '--', doc)
+    else unlinkSync(join(directory, doc))
+  }
   for (const path of ['test/npm-package.test.ts', 'test/client-package.test.ts']) {
     write(path, 'export const changed = true\n')
     const result = plan()
