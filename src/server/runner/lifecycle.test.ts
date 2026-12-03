@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -11,44 +11,69 @@ import { Runner } from './runner.js'
 let fixture: string
 let root: string
 let runner: Runner
-let tornDown = false
+let observedPreReadinessChildPid: number | undefined
 
-async function cleanupOwnedProcesses(ownerId: string) {
+async function findOwnedProcesses(fixtureDir: string, ownerId: string) {
   const marker = `ARTIUM_TEST_FIXTURE_ID=${ownerId}`
+  const cwdPrefix = `${fixtureDir}/`
   const entries = await readdir('/proc')
-  const killed: number[] = []
+  const owned: number[] = []
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue
     const pid = Number(entry)
     if (pid === process.pid) continue
-    let environ: string
-    try { environ = await readFile(`/proc/${pid}/environ`, 'utf8') }
-    catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if (code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES') continue
-      throw error
-    }
-    if (!environ.split('\0').includes(marker)) continue
-    killed.push(pid)
+    let matched = false
     try {
-      process.kill(-pid, 'SIGKILL')
-    } catch (groupError) {
-      if ((groupError as NodeJS.ErrnoException).code !== 'ESRCH') throw groupError
+      const cwd = await readlink(`/proc/${pid}/cwd`)
+      if (cwd === fixtureDir || cwd.startsWith(cwdPrefix)) matched = true
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ESRCH' && code !== 'EACCES') throw error
+    }
+    if (!matched) {
       try {
-        process.kill(pid, 'SIGKILL')
-      } catch (pidError) {
-        if ((pidError as NodeJS.ErrnoException).code !== 'ESRCH') throw pidError
+        const environ = await readFile(`/proc/${pid}/environ`, 'utf8')
+        if (environ.split('\0').includes(marker)) matched = true
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code !== 'ENOENT' && code !== 'ESRCH' && code !== 'EACCES') throw error
       }
     }
+    if (matched) owned.push(pid)
   }
+  return owned
+}
+
+async function cleanupOwnedProcesses(fixtureDir: string, ownerId: string) {
   const deadline = Date.now() + 5_000
-  for (const pid of killed) {
-    let current = await state(pid)
-    while (current !== undefined && current !== 'Z' && Date.now() < deadline) {
-      current = await state(pid)
+  for (;;) {
+    const owned = await findOwnedProcesses(fixtureDir, ownerId)
+    if (owned.length === 0) return
+    for (const pid of owned) {
+      try {
+        process.kill(-pid, 'SIGKILL')
+      } catch (groupError) {
+        if ((groupError as NodeJS.ErrnoException).code !== 'ESRCH') throw groupError
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch (pidError) {
+          if ((pidError as NodeJS.ErrnoException).code !== 'ESRCH') throw pidError
+        }
+      }
     }
-    if (current !== undefined && current !== 'Z') {
-      throw new Error(`Owned test process ${pid} remained alive (${current}) after SIGKILL`)
+    for (const pid of owned) {
+      let current = await state(pid)
+      while (current !== undefined && current !== 'Z' && Date.now() < deadline) {
+        current = await state(pid)
+      }
+      if (current !== undefined && current !== 'Z') {
+        throw new Error(`Owned test process ${pid} remained alive (${current}) after SIGKILL`)
+      }
+    }
+    const remaining = await findOwnedProcesses(fixtureDir, ownerId)
+    if (remaining.length === 0) return
+    if (Date.now() >= deadline) {
+      throw new Error(`Owned test processes remained after cleanup: ${remaining.join(', ')}`)
     }
   }
 }
@@ -58,7 +83,7 @@ async function createLifecycleFixture() {
   const callsRoot = join(dir, 'calls')
   const instance = await Runner.create(callsRoot)
   const ownerId = randomUUID()
-  const cleanup = () => cleanupOwnedProcesses(ownerId)
+  const cleanup = () => cleanupOwnedProcesses(dir, ownerId)
   const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}) =>
     instance.run('synthetic-user', executable, args, { ...env, ARTIUM_TEST_FIXTURE_ID: ownerId }, [], options)
   return { dir, callsRoot, runner: instance, ownerId, cleanup, run }
@@ -66,9 +91,24 @@ async function createLifecycleFixture() {
 
 let activeFixture: Awaited<ReturnType<typeof createLifecycleFixture>>
 
-async function teardownActiveFixture() {
-  if (tornDown) return
-  tornDown = true
+afterEach(async () => {
+  const pid = observedPreReadinessChildPid
+  observedPreReadinessChildPid = undefined
+  if (pid === undefined) return
+  try {
+    expect([undefined, 'Z']).toContain(await state(pid))
+  } finally {
+    try { process.kill(-pid, 'SIGKILL') } catch {}
+  }
+})
+
+beforeEach(async () => {
+  activeFixture = await createLifecycleFixture()
+  fixture = activeFixture.dir
+  root = activeFixture.callsRoot
+  runner = activeFixture.runner
+})
+afterEach(async () => {
   vi.useRealTimers()
   await runner.shutdown()
   await activeFixture.cleanup()
@@ -77,16 +117,7 @@ async function teardownActiveFixture() {
   } finally {
     await rm(fixture, { recursive: true, force: true })
   }
-}
-
-beforeEach(async () => {
-  activeFixture = await createLifecycleFixture()
-  fixture = activeFixture.dir
-  root = activeFixture.callsRoot
-  runner = activeFixture.runner
-  tornDown = false
 })
-afterEach(teardownActiveFixture)
 
 // Watch before spawning, so the test waits for actual readiness rather than elapsed time.
 function start(mode: string, options = {}, args: string[] = []) {
@@ -200,22 +231,15 @@ test('escaped session teardown stops a detached child spawned before readiness i
     "renameSync(process.env.ARTIUM_TEST_OBSERVED_PID_FILE + '.tmp', process.env.ARTIUM_TEST_OBSERVED_PID_FILE)",
     'setInterval(() => {}, 60000)',
   ].join('; ')
-  const call = activeFixture.run(process.execPath, ['-e', script], {
+  void activeFixture.run(process.execPath, ['-e', script], {
     ARTIUM_TEST_READY_FILE: join(fixture, 'ready.json'),
     ARTIUM_TEST_OBSERVED_PID_FILE: observedPath,
-  }).catch(error => error)
-  let childPid: number | undefined
+  }).catch(() => {})
   try {
-    childPid = await observedPid
-    expect(await state(childPid)).not.toBeUndefined()
-    await teardownActiveFixture()
-    await call
-    expect([undefined, 'Z']).toContain(await state(childPid))
+    observedPreReadinessChildPid = await observedPid
+    expect(await state(observedPreReadinessChildPid)).not.toBeUndefined()
   } finally {
     watcher?.close()
-    if (childPid !== undefined) {
-      try { process.kill(-childPid, 'SIGKILL') } catch {}
-    }
   }
 })
 
