@@ -26,8 +26,6 @@ test('the pinned ado-axi requests exactly the supported six az arguments', async
       let stderr = ''
       let settled = false
       const timer = setTimeout(() => { child.kill('SIGKILL') }, 10_000)
-      child.stdout.on('data', chunk => { stdout += chunk })
-      child.stderr.on('data', chunk => { stderr += chunk })
       child.on('error', error => {
         if (settled) return
         settled = true
@@ -40,6 +38,8 @@ test('the pinned ado-axi requests exactly the supported six az arguments', async
         clearTimeout(timer)
         resolve({ status, stdout, stderr })
       })
+      child.stdout?.on('data', chunk => { stdout += chunk })
+      child.stderr?.on('data', chunk => { stderr += chunk })
     })
     expect(result.error).toBeUndefined()
     expect(result.status, result.stdout + result.stderr).toBe(0)

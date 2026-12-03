@@ -17,8 +17,6 @@ function runChild(command: string, args: string[], env: NodeJS.ProcessEnv, timeo
       child.kill('SIGKILL')
       resolve({ status: null, stdout, stderr, error: new Error('Child process timed out') })
     }, timeout)
-    child.stdout.on('data', chunk => { stdout += chunk })
-    child.stderr.on('data', chunk => { stderr += chunk })
     child.on('error', error => {
       if (settled) return
       settled = true
@@ -31,6 +29,8 @@ function runChild(command: string, args: string[], env: NodeJS.ProcessEnv, timeo
       clearTimeout(timer)
       resolve({ status, stdout, stderr })
     })
+    child.stdout?.on('data', chunk => { stdout += chunk })
+    child.stderr?.on('data', chunk => { stderr += chunk })
   })
 }
 
