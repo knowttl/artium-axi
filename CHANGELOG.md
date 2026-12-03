@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.0.64](https://github.com/knowttl/artium-axi/compare/v0.0.63...v0.0.64) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cli:** report unsupported platform and specific destination errors on download ([#626](https://github.com/knowttl/artium-axi/issues/626)) ([0270cf1](https://github.com/knowttl/artium-axi/commit/0270cf10ef8bb095b60c5d2acdc28fbc301b1dba))
+* remove per-request password re-authentication from download ([#627](https://github.com/knowttl/artium-axi/issues/627)) ([edea1b9](https://github.com/knowttl/artium-axi/commit/edea1b98eb0f0831bb1a0b19569582450989d633))
+* **views:** keep typed values in credential editor inputs ([#625](https://github.com/knowttl/artium-axi/issues/625)) ([9169b21](https://github.com/knowttl/artium-axi/commit/9169b21274f11d3ff501596f99a05630e14ad606))
+
+
+### Performance Improvements
+
+* **test:** cut app.ts hub in test-gate, speed up lint test, and add main full-suite workflow ([#620](https://github.com/knowttl/artium-axi/issues/620)) ([aecb122](https://github.com/knowttl/artium-axi/commit/aecb12225f1ffe471b238a9a0e58d9879c524346))
+* **test:** cut the local check wall time ([#611](https://github.com/knowttl/artium-axi/issues/611)) ([e1ad02f](https://github.com/knowttl/artium-axi/commit/e1ad02fcf6a818d9c22581ec5eb3d357092beef0))
+* **test:** run standard CLI test cases in-process ([#615](https://github.com/knowttl/artium-axi/issues/615)) ([8995df1](https://github.com/knowttl/artium-axi/commit/8995df19d95d6900d9b07a1c755e303ceddced6f))
+
 ## [0.0.63](https://github.com/knowttl/artium-axi/compare/v0.0.62...v0.0.63) (2026-12-01)
 
 
