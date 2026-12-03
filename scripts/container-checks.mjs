@@ -14,7 +14,8 @@ export function builderRunArgs({ builder, root, token }) {
     'moby/buildkit:buildx-stable-1', '--oci-worker-snapshotter=overlayfs']
 }
 
-export async function runContainerChecks(argv = process.argv.slice(2)) {
+export async function runContainerChecks(argv = process.argv.slice(2), options = {}) {
+const { build = true } = options
 const root = fileURLToPath(new URL('../', import.meta.url))
 process.chdir(root)
 const builder = `artium-test-build-${randomUUID()}`
@@ -38,10 +39,12 @@ let inputs
 let output
 let cleanupPassed = true
 try {
-  await command(process.execPath, ['scripts/build.mjs'])
-  inputs = buildInputs()
-  output = digest(['dist/'])
-  console.log(`container-inputs: ${JSON.stringify({ ...inputs, output, platform: process.platform, arch: process.arch, builder })}`)
+  if (build) {
+    await command(process.execPath, ['scripts/build.mjs'])
+    inputs = buildInputs()
+    output = digest(['dist/'])
+    console.log(`container-inputs: ${JSON.stringify({ ...inputs, output, platform: process.platform, arch: process.arch, builder })}`)
+  }
   await command('docker', ['info', '--format', '{{.ServerVersion}}'])
   attempted = true
   await command('docker', builderRunArgs({ builder, root, token }))
@@ -192,7 +195,7 @@ try {
   ])
   const failure = phases.find(phase => phase.status === 'rejected')
   if (failure) throw failure.reason
-  if (JSON.stringify(buildInputs()) !== JSON.stringify(inputs) || digest(['dist/']) !== output) throw new Error('Container inputs changed during checks')
+  if (build && (JSON.stringify(buildInputs()) !== JSON.stringify(inputs) || digest(['dist/']) !== output)) throw new Error('Container inputs changed during checks')
 } catch (error) {
   console.error(`container-checks: unverified: ${error.message}`)
   process.exitCode = 1
