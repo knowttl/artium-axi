@@ -13,7 +13,7 @@ async function withRecoveryGateway(check: Parameters<typeof withAzureGateway>[0]
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     // The real service has applied the request and withheld its response before the runner deadline fires.
-    await withAzureGateway(check, 'hold', () => vi.advanceTimersByTime(azureGatewayTimeoutMs))
+    await withAzureGateway(check, () => vi.advanceTimersByTime(azureGatewayTimeoutMs))
   } finally {
     vi.useRealTimers()
   }

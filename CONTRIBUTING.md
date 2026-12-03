@@ -39,7 +39,7 @@ Before opening or updating a pull request, run the single local gate:
 pnpm test:gate
 ```
 
-Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` in parallel with the selected tests.
+Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` in parallel with the full default Vitest suite.
 Run standalone `pnpm lint` only when checking types or lint rules directly during iteration.
 
 `pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
@@ -68,41 +68,29 @@ For web UI changes, follow the [design system](docs/design-system.md#changing-th
 Coordinate overlapping upstream pin or generated-inventory changes while an approved change awaits merge, and refresh the base before expensive validation where practical.
 Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already validating the PR head.
 
-The selector in `scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
+`scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
 Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
-`pnpm test:gate --plan` prints the selected tests, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-`pnpm test:gate --check-owners` verifies that every source module transitively wired behind `src/server/app.ts` has a `runtimeOwners` entry or an explicit owner rule.
-Import dependents select module tests, stopping transitive propagation at the `src/server/app.ts` composition root unless `src/server/app.ts` itself changed.
-Server changes also select matching `runtimeOwners` suites, a short set of server journeys (excluding `test/cli.test.ts`, which remains selected for CLI, skill, shared-API and package changes) and the 6-file security core (audit, audited runs, Azure DevOps authentication, published credentials, key rotation and trusted CAs).
-Executable entry points reached by the import graph select their consumer tests; SQL migrations select store dependents, and `src/shared/` files (other than `src/shared/errors.ts`) select CLI and server journeys.
-Explicit owners retain CLI bundles and installed package journeys where applicable.
-Embedded skills run CLI and package checks rather than taking the documentation shortcut.
-Admin interface files (`src/views/`, `src/client/`, `src/server/admin/` and `src/server/admin/design/*.css`) select their import dependents, the admin interface tests and the server journeys.
-Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` run `pnpm test:browser` instead of the full suite.
-Changes to `scripts/axi-check.ts` run `pnpm test:axi` and `test/lint.test.ts`.
-Documentation under `docs/` of any extension (other than generated references), `CONTRIBUTING.md`, `AGENTS.md` and `.gitignore` need no runtime check.
-Explicit data rules in `scripts/test-gate.ts` map `Dockerfile`, `.dockerignore`, Compose files (`compose*.ya?ml` and `docker-compose*.ya?ml`), `scripts/build*.mjs`, inventory scripts, `tools/inventories/`, `tools/skills/`, `tools/integrity.json`, fake-service probes, walking-skeleton probes, `src/shared/` (excluding `src/shared/errors.ts`) and deleted `src/` or `*.test.ts` files (with base-graph consumer resolution) to their owning tests while keeping the server journey and security core intact.
-Changes to `package.json`, `pnpm-lock.yaml`, `tools/package.json`, `tools/pnpm-lock.yaml`, `tsconfig*.json`, `vitest.config.ts`, `src/server/app.ts`, `src/server/config.ts`, `src/server/adapters/types.ts`, `src/shared/errors.ts`, `test/fixtures/`, `test/fake-service/fixture.ts`, `scripts/test-gate.ts`, `scripts/lint.ts`, unknown paths, non-source deletions, missing or ambiguous bases, unchanged inputs and empty runtime test selections require the full suite.
-When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint and Vitest; otherwise it skips the container stage with a printed reason.
-When the gate runs lint, it passes its selected baseline to the flaky-test checker, including for `--full`.
+`pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
+Every `pnpm test:gate` run executes the full default Vitest suite in parallel with `scripts/errors-reference.ts`, `scripts/upstream-inventory.mjs`, `scripts/mg-headless-schema.ts` and `pnpm lint`, followed by `pnpm test:packages` as its own stage.
+Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
+Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` add `pnpm test:browser` as a gate stage.
+Changes to `scripts/axi-check.ts` add `pnpm test:axi` as a gate stage.
+When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint, Vitest and `pnpm test:packages`; otherwise it skips the container stage with a printed reason.
+When the gate runs lint, it passes its selected baseline to the flaky-test checker.
 Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
 Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
 A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
-The record key covers the input identity, base, selected checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
-An identical key reuses the pass without running checks; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
-Every selection checks `docs/errors.md` freshness with `scripts/errors-reference.ts`.
-Changes or deletions of `docs/awx-parity-matrix.md` also select `scripts/awx-parity.mjs`; these generated-reference edits and other documentation-only edits select no runtime tests.
-README and license changes also run the package journeys that copy those files.
-Freshness checks and types run for runtime changes.
-Run `pnpm test:gate --full` before every release.
-`pnpm test` and `pnpm check` always retain the full suite, including release automation.
+The record key covers the input identity, base, checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
+An identical key reuses the pass for the other stages while still running `pnpm test:packages`; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
+Run `pnpm test:gate --fresh` before every release.
+`pnpm test` runs the default Vitest suite (excluding `test/npm-package.test.ts` and `test/client-package.test.ts`, which run through `pnpm test:packages` on every `pnpm test:gate` run and `pnpm check`).
 Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
 Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
 The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
 The GitHub certificate transport tests download and verify the pinned GitHub CLI on Linux amd64; native GitHub CLI checks are skipped on other platforms and architectures.
 CLI and package journeys use private writable copies, install prefixes, npm caches and session directories rather than rebuilding shared `dist/` inputs.
 Preparation always rebuilds from current source and package content; it does not reuse artifacts from previous invocations.
-Selection does not waive the separate container acceptance or private hygiene requirements.
+The local gate does not waive the separate container acceptance or private hygiene requirements.
 Keep process evidence uncommitted.
 
 ## Container acceptance
