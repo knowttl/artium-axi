@@ -2,7 +2,7 @@ import { watch } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { runnerLimits } from '../config.js'
 import { fakeTool } from '../../../test/fake-tool/tool.js'
 import { Runner } from './runner.js'
@@ -106,16 +106,32 @@ test('normal leader exit still terminates surviving group descendants', async ()
 
 test.each(['ignore', 'pipes'])('escaped sessions remain outside containment without holding cancellation open: %s', async mode => {
   const controller = new AbortController()
+  let escapedPid: number | undefined
+  const cleanupEscaped = async () => {
+    if (escapedPid === undefined) {
+      try {
+        const parsed = JSON.parse(await readFile(join(fixture, 'ready.json'), 'utf8')) as { child?: number }
+        if (typeof parsed.child === 'number' && parsed.child > 0) escapedPid = parsed.child
+      } catch {}
+    }
+    if (escapedPid !== undefined) {
+      const pid = escapedPid
+      escapedPid = undefined
+      try { process.kill(-pid, 'SIGKILL') } catch {}
+    }
+  }
+  onTestFinished(cleanupEscaped)
   const call = start('descendant', { signal: controller.signal }, mode === 'pipes' ? ['pipes'] : [])
-  const pids = await call.ready
   try {
+    const pids = await call.ready
+    escapedPid = pids.child
     controller.abort()
     expect((await call.result).code).toBe('CANCELLED')
     expect(await state(pids.parent)).toBeUndefined()
     expect(await state(pids.child!)).not.toBeUndefined()
     expect(await state(pids.child!)).not.toBe('Z')
   } finally {
-    process.kill(-pids.child!, 'SIGKILL')
+    await cleanupEscaped()
   }
 })
 

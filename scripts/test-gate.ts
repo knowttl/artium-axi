@@ -421,9 +421,11 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
 
-export function hostLockPath(tempBase = tmpdir()) {
+const lockName = 'test-gate.lock'
+
+export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() : '/tmp') {
   const uid = typeof process.getuid === 'function' ? process.getuid() : null
-  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, 'test-gate.lock')
+  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, lockName)
 }
 
 function runFlock(fd: number, nonBlocking: boolean) {

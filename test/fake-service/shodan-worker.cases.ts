@@ -20,9 +20,15 @@ test('packaged stream worker receives fake vendor events and cleans its private 
     const controller = new AbortController(), ca = readFileSync(join(directory, 'ca.crt'), 'utf8')
     const events: unknown[] = [], summaries: unknown[] = []
     let received!: () => void
-    const event = new Promise<void>(resolve => { received = resolve })
+    let cancelEventWait!: (error: Error) => void
+    const event = new Promise<void>((resolve, reject) => {
+      received = resolve
+      cancelEventWait = reject
+    })
+    event.catch(() => {})
     let activeWorker: { worker: ShodanWorker; running: Promise<unknown> } | undefined
     const stopActiveWorker = async () => {
+      cancelEventWait(new Error('Shodan worker stopped before delivering an event'))
       const current = activeWorker
       if (!current) return
       activeWorker = undefined
@@ -38,7 +44,10 @@ test('packaged stream worker receives fake vendor events and cleans its private 
         onEvent: value => { events.push(value); received() } })
       const running = worker.start()
       activeWorker = { worker, running }
-      await event
+      await Promise.race([
+        event,
+        running.then(() => { throw new Error('Shodan worker exited before delivering an event') }),
+      ])
       await worker.stop()
       await running
       activeWorker = undefined
