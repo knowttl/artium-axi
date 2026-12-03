@@ -149,7 +149,7 @@ export class Client {
     return work(session.accessToken)
   }
 
-  async artifact(path: string, input: unknown, token: string, ticket: string, expiresAt: number,
+  async artifact(path: string, input: unknown, token: string, expiresAt: number,
     consume: (response: IncomingMessage, signal: AbortSignal) => Promise<void>, method: 'POST' | 'GET' = 'POST'): Promise<void> {
     let ca: string[] | undefined
     try { if (this.caFile) ca = [...rootCertificates, readFileSync(this.caFile, 'utf8')] }
@@ -164,7 +164,7 @@ export class Client {
         const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
           method, ca, rejectUnauthorized: true, signal,
           headers: { authorization: `Bearer ${token}`, 'x-artium-cli-version': cliVersion,
-            'x-artium-reauth-ticket': ticket, 'accept-encoding': 'identity', 'content-type': 'application/json' },
+            'accept-encoding': 'identity', 'content-type': 'application/json' },
         }, response => {
           incoming = response
           void (async () => {

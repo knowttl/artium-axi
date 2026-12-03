@@ -15,7 +15,7 @@ import { createApp } from '../../src/server/app.js'
 import { ArtifactStore, artifactDefaults } from '../../src/server/artifacts.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
-import { exchangeDelegation, issueRecentAuthTicket } from '../../src/server/auth/tokens.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 import { createDelegation, revokeDelegation } from '../../src/server/auth/delegations.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
@@ -86,8 +86,7 @@ beforeEach(async () => {
     credentialStore: credentials, artifactStore: store, environment: {} })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
   token = issueTestAccessToken(db, user)
-  headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json',
-    'x-artium-reauth-ticket': issueRecentAuthTicket(db, token).ticket, 'accept-encoding': 'identity' }
+  headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'accept-encoding': 'identity' }
   new SessionStore(url, join(directory, 'artium-axi', 'session.json')).write({ status: 'authenticated',
     accessToken: token, refreshToken: 'CANARY-unused-refresh', accessExpiresAt: Date.now() + 3600000,
     familyExpiresAt: Date.now() + 43200000 })
@@ -113,8 +112,8 @@ async function ready(input: Pick<TransferScope, 'selection' | 'targetDigest'> = 
 }
 function events() { return db.prepare("SELECT outcome, client_save_outcome, archive_bytes FROM audit WHERE event = 'transfer' ORDER BY id").all() as
   { outcome: string, client_save_outcome: string, archive_bytes: number | null }[] }
-async function cli(args: string[], started?: (child: ChildProcess) => void, managed = false, delegated = false, command = 'download') {
-  const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), ...(managed ? ['--managed-session'] : []), command, ...args, ...(delegated ? [] : ['--password-stdin'])],
+async function cli(args: string[], started?: (child: ChildProcess) => void, managed = false, _delegated = false, command = 'download') {
+  const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), ...(managed ? ['--managed-session'] : []), command, ...args],
     { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
       stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
   let stdout = ''
@@ -124,7 +123,7 @@ async function cli(args: string[], started?: (child: ChildProcess) => void, mana
   if (managed) (child.stdio[3] as Writable).end(JSON.stringify({ serverUrl: url, accessToken: token }))
   else (child.stdio[3] as Writable).end()
   ;(child.stdio[4] as Readable).resume()
-  child.stdin!.end(password + '\n')
+  child.stdin!.end()
   started?.(child)
   const [code] = await once(child, 'close')
   expect(stdout + stderr).not.toContain(password)
@@ -319,6 +318,55 @@ test.each([false, true])('bundled CLI privately verifies and publishes inert byt
   expect(events()).toContainEqual(expect.objectContaining({ outcome: 'delivery-completed', client_save_outcome: 'verified-save' }))
 })
 
+test('non-interactive full-session CLI download previews and saves without password re-authentication', async () => {
+  const runUnattended = async (args: string[]) => {
+    const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), 'download', ...args],
+      { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
+        stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', chunk => { stdout += chunk })
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.stdin.end()
+    const [code] = await once(child, 'close')
+    return { code, stdout, stderr }
+  }
+  const args = ['--operation', selection.operation, '--selector', selection.selector, '--type', 'bin', '--destination', destination]
+  const first = await runUnattended(args)
+  expect(first, first.stdout + first.stderr).toMatchObject({ code: 0, stderr: '' })
+  const prepared = decode(first.stdout) as { transferId: string, confirm: string }
+  const saved = await runUnattended([...args, '--transfer', prepared.transferId, '--execute', '--confirm', prepared.confirm])
+  expect(saved, saved.stdout + saved.stderr).toMatchObject({ code: 0, stderr: '' })
+  expect(saved.stdout).toContain('saveOutcome: verified-save')
+  expect(saved.stdout).toContain('receipt: confirmed')
+  expect(await readFile(destination)).toEqual(Buffer.alloc(257, 0xa5))
+})
+
+test('HTTP transfer routes succeed with only a valid bearer session and still enforce authentication and grants', async () => {
+  const bearerOnly = { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'accept-encoding': 'identity' }
+  const unauthenticated = await post('prepare', body(), { 'content-type': 'application/json', 'accept-encoding': 'identity' })
+  expect(unauthenticated.status).toBe(401)
+  expect((await unauthenticated.json()).error.code).toBe('TOKEN_INVALID')
+
+  const preparedResponse = await post('prepare', body(), bearerOnly)
+  expect(preparedResponse.status).toBe(200)
+  const prepared = await preparedResponse.json() as { transferId: string, confirm: string }
+  const retrieval = { ...body(), transferId: prepared.transferId }
+  expect((await post('status', retrieval, bearerOnly)).status).toBe(200)
+  const executedResponse = await post('execute', { ...retrieval, execute: true, confirm: prepared.confirm }, bearerOnly)
+  expect(executedResponse.status).toBe(200)
+  const archive = (await executedResponse.json()).archive
+  const retrievedResponse = await post('retrieve', retrieval, bearerOnly)
+  expect(retrievedResponse.status).toBe(200)
+  expect(Buffer.from(await retrievedResponse.arrayBuffer())).toEqual(Buffer.alloc(257, 0xa5))
+  expect((await post('receipt', { ...retrieval, archive, saveOutcome: 'verified-save' }, bearerOnly)).status).toBe(204)
+
+  db.exec(`DELETE FROM user_roles WHERE user_id = '${user}'`)
+  const ungranted = await post('prepare', body(), bearerOnly)
+  expect(ungranted.status).toBe(403)
+  expect((await ungranted.json()).error.code).toBe('TOOL_NOT_GRANTED')
+})
+
 test.each(reportSelections)('$operation preserves its native type and opaque archive through real HTTP', async selection => {
   db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'")
     .run(JSON.stringify({ writes: { allowWrites: true, operations: [selection.operation] } }))
@@ -334,7 +382,7 @@ test.each(['other-user', 'other-session'])('retrieval denies %s without disclosi
   if (kind === 'other-user') db.exec(`INSERT INTO users (id, username, display_name, password_hash) VALUES ('other', 'other', 'Synthetic', 'unusable')`)
   const other = issueTestAccessToken(db, kind === 'other-user' ? 'other' : user)
   const denied = await post('retrieve', { ...body(), transferId: transfer.transferId }, { ...headers,
-    authorization: `Bearer ${other}`, 'x-artium-reauth-ticket': issueRecentAuthTicket(db, other).ticket })
+    authorization: `Bearer ${other}` })
   expect(denied.status).toBe(401)
   expect(Buffer.from(await (await post('retrieve', { ...body(), transferId: transfer.transferId })).arrayBuffer())).toEqual(Buffer.alloc(257, 0xa5))
 })
@@ -410,11 +458,12 @@ test.each<[string, Record<string, unknown>]>([
   ['receipt', { archive: { archiveBytes: 1, archiveSha256: 'c'.repeat(64) }, saveOutcome: 'verified-save' }],
   ['cancel', {}],
   ['status', {}],
-])('%s requires current identity confirmation and immediately deletes denied owner bytes', async (action, input) => {
+])('%s requires a valid authenticated session and immediately deletes denied owner bytes', async (action, input) => {
   const transfer = await ready()
-  const response = await post(action, { ...body(), transferId: transfer.transferId, ...input }, { ...headers, 'x-artium-reauth-ticket': 'CANARY-invalid-ticket' })
+  db.exec('UPDATE session_families SET revoked_at = 1')
+  const response = await post(action, { ...body(), transferId: transfer.transferId, ...input })
   expect(response.status).toBe(401)
-  expect((await response.json()).error.code).toBe('REAUTH_REQUIRED')
+  expect((await response.json()).error.code).toBe('TOKEN_INVALID')
   expect(await readdir(root)).toEqual([])
 })
 
@@ -438,7 +487,7 @@ test('real retrieval disconnect interrupts delivery and deletes the completed fi
   const client = new Client({ ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory })
   let received = false
   await expect(client.artifact('/v1/transfers/hybrid/retrieve', { ...body(), transferId: transfer.transferId },
-    token, headers['x-artium-reauth-ticket'], transfer.expiresAt, async response => {
+    token, transfer.expiresAt, async response => {
       for await (const _chunk of response) { received = true; client.cancel() }
     })).rejects.toThrow()
   expect(received).toBe(true)
@@ -476,7 +525,7 @@ test.each(['local', 'sso'])('browser %s account offers guidance and metadata wit
   expect(html).toContain('artium-axi download --help')
   expect(html).not.toContain('Hosted download operations remain unavailable until adapter enablement.')
   expect(html).toContain('Downloads require administrator selection of the requested write operation and a configured dedicated artifact mount.')
-  expect(html).toContain(`<pre class="code">artium-axi download --operation report-download-bin --selector &lt;report-id&gt; --type bin --destination /controlled/artifacts/new-archive.bin${source === 'sso' ? ' --sso' : ''}</pre>`)
+  expect(html).toContain('<pre class="code">artium-axi download --operation report-download-bin --selector &lt;report-id&gt; --type bin --destination /controlled/artifacts/new-archive.bin</pre>')
   expect(html).toContain(selection.selector)
   expect(html).toContain('unconfirmed')
   expect(html).not.toContain('href="/v1/transfers')

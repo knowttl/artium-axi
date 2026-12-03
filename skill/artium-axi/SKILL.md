@@ -106,7 +106,7 @@ Tool reference links describe upstream commands; Artium controls availability, c
 | `artium-axi tools show <tool>` | Show one available tool, vetted upstream help and a first call. |
 | `artium-axi doctor` | Check the server, certificate, token, client version and cached tool health. |
 | `artium-axi update` | Download and verify the server client, replace this file and retain a .bak backup; npm installs use npm instead. |
-| `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>] [--password-stdin\|--sso]` | See [download usage and guards](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md) or `artium-axi download --help`. |
+| `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>]` | See [download usage and guards](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md) or `artium-axi download --help`. |
 | `artium-axi setup --host <claude\|codex\|opencode\|pi> [--hook] [--force]` | Install skills for the signed-in account's granted tools and optional ambient context for Claude Code, Codex or OpenCode on Linux. |
 | `artium-axi session-context` | Emit current tool grants without session identity, or an explicit unavailable diagnostic; exits 0 so hosts can deliver failure context. |
 | `artium-axi unifi-axi [<args>]` | See the [client command reference](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md) for UniFi usage. |

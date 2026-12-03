@@ -53,7 +53,7 @@ Pure stream-through would require a new upstream sink contract and would risk se
 2. Run native preview using that reserved output path, with no artifact request.
    Return native warnings and the exact native confirmation string, plus transfer ID, expiry and the client's chosen new destination.
    Keep the server path stable between preview and execution; native confirmation is never regenerated or silently substituted.
-3. The execute request supplies the transfer ID, original exact `--confirm`, explicit `--execute` and identity proof when required by the [download authentication boundary](safety.md#delegated-sessions).
+3. The execute request supplies the transfer ID, original exact `--confirm` and explicit `--execute` in the active authenticated session under the [download authentication boundary](safety.md#delegated-sessions).
    Bind the reservation to user, session family, credential revision, operation, selector, type, client destination and native output path.
    Reject changed scope, expired reservation or duplicate execution; recheck authentication and current tool/write policy immediately before spawn.
    Build a fresh native managed profile permitting only this operation for this request.
@@ -90,7 +90,7 @@ Downloads are guarded writes despite their upstream GET methods.
 Expose each native download operation in the existing write switch's `supportedOperations`, `allowedOperations`, `unlocks` and `blocked` descriptions, off by default and never implicitly enabled by other Hybrid Analysis writes.
 Administrator configuration continues to require current administrator authority, recent authentication and expected revision, with CSRF protection for browser changes.
 Each user still needs tool policy access plus a fresh per-request scope.
-The [capability boundary](safety.md#delegated-sessions) owns delegated download authorization and its recent-authentication exception; `src/server/config.ts` owns the recent-auth window for full sessions.
+The [capability boundary](safety.md#delegated-sessions) owns delegated download authorization; transfers require a valid authenticated session and current administrator grants without per-request re-authentication.
 Authentication never substitutes for preview, execute or exact target confirmation.
 The user's local destination is bound in hosted scope alongside native confirmation of the reserved server destination.
 Credential rotation, policy revocation, sign-out and session revocation invalidate pending transfers and prevent retrieval.

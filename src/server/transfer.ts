@@ -9,14 +9,12 @@ import { beyondtrustWritePolicy } from './adapters/beyondtrust.js'
 import { checkpointWritePolicy } from './adapters/checkpoint.js'
 import { mgWritePolicy } from './adapters/mg.js'
 import { giteaWritePolicy } from './adapters/gitea.js'
-import { authDefaults } from './config.js'
 import { checkToolPolicy } from './policy/policy.js'
 import { verifyFamilyPrincipal } from './auth/tokens.js'
 
 export interface TransferOwner {
   userId: string
   sessionFamilyId: string
-  reauthenticatedAt: number | null
 }
 
 // Hash the exact destination spelling; never normalize it into a different target
@@ -77,8 +75,7 @@ export function checkTransferAccess(db: Database.Database, owner: TransferOwner,
       && (instanceId === undefined || !item.instances || item.instances.includes(instanceId)))) {
       throw new ArtiumError('DELEGATED_SCOPE_DENIED')
     }
-  } else if (owner.reauthenticatedAt === null || owner.reauthenticatedAt > now
-    || owner.reauthenticatedAt + authDefaults.recentAuthMs <= now) throw new ArtiumError('REAUTH_REQUIRED')
+  }
   checkTransferPolicy(db, owner.userId, operation)
 }
 

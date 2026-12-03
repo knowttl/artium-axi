@@ -89,7 +89,7 @@ export async function shodanExport(args: string[], createClient: () => Client, o
     await destinations[0].check()
     if (!result.complete) destinations.push(await artifactDestination(path + '.partial', true))
     const [target, saved] = result.complete ? [destinations[0], path] : [destinations[1], path + '.partial']
-    await client.transferSession(token => client.artifact(`${prefix}/${id}/retrieve`, {}, token, '', result.retainedUntil, (response, signal) => {
+    await client.transferSession(token => client.artifact(`${prefix}/${id}/retrieve`, {}, token, result.retainedUntil, (response, signal) => {
       if (response.headers['x-artium-export-complete'] !== String(result.complete)) throw new ArtiumError('INVALID_RESPONSE')
       return target.saveExport(response, result, signal, destinations[0].check)
     }))

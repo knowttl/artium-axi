@@ -38,7 +38,7 @@ afterEach(async () => {
 })
 async function save(destination: Awaited<ReturnType<typeof artifactDestination>>) {
   const client = new Client({ ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: root })
-  await client.artifact('/synthetic', {}, 'CANARY-token', 'CANARY-ticket', Date.now() + 10000,
+  await client.artifact('/synthetic', {}, 'CANARY-token', Date.now() + 10000,
     (response, signal) => {
       if (variant === 'cancel-after-bytes') response.once('end', () => client.cancel())
       return destination.save(response, archive, signal)

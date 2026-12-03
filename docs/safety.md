@@ -194,7 +194,7 @@ Ordinary data results, including AWX stdout downloads and Technitium zone, allow
 Delegated protected results are bound to the exchanged session family; another exchange of the same reusable token cannot retrieve them.
 Delegated `artium-axi download` requires a writable token with the exact transfer operation selected at minting.
 Tool-wide grants and read-only tokens do not authorize downloads.
-Recent authentication is waived only for these transfers; the administrator's operation grant, confirmation and SHA-256 checks remain required, and transfer audit records identify the token.
+The administrator's operation grant, confirmation and SHA-256 checks remain required, and transfer audit records identify the token.
 The [shared classifier](../src/server/adapters/classify.ts) and [adapter regression tests](../src/server/adapters/classify.test.ts) define and exercise the classification boundary.
 
 ## BeyondTrust Endpoint Privilege Management
@@ -344,7 +344,7 @@ Secret values are excluded from arguments, public output and audit; see [upload 
 Secret readback verifies name identity; variables are non-secret and retain native value readback, including empty values.
 Attachment uploads accept opaque caller files through `--file` or `--attach`, within Artium's 1 MiB per-file, 4 MiB total and eight-file input limits.
 Use `artium-axi download` for separately selected `gitea.issue.download`, `gitea.pr.download` or `gitea.release.download`, type `attachment` and selector `OWNER/REPO/ITEM-OR-TAG/ASSET-ID`.
-Downloads require host-owned exact confirmation and independent byte and SHA-256 verification, with a 10000000-byte limit; see the [delegated download boundary](#delegated-sessions) for the recent-authentication exception.
+Downloads require host-owned exact confirmation and independent byte and SHA-256 verification, with a 10000000-byte limit.
 Release tags may contain slashes; asset IDs select exactly one attachment.
 Ordinary tool-run downloads and server-controlled paths are unavailable.
 See [journal custody and recovery](runbook.md#retention-and-export) before handling an uncertain mutation.

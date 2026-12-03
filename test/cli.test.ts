@@ -2073,7 +2073,7 @@ test.each([
   .map(execution => ({ ...mode, execution }))))('download help avoids authentication and destination access: %j', async ({ prefix, suffix, execution }) => {
   requests = []
   const result = await cli([...prefix, 'download', '--operation', 'report-download-bin', '--selector', 'synthetic-report',
-    '--type', 'bin', '--destination', join(directory, 'missing-parent', 'new.bin'), '--sso', ...execution, ...suffix],
+    '--type', 'bin', '--destination', join(directory, 'missing-parent', 'new.bin'), ...execution, ...suffix],
   { ARTIUM_AXI_URL: undefined })
   expect(result).toMatchObject({ code: 0, stderr: '' })
   expect(result.stdout).toContain('usage: artium-axi download ')
