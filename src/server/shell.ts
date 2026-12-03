@@ -74,7 +74,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
   audit.recoverInterrupted()
   const app = Fastify({ bodyLimit: inputLimits.requestBytes, logger: false, genReqId: () => randomUUID(), requestIdHeader: false, trustProxy: address => proxies.includes(address) })
   const mountedPlugins = new Set<string>(), declaredPrefixes: string[] = [], upgradePrefixes: string[] = []
-  const onCloseHooks: ((...args: unknown[]) => unknown)[] = []
+  const onCloseHooks: ((...args: unknown[]) => unknown)[] = []; (app as unknown as Record<symbol, unknown>)[Symbol.for('artium.onCloseHooks')] = onCloseHooks
   const unownedRoutes = new Set<{ method: string | string[], url: string }>()
   let upgradeListenerInstalled = false, requestGuardInstalled = false, browserInstalled = false
   let browserIsBrowser: ((request: FastifyRequest) => boolean) | null = null

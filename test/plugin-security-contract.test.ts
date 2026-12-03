@@ -6,7 +6,7 @@ import { basename, join, relative, resolve } from 'node:path'
 import net from 'node:net'
 import ts from 'typescript'
 import { afterEach, describe, expect, test } from 'vitest'
-import { createAppShell } from '../src/server/app.js'
+import { createApp } from '../src/server/app.js'
 import { createKubernetesAdapter } from '../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../src/server/adapters/proxmox.js'
 import { createShodanAdapter } from '../src/server/adapters/shodan.js'
@@ -45,7 +45,7 @@ function typecheckVirtual(source: string) {
   return ts.getPreEmitDiagnostics(program, program.getSourceFile(virtualFile)).map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
 }
 
-const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : /\.(?:ts|tsx)$/.test(e.name) && !e.name.endsWith('.test.ts') ? [join(dir, e.name)] : [])
+const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : /\.(?:[cm]?[jt]sx?)$/.test(e.name) ? [join(dir, e.name)] : [])
 
 function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8')) {
   const source = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true)
@@ -55,8 +55,15 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
   const lineOf = (n: ts.Node) => source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1
   const unwrap = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e) || ts.isNonNullExpression(e)) ? unwrap(e.expression) : e
   const lookup = (s: Scope | undefined, k: string): Binding | undefined => !s ? undefined : s.bindings.has(k) ? s.bindings.get(k) : lookup(s.parent, k)
+  const propKey = (name: ts.PropertyName, s: Scope) => ts.isComputedPropertyName(name) ? resolveStr(name.expression, s) : name.getText(source).replace(/^['"]|['"]$/g, '')
   const resolveNode = (e: ts.Expression, s: Scope, seen = new Set<string>()): Binding => {
-    const u = unwrap(e), b = ts.isIdentifier(u) && !seen.has(u.text) ? lookup(s, u.text) : undefined
+    const u = unwrap(e)
+    if (ts.isPropertyAccessExpression(u) || ts.isElementAccessExpression(u)) {
+      const obj = resolveNode(u.expression, s, seen), key = propOf(u, s)
+      const p = obj.node && ts.isObjectLiteralExpression(obj.node) && key ? obj.node.properties.find(x => x.name && propKey(x.name, obj.scope) === key) : undefined
+      if (p) return ts.isMethodDeclaration(p) ? { node: p, scope: obj.scope } : ts.isPropertyAssignment(p) ? resolveNode(p.initializer, obj.scope, seen) : ts.isShorthandPropertyAssignment(p) ? resolveNode(p.name, obj.scope, seen) : { node: undefined, scope: obj.scope }
+    }
+    const b = ts.isIdentifier(u) && !seen.has(u.text) ? lookup(s, u.text) : undefined
     if (!b) return { node: u, scope: s }
     if (!b.node) return { node: undefined, scope: b.scope }
     seen.add((u as ts.Identifier).text); return ts.isExpression(b.node) ? resolveNode(b.node, b.scope, seen) : b
@@ -86,7 +93,7 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
       if (prop === 'url' || prop === 'prefix') hits.onRouteMutation.push(`line ${lineOf(n)}: assigns route.${prop} inside onRoute hook`)
     }
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression) && n.expression.expression.text === 'Object' && n.expression.name.text === 'assign') {
-      for (const arg of n.arguments.slice(1)) if (ts.isObjectLiteralExpression(arg) && arg.properties.some(p => ['url', 'prefix'].includes((p.name && (ts.isComputedPropertyName(p.name) ? resolveStr(p.name.expression, next) : p.name.getText(source).replace(/^['"]|['"]$/g, ''))) ?? ''))) hits.onRouteMutation.push(`line ${lineOf(n)}: Object.assign mutates route url/prefix inside onRoute hook`)
+      for (const arg of n.arguments.slice(1)) if (ts.isObjectLiteralExpression(arg) && arg.properties.some(p => ['url', 'prefix'].includes((p.name && propKey(p.name, next)) ?? ''))) hits.onRouteMutation.push(`line ${lineOf(n)}: Object.assign mutates route url/prefix inside onRoute hook`)
     }
     ts.forEachChild(n, c => scanOnRouteCb(c, next))
   }
@@ -124,7 +131,7 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
   visit(source, childScope(source)); return hits
 }
 
-const allHookTypes = ['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort', 'onClose', 'preClose', 'onReady', 'onListen', 'onRoute'] as const
+const allHookTypes = ['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort', 'onClose', 'preClose', 'onReady', 'onListen', 'onRoute', 'onRegister'] as const
 const hookClassifiers: Record<string, readonly [string, (s: string) => boolean][]> = {
   onRequest: [['delegationAccessAudit', s => s.includes('delegation-access')], ['browserCspHeaders', s => s.includes('styleNonce')], ['shellRequestGuard', s => s.includes('x-artium-request-id')]],
   preValidation: [['browserOriginCsrf', s => s.includes('csrfProtection')], ['confirmationGatePreValidation', s => s.includes('confirmation')]],
@@ -160,7 +167,7 @@ const expectedMainHooks: Record<(typeof allHookTypes)[number], readonly string[]
   onTimeout: [], onRequestAbort: [], onClose: ['deviceOnClose', 'ssoOnClose'],
   preClose: ['proxmoxStreamsPreClose', 'shodanSessionsPreClose', 'kubernetesWorkspacesPreClose', 'kubernetesSessionsPreClose', 'sshExecutionsPreClose', 'transferRoutesPreClose', 'appPreClose'],
   onReady: ['proxmox-streams', 'shodan-sessions', 'shodan-collections', 'shodan-writes', 'shodan-exports', 'kubernetes-workspaces', 'kubernetes-sessions', 'app', 'transfer-routes'],
-  onListen: [], onRoute: [],
+  onListen: [], onRoute: [], onRegister: [],
 }
 
 describe('plugin security contract', () => {
@@ -197,6 +204,7 @@ describe('plugin security contract', () => {
     const synthetic = scanServerFile('virtual.ts', `const h = 'onRoute' as const, field = 'prefix' as const, nfKey = 'setNotFoundHandler' as const; function cb(r: { url: string; prefix: string }) { r.url = '/x'; r[field] = '/y' } function unrelated() { const h = 'onSend', cb = getExternal(); app.addHook('onRoute', cb); app.addHook(h, cb) } function withDefault(cb = (r: { url: string }) => { r.url = '/z' }) { app.addHook(h, cb) } app.addHook(h, cb); app[nfKey](() => {})`)
     expect(synthetic.onRoute.length).toBe(3); expect(synthetic.notFound).toEqual(['line 1: setNotFoundHandler(...)'])
     expect(synthetic.onRouteMutation).toEqual(['line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.prefix inside onRoute hook'])
+    expect(scanServerFile('virtual.ts', `const handlers = { guard(r: { url: string; prefix: string }) { r.url = '/a'; r.prefix = '/b' } }; app.addHook('onRoute', handlers.guard)`).onRouteMutation).toEqual(['line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.prefix inside onRoute hook'])
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
@@ -246,11 +254,12 @@ describe('plugin security contract', () => {
 
   test('Fastify hook lists across all hook types on booted createApp with all conditional adapters match main exactly', async () => {
     const { db, resolver, audit, runner, adapter, fullAdapters, sshHosts, sshExecution } = await setupDb()
-    const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {} }), { app } = shell
+    const app = createApp({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {} })
     try {
       await app.ready()
       const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[Object.getOwnPropertySymbols(app).find(s => s.description === 'fastify.hooks')!]!
-      expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? hookSourceNames(hooksObj.onReady ?? []) : (p === 'onClose' ? shell.onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))]))).toEqual(expectedMainHooks)
+      const onCloseHooks = (app as unknown as Record<symbol, ((...args: unknown[]) => unknown)[]>)[Symbol.for('artium.onCloseHooks')] ?? []
+      expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? hookSourceNames(hooksObj.onReady ?? []) : (p === 'onClose' ? onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))]))).toEqual(expectedMainHooks)
       const cookieHeader = `${browserCookie}=${createBrowserSession(db, 'admin-1', 'csrf-secret-value').id}`
       const delegationId = randomUUID(), exchanged = exchangeDelegation(db, createDelegation(db, 'user-1', { label: 'contract-delegation', scope: { tools: [{ tool: 'falcon-axi', commands: ['detection list'] }] }, readOnly: true, reusable: true, expiresAt: Date.now() + 60_000 }, [adapter], delegationId).token)
       for (const row of [
