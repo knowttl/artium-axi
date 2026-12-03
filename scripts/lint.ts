@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
+mkdirSync('.tmp-lint', { recursive: true })
 const checks: string[][] = [
-  [tsc, '--noEmit'],
-  [tsc, '-p', 'tsconfig.scripts.json'],
-  [tsc, '-p', 'tsconfig.axi-check.json'],
-  [tsc, '-p', 'tsconfig.client.json'],
+  [tsc, '--noEmit', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.tsbuildinfo'],
+  [tsc, '-p', 'tsconfig.scripts.json', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.scripts.tsbuildinfo'],
+  [tsc, '-p', 'tsconfig.axi-check.json', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.axi-check.tsbuildinfo'],
+  [tsc, '-p', 'tsconfig.client.json', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.client.tsbuildinfo'],
   ['--check', 'scripts/axi-check.ts'],
   ['scripts/tls-policy.ts'],
   ['scripts/flaky-test-patterns.ts'],

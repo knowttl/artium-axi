@@ -16,6 +16,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
+import { ensureAdminClient } from './fixtures/admin-client.js'
 import { FakeCredentialStore } from './fixtures/credential-store.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -113,6 +114,7 @@ let admin: string
 let ordinary: string
 
 beforeAll(async () => {
+  ensureAdminClient()
   directory = mkdtempSync(join(tmpdir(), 'artium-design-'))
   const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   db = openStore(join(directory, 'artium.db'), key)

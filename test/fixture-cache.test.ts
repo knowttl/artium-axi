@@ -1,0 +1,131 @@
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, expect, test } from 'vitest'
+import { ensureAdminClient } from './fixtures/admin-client.js'
+import { ensureClientInputs } from './fixtures/client-inputs.js'
+import { ensureServerBundle } from './fixtures/server-bundle.js'
+
+const created: string[] = []
+
+function makeRoot(prefix: string) {
+  const root = mkdtempSync(join(tmpdir(), prefix))
+  created.push(root)
+  return root
+}
+
+afterEach(() => {
+  while (created.length) rmSync(created.pop()!, { recursive: true, force: true })
+})
+
+test('admin-client cache reuses warm output, ignores unrelated edits, and rebuilds on input or Node version changes', () => {
+  const root = makeRoot('artium-cache-admin-')
+  mkdirSync(join(root, 'scripts'), { recursive: true })
+  mkdirSync(join(root, 'src/server/admin'), { recursive: true })
+  copyFileSync(resolve('package.json'), join(root, 'package.json'))
+  copyFileSync(resolve('pnpm-lock.yaml'), join(root, 'pnpm-lock.yaml'))
+  copyFileSync(resolve('scripts/build-admin-client.mjs'), join(root, 'scripts/build-admin-client.mjs'))
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
+  symlinkSync(resolve('src/client'), join(root, 'src/client'), 'dir')
+  symlinkSync(resolve('src/views'), join(root, 'src/views'), 'dir')
+  symlinkSync(resolve('src/shared'), join(root, 'src/shared'), 'dir')
+  cpSync(resolve('src/server/admin/design'), join(root, 'src/server/admin/design'), { recursive: true })
+
+  const cold = ensureAdminClient({ root })
+  expect(cold.rebuilt).toBe(true)
+
+  const warm = ensureAdminClient({ root })
+  expect(warm.rebuilt).toBe(false)
+
+  mkdirSync(join(root, 'src/cli'), { recursive: true })
+  writeFileSync(join(root, 'src/cli/unrelated.ts'), 'export const unrelated = 1\n')
+  expect(ensureAdminClient({ root }).rebuilt).toBe(false)
+
+  const tokensPath = join(root, 'src/server/admin/design/tokens.css')
+  writeFileSync(tokensPath, `${readFileSync(tokensPath, 'utf8')}\n:root { --fixture-cache-marker: 1; }\n`)
+  const rebuilt = ensureAdminClient({ root })
+  expect(rebuilt.rebuilt).toBe(true)
+  expect(readFileSync(join(rebuilt.directory, 'astryx.css'), 'utf8')).toContain('--fixture-cache-marker: 1')
+
+  const evidencePath = join(root, '.tmp-fixture-cache/admin-client.evidence.json')
+  const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as { inputs: { inputs: string; node: string }; output: string }
+  evidence.inputs.node = 'v0.0.0'
+  writeFileSync(evidencePath, JSON.stringify(evidence))
+  expect(ensureAdminClient({ root }).rebuilt).toBe(true)
+})
+
+test('client-inputs cache reuses warm output, ignores unrelated edits, and rebuilds on input or Node version changes', () => {
+  const root = makeRoot('artium-cache-client-')
+  mkdirSync(join(root, 'src/server/runner'), { recursive: true })
+  copyFileSync(resolve('package.json'), join(root, 'package.json'))
+  copyFileSync(resolve('pnpm-lock.yaml'), join(root, 'pnpm-lock.yaml'))
+  copyFileSync(resolve('README.md'), join(root, 'README.md'))
+  copyFileSync(resolve('LICENSE'), join(root, 'LICENSE'))
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
+  symlinkSync(resolve('scripts'), join(root, 'scripts'), 'dir')
+  symlinkSync(resolve('tools'), join(root, 'tools'), 'dir')
+  symlinkSync(resolve('src/cli'), join(root, 'src/cli'), 'dir')
+  symlinkSync(resolve('src/shared'), join(root, 'src/shared'), 'dir')
+  symlinkSync(resolve('src/server/config.ts'), join(root, 'src/server/config.ts'))
+  symlinkSync(resolve('src/server/runner/scan.ts'), join(root, 'src/server/runner/scan.ts'))
+  cpSync(resolve('skill'), join(root, 'skill'), { recursive: true })
+
+  const cold = ensureClientInputs({ root })
+  expect(cold.rebuilt).toBe(true)
+
+  const warm = ensureClientInputs({ root })
+  expect(warm.rebuilt).toBe(false)
+
+  mkdirSync(join(root, 'src/views'), { recursive: true })
+  writeFileSync(join(root, 'src/views/unrelated.tsx'), 'export const unrelated = 1\n')
+  expect(ensureClientInputs({ root }).rebuilt).toBe(false)
+
+  writeFileSync(join(root, 'README.md'), `${readFileSync(join(root, 'README.md'), 'utf8')}\nfixture-cache-marker\n`)
+  expect(ensureClientInputs({ root }).rebuilt).toBe(true)
+
+  const evidencePath = join(root, '.tmp-fixture-cache/client-inputs.evidence.json')
+  const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as { inputs: { inputs: string; node: string }; output: string }
+  evidence.inputs.node = 'v0.0.0'
+  writeFileSync(evidencePath, JSON.stringify(evidence))
+  expect(ensureClientInputs({ root }).rebuilt).toBe(true)
+})
+
+test('server-bundle cache reuses warm output, ignores unrelated edits, and rebuilds on input or Node version changes', () => {
+  const root = makeRoot('artium-cache-server-')
+  mkdirSync(join(root, 'scripts'), { recursive: true })
+  mkdirSync(join(root, 'src/server/admin'), { recursive: true })
+  mkdirSync(join(root, 'src/server/store/migrations'), { recursive: true })
+  copyFileSync(resolve('package.json'), join(root, 'package.json'))
+  copyFileSync(resolve('pnpm-lock.yaml'), join(root, 'pnpm-lock.yaml'))
+  copyFileSync(resolve('scripts/build-admin-client.mjs'), join(root, 'scripts/build-admin-client.mjs'))
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
+  symlinkSync(resolve('tools'), join(root, 'tools'), 'dir')
+  symlinkSync(resolve('src/client'), join(root, 'src/client'), 'dir')
+  symlinkSync(resolve('src/views'), join(root, 'src/views'), 'dir')
+  symlinkSync(resolve('src/shared'), join(root, 'src/shared'), 'dir')
+  symlinkSync(resolve('src/server/admin/design'), join(root, 'src/server/admin/design'), 'dir')
+  writeFileSync(join(root, 'src/server/config.ts'), 'export const serverDefaults = { host: "127.0.0.1", port: 0 }\n')
+  writeFileSync(join(root, 'src/server/main.ts'), 'export const marker = "initial-bundle-marker"\n')
+
+  const cold = ensureServerBundle({ root })
+  expect(cold.rebuilt).toBe(true)
+  expect(readFileSync(cold.bundle, 'utf8')).toContain('initial-bundle-marker')
+
+  const warm = ensureServerBundle({ root })
+  expect(warm.rebuilt).toBe(false)
+
+  mkdirSync(join(root, 'src/cli'), { recursive: true })
+  writeFileSync(join(root, 'src/cli/unrelated.ts'), 'export const unrelated = 1\n')
+  expect(ensureServerBundle({ root }).rebuilt).toBe(false)
+
+  writeFileSync(join(root, 'src/server/main.ts'), 'export const marker = "updated-bundle-marker"\n')
+  const rebuilt = ensureServerBundle({ root })
+  expect(rebuilt.rebuilt).toBe(true)
+  expect(readFileSync(rebuilt.bundle, 'utf8')).toContain('updated-bundle-marker')
+
+  const evidencePath = join(root, '.tmp-fixture-cache/server-bundle.evidence.json')
+  const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as { inputs: { inputs: string; node: string }; output: string }
+  evidence.inputs.node = 'v0.0.0'
+  writeFileSync(evidencePath, JSON.stringify(evidence))
+  expect(ensureServerBundle({ root }).rebuilt).toBe(true)
+})

@@ -13,6 +13,7 @@ import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
+import { ensureAdminClient } from './fixtures/admin-client.js'
 import { FakeCredentialStore } from './fixtures/credential-store.js'
 
 let directory: string
@@ -20,6 +21,7 @@ let db: Database.Database
 let app: ReturnType<typeof createApp>
 
 beforeAll(async () => {
+  ensureAdminClient()
   directory = mkdtempSync(join(tmpdir(), 'artium-client-assets-'))
   const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   db = openStore(join(directory, 'artium.db'), key)
