@@ -22,7 +22,7 @@ export default defineConfig({
     globalSetup: ['test/fixtures/fixture-environment-setup.ts', 'test/fixtures/client-inputs-setup.ts', 'test/fixtures/admin-client-setup.ts', 'test/fixtures/server-bundle-setup.ts'],
     projects: [
       { extends: true, test: { name: 'unit', include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-        exclude: [...configDefaults.exclude, 'test/integration/**'] } },
+        exclude: [...configDefaults.exclude, 'test/integration/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'] } },
       { extends: true, test: { name: 'integration', include: ['test/integration/**/*.test.ts'],
         setupFiles: ['test/fixtures/integration-setup.ts'] } },
     ],
