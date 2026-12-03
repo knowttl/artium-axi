@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -530,50 +530,74 @@ test('a failing gate leaves no recorded pass', () => {
 })
 
 function sequentialStageFixture() {
-  write('scripts/lint-stage.mjs', `import { appendFileSync } from 'node:fs'
-appendFileSync('stage-order.log', 'lint-start\\n')
-await new Promise(done => setTimeout(done, 50))
-appendFileSync('stage-order.log', 'lint-end\\n')
+  write('bin/pnpm', `#!${process.execPath}
+import { appendFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+if (args[0] === 'lint') {
+  writeFileSync('lint-active', '')
+  appendFileSync('stage-order.log', 'lint-start\\n')
+  const deadline = Date.now() + 150
+  while (Date.now() < deadline) {
+    if (existsSync('vitest-launched')) {
+      appendFileSync('stage-order.log', 'overlap-seen-by-lint\\n')
+      break
+    }
+    await new Promise(done => setTimeout(done, 5))
+  }
+  unlinkSync('lint-active')
+  writeFileSync('lint-finished', '')
+  appendFileSync('stage-order.log', 'lint-end\\n')
+  process.exit(0)
+}
+if (args[0] === 'exec' && args[1] === 'vitest') {
+  writeFileSync('vitest-launched', '')
+  if (existsSync('lint-active') || !existsSync('lint-finished')) {
+    appendFileSync('stage-order.log', 'overlap-seen-by-vitest\\n')
+  }
+  appendFileSync('stage-order.log', 'vitest-launch\\n')
+  writeFileSync('worker-cap.log', process.env.ARTIUM_AXI_VITEST_MAX_WORKERS ?? '')
+  process.exit(0)
+}
+process.exit(0)
 `)
-  write('package.json', '{"scripts":{"lint":"node scripts/lint-stage.mjs","test:containers":"node -e \\"\\""}}\n')
+  chmodSync(join(directory, 'bin/pnpm'), 0o755)
+  write('package.json', '{"type":"module","scripts":{"lint":"node -e \\"\\"","test:containers":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
-  write('vitest.config.mjs', "export default { test: { include: ['src/server/stage-order.test.ts'] } }\n")
+  write('src/server/stage-order.test.ts', 'export {}\n')
 }
 
-test('lint finishes before the vitest suite starts and bounds gate vitest workers', () => {
+test('lint and the vitest suite run at the same time', () => {
   sequentialStageFixture()
-  write('src/server/stage-order.test.ts', `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
-import { expect, test } from 'vitest'
-test('runs after lint and sees bounded worker count', () => {
-  expect(readFileSync('stage-order.log', 'utf8').trim().split('\\n')).toEqual(['lint-start', 'lint-end'])
-  appendFileSync('stage-order.log', 'vitest-start\\n')
-  writeFileSync('worker-cap.log', process.env.ARTIUM_AXI_VITEST_MAX_WORKERS ?? '')
-})
-`)
-  const defaultEnv = { ...process.env }
-  delete defaultEnv.ARTIUM_AXI_VITEST_MAX_WORKERS
-  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd: directory, encoding: 'utf8', env: defaultEnv })
+  const baseEnv: NodeJS.ProcessEnv = { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` }
+  delete baseEnv.ARTIUM_AXI_VITEST_MAX_WORKERS
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd: directory, encoding: 'utf8', env: baseEnv })
   expect(result.status, result.stdout + result.stderr).toBe(0)
-  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-start'])
+  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-launch'])
   expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
 
   rmSync(join(directory, 'stage-order.log'), { force: true })
+  rmSync(join(directory, 'lint-finished'), { force: true })
+  rmSync(join(directory, 'vitest-launched'), { force: true })
   const lowerResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { ...defaultEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '1' },
+    env: { ...baseEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '1' },
   })
   expect(lowerResult.status, lowerResult.stdout + lowerResult.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-launch'])
   expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('1')
 
   rmSync(join(directory, 'stage-order.log'), { force: true })
+  rmSync(join(directory, 'lint-finished'), { force: true })
+  rmSync(join(directory, 'vitest-launched'), { force: true })
   const higherResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { ...defaultEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '6' },
+    env: { ...baseEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '6' },
   })
   expect(higherResult.status, higherResult.stdout + higherResult.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-launch'])
   expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
 })
 
@@ -589,17 +613,15 @@ writeFileSync('sibling-started', '')
 await new Promise(done => setTimeout(done, 25_000))
 writeFileSync('sibling-finished', '')
 `)
-  write('src/server/stage-order.test.ts', `import { writeFileSync } from 'node:fs'
-import { test } from 'vitest'
-test('must not run after failing pre-check', () => {
-  writeFileSync('suite-finished', '')
-})
-`)
-  const result = runGate('--full')
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
   expect(existsSync(join(directory, 'sibling-started'))).toBe(true)
   expect(existsSync(join(directory, 'sibling-finished'))).toBe(false)
-  expect(existsSync(join(directory, 'suite-finished'))).toBe(false)
+  expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
 })
 
 test.each(['docs/cards-css-parity.zip', 'docs/acceptance-results.json'])(
