@@ -240,7 +240,7 @@ const groupPredicates: Record<GroupName, (file: string) => boolean> = {
     /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file),
   serverJourneys: file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file) ||
     /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file) ||
-    file === 'test/tool-skills.test.ts',
+    file === 'test/tool-skills.test.ts' || file === 'test/plugin-security-contract.test.ts',
   inventoryTests: file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file),
   upstreamPinTests: file => /^test\/(?:upstreams|offered-commands|upstream-parser-inventory|upstream-write-settings|write-operations|write-authorization|awx-parity|mg-headless-schema)\.test\.ts$/.test(file) ||
     /^test\/(?:scoped-pins|pin-freshness|awx-package|tool-skills|fake-service)\.test\.ts$/.test(file),
@@ -322,7 +322,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
       reasons.push(`deleted runtime input: ${file}`)
       continue
     }
-    if (/^(?:src|test\/(?!browser\/)).*\.test\.ts$/.test(file)) continue
+    if (/^(?:src|test\/(?!browser\/)).*\.test\.ts$/.test(file)) { if (file.startsWith('src/server/')) add(test => test === 'test/plugin-security-contract.test.ts'); continue }
     const matchedRules = pathRules.filter(candidate => candidate.match.test(file))
     if (matchedRules.length) {
       for (const rule of matchedRules) {

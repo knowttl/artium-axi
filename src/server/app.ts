@@ -1,26 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { isIP } from 'node:net'
-import Fastify from 'fastify'
-import { z, ZodError } from 'zod'
+import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import type { FastifyError } from 'fastify'
-import { certificateDetailsSchema, certificateInspectionSchema, createDelegationSchema, delegatedExchangeSchema, delegationScopeSchema, healthSchema, inputLimits, passwordChangeSchema, runRequestSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
-import { ArtiumError, cliOutdatedUpdateNext, errorResponse, errors } from '../shared/errors.js'
+import { createDelegationSchema, delegatedExchangeSchema, delegationScopeSchema, healthSchema, passwordChangeSchema, runRequestSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
+import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
 import type { Adapter } from './adapters/types.js'
 import { loadCredentialProfile } from './adapters/credential-profile.js'
 import type { CredentialProfile } from './adapters/credential-profile.js'
 import type { ToolName } from './store/credential-store.js'
 import type { Audit } from './audit/audit.js'
-import { checkAuthSettings } from './auth/settings.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
-import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyAccessToken, verifyPasswordToken, verifyPrincipal } from './auth/tokens.js'
+import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyPasswordToken, verifyPrincipal } from './auth/tokens.js'
 import { authorizeDelegatedOperation, createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationIncludesTool, delegationScopeWithInstanceNames, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
 import { kubernetesBinding } from './policy/kubernetes.js'
 import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
 import type { ProxmoxAdapter } from './adapters/proxmox.js'
 import { loginSchema, reauthSchema, refreshSchema } from '../shared/api.js'
-import { AuthAttempts, AuthRateLimits } from './auth/attempts.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
 import { readBrowserSession, recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { registerAdmin } from './admin/api.js'
@@ -39,8 +34,6 @@ import type { Runner } from './runner/runner.js'
 import type { MutableCredentialStore } from './store/credential-store.js'
 import { isAwxOriginOnly } from './store/credential-store.js'
 import { ToolHealth } from './health/health.js'
-import { acceptsCliVersion, cliVersion, hasCliUpdateCommand } from '../shared/version.js'
-import { log } from './log.js'
 import { toolManifests } from '../shared/tool-manifests.js'
 import { registerCliDownload } from './cli-download.js'
 import type { ProviderCredentials } from './store/provider-credentials.js'
@@ -49,8 +42,6 @@ import { registerDevice } from './auth/device.js'
 import { loadToolSkill, withInstanceGuidance } from './tool-skills.js'
 import { registerTransfers } from './transfer-routes.js'
 import type { ArtifactStore } from './artifacts.js'
-import { errorDiagnostic } from './error-diagnostic.js'
-import { RunnerError } from './runner/runner.js'
 import { ProtectedResults } from './protected-results.js'
 import { hasSshConfiguration, type SshHosts } from './store/ssh-hosts.js'
 import { registerSshExecutions, type SshExecutionOptions } from './ssh-executions.js'
@@ -61,111 +52,31 @@ import { registerShodanSessions } from './shodan-sessions.js'
 import { registerShodanCollections } from './shodan-collections.js'
 import { registerShodanWrites } from './shodan-writes.js'
 import { registerShodanExports } from './shodan-exports.js'
+import { createServerShell, type BrowserServerShell } from './shell.js'
 
-export function createApp(options: {
-  db: Database.Database, audit: Audit, runner: Runner, resolver: IdentityResolver,
-  adapters: readonly Adapter<unknown>[], environment?: NodeJS.ProcessEnv,
-  credentialStore?: MutableCredentialStore,
-  providerCredentials?: ProviderCredentials,
-  sshHosts?: SshHosts,
-  sshExecution?: SshExecutionOptions,
-  ssoFetch?: SsoFetch,
-  artifactStore?: ArtifactStore,
-  onRoute?: (method: string | string[], url: string) => void,
-}) {
+export interface AppOptions {
+  db: Database.Database; audit: Audit; runner: Runner; resolver: IdentityResolver
+  adapters: readonly Adapter<unknown>[]; environment?: NodeJS.ProcessEnv; credentialStore?: MutableCredentialStore
+  providerCredentials?: ProviderCredentials; sshHosts?: SshHosts; sshExecution?: SshExecutionOptions
+  ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
+}
+
+export function createAppShell(options: AppOptions): BrowserServerShell {
   const { db, audit, runner, resolver, adapters, environment = process.env } = options
   const credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = Object.fromEntries(toolSchema.options.flatMap(tool => {
     const adapter = adapters.find(adapter => adapter.name === tool)
-    // The az broker edits its source identity separately from the tool's minted-token profile.
     const profile = adapter ? adapter.credentialProfile : tool === 'az-axi' ? undefined : loadCredentialProfile(tool)
     return profile ? [[tool, profile]] : []
   }))
-  checkAuthSettings(environment)
-  const proxies = (environment.ARTIUM_AXI_TRUSTED_PROXIES ?? '').split(',').map(value => value.trim()).filter(Boolean)
-  if (proxies.some(address => !isIP(address))) throw new Error('Trusted proxies must be explicit IP addresses')
-  const authenticate = verifyAccessToken
+  const shell = createServerShell({ db, audit, environment, onRoute: options.onRoute, allowRootRoutes: true })
+  const { proxies, authAttempts, delegatedAttempts, bearer, authenticate } = shell.services
   const protectedResults = new ProtectedResults()
   const delegatedReads = new Map<AbortController, string>()
   const proxmox = new ProxmoxAccess(db, resolver, runner, protectedResults)
   const localAuth = new LocalAuthProvider(db)
-  const authAttempts = new AuthAttempts(db, audit)
-  const delegatedAttempts = new AuthRateLimits()
-  audit.recoverInterrupted()
-  const app = Fastify({ bodyLimit: inputLimits.requestBytes, logger: false,
-    genReqId: () => randomUUID(), requestIdHeader: false,
-    trustProxy: address => proxies.includes(address) })
-  if (options.onRoute) app.addHook('onRoute', route => options.onRoute!(route.method, route.url))
-  const bearer = (authorization: string | undefined) => /^Bearer ([^\s]+)$/.exec(authorization ?? '')?.[1] ?? ''
-  app.addHook('onRequest', async request => {
-    const token = bearer(request.headers.authorization)
-    if (!token) return
-    let outcome: 'success' | import('../shared/errors.js').ErrorCode = 'success'
-    try { verifyPrincipal(db, token) } catch (error) { outcome = error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' }
-    const delegation = db.prepare(`SELECT delegations.id, delegations.creator_id FROM tokens
-      JOIN session_families ON session_families.id = tokens.family_id
-      JOIN delegations ON delegations.id = session_families.delegation_id
-      WHERE tokens.hash = ? AND tokens.type = 'access'`).get(hashToken(token)) as { id: string, creator_id: string } | undefined
-    if (delegation) audit.record({ event: 'delegation-access', userId: delegation.creator_id,
-      delegationId: delegation.id, tool: null, requestId: request.id, clientAddress: request.ip, outcome })
-  })
-  const browser = registerBrowser(app, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
-  registerConfirmationGate(app, db, browser.isBrowser)
-  const device = registerDevice(app, db, audit)
-  const sso = registerSso(app, db, audit, options.providerCredentials, options.ssoFetch, device)
-  const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
-  const reconcileProxmox = async () => { await proxmox.reconcile() }
-  const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
-  proxmoxMonitor.unref()
-  app.addHook('onSend', reconcileProxmox)
-  app.addHook('onSend', async () => {
-    for (const [controller, token] of delegatedReads) {
-      try { verifyPrincipal(db, token) } catch { controller.abort() }
-    }
-  })
-  const proxmoxAdapter = adapters.find(adapter => adapter.name === 'proxmox-axi')
-  if (proxmoxAdapter && 'prepareStream' in proxmoxAdapter && 'inspectStream' in proxmoxAdapter) {
-    registerProxmoxStreams(app, db, resolver, proxmoxAdapter as ProxmoxAdapter, runner, proxmox, protectedResults, audit, environment, proxies)
-  }
-  const kubernetes = adapters.find(adapter => adapter.name === 'kubernetes-axi')
-  const shodan = adapters.find(adapter => adapter.name === 'shodan-axi')
-  if (shodan) {
-    const denials = auditShodanDenials(app, db, audit)
-    const sessions = registerShodanSessions(app, db, resolver, shodan, runner, audit, denials)
-    registerShodanCollections(app, db, resolver, shodan, runner, audit, sessions, denials)
-    registerShodanWrites(app, db, resolver, shodan, runner, audit, sessions)
-    registerShodanExports(app, db, resolver, shodan, runner, audit, sessions, denials)
-  }
-  if (kubernetes) {
-    const workspaces = registerKubernetesWorkspaces(app, db, resolver, kubernetes, audit)
-    registerKubernetesSessions(app, db, resolver, kubernetes, runner, audit, workspaces, proxies)
-  }
-  if (kubernetes || proxmoxAdapter && 'prepareStream' in proxmoxAdapter) app.server.on('upgrade', (request, socket) => {
-    const path = request.url ?? ''
-    if (kubernetes && path.startsWith('/v1/tools/kubernetes-axi/sessions/')
-      || proxmoxAdapter && 'prepareStream' in proxmoxAdapter && path.startsWith('/v1/tools/proxmox-axi/streams/')) return
-    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
-  })
-  app.addHook('onReady', async () => { health.start() })
-  app.setErrorHandler<FastifyError>((error, request, reply) => {
-    const failure = error instanceof ArtiumError ? error
-      : error.code?.startsWith('FST_CSRF_') ? new ArtiumError('CSRF_INVALID')
-      : new ArtiumError(error.statusCode && error.statusCode >= 400 && error.statusCode < 500 ? 'INVALID_INPUT' : 'INTERNAL_ERROR')
-    if (failure.code === 'INTERNAL_ERROR' || failure.code === 'SPAWN_FAILED') {
-      // Only fixed class and schema names enter diagnostics, never error messages or dynamic keys.
-      const errorClass = error instanceof ZodError ? 'ZodError' : error instanceof ArtiumError ? 'ArtiumError'
-        : [TypeError, RangeError, SyntaxError, ReferenceError, URIError, EvalError, AggregateError]
-          .find(type => error instanceof type)?.name ?? 'Error'
-      const fields = new Set([...Object.keys(certificateDetailsSchema.shape), ...Object.keys(certificateInspectionSchema.shape)])
-      const validationFields = error instanceof ZodError
-        ? [...new Set(error.issues.flatMap(issue => {
-          const field = issue.path.at(-1)
-          return typeof field === 'string' && fields.has(field) ? [field] : []
-        }))] : undefined
-      log('error', 'error', { requestId: request.id, code: failure.code, errorClass,
-        route: request.routeOptions.url ?? '(unmatched)', ...(validationFields ? { validationFields } : {}),
-        ...errorDiagnostic(error instanceof RunnerError && error.spawnError ? error.spawnError : error) })
-    }
-    if (browser.isBrowser(request)) {
+  let sso: ReturnType<typeof registerSso>
+  const browserShell = shell.installBrowserSecurity({
+    renderError(failure, request, reply) {
       if (failure.code === 'REAUTH_REQUIRED' && !(request.url.startsWith('/v1/') && request.headers.accept === 'application/json')) return reply.redirect('/reauth', 303)
       if (failure.code === 'PASSWORD_CHANGE_REQUIRED') return reply.redirect('/password', 303)
       if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED'].includes(failure.code) && !request.url.startsWith('/auth/sso/')) {
@@ -183,27 +94,43 @@ export function createApp(options: {
         { kind: 'text', parts: [`${errors[failure.code].message} ${errors[failure.code].next}`] },
         { kind: 'details', rows: [{ label: 'Code', value: failure.code, mono: true }, { label: 'Request ID', value: request.id, mono: true, copyLabel: 'request ID' }] },
         { kind: 'buttons', row: true, buttons: [{ label: 'Go back', tone: 'secondary', back: true }, { label, tone: 'primary', href }] }] }, current)
-    }
-    reply.code(errors[failure.code].status).send(errorResponse(failure, request.id))
+    },
   })
-  app.setNotFoundHandler(() => { throw new ArtiumError('NOT_FOUND') })
-  app.addHook('onRequest', async (request, reply) => {
-    reply.header('x-artium-request-id', request.id)
-    const path = request.url.split('?')[0]
-    const login = path === '/v1/auth/login' || path === '/v1/auth/delegated' || path === '/v1/auth/device' || path === '/v1/auth/device/poll'
-    if (login) reply.header('X-Artium-Cli-Version', cliVersion)
-    const version = request.headers['x-artium-cli-version']
-    if (path.startsWith('/v1/') && !login && version !== undefined &&
-      !browser.isBrowser(request) && (typeof version !== 'string' || !acceptsCliVersion(version))) {
-      throw hasCliUpdateCommand(version)
-        ? new ArtiumError('CLI_OUTDATED', undefined, cliOutdatedUpdateNext)
-        : new ArtiumError('CLI_OUTDATED')
-    }
-    if (!proxies.includes(request.socket.remoteAddress ?? '') &&
-      Object.keys(request.headers).some(name => name === 'forwarded' || name.startsWith('x-forwarded-'))) {
-      throw new ArtiumError('PROXY_HEADERS_UNTRUSTED')
+  const { app } = browserShell
+  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
+  registerConfirmationGate(app, db, browserShell.services.isBrowser)
+  const device = registerDevice(app, db, audit)
+  sso = registerSso(app, db, audit, options.providerCredentials, options.ssoFetch, device)
+  const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
+  const reconcileProxmox = async () => { await proxmox.reconcile() }
+  const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
+  proxmoxMonitor.unref()
+  app.addHook('onSend', reconcileProxmox)
+  app.addHook('onSend', async () => {
+    for (const [controller, token] of delegatedReads) {
+      try { verifyPrincipal(db, token) } catch { controller.abort() }
     }
   })
+  const proxmoxAdapter = adapters.find(adapter => adapter.name === 'proxmox-axi')
+  if (proxmoxAdapter && 'prepareStream' in proxmoxAdapter && 'inspectStream' in proxmoxAdapter) {
+    registerProxmoxStreams(app, db, resolver, proxmoxAdapter as ProxmoxAdapter, runner, proxmox, protectedResults, audit, environment, [...proxies])
+    browserShell.registerUpgradePrefix('/v1/tools/proxmox-axi/streams/')
+  }
+  const kubernetes = adapters.find(adapter => adapter.name === 'kubernetes-axi')
+  const shodan = adapters.find(adapter => adapter.name === 'shodan-axi')
+  if (shodan) {
+    const denials = auditShodanDenials(app, db, audit)
+    const sessions = registerShodanSessions(app, db, resolver, shodan, runner, audit, denials)
+    registerShodanCollections(app, db, resolver, shodan, runner, audit, sessions, denials)
+    registerShodanWrites(app, db, resolver, shodan, runner, audit, sessions)
+    registerShodanExports(app, db, resolver, shodan, runner, audit, sessions, denials)
+  }
+  if (kubernetes) {
+    const workspaces = registerKubernetesWorkspaces(app, db, resolver, kubernetes, audit)
+    registerKubernetesSessions(app, db, resolver, kubernetes, runner, audit, workspaces, [...proxies])
+    browserShell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/')
+  }
+  app.addHook('onReady', async () => { health.start() })
   app.get('/health/live', async () => ({ status: 'ok' }))
   registerCliDownload(app)
   app.get('/health/ready', async (_request, reply) => {
@@ -595,5 +522,9 @@ export function createApp(options: {
     clearInterval(proxmoxMonitor)
     await proxmox.close(); await runner.shutdown(); await health.stop(); protectedResults.clear()
   })
-  return app
+  return browserShell
+}
+
+export function createApp(options: AppOptions) {
+  return createAppShell(options).app
 }
