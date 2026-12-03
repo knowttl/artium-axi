@@ -15,16 +15,26 @@ const scriptChecks: string[][] = [
   ['scripts/scoped-pins.ts'],
 ]
 
+function labelFor(args: string[]) {
+  return args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
+}
+
 function run(args: string[]) {
   return new Promise<{ args: string[]; status: number; seconds: number; output: string }>(resolve => {
     const started = performance.now()
+    const label = labelFor(args)
+    console.error(`lint: start ${label}`)
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     child.stdout.on('data', chunk => chunks.push(chunk))
     child.stderr.on('data', chunk => chunks.push(chunk))
-    child.on('error', error => resolve({ args, status: 1, seconds: 0, output: String(error) }))
-    child.on('close', status => resolve({ args, status: status ?? 1, seconds: (performance.now() - started) / 1000,
-      output: Buffer.concat(chunks).toString('utf8') }))
+    const finish = (status: number, output: string, seconds: number) => {
+      console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)
+      if (status !== 0) console.error(output.trimEnd())
+      resolve({ args, status, seconds, output })
+    }
+    child.on('error', error => finish(1, String(error), 0))
+    child.on('close', status => finish(status ?? 1, Buffer.concat(chunks).toString('utf8'), (performance.now() - started) / 1000))
   })
 }
 
@@ -47,9 +57,4 @@ const results = [
   ...(await runWithConcurrency(typeChecks, 1)),
   ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),
 ]
-for (const { args, status, seconds, output } of results) {
-  const label = args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
-  console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)
-  if (status !== 0) console.error(output.trimEnd())
-}
 process.exitCode = results.every(result => result.status === 0) ? 0 : 1
