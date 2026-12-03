@@ -1,7 +1,7 @@
 import { availableParallelism } from 'node:os'
 import { configDefaults, defineConfig } from 'vitest/config'
 
-export function resolveMaxWorkers(cores = availableParallelism(), override = process.env.ARTIUM_AXI_VITEST_MAX_WORKERS) {
+export function resolveMaxWorkers(cores = availableParallelism(), override?: string) {
   if (override !== undefined && override.trim() !== '') {
     const trimmed = override.trim()
     if (!/^[1-9]\d*$/.test(trimmed)) {
@@ -15,7 +15,7 @@ export function resolveMaxWorkers(cores = availableParallelism(), override = pro
 export default defineConfig({
   test: {
     environment: 'node',
-    maxWorkers: resolveMaxWorkers(),
+    maxWorkers: resolveMaxWorkers(availableParallelism(), process.env.ARTIUM_AXI_VITEST_MAX_WORKERS),
     // Real password hashing and child processes need headroom under concurrent load.
     testTimeout: 30_000,
     hookTimeout: 30_000,

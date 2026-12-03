@@ -87,7 +87,7 @@ When the changed paths against the merge base touch container inputs (`Dockerfil
 When the gate runs lint, it passes its selected baseline to the flaky-test checker, including for `--full`.
 Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
 Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
-`pnpm test:gate` acquires a host-scoped exclusive lock under `/run/user/<uid>/artium-axi/test-gate.lock` (falling back to `/tmp/artium-axi-<uid>/test-gate.lock`) around its Vitest and lint phases so concurrent worktrees for the same user on the same host serialize those phases regardless of `XDG_RUNTIME_DIR` or `TMPDIR` differences, and release the lock only after heavy process trees shut down on exit or signals.
+`pnpm test:gate` acquires a host-scoped exclusive lock under `/tmp/artium-axi-<uid>/test-gate.lock` around its Vitest and lint phases so concurrent worktrees for the same user on the same host serialize those phases, and the kernel releases the lock when the gate process exits.
 A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
 The record key covers the input identity, base, selected checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
 An identical key reuses the pass without running checks; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.

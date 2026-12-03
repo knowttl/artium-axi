@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -420,198 +420,64 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
-type HostLock = { path: string; release: (kill?: boolean) => Promise<void> }
 
-function ensureOwnedDirectory(dir: string, uid: number) {
-  mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const info = statSync(dir)
-  if (!info.isDirectory() || info.uid !== uid) throw new Error(`Lock directory is not owned by uid ${uid}: ${dir}`)
+const lockName = 'test-gate.lock'
+
+export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() : '/tmp') {
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, lockName)
 }
 
-function linkRuntimeLock(runtimeLock: string, stableLock: string, uid: number) {
-  ensureOwnedDirectory(dirname(runtimeLock), uid)
-  try {
-    if (lstatSync(runtimeLock).isSymbolicLink() && readlinkSync(runtimeLock) === stableLock) return runtimeLock
-  } catch {}
-  const tempLink = `${runtimeLock}.${process.pid}.tmp`
-  try { unlinkSync(tempLink) } catch {}
-  symlinkSync(stableLock, tempLink)
-  renameSync(tempLink, runtimeLock)
-  return runtimeLock
-}
-
-export function hostLockPath(
-  options: { uid?: number | null; runtimeBase?: string; tempBase?: string } = {},
-) {
-  const lockName = 'test-gate.lock'
-  const uid = options.uid !== undefined ? options.uid : (typeof process.getuid === 'function' ? process.getuid() : null)
-  const runtimeBase = options.runtimeBase ?? '/run/user'
-  if (uid !== null) {
-    const tempDir = join(options.tempBase ?? '/tmp', `artium-axi-${uid}`)
-    const stableLock = join(tempDir, lockName)
-    let hasStable = false
-    try {
-      ensureOwnedDirectory(tempDir, uid)
-      hasStable = true
-    } catch {}
-    const runtimeDir = join(runtimeBase, String(uid))
-    try {
-      const info = statSync(runtimeDir)
-      if (info.isDirectory() && info.uid === uid) {
-        accessSync(runtimeDir, constants.W_OK)
-        const runtimeLock = join(runtimeDir, 'artium-axi', lockName)
-        if (hasStable) return linkRuntimeLock(runtimeLock, stableLock, uid)
-        ensureOwnedDirectory(dirname(runtimeLock), uid)
-        return runtimeLock
-      }
-    } catch {}
-    return stableLock
-  }
-  return join(options.tempBase ?? tmpdir(), 'artium-axi', lockName)
-}
-
-function signalProcessTree(child: ChildProcess, signal: NodeJS.Signals) {
-  if (process.platform !== 'win32' && child.pid !== undefined) {
-    try {
-      process.kill(-child.pid, signal)
-      return
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ESRCH') return
-    }
-  }
-  if (child.exitCode === null && child.signalCode === null) {
-    try { child.kill(signal) } catch {}
-  }
-}
-
-function isProcessGroupAlive(pgid: number) {
-  try {
-    process.kill(-pgid, 0)
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
-  }
-  if (process.platform !== 'linux') return true
-  try {
-    for (const entry of readdirSync('/proc')) {
-      if (!/^\d+$/.test(entry)) continue
-      try {
-        const stat = readFileSync(`/proc/${entry}/stat`, 'utf8')
-        const closeParen = stat.lastIndexOf(')')
-        if (closeParen === -1) continue
-        const fields = stat.slice(closeParen + 2).split(' ')
-        if (Number(fields[2]) === pgid && fields[0] !== 'Z' && fields[0] !== 'X') return true
-      } catch {}
-    }
-    return false
-  } catch {
-    return true
-  }
-}
-
-async function waitForProcessTrees(children: Set<ChildProcess>, groups: Set<number>, graceMs = 5_000) {
-  const deadline = Date.now() + graceMs
-  let escalated = false
-  const allDead = () =>
-    [...children].every(child => child.exitCode !== null || child.signalCode !== null) &&
-    [...groups].every(pgid => !isProcessGroupAlive(pgid))
-  while (!allDead()) {
-    if (!escalated && Date.now() >= deadline) {
-      escalated = true
-      for (const child of children) signalProcessTree(child, 'SIGKILL')
-      for (const pgid of groups) {
-        try { process.kill(-pgid, 'SIGKILL') } catch {}
-      }
-    }
-    await new Promise(resolveTick => setTimeout(resolveTick, 25))
-  }
-  groups.clear()
-}
-
-function spawnLockHolder(lockPath: string, nonBlocking: boolean, onSpawn: (child: ChildProcess) => void) {
-  return new Promise<{ child: ChildProcess | null; busy: boolean }>((resolvePromise, rejectPromise) => {
-    const args = [
-      nonBlocking ? '-n' : '-x',
-      lockPath,
-      'sh',
-      '-c',
-      'printf "%s\\n" "$1" > "$2"; printf "acquired\\n"; IFS= read -r _',
-      '_',
-      String(process.pid),
-      lockPath,
-    ]
-    const child = spawn('flock', args, { detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
-    onSpawn(child)
-    let stdout = ''
+function runFlock(fd: number, nonBlocking: boolean) {
+  return new Promise<{ status: number | null; stderr: string }>((resolvePromise, rejectPromise) => {
+    const child = spawn('flock', [nonBlocking ? '-n' : '-x', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] })
     let stderr = ''
-    let settled = false
-    const settle = (fn: () => void) => {
-      if (settled) return
-      settled = true
-      fn()
-    }
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', chunk => {
-      stdout += chunk
-      if (stdout.includes('acquired\n')) settle(() => resolvePromise({ child, busy: false }))
-    })
-    child.stderr.on('data', chunk => { stderr += chunk })
-    child.on('error', error => settle(() => rejectPromise(error)))
-    child.on('close', code => {
-      if (nonBlocking && code === 1) settle(() => resolvePromise({ child: null, busy: true }))
-      else settle(() => rejectPromise(new Error(`flock exited (${code ?? 'signal'}): ${stderr.trim()}`)))
-    })
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', chunk => { stderr += chunk })
+    child.on('error', rejectPromise)
+    child.on('close', status => resolvePromise({ status, stderr: stderr.trim() }))
   })
 }
 
-async function acquireHostLock(lockPath: string, registerHolder: (release: (kill?: boolean) => Promise<void>) => void): Promise<HostLock> {
-  mkdirSync(dirname(lockPath), { recursive: true })
-  let holder: ChildProcess | null = null
-  let released = false
-  const releaseHolder = async (kill = false) => {
-    if (released) return
-    released = true
-    const current = holder
-    if (!current || current.exitCode !== null || current.signalCode !== null) return
-    await new Promise<void>(resolvePromise => {
-      current.once('close', () => resolvePromise())
-      current.stdin?.end()
-      if (kill && current.exitCode === null && current.signalCode === null) signalProcessTree(current, 'SIGTERM')
-    })
+export async function acquireHostLock(lockPath: string) {
+  const dir = dirname(lockPath)
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const info = lstatSync(dir)
+  if (!info.isDirectory() || (uid !== null && info.uid !== uid)) {
+    throw new Error(`Lock directory is not an owned directory: ${dir}`)
   }
-  registerHolder(releaseHolder)
+  chmodSync(dir, 0o700)
+  const fd = openSync(lockPath, 'a', 0o600)
   try {
-    const first = await spawnLockHolder(lockPath, true, child => { holder = child })
-    if (first.busy) {
+    const first = await runFlock(fd, true)
+    if (first.status === 1 && !first.stderr) {
       process.stderr.write(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
-      await spawnLockHolder(lockPath, false, child => { holder = child })
+      const second = await runFlock(fd, false)
+      if (second.status !== 0) {
+        throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${second.stderr || `flock exited ${second.status}`}`)
+      }
+    } else if (first.status !== 0) {
+      throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${first.stderr || `flock exited ${first.status}`}`)
     }
   } catch (error) {
-    await releaseHolder(true)
+    closeSync(fd)
     throw error
   }
-  return { path: lockPath, release: releaseHolder }
+  return () => { closeSync(fd) }
 }
 
 function isHeavyStage(stage: Check[]) {
   return stage.some(check => (check[0] === 'pnpm' && check[1] === 'lint') || check.includes('vitest'))
 }
 
-function runCheck(
-  root: string,
-  plan: ReturnType<typeof selectGate>,
-  [command, ...args]: Check,
-  children: Set<ChildProcess>,
-  groups: Set<number>,
-) {
+function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
     const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
     const streamed = args.includes('vitest') || args[0] === 'test:containers'
-    const detached = process.platform !== 'win32'
-    const child = spawn(command, args, { cwd: root, env, detached, stdio: ['ignore', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
+    const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
-    if (detached && child.pid !== undefined) groups.add(child.pid)
     const chunks: Buffer[] = []
     child.stdout?.on('data', chunk => chunks.push(chunk))
     child.stderr?.on('data', chunk => chunks.push(chunk))
@@ -625,33 +491,17 @@ function runCheck(
   })
 }
 
-async function shutdownProcessTrees(children: Set<ChildProcess>, groups: Set<number>, graceMs = 5_000) {
-  for (const child of children) signalProcessTree(child, 'SIGTERM')
-  for (const pgid of groups) {
-    try { process.kill(-pgid, 'SIGTERM') } catch {}
-  }
-  await waitForProcessTrees(children, groups, graceMs)
-}
-
-async function runStage(
-  root: string,
-  plan: ReturnType<typeof selectGate>,
-  checks: Check[],
-  children: Set<ChildProcess>,
-  groups: Set<number>,
-) {
+async function runStage(root: string, plan: ReturnType<typeof selectGate>, checks: Check[]) {
+  const children = new Set<ChildProcess>()
   let failure: Outcome | undefined
-  let failShutdown: Promise<void> | undefined
   await Promise.all(checks.map(async check => {
-    const outcome = await runCheck(root, plan, check, children, groups)
+    const outcome = await runCheck(root, plan, check, children)
     console.log(encode({ check: outcome.check, exit: outcome.exit, seconds: outcome.seconds }))
     if (outcome.exit !== 0 && !failure) {
       failure = outcome
-      failShutdown = shutdownProcessTrees(children, groups)
+      for (const child of children) child.kill('SIGTERM')
     }
   }))
-  if (failShutdown) await failShutdown
-  else await waitForProcessTrees(children, groups)
   return failure
 }
 
@@ -689,62 +539,20 @@ async function main() {
     plan.checks.filter(check => check[1] === 'test:axi'),
     plan.checks.filter(check => check[1] === 'test:containers'),
   ]
-  const activeChildren = new Set<ChildProcess>()
-  const activeGroups = new Set<number>()
-  let releaseActiveLock: ((kill?: boolean) => Promise<void>) | null = null
-  let shutdownPromise: Promise<void> | null = null
-  const signalHandlers = new Map<NodeJS.Signals, () => void>()
-  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
-  const cleanupSignals = () => {
-    for (const [sig, fn] of signalHandlers) process.off(sig, fn)
-  }
-  for (const signal of signals) {
-    const handler = () => {
-      if (shutdownPromise) {
-        for (const child of activeChildren) signalProcessTree(child, 'SIGKILL')
-        for (const pgid of activeGroups) {
-          try { process.kill(-pgid, 'SIGKILL') } catch {}
-        }
-        return
+  for (const stage of stages) {
+    if (!stage.length) continue
+    let failure: Outcome | undefined
+    if (isHeavyStage(stage)) {
+      const release = await acquireHostLock(hostLockPath())
+      try {
+        failure = await runStage(root, plan, stage)
+      } finally {
+        release()
       }
-      shutdownPromise = (async () => {
-        for (const child of activeChildren) signalProcessTree(child, 'SIGTERM')
-        for (const pgid of activeGroups) {
-          try { process.kill(-pgid, 'SIGTERM') } catch {}
-        }
-        await waitForProcessTrees(activeChildren, activeGroups)
-        if (releaseActiveLock) await releaseActiveLock(true)
-        cleanupSignals()
-        process.kill(process.pid, signal)
-      })()
+    } else {
+      failure = await runStage(root, plan, stage)
     }
-    signalHandlers.set(signal, handler)
-    process.on(signal, handler)
-  }
-  try {
-    for (const stage of stages) {
-      if (!stage.length) continue
-      let failure: Outcome | undefined
-      if (isHeavyStage(stage)) {
-        const lock = await acquireHostLock(hostLockPath(), release => { releaseActiveLock = release })
-        try {
-          failure = await runStage(root, plan, stage, activeChildren, activeGroups)
-        } finally {
-          if (shutdownPromise) await shutdownPromise
-          else {
-            await waitForProcessTrees(activeChildren, activeGroups)
-            await lock.release(false)
-          }
-          releaseActiveLock = null
-        }
-      } else {
-        failure = await runStage(root, plan, stage, activeChildren, activeGroups)
-      }
-      if (shutdownPromise) await shutdownPromise
-      if (failure) return failure.exit ?? 1
-    }
-  } finally {
-    cleanupSignals()
+    if (failure) return failure.exit ?? 1
   }
   recordPass(key, plan)
   return 0

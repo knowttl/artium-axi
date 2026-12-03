@@ -55,18 +55,24 @@ test('runs at most two checks concurrently', () => {
   const tracker = (id: string, peer?: string) => `
 import { appendFileSync, existsSync, readdirSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 const waitFor = (dir, name) => new Promise((resolve, reject) => {
-  if (existsSync(dir + '/' + name)) return resolve()
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    clearTimeout(timer)
+    watcher.close()
+    resolve()
+  }
   const watcher = watch(dir, () => {
-    if (existsSync(dir + '/' + name)) {
-      clearTimeout(timer)
-      watcher.close()
-      resolve()
-    }
+    if (existsSync(dir + '/' + name)) finish()
   })
   const timer = setTimeout(() => {
+    if (done) return
+    done = true
     watcher.close()
     reject(new Error('Timed out waiting for ' + dir + '/' + name))
   }, 10_000)
+  if (existsSync(dir + '/' + name)) finish()
 })
 const marker = 'active/${id}'
 writeFileSync(marker, '')
