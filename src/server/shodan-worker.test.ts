@@ -1,8 +1,9 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { runPackagedShodanWorkerCase } from '../../test/fake-service/shodan-worker.cases.js'
 import { shodanProfile } from './adapters/shodan.js'
 import { toolPaths } from './config.js'
@@ -10,16 +11,23 @@ import { ShodanWorker } from './shodan-worker.js'
 
 const processBoundary = vi.hoisted(() => ({
   spawned: undefined as ((child: import('node:child_process').ChildProcess) => void) | undefined,
+  workerScript: undefined as string | undefined,
 }))
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
   return { ...original, spawn: (command: string, args: string[], options: import('node:child_process').SpawnOptions) => {
-    const child = original.spawn(command, args, options)
+    const rewrittenArgs = processBoundary.workerScript && args[0]?.endsWith('shodan-stream-worker.js')
+      ? [processBoundary.workerScript, ...args.slice(1)]
+      : args
+    const child = original.spawn(command, rewrittenArgs, options)
     child.once('spawn', () => processBoundary.spawned?.(child))
     return child
   } }
 })
 
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
+const realShodanPackageRoot = fileURLToPath(new URL('../../tools/node_modules/@knowttl/shodan-axi', import.meta.url))
+const packagedCasesUrl = new URL('../../test/fake-service/shodan-worker.cases.ts', import.meta.url).href
 let root: string
 const activeWorkers: Array<{ stop: () => Promise<void>; running: Promise<unknown> }> = []
 const previous = toolPaths['shodan-axi']
@@ -46,19 +54,20 @@ beforeEach(() => {
   copyFileSync(fileURLToPath(new URL('../../test/fake-service/shodan-stream-worker.mjs', import.meta.url)), join(root, 'bin/shodan-stream-worker.js'))
   Object.assign(toolPaths, { 'shodan-axi': join(root, 'bin/shodan-axi.js') })
   process.env.CANARY_AMBIENT = 'must-not-inherit'
-})
-afterEach(async () => {
-  while (activeWorkers.length > 0) {
-    const entry = activeWorkers.pop()!
-    await entry.stop().catch(() => {})
-    await entry.running.catch(() => {})
-  }
-  processBoundary.spawned = undefined
-  Object.assign(toolPaths, { 'shodan-axi': previous })
-  delete process.env.CANARY_AMBIENT
-  delete process.env.NODE_EXTRA_CA_CERTS
-  delete process.env.SSL_CERT_FILE
-  rmSync(root, { recursive: true, force: true })
+  onTestFinished(async () => {
+    while (activeWorkers.length > 0) {
+      const entry = activeWorkers.pop()!
+      await entry.stop().catch(() => {})
+      await entry.running.catch(() => {})
+    }
+    processBoundary.spawned = undefined
+    processBoundary.workerScript = undefined
+    Object.assign(toolPaths, { 'shodan-axi': previous })
+    delete process.env.CANARY_AMBIENT
+    delete process.env.NODE_EXTRA_CA_CERTS
+    delete process.env.SSL_CERT_FILE
+    rmSync(root, { recursive: true, force: true })
+  })
 })
 
 test.each([
@@ -180,51 +189,119 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   const serviceDir = join(root, 'service')
   mkdirSync(serviceDir)
   writeFileSync(join(serviceDir, 'ca.crt'), 'synthetic-ca')
-  let spawnedChild: import('node:child_process').ChildProcess | undefined
-  let childExited = false
-  let workerStoppedBeforeFixtureTeardown = false
-  let profileRemovedBeforeFixtureTeardown = false
-  let fixtureTornDown = false
-  const spawned = new Promise<void>(resolve => {
-    processBoundary.spawned = child => {
-      spawnedChild = child
-      child.once('exit', () => { childExited = true })
-      resolve()
-    }
-  })
+  const evidencePath = join(root, 'timeout-evidence.json')
+  const waitWorkerPath = join(root, 'wait-for-stop-worker.mjs')
+  writeFileSync(waitWorkerPath, [
+    "import { Socket } from 'node:net'",
+    'const channel = new Socket({ fd: 3, readable: true, writable: true })',
+    "let pending = ''",
+    'let bounds',
+    "const send = value => channel.write(JSON.stringify({ version: 1, ...value }) + '\\n')",
+    "channel.on('data', chunk => {",
+    "  pending += chunk.toString('utf8')",
+    '  for (;;) {',
+    "    const end = pending.indexOf('\\n')",
+    '    if (end < 0) break',
+    '    const message = JSON.parse(pending.slice(0, end)); pending = pending.slice(end + 1)',
+    "    if (message.type === 'start') bounds = message.bounds",
+    "    else if (message.type === 'stop') {",
+    "      send({ type: 'closed', requestId: message.requestId, stopReason: 'cancelled', count: 0, bytes: 0, partialRecordCount: 0, debugDiscarded: 0, bounds })",
+    '      channel.end()',
+    '    }',
+    '  }',
+    '})',
+  ].join('\n'))
+  const childTestPath = join(root, 'timeout-case.test.ts')
+  const childConfigPath = join(root, 'timeout-case.config.mjs')
+  writeFileSync(childConfigPath, `export default { test: { include: [${JSON.stringify(childTestPath)}] } }\n`)
+  writeFileSync(childTestPath, [
+    "import { existsSync, writeFileSync } from 'node:fs'",
+    "import { join } from 'node:path'",
+    "import { onTestFinished, test, vi } from 'vitest'",
+    `import { runPackagedShodanWorkerCase } from ${JSON.stringify(packagedCasesUrl)}`,
+    'const boundary = vi.hoisted(() => ({ spawned: undefined as ((child: import("node:child_process").ChildProcess) => void) | undefined }))',
+    "vi.mock('node:child_process', async importOriginal => {",
+    "  const original = await importOriginal<typeof import('node:child_process')>()",
+    '  return { ...original, spawn: (command: string, args: string[], options: import("node:child_process").SpawnOptions) => {',
+    `    const rewritten = args[0]?.endsWith('shodan-stream-worker.js') ? [${JSON.stringify(waitWorkerPath)}, ...args.slice(1)] : args`,
+    '    const child = original.spawn(command, rewritten, options)',
+    "    if (args[0]?.endsWith('shodan-stream-worker.js')) child.once('spawn', () => boundary.spawned?.(child))",
+    '    return child',
+    '  } }',
+    '})',
+    "test('timeout triggers packaged finish hook', async () => {",
+    '  let spawnedChild: import("node:child_process").ChildProcess | undefined',
+    '  let childExited = false',
+    '  let workerStoppedBeforeFixtureTeardown = false',
+    '  let profileRemovedBeforeFixtureTeardown = false',
+    '  let fixtureTornDown = false',
+    '  boundary.spawned = child => {',
+    '    spawnedChild = child',
+    "    child.once('exit', () => { childExited = true })",
+    '  }',
+    '  onTestFinished(ctx => {',
+    '    try {',
+    `      writeFileSync(${JSON.stringify(evidencePath)}, JSON.stringify({`,
+    '        state: ctx.task.result?.state,',
+    '        error: ctx.task.result?.errors?.[0]?.message ?? null,',
+    '        workerSpawned: Boolean(spawnedChild?.pid),',
+    '        childPid: spawnedChild?.pid ?? null,',
+    '        childExited,',
+    '        workerStoppedBeforeFixtureTeardown,',
+    '        profileRemovedBeforeFixtureTeardown,',
+    '        fixtureTornDown,',
+    '      }))',
+    '    } finally {',
+    "      if (spawnedChild?.pid) { try { process.kill(-spawnedChild.pid, 'SIGKILL') } catch {} }",
+    '    }',
+    '  })',
+    '  await runPackagedShodanWorkerCase({',
+    `    packageRoot: ${JSON.stringify(realShodanPackageRoot)},`,
+    '    withService: async callback => {',
+    '      try {',
+    `        await callback({ directory: ${JSON.stringify(serviceDir)}, port: 443, send: async () => JSON.stringify({ requests: [] }) })`,
+    '      } finally {',
+    '        workerStoppedBeforeFixtureTeardown = childExited',
+    `        profileRemovedBeforeFixtureTeardown = !existsSync(join(${JSON.stringify(serviceDir)}, 'worker'))`,
+    '        await new Promise<void>(resolve => setImmediate(resolve))',
+    '        fixtureTornDown = true',
+    '      }',
+    '    },',
+    '  })',
+    '}, 4000)',
+  ].join('\n'))
 
-  onTestFinished(async () => {
-    try {
-      expect(childExited).toBe(true)
-      expect(workerStoppedBeforeFixtureTeardown).toBe(true)
-      expect(profileRemovedBeforeFixtureTeardown).toBe(true)
-      expect(fixtureTornDown).toBe(true)
-    } finally {
-      if (spawnedChild?.pid) {
-        try { process.kill(-spawnedChild.pid, 'SIGKILL') } catch {}
-      }
-    }
+  const vitestBin = join(repoRoot, 'node_modules/vitest/vitest.mjs')
+  const child = spawn(process.execPath, [vitestBin, 'run', '--config', childConfigPath, childTestPath], {
+    cwd: repoRoot,
+    env: { ...process.env },
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
-
-  const run = runPackagedShodanWorkerCase({
-    packageRoot: root,
-    inspectStream: async () => [],
-    preview: async () => 'wait-for-stop',
-    withService: async callback => {
-      try {
-        await callback({ directory: serviceDir, port: 443, send: async () => JSON.stringify({ requests: [] }) })
-      } finally {
-        workerStoppedBeforeFixtureTeardown = childExited
-        profileRemovedBeforeFixtureTeardown = !existsSync(join(serviceDir, 'worker'))
-        await new Promise<void>(resolve => setImmediate(resolve))
-        fixtureTornDown = true
-      }
-    },
+  const exitCode = await new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', code => resolve(code))
   })
-
-  void run.catch(() => {})
-  await spawned
-})
+  expect(exitCode).toBe(1)
+  expect(existsSync(evidencePath)).toBe(true)
+  const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as {
+    state: string
+    error: string | null
+    workerSpawned: boolean
+    childPid: number | null
+    childExited: boolean
+    workerStoppedBeforeFixtureTeardown: boolean
+    profileRemovedBeforeFixtureTeardown: boolean
+    fixtureTornDown: boolean
+  }
+  expect(evidence.state).toBe('fail')
+  expect(evidence.error).toContain('Test timed out')
+  expect(evidence.workerSpawned).toBe(true)
+  expect(evidence.childExited).toBe(true)
+  expect(evidence.workerStoppedBeforeFixtureTeardown).toBe(true)
+  expect(evidence.profileRemovedBeforeFixtureTeardown).toBe(true)
+  expect(evidence.fixtureTornDown).toBe(true)
+  expect(() => process.kill(evidence.childPid!, 0)).toThrow()
+}, 30_000)
 
 test('packaged worker case shares in-flight event-path shutdown with concurrent finish hook without starting a second stop', async () => {
   const serviceDir = join(root, 'service')
@@ -234,10 +311,13 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
   let childExited = false
   let fixtureTornDown = false
   let stopMessages = 0
+  let runError: unknown
   let notifyStopStarted!: () => void
   const stopBegan = new Promise<void>(resolve => { notifyStopStarted = resolve })
 
+  processBoundary.workerScript = join(root, 'bin/shodan-stream-worker.js')
   processBoundary.spawned = child => {
+    if (!child.spawnargs.includes(processBoundary.workerScript!)) return
     spawnedChild = child
     child.once('exit', () => { childExited = true })
     const pipe = child.stdio[3] as import('node:stream').Duplex
@@ -255,9 +335,12 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
     }) as typeof pipe.write
   }
 
+  let runSettled!: Promise<void>
   onTestFinished(async () => {
     try {
+      await runSettled
       expect(stopMessages).toBe(1)
+      expect(runError).toMatchObject({ code: 'CANCELLED' })
       expect(childExited).toBe(true)
       expect(fixtureTornDown).toBe(true)
     } finally {
@@ -268,9 +351,7 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
   })
 
   const run = runPackagedShodanWorkerCase({
-    packageRoot: root,
-    inspectStream: async () => [],
-    preview: async () => 'synthetic',
+    packageRoot: realShodanPackageRoot,
     withService: async callback => {
       try {
         await callback({ directory: serviceDir, port: 443, send: async () => JSON.stringify({ requests: [] }) })
@@ -280,6 +361,6 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
     },
   })
 
-  void run.catch(() => {})
+  runSettled = run.catch(error => { runError = error })
   await stopBegan
 })

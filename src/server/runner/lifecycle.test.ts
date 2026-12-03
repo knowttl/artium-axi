@@ -64,10 +64,14 @@ async function createLifecycleFixture() {
   const dir = await mkdtemp(join(tmpdir(), 'artium-lifecycle-test-'))
   const callsRoot = join(dir, 'calls')
   const instance = await Runner.create(callsRoot)
-  const ownerMarker = `artium-lifecycle-owner=${randomUUID()}`
+  const ownerMarker = `--owner-marker=artium-lifecycle-owner=${randomUUID()}`
   const cleanup = () => cleanupOwnedProcesses(ownerMarker)
-  const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}) =>
-    instance.run('synthetic-user', executable, args, { ...env, ARTIUM_TEST_OWNER_MARKER: ownerMarker }, [], options)
+  const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}) => {
+    const markedArgs = executable === fakeTool.executable && args[0] === fakeTool.args[0]
+      ? [args[0], ownerMarker, ...args.slice(1)]
+      : args
+    return instance.run('synthetic-user', executable, markedArgs, env, [], options)
+  }
   return { dir, callsRoot, runner: instance, ownerMarker, cleanup, run }
 }
 

@@ -11,16 +11,12 @@ import { withFakeService } from './fixture.js'
 export interface PackagedShodanWorkerDeps {
   packageRoot?: string
   withService?: typeof withFakeService
-  inspectStream?: typeof inspectShodanStream
-  preview?: typeof shodanNativePreview
 }
 
 export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps = {}) {
   const packageRoot = deps.packageRoot ?? process.env.SHODAN_AXI_PACKAGE_DIR
   if (!packageRoot) throw new Error('SHODAN_AXI_PACKAGE_DIR must name the installed package')
   const runService = deps.withService ?? withFakeService
-  const inspectStream = deps.inspectStream ?? inspectShodanStream
-  const preview = deps.preview ?? shodanNativePreview
   const controller = new AbortController()
   let cancelWait!: (error: Error) => void
   const aborted = new Promise<never>((_resolve, reject) => { cancelWait = reject })
@@ -63,8 +59,8 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
     let received!: () => void
     const event = new Promise<void>(resolve => { received = resolve })
     try {
-      const args = await inspectStream(input)
-      const confirmation = await preview(privateDir, args, input.operation, input.bounds, profile(), controller.signal, () => {}, ca)
+      const args = await inspectShodanStream(input)
+      const confirmation = await shodanNativePreview(privateDir, args, input.operation, input.bounds, profile(), controller.signal, () => {}, ca)
       const worker = new ShodanWorker({ directory: privateDir, input, confirmation, profile: profile(), signal: controller.signal,
         configuredCaPem: ca, authorize: () => {}, onReady: () => {}, onLoss: () => {}, onClosed: summary => summaries.push(summary),
         onEvent: value => { events.push(value); received() } })

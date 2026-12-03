@@ -6,7 +6,9 @@ import { link, mkdir, readFile, readdir, rename, stat, symlink, unlink, writeFil
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const [mode, ...args] = process.argv.slice(2)
+const rawArgs = process.argv.slice(2)
+const ownerMarker = rawArgs[0]?.startsWith('--owner-marker=') ? rawArgs.shift() : undefined
+const [mode, ...args] = rawArgs
 const modes = ['env', 'print', 'sleep', 'cleanup', 'stdout', 'stderr', 'memory', 'child',
   'descendant', 'child-exit', 'exit', 'split', 'leak', 'signal', 'upstream', 'hosted-profile', 'failure', 'tool-failure']
 const hold = () => setInterval(() => {}, 60_000)
@@ -220,12 +222,9 @@ try {
     case 'child':
     case 'child-exit':
     case 'descendant': {
-      const marker = process.env.ARTIUM_TEST_OWNER_MARKER
-      const childEnv = { ...process.env }
-      delete childEnv.ARTIUM_TEST_OWNER_MARKER
-      const childArgs = ['-e', 'setInterval(() => {}, 60000)', ...(marker ? ['--', marker] : [])]
+      const childArgs = ['-e', 'setInterval(() => {}, 60000)', ...(ownerMarker ? ['--', ownerMarker] : [])]
       const child = spawn(process.execPath, childArgs, {
-        detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: childEnv,
+        detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: process.env,
       })
       const spawnedFile = process.env.ARTIUM_TEST_SPAWNED_FILE
       if (spawnedFile) {
