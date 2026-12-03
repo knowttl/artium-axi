@@ -278,6 +278,23 @@ test('multiple merge bases fall back instead of choosing one arbitrarily', () =>
   expect(plan()).toMatchObject({ mode: 'full', base: null, reasons: ['missing or ambiguous ancestor base'] })
 })
 
+test('pre-release --fresh run plans the full suite including unrelated tests without package files in default Vitest', () => {
+  write('docs/guide.md', '# Guide changed\n')
+  const result = plan('--fresh')
+  expect(result).toMatchObject({
+    mode: 'full',
+    base,
+    reasons: ['full default Vitest suite'],
+    tests: expect.arrayContaining(['src/server/unrelated.test.ts']),
+    checks: expect.arrayContaining([
+      ['pnpm', 'exec', 'vitest', 'run'],
+      ['pnpm', 'test:packages'],
+    ]),
+  })
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.tests).not.toContain('test/client-package.test.ts')
+})
+
 test('the executable runs the selected reference check', () => {
   runnableFixture()
   git('add', '.')
@@ -314,16 +331,16 @@ process.exit(status)
 import { test } from 'vitest'
 test('records suite execution', async () => {
   writeFileSync('suite-started', '')
-  const deadline = Date.now() + 15_000
+  const deadline = Date.now() + 3_500
   while (!existsSync('lint-passed') && !existsSync('lint-failed') && Date.now() < deadline) {
     await new Promise(done => setImmediate(done))
   }
   if (existsSync('lint-failed')) {
-    const grace = Date.now() + 1_000
+    const grace = Date.now() + 500
     while (Date.now() < grace) await new Promise(done => setImmediate(done))
   }
   writeFileSync('suite-result', 'executed')
-}, 20_000)
+})
 `)
   write('src/server/unrelated.test.ts', 'await new Promise(done => setTimeout(done, 50))\n')
   git('add', '.')
