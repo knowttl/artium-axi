@@ -199,6 +199,26 @@ test.each(['package.json', 'pnpm-lock.yaml', 'tools/package.json', 'tools/pnpm-l
     ] })
   })
 
+test('README, LICENSE and package test changes retain the full suite and package stage', () => {
+  for (const doc of ['README.md', 'LICENSE']) {
+    write(doc, '# Updated package documentation\n')
+    const result = plan()
+    expect(result).toMatchObject({ mode: 'full', checks: fullChecks })
+    expect(result.tests).not.toContain('test/npm-package.test.ts')
+    expect(result.tests).not.toContain('test/client-package.test.ts')
+    if (doc === 'README.md') git('checkout', '--', doc)
+    else unlinkSync(join(directory, doc))
+  }
+  for (const path of ['test/npm-package.test.ts', 'test/client-package.test.ts']) {
+    write(path, 'export const changed = true\n')
+    const result = plan()
+    expect(result).toMatchObject({ mode: 'full', checks: fullChecks })
+    expect(result.tests).not.toContain('test/npm-package.test.ts')
+    expect(result.tests).not.toContain('test/client-package.test.ts')
+    git('checkout', '--', path)
+  }
+})
+
 test('staged, unstaged and untracked inputs all contribute to selection and identity', () => {
   write('docs/guide.md', '# Staged guide\n')
   git('add', 'docs/guide.md')
@@ -263,13 +283,17 @@ test.each([
 ])('the lint child catches a committed violation using $name', ({ full }) => {
   git('update-ref', '-d', 'refs/remotes/origin/main')
   copyFileSync(resolve('scripts/flaky-test-patterns.ts'), join(directory, 'scripts/flaky-test-patterns.ts'))
-  write('package.json', '{"scripts":{"lint":"node scripts/flaky-test-patterns.ts","test:packages":"node -e \\"\\""}}\n')
+  write('package.json', '{"scripts":{"lint":"node scripts/flaky-test-patterns.ts && node -e \\"require(\'node:fs\').writeFileSync(\'lint-passed\',\'\')\\"","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/suite-execution.test.ts'] } }\n")
-  write('src/server/suite-execution.test.ts', `import { writeFileSync } from 'node:fs'
+  write('src/server/suite-execution.test.ts', `import { existsSync, writeFileSync } from 'node:fs'
 import { test } from 'vitest'
-test('records suite execution', () => { writeFileSync('suite-result', 'executed') })
+test('records suite execution', async () => {
+  const deadline = Date.now() + 20_000
+  while (!existsSync('lint-passed') && Date.now() < deadline) await new Promise(done => setImmediate(done))
+  if (existsSync('lint-passed')) writeFileSync('suite-result', 'executed')
+}, 25_000)
 `)
   write('src/server/unrelated.test.ts', 'await new Promise(done => setTimeout(done, 50))\n')
   git('add', '.')
@@ -287,6 +311,7 @@ test('records suite execution', () => { writeFileSync('suite-result', 'executed'
   expect(result.stderr.includes('src/server/unrelated.test.ts:1: fixed sleep')).toBe(full)
   const suiteResult = join(directory, 'suite-result')
   if (full) expect(readFileSync(suiteResult, 'utf8')).toBe('executed')
+  else expect(existsSync(suiteResult)).toBe(false)
 })
 
 test('a failing selected check stops the gate with its exit status', () => {
@@ -506,6 +531,25 @@ test('full fallback still retains pnpm test:axi when scripts/axi-check.ts change
   const result = plan()
   expect(result.mode).toBe('full')
   expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'test:axi'], ['pnpm', 'test:containers']]))
+})
+
+test('deleting non-test browser inputs or scripts/axi-check.ts does not schedule their stages while deleting a browser test still schedules test:browser', () => {
+  write('test/browser/admin-shell.ts', 'export {}\n')
+  write('test/browser/example.test.ts', 'export {}\n')
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Browser deletion fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+  for (const path of ['test/browser/admin-shell.ts', 'test/fake-service/browser-auth.mjs', 'scripts/axi-check.ts']) {
+    unlinkSync(join(directory, path))
+    const result = plan()
+    expect(result.checks).toEqual(fullChecks)
+    git('checkout', '--', path)
+  }
+
+  unlinkSync(join(directory, 'test/browser/example.test.ts'))
+  expect(plan().checks).toEqual([...fullChecks, ['pnpm', 'test:browser']])
 })
 
 test('a container-touching change runs pnpm test:containers and a seeded failure fails the gate', () => {

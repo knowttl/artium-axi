@@ -78,8 +78,9 @@ function selectGate(root: string, { base }: { base?: string } = {}) {
   for (const file of changed) {
     if (generatedReferences.has(file)) referenceChecks.add(generatedReferences.get(file)!)
   }
-  const browser = changed.some(file => browserInputRules.some(rule => rule.test(file)))
-  const axiCheck = changed.includes('scripts/axi-check.ts')
+  const browser = changed.some(file => browserInputRules.some(rule => rule.test(file)) &&
+    (existsSync(resolve(root, file)) || /^test\/browser\/.*\.test\.ts$/.test(file)))
+  const axiCheck = changed.includes('scripts/axi-check.ts') && existsSync(resolve(root, 'scripts/axi-check.ts'))
   const containerMatches = selectedBase === null || diff === null
     ? []
     : changed.filter(file => containerInputRules.some(rule => rule.match.test(file)))
