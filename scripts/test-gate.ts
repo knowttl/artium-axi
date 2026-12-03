@@ -322,7 +322,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
       reasons.push(`deleted runtime input: ${file}`)
       continue
     }
-    if (/^(?:src|test\/(?!browser\/)).*\.test\.ts$/.test(file)) continue
+    if (/^(?:src|test\/(?!browser\/)).*\.test\.ts$/.test(file)) { if (file.startsWith('src/server/')) add(test => test === 'test/plugin-security-contract.test.ts'); continue }
     const matchedRules = pathRules.filter(candidate => candidate.match.test(file))
     if (matchedRules.length) {
       for (const rule of matchedRules) {
