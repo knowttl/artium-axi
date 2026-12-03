@@ -3592,7 +3592,7 @@ test.each([
 
 })
 
-describe('health checks, credential refresh, and runner state (23)', () => {
+describe('per-test adapter registry mutation (3)', () => {
   useFreshAppSuite()
 
 test.each(['falcon-axi', 'tenable-axi', 'awx-axi'])('an administrator enables Raw API mode and role access for %s', async tool => {
@@ -3630,7 +3630,7 @@ test('an administrator changes a tool Raw API mode, the change is journaled and 
 
 })
 
-describe('per-test adapter registry mutation (3)', () => {
+describe('per-test adapter registry mutation (4)', () => {
   useFreshAppSuite()
 
 test.each([
@@ -3657,11 +3657,6 @@ test('only an administrator changes a tool Raw API mode', async () => {
   expect(rawApiMode('az-axi')).toMatchObject({ mode: 'off' })
 })
 
-})
-
-describe('health checks, credential refresh, and runner state (24)', () => {
-  useFreshAppSuite()
-
 test('an administrator allows and removes Raw API on a role grant, journaled against the tool', async () => {
   const before = adminRoleSchema.parse(await (await roleRequest('GET', '/synthetic-role')).json())
   expect(before.rawApiTools).toEqual([])
@@ -3677,6 +3672,11 @@ test('an administrator allows and removes Raw API on a role grant, journaled aga
     { action: 'revoke-role-raw-api', targetId: 'synthetic-role', tool: 'az-axi', userId: actor, outcome: 'success' },
   ])
 })
+
+})
+
+describe('per-test adapter registry mutation (5)', () => {
+  useFreshAppSuite()
 
 test.each([
   ['a tool without raw API routes', 'ldap-axi', 1, 'INVALID_INPUT'],
@@ -3727,11 +3727,6 @@ test('Raw API settings made through the admin routes decide raw calls', async ()
   await setGrant(false)
   expect(raw(read)).toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
 })
-
-})
-
-describe('health checks, credential refresh, and runner state (25)', () => {
-  useFreshAppSuite()
 
 test('read-writes mode on a read-only raw tool permits reads', async () => {
   const vectra = adapters.find(adapter => adapter.name === 'vectra-axi')!
