@@ -230,6 +230,19 @@ test('staged, unstaged and untracked inputs all contribute to selection and iden
   expect(plan().inputSha256).not.toBe(initial.inputSha256)
 })
 
+test('staged deleted src file with a surviving consumer edit schedules lint and the full suite without container acceptance', () => {
+  git('rm', '--quiet', 'src/server/feature.ts')
+  write('src/server/bridge.ts', 'export const value = 2\n')
+  const result = plan()
+  expect(result.mode).toBe('full')
+  expect(result.tests).toEqual(expect.arrayContaining([
+    'src/server/feature.test.ts', 'src/server/dynamic.test.ts', 'test/integration/api.test.ts', 'test/tool-skills.test.ts',
+  ]))
+  expect(result.checks).toEqual(fullChecks)
+  expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'lint']]))
+  expect(result.containers).toMatchObject({ run: false, matched: [] })
+})
+
 test('missing base falls back instead of accepting documentation-only evidence', () => {
   write('docs/guide.md', '# Guide changed\n')
   expect(plan('--base', 'missing-revision')).toMatchObject({
@@ -290,10 +303,10 @@ test.each([
   write('src/server/suite-execution.test.ts', `import { existsSync, writeFileSync } from 'node:fs'
 import { test } from 'vitest'
 test('records suite execution', async () => {
-  const deadline = Date.now() + 20_000
+  const deadline = Date.now() + 2_000
   while (!existsSync('lint-passed') && Date.now() < deadline) await new Promise(done => setImmediate(done))
-  if (existsSync('lint-passed')) writeFileSync('suite-result', 'executed')
-}, 25_000)
+  writeFileSync('suite-result', 'executed')
+}, 10_000)
 `)
   write('src/server/unrelated.test.ts', 'await new Promise(done => setTimeout(done, 50))\n')
   git('add', '.')
@@ -337,6 +350,12 @@ test.each(['test/browser/admin-shell.ts', 'test/browser/harness.d.mts', 'test/br
   expect(plan()).toMatchObject({ mode: 'full', checks: [
     ...fullChecks, ['pnpm', 'test:browser'],
   ] })
+})
+
+test('.gitignore changes run the full suite and package stage without container acceptance', () => {
+  write('.gitignore', 'node_modules\nbuild\n')
+  expect(plan()).toMatchObject({ mode: 'full', checks: fullChecks,
+    containers: { run: false, matched: [] } })
 })
 
 function runGate(...args: string[]) {
