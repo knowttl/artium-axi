@@ -34,122 +34,62 @@ export async function createFakeService({ certs = '/certs', port = 0, host = '12
   const githubAppPublicKey = new X509Certificate(readFileSync(join(certs, 'server.crt'))).publicKey
   const activeTimers = new Set()
   const activeSockets = new Set()
-  const activeResponses = new Set()
   const activeUpgrades = new Set()
-  let stateGeneration = 0
-  let heldRequestHandler = onHeldRequest
-  const notifyHeldRequest = () => { heldRequestHandler?.() }
+  let closed = false
+  const notifyHeldRequest = () => { if (!closed) onHeldRequest?.() }
 
-  let requests
-  let shodanDnsMore
-  let shodanHoldDns
+  const requests = []
+  let shodanDnsMore = false
+  let shodanHoldDns = false
   let shodanReleaseDns
-  let unifi
-  let shodanWriteRoutes
-  let proxmox
-  let homeAssistant
-  let resources
-  let awxAssociations
-  let awxTokens
-  let awxDeleted
-  let mutations
-  let basicAuthEnabled
-  let awxConfigurationAllowed
-  let awxDropWrite
-  let awxBulkDeleteResponse
-  let awxTokenResponse
-  let awxHoldToken
+  const unifi = unifiController(event => requests.push(event))
+  const shodanWriteRoutes = shodanWrites(event => requests.push(event), notifyHeldRequest)
+  const proxmox = proxmoxController(event => requests.push(event))
+  const homeAssistant = homeAssistantController(event => requests.push(event))
+  const resources = new Map()
+  const awxAssociations = new Map()
+  const awxTokens = new Map([[7, 'CANARY-awx-minted-token']])
+  const awxDeleted = new Set()
+  let mutations = 0
+  let basicAuthEnabled = true
+  let awxConfigurationAllowed = true
+  let awxDropWrite = false
+  let awxBulkDeleteResponse = 'valid'
+  let awxTokenResponse = 'valid'
+  let awxHoldToken = false
   let awxTokenRelease
-  let awxStdoutPadding
-  let awxStdoutStatus
+  let awxStdoutPadding = 0
+  let awxStdoutStatus = 200
   let awxStdoutText
-  let githubDeviceScenario
-  let githubDevicePolls
-  let falconRedirect
-  let falconDropSearch
-  let falconHoldRtr
-  let falconTrafficExclusions
+  let githubDeviceScenario = 'success'
+  let githubDevicePolls = 0
+  let falconRedirect = 'none'
+  let falconDropSearch = false
+  let falconHoldRtr = false
+  const falconTrafficExclusions = new Set(['192.0.2.10', '192.0.2.20', '192.0.2.30'])
   let kubernetesFailure
-  let kubernetesTokenRequests
-  let kubernetesDropToken
-  let shodanScanDrop
-  let shodanStreamFail
-  let shodanScanWaitStream
-  let shodanCountWait
-  let shodanDiscarded
+  let kubernetesTokenRequests = 0
+  let kubernetesDropToken = false
+  let shodanScanDrop = false
+  let shodanStreamFail = false
+  let shodanScanWaitStream = false
+  let shodanCountWait = false
+  let shodanDiscarded = 2
   let shodanScanStream
-  let kubernetesConfigMaps
-  let giteaIssue
-  let giteaDropWrite
-  let technitiumDropWrite
-  let technitiumBlocking
-  let giteaValues
-  let giteaAssets
+  const kubernetesConfigMaps = new Map(['synthetic-config', 'synthetic-second'].map(name => [name, {
+    apiVersion: 'v1', kind: 'ConfigMap', metadata: { name, namespace: 'synthetic', uid: `uid-${name}`, resourceVersion: '1' }, data: { mode: 'initial' },
+  }]))
+  const giteaIssue = { id: 42, number: 42, title: 'Synthetic issue', state: 'open', body: 'Synthetic issue body',
+    user: { id: 1, login: 'synthetic-reader' }, token: 'CANARY-upstream-token' }
+  let giteaDropWrite = false
+  let technitiumDropWrite = false
+  let technitiumBlocking = false
+  const giteaValues = new Map()
+  const giteaAssets = [{ id: 77, uuid: '11111111-1111-4111-8111-111111111111', name: 'asset.bin', size: giteaBytes.length }]
   let byteEvidence
 
-  function resetState() {
-    const generation = ++stateGeneration
-    for (const timer of activeTimers) clearTimeout(timer)
-    activeTimers.clear()
-    byteEvidence?.reset?.()
-    const generationRequests = []
-    requests = generationRequests
-    const record = event => { if (generation === stateGeneration) generationRequests.push(event) }
-    const generationHeld = () => { if (generation === stateGeneration) notifyHeldRequest() }
-    shodanDnsMore = false
-    shodanHoldDns = false
-    shodanReleaseDns = undefined
-    unifi = unifiController(record)
-    shodanWriteRoutes = shodanWrites(record, generationHeld)
-    proxmox = proxmoxController(record)
-    homeAssistant = homeAssistantController(record)
-    resources = new Map()
-    awxAssociations = new Map()
-    awxTokens = new Map([[7, 'CANARY-awx-minted-token']])
-    awxDeleted = new Set()
-    mutations = 0
-    basicAuthEnabled = true
-    awxConfigurationAllowed = true
-    awxDropWrite = false
-    awxBulkDeleteResponse = 'valid'
-    awxTokenResponse = 'valid'
-    awxHoldToken = false
-    awxTokenRelease = undefined
-    awxStdoutPadding = 0
-    awxStdoutStatus = 200
-    awxStdoutText = undefined
-    githubDeviceScenario = 'success'
-    githubDevicePolls = 0
-    falconRedirect = 'none'
-    falconDropSearch = false
-    falconHoldRtr = false
-    falconTrafficExclusions = new Set(['192.0.2.10', '192.0.2.20', '192.0.2.30'])
-    kubernetesFailure = undefined
-    kubernetesTokenRequests = 0
-    kubernetesDropToken = false
-    shodanScanDrop = false
-    shodanStreamFail = false
-    shodanScanWaitStream = false
-    shodanCountWait = false
-    shodanDiscarded = 2
-    shodanScanStream = undefined
-    kubernetesConfigMaps = new Map(['synthetic-config', 'synthetic-second'].map(name => [name, {
-      apiVersion: 'v1', kind: 'ConfigMap', metadata: { name, namespace: 'synthetic', uid: `uid-${name}`, resourceVersion: '1' }, data: { mode: 'initial' },
-    }]))
-    giteaIssue = { id: 42, number: 42, title: 'Synthetic issue', state: 'open', body: 'Synthetic issue body',
-      user: { id: 1, login: 'synthetic-reader' }, token: 'CANARY-upstream-token' }
-    giteaDropWrite = false
-    technitiumDropWrite = false
-    technitiumBlocking = false
-    giteaValues = new Map()
-    giteaAssets = [{ id: 77, uuid: '11111111-1111-4111-8111-111111111111', name: 'asset.bin', size: giteaBytes.length }]
-  }
-
-  resetState()
 const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert: readFileSync(join(certs, 'server.crt')),
   ca: readFileSync(join(certs, 'ca.crt')), requestCert: true, rejectUnauthorized: false }, (req, res) => {
-  activeResponses.add(res)
-  res.once('close', () => activeResponses.delete(res))
   const url = new URL(req.url, `https://${req.headers.host}`)
   res.setHeader('content-type', 'application/json')
   if (url.pathname === '/__shodan/scan-drop') { shodanScanDrop = url.searchParams.get('enabled') !== 'false'; res.end('{}'); return }
@@ -551,7 +491,20 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     return
   }
   if (url.pathname === '/__ado/reset' && req.method === 'POST') {
-    resetState()
+    resources.clear()
+    awxAssociations.clear()
+    awxDeleted.clear()
+    awxTokens.set(7, 'CANARY-awx-minted-token')
+    requests.length = 0
+    mutations = 0
+    basicAuthEnabled = true
+    awxConfigurationAllowed = true
+    awxDropWrite = false
+    awxBulkDeleteResponse = 'valid'
+    awxTokenResponse = 'valid'
+    awxStdoutPadding = 0
+    awxStdoutStatus = 200
+    awxStdoutText = undefined
     res.end('{}')
     return
   }
@@ -1427,29 +1380,27 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
   })
   const address = server.address()
   const listeningPort = typeof address === 'object' && address ? address.port : port
+  let closing
   return {
     server,
     port: listeningPort,
-    reset(options) {
-      heldRequestHandler = options?.onHeldRequest
-      resetState()
-      for (const res of activeResponses) res.destroy()
-      activeResponses.clear()
-      for (const socket of activeUpgrades) socket.destroy()
-      activeUpgrades.clear()
-    },
-    async close() {
-      heldRequestHandler = undefined
-      ++stateGeneration
+    close() {
+      if (closing) return closing
+      closed = true
       for (const timer of activeTimers) clearTimeout(timer)
       activeTimers.clear()
-      byteEvidence?.reset?.()
       for (const socket of activeUpgrades) socket.destroy()
       activeUpgrades.clear()
       server.closeAllConnections()
       for (const socket of activeSockets) socket.destroy()
       activeSockets.clear()
-      await new Promise(resolveClose => server.close(() => resolveClose()))
+      closing = new Promise((resolveClose, rejectClose) => {
+        server.close(error => {
+          if (error) rejectClose(error)
+          else resolveClose()
+        })
+      })
+      return closing
     },
   }
 }

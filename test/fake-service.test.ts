@@ -2,8 +2,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, expect, test } from 'vitest'
-import { closeSharedFakeService, enableSharedFakeService, withFakeService } from './fake-service/fixture.js'
+import { expect, test } from 'vitest'
+import { withFakeService } from './fake-service/fixture.js'
 
 function runChild(command: string, args: string[], env: NodeJS.ProcessEnv, timeout = 20_000) {
   return new Promise<{ status: number | null, stdout: string, stderr: string, error?: Error }>(resolve => {
@@ -33,9 +33,6 @@ function runChild(command: string, args: string[], env: NodeJS.ProcessEnv, timeo
     })
   })
 }
-
-beforeAll(() => { enableSharedFakeService() })
-afterAll(async () => { await closeSharedFakeService() })
 
 test('fake HTTPS service trusts only its test CA and records ambiguous mutations', async () => {
   await withFakeService(async ({ port, send }) => {

@@ -10,7 +10,6 @@ export interface FakeServiceOptions {
 export interface FakeService {
   readonly server: Server
   readonly port: number
-  reset: (options?: { onHeldRequest?: () => void }) => void
   close: () => Promise<void>
 }
 

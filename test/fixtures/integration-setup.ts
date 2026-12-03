@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { createServer } from 'node:tls'
 import { beforeAll, afterAll, vi } from 'vitest'
 import { createTestCertificates } from '../fake-service/certificates.js'
-import { closeSharedFakeService, enableSharedFakeService } from '../fake-service/fixture.js'
 import { passwordDefaults } from '../../src/server/config.js'
 
 Object.assign(passwordDefaults, { memoryCost: 1024, timeCost: 1 })
@@ -38,7 +37,6 @@ vi.mock('node:tls', async importOriginal => {
 let directory: string
 let server: ReturnType<typeof createServer>
 beforeAll(async () => {
-  enableSharedFakeService()
   directory = mkdtempSync(join(tmpdir(), 'artium-preflight-transport-'))
   if (process.env.ARTIUM_TEST_PREBUILT_CERTS) cpSync(process.env.ARTIUM_TEST_PREBUILT_CERTS, directory, { recursive: true })
   else createTestCertificates(directory, ['localhost'])
@@ -49,7 +47,6 @@ beforeAll(async () => {
   transport.port = (server.address() as { port: number }).port
 })
 afterAll(async () => {
-  await closeSharedFakeService()
   await new Promise<void>(resolve => server.close(() => resolve()))
   rmSync(directory, { recursive: true, force: true })
 })

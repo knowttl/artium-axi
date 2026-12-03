@@ -17,19 +17,15 @@ const workspaceRuntime = '/opt/tools/node_modules/@knowttl/kubernetes-axi/dist/w
 
 // The fake implements the external Kubernetes channel protocol, not the hosted worker.
 export function kubernetesBytes(server: Server, record: (event: { method?: string, path: string, canaryReceived: boolean }) => void) {
-  const createState = () => ({
-    peers: new Set<Duplex>(),
-    evidence: { opened: 0, closed: 0, uploads: [] as { path: string, bytes: number, sha256: string }[],
-      forwards: [] as ReturnType<typeof kubernetesSpdyEcho>['counts'][] },
-  })
-  let state = createState()
+  const peers = new Set<Duplex>()
+  const evidence = { opened: 0, closed: 0, uploads: [] as { path: string, bytes: number, sha256: string }[],
+    forwards: [] as ReturnType<typeof kubernetesSpdyEcho>['counts'][] }
   const frame = (bytes: Buffer) => {
     const head = bytes.length < 126 ? Buffer.from([0x82, bytes.length]) : Buffer.from([0x82, 126, bytes.length >> 8, bytes.length & 255])
     return Buffer.concat([head, bytes])
   }
   server.on('upgrade', (request, socket, head) => {
     if (!request.url?.startsWith('/api/v1/')) return
-    const current = state
     void (async () => {
       const url = new URL(request.url ?? '', 'https://synthetic.invalid')
       const tls = socket as TLSSocket
@@ -42,13 +38,13 @@ export function kubernetesBytes(server: Server, record: (event: { method?: strin
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return
       }
       record({ method: request.method, path: url.pathname, canaryReceived })
-      current.evidence.opened++; current.peers.add(socket)
+      evidence.opened++; peers.add(socket)
       socket.on('error', () => {})
-      socket.once('close', () => { current.peers.delete(socket); current.evidence.closed++ })
+      socket.once('close', () => { peers.delete(socket); evidence.closed++ })
       const key = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${key}\r\nSec-WebSocket-Protocol: ${forwarding ? 'SPDY/3.1+portforward.k8s.io' : 'v5.channel.k8s.io'}\r\n\r\n`)
       const spdy = forwarding ? kubernetesSpdyEcho(bytes => socket.write(frame(bytes)), () => socket.destroy()) : undefined
-      if (spdy && current.evidence.forwards.length < 8) current.evidence.forwards.push(spdy.counts)
+      if (spdy && evidence.forwards.length < 8) evidence.forwards.push(spdy.counts)
       socket.once('close', () => spdy?.close())
       const output = (channel: number, bytes: string | Buffer) => socket.write(frame(Buffer.concat([Buffer.from([channel]), Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)])))
       const finish = (code = 0) => {
@@ -79,7 +75,7 @@ export function kubernetesBytes(server: Server, record: (event: { method?: strin
             void (async () => {
               if (command[0] === 'tar') {
                 const { readWorkspaceTar } = await import(workspaceRuntime) as WorkspaceRuntime
-                current.evidence.uploads.push(...readWorkspaceTar(input).map(file => ({ path: file.path, bytes: file.bytes.length,
+                evidence.uploads.push(...readWorkspaceTar(input).map(file => ({ path: file.path, bytes: file.bytes.length,
                   sha256: createHash('sha256').update(file.bytes).digest('hex') })))
               } else for (let offset = 0; offset < input.length; offset += 32768) output(1, input.subarray(offset, offset + 32768))
               finish()
@@ -109,12 +105,5 @@ export function kubernetesBytes(server: Server, record: (event: { method?: strin
       }
     })().catch(() => socket.destroy())
   })
-  return Object.assign(() => ({ ...state.evidence, active: state.peers.size }), {
-    reset() {
-      const previous = state
-      state = createState()
-      for (const peer of previous.peers) peer.destroy()
-      previous.peers.clear()
-    },
-  })
+  return () => ({ ...evidence, active: peers.size })
 }

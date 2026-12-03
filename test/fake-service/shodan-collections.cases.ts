@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
@@ -14,11 +14,8 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
-import { closeSharedFakeService, enableSharedFakeService, withFakeService } from '../fake-service/fixture.js'
+import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
-
-beforeAll(() => { enableSharedFakeService() })
-afterAll(async () => { await closeSharedFakeService() })
 
 const policy = { sessions: { grants: { 'synthetic-development-user': ['OP-046'] }, perUser: 2, perCredential: 2, total: 2,
   sessionEvents: 10, totalEvents: 200, sessionBytes: 4096, totalBytes: 81920, retentionSeconds: 60, leaseSeconds: 60 },
