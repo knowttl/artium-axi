@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import { cleanupOwnedProcesses, findOwnedProcesses, runPackagedShodanWorkerCase, signalOwnedProcess } from '../../test/fake-service/shodan-worker.cases.js'
+import { cleanupOwnedProcesses, findOwnedProcesses, runPackagedShodanWorkerCase, signalOwnedProcess, withOwnedSignals } from '../../test/fake-service/shodan-worker.cases.js'
 import { shodanProfile } from './adapters/shodan.js'
 import { toolPaths } from './config.js'
 import { ShodanWorker } from './shodan-worker.js'
@@ -31,6 +31,7 @@ const realShodanPackageRoot = fileURLToPath(new URL('../../tools/node_modules/@k
 const packagedCasesUrl = new URL('../../test/fake-service/shodan-worker.cases.ts', import.meta.url).href
 let root: string
 let ownerMarker: string
+const teardownOverrides: { options?: Parameters<typeof cleanupOwnedProcesses>[1] } = {}
 const activeWorkers: Array<{ stop: () => Promise<void>; running: Promise<unknown> }> = []
 const previous = toolPaths['shodan-axi']
 const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 10000, idleTimeout: 5000 },
@@ -59,25 +60,28 @@ async function teardownShodanFixture(
   const now = options.now ?? Date.now
   const deadline = now() + deadlineMs
   try {
-    while (activeWorkers.length > 0) {
-      const entry = activeWorkers.pop()!
-      const remaining = deadline - now()
-      const graceMs = Math.max(0, Math.min(remaining, Math.floor(deadlineMs / 2)))
-      const stopPromise = entry.stop().catch(() => {})
-      const runningPromise = entry.running.catch(() => {})
-      if (graceMs > 0) {
-        await Promise.race([
-          Promise.all([stopPromise, runningPromise]),
-          new Promise<void>(resolve => setTimeout(resolve, graceMs).unref()),
-        ])
+    await withOwnedSignals(fixtureMarker, async () => {
+      while (activeWorkers.length > 0) {
+        const entry = activeWorkers.pop()!
+        const remaining = deadline - now()
+        const graceMs = Math.max(0, Math.min(remaining, 1_500, Math.floor(deadlineMs / 2)))
+        const stopPromise = entry.stop().catch(() => {})
+        const runningPromise = entry.running.catch(() => {})
+        if (graceMs > 0) {
+          await Promise.race([
+            Promise.all([stopPromise, runningPromise]),
+            new Promise<void>(resolve => setTimeout(resolve, graceMs).unref()),
+          ])
+        }
       }
-    }
-    await cleanupOwnedProcesses(fixtureMarker, {
-      ...options,
-      deadlineMs: Math.max(0, deadline - now()),
-    })
-    rmSync(fixtureRoot, { recursive: true, force: true })
+      await cleanupOwnedProcesses(fixtureMarker, {
+        ...options,
+        deadlineMs: Math.max(0, deadline - now()),
+      })
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    }, options)
   } finally {
+    teardownOverrides.options = undefined
     processBoundary.spawned = undefined
     processBoundary.workerScript = undefined
     Object.assign(toolPaths, { 'shodan-axi': previous })
@@ -96,7 +100,7 @@ beforeEach(() => {
   process.env.CANARY_AMBIENT = 'must-not-inherit'
   const fixtureMarker = ownerMarker
   const fixtureRoot = root
-  onTestFinished(() => teardownShodanFixture(fixtureMarker, fixtureRoot))
+  onTestFinished(() => teardownShodanFixture(fixtureMarker, fixtureRoot, teardownOverrides.options))
 })
 
 test.each([
@@ -466,23 +470,55 @@ test('marker ownership stops a stalled nested Vitest runner and its detached wor
   expect(findOwnedProcesses(ownerMarker)).toEqual({ owned: [], transientEmpty: [] })
 }, 30_000)
 
+if (process.env.ARTIUM_TEST_SURVIVOR_PROBE === '1') {
+  test('finish hook survivor probe', () => {
+    const procRoot = process.env.ARTIUM_TEST_SURVIVOR_PROC_ROOT!
+    const reportPath = process.env.ARTIUM_TEST_SURVIVOR_REPORT!
+    const pidDir = join(procRoot, '3001')
+    mkdirSync(pidDir, { recursive: true })
+    writeFileSync(join(pidDir, 'stat'), '3001 (node) S 1 3001 3001 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0')
+    writeFileSync(join(pidDir, 'cmdline'), `node\0${join(root, 'wait-for-stop-worker.mjs')}\0`)
+    writeFileSync(reportPath, JSON.stringify({ root, ownerMarker }))
+    activeWorkers.push({
+      stop: () => new Promise<void>(() => {}),
+      running: new Promise<void>(() => {}),
+    })
+    teardownOverrides.options = { procRoot, kill: () => {}, deadlineMs: 50 }
+  })
+}
+
 test('teardown fails with surviving PIDs and cmdlines before removing the fixture directory', async () => {
   const procRoot = join(root, 'proc-surviving')
-  const pidDir = join(procRoot, '3001')
-  const survivingFixtureDir = join(root, 'fixture-must-remain')
-  mkdirSync(pidDir, { recursive: true })
-  mkdirSync(survivingFixtureDir, { recursive: true })
-  writeFileSync(join(pidDir, 'stat'), '3001 (node) S 1 3001 3001 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0')
-  writeFileSync(join(pidDir, 'cmdline'), `node\0${join(root, 'wait-for-stop-worker.mjs')}\0`)
-  activeWorkers.push({
-    stop: () => new Promise<void>(() => {}),
-    running: new Promise<void>(() => {}),
+  const reportPath = join(root, 'survivor-report.json')
+  const probeConfigPath = join(root, 'survivor-probe.config.mjs')
+  const selfTestPath = fileURLToPath(import.meta.url)
+  writeFileSync(probeConfigPath, `export default { test: { include: [${JSON.stringify(selfTestPath)}], pool: 'threads' } }\n`)
+  const vitestBin = join(repoRoot, 'node_modules/vitest/vitest.mjs')
+  const child = spawn(process.execPath, [vitestBin, 'run', '--config', probeConfigPath, selfTestPath, '-t', 'finish hook survivor probe'], {
+    cwd: repoRoot,
+    detached: true,
+    env: {
+      ...process.env,
+      ARTIUM_TEST_SURVIVOR_PROBE: '1',
+      ARTIUM_TEST_SURVIVOR_PROC_ROOT: procRoot,
+      ARTIUM_TEST_SURVIVOR_REPORT: reportPath,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
-
-  await expect(teardownShodanFixture(ownerMarker, survivingFixtureDir, {
-    procRoot,
-    kill: () => {},
-    deadlineMs: 50,
-  })).rejects.toThrow(new RegExp(`3001.*${ownerMarker}.*wait-for-stop-worker\\.mjs`))
-  expect(existsSync(survivingFixtureDir)).toBe(true)
-})
+  let output = ''
+  child.stdout.on('data', chunk => { output += chunk.toString('utf8') })
+  child.stderr.on('data', chunk => { output += chunk.toString('utf8') })
+  const exitCode = await new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', code => resolve(code))
+  })
+  expect(exitCode).toBe(1)
+  expect(existsSync(reportPath)).toBe(true)
+  const report = JSON.parse(readFileSync(reportPath, 'utf8')) as { root: string; ownerMarker: string }
+  try {
+    expect(output).toMatch(new RegExp(`3001.*${report.ownerMarker}.*wait-for-stop-worker\\.mjs`))
+    expect(existsSync(report.root)).toBe(true)
+  } finally {
+    rmSync(report.root, { recursive: true, force: true })
+  }
+}, 30_000)

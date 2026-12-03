@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFileSync, rmSync, watch } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -381,6 +381,31 @@ test('ownership scan excludes PF_KTHREAD and zombies while keeping live empty-cm
   })
   expect(cmdlineReads).toBeGreaterThanOrEqual(3)
   expect(retriedKills).toEqual([1005])
+  expect(findOwnedProcesses(marker, procRoot)).toEqual({ owned: [], transientEmpty: [] })
+
+  await writeProc(1006, 'node', 'R', 2, 0x00400000, `node\0--owner-marker=${marker}\0`)
+  const quiescenceKills: number[] = []
+  let spawnedOnExit = false
+  await cleanupOwnedProcesses(marker, {
+    procRoot,
+    deadlineMs: 500,
+    readFile: filePath => {
+      if (!spawnedOnExit && filePath === join(procRoot, '1006', 'stat')) {
+        spawnedOnExit = true
+        rmSync(join(procRoot, '1006'), { recursive: true, force: true })
+        const childDir = join(procRoot, '1007')
+        mkdirSync(childDir, { recursive: true })
+        writeFileSync(join(childDir, 'stat'), '1007 (node) S 2 1007 1007 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0')
+        writeFileSync(join(childDir, 'cmdline'), `node\0--owner-marker=${marker}\0`)
+      }
+      return readFileSync(filePath, 'utf8')
+    },
+    kill: pid => {
+      quiescenceKills.push(pid)
+      rmSync(join(procRoot, String(pid)), { recursive: true, force: true })
+    },
+  })
+  expect(quiescenceKills).toEqual([1007])
   expect(findOwnedProcesses(marker, procRoot)).toEqual({ owned: [], transientEmpty: [] })
 })
 

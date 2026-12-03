@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { inspectShodanStream } from '../../src/server/adapters/shodan-stream.js'
@@ -10,6 +11,7 @@ import { ShodanWorker } from '../../src/server/shodan-worker.js'
 import { withFakeService } from './fixture.js'
 
 const PF_KTHREAD = 0x00200000
+const nativeProcessKill = process.kill.bind(process)
 
 export interface OwnedProcess {
   pid: number
@@ -101,7 +103,7 @@ export function signalOwnedProcess(
   options: Pick<ProcessOwnershipOptions, 'procRoot' | 'readFile' | 'kill'> = {},
 ): boolean {
   const procRoot = options.procRoot ?? '/proc'
-  const kill = options.kill ?? ((target: number, sig: NodeJS.Signals) => { process.kill(target, sig) })
+  const kill = options.kill ?? ((target: number, sig: NodeJS.Signals) => { nativeProcessKill(target, sig) })
   const status = inspectOwnedProcess(pid, ownerMarker, procRoot, options.readFile)
   if (status.kind !== 'owned') return false
   try {
@@ -110,6 +112,24 @@ export function signalOwnedProcess(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false
     throw error
+  }
+}
+
+export async function withOwnedSignals<T>(
+  ownerMarker: string,
+  action: () => Promise<T>,
+  options: Pick<ProcessOwnershipOptions, 'procRoot' | 'readFile' | 'kill'> = {},
+): Promise<T> {
+  const previousKill = process.kill
+  process.kill = ((pid: number, signal?: string | number) => {
+    if (signal === 0) return previousKill.call(process, pid, 0)
+    const normalized = typeof signal === 'string' ? (signal as NodeJS.Signals) : 'SIGTERM'
+    return signalOwnedProcess(Math.abs(pid), ownerMarker, normalized, options)
+  }) as typeof process.kill
+  try {
+    return await action()
+  } finally {
+    process.kill = previousKill
   }
 }
 
@@ -129,9 +149,16 @@ export async function cleanupOwnedProcesses(
   const now = options.now ?? Date.now
   const yieldTurn = options.yieldTurn ?? (() => new Promise<void>(resolve => setImmediate(resolve)))
   const deadline = now() + deadlineMs
+  let cleanScans = 0
   for (;;) {
     const scan = findOwnedProcesses(ownerMarker, procRoot, options.readFile)
-    if (scan.owned.length === 0 && scan.transientEmpty.length === 0) return
+    if (scan.owned.length === 0 && scan.transientEmpty.length === 0) {
+      cleanScans += 1
+      if (cleanScans >= 2) return
+      await yieldTurn()
+      continue
+    }
+    cleanScans = 0
     const signaledPids = new Set<number>()
     for (const entry of scan.owned) {
       if (signalOwnedProcess(entry.pid, ownerMarker, 'SIGKILL', options)) {
@@ -140,7 +167,13 @@ export async function cleanupOwnedProcesses(
     }
     for (;;) {
       const next = findOwnedProcesses(ownerMarker, procRoot, options.readFile)
-      if (next.owned.length === 0 && next.transientEmpty.length === 0) return
+      if (next.owned.length === 0 && next.transientEmpty.length === 0) {
+        cleanScans += 1
+        if (cleanScans >= 2) return
+        await yieldTurn()
+        continue
+      }
+      cleanScans = 0
       if (now() >= deadline) {
         throw new Error(`Owned test processes remained after cleanup: ${formatSurvivingProcesses(next)}`)
       }
@@ -195,9 +228,14 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
     await shutdown().catch(() => {})
   }
 
+  const packagedFixtureDir = deps.withService ? undefined : mkdtempSync(join(tmpdir(), `${ownerMarker}-`))
+  let fixtureRunSettled = false
+
   const fixtureRun = runService(async ({ directory, send }) => {
-    const previous = toolPaths['shodan-axi'], privateDir = join(directory, 'worker')
-    const markedPackageRoot = join(directory, ownerMarker)
+    const previous = toolPaths['shodan-axi']
+    const workRoot = packagedFixtureDir ?? directory
+    const privateDir = join(workRoot, 'worker')
+    const markedPackageRoot = join(workRoot, ownerMarker)
     if (!existsSync(markedPackageRoot)) symlinkSync(packageRoot, markedPackageRoot)
     Object.assign(toolPaths, { 'shodan-axi': join(markedPackageRoot, 'bin/shodan-axi.js') })
     const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 10000, idleTimeout: 10000 },
@@ -232,27 +270,47 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
       ])
     } finally {
       try {
-        await stop()
-        await cleanupOwnedProcesses(ownerMarker)
+        await withOwnedSignals(ownerMarker, () => stop())
       } finally {
         Object.assign(toolPaths, { 'shodan-axi': previous })
       }
     }
   }, undefined, { port: 443, hosts: ['localhost', 'api.shodan.io', 'stream.shodan.io'] })
+  const trackedFixtureRun = fixtureRun.finally(() => { fixtureRunSettled = true })
+  trackedFixtureRun.catch(() => {})
 
   onTestFinished(async () => {
     const deadline = Date.now() + 5_000
-    await Promise.race([
-      (async () => {
+    await withOwnedSignals(ownerMarker, async () => {
+      const settle = (async () => {
         await stop()
-        await fixtureRun.catch(() => {})
-      })(),
-      new Promise<void>(resolve => setTimeout(resolve, 2_500).unref()),
-    ])
-    await cleanupOwnedProcesses(ownerMarker, { deadlineMs: Math.max(0, deadline - Date.now()) })
+        await trackedFixtureRun.catch(() => {})
+      })()
+      const graceMs = Math.max(0, Math.min(1_500, deadline - Date.now()))
+      if (graceMs > 0) {
+        await Promise.race([
+          settle,
+          new Promise<void>(resolve => setTimeout(resolve, graceMs).unref()),
+        ])
+      }
+      await cleanupOwnedProcesses(ownerMarker, { deadlineMs: Math.max(0, deadline - Date.now()) })
+      if (!fixtureRunSettled) {
+        const remaining = Math.max(0, deadline - Date.now())
+        if (remaining > 0) {
+          await Promise.race([
+            settle,
+            new Promise<void>(resolve => setTimeout(resolve, remaining).unref()),
+          ])
+        }
+        if (!fixtureRunSettled) {
+          throw new Error(`Packaged Shodan worker fixture teardown did not settle within deadline (${ownerMarker})`)
+        }
+      }
+      if (packagedFixtureDir) rmSync(packagedFixtureDir, { recursive: true, force: true })
+    })
   })
 
-  await fixtureRun
+  await trackedFixtureRun
 }
 
 if (expect.getState().testPath?.endsWith('shodan-worker.cases.ts')) {
