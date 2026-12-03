@@ -112,6 +112,7 @@ let sharedOrdinaryHeaders: Record<string, string>
 let sharedBrowserCookie: string
 let resetStore: (targetDb?: Database.Database) => void
 const pendingHealth = new Set<Promise<unknown>>()
+const pendingGithubConnections = new Set<string>()
 
 function trackPendingHealth<T>(promise: Promise<T>): Promise<T>
 function trackPendingHealth<T>(promise: Promise<T> | undefined): Promise<T> | undefined
@@ -235,6 +236,13 @@ beforeEach(async () => {
   headers = { ...sharedAdminHeaders }
 })
 afterEach(async () => {
+  if (app === sharedApp && pendingGithubConnections.size > 0) {
+    for (const connectionId of pendingGithubConnections) {
+      await sharedApp.inject({ method: 'POST', url: '/v1/admin/tools/gh-axi/device/cancel',
+        headers: sharedAdminHeaders, payload: { connectionId } })
+    }
+    pendingGithubConnections.clear()
+  }
   if (app !== sharedApp) await app.close()
   await drainPendingHealth()
   if (db !== sharedDb && db.open) db.close()
@@ -1546,6 +1554,7 @@ async function startGithubDevice(expectedRevision = 0) {
   const response = await request('POST', '/gh-axi/device', { origin: 'https://github.com', expectedRevision, expectedToolRevision: detail.revision })
   expect(response.status).toBe(200)
   const { connectionId } = await response.json() as { connectionId: string }
+  if (app === sharedApp) pendingGithubConnections.add(connectionId)
   return { connectionId }
 }
 
@@ -2247,12 +2256,16 @@ test('write-access change reports checking while its re-check runs, then ok with
   const held = new Promise<typeof heldResult>(resolve => { release = resolve })
   const run = vi.spyOn(runner, 'run').mockImplementation(() => { started(); return held })
   const patching = request('PATCH', '/az-axi/write-access', { enabled: false, expectedRevision: current.revision })
-  await admitted
-  expect((await (await request('GET', '/az-axi')).json()).health.status).toBe('checking')
-  const discovery = await fetch(`${url}/v1/tools`, { headers })
-  expect(toolsResponseSchema.parse(await discovery.json()).tools.find(tool => tool.name === 'az-axi')!.status).toBe('checking')
-  release(heldResult)
-  const patched = await patching
+  let patched: Response
+  try {
+    await admitted
+    expect((await (await request('GET', '/az-axi')).json()).health.status).toBe('checking')
+    const discovery = await fetch(`${url}/v1/tools`, { headers })
+    expect(toolsResponseSchema.parse(await discovery.json()).tools.find(tool => tool.name === 'az-axi')!.status).toBe('checking')
+  } finally {
+    release(heldResult)
+    patched = await patching
+  }
   expect(patched.status).toBe(200)
   expect((await patched.json()).health.status).toBe('ok')
   expect(run).toHaveBeenCalledTimes(1)
