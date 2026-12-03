@@ -335,10 +335,11 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     }
     reasons.push(`full-suite owner or unknown path: ${file}`)
   }
-  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !browser && !axiCheck && !containers.run)) {
+  const packageTestEdited = changed.some(file => packageTestPattern.test(file) && existsSync(resolve(root, file)))
+  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !packageTestEdited && !browser && !axiCheck && !containers.run)) {
     reasons.push('empty affected selection')
   }
-  const mode = reasons.length ? 'full' : selected.size || browser || axiCheck || containers.run ? 'affected' : 'docs'
+  const mode = reasons.length ? 'full' : selected.size || packageTestEdited || browser || axiCheck || containers.run ? 'affected' : 'docs'
   const checks = [...referenceChecks].map((script): [string, ...string[]] => ['node', script])
   if (mode === 'full' || runtime) checks.push(['node', 'scripts/upstream-inventory.mjs'],
     ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'])
@@ -534,18 +535,18 @@ async function main() {
   console.log(encode({ ...plan, record: key }))
   if (values.plan) return 0
   const recorded = join(recordDirectory(), `${key}.json`)
-  if (!values.fresh && existsSync(recorded)) {
-    console.log(encode({ reused: recorded }))
-    return 0
-  }
+  const reused = !values.fresh && existsSync(recorded)
+  if (reused) console.log(encode({ reused: recorded }))
   const stageChecks = new Set(['test:packages', 'test:browser', 'test:axi', 'test:containers'])
-  const stages = [
-    plan.checks.filter(check => !stageChecks.has(check[1])),
-    plan.checks.filter(check => check[1] === 'test:packages'),
-    plan.checks.filter(check => check[1] === 'test:browser'),
-    plan.checks.filter(check => check[1] === 'test:axi'),
-    plan.checks.filter(check => check[1] === 'test:containers'),
-  ]
+  const stages = reused
+    ? [plan.checks.filter(check => check[1] === 'test:packages')]
+    : [
+      plan.checks.filter(check => !stageChecks.has(check[1])),
+      plan.checks.filter(check => check[1] === 'test:packages'),
+      plan.checks.filter(check => check[1] === 'test:browser'),
+      plan.checks.filter(check => check[1] === 'test:axi'),
+      plan.checks.filter(check => check[1] === 'test:containers'),
+    ]
   let locked = false
   for (const stage of stages) {
     if (!stage.length) continue
@@ -556,7 +557,7 @@ async function main() {
     const failure = await runStage(root, plan, stage)
     if (failure) return failure.exit ?? 1
   }
-  recordPass(key, plan)
+  if (!reused) recordPass(key, plan)
   return 0
 }
 

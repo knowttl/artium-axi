@@ -267,6 +267,15 @@ test('README changes retain the installed-package journeys without server tests'
   write('README.md', '# Updated package documentation\n')
   expect(plan()).toMatchObject({ mode: 'docs', tests: [],
     checks: [['node', 'scripts/errors-reference.ts'], ['pnpm', 'test:packages']] })
+  git('checkout', '--', 'README.md')
+  for (const path of ['test/npm-package.test.ts', 'test/client-package.test.ts']) {
+    write(path, 'export const changed = true\n')
+    const result = plan()
+    expect(result).toMatchObject({ mode: 'affected', tests: [],
+      checks: expect.arrayContaining([['pnpm', 'test:packages']]) })
+    expect(result.checks.some(check => check[1] === 'exec' && check[2] === 'vitest')).toBe(false)
+    git('checkout', '--', path)
+  }
 })
 
 test('staged, unstaged and untracked inputs all contribute to selection and identity', () => {
@@ -495,20 +504,31 @@ function runGate(...args: string[]) {
 }
 
 test('an unchanged tree reuses its recorded pass and a changed tree runs again', () => {
+  write('scripts/fake-packages.mjs', "import { appendFileSync } from 'node:fs'; appendFileSync('packages-ran', 'ok\\n')\n")
+  write('package.json', '{"scripts":{"test:packages":"node scripts/fake-packages.mjs"}}\n')
+  git('add', 'scripts/fake-packages.mjs', 'package.json')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Package stage reuse fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   write('docs/guide.md', '# Guide changed\n')
   const first = runGate()
   expect(first.status, first.stdout + first.stderr).toBe(0)
   expect(first.stdout).not.toContain('reused')
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok\n')
   rmSync(join(directory, 'checked'))
+  rmSync(join(directory, 'packages-ran'))
   const second = runGate()
   expect(second.status).toBe(0)
   expect(second.stdout).toContain('reused')
   expect(existsSync(join(directory, 'checked'))).toBe(false)
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok\n')
   expect(readdirSync(records)).toHaveLength(1)
+  rmSync(join(directory, 'packages-ran'))
   write('docs/guide.md', '# Guide changed again\n')
   const third = runGate()
   expect(third.stdout).not.toContain('reused')
   expect(readFileSync(join(directory, 'checked'), 'utf8')).toBe('reference current')
+  expect(readFileSync(join(directory, 'packages-ran'), 'utf8')).toBe('ok\n')
 })
 
 test('--fresh runs the checks despite a recorded pass', () => {
