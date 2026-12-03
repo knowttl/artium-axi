@@ -105,5 +105,14 @@ export function kubernetesBytes(server: Server, record: (event: { method?: strin
       }
     })().catch(() => socket.destroy())
   })
-  return () => ({ ...evidence, active: peers.size })
+  return Object.assign(() => ({ ...evidence, active: peers.size }), {
+    reset() {
+      evidence.opened = 0
+      evidence.closed = 0
+      evidence.uploads.length = 0
+      evidence.forwards.length = 0
+      for (const peer of peers) peer.destroy()
+      peers.clear()
+    },
+  })
 }

@@ -1,7 +1,8 @@
 import { createServer } from 'node:https'
 import { verify, X509Certificate } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 const { hybridResponse } = await import(existsSync(new URL('./hybrid.js', import.meta.url)) ? './hybrid.js' : './hybrid.ts')
 const { beyondtrustResponse } = await import(existsSync(new URL('./beyondtrust.js', import.meta.url)) ? './beyondtrust.js' : './beyondtrust.ts')
@@ -13,58 +14,6 @@ const { kubernetesBytes } = await import(existsSync(new URL('./kubernetes-bytes.
 const { unifiController } = await import(existsSync(new URL('./unifi.js', import.meta.url)) ? './unifi.js' : './unifi.ts')
 const { proxmoxController } = await import(existsSync(new URL('./proxmox.js', import.meta.url)) ? './proxmox.js' : './proxmox.ts')
 const { homeAssistantController } = await import(existsSync(new URL('./home-assistant.js', import.meta.url)) ? './home-assistant.js' : './home-assistant.ts')
-
-const requests = []
-let shodanDnsMore = false
-let shodanHoldDns = false
-let shodanReleaseDns
-const unifi = unifiController(event => requests.push(event))
-const shodanWriteRoutes = shodanWrites(event => requests.push(event))
-const proxmox = proxmoxController(event => requests.push(event))
-const homeAssistant = homeAssistantController(event => requests.push(event))
-const resources = new Map()
-const awxAssociations = new Map()
-const awxTokens = new Map([[7, 'CANARY-awx-minted-token']])
-const awxDeleted = new Set()
-let mutations = 0
-let basicAuthEnabled = true
-let awxConfigurationAllowed = true
-let awxDropWrite = false
-let awxBulkDeleteResponse = 'valid'
-let awxTokenResponse = 'valid'
-let awxHoldToken = false
-let awxTokenRelease
-let awxStdoutPadding = 0
-let awxStdoutStatus = 200
-let awxStdoutText
-let githubDeviceScenario = 'success'
-let githubDevicePolls = 0
-let falconRedirect = 'none'
-let falconDropSearch = false
-let falconHoldRtr = false
-const falconTrafficExclusions = new Set(['192.0.2.10', '192.0.2.20', '192.0.2.30'])
-let kubernetesFailure
-let kubernetesTokenRequests = 0
-let kubernetesDropToken = false
-let shodanScanDrop = false
-let shodanStreamFail = false
-let shodanScanWaitStream = false
-let shodanCountWait = false
-let shodanDiscarded = 2
-let shodanScanStream
-const kubernetesConfigMaps = new Map(['synthetic-config', 'synthetic-second'].map(name => [name, {
-  apiVersion: 'v1', kind: 'ConfigMap', metadata: { name, namespace: 'synthetic', uid: `uid-${name}`, resourceVersion: '1' }, data: { mode: 'initial' },
-}]))
-const giteaIssue = { id: 42, number: 42, title: 'Synthetic issue', state: 'open', body: 'Synthetic issue body',
-  user: { id: 1, login: 'synthetic-reader' }, token: 'CANARY-upstream-token' }
-let giteaDropWrite = false
-let technitiumDropWrite = false
-let technitiumBlocking = false
-const giteaValues = new Map()
-const giteaBytes = Buffer.from([0, 255, 13, 10, 127, 1])
-const giteaAssets = [{ id: 77, uuid: '11111111-1111-4111-8111-111111111111', name: 'asset.bin', size: giteaBytes.length }]
-const certs = process.argv[2] ?? '/certs'
-const githubAppPublicKey = new X509Certificate(readFileSync(join(certs, 'server.crt'))).publicKey
 
 function authorizationScheme(header) {
   if (typeof header !== 'string') return 'none'
@@ -79,8 +28,122 @@ function basicPassword(header) {
   const separator = decoded.indexOf(':')
   return separator === -1 ? '' : decoded.slice(separator + 1)
 }
+
+export async function createFakeService({ certs = '/certs', port = 0, host = '127.0.0.1', onHeldRequest } = {}) {
+  const giteaBytes = Buffer.from([0, 255, 13, 10, 127, 1])
+  const githubAppPublicKey = new X509Certificate(readFileSync(join(certs, 'server.crt'))).publicKey
+  const activeTimers = new Set()
+  const activeSockets = new Set()
+  const activeResponses = new Set()
+  let heldRequestHandler = onHeldRequest
+  const notifyHeldRequest = () => { heldRequestHandler?.() }
+
+  let requests
+  let shodanDnsMore
+  let shodanHoldDns
+  let shodanReleaseDns
+  let unifi
+  let shodanWriteRoutes
+  let proxmox
+  let homeAssistant
+  let resources
+  let awxAssociations
+  let awxTokens
+  let awxDeleted
+  let mutations
+  let basicAuthEnabled
+  let awxConfigurationAllowed
+  let awxDropWrite
+  let awxBulkDeleteResponse
+  let awxTokenResponse
+  let awxHoldToken
+  let awxTokenRelease
+  let awxStdoutPadding
+  let awxStdoutStatus
+  let awxStdoutText
+  let githubDeviceScenario
+  let githubDevicePolls
+  let falconRedirect
+  let falconDropSearch
+  let falconHoldRtr
+  let falconTrafficExclusions
+  let kubernetesFailure
+  let kubernetesTokenRequests
+  let kubernetesDropToken
+  let shodanScanDrop
+  let shodanStreamFail
+  let shodanScanWaitStream
+  let shodanCountWait
+  let shodanDiscarded
+  let shodanScanStream
+  let kubernetesConfigMaps
+  let giteaIssue
+  let giteaDropWrite
+  let technitiumDropWrite
+  let technitiumBlocking
+  let giteaValues
+  let giteaAssets
+  let byteEvidence
+
+  function resetState() {
+    for (const timer of activeTimers) clearTimeout(timer)
+    activeTimers.clear()
+    byteEvidence?.reset?.()
+    requests = []
+    shodanDnsMore = false
+    shodanHoldDns = false
+    shodanReleaseDns = undefined
+    unifi = unifiController(event => requests.push(event))
+    shodanWriteRoutes = shodanWrites(event => requests.push(event), notifyHeldRequest)
+    proxmox = proxmoxController(event => requests.push(event))
+    homeAssistant = homeAssistantController(event => requests.push(event))
+    resources = new Map()
+    awxAssociations = new Map()
+    awxTokens = new Map([[7, 'CANARY-awx-minted-token']])
+    awxDeleted = new Set()
+    mutations = 0
+    basicAuthEnabled = true
+    awxConfigurationAllowed = true
+    awxDropWrite = false
+    awxBulkDeleteResponse = 'valid'
+    awxTokenResponse = 'valid'
+    awxHoldToken = false
+    awxTokenRelease = undefined
+    awxStdoutPadding = 0
+    awxStdoutStatus = 200
+    awxStdoutText = undefined
+    githubDeviceScenario = 'success'
+    githubDevicePolls = 0
+    falconRedirect = 'none'
+    falconDropSearch = false
+    falconHoldRtr = false
+    falconTrafficExclusions = new Set(['192.0.2.10', '192.0.2.20', '192.0.2.30'])
+    kubernetesFailure = undefined
+    kubernetesTokenRequests = 0
+    kubernetesDropToken = false
+    shodanScanDrop = false
+    shodanStreamFail = false
+    shodanScanWaitStream = false
+    shodanCountWait = false
+    shodanDiscarded = 2
+    shodanScanStream = undefined
+    kubernetesConfigMaps = new Map(['synthetic-config', 'synthetic-second'].map(name => [name, {
+      apiVersion: 'v1', kind: 'ConfigMap', metadata: { name, namespace: 'synthetic', uid: `uid-${name}`, resourceVersion: '1' }, data: { mode: 'initial' },
+    }]))
+    giteaIssue = { id: 42, number: 42, title: 'Synthetic issue', state: 'open', body: 'Synthetic issue body',
+      user: { id: 1, login: 'synthetic-reader' }, token: 'CANARY-upstream-token' }
+    giteaDropWrite = false
+    technitiumDropWrite = false
+    technitiumBlocking = false
+    giteaValues = new Map()
+    giteaAssets = [{ id: 77, uuid: '11111111-1111-4111-8111-111111111111', name: 'asset.bin', size: giteaBytes.length }]
+  }
+
+  resetState()
 const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert: readFileSync(join(certs, 'server.crt')),
   ca: readFileSync(join(certs, 'ca.crt')), requestCert: true, rejectUnauthorized: false }, (req, res) => {
+  activeResponses.add(res)
+  res.once('close', () => activeResponses.delete(res))
   const url = new URL(req.url, `https://${req.headers.host}`)
   res.setHeader('content-type', 'application/json')
   if (url.pathname === '/__shodan/scan-drop') { shodanScanDrop = url.searchParams.get('enabled') !== 'false'; res.end('{}'); return }
@@ -110,11 +173,16 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     res.write(JSON.stringify({ ip_str: '192.0.2.1', port: 443, transport: 'tcp', timestamp: '2026-01-01T00:00:00Z', data: 'synthetic',
       api_key: 'CANARY-upstream-secret', metadata: { token: 'CANARY-minted-secret' } }) + '\n')
     res.write(JSON.stringify({ event: 'debug', discarded: shodanDiscarded }) + '\n')
-    const active = setTimeout(() => res.write(JSON.stringify({ ip_str: '192.0.2.1', port: 443, transport: 'tcp',
-      timestamp: '2026-01-01T00:00:09Z', data: 'synthetic' }) + '\n'), 9000)
-    const continued = setTimeout(() => res.write(JSON.stringify({ ip_str: '192.0.2.2', port: 443, transport: 'tcp',
-      timestamp: '2026-01-01T00:00:11Z', data: 'synthetic' }) + '\n'), 11000)
-    res.once('close', () => { clearTimeout(active); clearTimeout(continued) })
+    const active = setTimeout(() => { activeTimers.delete(active); res.write(JSON.stringify({ ip_str: '192.0.2.1', port: 443, transport: 'tcp',
+      timestamp: '2026-01-01T00:00:09Z', data: 'synthetic' }) + '\n') }, 9000)
+    const continued = setTimeout(() => { activeTimers.delete(continued); res.write(JSON.stringify({ ip_str: '192.0.2.2', port: 443, transport: 'tcp',
+      timestamp: '2026-01-01T00:00:11Z', data: 'synthetic' }) + '\n') }, 11000)
+    activeTimers.add(active)
+    activeTimers.add(continued)
+    res.once('close', () => {
+      clearTimeout(active); clearTimeout(continued)
+      activeTimers.delete(active); activeTimers.delete(continued)
+    })
     return
   }
   if (url.pathname === '/192.0.2.1') {
@@ -144,7 +212,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     const canaryReceived = url.searchParams.get('key') === 'CANARY-shodan-key'
     requests.push({ method: req.method, path: url.pathname, canaryReceived, parameters: [...url.searchParams.keys()] })
     if (!canaryReceived || req.method !== 'GET') { res.writeHead(401); res.end('{}'); return }
-    if (shodanCountWait) { process.send?.('held-request'); return }
+    if (shodanCountWait) { notifyHeldRequest(); return }
     res.end(JSON.stringify({ total: 2, facets: { port: [{ value: 443, count: 2 }] } }))
     return
   }
@@ -178,7 +246,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     const respond = () => res.end(JSON.stringify(url.pathname === '/shodan/host/search'
       ? { total: url.searchParams.get('query') === 'port:many' ? 250 : 1, matches: [{ ip_str: '192.0.2.1', port: 443, transport: 'tcp', timestamp: '2026-01-01T00:00:00Z', data: 'synthetic' }] }
       : { domain: 'example.test', data: [{ type: 'A', value: '192.0.2.1' }], more: shodanDnsMore }))
-    if (url.pathname === '/dns/domain/example.test' && shodanHoldDns) { shodanReleaseDns = respond; process.send?.('held-request') } else respond()
+    if (url.pathname === '/dns/domain/example.test' && shodanHoldDns) { shodanReleaseDns = respond; notifyHeldRequest() } else respond()
     return
   }
   if (url.pathname === '/api-info' || url.pathname === '/account/profile') {
@@ -477,20 +545,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     return
   }
   if (url.pathname === '/__ado/reset' && req.method === 'POST') {
-    resources.clear()
-    awxAssociations.clear()
-    awxDeleted.clear()
-    awxTokens.set(7, 'CANARY-awx-minted-token')
-    requests.length = 0
-    mutations = 0
-    basicAuthEnabled = true
-    awxConfigurationAllowed = true
-    awxDropWrite = false
-    awxBulkDeleteResponse = 'valid'
-    awxTokenResponse = 'valid'
-    awxStdoutPadding = 0
-    awxStdoutStatus = 200
-    awxStdoutText = undefined
+    resetState()
     res.end('{}')
     return
   }
@@ -698,7 +753,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
             res.end(JSON.stringify({ ...(awxTokenResponse === 'missing-id' ? {} : { id }),
               ...(awxTokenResponse === 'missing-token' ? {} : { token }), scope: payload.scope ?? 'write', description: token }))
           }
-          if (awxHoldToken) { awxTokenRelease = respond; process.send?.('held-request') } else respond()
+          if (awxHoldToken) { awxTokenRelease = respond; notifyHeldRequest() } else respond()
           return
         }
         if ((url.pathname.startsWith('/api/v2/credentials/') || /^\/api\/v2\/teams\/\d+\/credentials\/$/.test(url.pathname))
@@ -1169,7 +1224,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
   } else if (url.pathname === '/real-time-response/entities/command/v1') {
     req.resume()
     if (req.method === 'POST') mutations++
-    if (req.method === 'GET' && falconHoldRtr) { process.send?.('held-request'); return }
+    if (req.method === 'GET' && falconHoldRtr) { notifyHeldRequest(); return }
     const sequence = Number(url.searchParams.get('sequence_id') ?? 0)
     const output = ['synthetic process list\n', 'synthetic remaining processes'][sequence] ?? ''
     res.end(JSON.stringify({ resources: [req.method === 'POST' ? { cloud_request_id: 'synthetic-rtr-command' }
@@ -1236,7 +1291,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
       req.on('end', () => {
         mutations++
         resources.set(target, { id: target, properties: { status: 'Resolved' } })
-        process.send?.('held-request')
+        notifyHeldRequest()
       })
     } else res.end(JSON.stringify(resources.get(target) ?? { id: target, properties: { status: 'Active' } }))
   } else if (url.pathname.endsWith('/providers/Microsoft.OperationalInsights/workspaces') && url.pathname.includes('44444444-4444-4444-8444-444444444444')) {
@@ -1259,7 +1314,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
           res.writeHead(504)
           res.end(JSON.stringify({ error: { code: 'GatewayTimeout' } }))
         }
-        if (req.headers['x-artium-test-outcome'] === 'hold') process.send?.('held-request')
+        if (req.headers['x-artium-test-outcome'] === 'hold') notifyHeldRequest()
       })
     } else if (url.pathname.endsWith('/comments')) {
       res.end(JSON.stringify({ value: [...resources.values()].filter(resource => resource.id.startsWith(url.pathname + '/')) }))
@@ -1278,7 +1333,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
       req.on('end', () => {
         mutations++
         resources.set(url.pathname, { id: url.pathname, ...JSON.parse(body) })
-        process.send?.('held-request')
+        notifyHeldRequest()
       })
     } else if (resources.has(url.pathname)) res.end(JSON.stringify(resources.get(url.pathname)))
     else if (url.pathname.includes('/securityRules/')) {
@@ -1295,7 +1350,7 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
         const value = JSON.parse(body)
         resources.set(url.pathname, value.properties?.tags ? { properties: { tags: value.properties.tags } } : value)
       }
-      process.send?.('held-request')
+      notifyHeldRequest()
     })
   } else if (resources.has(url.pathname)) {
     res.end(JSON.stringify(resources.get(url.pathname)))
@@ -1347,6 +1402,54 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     res.end(JSON.stringify({ value: [] }))
   }
 })
-const byteEvidence = kubernetesBytes(server, record => requests.push(record))
-server.on('upgrade', (request, socket, head) => homeAssistant.upgrade(request, socket, head) || proxmox.upgrade(request, socket, head))
-server.listen(Number(process.argv[3] ?? 443), '0.0.0.0', () => console.log(`artium-test-ready ${server.address().port}`))
+  server.on('connection', socket => {
+    activeSockets.add(socket)
+    socket.once('close', () => activeSockets.delete(socket))
+  })
+  byteEvidence = kubernetesBytes(server, record => requests.push(record))
+  server.on('upgrade', (request, socket, head) => homeAssistant.upgrade(request, socket, head) || proxmox.upgrade(request, socket, head))
+  await new Promise((resolveListen, rejectListen) => {
+    server.once('error', rejectListen)
+    server.listen(port, host, () => {
+      server.off('error', rejectListen)
+      resolveListen()
+    })
+  })
+  const address = server.address()
+  const listeningPort = typeof address === 'object' && address ? address.port : port
+  return {
+    server,
+    port: listeningPort,
+    reset(options) {
+      heldRequestHandler = options?.onHeldRequest
+      resetState()
+      for (const res of activeResponses) res.destroy()
+      activeResponses.clear()
+    },
+    async close() {
+      heldRequestHandler = undefined
+      for (const timer of activeTimers) clearTimeout(timer)
+      activeTimers.clear()
+      byteEvidence?.reset?.()
+      server.closeAllConnections()
+      for (const socket of activeSockets) socket.destroy()
+      activeSockets.clear()
+      await new Promise(resolveClose => server.close(() => resolveClose()))
+    },
+  }
+}
+
+const isDirectRun = Boolean(process.argv[1]) && (() => {
+  try { return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]) }
+  catch { return fileURLToPath(import.meta.url) === resolve(process.argv[1]) }
+})()
+
+if (isDirectRun) {
+  const service = await createFakeService({
+    certs: process.argv[2] ?? '/certs',
+    port: Number(process.argv[3] ?? 443),
+    host: '0.0.0.0',
+    onHeldRequest: () => process.send?.('held-request'),
+  })
+  console.log(`artium-test-ready ${service.port}`)
+}

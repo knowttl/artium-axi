@@ -1,9 +1,41 @@
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, test } from 'vitest'
-import { withFakeService } from './fake-service/fixture.js'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { closeSharedFakeService, enableSharedFakeService, withFakeService } from './fake-service/fixture.js'
+
+function runChild(command: string, args: string[], env: NodeJS.ProcessEnv, timeout = 20_000) {
+  return new Promise<{ status: number | null, stdout: string, stderr: string, error?: Error }>(resolve => {
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      child.kill('SIGKILL')
+      resolve({ status: null, stdout, stderr, error: new Error('Child process timed out') })
+    }, timeout)
+    child.stdout.on('data', chunk => { stdout += chunk })
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.on('error', error => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ status: null, stdout, stderr, error })
+    })
+    child.on('close', status => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ status, stdout, stderr })
+    })
+  })
+}
+
+beforeAll(() => { enableSharedFakeService() })
+afterAll(async () => { await closeSharedFakeService() })
 
 test('fake HTTPS service trusts only its test CA and records ambiguous mutations', async () => {
   await withFakeService(async ({ port, send }) => {
@@ -32,10 +64,9 @@ test.each([
       token: { env: 'CANARY_TOKEN' }, caBundle: join(directory, 'ca.crt'),
       ...(enabled ? { writes: { allowWrites: true, operations: ['qux.detection.tag.set'] } } : {}),
     } } }), { mode: 0o600 })
-    const result = spawnSync(process.execPath, [join(root, 'tools/node_modules/@knowttl/vectra-axi/bin/vectra-axi.js'),
+    const result = await runChild(process.execPath, [join(root, 'tools/node_modules/@knowttl/vectra-axi/bin/vectra-axi.js'),
       'detection', 'tag', 'set', '--config', config, '--id', id, '--tags', 'synthetic', ...execution], {
-      encoding: 'utf8', timeout: 20_000, env: { HOME: directory, PATH: process.env.PATH,
-        CANARY_TOKEN: 'CANARY-synthetic', VECTRA_AXI_WRITE_LOG: log },
+      HOME: directory, PATH: process.env.PATH, CANARY_TOKEN: 'CANARY-synthetic', VECTRA_AXI_WRITE_LOG: log,
     })
     expect(result.error).toBeUndefined()
     expect(result.status, result.stdout + result.stderr).toBe(status)
