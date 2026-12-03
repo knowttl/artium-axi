@@ -190,6 +190,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   mkdirSync(serviceDir)
   writeFileSync(join(serviceDir, 'ca.crt'), 'synthetic-ca')
   const evidencePath = join(root, 'timeout-evidence.json')
+  const workerPidPath = join(root, 'timeout-worker.pid')
   const waitWorkerPath = join(root, 'wait-for-stop-worker.mjs')
   writeFileSync(waitWorkerPath, [
     "import { Socket } from 'node:net'",
@@ -237,6 +238,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     '  let fixtureTornDown = false',
     '  boundary.spawned = child => {',
     '    spawnedChild = child',
+    `    if (child.pid) writeFileSync(${JSON.stringify(workerPidPath)}, String(child.pid))`,
     "    child.once('exit', () => { childExited = true })",
     '  }',
     '  onTestFinished(ctx => {',
@@ -272,15 +274,58 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   ].join('\n'))
 
   const vitestBin = join(repoRoot, 'node_modules/vitest/vitest.mjs')
+  let nestedChild: import('node:child_process').ChildProcess | undefined
+  let nestedClosed: Promise<number | null> | undefined
+  let nestedExited = false
+  onTestFinished(async () => {
+    const killPid = (pid: number) => {
+      try {
+        process.kill(-pid, 'SIGKILL')
+      } catch (groupError) {
+        if ((groupError as NodeJS.ErrnoException).code !== 'ESRCH') throw groupError
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch (pidError) {
+          if ((pidError as NodeJS.ErrnoException).code !== 'ESRCH') throw pidError
+        }
+      }
+    }
+    if (nestedChild?.pid && !nestedExited) {
+      killPid(nestedChild.pid)
+      await Promise.race([
+        nestedClosed?.catch(() => {}),
+        new Promise<void>(resolve => setTimeout(resolve, 2_000)),
+      ])
+    }
+    if (existsSync(workerPidPath)) {
+      const workerPid = Number(readFileSync(workerPidPath, 'utf8').trim())
+      if (Number.isInteger(workerPid) && workerPid > 0) {
+        killPid(workerPid)
+        const deadline = Date.now() + 2_000
+        while (Date.now() < deadline) {
+          try {
+            process.kill(workerPid, 0)
+            await new Promise<void>(resolve => setImmediate(resolve))
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ESRCH') break
+            throw error
+          }
+        }
+      }
+    }
+  })
   const child = spawn(process.execPath, [vitestBin, 'run', '--config', childConfigPath, childTestPath], {
     cwd: repoRoot,
+    detached: true,
     env: { ...process.env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-  const exitCode = await new Promise<number | null>((resolve, reject) => {
-    child.once('error', reject)
-    child.once('close', code => resolve(code))
+  nestedChild = child
+  nestedClosed = new Promise<number | null>((resolve, reject) => {
+    child.once('error', error => { nestedExited = true; reject(error) })
+    child.once('close', code => { nestedExited = true; resolve(code) })
   })
+  const exitCode = await nestedClosed
   expect(exitCode).toBe(1)
   expect(existsSync(evidencePath)).toBe(true)
   const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as {

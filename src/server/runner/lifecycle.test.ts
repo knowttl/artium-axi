@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { runnerLimits } from '../config.js'
 import { fakeTool } from '../../../test/fake-tool/tool.js'
 import { Runner } from './runner.js'
@@ -13,29 +13,55 @@ let root: string
 let runner: Runner
 let observedPreReadinessChildPid: number | undefined
 
+async function isTransientEmptyExec(pid: number) {
+  try {
+    const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
+    const rest = stat.split(') ')[1]?.split(' ')
+    if (!rest || rest[0] === 'Z' || rest[1] === '2' || pid === 2) return false
+    await readlink(`/proc/${pid}/exe`)
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES') return false
+    throw error
+  }
+}
+
 async function findOwnedProcesses(ownerMarker: string) {
   const entries = await readdir('/proc')
   const owned: number[] = []
+  let transientEmpty = false
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue
     const pid = Number(entry)
     if (pid === process.pid) continue
     try {
       const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
+      if (cmdline.length === 0) {
+        if (await isTransientEmptyExec(pid)) transientEmpty = true
+        continue
+      }
       if (cmdline.split('\0').includes(ownerMarker)) owned.push(pid)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if (code !== 'ENOENT' && code !== 'ESRCH' && code !== 'EACCES') throw error
     }
   }
-  return owned
+  return { owned, transientEmpty }
 }
 
 async function cleanupOwnedProcesses(ownerMarker: string) {
   const deadline = Date.now() + 5_000
   for (;;) {
-    const owned = await findOwnedProcesses(ownerMarker)
-    if (owned.length === 0) return
+    const { owned, transientEmpty } = await findOwnedProcesses(ownerMarker)
+    if (owned.length === 0) {
+      if (!transientEmpty) return
+      if (Date.now() >= deadline) {
+        throw new Error('Timed out waiting for transient exec process to publish cmdline')
+      }
+      await new Promise<void>(resolve => setImmediate(resolve))
+      continue
+    }
     for (const pid of owned) {
       try {
         process.kill(-pid, 'SIGKILL')
@@ -49,12 +75,12 @@ async function cleanupOwnedProcesses(ownerMarker: string) {
       }
     }
     for (;;) {
-      const remaining = await findOwnedProcesses(ownerMarker)
-      if (remaining.length === 0) return
+      const next = await findOwnedProcesses(ownerMarker)
+      if (next.owned.length === 0 && !next.transientEmpty) return
       if (Date.now() >= deadline) {
-        throw new Error(`Owned test processes remained after cleanup: ${remaining.join(', ')}`)
+        throw new Error(`Owned test processes remained after cleanup: ${next.owned.join(', ')}`)
       }
-      if (remaining.some(pid => !owned.includes(pid))) break
+      if (next.owned.some(pid => !owned.includes(pid))) break
       await new Promise<void>(resolve => setImmediate(resolve))
     }
   }
@@ -204,10 +230,17 @@ test('escaped session teardown stops a detached child spawned before readiness i
   const readyPath = join(fixture, 'ready.json')
   const spawnedPath = join(fixture, 'spawned.json')
   let watcher: ReturnType<typeof watch> | undefined
+  let rejectSpawned!: (error: unknown) => void
+  const closeWatcher = () => {
+    watcher?.close()
+    watcher = undefined
+  }
+  onTestFinished(closeWatcher)
   const spawned = new Promise<{ parent: number, child: number }>((resolve, reject) => {
+    rejectSpawned = reject
     watcher = watch(fixture, async (_event, name) => {
       if (name !== 'spawned.json') return
-      watcher?.close()
+      closeWatcher()
       try { resolve(JSON.parse(await readFile(spawnedPath, 'utf8'))) } catch (error) { reject(error) }
     })
   })
@@ -215,7 +248,18 @@ test('escaped session teardown stops a detached child spawned before readiness i
     ARTIUM_TEST_READY_FILE: readyPath,
     ARTIUM_TEST_SPAWNED_FILE: spawnedPath,
     ARTIUM_TEST_HOLD_BEFORE_READY: '1',
-  }).catch(error => error)
+  }).then(
+    value => {
+      closeWatcher()
+      rejectSpawned(new Error(`Fake tool exited before publishing spawned.json (${value.exitCode})`))
+      return value
+    },
+    error => {
+      closeWatcher()
+      rejectSpawned(error)
+      return error
+    },
+  )
   try {
     const pids = await spawned
     expect(await readdir(fixture)).not.toContain('ready.json')
@@ -226,7 +270,7 @@ test('escaped session teardown stops a detached child spawned before readiness i
     expect(await state(observedPreReadinessChildPid)).not.toBeUndefined()
     expect(await state(observedPreReadinessChildPid)).not.toBe('Z')
   } finally {
-    watcher?.close()
+    closeWatcher()
   }
 })
 
