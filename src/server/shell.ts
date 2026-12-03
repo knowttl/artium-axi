@@ -3,7 +3,7 @@ import { isIP } from 'node:net'
 import cookie from '@fastify/cookie'
 import csrf from '@fastify/csrf-protection'
 import formbody from '@fastify/formbody'
-import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
+import Fastify, { type ContextConfigDefault, type FastifyError, type FastifyInstance, type FastifyPluginOptions, type FastifyReply, type FastifyRequest, type FastifySchema, type FastifyTypeProviderDefault, type HookHandlerDoneFunction, type HTTPMethods, type RawReplyDefaultExpression, type RawRequestDefaultExpression, type RawServerDefault, type RegisterOptions, type RouteGenericInterface, type RouteHandlerMethod, type RouteShorthandOptions, type SafePromiseLike, type onErrorAsyncHookHandler, type onErrorHookHandler, type onListenAsyncHookHandler, type onListenHookHandler, type onReadyAsyncHookHandler, type onReadyHookHandler, type onRequestAbortAsyncHookHandler, type onRequestAbortHookHandler, type onRequestAsyncHookHandler, type onRequestHookHandler, type onResponseAsyncHookHandler, type onResponseHookHandler, type onSendAsyncHookHandler, type onSendHookHandler, type onTimeoutAsyncHookHandler, type onTimeoutHookHandler, type preCloseAsyncHookHandler, type preCloseHookHandler, type preHandlerAsyncHookHandler, type preHandlerHookHandler, type preParsingAsyncHookHandler, type preParsingHookHandler, type preSerializationAsyncHookHandler, type preSerializationHookHandler, type preValidationAsyncHookHandler, type preValidationHookHandler } from 'fastify'
 import { ZodError } from 'zod'
 import type Database from 'better-sqlite3'
 import { certificateDetailsSchema, certificateInspectionSchema, inputLimits } from '../shared/api.js'
@@ -35,8 +35,45 @@ export interface ShellServices {
   readonly bearer: (authorization: string | undefined) => string
   readonly verifyPrincipal: typeof verifyPrincipal; readonly authenticate: typeof verifyAccessToken
 }
+type HookFn<T> = T extends (...args: infer A) => infer R ? (this: PluginApp, ...args: A) => R : never
+type OnRegisterHook = (this: PluginApp, instance: PluginApp, opts: RegisterOptions & FastifyPluginOptions) => Promise<unknown> | void
+interface PluginHookAsync {
+  onRequest: HookFn<onRequestAsyncHookHandler>; preParsing: HookFn<preParsingAsyncHookHandler>; preValidation: HookFn<preValidationAsyncHookHandler>; preHandler: HookFn<preHandlerAsyncHookHandler>
+  preSerialization: HookFn<preSerializationAsyncHookHandler>; onSend: HookFn<onSendAsyncHookHandler>; onResponse: HookFn<onResponseAsyncHookHandler>; onTimeout: HookFn<onTimeoutAsyncHookHandler>
+  onRequestAbort: HookFn<onRequestAbortAsyncHookHandler>; onError: HookFn<onErrorAsyncHookHandler>; onRegister: OnRegisterHook; onReady: HookFn<onReadyAsyncHookHandler>
+  onListen: HookFn<onListenAsyncHookHandler>; onClose: (this: PluginApp, instance: PluginApp) => Promise<unknown>; preClose: HookFn<preCloseAsyncHookHandler>
+}
+interface PluginHookSync {
+  onRequest: HookFn<onRequestHookHandler>; preParsing: HookFn<preParsingHookHandler>; preValidation: HookFn<preValidationHookHandler>; preHandler: HookFn<preHandlerHookHandler>
+  preSerialization: HookFn<preSerializationHookHandler>; onSend: HookFn<onSendHookHandler>; onResponse: HookFn<onResponseHookHandler>; onTimeout: HookFn<onTimeoutHookHandler>
+  onRequestAbort: HookFn<onRequestAbortHookHandler>; onError: HookFn<onErrorHookHandler>; onRegister: OnRegisterHook; onReady: HookFn<onReadyHookHandler>
+  onListen: HookFn<onListenHookHandler>; onClose: (this: PluginApp, instance: PluginApp, done: HookHandlerDoneFunction) => void; preClose: HookFn<preCloseHookHandler>
+}
+export type PluginHookName = keyof PluginHookAsync
+export type PluginRouteHandler<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = (this: PluginApp, request: FastifyRequest<RG, RawServerDefault, RawRequestDefaultExpression, SC, FastifyTypeProviderDefault, CC>, reply: FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>) => ReturnType<RouteHandlerMethod<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
+export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler'>
+export interface PluginRouteShorthandMethod {
+  <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, opts: PluginRouteOptions<RG, CC, SC>, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
+  <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
+  <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, opts: PluginRouteOptions<RG, CC, SC> & { handler: PluginRouteHandler<RG, CC, SC> }): PluginApp
+}
+export type PluginRegisterAsync<O extends FastifyPluginOptions = FastifyPluginOptions> = (instance: PluginApp, opts: O) => Promise<void>
+export type PluginRegisterCallback<O extends FastifyPluginOptions = FastifyPluginOptions> = (instance: PluginApp, opts: O, done: (err?: Error) => void) => void
+export type PluginRegisterOptions<O> = (RegisterOptions & O) | ((instance: PluginApp) => RegisterOptions & O)
+export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName' | 'prefix' | 'version' | 'log' | 'hasRoute' | 'findRoute' | 'addContentTypeParser' | 'hasContentTypeParser' | 'removeContentTypeParser' | 'removeAllContentTypeParsers' | 'getDecorator' | 'hasDecorator' | 'hasRequestDecorator' | 'hasReplyDecorator' | 'hasPlugin' | 'getSchema' | 'getSchemas' | 'printRoutes' | 'printPlugins' | 'initialConfig'> {
+  get: PluginRouteShorthandMethod; post: PluginRouteShorthandMethod; put: PluginRouteShorthandMethod; patch: PluginRouteShorthandMethod; delete: PluginRouteShorthandMethod
+  head: PluginRouteShorthandMethod; options: PluginRouteShorthandMethod; trace: PluginRouteShorthandMethod; query: PluginRouteShorthandMethod; all: PluginRouteShorthandMethod
+  route<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(opts: PluginRouteOptions<RG, CC, SC> & { method: HTTPMethods | HTTPMethods[]; url: string; handler: PluginRouteHandler<RG, CC, SC> }): PluginApp
+  addHook<K extends PluginHookName, Fn extends PluginHookSync[K] | PluginHookAsync[K] = PluginHookSync[K]>(name: K, hook: Fn extends unknown ? Fn extends (...args: never[]) => Promise<unknown> ? PluginHookAsync[K] : PluginHookSync[K] : Fn): PluginApp
+  register<O extends FastifyPluginOptions = FastifyPluginOptions>(plugin: PluginRegisterAsync<O>, opts?: PluginRegisterOptions<O>): PluginApp & SafePromiseLike<undefined>
+  register<O extends FastifyPluginOptions = FastifyPluginOptions>(plugin: PluginRegisterCallback<O>, opts?: PluginRegisterOptions<O>): PluginApp & SafePromiseLike<undefined>
+  register<O extends FastifyPluginOptions = FastifyPluginOptions>(plugin: Promise<{ default: PluginRegisterAsync<O> | PluginRegisterCallback<O> }>, opts?: PluginRegisterOptions<O>): PluginApp & SafePromiseLike<undefined>
+  after(): PluginApp & SafePromiseLike<undefined>
+  after(afterListener: (err: Error | null) => void): PluginApp
+}
+
 export interface BrowserShellServices extends ShellServices { readonly authorizeAdmin: AuthorizeAdmin; readonly isBrowser: (request: FastifyRequest) => boolean }
-export interface MountedShell { readonly [SHELL_BRAND]: true; readonly app: FastifyInstance; readonly services: ShellServices; registerUpgradePrefix(prefix: string): void }
+export interface MountedShell { readonly [SHELL_BRAND]: true; readonly app: PluginApp; readonly services: ShellServices; registerUpgradePrefix(prefix: string): void }
 export interface BrowserShell extends MountedShell { readonly [BROWSER_SHELL_BRAND]: true; readonly services: BrowserShellServices }
 export interface RoutePlugin<TDeps = void, TShell extends MountedShell = MountedShell> {
   readonly name: string; readonly prefixes: readonly string[]; readonly register: (shell: TShell, deps: TDeps) => void | Promise<void>
@@ -51,6 +88,7 @@ export interface ServerShell {
   installBrowserSecurity(options?: BrowserSecurityOptions): BrowserServerShell
 }
 export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mountedPlugins' | 'declaredPrefixes' | 'onCloseHooks'> {
+  readonly app: FastifyInstance
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
 }
