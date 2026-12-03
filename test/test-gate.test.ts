@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
@@ -946,4 +947,17 @@ test('affected runtime gate schedules --check-owners and fails when a route adds
   const result = runGate()
   expect(result.status, result.stdout + result.stderr).toBe(1)
   expect(result.stderr).toContain('src/server/adapters/unowned-adapter.ts')
+})
+
+test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_WORKERS', () => {
+  expect(resolveMaxWorkers(2)).toBe(2)
+  expect(resolveMaxWorkers(4)).toBe(4)
+  expect(resolveMaxWorkers(12)).toBe(4)
+  expect(resolveMaxWorkers(16)).toBe(4)
+  expect(resolveMaxWorkers(24)).toBe(6)
+  expect(resolveMaxWorkers(32)).toBe(6)
+  expect(resolveMaxWorkers(12, '3')).toBe(3)
+  expect(resolveMaxWorkers(12, '')).toBe(4)
+  expect(() => resolveMaxWorkers(12, '0')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
+  expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
 })
