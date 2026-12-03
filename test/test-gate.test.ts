@@ -976,8 +976,9 @@ test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_
   expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
 })
 
-function spawnLockWorker(code: string, lockPath: string) {
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code, pathToFileURL(selector).href, lockPath], {
+function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = []) {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code, pathToFileURL(selector).href, lockPath, ...extraArgs], {
+    detached: process.platform !== 'win32',
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let stdout = ''
@@ -1002,6 +1003,29 @@ function spawnLockWorker(code: string, lockPath: string) {
       resolveExit({ code: exitCode, signal })
     })
   })
+  const waitForExit = (timeoutMs = 15_000) =>
+    new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, rejectExit) => {
+      let settled = false
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        rejectExit(new Error(`Timed out waiting for lock worker exit; stdout=${stdout} stderr=${stderr}`))
+      }, timeoutMs)
+      exit.then(result => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolveExit(result)
+      })
+    })
+  const killGroup = (signal: NodeJS.Signals = 'SIGKILL') => {
+    if (child.pid !== undefined && process.platform !== 'win32') {
+      try { process.kill(-child.pid, signal) } catch {}
+    }
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill(signal) } catch {}
+    }
+  }
   const waitFor = (read: () => string, needle: string, timeoutMs = 15_000) =>
     new Promise<void>((resolveWait, rejectWait) => {
       const check = () => {
@@ -1024,12 +1048,19 @@ function spawnLockWorker(code: string, lockPath: string) {
     })
   return {
     child,
-    exit,
+    killGroup,
+    waitForExit,
     getStdout: () => stdout,
     getStderr: () => stderr,
     waitForStdout: (needle: string, timeoutMs?: number) => waitFor(() => stdout, needle, timeoutMs),
     waitForStderr: (needle: string, timeoutMs?: number) => waitFor(() => stderr, needle, timeoutMs),
   }
+}
+
+async function teardownLockWorkers(workers: Array<ReturnType<typeof spawnLockWorker>>, lockRoot: string) {
+  for (const worker of workers) worker.killGroup('SIGKILL')
+  await Promise.allSettled(workers.map(worker => worker.waitForExit(5_000)))
+  rmSync(lockRoot, { recursive: true, force: true })
 }
 
 test('host lock blocks a flock probe while held and releases when the holder is SIGKILLed', async () => {
@@ -1047,64 +1078,81 @@ test('host lock blocks a flock probe while held and releases when the holder is 
     workers.push(holder)
     await holder.waitForStdout('LOCKED\n')
     expect(statSync(dirname(lockPath)).mode & 0o777).toBe(0o700)
-    const busy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8' })
+    const busy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    expect(busy.error).toBeUndefined()
     expect(busy.status).toBe(1)
-    holder.child.kill('SIGKILL')
-    const killed = await holder.exit
+    holder.killGroup('SIGKILL')
+    const killed = await holder.waitForExit()
     expect(killed.signal).toBe('SIGKILL')
-    const free = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8' })
+    const free = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    expect(free.error).toBeUndefined()
     expect(free.status, free.stderr).toBe(0)
   } finally {
-    for (const worker of workers) {
-      if (worker.child.exitCode === null && worker.child.signalCode === null) {
-        try { worker.child.kill('SIGKILL') } catch {}
-      }
-    }
-    await Promise.allSettled(workers.map(worker => worker.exit))
-    rmSync(lockRoot, { recursive: true, force: true })
+    await teardownLockWorkers(workers, lockRoot)
   }
 })
 
 test('a second lock acquirer blocks, prints one waiting message, and proceeds once released', async () => {
   const lockRoot = mkdtempSync(join(tmpdir(), 'artium-lock-wait-'))
   const lockPath = hostLockPath(lockRoot)
+  const timelinePath = join(lockRoot, 'timeline.log')
   const holderCode = [
+    "import { appendFileSync } from 'node:fs'",
     "const { acquireHostLock } = await import(process.argv[1])",
     "const release = await acquireHostLock(process.argv[2])",
+    "appendFileSync(process.argv[3], 'holder-locked\\n')",
     "process.stdout.write('LOCKED\\n')",
+    "process.stdin.resume()",
+    "process.stdin.once('end', () => { appendFileSync(process.argv[3], 'holder-releasing\\n'); release(); process.exit(0) })",
+  ].join('\n')
+  const waiterCode = [
+    "import { appendFileSync } from 'node:fs'",
+    "const { acquireHostLock } = await import(process.argv[1])",
+    "const release = await acquireHostLock(process.argv[2])",
+    "appendFileSync(process.argv[3], 'waiter-acquired\\n')",
+    "process.stdout.write('ACQUIRED\\n')",
     "process.stdin.resume()",
     "process.stdin.once('end', () => { release(); process.exit(0) })",
   ].join('\n')
-  const waiterCode = [
-    "const { acquireHostLock } = await import(process.argv[1])",
-    "const release = await acquireHostLock(process.argv[2])",
-    "process.stdout.write('ACQUIRED\\n')",
-    "release()",
-  ].join('\n')
   const workers: Array<ReturnType<typeof spawnLockWorker>> = []
   try {
-    const first = spawnLockWorker(holderCode, lockPath)
+    const first = spawnLockWorker(holderCode, lockPath, [timelinePath])
     workers.push(first)
     await first.waitForStdout('LOCKED\n')
-    const second = spawnLockWorker(waiterCode, lockPath)
+    const second = spawnLockWorker(waiterCode, lockPath, [timelinePath])
     workers.push(second)
     await second.waitForStderr(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
+    expect(readFileSync(timelinePath, 'utf8')).toBe('holder-locked\n')
     expect(second.getStdout()).toBe('')
     expect(second.child.exitCode).toBeNull()
+    const stillBusy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    expect(stillBusy.error).toBeUndefined()
+    expect(stillBusy.status).toBe(1)
+
     first.child.stdin.end()
-    const [firstExit, secondExit] = await Promise.all([first.exit, second.exit])
+    const firstExit = await first.waitForExit()
     expect(firstExit.code, first.getStderr()).toBe(0)
+
+    await second.waitForStdout('ACQUIRED\n')
+    const heldBySecond = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    expect(heldBySecond.error).toBeUndefined()
+    expect(heldBySecond.status).toBe(1)
+
+    second.child.stdin.end()
+    const secondExit = await second.waitForExit()
     expect(secondExit.code, second.getStderr()).toBe(0)
-    expect(second.getStdout()).toBe('ACQUIRED\n')
+
+    const released = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    expect(released.error).toBeUndefined()
+    expect(released.status, released.stderr).toBe(0)
+    expect(readFileSync(timelinePath, 'utf8').trim().split('\n')).toEqual([
+      'holder-locked',
+      'holder-releasing',
+      'waiter-acquired',
+    ])
     expect(second.getStderr().match(/waiting for another test:gate run to finish/g)).toHaveLength(1)
   } finally {
-    for (const worker of workers) {
-      if (worker.child.exitCode === null && worker.child.signalCode === null) {
-        try { worker.child.kill('SIGKILL') } catch {}
-      }
-    }
-    await Promise.allSettled(workers.map(worker => worker.exit))
-    rmSync(lockRoot, { recursive: true, force: true })
+    await teardownLockWorkers(workers, lockRoot)
   }
 })
 
@@ -1122,7 +1170,13 @@ test('running test:gate with an unusable lock path exits non-zero and names the 
 
   const unusableLockPath = join(dirname(hostLockPath()), lockName)
   mkdirSync(unusableLockPath, { recursive: true })
-  const result = runGate('--fresh')
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    timeout: 15_000,
+    killSignal: 'SIGKILL',
+  })
+  expect(result.error).toBeUndefined()
   expect(result.status).not.toBe(0)
   expect(result.stdout + result.stderr).toContain(unusableLockPath)
 })
