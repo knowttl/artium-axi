@@ -42,7 +42,7 @@ pnpm test:gate
 Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` in parallel with the selected tests.
 Run standalone `pnpm lint` only when checking types or lint rules directly during iteration.
 
-`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks concurrently and prints each check's duration; a failed check prints its diagnostics.
+`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
 `pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
 With a baseline, findings on added or changed lines fail lint.
 The check covers the whole file for non-ignored untracked tests and for files renamed into scope.
@@ -86,6 +86,7 @@ Changes to `package.json`, `pnpm-lock.yaml`, `tools/package.json`, `tools/pnpm-l
 When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint and Vitest; otherwise it skips the container stage with a printed reason.
 When the gate runs lint, it passes its selected baseline to the flaky-test checker, including for `--full`.
 Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
+Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
 A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
 The record key covers the input identity, base, selected checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
 An identical key reuses the pass without running checks; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
