@@ -296,17 +296,34 @@ test.each([
 ])('the lint child catches a committed violation using $name', ({ full }) => {
   git('update-ref', '-d', 'refs/remotes/origin/main')
   copyFileSync(resolve('scripts/flaky-test-patterns.ts'), join(directory, 'scripts/flaky-test-patterns.ts'))
-  write('package.json', '{"scripts":{"lint":"node scripts/flaky-test-patterns.ts && node -e \\"require(\'node:fs\').writeFileSync(\'lint-passed\',\'\')\\"","test:packages":"node -e \\"\\""}}\n')
+  write('scripts/run-lint.mjs', `import { spawnSync } from 'node:child_process'
+import { existsSync, writeFileSync } from 'node:fs'
+const deadline = Date.now() + 15_000
+while (!existsSync('suite-started') && Date.now() < deadline) await new Promise(done => setImmediate(done))
+if (!existsSync('suite-started')) process.exit(9)
+const check = spawnSync(process.execPath, ['scripts/flaky-test-patterns.ts'], { stdio: 'inherit' })
+const status = check.status ?? 1
+writeFileSync(status === 0 ? 'lint-passed' : 'lint-failed', '')
+process.exit(status)
+`)
+  write('package.json', '{"scripts":{"lint":"node scripts/run-lint.mjs","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/suite-execution.test.ts'] } }\n")
   write('src/server/suite-execution.test.ts', `import { existsSync, writeFileSync } from 'node:fs'
 import { test } from 'vitest'
 test('records suite execution', async () => {
-  const deadline = Date.now() + 2_000
-  while (!existsSync('lint-passed') && Date.now() < deadline) await new Promise(done => setImmediate(done))
+  writeFileSync('suite-started', '')
+  const deadline = Date.now() + 15_000
+  while (!existsSync('lint-passed') && !existsSync('lint-failed') && Date.now() < deadline) {
+    await new Promise(done => setImmediate(done))
+  }
+  if (existsSync('lint-failed')) {
+    const grace = Date.now() + 1_000
+    while (Date.now() < grace) await new Promise(done => setImmediate(done))
+  }
   writeFileSync('suite-result', 'executed')
-}, 10_000)
+}, 20_000)
 `)
   write('src/server/unrelated.test.ts', 'await new Promise(done => setTimeout(done, 50))\n')
   git('add', '.')
@@ -483,6 +500,7 @@ test.each(['docs/guide.md', 'docs/cards-css-parity.zip', 'docs/acceptance-result
     const result = plan()
     expect(result).toMatchObject({
       mode: 'full',
+      base,
       tests: expect.arrayContaining(['src/server/unrelated.test.ts']),
       checks: fullChecks,
       containers: { run: false, matched: [], reason: 'no container inputs changed; skipping pnpm test:containers' },
@@ -490,6 +508,47 @@ test.each(['docs/guide.md', 'docs/cards-css-parity.zip', 'docs/acceptance-result
     expect(result.tests).not.toContain('test/npm-package.test.ts')
     expect(result.tests).not.toContain('test/client-package.test.ts')
   })
+
+test.each([
+  ['src/cli/session.ts', 'export const value = 2\n'],
+  ['skill/artium-axi/SKILL.md', '# Updated runtime guidance\n'],
+])('%s retains the full suite and package stage', (path, content) => {
+  write(path, content)
+  const result = plan()
+  expect(result).toMatchObject({
+    mode: 'full',
+    base,
+    tests: expect.arrayContaining([
+      'src/cli/session.test.ts', 'test/cli.test.ts',
+      'test/integration/api.test.ts', 'test/integration/beyondtrust.test.ts', 'test/integration/checkpoint.test.ts',
+      'test/integration/cli-auth.test.ts', 'test/integration/file-input.test.ts', 'test/integration/hybrid.test.ts',
+      'test/integration/mg-mail-transfers.test.ts', 'test/integration/tool-skills.test.ts',
+      'test/integration/transfers.test.ts',
+    ]),
+    checks: fullChecks,
+    containers: { run: false, matched: [] },
+  })
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.tests).not.toContain('test/client-package.test.ts')
+})
+
+test('shared API changes run the full suite and package stage', () => {
+  write('src/shared/api.ts', 'export const value = 2\n')
+  const result = plan()
+  expect(result).toMatchObject({
+    mode: 'full',
+    base,
+    tests: expect.arrayContaining([
+      'src/cli/session.test.ts', 'test/cli.test.ts',
+      'test/integration/api.test.ts', 'test/integration/transfers.test.ts',
+      'test/integration/shodan-reads.test.ts',
+    ]),
+    checks: fullChecks,
+    containers: { run: false, matched: [] },
+  })
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.tests).not.toContain('test/client-package.test.ts')
+})
 
 test.each([
   { path: 'Dockerfile', containers: true, extraCheck: ['pnpm', 'test:containers'] },

@@ -271,7 +271,7 @@ async function main() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main() }
   catch (error) {
-    console.log(encode({ error: (error as Error).message, help: ['Run pnpm test for the full suite; repair the gate before delivery.'] }))
+    console.log(encode({ error: (error as Error).message, help: ['Run pnpm test and pnpm test:packages for the full suite; repair the gate before delivery.'] }))
     process.exitCode = 1
   }
 }
