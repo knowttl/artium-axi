@@ -2,11 +2,13 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
-const checks: string[][] = [
+const typeChecks: string[][] = [
   [tsc, '--noEmit'],
   [tsc, '-p', 'tsconfig.scripts.json'],
   [tsc, '-p', 'tsconfig.axi-check.json'],
   [tsc, '-p', 'tsconfig.client.json'],
+]
+const scriptChecks: string[][] = [
   ['--check', 'scripts/axi-check.ts'],
   ['scripts/tls-policy.ts'],
   ['scripts/flaky-test-patterns.ts'],
@@ -26,7 +28,7 @@ function run(args: string[]) {
   })
 }
 
-const maxConcurrency = 2
+const maxScriptConcurrency = 2
 
 async function runWithConcurrency(items: string[][], limit: number) {
   const results = new Array<Awaited<ReturnType<typeof run>>>(items.length)
@@ -41,7 +43,10 @@ async function runWithConcurrency(items: string[][], limit: number) {
   return results
 }
 
-const results = await runWithConcurrency(checks, maxConcurrency)
+const results = [
+  ...(await runWithConcurrency(typeChecks, 1)),
+  ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),
+]
 for (const { args, status, seconds, output } of results) {
   const label = args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
   console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)

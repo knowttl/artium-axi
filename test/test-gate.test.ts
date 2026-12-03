@@ -529,44 +529,54 @@ test('a failing gate leaves no recorded pass', () => {
   expect(runGate().status).toBe(17)
 })
 
-const handshake = `import { existsSync, writeFileSync } from 'node:fs'
-const [self, other] = process.argv.slice(2)
-writeFileSync(self, '')
-const deadline = Date.now() + 20_000
-while (!existsSync(other) && Date.now() < deadline) await new Promise(done => setImmediate(done))
-process.exit(existsSync(other) ? 0 : 9)
-`
-
-function concurrentFixture() {
-  write('scripts/handshake.mjs', handshake)
-  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started","test:containers":"node -e \\"\\""}}\n')
+function sequentialStageFixture() {
+  write('scripts/lint-stage.mjs', `import { appendFileSync } from 'node:fs'
+appendFileSync('stage-order.log', 'lint-start\\n')
+await new Promise(done => setTimeout(done, 50))
+appendFileSync('stage-order.log', 'lint-end\\n')
+`)
+  write('package.json', '{"scripts":{"lint":"node scripts/lint-stage.mjs","test:containers":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
-  write('vitest.config.mjs', "export default { test: { include: ['src/server/handshake.test.ts'] } }\n")
+  write('vitest.config.mjs', "export default { test: { include: ['src/server/stage-order.test.ts'] } }\n")
 }
 
-test('lint and the vitest suite run at the same time', () => {
-  concurrentFixture()
-  write('src/server/handshake.test.ts', `import { spawnSync } from 'node:child_process'
+test('lint finishes before the vitest suite starts and caps gate vitest workers by default', () => {
+  sequentialStageFixture()
+  write('src/server/stage-order.test.ts', `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-test('sees lint running', () => {
-  expect(spawnSync(process.execPath, ['scripts/handshake.mjs', 'vitest-started', 'lint-started']).status).toBe(0)
+test('runs after lint and sees capped worker count', () => {
+  expect(readFileSync('stage-order.log', 'utf8').trim().split('\\n')).toEqual(['lint-start', 'lint-end'])
+  appendFileSync('stage-order.log', 'vitest-start\\n')
+  writeFileSync('worker-cap.log', process.env.ARTIUM_AXI_VITEST_MAX_WORKERS ?? '')
 })
 `)
-  const result = runGate('--full')
+  const defaultEnv = { ...process.env }
+  delete defaultEnv.ARTIUM_AXI_VITEST_MAX_WORKERS
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd: directory, encoding: 'utf8', env: defaultEnv })
   expect(result.status, result.stdout + result.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-start'])
+  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
+
+  rmSync(join(directory, 'stage-order.log'), { force: true })
+  const overrideResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...defaultEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '3' },
+  })
+  expect(overrideResult.status, overrideResult.stdout + overrideResult.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('3')
 })
 
-test('a failing check stops the other running checks and returns its status', () => {
-  concurrentFixture()
+test('a failing check stops subsequent stages and returns its status', () => {
+  sequentialStageFixture()
   write('scripts/refuse.mjs', 'process.exit(23)\n')
   write('package.json', '{"scripts":{"lint":"node scripts/refuse.mjs"}}\n')
-  write('src/server/handshake.test.ts', `import { writeFileSync } from 'node:fs'
+  write('src/server/stage-order.test.ts', `import { writeFileSync } from 'node:fs'
 import { test } from 'vitest'
-test('outlives the failing lint', async () => {
-  await new Promise(done => setTimeout(done, 25_000))
+test('must not run after failing lint', () => {
   writeFileSync('suite-finished', '')
-}, 30_000)
+})
 `)
   const result = runGate('--full')
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)

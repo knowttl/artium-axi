@@ -48,10 +48,24 @@ test('a type error and a failing script check both fail lint with their diagnost
   expect(result.stderr.match(/lint: ok /g)).toHaveLength(6)
 })
 
-test('runs at most two checks concurrently', () => {
+test('runs type checks one at a time and at most two script checks concurrently', () => {
+  rmSync(join(directory, 'node_modules'), { force: true })
+  mkdirSync(join(directory, 'node_modules/typescript/bin'), { recursive: true })
+  write('node_modules/typescript/package.json', '{"name":"typescript","version":"0.0.0","exports":{"./bin/tsc":"./bin/tsc"}}\n')
+  mkdirSync(join(directory, 'active-tsc'))
   mkdirSync(join(directory, 'active'))
   mkdirSync(join(directory, 'seen'))
   mkdirSync(join(directory, 'done'))
+  write('node_modules/typescript/bin/tsc', `import { appendFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
+const id = process.argv.slice(2).join('_').replace(/[^a-z0-9]/gi, '_') || 'default'
+const marker = 'active-tsc/' + id
+writeFileSync(marker, '')
+appendFileSync('tsc-concurrency.log', String(readdirSync('active-tsc').length) + '\\n')
+appendFileSync('order.log', 'tsc-start:' + id + '\\n')
+await new Promise(done => setTimeout(done, 25))
+appendFileSync('order.log', 'tsc-end:' + id + '\\n')
+unlinkSync(marker)
+`)
   const tracker = (id: string, peer?: string) => `
 import { appendFileSync, existsSync, readdirSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 const waitFor = (dir, name) => new Promise((resolve, reject) => {
@@ -74,6 +88,7 @@ const waitFor = (dir, name) => new Promise((resolve, reject) => {
   }, 10_000)
   if (existsSync(dir + '/' + name)) finish()
 })
+appendFileSync('order.log', 'script-start:${id}\\n')
 const marker = 'active/${id}'
 writeFileSync(marker, '')
 ${peer ? `writeFileSync('seen/${id}', '')\nawait waitFor('seen', '${peer}')\n` : ''}appendFileSync('concurrency.log', String(readdirSync('active').length) + '\\n')
@@ -84,7 +99,15 @@ ${peer ? `writeFileSync('done/${id}', '')\nawait waitFor('done', '${peer}')\n` :
   write('scripts/scoped-pins.ts', tracker('3'))
   const result = lint()
   expect(result.status, result.stderr).toBe(0)
+  const tscCounts = readFileSync(join(directory, 'tsc-concurrency.log'), 'utf8').trim().split('\n').map(Number)
+  expect(tscCounts).toHaveLength(4)
+  expect(Math.max(...tscCounts)).toBe(1)
   const counts = readFileSync(join(directory, 'concurrency.log'), 'utf8').trim().split('\n').map(Number)
   expect(counts).toHaveLength(3)
   expect(Math.max(...counts)).toBe(2)
+  const order = readFileSync(join(directory, 'order.log'), 'utf8').trim().split('\n')
+  const lastTscEnd = order.reduce((last, line, index) => line.startsWith('tsc-end:') ? index : last, -1)
+  const firstScriptStart = order.findIndex(line => line.startsWith('script-start:'))
+  expect(lastTscEnd).toBeGreaterThan(-1)
+  expect(firstScriptStart).toBeGreaterThan(lastTscEnd)
 })

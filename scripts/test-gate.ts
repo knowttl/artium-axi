@@ -471,14 +471,28 @@ export async function acquireHostLock(lockPath: string) {
   return () => { closeSync(fd) }
 }
 
+const gateVitestMaxWorkers = '2'
+
+function isLintCheck(check: Check) {
+  return check[0] === 'pnpm' && check[1] === 'lint'
+}
+
+function isVitestCheck(check: Check) {
+  return check.includes('vitest')
+}
+
 function isHeavyStage(stage: Check[]) {
-  return stage.some(check => (check[0] === 'pnpm' && check[1] === 'lint') || check.includes('vitest'))
+  return stage.some(check => isLintCheck(check) || isVitestCheck(check))
 }
 
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
-    const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
+    const env = command === 'pnpm' && args[0] === 'lint'
+      ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' }
+      : args.includes('vitest') && (process.env.ARTIUM_AXI_VITEST_MAX_WORKERS === undefined || process.env.ARTIUM_AXI_VITEST_MAX_WORKERS.trim() === '')
+        ? { ...process.env, ARTIUM_AXI_VITEST_MAX_WORKERS: gateVitestMaxWorkers }
+        : process.env
     const streamed = args.includes('vitest') || args[0] === 'test:containers'
     const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
@@ -538,7 +552,9 @@ async function main() {
   }
   const stageChecks = new Set(['test:browser', 'test:axi', 'test:containers'])
   const stages = [
-    plan.checks.filter(check => !stageChecks.has(check[1])),
+    plan.checks.filter(check => !stageChecks.has(check[1]) && !isLintCheck(check) && !isVitestCheck(check)),
+    plan.checks.filter(isLintCheck),
+    plan.checks.filter(isVitestCheck),
     plan.checks.filter(check => check[1] === 'test:browser'),
     plan.checks.filter(check => check[1] === 'test:axi'),
     plan.checks.filter(check => check[1] === 'test:containers'),
