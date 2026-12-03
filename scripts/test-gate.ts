@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -421,11 +421,9 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
 
-const lockName = 'test-gate.lock'
-
-export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() : '/tmp') {
+export function hostLockPath(tempBase = tmpdir()) {
   const uid = typeof process.getuid === 'function' ? process.getuid() : null
-  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, lockName)
+  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, 'test-gate.lock')
 }
 
 function runFlock(fd: number, nonBlocking: boolean) {
@@ -448,8 +446,12 @@ export async function acquireHostLock(lockPath: string) {
     throw new Error(`Lock directory is not an owned directory: ${dir}`)
   }
   chmodSync(dir, 0o700)
-  const fd = openSync(lockPath, 'a', 0o600)
+  const openFlags = constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  const fd = openSync(lockPath, openFlags, 0o600)
   try {
+    if (!fstatSync(fd).isFile()) {
+      throw new Error(`Lock path is not a regular file: ${lockPath}`)
+    }
     const first = await runFlock(fd, true)
     if (first.status === 1 && !first.stderr) {
       process.stderr.write(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
@@ -539,19 +541,14 @@ async function main() {
     plan.checks.filter(check => check[1] === 'test:axi'),
     plan.checks.filter(check => check[1] === 'test:containers'),
   ]
+  let locked = false
   for (const stage of stages) {
     if (!stage.length) continue
-    let failure: Outcome | undefined
-    if (isHeavyStage(stage)) {
-      const release = await acquireHostLock(hostLockPath())
-      try {
-        failure = await runStage(root, plan, stage)
-      } finally {
-        release()
-      }
-    } else {
-      failure = await runStage(root, plan, stage)
+    if (!locked && isHeavyStage(stage)) {
+      await acquireHostLock(hostLockPath())
+      locked = true
     }
+    const failure = await runStage(root, plan, stage)
     if (failure) return failure.exit ?? 1
   }
   recordPass(key, plan)

@@ -1,5 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -10,21 +9,14 @@ import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
-let lockName: string
+let lockTemp: string
+let previousTmpdir: string | undefined
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
 function write(path: string, text: string) {
   mkdirSync(dirname(join(directory, path)), { recursive: true })
   writeFileSync(join(directory, path), text)
-}
-
-function installFixtureGate(targetDir: string, fixtureLockName: string) {
-  const source = readFileSync(selector, 'utf8')
-  const updated = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
-  if (updated === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
-  mkdirSync(join(targetDir, 'scripts'), { recursive: true })
-  writeFileSync(join(targetDir, 'scripts/test-gate.ts'), updated)
 }
 
 function git(...args: string[]) {
@@ -42,13 +34,15 @@ function plan(...args: string[]) {
 }
 
 beforeEach(() => {
+  previousTmpdir = process.env.TMPDIR
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
-  lockName = `test-gate-${randomUUID()}.lock`
+  lockTemp = mkdtempSync(join(tmpdir(), 'artium-gate-lock-'))
   process.env.ARTIUM_AXI_GATE_RECORDS = records
+  process.env.TMPDIR = lockTemp
   write('.gitignore', 'node_modules\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
-  installFixtureGate(directory, lockName)
+  copyFileSync(selector, join(directory, 'scripts/test-gate.ts'))
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   write('docs/guide.md', '# Guide\n')
   write('docs/errors.md', '# Synthetic error reference\n')
@@ -141,7 +135,9 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.ARTIUM_AXI_GATE_RECORDS
-  rmSync(join(dirname(hostLockPath()), lockName), { force: true })
+  if (previousTmpdir === undefined) delete process.env.TMPDIR
+  else process.env.TMPDIR = previousTmpdir
+  rmSync(lockTemp, { recursive: true, force: true })
   rmSync(directory, { recursive: true, force: true })
   rmSync(records, { recursive: true, force: true })
 })
@@ -996,6 +992,13 @@ test('hostLockPath uses a 0700 per-user temp directory and fails clearly on unus
     const symlinkDir = join(baseDir, 'symlink-dir')
     symlinkSync(dirname(lockPath), symlinkDir)
     await expect(acquireHostLock(join(symlinkDir, 'test-gate.lock'))).rejects.toThrow(/not an owned directory/)
+    const symlinkLock = join(dirname(lockPath), 'symlink.lock')
+    symlinkSync(lockPath, symlinkLock)
+    await expect(acquireHostLock(symlinkLock)).rejects.toThrow(/ELOOP/)
+    const fifoLock = join(dirname(lockPath), 'fifo.lock')
+    const mkfifo = spawnSync('mkfifo', [fifoLock], { encoding: 'utf8' })
+    expect(mkfifo.status, mkfifo.stderr).toBe(0)
+    await expect(acquireHostLock(fifoLock)).rejects.toThrow(/not a regular file/)
   } finally {
     rmSync(baseDir, { recursive: true, force: true })
   }
@@ -1024,43 +1027,53 @@ function waitForFile(filePath: string, timeoutMs = 15_000) {
   })
 }
 
-function setupLockFixture(root: string, fixtureLockName: string, lintScript: string) {
-  const writeAt = (path: string, text: string) => {
+function setupWorktreeLockFixtures(primaryDir: string, secondaryDir: string, firstLintScript: string, secondLintScript: string) {
+  const writeAt = (root: string, path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
-  const gitAt = (...args: string[]) => {
+  const gitAt = (root: string, ...args: string[]) => {
     const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })
     if (result.status !== 0) throw new Error(result.stderr)
   }
-  writeAt('.gitignore', 'node_modules\n')
-  writeAt('scripts/errors-reference.ts', '')
-  writeAt('scripts/upstream-inventory.mjs', '')
-  writeAt('scripts/mg-headless-schema.ts', '')
-  installFixtureGate(root, fixtureLockName)
-  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
-  writeAt('scripts/hold-lint.mjs', lintScript)
-  writeAt('package.json', '{"scripts":{"lint":"node scripts/hold-lint.mjs"}}\n')
-  writeAt('vitest.config.mjs', "export default { test: { include: ['src/pass.test.ts'] } }\n")
-  writeAt('src/pass.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
-  gitAt('init', '--quiet')
-  gitAt('add', '.')
-  gitAt('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+  writeAt(primaryDir, '.gitignore', 'node_modules\n')
+  writeAt(primaryDir, 'scripts/errors-reference.ts', '')
+  writeAt(primaryDir, 'scripts/upstream-inventory.mjs', '')
+  writeAt(primaryDir, 'scripts/mg-headless-schema.ts', '')
+  copyFileSync(selector, join(primaryDir, 'scripts/test-gate.ts'))
+  writeAt(primaryDir, 'scripts/hold-lint.mjs', firstLintScript)
+  writeAt(primaryDir, 'package.json', '{"scripts":{"lint":"node scripts/hold-lint.mjs"}}\n')
+  writeAt(primaryDir, 'vitest.config.mjs', "export default { test: { include: ['src/pass.test.ts'] } }\n")
+  writeAt(primaryDir, 'src/pass.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  gitAt(primaryDir, 'init', '--quiet')
+  gitAt(primaryDir, 'add', '.')
+  gitAt(primaryDir, '-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
     '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Lock fixture')
-  gitAt('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  gitAt(primaryDir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+  symlinkSync(resolve('node_modules'), join(primaryDir, 'node_modules'), 'dir')
+  gitAt(primaryDir, 'worktree', 'add', '--quiet', '-b', 'second-worktree', secondaryDir)
+  symlinkSync(resolve('node_modules'), join(secondaryDir, 'node_modules'), 'dir')
+  writeAt(secondaryDir, 'scripts/hold-lint.mjs', secondLintScript)
 }
 
 test('two gates in two worktrees serialize with a waiting message and SIGKILL releases the lock', async () => {
-  const firstDir = mkdtempSync(join(tmpdir(), 'artium-lock-first-'))
-  const secondDir = mkdtempSync(join(tmpdir(), 'artium-lock-second-'))
+  const worktreeBase = mkdtempSync(join(tmpdir(), 'artium-lock-worktrees-'))
+  const firstDir = join(worktreeBase, 'primary')
+  const secondDir = join(worktreeBase, 'secondary')
   const stateDir = mkdtempSync(join(tmpdir(), 'artium-lock-state-'))
+  const firstRecords = join(stateDir, 'first-records')
+  const secondRecords = join(stateDir, 'second-records')
   const startedMarker = join(stateDir, 'first-started')
   const releaseMarker = join(stateDir, 'release-first')
   const finishedMarker = join(stateDir, 'first-finished')
   const secondObserved = join(stateDir, 'second-observed')
-  let firstLintPid: number | null = null
+  mkdirSync(firstDir, { recursive: true })
+  mkdirSync(firstRecords, { recursive: true })
+  mkdirSync(secondRecords, { recursive: true })
+  const activeGates: Array<{ child: ChildProcess; exit: Promise<{ code: number | null; signal: NodeJS.Signals | null }> }> = []
+  const recordedLintPids = new Set<number>()
   try {
-    setupLockFixture(firstDir, lockName, `
+    setupWorktreeLockFixtures(firstDir, secondDir, `
 import { existsSync, watch, writeFileSync } from 'node:fs'
 const waitForFile = (filePath) => new Promise((resolve, reject) => {
   let done = false
@@ -1085,15 +1098,18 @@ const waitForFile = (filePath) => new Promise((resolve, reject) => {
 writeFileSync(${JSON.stringify(startedMarker)}, String(process.pid))
 await waitForFile(${JSON.stringify(releaseMarker)})
 writeFileSync(${JSON.stringify(finishedMarker)}, 'finished')
+`, `
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+const hasFirstPassRecord = readdirSync(${JSON.stringify(firstRecords)}).some(name => name.endsWith('.json'))
+const status = hasFirstPassRecord
+  ? 'after-first-exit'
+  : existsSync(${JSON.stringify(finishedMarker)})
+    ? 'before-first-record'
+    : 'after-kill'
+writeFileSync(${JSON.stringify(secondObserved)}, status)
 `)
-    setupLockFixture(secondDir, lockName, `
-import { existsSync, writeFileSync } from 'node:fs'
-writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(finishedMarker)}) ? 'after-first' : 'after-kill')
-`)
-    const envFirst: NodeJS.ProcessEnv = { ...process.env, TMPDIR: join(stateDir, 'tmp-a'), ARTIUM_AXI_GATE_RECORDS: records }
-    const envSecond: NodeJS.ProcessEnv = { ...process.env, TMPDIR: join(stateDir, 'tmp-b'), ARTIUM_AXI_GATE_RECORDS: records }
-    mkdirSync(envFirst.TMPDIR!, { recursive: true })
-    mkdirSync(envSecond.TMPDIR!, { recursive: true })
+    const envFirst: NodeJS.ProcessEnv = { ...process.env, TMPDIR: lockTemp, ARTIUM_AXI_GATE_RECORDS: firstRecords }
+    const envSecond: NodeJS.ProcessEnv = { ...process.env, TMPDIR: lockTemp, ARTIUM_AXI_GATE_RECORDS: secondRecords }
 
     const spawnGate = (cwd: string, env: NodeJS.ProcessEnv) => {
       const child = spawn(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -1127,11 +1143,14 @@ writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(fin
       const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(resolveExit => {
         child.on('close', (code, signal) => resolveExit({ code, signal }))
       })
+      activeGates.push({ child, exit })
       return { child, getStderr: () => stderr, waitForStderr, exit }
     }
 
     const first = spawnGate(firstDir, envFirst)
     await waitForFile(startedMarker)
+    const firstPid = Number(readFileSync(startedMarker, 'utf8').trim())
+    if (Number.isInteger(firstPid) && firstPid > 0) recordedLintPids.add(firstPid)
     const second = spawnGate(secondDir, envSecond)
     await second.waitForStderr('waiting for another test:gate run to finish')
     expect(existsSync(secondObserved)).toBe(false)
@@ -1139,13 +1158,15 @@ writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(fin
     const [firstResult, secondResult] = await Promise.all([first.exit, second.exit])
     expect(firstResult.code, first.getStderr()).toBe(0)
     expect(secondResult.code, second.getStderr()).toBe(0)
-    expect(readFileSync(secondObserved, 'utf8')).toBe('after-first')
+    expect(readFileSync(secondObserved, 'utf8')).toBe('after-first-exit')
     expect(second.getStderr().match(/waiting for another test:gate run to finish/g)).toHaveLength(1)
 
     for (const marker of [startedMarker, releaseMarker, finishedMarker, secondObserved]) rmSync(marker, { force: true })
+    for (const entry of readdirSync(firstRecords)) rmSync(join(firstRecords, entry), { force: true })
     const killed = spawnGate(firstDir, envFirst)
     await waitForFile(startedMarker)
-    firstLintPid = Number(readFileSync(startedMarker, 'utf8').trim())
+    const killedLintPid = Number(readFileSync(startedMarker, 'utf8').trim())
+    if (Number.isInteger(killedLintPid) && killedLintPid > 0) recordedLintPids.add(killedLintPid)
     const waiter = spawnGate(secondDir, envSecond)
     await waiter.waitForStderr('waiting for another test:gate run to finish')
     expect(existsSync(secondObserved)).toBe(false)
@@ -1155,11 +1176,21 @@ writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(fin
     expect(waiterResult.code, waiter.getStderr()).toBe(0)
     expect(readFileSync(secondObserved, 'utf8')).toBe('after-kill')
   } finally {
-    if (firstLintPid) {
-      try { process.kill(firstLintPid, 'SIGTERM') } catch {}
+    try { writeFileSync(releaseMarker, 'stop') } catch {}
+    if (existsSync(startedMarker)) {
+      const pid = Number(readFileSync(startedMarker, 'utf8').trim())
+      if (Number.isInteger(pid) && pid > 0) recordedLintPids.add(pid)
     }
-    rmSync(firstDir, { recursive: true, force: true })
-    rmSync(secondDir, { recursive: true, force: true })
+    for (const pid of recordedLintPids) {
+      try { process.kill(pid, 'SIGTERM') } catch {}
+    }
+    for (const gate of activeGates) {
+      if (gate.child.exitCode === null && gate.child.signalCode === null) {
+        try { gate.child.kill('SIGTERM') } catch {}
+      }
+    }
+    await Promise.allSettled(activeGates.map(gate => gate.exit))
+    rmSync(worktreeBase, { recursive: true, force: true })
     rmSync(stateDir, { recursive: true, force: true })
   }
 })

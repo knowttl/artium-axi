@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { inspectShodanStream } from '../../src/server/adapters/shodan-stream.js'
 import { shodanProfile } from '../../src/server/adapters/shodan.js'
 import { toolPaths } from '../../src/server/config.js'
@@ -21,6 +21,15 @@ test('packaged stream worker receives fake vendor events and cleans its private 
     const events: unknown[] = [], summaries: unknown[] = []
     let received!: () => void
     const event = new Promise<void>(resolve => { received = resolve })
+    let activeWorker: { worker: ShodanWorker; running: Promise<unknown> } | undefined
+    const stopActiveWorker = async () => {
+      const current = activeWorker
+      if (!current) return
+      activeWorker = undefined
+      await current.worker.stop().catch(() => {})
+      await current.running.catch(() => {})
+    }
+    onTestFinished(stopActiveWorker)
     try {
       const args = await inspectShodanStream(input)
       const confirmation = await shodanNativePreview(privateDir, args, input.operation, input.bounds, profile(), controller.signal, () => {}, ca)
@@ -28,9 +37,11 @@ test('packaged stream worker receives fake vendor events and cleans its private 
         configuredCaPem: ca, authorize: () => {}, onReady: () => {}, onLoss: () => {}, onClosed: summary => summaries.push(summary),
         onEvent: value => { events.push(value); received() } })
       const running = worker.start()
+      activeWorker = { worker, running }
       await event
       await worker.stop()
       await running
+      activeWorker = undefined
       expect(events).toMatchObject([{ ip_str: '192.0.2.1', port: 443 }])
       expect(JSON.stringify(events)).not.toContain('CANARY-')
       expect(summaries).toMatchObject([{ stopReason: 'cancelled' }])
@@ -38,6 +49,9 @@ test('packaged stream worker receives fake vendor events and cleans its private 
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([
         { method: 'GET', path: '/shodan/banners', canaryReceived: true, parameters: ['key', 't', 'debug'] },
       ])
-    } finally { Object.assign(toolPaths, { 'shodan-axi': previous }) }
+    } finally {
+      await stopActiveWorker()
+      Object.assign(toolPaths, { 'shodan-axi': previous })
+    }
   }, undefined, { port: 443, hosts: ['localhost', 'api.shodan.io', 'stream.shodan.io'] })
 }, 120000)
