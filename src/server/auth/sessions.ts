@@ -4,6 +4,8 @@ import { ArtiumError } from '../../shared/errors.js'
 import { authDefaults, browserDefaults, tokenDefaults } from '../config.js'
 import { hashToken } from './tokens.js'
 
+export const browserCookie = 'artium-session'
+
 export interface BrowserSession {
   id: string
   family_id: string
