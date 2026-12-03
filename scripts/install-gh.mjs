@@ -68,7 +68,7 @@ export async function installGh(
     if (!response.ok) throw new Error('Cannot download pinned gh release')
     bytes = Buffer.from(await response.arrayBuffer())
     if (sha256(bytes) !== expectedSha256) throw new Error('gh release checksum mismatch')
-    await writeCacheAtomic(cacheDir, cachePath, bytes, expectedSha256)
+    await writeCacheAtomic(cacheDir, cachePath, bytes, expectedSha256).catch(() => {})
   }
   const directory = await mkdtemp(join(tmpdir(), 'gh-release-'))
   try {

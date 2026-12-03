@@ -142,3 +142,16 @@ linuxTest('CLI entrypoint reuses the XDG_CACHE_HOME cache across invocations', a
   expect(requests).toBe(1)
   expect(execFileSync(secondDestination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
 })
+
+linuxTest('read-only or unwritable cache directory still installs verified downloaded bytes', async () => {
+  const unwritableCache = join(workdir, 'unwritable-cache-file')
+  writeFileSync(unwritableCache, 'not-a-directory')
+  const destination = join(workdir, 'gh-unwritable-cache')
+
+  const result = await installGh(sourcePath, destination, { env: { ...process.env, XDG_CACHE_HOME: unwritableCache } })
+
+  expect(result.cacheHit).toBe(false)
+  expect(requests).toBe(1)
+  expect(statSync(destination).mode & 0o111).not.toBe(0)
+  expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
+})
