@@ -57,7 +57,7 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
       else if (mod === 'fastify' && ic && !ic.isTypeOnly) {
         if (ic.name) fastify.push(`default import "${ic.name.text}" from "fastify"`)
         if (b && ts.isNamespaceImport(b)) fastify.push(`namespace import "* as ${b.name.text}" from "fastify"`)
-        else if (b && ts.isNamedImports(b)) for (const el of b.elements) if (!el.isTypeOnly) fastify.push(`named import "${el.propertyName?.text ?? el.name.text}" from "fastify"`)
+        else if (b && ts.isNamedImports(b)) { if (!b.elements.length) fastify.push('empty import from "fastify"'); else for (const el of b.elements) if (!el.isTypeOnly) fastify.push(`named import "${el.propertyName?.text ?? el.name.text}" from "fastify"`) }
       } else if (mod.endsWith('authorize-admin.js') && ic && !ic.isTypeOnly && b) {
         if (ts.isNamespaceImport(b)) authorizeAdmin.push(`namespace import "* as ${b.name.text}" from "${mod}"`)
         else for (const el of b.elements) if (!el.isTypeOnly && (el.propertyName?.text ?? el.name.text) === 'createAuthorizeAdmin') authorizeAdmin.push(`value import "createAuthorizeAdmin" from "${mod}"`)
@@ -65,8 +65,8 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
     } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === 'fastify') {
       const ec = node.exportClause
       if (!ec || ts.isNamespaceExport(ec)) fastify.push(ec ? `namespace re-export "* as ${ec.name.text}" from "fastify"` : 'star re-export from "fastify"')
-      else for (const el of ec.elements) if (!el.isTypeOnly) fastify.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "fastify"`)
-    } else if (ts.isCallExpression(node) && node.arguments.length === 1 && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      else { if (!ec.elements.length) fastify.push('empty re-export from "fastify"'); else for (const el of ec.elements) if (!el.isTypeOnly) fastify.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "fastify"`) }
+    } else if (ts.isCallExpression(node) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
       const spec = node.arguments[0].text
       if (node.expression.kind === ts.SyntaxKind.ImportKeyword && spec === 'fastify') fastify.push('dynamic import("fastify")')
       else if (node.expression.kind === ts.SyntaxKind.ImportKeyword && spec.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`)
@@ -181,7 +181,7 @@ describe('plugin security contract', () => {
       for (const c of checks) { if (rel === 'src/server/shell.ts') c.shellFound = result[c.key].length > 0; else if (result[c.key].length > 0) c.violations.push(`${rel}: ${result[c.key].join(', ')}`) }
     }
     for (const c of checks) { expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true); expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([]) }
-    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['type-only', false, `export type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
