@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os'
 import { createTestCertificates } from './certificates.js'
 import { createFakeService, type FakeService } from './server.mjs'
 
+type Endpoint = {
+  port: number
+  hosts: string[]
+}
+
 type SharedState = {
   service: FakeService
   certDirectory: string
@@ -12,8 +17,12 @@ type SharedState = {
 }
 
 let sharedEnabled = false
-let shared: SharedState | undefined
-let sharedStarting: Promise<SharedState> | undefined
+const shared = new Map<string, SharedState>()
+const sharedStarting = new Map<string, Promise<SharedState>>()
+
+function endpointKey(endpoint: Endpoint) {
+  return JSON.stringify({ port: endpoint.port, hosts: endpoint.hosts })
+}
 
 function prepareCertificates(directory: string, hosts: string[]) {
   const preparedCertificates = process.env.ARTIUM_TEST_PREBUILT_CERTS
@@ -41,25 +50,29 @@ function makeSend(directory: string, port: number) {
   })
 }
 
-async function ensureShared(): Promise<SharedState> {
-  if (shared) return shared
-  if (sharedStarting) return sharedStarting
-  sharedStarting = (async () => {
+async function ensureShared(endpoint: Endpoint): Promise<SharedState> {
+  const key = endpointKey(endpoint)
+  const existing = shared.get(key)
+  if (existing) return existing
+  const pending = sharedStarting.get(key)
+  if (pending) return pending
+  const starting = (async () => {
     const certDirectory = mkdtempSync(join(tmpdir(), 'artium-tls-shared-'))
     try {
-      prepareCertificates(certDirectory, ['localhost'])
-      const service = await createFakeService({ certs: certDirectory, port: 0 })
+      prepareCertificates(certDirectory, endpoint.hosts)
+      const service = await createFakeService({ certs: certDirectory, port: endpoint.port })
       const state: SharedState = { service, certDirectory, busy: false }
-      shared = state
+      shared.set(key, state)
       return state
     } catch (error) {
       rmSync(certDirectory, { recursive: true, force: true })
       throw error
     } finally {
-      sharedStarting = undefined
+      sharedStarting.delete(key)
     }
   })()
-  return sharedStarting
+  sharedStarting.set(key, starting)
+  return starting
 }
 
 export function enableSharedFakeService() {
@@ -68,16 +81,17 @@ export function enableSharedFakeService() {
 
 export async function closeSharedFakeService() {
   sharedEnabled = false
-  const pending = sharedStarting
-  sharedStarting = undefined
-  if (pending) await pending.catch(() => {})
-  const current = shared
-  shared = undefined
-  if (!current) return
-  try {
-    await current.service.close()
-  } finally {
-    rmSync(current.certDirectory, { recursive: true, force: true })
+  const pending = [...sharedStarting.values()]
+  sharedStarting.clear()
+  if (pending.length) await Promise.all(pending.map(item => item.catch(() => {})))
+  const entries = [...shared.values()]
+  shared.clear()
+  for (const current of entries) {
+    try {
+      await current.service.close()
+    } finally {
+      rmSync(current.certDirectory, { recursive: true, force: true })
+    }
   }
 }
 
@@ -85,10 +99,9 @@ export async function withFakeService(check: (fixture: {
   directory: string
   port: number
   send: (path: string, method?: string, trusted?: boolean) => Promise<string>
-}) => Promise<void>, onHeldRequest?: () => void, endpoint = { port: 0, hosts: ['localhost'] }) {
-  const canShare = sharedEnabled && endpoint.port === 0 && endpoint.hosts.length === 1 && endpoint.hosts[0] === 'localhost'
-  if (canShare) {
-    const state = await ensureShared()
+}) => Promise<void>, onHeldRequest?: () => void, endpoint: Endpoint = { port: 0, hosts: ['localhost'] }) {
+  if (sharedEnabled) {
+    const state = await ensureShared(endpoint)
     if (!state.busy) {
       state.busy = true
       const directory = mkdtempSync(join(tmpdir(), 'artium-tls-'))
