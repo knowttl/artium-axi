@@ -27,6 +27,7 @@ const downloadSelections: Record<TransferScope['selection']['operation'], string
 }
 const downloadExecutionFlags = [
   '--destination <absolute-new-path> (required; Linux private 0700 directory, no symlink components or overwrite)',
+  'Saving requires Linux or WSL. The destination parent must be a directory you own with mode 0700. A Windows drive mounted under /mnt may not support that mode, so use a directory on the Linux file system.',
   '--transfer <id> (required for execution; preview transfer ID)', '--execute (default false)',
   '--confirm <exact-confirm> (required for execution; unchanged preview string; Check Point, Graph, BeyondTrust and Gitea confirmation is host-owned)',
 ]

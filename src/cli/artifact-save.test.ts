@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { artifactDestination } from './artifact-save.js'
+import { download } from './download.js'
 import { Client } from './http.js'
 
 let root: string
@@ -65,7 +66,72 @@ test.each(['file', 'symlink'])('publication cannot overwrite a competing %s crea
 
 test('private save rejects a general directory', async () => {
   await mkdir(join(root, 'shared'), { mode: 0o755 })
-  await expect(artifactDestination(join(root, 'shared', 'new.bin'))).rejects.toMatchObject({ code: 'ARTIFACT_SAVE_FAILED' })
+  await expect(artifactDestination(join(root, 'shared', 'new.bin'))).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('not private'),
+    next: expect.stringContaining('chmod 0700'),
+  })
+})
+
+test('download rejects non-Linux platforms before client configuration or network access', async () => {
+  const previousUrl = process.env.ARTIUM_AXI_URL
+  delete process.env.ARTIUM_AXI_URL
+  try {
+    await expect(download(
+      ['--operation', 'api-definition.download', '--selector', 'api', '--type', 'yaml', '--destination', 'C:\\work\\new-dir\\api.yaml'],
+      () => {},
+      undefined,
+      'win32',
+    )).rejects.toMatchObject({
+      code: 'ARTIFACT_PLATFORM_UNSUPPORTED',
+      message: expect.stringContaining('Linux'),
+      next: expect.stringContaining('0700'),
+    })
+  } finally {
+    if (previousUrl !== undefined) process.env.ARTIUM_AXI_URL = previousUrl
+  }
+})
+
+test.each(['win32', 'darwin'] as const)('artifactDestination rejects %s with ARTIFACT_PLATFORM_UNSUPPORTED', async platform => {
+  await expect(artifactDestination(join(root, 'new.bin'), false, platform)).rejects.toMatchObject({
+    code: 'ARTIFACT_PLATFORM_UNSUPPORTED',
+    message: expect.stringContaining('Linux'),
+    next: expect.stringContaining('0700'),
+  })
+})
+
+test('artifactDestination reports specific causes for invalid destinations', async () => {
+  await expect(artifactDestination('relative/new.bin')).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('absolute'),
+  })
+  await expect(artifactDestination(join(root, 'missing', 'new.bin'))).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('does not exist'),
+  })
+  await mkdir(join(root, 'real'), { mode: 0o700 })
+  await symlink(join(root, 'real'), join(root, 'link'))
+  await expect(artifactDestination(join(root, 'link', 'new.bin'))).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('symbolic link'),
+  })
+  await writeFile(join(root, 'existing.bin'), 'sentinel')
+  await expect(artifactDestination(join(root, 'existing.bin'))).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('already exists'),
+  })
+  await symlink(join(root, 'existing.bin'), join(root, 'leaf-link.bin'))
+  await expect(artifactDestination(join(root, 'leaf-link.bin'))).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('symbolic link'),
+  })
+})
+
+test.skipIf(process.getuid?.() === 0)('artifactDestination reports a parent directory owned by another user', async () => {
+  await expect(artifactDestination('/new.bin')).rejects.toMatchObject({
+    code: 'ARTIFACT_SAVE_FAILED',
+    message: expect.stringContaining('not owned by the current user'),
+  })
 })
 
 test('changed parent identity or a replacement symlink cannot redirect publication', async () => {
