@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 
@@ -141,6 +141,19 @@ linuxTest('CLI entrypoint reuses the XDG_CACHE_HOME cache across invocations', a
   await promisify(execFile)(process.execPath, ['scripts/install-gh.mjs', sourcePath, secondDestination], { env })
   expect(requests).toBe(1)
   expect(execFileSync(secondDestination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
+})
+
+linuxTest('CLI entrypoint runs when invoked through a symlink', async () => {
+  const xdgCache = mkdtempSync(join(workdir, 'cache-cli-symlink-'))
+  const scriptLink = join(workdir, 'install-gh-link.mjs')
+  const destination = join(workdir, 'gh-cli-symlink')
+  symlinkSync(resolve('scripts/install-gh.mjs'), scriptLink)
+  const env = { ...process.env, XDG_CACHE_HOME: xdgCache }
+
+  await promisify(execFile)(process.execPath, [scriptLink, sourcePath, destination], { env })
+  expect(requests).toBe(1)
+  expect(statSync(destination).mode & 0o111).not.toBe(0)
+  expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
 })
 
 linuxTest('read-only or unwritable cache directory still installs verified downloaded bytes', async () => {

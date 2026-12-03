@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const root = new URL('../tools/', import.meta.url)
 const json = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
@@ -10,9 +11,9 @@ const covers = (patterns, command) => patterns.some(pattern => command === patte
 const words = text => text.split(' ').filter(Boolean)
 
 export const pinnedGhBinary = fileURLToPath(new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root))
-const pinnedGhBinaryUrl = new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root).href
-let ghHelpCall = 0
-let pinnedGhTopHelp
+const pinnedGhCliUrl = new URL('node_modules/gh-axi/dist/src/cli.js', root).href
+let pinnedGhMain
+let ghHelpQueue = Promise.resolve()
 
 function ghHelpSpawn(binary, args) {
   const result = spawnSync(process.execPath, [binary, ...args, '--help'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
@@ -20,34 +21,31 @@ function ghHelpSpawn(binary, args) {
   return result.stdout
 }
 
-async function ghHelp(source, args) {
-  if (typeof source === 'function') return await source(args)
-  if (source === pinnedGhBinary) {
-    if (args.length === 0) {
-      pinnedGhTopHelp ??= ghHelpSpawn(pinnedGhBinary, [])
-      return pinnedGhTopHelp
-    }
+async function ghHelpInProcess(args) {
+  const run = async () => {
+    pinnedGhMain ??= (await import(pinnedGhCliUrl)).main
     let output = ''
-    let stderr = ''
-    const previousArgv = process.argv
     const previousExitCode = process.exitCode
-    const previousStdoutWrite = process.stdout.write
-    const previousStderrWrite = process.stderr.write
-    process.argv = [process.execPath, pinnedGhBinary, ...args, '--help']
     process.exitCode = undefined
-    process.stdout.write = chunk => { output += String(chunk); return true }
-    process.stderr.write = chunk => { stderr += String(chunk); return true }
     try {
-      await import(`${pinnedGhBinaryUrl}?help=${++ghHelpCall}`)
-      if (process.exitCode) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${stderr || output}`)
+      await pinnedGhMain({
+        argv: [...args, '--help'],
+        stdout: { write: chunk => { output += String(chunk); return true } },
+      })
+      if (process.exitCode) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${output}`)
       return output
     } finally {
-      process.argv = previousArgv
       process.exitCode = previousExitCode
-      process.stdout.write = previousStdoutWrite
-      process.stderr.write = previousStderrWrite
     }
   }
+  const result = ghHelpQueue.then(run, run)
+  ghHelpQueue = result.then(() => {}, () => {})
+  return result
+}
+
+async function ghHelp(source, args) {
+  if (typeof source === 'function') return await source(args)
+  if (source === pinnedGhBinary) return await ghHelpInProcess(args)
   return ghHelpSpawn(source, args)
 }
 
@@ -152,7 +150,15 @@ export async function unadmittedCommands(tool) {
   return [...new Set(offered)].filter(command => !admits(command) && !covers(blocked, command)).sort()
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+function canonicalPath(path) {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+if (process.argv[1] && canonicalPath(process.argv[1]) === canonicalPath(fileURLToPath(import.meta.url))) {
   const reviewed = Object.fromEntries(await Promise.all(Object.keys(surfaces).map(async tool => [tool, await unadmittedCommands(tool)])))
   writeFileSync(new URL('offered-review.json', root), JSON.stringify(reviewed, null, 2) + '\n')
   console.log(`offered commands: ${Object.entries(reviewed).map(([tool, commands]) => `${tool} ${commands.length} unadmitted`).join(', ')}`)

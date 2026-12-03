@@ -1,4 +1,8 @@
+import { spawnSync as realSpawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
@@ -65,4 +69,29 @@ test.each([
 test('Docker daemon memory and CPU limits cap requests', async () => {
   const { cpuLimit, memoryLimit } = await import(new URL('../scripts/host-limits.mjs', import.meta.url).href)
   expect([cpuLimit(6), cpuLimit(2), memoryLimit(6144), memoryLimit(256)]).toEqual(['4', '2', '4096m', '256m'])
+})
+
+test('CLI entrypoints execute when invoked through a symlink', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'artium-cli-symlink-'))
+  try {
+    const containerLink = join(dir, 'container-checks-link.mjs')
+    symlinkSync(resolve('scripts/container-checks.mjs'), containerLink)
+    const containerResult = realSpawnSync(process.execPath, [containerLink], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' },
+    })
+    expect(containerResult.status).toBe(1)
+    expect(containerResult.stderr).toContain('container-checks: unverified:')
+
+    const buildLink = join(dir, 'build-fake-service-image-link.mjs')
+    symlinkSync(resolve('scripts/build-fake-service-image.mjs'), buildLink)
+    const buildResult = realSpawnSync(process.execPath, [buildLink, '--runner'], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: '' },
+    })
+    expect(buildResult.status).toBe(1)
+    expect(buildResult.stderr).toContain('--runner requires an image tag')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

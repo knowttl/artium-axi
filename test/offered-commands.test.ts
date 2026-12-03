@@ -25,6 +25,19 @@ test('a top-level gh-axi group absent from the inventory group list is reported 
   expect((await ghSurface(help)).offered).toEqual(['home', 'issue list', 'issue view', 'agent-task list', 'agent-task view'])
 })
 
+test('concurrent ghSurface calls return identical results without patching process streams', async () => {
+  const stdoutWrite = process.stdout.write
+  const stderrWrite = process.stderr.write
+  const argv = process.argv
+  const [first, second] = await Promise.all([ghSurface(), ghSurface()])
+  expect(first.groups).toEqual(second.groups)
+  expect(first.offered).toEqual(second.offered)
+  expect(first.offered.length).toBeGreaterThan(0)
+  expect(process.stdout.write).toBe(stdoutWrite)
+  expect(process.stderr.write).toBe(stderrWrite)
+  expect(process.argv).toBe(argv)
+})
+
 test('an ado-axi verb that takes no arguments is reported as offered', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'artium-offered-'))
   try {
