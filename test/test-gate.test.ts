@@ -314,31 +314,44 @@ test.each([
   git('update-ref', '-d', 'refs/remotes/origin/main')
   copyFileSync(resolve('scripts/flaky-test-patterns.ts'), join(directory, 'scripts/flaky-test-patterns.ts'))
   write('scripts/run-lint.mjs', `import { spawnSync } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
-const deadline = Date.now() + 15_000
-while (!existsSync('suite-started') && Date.now() < deadline) await new Promise(done => setImmediate(done))
-if (!existsSync('suite-started')) process.exit(9)
+import { existsSync, watch, writeFileSync } from 'node:fs'
+const ready = await new Promise(done => {
+  if (existsSync('suite-started')) return done(true)
+  const timer = setTimeout(() => { watcher.close(); done(existsSync('suite-started')) }, 15_000)
+  const watcher = watch('.', () => {
+    if (!existsSync('suite-started')) return
+    clearTimeout(timer)
+    watcher.close()
+    done(true)
+  })
+  if (existsSync('suite-started')) { clearTimeout(timer); watcher.close(); done(true) }
+})
+if (!ready) process.exit(9)
 const check = spawnSync(process.execPath, ['scripts/flaky-test-patterns.ts'], { stdio: 'inherit' })
 const status = check.status ?? 1
-writeFileSync(status === 0 ? 'lint-passed' : 'lint-failed', '')
+if (status === 0) writeFileSync('lint-passed', '')
 process.exit(status)
 `)
   write('package.json', '{"scripts":{"lint":"node scripts/run-lint.mjs","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/suite-execution.test.ts'] } }\n")
-  write('src/server/suite-execution.test.ts', `import { existsSync, writeFileSync } from 'node:fs'
+  write('src/server/suite-execution.test.ts', `import { existsSync, watch, writeFileSync } from 'node:fs'
 import { test } from 'vitest'
 test('records suite execution', async () => {
-  writeFileSync('suite-started', '')
-  const deadline = Date.now() + 3_500
-  while (!existsSync('lint-passed') && !existsSync('lint-failed') && Date.now() < deadline) {
-    await new Promise(done => setImmediate(done))
-  }
-  if (existsSync('lint-failed')) {
-    const grace = Date.now() + 500
-    while (Date.now() < grace) await new Promise(done => setImmediate(done))
-  }
+  await new Promise(done => {
+    const finish = () => {
+      clearTimeout(timer)
+      watcher.close()
+      done(undefined)
+    }
+    const timer = setTimeout(finish, 4_000)
+    const watcher = watch('.', () => {
+      if (existsSync('lint-passed')) finish()
+    })
+    writeFileSync('suite-started', '')
+    if (existsSync('lint-passed')) finish()
+  })
   writeFileSync('suite-result', 'executed')
 })
 `)
