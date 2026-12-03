@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { ensureAdminClient } from './fixtures/admin-client.js'
 import { ensureClientInputs } from './fixtures/client-inputs.js'
@@ -20,7 +20,7 @@ afterEach(() => {
   while (created.length) rmSync(created.pop()!, { recursive: true, force: true })
 })
 
-test('admin-client cache reuses warm output, ignores unrelated edits, and rebuilds on input, tsconfig, theme JS, or Node version changes', () => {
+test('admin-client cache tracks transitive deps, reuses warm output, ignores unrelated edits, and rebuilds on input, tsconfig, theme JS, or Node version changes', () => {
   const root = makeRoot('artium-cache-admin-')
   mkdirSync(join(root, 'scripts'), { recursive: true })
   mkdirSync(join(root, 'src/server/admin'), { recursive: true })
@@ -34,14 +34,25 @@ test('admin-client cache reuses warm output, ignores unrelated edits, and rebuil
     symlinkSync(resolve('node_modules', entry), join(root, 'node_modules', entry))
   }
   symlinkSync(resolve('node_modules/@astryxdesign/core'), join(root, 'node_modules/@astryxdesign/core'), 'dir')
-  cpSync(resolve('node_modules/@astryxdesign/theme-neutral'), join(root, 'node_modules/@astryxdesign/theme-neutral'), { recursive: true, dereference: true })
-  symlinkSync(resolve('src/client'), join(root, 'src/client'), 'dir')
-  symlinkSync(resolve('src/views'), join(root, 'src/views'), 'dir')
+  const themeRealDir = realpathSync(resolve('node_modules/@astryxdesign/theme-neutral'))
+  cpSync(themeRealDir, join(root, 'node_modules/@astryxdesign/theme-neutral'), { recursive: true })
+  symlinkSync(dirname(dirname(themeRealDir)), join(root, 'node_modules/@astryxdesign/theme-neutral/node_modules'), 'dir')
+  cpSync(resolve('src/client'), join(root, 'src/client'), { recursive: true })
+  cpSync(resolve('src/views'), join(root, 'src/views'), { recursive: true })
   symlinkSync(resolve('src/shared'), join(root, 'src/shared'), 'dir')
   cpSync(resolve('src/server/admin/design'), join(root, 'src/server/admin/design'), { recursive: true })
 
   const cold = ensureAdminClient({ root })
   expect(cold.rebuilt).toBe(true)
+
+  const evidencePath = join(root, '.tmp-fixture-cache/admin-client.evidence.json')
+  const coldEvidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as {
+    inputPaths: string[]
+    inputs: { inputs: string; node: string }
+    output: string
+  }
+  expect(coldEvidence.inputPaths.some(path => path.includes('/scheduler/'))).toBe(true)
+  expect(coldEvidence.inputPaths.some(path => path.endsWith('/scheduler/package.json'))).toBe(true)
 
   const warm = ensureAdminClient({ root })
   expect(warm.rebuilt).toBe(false)
@@ -64,7 +75,6 @@ test('admin-client cache reuses warm output, ignores unrelated edits, and rebuil
   writeFileSync(tsconfigPath, `${readFileSync(tsconfigPath, 'utf8')}\n`)
   expect(ensureAdminClient({ root }).rebuilt).toBe(true)
 
-  const evidencePath = join(root, '.tmp-fixture-cache/admin-client.evidence.json')
   const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as { inputs: { inputs: string; node: string }; output: string }
   evidence.inputs.node = 'v0.0.0'
   writeFileSync(evidencePath, JSON.stringify(evidence))
@@ -112,27 +122,33 @@ test('client-inputs cache reuses warm output, ignores unrelated edits, and rebui
   expect(ensureClientInputs({ root }).rebuilt).toBe(true)
 })
 
-test('server-bundle cache reuses warm output, ignores unrelated edits, and rebuilds on input, tsconfig, or Node version changes', () => {
+test('server-bundle cache reuses warm output, ignores unrelated edits, and rebuilds on input, package manifest, tsconfig, or Node version changes', () => {
   const root = makeRoot('artium-cache-server-')
   mkdirSync(join(root, 'scripts'), { recursive: true })
   mkdirSync(join(root, 'src/server/admin'), { recursive: true })
   mkdirSync(join(root, 'src/server/store/migrations'), { recursive: true })
+  mkdirSync(join(root, 'node_modules/synthetic-pkg'), { recursive: true })
   copyFileSync(resolve('package.json'), join(root, 'package.json'))
   copyFileSync(resolve('pnpm-lock.yaml'), join(root, 'pnpm-lock.yaml'))
   copyFileSync(resolve('tsconfig.json'), join(root, 'tsconfig.json'))
   copyFileSync(resolve('scripts/build-admin-client.mjs'), join(root, 'scripts/build-admin-client.mjs'))
-  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
+  for (const entry of readdirSync(resolve('node_modules'))) {
+    symlinkSync(resolve('node_modules', entry), join(root, 'node_modules', entry))
+  }
   symlinkSync(resolve('tools'), join(root, 'tools'), 'dir')
-  symlinkSync(resolve('src/client'), join(root, 'src/client'), 'dir')
-  symlinkSync(resolve('src/views'), join(root, 'src/views'), 'dir')
+  cpSync(resolve('src/client'), join(root, 'src/client'), { recursive: true })
+  cpSync(resolve('src/views'), join(root, 'src/views'), { recursive: true })
   symlinkSync(resolve('src/shared'), join(root, 'src/shared'), 'dir')
   symlinkSync(resolve('src/server/admin/design'), join(root, 'src/server/admin/design'), 'dir')
+  writeFileSync(join(root, 'node_modules/synthetic-pkg/package.json'), JSON.stringify({ name: 'synthetic-pkg', main: './entry-a.js' }))
+  writeFileSync(join(root, 'node_modules/synthetic-pkg/entry-a.js'), 'export const pkgEntry = "synthetic-entry-a"\n')
+  writeFileSync(join(root, 'node_modules/synthetic-pkg/entry-b.js'), 'export const pkgEntry = "synthetic-entry-b"\n')
   writeFileSync(join(root, 'src/server/config.ts'), 'export const serverDefaults = { host: "127.0.0.1", port: 0 }\n')
-  writeFileSync(join(root, 'src/server/main.ts'), 'export const marker = "initial-bundle-marker"\n')
+  writeFileSync(join(root, 'src/server/main.ts'), 'import { pkgEntry } from "synthetic-pkg"; export const marker = "initial-bundle-marker:" + pkgEntry\n')
 
   const cold = ensureServerBundle({ root })
   expect(cold.rebuilt).toBe(true)
-  expect(readFileSync(cold.bundle, 'utf8')).toContain('initial-bundle-marker')
+  expect(readFileSync(cold.bundle, 'utf8')).toContain('synthetic-entry-a')
 
   const warm = ensureServerBundle({ root })
   expect(warm.rebuilt).toBe(false)
@@ -141,7 +157,12 @@ test('server-bundle cache reuses warm output, ignores unrelated edits, and rebui
   writeFileSync(join(root, 'src/cli/unrelated.ts'), 'export const unrelated = 1\n')
   expect(ensureServerBundle({ root }).rebuilt).toBe(false)
 
-  writeFileSync(join(root, 'src/server/main.ts'), 'export const marker = "updated-bundle-marker"\n')
+  writeFileSync(join(root, 'node_modules/synthetic-pkg/package.json'), JSON.stringify({ name: 'synthetic-pkg', main: './entry-b.js' }))
+  const manifestRebuilt = ensureServerBundle({ root })
+  expect(manifestRebuilt.rebuilt).toBe(true)
+  expect(readFileSync(manifestRebuilt.bundle, 'utf8')).toContain('synthetic-entry-b')
+
+  writeFileSync(join(root, 'src/server/main.ts'), 'import { pkgEntry } from "synthetic-pkg"; export const marker = "updated-bundle-marker:" + pkgEntry\n')
   const rebuilt = ensureServerBundle({ root })
   expect(rebuilt.rebuilt).toBe(true)
   expect(readFileSync(rebuilt.bundle, 'utf8')).toContain('updated-bundle-marker')
@@ -157,12 +178,34 @@ test('server-bundle cache reuses warm output, ignores unrelated edits, and rebui
   expect(ensureServerBundle({ root }).rebuilt).toBe(true)
 })
 
-test('withFixtureLock recovers a stale lock exclusively across concurrent workers', async () => {
+test('withFixtureLock preserves mutual exclusion across concurrent workers and recovers immediately after SIGKILL', async () => {
   const root = makeRoot('artium-cache-lock-')
-  const lockPath = join(root, 'fixture.lock')
+  const lockPath = join(root, 'fixture.lock.sqlite')
   const activePath = join(root, 'active.marker')
   const logPath = join(root, 'events.log')
-  writeFileSync(lockPath, '999999:dead-owner\n')
+
+  const holderScript = join(root, 'holder.ts')
+  writeFileSync(holderScript, `
+import { withFixtureLock } from ${JSON.stringify(resolve('test/fixtures/fixture-cache.ts'))}
+withFixtureLock(process.argv[2], () => {
+  process.stdout.write('locked\\n')
+  const buffer = new Int32Array(new SharedArrayBuffer(4))
+  Atomics.wait(buffer, 0, 0, 30000)
+})
+`)
+  const holder = spawn(process.execPath, [holderScript, lockPath], { stdio: ['ignore', 'pipe', 'pipe'] })
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    let stdout = ''
+    holder.stdout.on('data', chunk => {
+      stdout += String(chunk)
+      if (stdout.includes('locked\n')) resolvePromise()
+    })
+    holder.on('error', rejectPromise)
+    holder.on('close', code => rejectPromise(new Error(`holder exited early with ${code}`)))
+  })
+  const holderExited = new Promise<void>(resolvePromise => holder.on('close', () => resolvePromise()))
+  holder.kill('SIGKILL')
+  await holderExited
 
   const workerScript = join(root, 'worker.ts')
   writeFileSync(workerScript, `
@@ -196,6 +239,5 @@ withFixtureLock(lockPath, () => {
     expect(lines[index]).toBe(`enter:${entered}`)
     expect(lines[index + 1]).toBe(`exit:${entered}`)
   }
-  expect(existsSync(lockPath)).toBe(false)
   expect(withFixtureLock(lockPath, () => 'ok')).toBe('ok')
 })

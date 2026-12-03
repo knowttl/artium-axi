@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
@@ -13,10 +13,15 @@ import { loadTrustedCa } from '../../src/server/trusted-ca.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { ensureAdminClient } from '../fixtures/admin-client.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
+
+beforeAll(() => {
+  ensureAdminClient()
+})
 
 const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 8000, idleTimeout: 10000 },
   limits: {}, acceptUnknownCost: true }

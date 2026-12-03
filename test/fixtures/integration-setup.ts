@@ -1,11 +1,36 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createServer } from 'node:tls'
-import { beforeAll, afterAll, vi } from 'vitest'
+import ts from 'typescript'
+import { beforeAll, afterAll, expect, vi } from 'vitest'
 import { createTestCertificates } from '../fake-service/certificates.js'
 import { passwordDefaults } from '../../src/server/config.js'
 import { ensureAdminClient } from './admin-client.js'
+
+const appAssetTargets = new Set([
+  resolve('src/server/app.ts'),
+  resolve('src/server/admin/client-assets.ts'),
+])
+const resolutionOptions = { moduleResolution: ts.ModuleResolutionKind.NodeNext, resolveJsonModule: true, allowJs: true }
+
+function fileReachesApp(entryPath: string): boolean {
+  const visited = new Set<string>()
+  const queue = [resolve(entryPath)]
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (appAssetTargets.has(current)) return true
+    if (visited.has(current) || !existsSync(current)) continue
+    visited.add(current)
+    for (const imported of ts.preProcessFile(readFileSync(current, 'utf8'), true, true).importedFiles) {
+      if (!imported.fileName.startsWith('.')) continue
+      const resolved = ts.resolveModuleName(imported.fileName, current, resolutionOptions, ts.sys).resolvedModule
+      const dependency = resolved?.resolvedFileName ?? resolve(dirname(current), imported.fileName)
+      if (!visited.has(dependency)) queue.push(dependency)
+    }
+  }
+  return false
+}
 
 Object.assign(passwordDefaults, { memoryCost: 1024, timeCost: 1 })
 
@@ -38,7 +63,8 @@ vi.mock('node:tls', async importOriginal => {
 let directory: string
 let server: ReturnType<typeof createServer>
 beforeAll(async () => {
-  ensureAdminClient()
+  const filepath = expect.getState().testPath
+  if (!filepath || fileReachesApp(filepath)) ensureAdminClient()
   directory = mkdtempSync(join(tmpdir(), 'artium-preflight-transport-'))
   if (process.env.ARTIUM_TEST_PREBUILT_CERTS) cpSync(process.env.ARTIUM_TEST_PREBUILT_CERTS, directory, { recursive: true })
   else createTestCertificates(directory, ['localhost'])

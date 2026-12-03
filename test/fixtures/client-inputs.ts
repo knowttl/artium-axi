@@ -76,7 +76,7 @@ export function ensureClientInputs(options?: {
   const key = computeClientInputsKey(root)
   const cached = readReusable(evidencePath, outputDirectory, root, key)
   if (cached) return { ...cached, rebuilt: false }
-  return withFixtureLock(join(cacheDirectory, 'client-inputs.lock'), () => {
+  return withFixtureLock(join(cacheDirectory, 'client-inputs.lock.sqlite'), () => {
     const lockedKey = computeClientInputsKey(root)
     const lockedCached = readReusable(evidencePath, outputDirectory, root, lockedKey)
     if (lockedCached) return { ...lockedCached, rebuilt: false }

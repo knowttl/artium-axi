@@ -1,13 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import Database from 'better-sqlite3'
 
 export type InputKey = {
   inputs: string
   node: string
 }
-
-const waitBuffer = new Int32Array(new SharedArrayBuffer(4))
 
 function hashFile(hash: ReturnType<typeof createHash>, label: string, fullPath: string, mode: number) {
   hash.update(JSON.stringify(label))
@@ -48,99 +47,79 @@ export function isTestSource(relativePath: string): boolean {
   return /\.test\.tsx?$/.test(relativePath)
 }
 
-function isProcessAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
-function parseLockPid(contents: string): number {
-  const [pidText] = contents.trim().split(':', 1)
-  return Number(pidText)
-}
-
-function tryAcquireLock(lockPath: string, ownerRecord: string): number | undefined {
-  try {
-    const descriptor = openSync(lockPath, 'wx')
-    writeSync(descriptor, ownerRecord)
-    return descriptor
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined
-    throw error
-  }
-}
-
-function tryReapStaleLock(lockPath: string, staleContents: string, ownerRecord: string): number | undefined {
-  const reapPath = `${lockPath}.reap`
-  let reapDescriptor: number | undefined
-  try {
-    reapDescriptor = openSync(reapPath, 'wx')
-    writeSync(reapDescriptor, `${process.pid}\n`)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-    try {
-      const reapPid = parseLockPid(readFileSync(reapPath, 'utf8'))
-      const ageMs = Date.now() - statSync(reapPath).mtimeMs
-      if (reapPid && !isProcessAlive(reapPid) && ageMs > 5_000) unlinkSync(reapPath)
-    } catch {
-    }
-    return undefined
-  }
-  try {
-    let current: string
-    try {
-      current = readFileSync(lockPath, 'utf8')
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return tryAcquireLock(lockPath, ownerRecord)
+export function packageManifestsFor(inputPaths: readonly string[], root: string): string[] {
+  const resolvedRoot = resolve(root)
+  const manifests = new Set<string>()
+  for (const entry of inputPaths) {
+    const clean = entry.endsWith('/') ? entry.slice(0, -1) : entry
+    let current = dirname(isAbsolute(clean) ? clean : resolve(resolvedRoot, clean))
+    const insideRoot = current === resolvedRoot || current.startsWith(`${resolvedRoot}/`)
+    while (true) {
+      const candidate = join(current, 'package.json')
+      if (existsSync(candidate)) {
+        manifests.add(insideRoot ? relative(resolvedRoot, candidate) : candidate)
+        if (!insideRoot) break
       }
-      throw error
-    }
-    if (current !== staleContents) return undefined
-    const holder = parseLockPid(current)
-    if (!holder || isProcessAlive(holder)) return undefined
-    unlinkSync(lockPath)
-    return tryAcquireLock(lockPath, ownerRecord)
-  } finally {
-    try {
-      closeSync(reapDescriptor)
-    } finally {
-      rmSync(reapPath, { force: true })
+      if (current === resolvedRoot) break
+      const parent = dirname(current)
+      if (parent === current) break
+      current = parent
     }
   }
+  return [...manifests].sort()
+}
+
+export function verifyBuildWithExactInputs<T>(
+  root: string,
+  knownInputPaths: readonly string[] | undefined,
+  buildOnce: () => { inputPaths: string[]; value: T },
+  cleanupStale?: (value: T) => void,
+): { inputPaths: string[]; inputDigest: string; value: T } {
+  let beforeKnown: string | undefined
+  if (knownInputPaths && knownInputPaths.length > 0) {
+    try {
+      beforeKnown = digestPaths(knownInputPaths, root)
+    } catch {
+      beforeKnown = undefined
+    }
+  }
+  const first = buildOnce()
+  if (beforeKnown !== undefined && JSON.stringify(first.inputPaths) === JSON.stringify(knownInputPaths)) {
+    const afterKnown = digestPaths(first.inputPaths, root)
+    if (afterKnown !== beforeKnown) {
+      cleanupStale?.(first.value)
+      throw new Error('Fixture inputs changed during build')
+    }
+    return { inputPaths: first.inputPaths, inputDigest: beforeKnown, value: first.value }
+  }
+  cleanupStale?.(first.value)
+  const beforeExact = digestPaths(first.inputPaths, root)
+  const second = buildOnce()
+  if (JSON.stringify(second.inputPaths) !== JSON.stringify(first.inputPaths)) {
+    cleanupStale?.(second.value)
+    throw new Error('Fixture inputs changed during build')
+  }
+  const afterExact = digestPaths(second.inputPaths, root)
+  if (afterExact !== beforeExact) {
+    cleanupStale?.(second.value)
+    throw new Error('Fixture inputs changed during build')
+  }
+  return { inputPaths: second.inputPaths, inputDigest: beforeExact, value: second.value }
 }
 
 export function withFixtureLock<T>(lockPath: string, action: () => T, timeoutMs = 120_000): T {
   mkdirSync(dirname(lockPath), { recursive: true })
-  const ownerRecord = `${process.pid}:${randomUUID()}\n`
-  const deadline = Date.now() + timeoutMs
-  let descriptor: number | undefined
-  while (descriptor === undefined) {
-    descriptor = tryAcquireLock(lockPath, ownerRecord)
-    if (descriptor !== undefined) break
-    try {
-      const contents = readFileSync(lockPath, 'utf8')
-      const holder = parseLockPid(contents)
-      if (holder && !isProcessAlive(holder)) {
-        descriptor = tryReapStaleLock(lockPath, contents, ownerRecord)
-        if (descriptor !== undefined) break
-      }
-    } catch {
-    }
-    if (Date.now() >= deadline) throw new Error(`Timed out waiting for fixture lock ${lockPath}`)
-    Atomics.wait(waitBuffer, 0, 0, 50)
-  }
+  const db = new Database(lockPath, { timeout: timeoutMs })
+  let acquired = false
   try {
+    db.exec('BEGIN EXCLUSIVE')
+    acquired = true
     return action()
   } finally {
     try {
-      closeSync(descriptor)
+      if (acquired) db.exec('ROLLBACK')
     } finally {
-      rmSync(lockPath, { force: true })
+      db.close()
     }
   }
 }

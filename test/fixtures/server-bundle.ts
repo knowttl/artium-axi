@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import { ensureAdminClient } from './admin-client.js'
-import { digestPaths, isTestSource, readEvidence, replaceDirectory, withFixtureLock, writeEvidence, type InputKey } from './fixture-cache.js'
+import { digestPaths, packageManifestsFor, readEvidence, replaceDirectory, verifyBuildWithExactInputs, withFixtureLock, writeEvidence, type InputKey } from './fixture-cache.js'
 
 type ServerBundleEvidence = {
   root: string
@@ -15,27 +15,8 @@ type ServerBundleEvidence = {
 const wrapperPath = fileURLToPath(import.meta.url)
 
 const extraConfigInputs = ['tsconfig.json', 'package.json', 'pnpm-lock.yaml', 'tools/pnpm-lock.yaml', 'node_modules/esbuild/package.json']
-const preBuildDirectories = ['src/server/', 'src/shared/', 'src/views/', 'tools/inventories/']
 
 let workerBundle: string | undefined
-
-function isExcludedFromServerSnapshot(relativePath: string): boolean {
-  return isTestSource(relativePath) || relativePath === 'src/server/admin/client' || relativePath.startsWith('src/server/admin/client/')
-}
-
-function serverSnapshotPaths(root: string, previousInputPaths?: readonly string[]): string[] {
-  const candidates = [
-    ...extraConfigInputs,
-    ...preBuildDirectories,
-    ...(previousInputPaths ?? []),
-    wrapperPath,
-  ]
-  const present = candidates.filter(entry => {
-    const clean = entry.endsWith('/') ? entry.slice(0, -1) : entry
-    return existsSync(resolve(root, clean))
-  })
-  return [...new Set(present)].sort()
-}
 
 function symlinksMatch(directory: string, root: string): boolean {
   const expected: [string, string][] = [
@@ -79,73 +60,81 @@ export function ensureServerBundle(options?: {
   if (isReusable(evidencePath, outputDirectory, root)) {
     return { bundle: join(outputDirectory, 'server.mjs'), rebuilt: false }
   }
-  return withFixtureLock(join(cacheDirectory, 'server-bundle.lock'), () => {
+  return withFixtureLock(join(cacheDirectory, 'server-bundle.lock.sqlite'), () => {
     if (isReusable(evidencePath, outputDirectory, root)) {
       return { bundle: join(outputDirectory, 'server.mjs'), rebuilt: false }
     }
     const previous = readEvidence<ServerBundleEvidence>(evidencePath)
-    const snapshotPaths = serverSnapshotPaths(root, previous?.inputPaths)
-    const beforeSnapshot = digestPaths(snapshotPaths, root, isExcludedFromServerSnapshot)
     mkdirSync(cacheDirectory, { recursive: true })
-    const staging = mkdtempSync(join(cacheDirectory, '.staging-server-bundle-'))
-    try {
-      symlinkSync(join(root, 'node_modules'), join(staging, 'node_modules'), 'dir')
-      symlinkSync(join(root, 'src/server/store/migrations'), join(staging, 'migrations'), 'dir')
-      symlinkSync(join(root, 'src/server/admin/client'), join(staging, 'client'), 'dir')
-      const stagedBundle = join(staging, 'server.mjs')
-      const result = buildSync({
-        stdin: {
-          contents: `
-            import { Server } from 'node:net';
-            import { serverDefaults } from './src/server/config.ts';
-            if (process.env.ARTIUM_TEST_SERVER_EPHEMERAL === '1') {
-              Object.assign(serverDefaults, {
-                host: '127.0.0.1',
-                port: 0,
-                ...(process.env.ARTIUM_TEST_SERVER_TEMP_DIR ? { temporaryDirectory: process.env.ARTIUM_TEST_SERVER_TEMP_DIR } : {}),
-              });
-              const listen = Server.prototype.listen;
-              Server.prototype.listen = function (...args) {
-                this.once('listening', () => process.stdout.write(JSON.stringify(this.address()) + '\\n'));
-                return listen.apply(this, args);
-              };
-            }
-            await import('./src/server/main.ts');
-          `,
-          resolveDir: root,
-        },
-        outfile: stagedBundle,
-        absWorkingDir: root,
-        bundle: true,
-        metafile: true,
-        platform: 'node',
-        format: 'esm',
-        banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
-        external: ['argon2', 'better-sqlite3', 'ssh2'],
-      })
-      chmodSync(stagedBundle, 0o444)
-      const afterSnapshot = digestPaths(snapshotPaths, root, isExcludedFromServerSnapshot)
-      if (afterSnapshot !== beforeSnapshot) {
-        throw new Error('Server bundle inputs changed during build')
+    const buildOnce = () => {
+      const staging = mkdtempSync(join(cacheDirectory, '.staging-server-bundle-'))
+      try {
+        symlinkSync(join(root, 'node_modules'), join(staging, 'node_modules'), 'dir')
+        symlinkSync(join(root, 'src/server/store/migrations'), join(staging, 'migrations'), 'dir')
+        symlinkSync(join(root, 'src/server/admin/client'), join(staging, 'client'), 'dir')
+        const stagedBundle = join(staging, 'server.mjs')
+        const result = buildSync({
+          stdin: {
+            contents: `
+              import { Server } from 'node:net';
+              import { serverDefaults } from './src/server/config.ts';
+              if (process.env.ARTIUM_TEST_SERVER_EPHEMERAL === '1') {
+                Object.assign(serverDefaults, {
+                  host: '127.0.0.1',
+                  port: 0,
+                  ...(process.env.ARTIUM_TEST_SERVER_TEMP_DIR ? { temporaryDirectory: process.env.ARTIUM_TEST_SERVER_TEMP_DIR } : {}),
+                });
+                const listen = Server.prototype.listen;
+                Server.prototype.listen = function (...args) {
+                  this.once('listening', () => process.stdout.write(JSON.stringify(this.address()) + '\\n'));
+                  return listen.apply(this, args);
+                };
+              }
+              await import('./src/server/main.ts');
+            `,
+            resolveDir: root,
+          },
+          outfile: stagedBundle,
+          absWorkingDir: root,
+          bundle: true,
+          metafile: true,
+          platform: 'node',
+          format: 'esm',
+          banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
+          external: ['argon2', 'better-sqlite3', 'ssh2'],
+        })
+        chmodSync(stagedBundle, 0o444)
+        const extraInputs = extraConfigInputs.filter(path => existsSync(resolve(root, path)))
+        const metafileInputs = Object.keys(result.metafile.inputs).filter(path => !path.startsWith('<'))
+        const manifests = packageManifestsFor(metafileInputs, root)
+        const inputPaths = [...new Set([...metafileInputs, ...manifests, ...extraInputs, wrapperPath])].sort()
+        return { inputPaths, value: staging }
+      } catch (error) {
+        rmSync(staging, { recursive: true, force: true })
+        throw error
       }
-      const extraInputs = extraConfigInputs.filter(path => existsSync(resolve(root, path)))
-      const metafileInputs = Object.keys(result.metafile.inputs).filter(path => !path.startsWith('<'))
-      const inputPaths = [...new Set([...metafileInputs, ...extraInputs, wrapperPath])].sort()
-      const inputDigest = digestPaths(inputPaths, root)
-      replaceDirectory(staging, outputDirectory)
-      const bundle = join(outputDirectory, 'server.mjs')
-      const outputDigest = digestPaths([bundle], root)
-      writeEvidence(evidencePath, {
-        root,
-        inputPaths,
-        inputs: { inputs: inputDigest, node: process.version },
-        output: outputDigest,
-      } satisfies ServerBundleEvidence)
-      return { bundle, rebuilt: true }
+    }
+    const verified = verifyBuildWithExactInputs(
+      root,
+      previous?.inputPaths,
+      buildOnce,
+      staging => rmSync(staging, { recursive: true, force: true }),
+    )
+    try {
+      replaceDirectory(verified.value, outputDirectory)
     } catch (error) {
-      rmSync(staging, { recursive: true, force: true })
+      rmSync(verified.value, { recursive: true, force: true })
       throw error
     }
+    const bundle = join(outputDirectory, 'server.mjs')
+    const outputDigest = digestPaths([bundle], root)
+    writeEvidence(evidencePath, {
+      root,
+      inputPaths: verified.inputPaths,
+      inputs: { inputs: verified.inputDigest, node: process.version },
+      output: outputDigest,
+    } satisfies ServerBundleEvidence)
+    return { bundle, rebuilt: true }
   })
 }
 
