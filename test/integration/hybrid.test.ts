@@ -178,7 +178,7 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
       } })).statusCode).toBe(401)
       const url = await app.listen({ host: '127.0.0.1', port: 0 })
       const cli = async (args: string[]) => {
-        const child = spawn(process.execPath, [bundle, '--managed-session', 'download', ...args, '--password-stdin'],
+        const child = spawn(process.execPath, [bundle, '--managed-session', 'download', ...args],
           { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
         let stdout = ''
         let stderr = ''
@@ -186,7 +186,7 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
         child.stderr!.on('data', chunk => { stderr += chunk })
         ;(child.stdio[3] as Writable).end(JSON.stringify({ serverUrl: url, accessToken: session.accessToken }))
         ;(child.stdio[4] as Readable).resume()
-        child.stdin!.end('CANARY-local-password\n')
+        child.stdin!.end()
         const [code] = await once(child, 'close')
         expect({ code, stderr, stdout }).toMatchObject({ code: 0, stderr: '' })
         expect(stdout).not.toContain('CANARY-')

@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { encode } from '@toon-format/toon'
 import { ZodError } from 'zod'
-import { deviceStartResponseSchema, meResponseSchema, reauthResponseSchema, transferExecuteSchema, transferLimits,
-  transferPrepareSchema, transferPreviewSchema, transferRoutesFor, transferTool, transferStatusSchema, transferWarningFor, ssoReauthResponseSchema } from '../shared/api.js'
+import { deviceStartResponseSchema, meResponseSchema, reauthResponseSchema, ssoReauthResponseSchema,
+  transferExecuteSchema, transferLimits, transferPrepareSchema, transferPreviewSchema, transferRoutesFor,
+  transferTool, transferStatusSchema, transferWarningFor } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { artifactDestination, assertArtifactPlatform } from './artifact-save.js'
 import { Client } from './http.js'
 import type { ManagedSession } from './managed-session.js'
-import { readPassword } from './password.js'
 
 export async function download(args: string[], output: (text: string) => void, managed?: ManagedSession, platform: NodeJS.Platform = process.platform) {
   assertArtifactPlatform(platform)
@@ -21,14 +21,14 @@ export async function download(args: string[], output: (text: string) => void, m
   const flags = new Map<string, string>()
   for (let index = 0; index < args.length; index++) {
     const name = args[index]
-    if (['--execute', '--password-stdin', '--sso'].includes(name)) flags.set(name, 'true')
+    if (['--execute', '--sso'].includes(name)) flags.set(name, 'true')
     else flags.set(name, args[++index])
   }
   const destination = flags.get('--destination') ?? ''
   const input = transferPrepareSchema.safeParse({ selection: { operation: flags.get('--operation'),
     selector: flags.get('--selector'), type: flags.get('--type') },
     targetDigest: createHash('sha256').update(destination).digest('hex') })
-  if (!input.success || !destination || flags.has('--sso') && flags.has('--password-stdin')) throw new ArtiumError('INVALID_INPUT')
+  if (!input.success || !destination) throw new ArtiumError('INVALID_INPUT')
   const transferRoutes = transferRoutesFor(transferTool(input.data.selection.operation))
   const execute = flags.has('--execute')
   if (execute !== flags.has('--transfer') || execute !== flags.has('--confirm')) throw new ArtiumError('INVALID_INPUT')
@@ -46,11 +46,11 @@ export async function download(args: string[], output: (text: string) => void, m
   process.once('SIGTERM', interrupt)
   try {
     await client.transferSession(async token => {
-      let proof: unknown
-      const delegated = 'delegation' in meResponseSchema.parse(await client.request('/v1/me', 'GET', undefined, token))
-      if (delegated) {
-        if (flags.has('--sso') || flags.has('--password-stdin')) throw new ArtiumError('INVALID_INPUT')
-      } else if (flags.has('--sso')) {
+      let ticket = ''
+      if (flags.has('--sso')) {
+        const delegated = 'delegation' in meResponseSchema.parse(await client.request('/v1/me', 'GET', undefined, token))
+        if (delegated) throw new ArtiumError('INVALID_INPUT')
+        let proof: unknown
         const start = deviceStartResponseSchema.parse(await client.request('/v1/auth/reauth', 'POST', {}, token))
         if (start.verificationUri !== client.serverUrl + '/device') throw new ArtiumError('INVALID_RESPONSE')
         managed?.protect(start.deviceCode)
@@ -62,20 +62,16 @@ export async function download(args: string[], output: (text: string) => void, m
           } catch (error) { if (!(error instanceof ArtiumError) || error.code !== 'DEVICE_POLL_LIMITED') throw error }
           await delay(Math.min(start.intervalMs, Math.max(0, start.expiresAt - Date.now())))
         }
-      } else {
-        const password = await readPassword(flags.has('--password-stdin'))
-        managed?.protect(password)
-        proof = await client.request('/v1/auth/reauth', 'POST', { password }, token)
+        ticket = reauthResponseSchema.parse(proof).ticket
+        managed?.protect(ticket)
       }
-      const ticket = delegated ? '' : reauthResponseSchema.parse(proof).ticket
-      if (ticket) managed?.protect(ticket)
-      const request = (path: string, body: unknown) => client.request(path, 'POST', body, token, false,
-        { 'x-artium-reauth-ticket': ticket })
+      const headers = ticket ? { 'x-artium-reauth-ticket': ticket } : undefined
+      const request = (path: string, body: unknown) => client.request(path, 'POST', body, token, false, headers)
       if (!execution) {
         const preview = transferPreviewSchema.parse(await request(transferRoutes.prepare.path, input.data))
         if (preview.targetDigest !== input.data.targetDigest) throw new ArtiumError('INVALID_RESPONSE')
         announce({ ...input.data.selection, destination, limits: transferLimits, ...preview, saveOutcome: 'unconfirmed',
-          next: `Repeat this exact selection and destination with --transfer <transferId> --execute --confirm <exact confirm>${delegated ? '' : ' and recent identity confirmation'}. No automatic retries.` })
+          next: `Repeat this exact selection and destination with --transfer <transferId> --execute --confirm <exact confirm>${flags.has('--sso') ? ' --sso' : ''}. No automatic retries.` })
         return
       }
       const retrieval = { ...input.data, transferId: execution.transferId }

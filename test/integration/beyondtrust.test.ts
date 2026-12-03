@@ -80,13 +80,13 @@ async function withBeyondtrust(check: (fixture: {
     const post = (path: string, body: unknown = {}) => fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body) })
     const settings = async () => (await fetch(url + '/v1/admin/tools/beyondtrust-axi', { headers })).json()
     const cli = async (args: string[]) => {
-      const child = spawn(process.execPath, [bundle, 'download', ...args, '--password-stdin'],
+      const child = spawn(process.execPath, [bundle, 'download', ...args],
         { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }, stdio: ['pipe', 'pipe', 'pipe'] })
       let stdout = ''
       let stderr = ''
       child.stdout.on('data', chunk => { stdout += chunk })
       child.stderr.on('data', chunk => { stderr += chunk })
-      child.stdin.end('CANARY-local-password\n')
+      child.stdin.end()
       const [code] = await once(child, 'close')
       expect(stdout + stderr).not.toContain('CANARY-')
       return { code, stdout, stderr }

@@ -54,12 +54,10 @@ export function registerTransfers(app: FastifyInstance, db: Database.Database, a
   function ownerFor(request: FastifyRequest): TransferOwner {
     const token = tokenFor(request)
     const principal = verifyPrincipal(db, token)
-    if (!principal.delegation) {
+    if (!principal.delegation && principal.source === 'sso') {
       const ticket = request.headers['x-artium-reauth-ticket']
       requireRecentAuth(db, token, typeof ticket === 'string' ? ticket : '')
     }
-    // Undelegated proof is checked above; delegated access is checked against
-    // the selected operation by the common access check.
     return { userId: principal.userId, sessionFamilyId: principal.familyId, reauthenticatedAt: Date.now() }
   }
   function revision(credential: CredentialReference): number {
