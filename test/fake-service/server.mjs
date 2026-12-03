@@ -35,6 +35,8 @@ export async function createFakeService({ certs = '/certs', port = 0, host = '12
   const activeTimers = new Set()
   const activeSockets = new Set()
   const activeResponses = new Set()
+  const activeUpgrades = new Set()
+  let stateGeneration = 0
   let heldRequestHandler = onHeldRequest
   const notifyHeldRequest = () => { heldRequestHandler?.() }
 
@@ -86,17 +88,21 @@ export async function createFakeService({ certs = '/certs', port = 0, host = '12
   let byteEvidence
 
   function resetState() {
+    const generation = ++stateGeneration
     for (const timer of activeTimers) clearTimeout(timer)
     activeTimers.clear()
     byteEvidence?.reset?.()
-    requests = []
+    const generationRequests = []
+    requests = generationRequests
+    const record = event => { if (generation === stateGeneration) generationRequests.push(event) }
+    const generationHeld = () => { if (generation === stateGeneration) notifyHeldRequest() }
     shodanDnsMore = false
     shodanHoldDns = false
     shodanReleaseDns = undefined
-    unifi = unifiController(event => requests.push(event))
-    shodanWriteRoutes = shodanWrites(event => requests.push(event), notifyHeldRequest)
-    proxmox = proxmoxController(event => requests.push(event))
-    homeAssistant = homeAssistantController(event => requests.push(event))
+    unifi = unifiController(record)
+    shodanWriteRoutes = shodanWrites(record, generationHeld)
+    proxmox = proxmoxController(record)
+    homeAssistant = homeAssistantController(record)
     resources = new Map()
     awxAssociations = new Map()
     awxTokens = new Map([[7, 'CANARY-awx-minted-token']])
@@ -1407,7 +1413,11 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
     socket.once('close', () => activeSockets.delete(socket))
   })
   byteEvidence = kubernetesBytes(server, record => requests.push(record))
-  server.on('upgrade', (request, socket, head) => homeAssistant.upgrade(request, socket, head) || proxmox.upgrade(request, socket, head))
+  server.on('upgrade', (request, socket, head) => {
+    activeUpgrades.add(socket)
+    socket.once('close', () => activeUpgrades.delete(socket))
+    return homeAssistant.upgrade(request, socket, head) || proxmox.upgrade(request, socket, head)
+  })
   await new Promise((resolveListen, rejectListen) => {
     server.once('error', rejectListen)
     server.listen(port, host, () => {
@@ -1425,12 +1435,17 @@ const server = createServer({ key: readFileSync(join(certs, 'server.key')), cert
       resetState()
       for (const res of activeResponses) res.destroy()
       activeResponses.clear()
+      for (const socket of activeUpgrades) socket.destroy()
+      activeUpgrades.clear()
     },
     async close() {
       heldRequestHandler = undefined
+      ++stateGeneration
       for (const timer of activeTimers) clearTimeout(timer)
       activeTimers.clear()
       byteEvidence?.reset?.()
+      for (const socket of activeUpgrades) socket.destroy()
+      activeUpgrades.clear()
       server.closeAllConnections()
       for (const socket of activeSockets) socket.destroy()
       activeSockets.clear()
