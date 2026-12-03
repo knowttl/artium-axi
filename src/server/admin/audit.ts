@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { adminAuditExportRoute, adminAuditRoute, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { diagnosticCode } from '../../shared/diagnostic.js'
@@ -14,7 +14,8 @@ import { settingsChangesArgumentsSchema } from '../audit/settings-diff.js'
 const ranges = { '24h': { label: '24 h', ms: 24 * 3600_000 }, '7d': { label: '7 days', ms: 7 * 24 * 3600_000 } } as const
 const timeFields = ['occurred_at', 'checked_at', 'cutoff']
 
-export function registerAuditPage(app: FastifyInstance, db: Database.Database, audit: Audit): void {
+export function registerAuditPage(shell: BrowserShell, db: Database.Database, audit: Audit): void {
+  const { app } = shell
   app.get('/admin/audit', async (request, reply) => {
     requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
     const current = readBrowserSession(db, request.cookies[browserCookie]!)

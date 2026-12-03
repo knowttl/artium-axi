@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
 import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, adminUserRoutes, type toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -30,7 +31,8 @@ const roleLink = (user: { roleGrants: { roleId: string, origin: string }[] }, id
 
 const signInState = (user: { source: string, breakGlass: boolean }) => user.source === 'sso' ? 'sso' : user.breakGlass ? 'break-glass' : 'password'
 
-export function registerUsersPage(app: FastifyInstance, db: Database.Database): void {
+export function registerUsersPage(shell: BrowserShell, db: Database.Database): void {
+  const { app } = shell
   registerAdminClientAssets(app)
 
   async function allRoles(request: FastifyRequest) {

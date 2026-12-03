@@ -5,7 +5,8 @@ import { constants } from 'node:fs'
 import { mkdir, open, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { PluginApp } from './shell.js'
 import { z } from 'zod'
 import { kubernetesFile, kubernetesSessionStart, kubernetesWorkspacePath } from '../shared/kubernetes.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -53,7 +54,7 @@ interface Session {
 }
 
 // A worker owns one operation through preview and confirmation, never a reusable connection.
-export function registerKubernetesSessions(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerKubernetesSessions(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, workspaces: ReturnType<typeof registerKubernetesWorkspaces>, trustedProxies: readonly string[] = []) {
   const sessions = new Map<string, Session>()
   const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance?: string }>()

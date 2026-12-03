@@ -1,4 +1,5 @@
-import type { FastifyInstance, InjectOptions } from 'fastify'
+import type { InjectOptions } from 'fastify'
+import type { PluginApp } from '../../src/server/shell.js'
 import { confirmationRouteFor } from '../../src/shared/confirmation-routes.js'
 import { mintConfirmation } from '../../src/server/admin/confirmation-token.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
@@ -14,8 +15,8 @@ export function withConfirmation<Fields extends object>(cookie: string | undefin
   return { ...fields, _confirm: confirmationOf(cookie, method, path, name), ...route.tier === 3 ? { _confirmName: name } : {} }
 }
 
-export function confirmBrowserRequests(app: FastifyInstance, names: (method: string, url: string, payload: object) => string = () => '') {
-  const inject = app.inject.bind(app) as (options: InjectOptions | string) => ReturnType<FastifyInstance['inject']>
+export function confirmBrowserRequests(app: PluginApp, names: (method: string, url: string, payload: object) => string = () => '') {
+  const inject = app.inject.bind(app) as (options: InjectOptions | string) => ReturnType<PluginApp['inject']>
   app.inject = ((options: InjectOptions | string) => {
     if (typeof options === 'string') return inject(options)
     const { headers = {}, payload } = options

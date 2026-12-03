@@ -63,7 +63,7 @@ export interface PluginRouteShorthandMethod {
 export type PluginRegisterAsync<O extends FastifyPluginOptions = FastifyPluginOptions> = (instance: PluginApp, opts: O) => Promise<void>
 export type PluginRegisterCallback<O extends FastifyPluginOptions = FastifyPluginOptions> = (instance: PluginApp, opts: O, done: (err?: Error) => void) => void
 export type PluginRegisterOptions<O> = (RegisterOptions & O) | ((instance: PluginApp) => RegisterOptions & O)
-export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName' | 'prefix' | 'version' | 'log' | 'hasRoute' | 'findRoute' | 'addContentTypeParser' | 'hasContentTypeParser' | 'removeContentTypeParser' | 'removeAllContentTypeParsers' | 'getDecorator' | 'hasDecorator' | 'hasRequestDecorator' | 'hasReplyDecorator' | 'hasPlugin' | 'getSchema' | 'getSchemas' | 'printRoutes' | 'printPlugins' | 'initialConfig'> {
+export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName' | 'prefix' | 'version' | 'log' | 'inject' | 'hasRoute' | 'findRoute' | 'addContentTypeParser' | 'hasContentTypeParser' | 'removeContentTypeParser' | 'removeAllContentTypeParsers' | 'getDecorator' | 'hasDecorator' | 'hasRequestDecorator' | 'hasReplyDecorator' | 'hasPlugin' | 'getSchema' | 'getSchemas' | 'printRoutes' | 'printPlugins' | 'initialConfig'> {
   get: PluginRouteShorthandMethod; post: PluginRouteShorthandMethod; put: PluginRouteShorthandMethod; patch: PluginRouteShorthandMethod; delete: PluginRouteShorthandMethod
   head: PluginRouteShorthandMethod; options: PluginRouteShorthandMethod; trace: PluginRouteShorthandMethod; query: PluginRouteShorthandMethod; all: PluginRouteShorthandMethod
   route<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(opts: PluginRouteOptions<RG, CC, SC> & { method: HTTPMethods | HTTPMethods[]; url: string; handler: PluginRouteHandler<RG, CC, SC> }): PluginApp
@@ -82,8 +82,9 @@ export interface RoutePlugin<TDeps = void, TShell extends MountedShell = Mounted
   readonly name: string; readonly prefixes: readonly string[]; readonly register: (shell: TShell, deps: TDeps) => void | Promise<void>
 }
 export interface BrowserSecurityOptions { readonly renderError?: (failure: ArtiumError, request: FastifyRequest, reply: FastifyReply) => unknown }
+export type ServerApp = PluginApp & Pick<FastifyInstance, 'ready' | 'listen' | 'close'>
 export interface ServerShell {
-  readonly app: FastifyInstance; readonly services: ShellServices
+  readonly app: ServerApp; readonly services: ShellServices
   readonly mountedPlugins: ReadonlySet<string>; readonly declaredPrefixes: readonly string[]; readonly onCloseHooks: readonly ((...args: unknown[]) => unknown)[]
   mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, MountedShell>): void
@@ -91,7 +92,7 @@ export interface ServerShell {
   installBrowserSecurity(options?: BrowserSecurityOptions): BrowserServerShell
 }
 export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mountedPlugins' | 'declaredPrefixes' | 'onCloseHooks'> {
-  readonly app: FastifyInstance
+  readonly app: ServerApp
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
 }

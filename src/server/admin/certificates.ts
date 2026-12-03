@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import type { z } from 'zod'
 import { adminCertificateRoutes, adminInstanceRoutes, adminToolParamsSchema, certificateInspectionSchema, instanceNameSchema, nativeSettingsSchemas } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -14,8 +15,9 @@ import { credentialCertificates, endpointRevision, readConfirmedLeaf, readCreden
 import { certificateNameChange, certificateTrustFields, savedCertificateTrust, useCertificateName } from '../credential-tls-settings.js'
 import { certificatePinError } from '../credential-tls.js'
 
-export function registerCertificateAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
+export function registerCertificateAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string, store?: MutableCredentialStore, health?: ToolHealth): void {
+  const { app } = shell
   const pending = new Map<string, { actor: string, reference: CredentialReference, expiresAt: number,
     inspection: Awaited<ReturnType<typeof inspectCertificate>>, caVerified: boolean, trustRevision: number }>()
   function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
