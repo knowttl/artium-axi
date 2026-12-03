@@ -545,32 +545,33 @@ test('shared API changes run the full suite and package stage', () => {
 })
 
 test.each([
-  { path: 'Dockerfile', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: '.dockerignore', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'compose.example.yaml', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'docker-compose.override.yml', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'scripts/build.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'scripts/build-admin-client.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'scripts/build-cli.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'scripts/build-npm.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'scripts/build-inputs.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'scripts/axi-check.ts', containers: false, extraCheck: ['pnpm', 'test:axi'] },
-  { path: 'scripts/falcon-inventory.ts', containers: false, extraCheck: undefined },
-  { path: 'test/fake-service/falcon-writes-probe.ts', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'test/fake-service/server.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'test/fake-service/ado-transport.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'test/fake-service/ado-example-probe.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'test/walking-skeleton/probe.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'test/fake-tool/mg-headless.mjs', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'test/fake-tool/ado-gate-child.ts', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'src/shared/diagnostic.ts', containers: false, extraCheck: undefined },
-  { path: 'tools/inventories/example.json', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'tools/skills/awx-axi/SKILL.md', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-  { path: 'tools/integrity.json', containers: true, extraCheck: ['pnpm', 'test:containers'] },
-])('seeded change to $path selects its container and extra-check disposition', ({ path, containers, extraCheck }) => {
+  { path: 'Dockerfile', expectedTests: ['test/release-workflow.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: '.dockerignore', expectedTests: ['test/release-workflow.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'compose.example.yaml', expectedTests: ['test/release-workflow.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'docker-compose.override.yml', expectedTests: ['test/release-workflow.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'scripts/build.mjs', expectedTests: ['test/admin-client-assets.test.ts', 'test/cli.test.ts', 'test/integration/api.test.ts', 'test/release-workflow.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'scripts/build-admin-client.mjs', expectedTests: ['test/admin-client-assets.test.ts', 'test/integration/admin-tools.test.ts', 'test/integration/api.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'scripts/build-cli.mjs', expectedTests: ['src/cli/session.test.ts', 'test/cli.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'scripts/build-npm.mjs', expectedTests: [], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'scripts/build-inputs.mjs', expectedTests: ['test/fake-service-cleanup.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'scripts/axi-check.ts', expectedTests: ['test/lint.test.ts'], containers: false, extraCheck: ['pnpm', 'test:axi'] },
+  { path: 'scripts/falcon-inventory.ts', expectedTests: ['test/upstreams.test.ts', 'test/awx-parity.test.ts', 'test/integration/api.test.ts'], containers: false, extraCheck: undefined },
+  { path: 'test/fake-service/falcon-writes-probe.ts', expectedTests: ['test/fake-service.test.ts', 'test/fake-service-cleanup.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'test/fake-service/server.mjs', expectedTests: ['test/fake-service.test.ts', 'test/fake-service-cleanup.test.ts', 'test/integration/fake-fixture-consumer.test.ts', 'test/integration/api.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'test/fake-service/ado-transport.mjs', expectedTests: ['test/integration/ado.test.ts', 'test/integration/published-credentials.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'test/fake-service/ado-example-probe.mjs', expectedTests: ['test/integration/ado.test.ts', 'test/integration/published-credentials.test.ts', 'test/fake-service.test.ts', 'test/fake-service-cleanup.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'test/walking-skeleton/probe.mjs', expectedTests: ['test/fake-service-cleanup.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'test/fake-tool/mg-headless.mjs', expectedTests: ['test/integration/mg-mail.test.ts', 'test/mg-headless-schema.test.ts', 'test/fake-tool.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'test/fake-tool/ado-gate-child.ts', expectedTests: ['test/integration/ado.test.ts', 'test/fake-tool.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'src/shared/diagnostic.ts', expectedTests: ['test/error-diagnostic.test.ts', 'src/cli/session.test.ts', 'test/integration/api.test.ts'], containers: false, extraCheck: undefined },
+  { path: 'tools/inventories/example.json', expectedTests: ['test/upstreams.test.ts', 'test/awx-parity.test.ts', 'test/integration/api.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'tools/skills/awx-axi/SKILL.md', expectedTests: ['test/tool-skills.test.ts', 'test/integration/tool-skills.test.ts', 'test/cli.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+  { path: 'tools/integrity.json', expectedTests: ['test/scoped-pins.test.ts', 'test/upstreams.test.ts', 'src/server/adapters/awx.test.ts', 'test/integration/shodan-reads.test.ts'], containers: true, extraCheck: ['pnpm', 'test:containers'] },
+])('seeded change to $path selects its container and extra-check disposition', ({ path, expectedTests, containers, extraCheck }) => {
   write(path, 'export const changed = true\n')
   const result = plan()
   expect(result.mode).toBe('full')
+  if (expectedTests.length) expect(result.tests).toEqual(expect.arrayContaining(expectedTests))
   expect(result.tests).not.toContain('test/npm-package.test.ts')
   expect(result.tests).not.toContain('test/client-package.test.ts')
   expect(result.checks).toEqual(expect.arrayContaining([['pnpm', 'exec', 'vitest', 'run'], ['pnpm', 'test:packages']]))
