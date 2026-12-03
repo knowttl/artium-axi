@@ -177,29 +177,18 @@ export function createServerShell(options: ShellOptions): ServerShell {
         if (!isBrowser(request) || ['GET', 'HEAD'].includes(request.method)) return done()
         if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
         if (request.url.split('?')[0] === '/theme') return done()
-        if (request.cookies[browserCookie]) {
-          try { if (readSession(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) }
-          catch (error) { return done(error as Error) }
-        }
-        app.csrfProtection(request, reply, () => {
-          if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }
-          done()
-        })
+        if (request.cookies[browserCookie]) { try { if (readSession(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
+        app.csrfProtection(request, reply, () => { if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }; done() })
       })
       app.addHook('onResponse', async function browserLastSeen(request, reply) {
         if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
-        try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readSession(request).id) }
-        catch (error) { if (!(error instanceof ArtiumError)) throw error }
+        try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readSession(request).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
       })
       ensureRequestGuard()
-
       const browserServices = { ...services, isBrowser } as BrowserShellServices
       const browserShell: BrowserServerShell = {
-        [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const,
-        app, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,
-        mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) {
-          mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app: scopedApp, services: browserServices, registerUpgradePrefix }), plugin, deps as TDeps)
-        },
+        [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,
+        mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) { mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app: scopedApp, services: browserServices, registerUpgradePrefix }), plugin, deps as TDeps) },
         registerUpgradePrefix,
       }
       ;(browserServices as { authorizeAdmin: AuthorizeAdmin }).authorizeAdmin = createAuthorizeAdmin(browserShell)

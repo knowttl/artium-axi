@@ -59,18 +59,13 @@ const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTy
 function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8')) {
   const source = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true)
   const hits = { fastify: [] as string[], authorizeAdmin: [] as string[], onRoute: [] as string[], onRouteMutation: [] as string[], notFound: [] as string[] }
-  const factoryIds = new Set<string>(), namespaceIds = new Set<string>(), strConsts = new Map<string, string>(), callbacks = new Map<string, ts.Node>()
+  const factoryIds = new Set<string>(), namespaceIds = new Set<string>()
+  type Scope = { parent?: Scope; strs: Map<string, string>; cbs: Map<string, ts.Node> }
   const lineOf = (n: ts.Node) => source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1
   const propOf = (e: ts.Expression) => ts.isPropertyAccessExpression(e) ? e.name.text : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text : ts.isIdentifier(e) ? e.text : undefined
-  const resolveStr = (e: ts.Expression) => ts.isStringLiteralLike(e) ? e.text : ts.isIdentifier(e) ? strConsts.get(e.text) : undefined
-  const collect = (n: ts.Node) => {
-    if (ts.isFunctionDeclaration(n) && n.name) callbacks.set(n.name.text, n)
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
-      if (ts.isStringLiteralLike(n.initializer)) strConsts.set(n.name.text, n.initializer.text)
-      else if (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer)) callbacks.set(n.name.text, n.initializer)
-    }
-    ts.forEachChild(n, collect)
-  }; collect(source)
+  const unwrap = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e) || ts.isNonNullExpression(e)) ? unwrap(e.expression) : e
+  const lookup = <T>(s: Scope | undefined, k: string, pick: (x: Scope) => Map<string, T>): T | undefined => !s ? undefined : pick(s).get(k) ?? lookup(s.parent, k, pick)
+  const resolveStr = (e: ts.Expression, s: Scope) => { const u = unwrap(e); return ts.isStringLiteralLike(u) ? u.text : ts.isIdentifier(u) ? lookup(s, u.text, x => x.strs) : undefined }
   const scanOnRouteCb = (n: ts.Node) => {
     if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
       const prop = (ts.isPropertyAccessExpression(n.left) || ts.isElementAccessExpression(n.left)) ? propOf(n.left) : undefined
@@ -81,7 +76,20 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
     }
     ts.forEachChild(n, scanOnRouteCb)
   }
-  const visit = (node: ts.Node) => {
+  const childScope = (node: ts.Node, parent?: Scope): Scope => {
+    const scope: Scope = { parent, strs: new Map(), cbs: new Map() }
+    for (const st of ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node) ? node.statements : []) {
+      if (ts.isFunctionDeclaration(st) && st.name) scope.cbs.set(st.name.text, st)
+      if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer) {
+        const init = unwrap(d.initializer)
+        if (ts.isStringLiteralLike(init)) scope.strs.set(d.name.text, init.text)
+        else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) scope.cbs.set(d.name.text, init)
+      }
+    }
+    return scope
+  }
+  const visit = (node: ts.Node, scope: Scope) => {
+    const nextScope = ts.isBlock(node) || ts.isModuleBlock(node) ? childScope(node, scope) : scope
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.importClause && !node.importClause.isTypeOnly) {
       const mod = node.moduleSpecifier.text, b = node.importClause.namedBindings
       if (mod === 'fastify') {
@@ -102,16 +110,16 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
         if (arg0.text.endsWith('authorize-admin.js')) hits.authorizeAdmin.push(`dynamic import("${arg0.text}")`)
       }
       if (ts.isIdentifier(expr) && expr.text === 'require' && node.arguments.length === 1 && arg0 && ts.isStringLiteral(arg0) && arg0.text === 'fastify') hits.fastify.push('require("fastify")')
-      if (name === 'addHook' && arg0 && resolveStr(arg0) === 'onRoute') {
+      if (name === 'addHook' && arg0 && resolveStr(arg0, nextScope) === 'onRoute') {
         hits.onRoute.push(`line ${lineOf(node)}: addHook('onRoute', ...)`)
-        const cb = node.arguments[1]
-        if (cb) scanOnRouteCb(ts.isIdentifier(cb) && callbacks.has(cb.text) ? callbacks.get(cb.text)! : cb)
+        const cb = node.arguments[1] ? unwrap(node.arguments[1]) : undefined
+        if (cb) scanOnRouteCb(ts.isIdentifier(cb) ? (lookup(nextScope, cb.text, x => x.cbs) ?? cb) : cb)
       }
       if (name === 'setNotFoundHandler') hits.notFound.push(`line ${lineOf(node)}: setNotFoundHandler(...)`)
     }
-    ts.forEachChild(node, visit)
+    ts.forEachChild(node, child => visit(child, nextScope))
   }
-  visit(source)
+  visit(source, childScope(source))
   return hits
 }
 
@@ -184,7 +192,7 @@ describe('plugin security contract', () => {
       if (c.requireInShell) expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true)
       expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([])
     }
-    const synthetic = scanServerFile('virtual.ts', `const h = 'onRoute'; function cb(r: { url: string; prefix: string }) { r.url = '/x'; r.prefix = '/y' } app.addHook(h, cb)`)
+    const synthetic = scanServerFile('virtual.ts', `const h = 'onRoute' as const; function cb(r: { url: string; prefix: string }) { r.url = '/x'; r.prefix = '/y' } function unrelated() { const h = 'onSend'; const cb = () => {} } app.addHook(h, cb)`)
     expect(synthetic.onRoute.length).toBe(1); expect(synthetic.onRouteMutation).toEqual(['line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.prefix inside onRoute hook'])
   })
 
@@ -271,11 +279,10 @@ describe('plugin security contract', () => {
       for (const [name, req, status, code, checkRequestId] of [
         ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true],
         ['untrusted-proxy', { method: 'POST', url: '/v1/probe', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: {} }, 400, 'PROXY_HEADERS_UNTRUSTED', false],
-        ['outdated-cli', { method: 'GET', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' } }, 426, 'CLI_OUTDATED', false],
+        ['outdated-cli', { method: 'POST', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' }, payload: {} }, 426, 'CLI_OUTDATED', false],
         ['mounted-route', { method: 'GET', url: '/v1/probe' }, 200, null, false],
       ] as const) {
-        const res = await app.inject(req)
-        expect(res.statusCode, name).toBe(status)
+        const res = await app.inject(req); expect(res.statusCode, name).toBe(status)
         if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy()
         if (code) expect(res.json().error.code, name).toBe(code)
       }
