@@ -1,13 +1,11 @@
-import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { copyClientInput } from './fixtures/client-inputs.js'
+import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { ssoLogin } from '../src/cli/device.js'
 import { Client } from '../src/cli/http.js'
 import { SessionStore } from '../src/cli/session.js'
@@ -32,7 +30,6 @@ const session = { status: 'authenticated', accessToken: 'CANARY-access', refresh
 
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-cli-device-'))
-  copyClientInput('bundle', join(directory, 'artium-axi.mjs'))
   polls = []
   failure = 'DEVICE_POLL_LIMITED'
   serverVersion = undefined
@@ -67,9 +64,11 @@ afterEach(async () => {
 })
 
 async function login() {
-  return promisify(execFile)(process.execPath, [join(directory, 'artium-axi.mjs'), 'login', '--sso'], {
+  const result = await runInProcessCli(['login', '--sso'], {
     env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
   })
+  if (result.code !== 0) throw result
+  return result
 }
 
 test('bundled SSO login waits and resumes pending approval after a polling limit', async () => {

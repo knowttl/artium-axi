@@ -24,6 +24,17 @@ const { AwxAxiError, formatError } = await import(errorsModule)
 const credential = { origin: 'https://controller.example', token: 'CANARY-awx-token' }
 const reference = { id: 'synthetic-awx', tool: 'awx-axi' as const, revision: 1 }
 const adapter = (allowWrites = false, allowConfigurationWrites = false, allowDeletes = false, allowSecurityAdministration = allowWrites) => createAwxAdapter({ getCredential: async () => ({ ...credential, allowWrites, allowConfigurationWrites, allowDeletes, allowSecurityAdministration }) })
+async function awxHelp(args: string[]) {
+  let stdout = ''
+  const savedExitCode = process.exitCode
+  process.exitCode = undefined
+  try {
+    await main({ argv: args, env: {}, stdout: { write: chunk => { stdout += chunk } } })
+    return { status: Number(process.exitCode ?? 0), stdout }
+  } finally {
+    process.exitCode = savedExitCode
+  }
+}
 test.each(['post', 'put', 'patch', 'delete'])('api %s is a write that needs no tenant write switch or native gate', async method => {
   const call = await adapter().prepare(['api', method, 'jobs/42/cancel/'], reference)
   expect(call.effect).toBe('write')
@@ -129,8 +140,8 @@ test.each(['post', 'put', 'patch'].flatMap(method => [
     .rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
-test.each(['project create', 'project edit', 'job stdout', 'ad-hoc stdout'])('%s help explains SCM credentials and retained-log scope', command => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...command.split(' '), '--help'], { encoding: 'utf8' })
+test.each(['project create', 'project edit', 'job stdout', 'ad-hoc stdout'])('%s help explains SCM credentials and retained-log scope', async command => {
+  const result = await awxHelp([...command.split(' '), '--help'])
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain('credential create/edit --inputs-file')
@@ -158,8 +169,8 @@ test('managed logout directs callers to explicit upstream PAT revocation', async
     next: expect.stringContaining('user token-revoke <numeric-token-id> --dry-run') })
 })
 
-test('token creation help describes protected delivery through the managed client', () => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', 'user', 'token-create', '--help'], { encoding: 'utf8' })
+test('token creation help describes protected delivery through the managed client', async () => {
+  const result = await awxHelp(['user', 'token-create', '--help'])
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain('authenticated GET by the same caller')
@@ -270,7 +281,7 @@ test('batch host inspection is admitted without write authority', async () => {
 
 test.each(inventory.commands.filter(route => route.effect === 'configuration-write').map(route => route.command))('%s managed help describes configuration authority and excludes blocked input', async command => {
   const call = await adapter().prepare([...command.split(' '), '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
+  const result = await awxHelp(call.args)
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain(`artium-axi awx-axi ${command}`)
@@ -289,14 +300,14 @@ test.each([
   'role grant', 'role revoke',
 ])('%s managed help names the security administration permission', async command => {
   const call = await adapter().prepare([...command.split(' '), '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
+  const result = await awxHelp(call.args)
   expect(result.status).toBe(0)
   expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('This command additionally requires administrator Allow security administration (allowSecurityAdministration).')
 })
 
 test.each(['post', 'put', 'patch', 'delete'])('api %s managed help describes passthrough access', async operation => {
   const call = await adapter().prepare(['api', operation, '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
+  const result = await awxHelp(call.args)
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain('without the administrator write switch, a preview or --confirm')
@@ -316,8 +327,8 @@ test.each([
     { command, requirement: 'ask_inventory_on_launch' }, { command, requirement: 'ask_limit_on_launch' },
     { command, requirement: 'ask_tags_on_launch' }, { command, requirement: 'ask_skip_tags_on_launch' },
   ]),
-])('$command managed help retains $requirement', ({ command, requirement }) => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...command.split(' '), '--help'], { encoding: 'utf8' })
+])('$command managed help retains $requirement', async ({ command, requirement }) => {
+  const result = await awxHelp([...command.split(' '), '--help'])
   expect(result.status).toBe(0)
   expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain(requirement)
 })
@@ -464,8 +475,8 @@ test('published AWX top-level help advertises managed commands without selectors
   expect(help).not.toMatch(/--(?:origin|profile|config|verify-ssl)|auth login|\bupdate\b/)
 })
 
-test('managed job stdout help advertises every output mode with a managed download', () => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', 'job', 'stdout', '--help'], { encoding: 'utf8' })
+test('managed job stdout help advertises every output mode with a managed download', async () => {
+  const result = await awxHelp(['job', 'stdout', '--help'])
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain('artium-axi awx-axi job stdout <id> [--tail <n> | --lines <a-b>] [--full] [--download <name>]')
@@ -473,8 +484,8 @@ test('managed job stdout help advertises every output mode with a managed downlo
   expect(help).not.toMatch(/--download <path>|--download \.\//)
 })
 
-test('job list help advertises the fields flag the pinned help documents', () => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', 'job', 'list', '--help'], { encoding: 'utf8' })
+test('job list help advertises the fields flag the pinned help documents', async () => {
+  const result = await awxHelp(['job', 'list', '--help'])
   expect(result.status).toBe(0)
   expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('artium-axi awx-axi job list [--status <s>]')
   expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('[--fields <fields>]')
@@ -498,7 +509,7 @@ test('oversized job stdout suggests the managed download or failing events', asy
 
 test.each(inventory.discovery.commands.filter(command => !['auth status', 'doctor'].includes(command)))('%s noun-level help lists only managed commands', async command => {
   const call = await adapter().prepare([command, '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
+  const result = await awxHelp(call.args)
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain(`artium-axi awx-axi ${command === 'api' ? 'api get' : `${command} list`}`)
@@ -507,7 +518,7 @@ test.each(inventory.discovery.commands.filter(command => !['auth status', 'docto
 
 test.each(['auth status', 'doctor'])('%s published help uses managed credential guidance', async command => {
   const call = await adapter().prepare([...command.split(' '), '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
+  const result = await awxHelp(call.args)
   expect(result.status).toBe(0)
   const help = rewriteSuggestions(result.stdout, 'awx-axi')
   expect(help).toContain(`artium-axi awx-axi ${command}`)

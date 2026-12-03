@@ -1,81 +1,20 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-const root = process.cwd()
 const fixedSleep = 'fixed sleep: wait for the observable outcome instead'
 const callCount = 'call-count assertion: assert the outcome, not how often a collaborator was called'
 const countMethods = new Set(['toHaveBeenCalledTimes', 'toBeCalledTimes', 'toHaveBeenCalledOnce', 'toHaveBeenCalledExactlyOnceWith'])
-const failures = new Set<string>()
-
-function git(args: string[]) {
-  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  if (result.error) throw result.error
-  if (result.status === 0) return result.stdout
-  throw new Error(`git ${args.join(' ')} failed (${result.status ?? result.signal}): ${result.stderr.trim()}`)
-}
-
-function lintBase() {
-  const selected = process.env.ARTIUM_AXI_LINT_BASE
-  if (selected === '') return null
-  if (selected !== undefined) {
-    const commit = git(['rev-parse', '--verify', '--end-of-options', `${selected}^{commit}`]).trim()
-    git(['merge-base', '--is-ancestor', commit, 'HEAD'])
-    return commit
-  }
-  const merged = spawnSync('git', ['-C', root, 'merge-base', '--all', 'HEAD', 'refs/remotes/origin/main'], { encoding: 'utf8' })
-  const bases = merged.status === 0 ? merged.stdout.trim().split('\n') : []
-  return bases.length === 1 ? bases[0] : null
-}
-
-const base = lintBase()
-
 const isBrowserFile = (file: string) => /^test\/browser\/[^/]+\.(?:mjs|ts)$/.test(file)
 const isTestFile = (file: string) => /^(?:src|test)\/.*\.test\.ts$/s.test(file) || isBrowserFile(file)
-
 type LineRange = { start: number, end: number }
 const wholeFile = [{ start: 1, end: Infinity }]
 const diff = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--find-renames']
-const added = new Map<string, LineRange[]>()
+let activeBrowserSources = new Map<string, ts.SourceFile>()
 
-if (base !== null) {
-  const tracked = git([...diff, '--name-status', '--diff-filter=d', '-z', base]).split('\0')
-  for (let index = 0; index < tracked.length - 1;) {
-    const status = tracked[index++]
-    const count = status.startsWith('R') ? 2 : 1
-    const paths = tracked.slice(index, index + count)
-    index += count
-    const file = paths.at(-1)!
-    if (!isTestFile(file)) continue
-    if (paths.length === 2 && !isTestFile(paths[0])) {
-      added.set(file, wholeFile)
-      continue
-    }
-    const patch = git(['--literal-pathspecs', ...diff, '--unified=0', '--inter-hunk-context=0', base, '--', ...paths])
-    const ranges: LineRange[] = []
-    for (const [, first, length] of patch.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
-      const start = Number(first)
-      const count = length === undefined ? 1 : Number(length)
-      if (count) ranges.push({ start, end: start + count - 1 })
-    }
-    if (ranges.length) added.set(file, ranges)
-  }
-}
-const fullFiles = git(['ls-files', ...(base === null ? ['--cached'] : []), '--others', '--exclude-standard', '-z', '--', 'src', 'test'])
-for (const file of fullFiles.split('\0').filter(isTestFile)) {
-  if (existsSync(join(root, file))) added.set(file, wholeFile)
-}
-
-const browserSources = new Map<string, ts.SourceFile>()
-if ([...added.keys()].some(isBrowserFile)) {
-  const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'test/browser'])
-  for (const file of new Set(files.split('\0').filter(isBrowserFile))) {
-    if (existsSync(join(root, file))) browserSources.set(file, readSource(file))
-  }
-}
-
-function readSource(file: string) {
+function readSource(root: string, file: string) {
   return ts.createSourceFile(file, readFileSync(join(root, file), 'utf8'), ts.ScriptTarget.Latest, true)
 }
 
@@ -301,7 +240,7 @@ function constInitializer(identifier: ts.Identifier): ts.Expression | undefined 
       if (!bindings || !ts.isNamedImports(bindings)) continue
       const imported = bindings.elements.find(({ name }) => name.text === identifier.text)
       if (!imported) continue
-      const module = browserSources.get(join(dirname(scope.fileName), statement.moduleSpecifier.text))
+      const module = activeBrowserSources.get(join(dirname(scope.fileName), statement.moduleSpecifier.text))
       const declaration = module && variableBinding(module.statements, (imported.propertyName ?? imported.name).text, true)
       if (declaration && declaration.parent.flags & ts.NodeFlags.Const) return declaration.initializer
     }
@@ -547,19 +486,93 @@ function inspect(source: ts.SourceFile, report: (file: ts.SourceFile, start: num
   suite.run(suite.clock, { setup: [], cleanup: [] })
 }
 
-for (const file of new Set([...added.keys(), ...browserSources.keys()])) {
-  inspect(browserSources.get(file) ?? readSource(file), (definition, first, last, at, message) => {
-    const lineOf = (position: number) => definition.getLineAndCharacterOfPosition(position).line + 1
-    if (added.get(definition.fileName)?.some(({ start, end }) => start <= lineOf(last) && end >= lineOf(first))) {
-      failures.add(`${definition.fileName}:${lineOf(at)}: ${message}`)
+export function runFlakyTestPatterns(root = process.cwd(), env: NodeJS.ProcessEnv = process.env): { status: number, stdout: string, stderr: string } {
+  const failures = new Set<string>()
+  const git = (args: string[]) => {
+    const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 })
+    if (result.error) throw result.error
+    if (result.status === 0) return result.stdout
+    throw new Error(`git ${args.join(' ')} failed (${result.status ?? result.signal}): ${result.stderr.trim()}`)
+  }
+  const lintBase = () => {
+    const selected = env.ARTIUM_AXI_LINT_BASE
+    if (selected === '') return null
+    if (selected !== undefined) {
+      const commit = git(['rev-parse', '--verify', '--end-of-options', `${selected}^{commit}`]).trim()
+      git(['merge-base', '--is-ancestor', commit, 'HEAD'])
+      return commit
     }
-  }, isBrowserFile(file) ? 'browser-file' : 'vitest')
+    const merged = spawnSync('git', ['-C', root, 'merge-base', '--all', 'HEAD', 'refs/remotes/origin/main'], { encoding: 'utf8', env })
+    const bases = merged.status === 0 ? merged.stdout.trim().split('\n') : []
+    return bases.length === 1 ? bases[0] : null
+  }
+  try {
+    const base = lintBase()
+    const added = new Map<string, LineRange[]>()
+    if (base !== null) {
+      const tracked = git([...diff, '--name-status', '--diff-filter=d', '-z', base]).split('\0')
+      for (let index = 0; index < tracked.length - 1;) {
+        const status = tracked[index++]
+        const count = status.startsWith('R') ? 2 : 1
+        const paths = tracked.slice(index, index + count)
+        index += count
+        const file = paths.at(-1)!
+        if (!isTestFile(file)) continue
+        if (paths.length === 2 && !isTestFile(paths[0])) {
+          added.set(file, wholeFile)
+          continue
+        }
+        const patch = git(['--literal-pathspecs', ...diff, '--unified=0', '--inter-hunk-context=0', base, '--', ...paths])
+        const ranges: LineRange[] = []
+        for (const [, first, length] of patch.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
+          const start = Number(first)
+          const count = length === undefined ? 1 : Number(length)
+          if (count) ranges.push({ start, end: start + count - 1 })
+        }
+        if (ranges.length) added.set(file, ranges)
+      }
+    }
+    const fullFiles = git(['ls-files', ...(base === null ? ['--cached'] : []), '--others', '--exclude-standard', '-z', '--', 'src', 'test'])
+    for (const file of fullFiles.split('\0').filter(isTestFile)) {
+      if (existsSync(join(root, file))) added.set(file, wholeFile)
+    }
+    const browserSources = new Map<string, ts.SourceFile>()
+    if ([...added.keys()].some(isBrowserFile)) {
+      const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'test/browser'])
+      for (const file of new Set(files.split('\0').filter(isBrowserFile))) {
+        if (existsSync(join(root, file))) browserSources.set(file, readSource(root, file))
+      }
+    }
+    activeBrowserSources = browserSources
+    try {
+      for (const file of new Set([...added.keys(), ...browserSources.keys()])) {
+        inspect(browserSources.get(file) ?? readSource(root, file), (definition, first, last, at, message) => {
+          const lineOf = (position: number) => definition.getLineAndCharacterOfPosition(position).line + 1
+          if (added.get(definition.fileName)?.some(({ start, end }) => start <= lineOf(last) && end >= lineOf(first))) {
+            failures.add(`${definition.fileName}:${lineOf(at)}: ${message}`)
+          }
+        }, isBrowserFile(file) ? 'browser-file' : 'vitest')
+      }
+    } finally {
+      activeBrowserSources = new Map()
+    }
+    const report = [...failures].sort().join('\n')
+    if (base === null) {
+      return {
+        status: 0,
+        stdout: `Flaky-test patterns: no baseline, checked all in-scope tests in advisory mode with ${failures.size} finding(s)${report && `\n${report}`}\n`,
+        stderr: '',
+      }
+    }
+    if (failures.size) return { status: 1, stdout: '', stderr: report }
+    return { status: 0, stdout: 'Flaky-test patterns: changed tests wait for outcomes and assert behaviour, not call counts\n', stderr: '' }
+  } catch (error) {
+    return { status: 1, stdout: '', stderr: error instanceof Error ? error.message : String(error) }
+  }
 }
 
-const report = [...failures].sort().join('\n')
-if (base === null) {
-  console.log(`Flaky-test patterns: no baseline, checked all in-scope tests in advisory mode with ${failures.size} finding(s)${report && `\n${report}`}`)
-} else {
-  if (failures.size) throw new Error(report)
-  console.log('Flaky-test patterns: changed tests wait for outcomes and assert behaviour, not call counts')
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const result = runFlakyTestPatterns(process.cwd(), process.env)
+  if (result.stdout) process.stdout.write(result.stdout)
+  if (result.status !== 0) throw new Error(result.stderr)
 }

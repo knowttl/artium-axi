@@ -4,9 +4,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { copyClientInput } from '../../test/fixtures/client-inputs.js'
+import { runInProcessCli } from '../../test/fixtures/in-process-cli.js'
 import { SessionStore } from './session.js'
 
 test.each([
@@ -51,11 +51,10 @@ test.each([
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
     new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: 'CANARY-token',
       refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 45000, familyExpiresAt: Date.now() + 7200000 })
-    const bundle = copyClientInput('bundle', join(directory, 'client.mjs')), output = join(directory, 'radar.json')
-    const result = await promisify(execFile)(process.execPath, [bundle, 'shodan-axi', 'radar', '--session', '00000000-0000-4000-8000-000000000001',
+    const output = join(directory, 'radar.json')
+    const cliResult = await runInProcessCli(['shodan-axi', 'radar', '--session', '00000000-0000-4000-8000-000000000001',
       '--max-events', '10', '--output', output], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
-      .then(result => ({ code: 0, stdout: result.stdout, stderr: result.stderr }),
-        error => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }))
+    const result = { code: cliResult.code, stdout: cliResult.stdout, stderr: cliResult.stderr }
     expect(result).toEqual({ code, stdout: expect.stringContaining(error || 'saved:'), stderr: '' })
     expect(JSON.parse(await readFile(output, 'utf8'))).toMatchObject({ events, plottedPoints: events, ignoredPoints: 0, state })
     expect(stopped).toBe(true)
@@ -76,9 +75,9 @@ test.each([
     const url = 'http://127.0.0.1:1'
     new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: 'CANARY-token',
       refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3600000, familyExpiresAt: Date.now() + 7200000 }, undefined, true)
-    const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
-    const result = await promisify(execFile)(process.execPath, [bundle, ...(managed ? ['--managed-session'] : []), ...args],
+    const result = await runInProcessCli([...(managed ? ['--managed-session'] : []), ...args],
       { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
+    expect(result.code).toBe(0)
     expect(result.stdout).toContain('usage: artium-axi shodan-axi radar --session <id>')
     expect(result.stderr).toBe('')
   } finally {

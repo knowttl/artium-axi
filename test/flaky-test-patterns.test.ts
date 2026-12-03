@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { runFlakyTestPatterns } from '../scripts/flaky-test-patterns.js'
 
 let directory: string
 const checker = resolve('scripts/flaky-test-patterns.ts')
@@ -22,15 +23,19 @@ function git(...args: string[]) {
 }
 
 function lint(env = process.env) {
+  return runFlakyTestPatterns(directory, env)
+}
+
+function lintSubprocess(env = process.env) {
+  mkdirSync(join(directory, 'scripts'), { recursive: true })
+  copyFileSync(checker, join(directory, 'scripts/flaky-test-patterns.ts'))
+  symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   return spawnSync(process.execPath, ['scripts/flaky-test-patterns.ts'], { cwd: directory, encoding: 'utf8', env })
 }
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-flaky-'))
   write('.gitignore', 'node_modules\n')
-  mkdirSync(join(directory, 'scripts'))
-  copyFileSync(checker, join(directory, 'scripts/flaky-test-patterns.ts'))
-  symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   write('src/server/example.test.ts', 'export {}\n')
   write('src/server/legacy.test.ts', legacy)
   write('src/server/helper.ts', legacy)
@@ -269,14 +274,14 @@ test('fails when Git cannot enumerate tracked changes', () => {
 
 test('accepts a pure rename of a legacy test', () => {
   git('mv', 'src/server/legacy.test.ts', 'src/server/renamed.test.ts')
-  const result = lint()
+  const result = lintSubprocess()
   expect(result.status, result.stderr).toBe(0)
 })
 
 test('checks a file renamed into test scope', () => {
   const path = 'src/server/helper.test.ts'
   git('mv', 'src/server/helper.ts', path)
-  const result = lint()
+  const result = lintSubprocess()
   expect(result.status).toBe(1)
   expect(result.stderr).toContain(`${path}:2: ${fixedSleep}`)
 })

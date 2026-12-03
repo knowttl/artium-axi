@@ -2,13 +2,22 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createAwxAdapter } from '../src/server/adapters/awx.js'
 import { Runner } from '../src/server/runner/runner.js'
 
+type AwxMain = (options?: {
+  argv?: string[]
+  env?: NodeJS.ProcessEnv
+  stdout?: { write: (chunk: string) => void }
+  stderr?: { write: (chunk: string) => void }
+}) => Promise<void>
+
 let directory: string
-beforeAll(() => {
+let awxMain: AwxMain
+beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-awx-package-'))
   const tools = join(directory, 'opt/tools')
   mkdirSync(tools, { recursive: true })
@@ -18,8 +27,27 @@ beforeAll(() => {
     encoding: 'utf8', timeout: 30_000,
   })
   expect(installed.status, installed.stdout + installed.stderr).toBe(0)
+  ;({ main: awxMain } = await import(pathToFileURL(join(tools, 'node_modules/@knowttl/awx-axi/dist/cli.js')).href) as { main: AwxMain })
 })
 afterAll(() => rmSync(directory, { recursive: true, force: true }))
+
+async function runAwxInProcess(argv: string[], env: NodeJS.ProcessEnv = {}) {
+  let stdout = ''
+  let stderr = ''
+  const savedExitCode = process.exitCode
+  process.exitCode = undefined
+  try {
+    await awxMain({
+      argv,
+      env,
+      stdout: { write: chunk => { stdout += chunk } },
+      stderr: { write: chunk => { stderr += chunk } },
+    })
+    return { exitCode: Number(process.exitCode ?? 0), stdout, stderr }
+  } finally {
+    process.exitCode = savedExitCode
+  }
+}
 
 test.each([
   { command: ['inventory', 'host-create'], flag: 'variables' },
@@ -33,21 +61,14 @@ test.each([
     const adapter = createAwxAdapter({ getCredential: async () => ({ origin: 'https://controller.example', token: 'CANARY-awx-token' }) })
     const call = await adapter.prepare([...command, 'synthetic', ...(attached ? [`--${flag}=${value}`] : [`--${flag}`, value]), '--confirm', '--help'],
       { id: 'synthetic', tool: 'awx-axi' })
-    const bin = join(directory, 'opt/tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js')
-    const expected = spawnSync(process.execPath, [bin, ...command, '--help'], { encoding: 'utf8' })
-    const args = call.executable === process.execPath
-      ? call.args.map((arg, index) => index === 3 ? join(directory, 'opt/tools/node_modules/.bin/awx-axi') : arg)
-      : [bin, ...call.args]
-    const runner = await Runner.create(join(directory, 'opt/artium/calls'))
-    try {
-      const result = await runner.run('synthetic', process.execPath, args, call.environment, call.secrets, call.limits, {}, call.files)
-      expect(expected.status, expected.stderr).toBe(0)
-      expect(result.exitCode, result.stderr).toBe(0)
-      expect(result.stdout).toBe(expected.stdout)
-      expect(result.stdout).toContain(`awx-axi ${command.join(' ')}`)
-      expect(call.effect).toBe('read')
-      expect(call.args).toEqual([...command, '--help'])
-    } finally { await runner.shutdown() }
+    const expected = await runAwxInProcess([...command, '--help'])
+    const result = await runAwxInProcess(call.args, call.environment)
+    expect(expected.exitCode, expected.stderr).toBe(0)
+    expect(result.exitCode, result.stderr).toBe(0)
+    expect(result.stdout).toBe(expected.stdout)
+    expect(result.stdout).toContain(`awx-axi ${command.join(' ')}`)
+    expect(call.effect).toBe('read')
+    expect(call.args).toEqual([...command, '--help'])
   },
 )
 

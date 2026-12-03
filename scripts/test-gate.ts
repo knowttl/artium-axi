@@ -248,7 +248,7 @@ const groupPredicates: Record<GroupName, (file: string) => boolean> = {
   allAdapters: file => file.startsWith('src/server/adapters/'),
 }
 
-function selectGate(root: string, { base, full = false }: { base?: string; full?: boolean } = {}) {
+export function selectGate(root: string, { base, full = false }: { base?: string; full?: boolean } = {}) {
   const tracked = git(root, ['ls-files', '-z'])
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
   if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
@@ -400,7 +400,7 @@ function installedIdentity(root: string) {
     root: digest(resolve(root, 'node_modules/.pnpm/lock.yaml')), tools: digest(resolve(root, 'tools/node_modules/.pnpm/lock.yaml')) }
 }
 
-function recordKey(root: string, plan: ReturnType<typeof selectGate>) {
+export function recordKey(root: string, plan: ReturnType<typeof selectGate>) {
   const environment = Object.entries(process.env).filter(([name]) => recordedEnvironment.test(name) && !unrecordedEnvironment.has(name))
     .sort(([left], [right]) => left < right ? -1 : 1)
   return createHash('sha256').update(JSON.stringify([plan.inputSha256, plan.base, plan.checks, installedIdentity(root), environment])).digest('hex')

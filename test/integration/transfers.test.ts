@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
-import { watch } from 'node:fs'
+import { existsSync, watch } from 'node:fs'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import type Database from 'better-sqlite3'
 import { createApp } from '../../src/server/app.js'
 import { ArtifactStore, artifactDefaults } from '../../src/server/artifacts.js'
@@ -53,7 +54,6 @@ const user = 'synthetic-development-user'
 const body = () => ({ selection, targetDigest: transferTargetDigest(destination) })
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'artium-transfer-http-'))
-  copyClientInput('bundle', join(directory, 'artium-axi.mjs'))
   root = join(directory, 'artifacts')
   await mkdir(root, { mode: 0o700 })
   await mkdir(join(directory, 'downloads'), { mode: 0o700 })
@@ -113,7 +113,17 @@ async function ready(input: Pick<TransferScope, 'selection' | 'targetDigest'> = 
 function events() { return db.prepare("SELECT outcome, client_save_outcome, archive_bytes FROM audit WHERE event = 'transfer' ORDER BY id").all() as
   { outcome: string, client_save_outcome: string, archive_bytes: number | null }[] }
 async function cli(args: string[], started?: (child: ChildProcess) => void, managed = false, _delegated = false, command = 'download') {
-  const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), ...(managed ? ['--managed-session'] : []), command, ...args],
+  if (!started && !managed) {
+    const result = await runInProcessCli([command, ...args], {
+      env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
+      input: '',
+    })
+    expect(result.stdout + result.stderr).not.toContain(password)
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr }
+  }
+  const bundlePath = join(directory, 'artium-axi.mjs')
+  if (!existsSync(bundlePath)) copyClientInput('bundle', bundlePath)
+  const child = spawn(process.execPath, [bundlePath, ...(managed ? ['--managed-session'] : []), command, ...args],
     { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
       stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
   let stdout = ''
@@ -320,16 +330,11 @@ test.each([false, true])('bundled CLI privately verifies and publishes inert byt
 
 test('non-interactive full-session CLI download previews and saves without password re-authentication', async () => {
   const runUnattended = async (args: string[]) => {
-    const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), 'download', ...args],
-      { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
-        stdio: ['pipe', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.on('data', chunk => { stdout += chunk })
-    child.stderr.on('data', chunk => { stderr += chunk })
-    child.stdin.end()
-    const [code] = await once(child, 'close')
-    return { code, stdout, stderr }
+    const result = await runInProcessCli(['download', ...args], {
+      env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
+      input: '',
+    })
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr }
   }
   const args = ['--operation', selection.operation, '--selector', selection.selector, '--type', 'bin', '--destination', destination]
   const first = await runUnattended(args)

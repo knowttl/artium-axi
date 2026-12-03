@@ -1,6 +1,4 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { join } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { parse } from 'yaml'
@@ -18,7 +16,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 
 async function withTokenService(check: (context: {
   app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, store: ReturnType<typeof createCredentialStore>,
@@ -62,17 +60,10 @@ test('delegated AWX credential creation requires an exact writable pick', async 
     const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })
     const proof = { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }
     const url = await app.listen({ host: '127.0.0.1', port: 0 })
-    const bundle = copyClientInput('bundle', join(directory, 'delegated-client.mjs'))
-    const cli = async (config: string, args: string[], input = '') => {
-      const child = spawn(process.execPath, [bundle, ...args], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
-        ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, stdio: ['pipe', 'pipe', 'pipe'] })
-      let stdout = ''; let stderr = ''
-      child.stdout.on('data', chunk => { stdout += chunk })
-      child.stderr.on('data', chunk => { stderr += chunk })
-      child.stdin.end(input)
-      const [code] = await once(child, 'close')
-      return { code, stdout, stderr, argv: child.spawnargs }
-    }
+    const cli = async (config: string, args: string[], input = '') => runInProcessCli(args, {
+      env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config), ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
+      input,
+    })
     const create = async (commands: string[] | undefined, readOnly: boolean) => app.inject({ method: 'POST', url: '/v1/account/tokens', headers: proof,
       payload: { label: 'Synthetic', scope: { tools: [{ tool: 'awx-axi', ...(commands ? { commands } : {}) }] },
         readOnly, reusable: false, expiresAt: Date.now() + 600_000 } })

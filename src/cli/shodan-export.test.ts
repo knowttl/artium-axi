@@ -1,15 +1,15 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import type { Writable } from 'node:stream'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { copyClientInput } from '../../test/fixtures/client-inputs.js'
+import { runInProcessCli } from '../../test/fixtures/in-process-cli.js'
 import { SessionStore } from './session.js'
 
 const id = '00000000-0000-4000-8000-000000000001'
@@ -60,7 +60,6 @@ beforeEach(async () => {
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
   new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: 'CANARY-token',
     refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3600000, familyExpiresAt: Date.now() + 7200000 })
-  bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
 })
 afterEach(async () => {
   releaseStatus?.()
@@ -69,15 +68,16 @@ afterEach(async () => {
 })
 
 async function run(args: string[]) {
-  return promisify(execFile)(process.execPath, [bundle, ...args],
-    { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
-    .then(result => ({ code: 0, stdout: result.stdout, stderr: result.stderr }),
-      error => ({ code: error.code as number, stdout: error.stdout as string, stderr: error.stderr as string }))
+  const result = await runInProcessCli(args, {
+    env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
+  })
+  return { code: result.code, stdout: result.stdout, stderr: result.stderr }
 }
 const bounds = ['--limit', '2', '--max-bytes', '4096', '--query-credit-budget', '1', '--max-requests', '1']
 const execute = ['--execute', '--confirm', confirm]
 
 test.each([['download', 'port:22'], ['alert', 'download']])('managed %s announces the export before waiting', async (...command) => {
+  bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
   scenario = 'waiting'
   const waiting = new Promise<void>(resolve => { statusStarted = resolve })
   const child = spawn(process.execPath, [bundle, '--managed-session', 'shodan-axi', ...command.flat(), ...bounds, ...execute,

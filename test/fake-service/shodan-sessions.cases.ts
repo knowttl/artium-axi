@@ -1,7 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createApp } from '../../src/server/app.js'
@@ -14,7 +12,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
 
@@ -71,12 +69,15 @@ test('hosted stream preview, read and stop use the real packaged worker with pri
       const confirm = preview.json().confirm
       expect(credentialReads).toBe(2)
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([])
-      const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: token,
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
-      const cli = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath,
-        [bundle, 'shodan-axi', 'stream', 'session', ...args, '--json'],
-        { timeout: 30000, env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })).stdout)
+      const cli = async (...args: string[]) => {
+        const result = await runInProcessCli(['shodan-axi', 'stream', 'session', ...args, '--json'], {
+          env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
+        })
+        if (result.code !== 0) throw result
+        return JSON.parse(result.stdout)
+      }
       const startedAt = performance.now()
       const started = await cli('start', '--operation', 'OP-046', '--limit', '10', '--max-bytes', '4096',
         '--timeout', '8000', '--idle-timeout', '10000', '--accept-unknown-cost', '--confirm', confirm)

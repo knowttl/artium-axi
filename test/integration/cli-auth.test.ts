@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { hashToken } from '../../src/server/auth/tokens.js'
@@ -34,7 +35,6 @@ const newPassword = 'CANARY-new-password'
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-cli-auth-'))
   bundle = join(directory, 'artium-axi.mjs')
-  copyClientInput('bundle', bundle)
   db = openStore(join(directory, 'data', 'artium.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }))
   await seedToolUser(db)
   const runner = await Runner.create(join(directory, 'calls'))
@@ -45,11 +45,10 @@ beforeEach(async () => {
 })
 afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-async function cli(args: string[], input?: string, environment: NodeJS.ProcessEnv = {}) {
+async function cliSubprocess(args: string[], input?: string, environment: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, [bundle, ...args], { cwd: directory,
     env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment },
     stdio: ['pipe', 'pipe', 'pipe'] })
-  // The actual process argv carries only the command and non-secret options.
   expect(child.spawnargs).not.toContain(startingPassword)
   expect(child.spawnargs).not.toContain(newPassword)
   let stdout = ''
@@ -65,6 +64,26 @@ async function cli(args: string[], input?: string, environment: NodeJS.ProcessEn
     for (const token of [stored.accessToken, stored.refreshToken, stored.passwordChangeToken].filter(Boolean)) expect(stdout + stderr).not.toContain(token)
   }
   return { stdout, stderr, code }
+}
+
+async function cli(args: string[], input?: string, environment: NodeJS.ProcessEnv = {}) {
+  const result = await runInProcessCli(args, {
+    cwd: directory,
+    executable: bundle,
+    input: input ?? '',
+    env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment },
+  })
+  expect(result.argv).not.toContain(startingPassword)
+  expect(result.argv).not.toContain(newPassword)
+  expect(result.stdout + result.stderr).not.toContain(startingPassword)
+  expect(result.stdout + result.stderr).not.toContain(newPassword)
+  if (existsSync(store.file)) {
+    const stored = JSON.parse(readFileSync(store.file, 'utf8'))
+    for (const token of [stored.accessToken, stored.refreshToken, stored.passwordChangeToken].filter(Boolean)) {
+      expect(result.stdout + result.stderr).not.toContain(token)
+    }
+  }
+  return { stdout: result.stdout, stderr: result.stderr, code: result.code }
 }
 const login = (password = startingPassword) => cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)
 
@@ -286,6 +305,7 @@ finally:
  child.wait(timeout=10)
 sys.exit(child.returncode)`
   const args = command === 'login' ? ['login', '--username', 'synthetic-user'] : ['passwd']
+  copyClientInput('bundle', bundle)
   const child = spawn('python3', ['-c', driver, process.execPath, bundle, ...args], {
     cwd: directory, env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -308,11 +328,12 @@ sys.exit(child.returncode)`
 })
 
 test('concurrent bundled processes rotate an expired access token only once', async () => {
+  copyClientInput('bundle', bundle)
   await login()
   const original = store.read()!
   if (original.status !== 'authenticated') throw new Error('Expected authenticated session')
   db.prepare('UPDATE tokens SET expires_at = ? WHERE hash = ?').run(Date.now() - 60_000, hashToken(original.accessToken))
-  const results = await Promise.all(Array.from({ length: 6 }, () => cli(['tools'])))
+  const results = await Promise.all(Array.from({ length: 6 }, () => cliSubprocess(['tools'])))
   expect(results).toEqual(Array.from({ length: 6 }, () => ({ code: 0, stdout: expect.stringContaining('tools: 0 available\n'), stderr: '' })))
   expect(db.prepare("SELECT COUNT(*) AS count FROM tokens WHERE type = 'refresh' AND consumed_at IS NOT NULL").get()).toEqual({ count: 1 })
   expect(db.prepare('SELECT COUNT(*) AS count FROM session_families WHERE revoked_at IS NOT NULL').get()).toEqual({ count: 0 })

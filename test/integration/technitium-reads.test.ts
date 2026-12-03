@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import * as filesystem from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
@@ -18,7 +16,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SessionStore } from '../../src/cli/session.js'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { withFakeService } from '../fake-service/fixture.js'
 
@@ -79,13 +77,17 @@ async function withTechnitium(check: (fixture: {
     try {
       const url = await app.listen({ host: '127.0.0.1', port: 0 })
       const token = issueTestAccessToken(db, actor)
-      const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
         accessToken: token, refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000,
         familyExpiresAt: Date.now() + 43_200_000 })
       await check({ app, db, store, directory, failures, journalCloseFailure, headers: { authorization: `Bearer ${token}` },
-        cli: args => promisify(execFile)(process.execPath, [bundle, ...args], { timeout: 10_000,
-          env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }),
+        cli: async args => {
+          const result = await runInProcessCli(args, {
+            env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
+          })
+          if (result.code !== 0) throw result
+          return { stdout: result.stdout, stderr: result.stderr }
+        },
         evidence: async () => JSON.parse(await send('/__evidence')) })
     } finally {
       await app.close()

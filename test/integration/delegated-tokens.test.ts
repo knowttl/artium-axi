@@ -17,6 +17,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
@@ -50,7 +51,7 @@ const password = 'CANARY-local-password'
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   directory = mkdtempSync(join(tmpdir(), 'artium-delegated-cli-'))
-  bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
+  bundle = ''
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
   db = openStore(join(directory, 'db', 'artium.db'), provider)
   await seedToolUser(db)
@@ -65,7 +66,15 @@ beforeEach(async () => {
 })
 afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }); vi.useRealTimers() })
 
-async function cli(args: string[], input = '', config = 'owner', privateOutput = false, environment: NodeJS.ProcessEnv = {}, managedSession?: { accessToken: string }) {
+async function cli(args: string[], input = '', config = 'owner', privateOutput = false, environment: NodeJS.ProcessEnv = {}, managedSession?: { accessToken: string }, subprocess = false) {
+  if (!privateOutput && !managedSession && !subprocess) {
+    const result = await runInProcessCli(args, {
+      env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config), ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment },
+      input,
+    })
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr, secret: '', argv: result.argv }
+  }
+  if (!bundle) bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
   const child = spawn(process.execPath, [bundle, ...args], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
     ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment }, stdio: ['pipe', 'pipe', 'pipe', privateOutput || managedSession ? 'pipe' : 'ignore', managedSession ? 'pipe' : 'ignore'] })
   let stdout = ''; let stderr = ''; let secret = ''
@@ -760,7 +769,7 @@ test('revocation aborts an in-flight delegated read', async () => {
     const watcher = watch(directory, (_event, name) => { if (name === 'ready.json') { watcher.close(); resolve() } })
     watcher.once('error', reject)
   })
-  const read = cli(['falcon-axi', 'detection', 'list'], '', 'agent')
+  const read = cli(['falcon-axi', 'detection', 'list'], '', 'agent', false, {}, undefined, true)
   await ready
   const row = db.prepare('SELECT id FROM delegations').get() as { id: string }
   expect((await cli(['token', 'revoke', row.id])).code).toBe(0)
