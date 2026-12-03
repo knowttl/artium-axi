@@ -35,7 +35,17 @@ export interface ShellServices {
   readonly bearer: (authorization: string | undefined) => string
   readonly verifyPrincipal: typeof verifyPrincipal; readonly authenticate: typeof verifyAccessToken
 }
-type RestrictArg<A> = A extends FastifyRequest ? Omit<A, 'server'> & { readonly server: PluginApp } : A extends FastifyReply ? Omit<A, 'server' | 'request'> & { readonly server: PluginApp; readonly request: Omit<A['request'], 'server'> & { readonly server: PluginApp } } : A extends FastifyInstance ? PluginApp : A
+type RestrictReplyMethod<T, Self> = T extends (...args: infer A) => infer R ? R extends FastifyReply ? (...args: A) => Self : T : T
+export type PluginRequest<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<FastifyRequest<RG, RawServerDefault, RawRequestDefaultExpression, SC, FastifyTypeProviderDefault, CC>, 'server'> & { readonly server: PluginApp }
+export type PluginReply<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = {
+  [K in keyof FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>]:
+    K extends 'server' ? PluginApp
+    : K extends 'request' ? PluginRequest<RG, CC, SC>
+    : K extends 'code' | 'status' ? (statusCode: number) => PluginReply<RG, CC, SC>
+    : K extends 'trailer' ? (key: string, fn: ((reply: PluginReply<RG, CC, SC>, payload: string | Buffer | null) => Promise<string>) | ((reply: PluginReply<RG, CC, SC>, payload: string | Buffer | null, done: (err: Error | null, value?: string) => void) => void)) => PluginReply<RG, CC, SC>
+    : RestrictReplyMethod<FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>[K], PluginReply<RG, CC, SC>>
+}
+type RestrictArg<A> = A extends FastifyRequest ? Omit<A, 'server'> & { readonly server: PluginApp } : A extends FastifyReply ? PluginReply : A extends FastifyInstance ? PluginApp : A
 type RestrictArgs<T extends readonly unknown[]> = { [K in keyof T]: RestrictArg<T[K]> }
 type HookFn<T> = T extends (...args: infer A) => infer R ? (this: PluginApp, ...args: RestrictArgs<A>) => R : never
 type OnRegisterHook = (this: PluginApp, instance: PluginApp, opts: RegisterOptions & FastifyPluginOptions) => Promise<unknown> | void
@@ -52,13 +62,11 @@ interface PluginHookSync {
   onListen: HookFn<onListenHookHandler>; onClose: (this: PluginApp, instance: PluginApp, done: HookHandlerDoneFunction) => void; preClose: HookFn<preCloseHookHandler>
 }
 export type PluginHookName = keyof PluginHookAsync
-export type PluginRequest<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<FastifyRequest<RG, RawServerDefault, RawRequestDefaultExpression, SC, FastifyTypeProviderDefault, CC>, 'server'> & { readonly server: PluginApp }
-export type PluginReply<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>, 'server' | 'request'> & { readonly server: PluginApp; readonly request: PluginRequest<RG, CC, SC> }
 export type PluginRouteHandler<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = (this: PluginApp, request: PluginRequest<RG, CC, SC>, reply: PluginReply<RG, CC, SC>) => ReturnType<RouteHandlerMethod<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
 type RouteHookKey = 'onRequest' | 'preParsing' | 'preValidation' | 'preHandler' | 'preSerialization' | 'onSend' | 'onResponse' | 'onTimeout' | 'onError' | 'onRequestAbort'
 type RestrictRouteHook<H> = H extends (...args: infer A) => infer R ? (this: PluginApp, ...args: RestrictArgs<A>) => R : H
 type PluginRouteHooks<O extends Partial<Record<RouteHookKey, unknown>>> = { [K in RouteHookKey]?: O[K] extends infer V ? V extends readonly (infer E)[] ? RestrictRouteHook<E>[] : RestrictRouteHook<V> : never }
-export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler' | RouteHookKey> & PluginRouteHooks<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
+export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler' | RouteHookKey> & PluginRouteHooks<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>> & { readonly errorHandler?: never }
 export interface PluginRouteShorthandMethod {
   <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, opts: PluginRouteOptions<RG, CC, SC>, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
   <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
@@ -67,11 +75,13 @@ export interface PluginRouteShorthandMethod {
 export type PluginRegisterAsync<O extends FastifyPluginOptions = FastifyPluginOptions> = (instance: PluginApp, opts: O) => Promise<void>
 export type PluginRegisterCallback<O extends FastifyPluginOptions = FastifyPluginOptions> = (instance: PluginApp, opts: O, done: (err?: Error) => void) => void
 export type PluginRegisterOptions<O> = (RegisterOptions & O) | ((instance: PluginApp) => RegisterOptions & O)
-export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName' | 'prefix' | 'version' | 'log' | 'hasRoute' | 'findRoute' | 'addContentTypeParser' | 'hasContentTypeParser' | 'removeContentTypeParser' | 'removeAllContentTypeParsers' | 'getDecorator' | 'hasDecorator' | 'hasRequestDecorator' | 'hasReplyDecorator' | 'hasPlugin' | 'getSchema' | 'getSchemas' | 'printRoutes' | 'printPlugins' | 'initialConfig'> {
+export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName' | 'prefix' | 'version' | 'log' | 'hasRoute' | 'findRoute' | 'getDecorator' | 'hasDecorator' | 'hasRequestDecorator' | 'hasReplyDecorator' | 'hasPlugin' | 'getSchema' | 'getSchemas' | 'printRoutes' | 'printPlugins' | 'initialConfig'> {
   get: PluginRouteShorthandMethod; post: PluginRouteShorthandMethod; put: PluginRouteShorthandMethod; patch: PluginRouteShorthandMethod; delete: PluginRouteShorthandMethod
   head: PluginRouteShorthandMethod; options: PluginRouteShorthandMethod; trace: PluginRouteShorthandMethod; query: PluginRouteShorthandMethod; all: PluginRouteShorthandMethod
   route<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(opts: PluginRouteOptions<RG, CC, SC> & { method: HTTPMethods | HTTPMethods[]; url: string; handler: PluginRouteHandler<RG, CC, SC> }): PluginApp
   addHook<K extends PluginHookName, Fn extends PluginHookSync[K] | PluginHookAsync[K] = PluginHookSync[K]>(name: K, hook: Fn extends unknown ? Fn extends (...args: never[]) => Promise<unknown> ? PluginHookAsync[K] : PluginHookSync[K] : Fn): PluginApp
+  addContentTypeParser(contentType: string | string[] | RegExp, parser: (req: PluginRequest, body: RawRequestDefaultExpression, done: (err: Error | null, body?: unknown) => void) => void): void
+  addContentTypeParser<T extends 'string' | 'buffer'>(contentType: string | string[] | RegExp, opts: { parseAs: T; bodyLimit?: number }, parser: (req: PluginRequest, body: T extends 'string' ? string : Buffer, done: (err: Error | null, body?: unknown) => void) => void): void
   register<O extends FastifyPluginOptions = FastifyPluginOptions>(plugin: PluginRegisterAsync<O>, opts?: PluginRegisterOptions<O>): PluginApp & SafePromiseLike<undefined>
   register<O extends FastifyPluginOptions = FastifyPluginOptions>(plugin: PluginRegisterCallback<O>, opts?: PluginRegisterOptions<O>): PluginApp & SafePromiseLike<undefined>
   register<O extends FastifyPluginOptions = FastifyPluginOptions>(plugin: Promise<{ default: PluginRegisterAsync<O> | PluginRegisterCallback<O> }>, opts?: PluginRegisterOptions<O>): PluginApp & SafePromiseLike<undefined>

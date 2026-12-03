@@ -130,6 +130,15 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   app.get('/i', { preHandler(request) { request.server.setNotFoundHandler(() => {}) } }, async () => ({}))
   // @ts-expect-error
   app.get('/j', { onSend(_request, reply, payload) { reply.server.addHook('onRoute', () => {}); return payload } }, async () => ({}))
+  // @ts-expect-error
+  app.get('/k', async (_request, reply) => { reply.code(200).server.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.get('/l', async (_request, reply) => { reply.header('x-test', '1').server.setNotFoundHandler(() => {}) })
+  // @ts-expect-error
+  app.addContentTypeParser('text/plain', (req, _payload, done) => { req.server.addHook('onRoute', () => {}); done(null) })
+  const sharedOpts = { schema: {}, errorHandler() {} }
+  // @ts-expect-error
+  app.get('/m', sharedOpts, async () => ({}))
   app.addHook('onRequest', async (request, reply) => { void request.id; void reply.statusCode }); app.addHook('preParsing', async (_req, _rep, payload) => payload)
   app.addHook('preValidation', (req, _rep, done) => { void req.url; done() }); app.addHook('preHandler', async () => {})
   app.addHook('preSerialization', async (_req, _rep, payload) => payload); app.addHook('onSend', async (_req, _rep, payload) => payload)
