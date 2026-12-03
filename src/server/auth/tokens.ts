@@ -51,24 +51,24 @@ export function verifyPasswordToken(db: Database.Database, token: string, now = 
 
 export function verifyPrincipal(db: Database.Database, token: string, now = Date.now()) {
   const row = verifyToken(db, token, ['access'], now)
-  return { userId: row.user_id, familyId: row.family_id, delegation: row.delegation_id === null ? null : {
+  return { userId: row.user_id, familyId: row.family_id, source: row.source, delegation: row.delegation_id === null ? null : {
     id: row.delegation_id, scopeJson: row.scope_json!, readOnly: !!row.read_only, expiresAt: row.delegation_expires_at!,
   } }
 }
 
 export function verifyFamilyPrincipal(db: Database.Database, familyId: string, now = Date.now()) {
-  const row = db.prepare(`SELECT f.user_id, f.expires_at, f.revoked_at, u.disabled, f.delegation_id,
+  const row = db.prepare(`SELECT f.user_id, f.expires_at, f.revoked_at, u.disabled, u.source, f.delegation_id,
     d.creator_id, d.scope_json, d.read_only, d.expires_at AS delegation_expires_at, d.revoked_at AS delegation_revoked_at
     FROM session_families f JOIN users u ON u.id = f.user_id LEFT JOIN delegations d ON d.id = f.delegation_id
     WHERE f.id = ?`).get(familyId) as { user_id: string, expires_at: number, revoked_at: number | null, disabled: number,
-      delegation_id: string | null, creator_id: string | null, scope_json: string | null, read_only: number | null,
+      source: 'local' | 'sso', delegation_id: string | null, creator_id: string | null, scope_json: string | null, read_only: number | null,
       delegation_expires_at: number | null, delegation_revoked_at: number | null } | undefined
   if (!row || row.revoked_at !== null || (row.delegation_id !== null &&
     (row.creator_id !== row.user_id || row.delegation_revoked_at !== null))) throw new ArtiumError('TOKEN_INVALID')
   if (row.expires_at <= now || (row.delegation_expires_at !== null && row.delegation_expires_at <= now)) throw new ArtiumError('TOKEN_EXPIRED')
   if (row.disabled) throw new ArtiumError('USER_DISABLED')
   if (row.delegation_id !== null) requireActiveDelegation(db, row.user_id, now)
-  return { userId: row.user_id, familyId, delegation: row.delegation_id === null ? null : {
+  return { userId: row.user_id, familyId, source: row.source, delegation: row.delegation_id === null ? null : {
     id: row.delegation_id, scopeJson: row.scope_json!, readOnly: !!row.read_only, expiresAt: row.delegation_expires_at!,
   } }
 }
@@ -81,7 +81,7 @@ function verifyUndelegated(db: Database.Database, token: string, types: readonly
 
 function verifyToken(db: Database.Database, token: string, types: readonly string[], now: number) {
   const row = db.prepare(`
-    SELECT tokens.user_id, tokens.family_id, tokens.type, tokens.expires_at, users.disabled, session_families.expires_at AS family_expires_at,
+    SELECT tokens.user_id, tokens.family_id, tokens.type, tokens.expires_at, users.disabled, users.source, session_families.expires_at AS family_expires_at,
       session_families.delegation_id, delegations.scope_json, delegations.read_only,
       delegations.expires_at AS delegation_expires_at, delegations.revoked_at AS delegation_revoked_at,
       delegations.creator_id FROM tokens
@@ -92,7 +92,7 @@ function verifyToken(db: Database.Database, token: string, types: readonly strin
       AND tokens.revoked_at IS NULL AND tokens.consumed_at IS NULL
       AND session_families.revoked_at IS NULL
   `).get(hashToken(token)) as { user_id: string, family_id: string, type: string, expires_at: number, family_expires_at: number, disabled: number,
-    delegation_id: string | null, scope_json: string | null, read_only: number | null, delegation_expires_at: number | null,
+    source: 'local' | 'sso', delegation_id: string | null, scope_json: string | null, read_only: number | null, delegation_expires_at: number | null,
     delegation_revoked_at: number | null, creator_id: string | null } | undefined
   if (!row || !types.includes(row.type)) throw new ArtiumError('TOKEN_INVALID')
   if (row.delegation_id !== null && (row.creator_id !== row.user_id || row.delegation_revoked_at !== null)) throw new ArtiumError('TOKEN_INVALID')

@@ -124,3 +124,12 @@ test.each([
   db.exec(sql)
   expect(() => checkTransferAccess(db, changedOwner, request.selection.operation, now)).toThrow(expect.objectContaining({ code }))
 })
+
+test('local sessions skip reauthentication while granted SSO sessions still require recent auth', () => {
+  db.prepare('UPDATE tools SET native_settings = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: [request.selection.operation] } }))
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: null }, request.selection.operation, now)).not.toThrow()
+  db.exec("UPDATE users SET source = 'sso', password_hash = NULL, must_change = 0 WHERE id = 'person'")
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: null }, request.selection.operation, now)).toThrow(expect.objectContaining({ code: 'REAUTH_REQUIRED' }))
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: now - 900000 }, request.selection.operation, now)).toThrow(expect.objectContaining({ code: 'REAUTH_REQUIRED' }))
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: now }, request.selection.operation, now)).not.toThrow()
+})

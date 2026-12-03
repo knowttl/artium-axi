@@ -90,7 +90,7 @@ Downloads are guarded writes despite their upstream GET methods.
 Expose each native download operation in the existing write switch's `supportedOperations`, `allowedOperations`, `unlocks` and `blocked` descriptions, off by default and never implicitly enabled by other Hybrid Analysis writes.
 Administrator configuration continues to require current administrator authority, recent authentication and expected revision, with CSRF protection for browser changes.
 Each user still needs tool policy access plus a fresh per-request scope.
-The [capability boundary](safety.md#delegated-sessions) owns delegated download authorization; transfers require a valid authenticated session and current administrator grants without per-request re-authentication.
+The [capability boundary](safety.md#delegated-sessions) owns delegated download authorization; local and delegated transfers require a valid authenticated session and current administrator grants without per-request password re-authentication, while SSO full sessions retain browser identity confirmation (`--sso`) under `src/server/config.ts`.
 Authentication never substitutes for preview, execute or exact target confirmation.
 The user's local destination is bound in hosted scope alongside native confirmation of the reserved server destination.
 Credential rotation, policy revocation, sign-out and session revocation invalidate pending transfers and prevent retrieval.

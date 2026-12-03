@@ -11,7 +11,7 @@ import type { Adapter } from './adapters/types.js'
 import { ArtifactStore } from './artifacts.js'
 import type { ArtifactArchive, ArtifactReservation } from './artifacts.js'
 import type { Audit } from './audit/audit.js'
-import { hashToken, verifyPrincipal } from './auth/tokens.js'
+import { hashToken, requireRecentAuth, verifyPrincipal } from './auth/tokens.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
 import { checkToolPolicy } from './policy/policy.js'
 import type { CredentialReference } from './store/credential-store.js'
@@ -54,7 +54,11 @@ export function registerTransfers(app: FastifyInstance, db: Database.Database, a
   function ownerFor(request: FastifyRequest): TransferOwner {
     const token = tokenFor(request)
     const principal = verifyPrincipal(db, token)
-    return { userId: principal.userId, sessionFamilyId: principal.familyId }
+    if (!principal.delegation && principal.source === 'sso') {
+      const ticket = request.headers['x-artium-reauth-ticket']
+      requireRecentAuth(db, token, typeof ticket === 'string' ? ticket : '')
+    }
+    return { userId: principal.userId, sessionFamilyId: principal.familyId, reauthenticatedAt: Date.now() }
   }
   function revision(credential: CredentialReference): number {
     const row = db.prepare('SELECT revision FROM credentials WHERE tool = ? AND id = ?').get(credential.tool, credential.id) as { revision: number } | undefined
@@ -63,8 +67,8 @@ export function registerTransfers(app: FastifyInstance, db: Database.Database, a
   }
   function access(entry: Entry) {
     const scope = entry.reservation.scope
-    checkTransferAccess(db, { userId: scope.userId, sessionFamilyId: scope.sessionFamilyId },
-      scope.selection.operation, Date.now(), entry.credential.id)
+    checkTransferAccess(db, { userId: scope.userId, sessionFamilyId: scope.sessionFamilyId,
+      reauthenticatedAt: Date.now() }, scope.selection.operation, Date.now(), entry.credential.id)
     checkToolPolicy(db, scope.userId, entry.credential.tool, entry.credential.id)
     if (entry.executing && (db.prepare('SELECT read_only FROM credentials WHERE id = ? AND tool = ?').get(entry.credential.id, entry.credential.tool) as { read_only: number } | undefined)?.read_only) throw new ArtiumError('FLAG_BLOCKED')
     if (revision(entry.credential) !== scope.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')

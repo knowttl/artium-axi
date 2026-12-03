@@ -35,7 +35,7 @@ export async function deliverPrivateResult(createClient: () => Client,
   try {
     await client.authenticated('/v1/me', 'GET')
     await client.transferSession(token => client.artifact(`/v1/results/${result.tool}/${encodeURIComponent(result.operation)}/${result.id}`,
-      undefined, token, Date.now() + DEFAULT_REQUEST_DEADLINE_MS, async (response, signal) => {
+      undefined, token, '', Date.now() + DEFAULT_REQUEST_DEADLINE_MS, async (response, signal) => {
         const chunks: Buffer[] = []
         let size = 0
         try {

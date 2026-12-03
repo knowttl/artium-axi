@@ -31,6 +31,7 @@ export function accountProps(db: Database.Database, current: BrowserSession, rep
       archive_bytes: number | null, archive_sha256: string | null, outcome: string, client_save_outcome: string,
       native_journal_result: string | null, delivered: number }[]
   const has = (name: string) => tools.some(tool => tool.name === name)
+  const sso = current.source === 'sso' ? ' --sso' : ''
   const download = `export ARTIUM_AXI_URL=${shellQuote(origin)}
 curl --fail --output artium-axi.mjs "$ARTIUM_AXI_URL/cli/artium-axi.mjs" &&
 curl --fail --output artium-axi.mjs.sha256 "$ARTIUM_AXI_URL/cli/artium-axi.mjs.sha256" &&
@@ -56,14 +57,14 @@ chmod 755 artium-axi.mjs`
       ],
       sections: [
         ...has('hybrid-axi') ? [{ title: 'Hybrid Analysis archive saving', before: [],
-          command: 'artium-axi download --operation report-download-bin --selector <report-id> --type bin --destination /controlled/artifacts/new-archive.bin',
+          command: `artium-axi download --operation report-download-bin --selector <report-id> --type bin --destination /controlled/artifacts/new-archive.bin${sso}`,
           after: [['HTTP 403 with KEY_LEVEL_RESTRICTED requires vetted-account download access. PERMISSION_DENIED with unknown key level does not prove restriction. Administrator write settings cannot grant upstream entitlement. Never retry another key or route.']] }] : [],
         ...has('checkpoint-axi') ? [{ title: 'Check Point email and attachment saving',
           before: [['Select email.download (type email or original), attachment.download (type attachment; selector entity-id/attachment-id) or attachment.download-all (type zip). Each requires its own administrator selection. Check Point uses host-owned confirmation and evidence, a 50 MiB cap, mandatory upstream SHA-256 and independent host byte verification. It has no native download journal. Scope and email/ZIP hash availability remain uncommissioned; ZIP responses may be partial.']],
-          command: 'artium-axi download --operation email.download --selector <entity-id> --type email --destination /controlled/artifacts/new-message.eml', after: [] }] : [],
+          command: `artium-axi download --operation email.download --selector <entity-id> --type email --destination /controlled/artifacts/new-message.eml${sso}`, after: [] }] : [],
         ...has('mg-axi') ? [{ title: 'Microsoft Graph mail saving',
           before: [[`${transferWarningFor('mail.message.export')} Select mail.message.export with type mime and selector mailbox/message-id, or mail.attachment.save with type attachment and selector mailbox/message-id/attachment-id. Each requires the mail pack, application sign-in, its exact administrator-selected operation and scoped Exchange Application Mail.Read. Host-owned confirmation binds the destination and selection; native journal and SHA-256 are verified before retrieval. Audit selectors are hashed.`]],
-          command: 'artium-axi download --operation mail.message.export --selector <mailbox>/<message-id> --type mime --destination /controlled/artifacts/new-message.eml', after: [] }] : [],
+          command: `artium-axi download --operation mail.message.export --selector <mailbox>/<message-id> --type mime --destination /controlled/artifacts/new-message.eml${sso}`, after: [] }] : [],
         ...has('beyondtrust-axi') ? [{ title: 'BeyondTrust endpoint content saving',
           before: [['Select computer.log.download, policy.download or policy.revision.download with type content and a UUID selector; api-definition.download uses type yaml and selector api. Each operation requires administrator selection. Host-owned confirmation binds the destination and selection; native SHA-256 and bytes are independently verified, with no native download journal. Maximum 50 MiB; save only.']],
           command: null, after: [] }] : [],

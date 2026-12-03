@@ -15,7 +15,7 @@ import { createApp } from '../../src/server/app.js'
 import { ArtifactStore, artifactDefaults } from '../../src/server/artifacts.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
-import { exchangeDelegation } from '../../src/server/auth/tokens.js'
+import { exchangeDelegation, issueRecentAuthTicket } from '../../src/server/auth/tokens.js'
 import { createDelegation, revokeDelegation } from '../../src/server/auth/delegations.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
@@ -367,6 +367,50 @@ test('HTTP transfer routes succeed with only a valid bearer session and still en
   expect((await ungranted.json()).error.code).toBe('TOOL_NOT_GRANTED')
 })
 
+test('granted SSO session requires a recent-auth ticket for prepare, execute, retrieve and receipt', async () => {
+  db.prepare("UPDATE users SET source = 'sso', password_hash = NULL, must_change = 0 WHERE id = ?").run(user)
+  const ssoToken = issueTestAccessToken(db, user)
+  const withoutTicket = { authorization: `Bearer ${ssoToken}`, 'content-type': 'application/json', 'accept-encoding': 'identity' }
+  const deniedPrepare = await post('prepare', body(), withoutTicket)
+  expect(deniedPrepare.status).toBe(401)
+  expect((await deniedPrepare.json()).error.code).toBe('REAUTH_REQUIRED')
+
+  const withTicket = { ...withoutTicket, 'x-artium-reauth-ticket': issueRecentAuthTicket(db, ssoToken).ticket }
+  const preparedResponse = await post('prepare', body(), withTicket)
+  expect(preparedResponse.status).toBe(200)
+  const prepared = await preparedResponse.json() as { transferId: string, confirm: string }
+  const retrieval = { ...body(), transferId: prepared.transferId }
+  expect((await post('status', retrieval, withTicket)).status).toBe(200)
+  const executedResponse = await post('execute', { ...retrieval, execute: true, confirm: prepared.confirm }, withTicket)
+  expect(executedResponse.status).toBe(200)
+  const archive = (await executedResponse.json()).archive
+  const retrievedResponse = await post('retrieve', retrieval, withTicket)
+  expect(retrievedResponse.status).toBe(200)
+  expect(Buffer.from(await retrievedResponse.arrayBuffer())).toEqual(Buffer.alloc(257, 0xa5))
+  expect((await post('receipt', { ...retrieval, archive, saveOutcome: 'verified-save' }, withTicket)).status).toBe(204)
+})
+
+test.each<[string, Record<string, unknown>]>([
+  ['execute', { execute: true, confirm: 'synthetic-confirmation' }],
+  ['retrieve', {}],
+  ['receipt', { archive: { archiveBytes: 1, archiveSha256: 'c'.repeat(64) }, saveOutcome: 'verified-save' }],
+  ['cancel', {}],
+  ['status', {}],
+])('SSO %s requires a valid recent-auth ticket and deletes denied owner bytes', async (action, input) => {
+  db.prepare("UPDATE users SET source = 'sso', password_hash = NULL, must_change = 0 WHERE id = ?").run(user)
+  const ssoToken = issueTestAccessToken(db, user)
+  const withTicket = { authorization: `Bearer ${ssoToken}`, 'content-type': 'application/json', 'accept-encoding': 'identity',
+    'x-artium-reauth-ticket': issueRecentAuthTicket(db, ssoToken).ticket }
+  const prepared = await (await post('prepare', body(), withTicket)).json() as { transferId: string, confirm: string }
+  const executed = await post('execute', { ...body(), transferId: prepared.transferId, execute: true, confirm: prepared.confirm }, withTicket)
+  expect(executed.status).toBe(200)
+  const denied = await post(action, { ...body(), transferId: prepared.transferId, ...input },
+    { ...withTicket, 'x-artium-reauth-ticket': 'CANARY-invalid-ticket' })
+  expect(denied.status).toBe(401)
+  expect((await denied.json()).error.code).toBe('REAUTH_REQUIRED')
+  expect(await readdir(root)).toEqual([])
+})
+
 test.each(reportSelections)('$operation preserves its native type and opaque archive through real HTTP', async selection => {
   db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'")
     .run(JSON.stringify({ writes: { allowWrites: true, operations: [selection.operation] } }))
@@ -487,7 +531,7 @@ test('real retrieval disconnect interrupts delivery and deletes the completed fi
   const client = new Client({ ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory })
   let received = false
   await expect(client.artifact('/v1/transfers/hybrid/retrieve', { ...body(), transferId: transfer.transferId },
-    token, transfer.expiresAt, async response => {
+    token, '', transfer.expiresAt, async response => {
       for await (const _chunk of response) { received = true; client.cancel() }
     })).rejects.toThrow()
   expect(received).toBe(true)
@@ -525,7 +569,7 @@ test.each(['local', 'sso'])('browser %s account offers guidance and metadata wit
   expect(html).toContain('artium-axi download --help')
   expect(html).not.toContain('Hosted download operations remain unavailable until adapter enablement.')
   expect(html).toContain('Downloads require administrator selection of the requested write operation and a configured dedicated artifact mount.')
-  expect(html).toContain('<pre class="code">artium-axi download --operation report-download-bin --selector &lt;report-id&gt; --type bin --destination /controlled/artifacts/new-archive.bin</pre>')
+  expect(html).toContain(`<pre class="code">artium-axi download --operation report-download-bin --selector &lt;report-id&gt; --type bin --destination /controlled/artifacts/new-archive.bin${source === 'sso' ? ' --sso' : ''}</pre>`)
   expect(html).toContain(selection.selector)
   expect(html).toContain('unconfirmed')
   expect(html).not.toContain('href="/v1/transfers')

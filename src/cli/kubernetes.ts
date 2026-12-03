@@ -131,7 +131,7 @@ export async function kubernetesHosted(args: string[], createClient: () => Clien
     const archive = { archiveBytes: file.bytes, archiveSha256: file.sha256 }
     try {
       await current().transferSession(token => current().artifact(`${path}/${group === 'workspace' ? 'files' : 'artifacts'}/${file.path.split('/').map(encodeURIComponent).join('/')}`,
-        undefined, token, status.expiresAt, (response, signal) => destination.save(response, archive, signal), 'GET'))
+        undefined, token, '', status.expiresAt, (response, signal) => destination.save(response, archive, signal), 'GET'))
       print({ ...file, saveOutcome: 'verified-save' })
     } finally { await destination.close() }
     return true

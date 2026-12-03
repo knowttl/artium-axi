@@ -194,7 +194,7 @@ Ordinary data results, including AWX stdout downloads and Technitium zone, allow
 Delegated protected results are bound to the exchanged session family; another exchange of the same reusable token cannot retrieve them.
 Delegated `artium-axi download` requires a writable token with the exact transfer operation selected at minting.
 Tool-wide grants and read-only tokens do not authorize downloads.
-The administrator's operation grant, confirmation and SHA-256 checks remain required, and transfer audit records identify the token.
+Recent authentication is not required for local or delegated transfers (SSO full sessions retain browser identity confirmation via `--sso`); the administrator's operation grant, confirmation and SHA-256 checks remain required, and transfer audit records identify the token.
 The [shared classifier](../src/server/adapters/classify.ts) and [adapter regression tests](../src/server/adapters/classify.test.ts) define and exercise the classification boundary.
 
 ## BeyondTrust Endpoint Privilege Management

@@ -308,7 +308,8 @@ The CLI checks the destination before preparation or execution; it never overwri
 Preview supplies `--operation`, `--selector`, `--type` and `--destination` without `--execute`.
 Review the warning, exact selection, local destination, limits, expiry and native confirmation returned by preview.
 Then repeat the exact selection and destination with `--transfer <transferId> --execute --confirm <exact-confirm>`.
-Both invocations use the active authenticated session without per-request password or browser re-authentication; see the [delegated download boundary](safety.md#delegated-sessions) for delegated token requirements.
+For SSO full sessions, pass `--sso` on both invocations for browser identity confirmation.
+Local full sessions and delegated sessions omit `--sso` and do not require per-request password re-authentication; see the [delegated download boundary](safety.md#delegated-sessions) for delegated token requirements.
 
 Retrieval writes a private temporary file, verifies the advertised size and archive SHA-256, then atomically publishes to the confirmed destination without overwrite or symlink traversal.
 Bytes never appear in command output.

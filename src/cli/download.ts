@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { encode } from '@toon-format/toon'
 import { ZodError } from 'zod'
-import { transferExecuteSchema, transferLimits, transferPrepareSchema, transferPreviewSchema, transferRoutesFor,
+import { deviceStartResponseSchema, meResponseSchema, reauthResponseSchema, ssoReauthResponseSchema,
+  transferExecuteSchema, transferLimits, transferPrepareSchema, transferPreviewSchema, transferRoutesFor,
   transferTool, transferStatusSchema, transferWarningFor } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { artifactDestination } from './artifact-save.js'
@@ -18,7 +20,7 @@ export async function download(args: string[], output: (text: string) => void, m
   const flags = new Map<string, string>()
   for (let index = 0; index < args.length; index++) {
     const name = args[index]
-    if (name === '--execute') flags.set(name, 'true')
+    if (['--execute', '--sso'].includes(name)) flags.set(name, 'true')
     else flags.set(name, args[++index])
   }
   const destination = flags.get('--destination') ?? ''
@@ -43,12 +45,32 @@ export async function download(args: string[], output: (text: string) => void, m
   process.once('SIGTERM', interrupt)
   try {
     await client.transferSession(async token => {
-      const request = (path: string, body: unknown) => client.request(path, 'POST', body, token)
+      let ticket = ''
+      if (flags.has('--sso')) {
+        const delegated = 'delegation' in meResponseSchema.parse(await client.request('/v1/me', 'GET', undefined, token))
+        if (delegated) throw new ArtiumError('INVALID_INPUT')
+        let proof: unknown
+        const start = deviceStartResponseSchema.parse(await client.request('/v1/auth/reauth', 'POST', {}, token))
+        if (start.verificationUri !== client.serverUrl + '/device') throw new ArtiumError('INVALID_RESPONSE')
+        managed?.protect(start.deviceCode)
+        announce({ status: 'approval-required', open: start.verificationUri, code: start.userCode, expiresAt: start.expiresAt })
+        while (Date.now() < start.expiresAt) {
+          try {
+            proof = ssoReauthResponseSchema.parse(await client.request('/v1/auth/reauth', 'POST', { deviceCode: start.deviceCode }, token))
+            if (reauthResponseSchema.safeParse(proof).success) break
+          } catch (error) { if (!(error instanceof ArtiumError) || error.code !== 'DEVICE_POLL_LIMITED') throw error }
+          await delay(Math.min(start.intervalMs, Math.max(0, start.expiresAt - Date.now())))
+        }
+        ticket = reauthResponseSchema.parse(proof).ticket
+        managed?.protect(ticket)
+      }
+      const headers = ticket ? { 'x-artium-reauth-ticket': ticket } : undefined
+      const request = (path: string, body: unknown) => client.request(path, 'POST', body, token, false, headers)
       if (!execution) {
         const preview = transferPreviewSchema.parse(await request(transferRoutes.prepare.path, input.data))
         if (preview.targetDigest !== input.data.targetDigest) throw new ArtiumError('INVALID_RESPONSE')
         announce({ ...input.data.selection, destination, limits: transferLimits, ...preview, saveOutcome: 'unconfirmed',
-          next: 'Repeat this exact selection and destination with --transfer <transferId> --execute --confirm <exact confirm>. No automatic retries.' })
+          next: `Repeat this exact selection and destination with --transfer <transferId> --execute --confirm <exact confirm>${flags.has('--sso') ? ' --sso' : ''}. No automatic retries.` })
         return
       }
       const retrieval = { ...input.data, transferId: execution.transferId }
@@ -64,7 +86,7 @@ export async function download(args: string[], output: (text: string) => void, m
         if (status.transferId !== execution.transferId || status.expiresAt !== pending.expiresAt
           || status.outcome !== 'ready' || !status.archive) throw new ArtiumError('INVALID_RESPONSE')
         archive = status.archive
-        await client.artifact(transferRoutes.retrieve.path, retrieval, token, status.expiresAt,
+        await client.artifact(transferRoutes.retrieve.path, retrieval, token, ticket, status.expiresAt,
           (response, signal) => local.save(response, archive!, signal))
         saved = true
         await local.close()

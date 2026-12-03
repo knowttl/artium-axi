@@ -114,10 +114,10 @@ test('saving guidance appears for tools that save files, names only those tools,
   expect(row.childNodes.filter((child): child is Element => 'tagName' in child).map(words)).toEqual(['hybrid-axi', 'bin', 'a'.repeat(64), 'Unknown', 'Unknown', 'Unknown', 'Unconfirmed', 'preview', 'unconfirmed'])
 })
 
-test('the saving examples of an SSO account omit the removed SSO download flag', async () => {
+test('the saving examples of an SSO account carry the SSO flag', async () => {
   grant('hybrid-axi')
   db.prepare("UPDATE users SET source = 'sso', password_hash = NULL WHERE id = ?").run(owner)
-  expect((await account()).blocks).toContain('artium-axi download --operation report-download-bin --selector <report-id> --type bin --destination /controlled/artifacts/new-archive.bin')
+  expect((await account()).blocks).toContain('artium-axi download --operation report-download-bin --selector <report-id> --type bin --destination /controlled/artifacts/new-archive.bin --sso')
 })
 
 test('with no transfers the saving guidance says none were recorded', async () => {
