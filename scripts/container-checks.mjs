@@ -15,7 +15,7 @@ export function builderRunArgs({ builder, root, token }) {
 }
 
 export async function runContainerChecks(argv = process.argv.slice(2), options = {}) {
-const { build = true } = options
+const { build = !argv.includes('--no-build') } = options
 const root = fileURLToPath(new URL('../', import.meta.url))
 process.chdir(root)
 const builder = `artium-test-build-${randomUUID()}`

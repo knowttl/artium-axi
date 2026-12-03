@@ -155,3 +155,22 @@ linuxTest('read-only or unwritable cache directory still installs verified downl
   expect(statSync(destination).mode & 0o111).not.toBe(0)
   expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
 })
+
+linuxTest('existing directory at cache path is preserved intact while verified download still installs', async () => {
+  const xdgCache = mkdtempSync(join(workdir, 'cache-dir-collision-'))
+  const cacheDir = defaultCacheDir({ XDG_CACHE_HOME: xdgCache })
+  const cachePath = join(cacheDir, `${archiveSha256}.tar.gz`)
+  const sentinel = join(cachePath, 'keep.txt')
+  mkdirSync(cachePath, { recursive: true })
+  writeFileSync(sentinel, 'preserve-me')
+  const destination = join(workdir, 'gh-dir-collision')
+
+  const result = await installGh(sourcePath, destination, { env: { ...process.env, XDG_CACHE_HOME: xdgCache } })
+
+  expect(result.cacheHit).toBe(false)
+  expect(requests).toBe(1)
+  expect(statSync(cachePath).isDirectory()).toBe(true)
+  expect(readFileSync(sentinel, 'utf8')).toBe('preserve-me')
+  expect(statSync(destination).mode & 0o111).not.toBe(0)
+  expect(execFileSync(destination, ['help', 'environment'], { encoding: 'utf8' })).toContain('GH_TELEMETRY')
+})

@@ -30,16 +30,7 @@ async function writeCacheAtomic(cacheDir, cachePath, bytes, expectedSha256) {
   const staged = join(cacheDir, `.${expectedSha256}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
   try {
     await writeFile(staged, bytes)
-    try {
-      await rename(staged, cachePath)
-    } catch (error) {
-      if (error?.code === 'EISDIR' || error?.code === 'ENOTDIR') {
-        await rm(cachePath, { recursive: true, force: true })
-        await rename(staged, cachePath)
-      } else {
-        throw error
-      }
-    }
+    await rename(staged, cachePath)
   } catch (error) {
     await rm(staged, { force: true }).catch(() => {})
     throw error

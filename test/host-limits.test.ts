@@ -40,9 +40,12 @@ beforeEach(() => {
   state.requests = []
 })
 
+const originalArgv = process.argv
+
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
+  process.argv = originalArgv
   process.exitCode = undefined
 })
 
@@ -51,12 +54,10 @@ test.each([
   'scripts/container-checks.mjs',
 ])(
   '%s requests four CPUs from a four-CPU Docker daemon', async script => {
-    const mod = await import(new URL(`../${script}`, import.meta.url).href) as {
-      runBuildFakeServiceImage?: (argv?: string[]) => void
-      runContainerChecks?: (argv?: string[], options?: { build?: boolean }) => Promise<void>
-    }
-    if (mod.runBuildFakeServiceImage) mod.runBuildFakeServiceImage([])
-    else if (mod.runContainerChecks) await mod.runContainerChecks([], { build: false })
+    process.argv = script === 'scripts/container-checks.mjs'
+      ? [process.execPath, script, '--no-build']
+      : [process.execPath, script]
+    await import(new URL(`../${script}`, import.meta.url).href)
     const run = state.requests.find(args => args[0] === 'run')!
     expect(run).toBeDefined()
     expect(run[run.indexOf('--cpus') + 1]).toBe('4')
