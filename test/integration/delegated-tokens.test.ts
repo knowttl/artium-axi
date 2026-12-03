@@ -9,7 +9,6 @@ import { pathToFileURL } from 'node:url'
 import type { Readable, Writable } from 'node:stream'
 import type Database from 'better-sqlite3'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Adapter } from '../../src/server/adapters/types.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -20,6 +19,7 @@ import { SharedIdentityResolver } from '../../src/server/policy/identity-resolve
 import { copyClientInput } from '../fixtures/client-inputs.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
+import type { Adapter } from '../../src/server/adapters/types.js'
 import { createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
@@ -33,13 +33,12 @@ import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
 import { checkDelegation, classifyDelegatedCommand, createDelegation } from '../../src/server/auth/delegations.js'
-import { exchangeDelegation, issueRecentAuthTicket, verifyPrincipal } from '../../src/server/auth/tokens.js'
+import { exchangeDelegation, verifyPrincipal } from '../../src/server/auth/tokens.js'
 import { ArtiumError } from '../../src/shared/errors.js'
 import { decode } from '@toon-format/toon'
 import { SessionStore } from '../../src/cli/session.js'
 import type { ToolName } from '../../src/server/store/credential-store.js'
 import proxmoxInventory from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
-
 
 let sharedDir: string
 let directory: string
@@ -50,15 +49,9 @@ let bundle: string
 let auditLines: string[]
 let credentials: ReturnType<typeof createCredentialStore>
 let resetStore: (targetDb?: Database.Database) => void
-let ownerAccessToken: string
-let ownerTicket: string
 let sharedAdapters: Adapter<unknown>[] = []
 const password = 'CANARY-local-password'
 const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-
-function ownerAdminHeaders() {
-  return { authorization: `Bearer ${ownerAccessToken}`, 'x-artium-reauth-ticket': ownerTicket }
-}
 
 function useSharedApp(name: string, buildAdapters: () => Adapter<unknown>[] | Promise<Adapter<unknown>[]>, listen = false) {
   let suiteApp: ReturnType<typeof createApp>
@@ -90,7 +83,6 @@ function useSharedApp(name: string, buildAdapters: () => Adapter<unknown>[] | Pr
 
   afterEach(() => {
     rmSync(directory, { recursive: true, force: true })
-    rmSync(join(sharedDir, 'k8s-requests'), { recursive: true, force: true })
     vi.useRealTimers()
   })
 
@@ -100,29 +92,21 @@ function useSharedApp(name: string, buildAdapters: () => Adapter<unknown>[] | Pr
 }
 
 function useFreshApp() {
-  let defaultApp: ReturnType<typeof createApp> | undefined
-
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     resetStore(db)
     directory = mkdtempSync(join(sharedDir, 'case-'))
     auditLines = []
     const runner = await Runner.create(join(directory, 'calls'))
-    defaultApp = createApp({ db, runner, audit: new Audit(db, Date.now, line => auditLines.push(line)),
+    app = createApp({ db, runner, audit: new Audit(db, Date.now, line => auditLines.push(line)),
       adapters: [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), true)], environment: {},
       resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
-    app = defaultApp
     url = await app.listen({ host: '127.0.0.1', port: 0 })
   })
 
   afterEach(async () => {
-    if (app && app !== defaultApp) await app.close()
-    if (defaultApp) {
-      await defaultApp.close()
-      defaultApp = undefined
-    }
+    if (app) await app.close()
     rmSync(directory, { recursive: true, force: true })
-    rmSync(join(sharedDir, 'k8s-requests'), { recursive: true, force: true })
     vi.useRealTimers()
   })
 }
@@ -135,8 +119,6 @@ beforeAll(async () => {
   db.exec("UPDATE users SET administrator = 1; UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'")
   credentials = createCredentialStore(db, provider)
   credentials.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-secret', region: 'us-2' }, 0, 'synthetic-development-user', Date.now())
-  ownerAccessToken = issueTestAccessToken(db, 'synthetic-development-user')
-  ownerTicket = issueRecentAuthTicket(db, ownerAccessToken).ticket
   db.exec('DELETE FROM audit')
   resetStore = createStoreSnapshot(db)
 })
@@ -187,7 +169,7 @@ const nestedInput = JSON.stringify({ api: { node: 'synthetic-node', commands: JS
 const batchConfirmation = `00000000-0000-4000-8000-000000000001.${'a'.repeat(64)}`
 
 describe('SQLite-only delegated tokens: falcon app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-falcon-app', () => [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), true)], true)
+  useSharedApp('sqlite-only-delegated-tokens-falcon-app', () => [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), true)], false)
 
   test('cookie-session token mutations require CSRF protection', async () => {
     const browser = createBrowserSession(db, 'synthetic-development-user', 'synthetic-csrf')
@@ -201,29 +183,8 @@ describe('SQLite-only delegated tokens: falcon app', () => {
 
 })
 
-describe('SQLite-only delegated tokens: az app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-az-app', () => [createAzAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'az-writes.log'))], false)
-
-  test.each([
-    { pattern: '*' },
-    { pattern: 'defender alerts *' },
-    { pattern: 'monitor *' },
-    { pattern: 'security *' },
-    { pattern: 'security alert list *' },
-  ])('minting refuses $pattern and cannot store its scope (R25)', async ({ pattern }) => {
-    db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true}', 'az-axi')
-    const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
-      headers: ownerAdminHeaders(), payload: { label: 'Synthetic',
-        scope: { tools: [{ tool: 'az-axi', commands: [pattern] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
-    expect(minted.statusCode, minted.body).toBe(400)
-    expect(minted.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'Wildcards are not supported yet.' } })
-    expect(db.prepare('SELECT count(*) AS count FROM delegations').get()).toEqual({ count: 0 })
-  })
-
-})
-
 describe('SQLite-only delegated tokens: proxmox app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-proxmox-app', () => [createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'proxmox-writes.log'))], true)
+  useSharedApp('sqlite-only-delegated-tokens-proxmox-app', () => [createProxmoxAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'proxmox-writes.log'))], false)
 
   test.each([
     { commands: ['create /access/users/{userid}/token/{tokenid}'],
@@ -239,7 +200,7 @@ describe('SQLite-only delegated tokens: proxmox app', () => {
       0, 'synthetic-development-user', Date.now())
     const adapter = sharedAdapters[0]!
     const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600000 }, [adapter!])
+      scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600000 }, [adapter])
     const response = await app.inject({ method: 'POST', url: '/v1/tools/proxmox-axi/run',
       headers: { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }, payload: request })
     expect(response.statusCode).toBe(403)
@@ -270,48 +231,45 @@ describe('SQLite-only delegated tokens: proxmox app', () => {
     }), 'proxmox-axi')
     const adapter = sharedAdapters[0]!
     const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
+      scope: { tools: [{ tool: 'proxmox-axi', commands }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
     const exchanged = exchangeDelegation(db, minted.token)
     const response = await app.inject({ method: 'POST', url: '/v1/tools/proxmox-axi/run',
       headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: request })
     expect(response.json()).toMatchObject({ error: { code } })
   })
 
-  test.each(['get /version', 'create /access/users/{userid}/token/{tokenid}'])('minting preserves the exact Proxmox route %s (R1)', async command => {
-    addDiscoveryInstance('proxmox-axi')
-    db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run(JSON.stringify({
-      hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations } }), 'proxmox-axi')
-    const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
-      headers: ownerAdminHeaders(), payload: { label: 'Synthetic',
-        scope: { tools: [{ tool: 'proxmox-axi', commands: [command] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
-    expect(minted.statusCode, minted.body).toBe(200)
-    const exchanged = exchangeDelegation(db, minted.json().token)
-    const tools = await app.inject({ url: '/v1/tools', headers: { authorization: `Bearer ${exchanged.accessToken}` } })
-    expect(tools.json().tools[0].commands).toContain(command)
-  })
-
-  test('managed Proxmox stream help requires the selected operation', async () => {
-    addDiscoveryInstance('proxmox-axi')
-    db.exec("UPDATE tools SET enabled = 1 WHERE name = 'proxmox-axi'")
-    const adapter = sharedAdapters[0]!
-    const delegation = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'proxmox-axi', commands: ['transfer get /nodes/{node}/rrd'] }] },
-      readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
-    const session = exchangeDelegation(db, delegation.token)
-    const allowed = await cli(['--managed-session', 'proxmox-axi', 'stream', '--', 'transfer', 'get', '/nodes/{node}/rrd', '--help'], '', 'agent', false, {}, session)
-    expect(allowed.code, allowed.stdout).toBe(0)
-    expect(allowed.stdout).toContain('transfer get /nodes/{node}/rrd')
-    const refused = await cli(['--managed-session', 'proxmox-axi', 'stream', 'limits', '--help'], '', 'agent', false, {}, session)
-    expect(refused.stdout).toContain('DELEGATED_SCOPE_DENIED')
-    expect(refused.code).toBe(1)
-  })
-
 })
 
-describe('SQLite-only delegated tokens: gh app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-gh-app', () => [createGhAdapter(new EmbeddedSecretSource(credentials))], false)
+describe('delegated tokens with in-memory delegated-read registry', () => {
+  useFreshApp()
+
+  test.each<{ tool: 'proxmox-axi' | 'unifi-axi', args: string[], allowed: string, blocked: string, parse?: (text: string) => unknown }>([
+    { tool: 'unifi-axi', args: ['commands'], allowed: 'info', blocked: 'device adopt' },
+    { tool: 'proxmox-axi', args: ['help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute' },
+    { tool: 'proxmox-axi', args: ['inventory'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute' },
+    { tool: 'proxmox-axi', args: ['--format', 'json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
+    { tool: 'proxmox-axi', args: ['--format=json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
+  ])('$tool API discovery $args is filtered before credentials (R21)', async ({ tool, args, allowed, blocked, parse = decode }) => {
+    await app.close()
+    addDiscoveryInstance(tool)
+    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+    const source = new EmbeddedSecretSource(credentials)
+    const adapter = tool === 'proxmox-axi' ? createProxmoxAdapter(source) : createUnifiAdapter(source)
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-listings')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools: [{ tool }] },
+      readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    const exchanged = exchangeDelegation(db, minted.token)
+    const response = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`,
+      headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: { args } })
+    expect(response.statusCode, response.body).toBe(200)
+    const output = parse(response.json().stdout) as { commands: string[] }
+    expect(output.commands).toContain(allowed)
+    expect(output.commands).not.toContain(blocked)
+  })
 
   test('delegated GitHub help lists permitted commands across instances', async () => {
+    await app.close()
     const tool = 'gh-axi' as const
     const actor = 'synthetic-development-user'
     db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
@@ -319,9 +277,12 @@ describe('SQLite-only delegated tokens: gh app', () => {
       credentials.createInstance(tool, { name, description: '' },
         { origin: 'https://git.synthetic.test', auth: 'token', token: 'CANARY-gh-help-token' }, actor, Date.now())
     }
-    const adapter = sharedAdapters[0]!
+    const adapter = createGhAdapter(new EmbeddedSecretSource(credentials))
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-scoped-help')), audit: new Audit(db),
+      adapters: [adapter], environment: {},
+      resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
     const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: true, reusable: false, expiresAt: Date.now() + 600_000,
-      scope: { tools: [{ tool, commands: ['issue list'], instances: ['east'] }, { tool, commands: ['pr list'], instances: ['west'] }] } }, [adapter!])
+      scope: { tools: [{ tool, commands: ['issue list'], instances: ['east'] }, { tool, commands: ['pr list'], instances: ['west'] }] } }, [adapter])
     const response = await app.inject({ method: 'POST', url: '/v1/tools/gh-axi/run',
       headers: { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` },
       payload: { instance: 'west', args: ['--help'] } })
@@ -329,23 +290,8 @@ describe('SQLite-only delegated tokens: gh app', () => {
     expect(decode(response.json().stdout)).toMatchObject({ commands: ['issue list', 'pr list'] })
   })
 
-})
-
-describe('SQLite-only delegated tokens: tenable app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-tenable-app', () => {
-    const created = createTenableAdapter(new EmbeddedSecretSource(credentials), join(sharedDir, 'tenable-writes.log'))
-    const prepare = created.prepare.bind(created)
-    created.prepare = async (...input) => {
-      const call = await prepare(...input)
-      return { ...call, executable: process.execPath,
-        args: ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
-          join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
-        environment: { ...call.environment, ARTIUM_TEST_EGRESS_LOG: join(sharedDir, 'egress.log') } }
-    }
-    return [created]
-  }, false)
-
   test('delegated Tenable help requires a raw write grant on the selected instance', async () => {
+    await app.close()
     const tool = 'tenable-axi' as const
     const actor = 'synthetic-development-user'
     db.prepare("UPDATE tools SET enabled = 1, raw_api_mode = 'read-writes' WHERE name = ?").run(tool)
@@ -354,11 +300,22 @@ describe('SQLite-only delegated tokens: tenable app', () => {
       credentials.createInstance(tool, { name, description: '' }, { accessKey: 'CANARY-access', secretKey: 'CANARY-secret' }, actor, Date.now())
     }
     db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
-    const adapter = sharedAdapters[0]!
+    const adapter = createTenableAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
+    const prepare = adapter.prepare.bind(adapter)
+    adapter.prepare = async (...input) => {
+      const call = await prepare(...input)
+      return { ...call, executable: process.execPath,
+        args: ['--import', join(process.cwd(), 'test/fake-service/no-egress.mjs'),
+          join(process.cwd(), 'tools/node_modules/@knowttl/tenable-axi/bin/tenable-axi.js'), ...call.args],
+        environment: { ...call.environment, ARTIUM_TEST_EGRESS_LOG: join(directory, 'egress.log') } }
+    }
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-raw-help')), audit: new Audit(db),
+      adapters: [adapter], environment: {},
+      resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
     const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
       scope: { tools: [{ tool, commands: ['raw get', 'raw write'], instances: ['east'] },
         { tool, commands: ['raw get'], instances: ['west'] },
-        { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter!])
+        { tool, commands: ['raw write'], instances: ['west'], apiWrites: true }] } }, [adapter])
     const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
     const help = async (instance: string) => {
       const response = await app.inject({ method: 'POST', url: '/v1/tools/tenable-axi/run', headers,
@@ -380,177 +337,8 @@ describe('SQLite-only delegated tokens: tenable app', () => {
     expect(await help('west')).toMatchObject({ commands: ['raw get'] })
   })
 
-})
-
-describe('SQLite-only delegated tokens: kubernetes hosted app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-kubernetes-hosted-app', async () => [await createKubernetesAdapter(new EmbeddedSecretSource(credentials), join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))], true)
-
-  test('Kubernetes delegated discovery hides native writes that cannot match configured HTTP routes', async () => {
-    const tool = 'kubernetes-axi'
-    const actor = 'synthetic-development-user'
-    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-    addDiscoveryInstance(tool)
-    db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
-    const adapter = sharedAdapters[0]!
-    const commands = ['native -- delete', 'native -- patch']
-    const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
-      scope: { tools: [{ tool, commands, apiWrites: true }] } }, [adapter!])
-    const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
-    const discover = async (routes: string[]) => {
-      allowRawApi(db, tool, 'read-writes', routes)
-      const result = await app.inject({ url: '/v1/tools', headers })
-      expect(result.statusCode, result.body).toBe(200)
-      return result.json().tools
-    }
-    expect(await discover([])).toMatchObject([{ name: tool, readOnly: false, commands }])
-    expect(await discover(['DELETE api/v1/namespaces/*/configmaps/*'])).toMatchObject([{ name: tool, readOnly: false, commands: ['native -- delete'] }])
-    const denied = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
-      payload: { args: ['native', '--', 'patch', 'configmap', 'synthetic', '-p', '{}'] } })
-    expect(denied.json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
-    expect(await discover(['PATCH **'])).toEqual([])
-  })
-
-  test.each([
-    { selection: 'workspace create', args: ['workspace', 'create'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'workspace show', args: ['workspace', 'show'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'workspace download', args: ['workspace', 'download'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'workspace delete', args: ['workspace', 'delete'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'session list', args: ['session', 'list'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session start exec', args: ['session', 'start', 'exec'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session show', args: ['session', 'show'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session output', args: ['session', 'output'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session confirm', args: ['session', 'confirm'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session cancel', args: ['session', 'cancel'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session artifact', args: ['session', 'artifact'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'tunnel', args: ['tunnel'], code: 0, text: 'artium-axi kubernetes-axi tunnel <session-id>' },
-    { selection: 'credential', args: ['credential'], code: 0, text: 'artium-axi kubernetes-axi credential' },
-    { selection: 'workspace create', args: ['session', 'start', 'exec'], code: 1, text: 'DELEGATED_SCOPE_DENIED' },
-  ])('delegated hosted help respects the exact pick: $selection, $args', async ({ selection, args, code, text }) => {
-    addDiscoveryInstance('kubernetes-axi')
-    db.prepare("UPDATE tools SET enabled=1, native_settings=? WHERE name='kubernetes-axi'")
-      .run(JSON.stringify({ allowWrites: true, sessions: { grants: { 'synthetic-development-user': ['exec'] } } }))
-    const adapter = sharedAdapters[0]!
-    const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'kubernetes-axi', commands: [selection] }] }, readOnly: false, reusable: false,
-      expiresAt: Date.now() + 600_000 }, [adapter!])
-    const session = exchangeDelegation(db, grant.token)
-    new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).write(session, undefined, true)
-    const stored = await cli(['kubernetes-axi', ...args, '--help'], '', 'agent')
-    expect(stored.code, stored.stdout).toBe(code)
-    expect(stored.stdout).toContain(text)
-    const managed = await cli(['--managed-session', 'kubernetes-axi', ...args, '--help'], '', 'agent', false, {}, { accessToken: session.accessToken })
-    expect(managed.code, managed.stdout).toBe(code)
-    expect(managed.stdout).toContain(text)
-  })
-
-  test.each([
-    { selection: 'workspace show', args: ['workspace', 'show'], commands: ['workspace show <id>'], help: [] },
-    { selection: 'session start exec', args: ['session', 'start', 'exec'],
-      commands: ['session start <kind> [--workspace <id>] [--stdin-file <file>] -- <native arguments>'],
-      help: ['Kinds: exec. Every kind needs its explicit caller grant; mutations additionally need Allow writes.'] },
-  ])('delegated hosted help only advertises permitted commands and kinds: $selection', async ({ selection, args, commands, help }) => {
-    addDiscoveryInstance('kubernetes-axi')
-    db.prepare("UPDATE tools SET enabled=1, native_settings=? WHERE name='kubernetes-axi'")
-      .run(JSON.stringify({ allowWrites: true, sessions: { grants: { 'synthetic-development-user': ['exec'] } } }))
-    const adapter = sharedAdapters[0]!
-    const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'kubernetes-axi', commands: [selection] }] }, readOnly: false, reusable: false,
-      expiresAt: Date.now() + 600_000 }, [adapter!])
-    const session = exchangeDelegation(db, grant.token)
-    new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).write(session, undefined, true)
-    for (const format of [[], ['--json']]) {
-      const stored = await cli(['kubernetes-axi', ...args, '--help', ...format], '', 'agent')
-      const managed = await cli(['--managed-session', 'kubernetes-axi', ...args, '--help', ...format], '', 'agent', false, {}, { accessToken: session.accessToken })
-      for (const result of [stored, managed]) {
-        expect(result.code, result.stdout).toBe(0)
-        const output = (format.length ? JSON.parse(result.stdout) : decode(result.stdout)) as { commands: string[], help: string[] }
-        expect(output.commands).toEqual(commands)
-        expect(output.help).toEqual(help)
-      }
-    }
-  })
-
-})
-
-describe('SQLite-only delegated tokens: kubernetes continuations app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-kubernetes-continuations-app', async () => [await createKubernetesAdapter({ getCredential: async () => { throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED') }, getSettings: () => ({ allowWrites: true, acquireCredential: true }) }, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests'))], false)
-
-  test.each([
-    { grant: 'apply', operation: 'apply', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
-    { grant: 'create configmap', operation: 'create configmap', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
-    { grant: 'set env', operation: 'set env', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
-    { grant: 'apply', operation: 'create configmap', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
-    { grant: 'create configmap', operation: 'create token', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
-    { grant: 'create token', operation: 'create token', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
-    { grant: 'apply', operation: 'apply', readOnly: true, code: 'DELEGATED_SCOPE_DENIED' },
-    { grant: 'preview', operation: 'apply', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
-  ])('$grant authorizes saved $operation continuations before secret access, readOnly=$readOnly (R23)', async ({ grant, operation, readOnly, code }) => {
-    const root = join(sharedDir, 'k8s-requests')
-    const reference = credentials.replaceCredential('kubernetes-axi', { origin: 'https://cluster.synthetic.test', auth: 'token',
-      namespace: 'synthetic', certificateAuthority: 'CANARY-CA', token: 'CANARY-kubernetes-token' }, 0, 'synthetic-development-user', Date.now())
-    db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true,"acquireCredential":true}', 'kubernetes-axi')
-    const adapter = sharedAdapters[0]!
-    const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool: 'kubernetes-axi', commands: [grant] }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
-    const exchanged = exchangeDelegation(db, minted.token)
-    const scope = createHash('sha256').update(JSON.stringify({ userId: 'synthetic-development-user',
-      family: verifyPrincipal(db, exchanged.accessToken).familyId, reference })).digest('hex')
-    const key = '00000000-0000-4000-8000-000000000001'
-    const requestDirectory = join(root, scope, 'requests', key)
-    await mkdir(requestDirectory, { recursive: true, mode: 0o700 })
-    const signingKey = Buffer.alloc(32, 5).toString('hex')
-    const plan = { version: 1, key, binding: 'b'.repeat(64), namespace: 'synthetic', command: operation,
-      awaitDeletion: false, snapshots: [], changes: [], display: { command: operation, namespace: 'synthetic', selected: [], changes: [] } }
-    const digest = createHmac('sha256', signingKey).update(JSON.stringify(plan)).digest('hex')
-    await writeFile(join(requestDirectory, 'key'), signingKey, { mode: 0o600 })
-    await writeFile(join(requestDirectory, 'request.json'), JSON.stringify({ plan, digest, state: 'prepared', results: [] }), { mode: 0o600 })
-    const native = await import(pathToFileURL(join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/dist/mutations.js')).href)
-    await native.preview({ config: join(root, scope, 'synthetic.json'), workflow: { kind: 'preview', key } })
-    const headers = { authorization: `Bearer ${exchanged.accessToken}` }
-    const preview = await app.inject({ method: 'POST', url: '/v1/tools/kubernetes-axi/run', headers, payload: { args: ['preview', key] } })
-    expect(preview.json()).toMatchObject({ error: { code } })
-    const confirm = await app.inject({ method: 'POST', url: '/v1/tools/kubernetes-axi/run', headers, payload: { args: ['confirm', key, '--digest', digest] } })
-    expect(confirm.json()).toMatchObject({ error: { code } })
-  })
-
-})
-
-describe('SQLite-only delegated tokens: multi-adapter discovery app', () => {
-  useSharedApp('sqlite-only-delegated-tokens-multi-adapter-discovery-app', async () => {
-    const source = new EmbeddedSecretSource(credentials)
-    return [
-      createProxmoxAdapter(source, join(sharedDir, 'proxmox-writes.log')),
-      createUnifiAdapter(source),
-      createAdoAdapter(source),
-      createAzAdapter(source, join(sharedDir, 'az-writes.log')),
-      createGiteaAdapter(source, join(sharedDir, 'gitea-writes.log')),
-      createGhAdapter(source),
-      await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(sharedDir, 'k8s-requests')),
-    ]
-  }, false)
-
-  test.each<{ tool: 'proxmox-axi' | 'unifi-axi', args: string[], allowed: string, blocked: string, parse?: (text: string) => unknown }>([
-    { tool: 'unifi-axi', args: ['commands'], allowed: 'info', blocked: 'device adopt' },
-    { tool: 'proxmox-axi', args: ['help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute' },
-    { tool: 'proxmox-axi', args: ['inventory'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute' },
-    { tool: 'proxmox-axi', args: ['--format', 'json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
-    { tool: 'proxmox-axi', args: ['--format=json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
-  ])('$tool API discovery $args is filtered before credentials (R21)', async ({ tool, args, allowed, blocked, parse = decode }) => {
-    addDiscoveryInstance(tool)
-    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-    const adapter = sharedAdapters.find(entry => entry.name === tool)!
-    const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', scope: { tools: [{ tool }] },
-      readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
-    const exchanged = exchangeDelegation(db, minted.token)
-    const response = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`,
-      headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: { args } })
-    expect(response.statusCode, response.body).toBe(200)
-    const output = parse(response.json().stdout) as { commands: string[] }
-    expect(output.commands).toContain(allowed)
-    expect(output.commands).not.toContain(blocked)
-  })
-
   test.each(['ado-axi', 'az-axi', 'gitea-axi'] as const)('%s discovery applies current raw access to mixed API writes', async tool => {
+    await app.close()
     const actor = 'synthetic-development-user'
     const east = credentials.createInstance(tool, { name: 'east', description: '' }, {}, actor, Date.now())
     const west = credentials.createInstance(tool, { name: 'west', description: '' }, {}, actor, Date.now())
@@ -560,9 +348,14 @@ describe('SQLite-only delegated tokens: multi-adapter discovery app', () => {
       INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-development-user', 'synthetic-raw-role')`)
     db.prepare('INSERT INTO role_tools (role_id, tool, raw_api, all_instances) VALUES (?, ?, 1, 0)').run('synthetic-raw-role', tool)
     db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)').run('synthetic-raw-role', tool, east.id)
-    const adapter = sharedAdapters.find(entry => entry.name === tool)!
+    const source = new EmbeddedSecretSource(credentials)
+    const writeLog = join(directory, 'writes.log')
+    const adapter = tool === 'ado-axi' ? createAdoAdapter(source)
+      : tool === 'az-axi' ? createAzAdapter(source, writeLog) : createGiteaAdapter(source, writeLog)
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-mixed-api')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
     const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
-      scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter!])
+      scope: { tools: [{ tool, commands: ['api'], apiWrites: true }] } }, [adapter])
     const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
     const get = (name?: string) => app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
       payload: { instance: name, args: ['api', 'GET', tool === 'az-axi' ? '/subscriptions'
@@ -605,6 +398,125 @@ describe('SQLite-only delegated tokens: multi-adapter discovery app', () => {
     await assertDiscovery(true)
   })
 
+  test('Kubernetes delegated discovery hides native writes that cannot match configured HTTP routes', async () => {
+    await app.close()
+    const tool = 'kubernetes-axi'
+    const actor = 'synthetic-development-user'
+    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+    addDiscoveryInstance(tool)
+    db.prepare('UPDATE credentials SET read_only = 0 WHERE tool = ?').run(tool)
+    const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+      join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-kubernetes-discovery')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    const commands = ['native -- delete', 'native -- patch']
+    const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: false, expiresAt: Date.now() + 600_000,
+      scope: { tools: [{ tool, commands, apiWrites: true }] } }, [adapter])
+    const headers = { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    const discover = async (routes: string[]) => {
+      allowRawApi(db, tool, 'read-writes', routes)
+      const result = await app.inject({ url: '/v1/tools', headers })
+      expect(result.statusCode, result.body).toBe(200)
+      return result.json().tools
+    }
+    expect(await discover([])).toMatchObject([{ name: tool, readOnly: false, commands }])
+    expect(await discover(['DELETE api/v1/namespaces/*/configmaps/*'])).toMatchObject([{ name: tool, readOnly: false, commands: ['native -- delete'] }])
+    const denied = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers,
+      payload: { args: ['native', '--', 'patch', 'configmap', 'synthetic', '-p', '{}'] } })
+    expect(denied.json()).toMatchObject({ error: { code: 'RAW_API_DENIED' } })
+    expect(await discover(['PATCH **'])).toEqual([])
+  })
+
+  test.each([
+    { selection: 'workspace create', args: ['workspace', 'create'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
+    { selection: 'workspace show', args: ['workspace', 'show'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
+    { selection: 'workspace download', args: ['workspace', 'download'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
+    { selection: 'workspace delete', args: ['workspace', 'delete'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
+    { selection: 'session list', args: ['session', 'list'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'session start exec', args: ['session', 'start', 'exec'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'session show', args: ['session', 'show'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'session output', args: ['session', 'output'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'session confirm', args: ['session', 'confirm'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'session cancel', args: ['session', 'cancel'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'session artifact', args: ['session', 'artifact'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
+    { selection: 'tunnel', args: ['tunnel'], code: 0, text: 'artium-axi kubernetes-axi tunnel <session-id>' },
+    { selection: 'credential', args: ['credential'], code: 0, text: 'artium-axi kubernetes-axi credential' },
+    { selection: 'workspace create', args: ['session', 'start', 'exec'], code: 1, text: 'DELEGATED_SCOPE_DENIED' },
+  ])('delegated hosted help respects the exact pick: $selection, $args', async ({ selection, args, code, text }) => {
+    await app.close()
+    addDiscoveryInstance('kubernetes-axi')
+    db.prepare("UPDATE tools SET enabled=1, native_settings=? WHERE name='kubernetes-axi'")
+      .run(JSON.stringify({ allowWrites: true, sessions: { grants: { 'synthetic-development-user': ['exec'] } } }))
+    const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+      join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-hosted-help')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    url = await app.listen({ host: '127.0.0.1', port: 0 })
+    const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+      scope: { tools: [{ tool: 'kubernetes-axi', commands: [selection] }] }, readOnly: false, reusable: false,
+      expiresAt: Date.now() + 600_000 }, [adapter])
+    const session = exchangeDelegation(db, grant.token)
+    new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).write(session, undefined, true)
+    const stored = await cli(['kubernetes-axi', ...args, '--help'], '', 'agent')
+    expect(stored.code, stored.stdout).toBe(code)
+    expect(stored.stdout).toContain(text)
+    const managed = await cli(['--managed-session', 'kubernetes-axi', ...args, '--help'], '', 'agent', false, {}, { accessToken: session.accessToken })
+    expect(managed.code, managed.stdout).toBe(code)
+    expect(managed.stdout).toContain(text)
+  })
+
+  test.each([
+    { selection: 'workspace show', args: ['workspace', 'show'], commands: ['workspace show <id>'], help: [] },
+    { selection: 'session start exec', args: ['session', 'start', 'exec'],
+      commands: ['session start <kind> [--workspace <id>] [--stdin-file <file>] -- <native arguments>'],
+      help: ['Kinds: exec. Every kind needs its explicit caller grant; mutations additionally need Allow writes.'] },
+  ])('delegated hosted help only advertises permitted commands and kinds: $selection', async ({ selection, args, commands, help }) => {
+    await app.close()
+    addDiscoveryInstance('kubernetes-axi')
+    db.prepare("UPDATE tools SET enabled=1, native_settings=? WHERE name='kubernetes-axi'")
+      .run(JSON.stringify({ allowWrites: true, sessions: { grants: { 'synthetic-development-user': ['exec'] } } }))
+    const adapter = await createKubernetesAdapter(new EmbeddedSecretSource(credentials),
+      join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-hosted-help')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    url = await app.listen({ host: '127.0.0.1', port: 0 })
+    const grant = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+      scope: { tools: [{ tool: 'kubernetes-axi', commands: [selection] }] }, readOnly: false, reusable: false,
+      expiresAt: Date.now() + 600_000 }, [adapter])
+    const session = exchangeDelegation(db, grant.token)
+    new SessionStore(url, join(directory, 'agent', 'artium-axi', 'session.json')).write(session, undefined, true)
+    for (const format of [[], ['--json']]) {
+      const stored = await cli(['kubernetes-axi', ...args, '--help', ...format], '', 'agent')
+      const managed = await cli(['--managed-session', 'kubernetes-axi', ...args, '--help', ...format], '', 'agent', false, {}, { accessToken: session.accessToken })
+      for (const result of [stored, managed]) {
+        expect(result.code, result.stdout).toBe(0)
+        const output = (format.length ? JSON.parse(result.stdout) : decode(result.stdout)) as { commands: string[], help: string[] }
+        expect(output.commands).toEqual(commands)
+        expect(output.help).toEqual(help)
+      }
+    }
+  })
+
+  test('managed Proxmox stream help requires the selected operation', async () => {
+    await app.close()
+    addDiscoveryInstance('proxmox-axi')
+    db.exec("UPDATE tools SET enabled = 1 WHERE name = 'proxmox-axi'")
+    const adapter = createProxmoxAdapter(new EmbeddedSecretSource(credentials))
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-proxmox-help')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    url = await app.listen({ host: '127.0.0.1', port: 0 })
+    const delegation = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+      scope: { tools: [{ tool: 'proxmox-axi', commands: ['transfer get /nodes/{node}/rrd'] }] },
+      readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    const session = exchangeDelegation(db, delegation.token)
+    const allowed = await cli(['--managed-session', 'proxmox-axi', 'stream', '--', 'transfer', 'get', '/nodes/{node}/rrd', '--help'], '', 'agent', false, {}, session)
+    expect(allowed.code, allowed.stdout).toBe(0)
+    expect(allowed.stdout).toContain('transfer get /nodes/{node}/rrd')
+    const refused = await cli(['--managed-session', 'proxmox-axi', 'stream', 'limits', '--help'], '', 'agent', false, {}, session)
+    expect(refused.stdout).toContain('DELEGATED_SCOPE_DENIED')
+    expect(refused.code).toBe(1)
+  })
+
   test.each([
     { tool: 'az-axi', args: [], pattern: 'group list', allowed: 'group list' },
     { tool: 'az-axi', args: ['--help'], pattern: 'group list', allowed: 'group list' },
@@ -613,11 +525,15 @@ describe('SQLite-only delegated tokens: multi-adapter discovery app', () => {
     { tool: 'gh-axi', args: ['--help'], pattern: 'repo list', allowed: 'repo list' },
     { tool: 'gh-axi', args: ['-h'], pattern: 'repo list', allowed: 'repo list' },
   ] as const)('$tool root discovery $args remains filtered before credential access (R8)', async ({ tool, args, pattern, allowed }) => {
+    await app.close()
     addDiscoveryInstance(tool)
     db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-    const adapter = sharedAdapters.find(entry => entry.name === tool)!
+    const source = new EmbeddedSecretSource(credentials)
+    const adapter = tool === 'az-axi' ? createAzAdapter(source, join(directory, 'writes.log')) : createGhAdapter(source)
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-help')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
     const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
-      scope: { tools: [{ tool, commands: [pattern] }] }, readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter!])
+      scope: { tools: [{ tool, commands: [pattern] }] }, readOnly: true, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
     const exchanged = exchangeDelegation(db, minted.token)
     const response = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`,
       headers: { authorization: `Bearer ${exchanged.accessToken}` }, payload: { args: [...args] } })
@@ -628,39 +544,45 @@ describe('SQLite-only delegated tokens: multi-adapter discovery app', () => {
   })
 
   test.each([
-    { tool: 'kubernetes-axi', selection: 'prepare -- apply', canonical: 'apply', execution: ['prepare', '--', 'apply', '--help'], discovered: 'prepare -- apply' },
-    { tool: 'kubernetes-axi', selection: 'server-dry-run -- apply', canonical: 'apply', execution: ['server-dry-run', '--', 'apply', '--help'], discovered: 'server-dry-run -- apply' },
-    { tool: 'kubernetes-axi', selection: 'prepare -- create token', canonical: 'create token', execution: ['prepare', '--', 'create', 'token', '--help'], discovered: 'prepare -- create token' },
-    { tool: 'kubernetes-axi', selection: 'server-dry-run -- create token', canonical: 'create token', execution: ['server-dry-run', '--', 'create', 'token', '--help'], discovered: 'server-dry-run -- create token' },
-    { tool: 'kubernetes-axi', selection: 'native -- get', canonical: 'native -- get', execution: ['native', '--', 'get', '--help'], discovered: 'native -- get' },
-    { tool: 'kubernetes-axi', selection: 'prepare -- create deployment', canonical: 'create deployment', execution: ['prepare', '--', 'create', 'deployment', '--help'], discovered: 'prepare -- create deployment' },
-    { tool: 'ado-axi', selection: 'wi list', canonical: 'work-item list', execution: ['wi', 'list', '--help'], discovered: 'work-item list' },
-    { tool: 'ado-axi', selection: 'prs list', canonical: 'pr list', execution: ['prs', 'list', '--help'], discovered: 'pr list' },
-    { tool: 'gh-axi', selection: 'issue list', canonical: 'issue list', execution: ['issue', 'list', '-R', 'synthetic/repository', '--help'], discovered: 'issue list' },
-    { tool: 'az-axi', selection: 'role assignment list', canonical: 'rbac list', execution: ['role', 'assignment', 'list', '--help'], discovered: 'rbac list' },
-    { tool: 'proxmox-axi', selection: 'post /access/users/{userid}/token/{tokenid}', canonical: 'create /access/users/{userid}/token/{tokenid}', execution: ['post', '/access/users/{userid}/token/{tokenid}', '--help'], discovered: 'create /access/users/{userid}/token/{tokenid}' },
-  ] as const)('$tool normalizes $selection from mint through execution and discovery (R15)', async ({ tool, selection, canonical, execution, discovered }) => {
-    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
-    db.exec(`UPDATE tools SET native_settings = '{"allowWrites":true,"acquireCredential":true}' WHERE name = 'kubernetes-axi'`)
-    db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({
-      hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations } }), 'proxmox-axi')
-    const adapter = sharedAdapters.find(entry => entry.name === tool)!
-    const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
-      headers: ownerAdminHeaders(), payload: { label: 'Synthetic',
-        scope: { tools: [{ tool, commands: [selection] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
-    expect(minted.statusCode, minted.body).toBe(200)
-    const stored = db.prepare('SELECT scope_json FROM delegations WHERE id = ?').get(minted.json().id) as { scope_json: string }
-    expect(JSON.parse(stored.scope_json)).toEqual({ tools: [{ tool, commands: [canonical] }] })
-    const classification = classifyDelegatedCommand(adapter!, execution)
-    expect(() => checkDelegation(stored.scope_json, false, adapter!, classification.command, classification.effect)).not.toThrow()
-    const exchanged = exchangeDelegation(db, minted.json().token)
-    const delegated = { authorization: `Bearer ${exchanged.accessToken}` }
-    const run = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers: delegated, payload: { args: [...execution] } })
-    expect(run.json()).toMatchObject({ error: { code: 'CREDENTIAL_NOT_CONFIGURED' } })
-    addDiscoveryInstance(tool)
-    if (selection === 'native -- get') allowRawApi(db, tool, 'read', [])
-    const tools = await app.inject({ url: '/v1/tools', headers: delegated })
-    expect(tools.json().tools[0].commands).toContain(discovered)
+    { grant: 'apply', operation: 'apply', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
+    { grant: 'create configmap', operation: 'create configmap', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
+    { grant: 'set env', operation: 'set env', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
+    { grant: 'apply', operation: 'create configmap', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
+    { grant: 'create configmap', operation: 'create token', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
+    { grant: 'create token', operation: 'create token', readOnly: false, code: 'CREDENTIAL_NOT_CONFIGURED' },
+    { grant: 'apply', operation: 'apply', readOnly: true, code: 'DELEGATED_SCOPE_DENIED' },
+    { grant: 'preview', operation: 'apply', readOnly: false, code: 'DELEGATED_SCOPE_DENIED' },
+  ])('$grant authorizes saved $operation continuations before secret access, readOnly=$readOnly (R23)', async ({ grant, operation, readOnly, code }) => {
+    await app.close()
+    const root = join(directory, 'requests')
+    const reference = credentials.replaceCredential('kubernetes-axi', { origin: 'https://cluster.synthetic.test', auth: 'token',
+      namespace: 'synthetic', certificateAuthority: 'CANARY-CA', token: 'CANARY-kubernetes-token' }, 0, 'synthetic-development-user', Date.now())
+    db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true,"acquireCredential":true}', 'kubernetes-axi')
+    const adapter = await createKubernetesAdapter({ getCredential: async () => { throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED') },
+      getSettings: () => ({ allowWrites: true, acquireCredential: true }) }, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), root)
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-continuations')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    const minted = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic',
+      scope: { tools: [{ tool: 'kubernetes-axi', commands: [grant] }] }, readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+    const exchanged = exchangeDelegation(db, minted.token)
+    const scope = createHash('sha256').update(JSON.stringify({ userId: 'synthetic-development-user',
+      family: verifyPrincipal(db, exchanged.accessToken).familyId, reference })).digest('hex')
+    const key = '00000000-0000-4000-8000-000000000001'
+    const requestDirectory = join(root, scope, 'requests', key)
+    await mkdir(requestDirectory, { recursive: true, mode: 0o700 })
+    const signingKey = Buffer.alloc(32, 5).toString('hex')
+    const plan = { version: 1, key, binding: 'b'.repeat(64), namespace: 'synthetic', command: operation,
+      awaitDeletion: false, snapshots: [], changes: [], display: { command: operation, namespace: 'synthetic', selected: [], changes: [] } }
+    const digest = createHmac('sha256', signingKey).update(JSON.stringify(plan)).digest('hex')
+    await writeFile(join(requestDirectory, 'key'), signingKey, { mode: 0o600 })
+    await writeFile(join(requestDirectory, 'request.json'), JSON.stringify({ plan, digest, state: 'prepared', results: [] }), { mode: 0o600 })
+    const native = await import(pathToFileURL(join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/dist/mutations.js')).href)
+    await native.preview({ config: join(root, scope, 'synthetic.json'), workflow: { kind: 'preview', key } })
+    const headers = { authorization: `Bearer ${exchanged.accessToken}` }
+    const preview = await app.inject({ method: 'POST', url: '/v1/tools/kubernetes-axi/run', headers, payload: { args: ['preview', key] } })
+    expect(preview.json()).toMatchObject({ error: { code } })
+    const confirm = await app.inject({ method: 'POST', url: '/v1/tools/kubernetes-axi/run', headers, payload: { args: ['confirm', key, '--digest', digest] } })
+    expect(confirm.json()).toMatchObject({ error: { code } })
   })
 
 })
@@ -787,6 +709,28 @@ describe('delegated tokens with in-memory auth rate limits', () => {
     const result = await cli(['ssh-axi', 'connection', 'list', '--help'], '', 'agent')
     expect(result.code).toBe(1)
     expect(result.stdout).toContain('DELEGATED_SCOPE_DENIED')
+  })
+
+  test.each([
+    { pattern: '*' },
+    { pattern: 'defender alerts *' },
+    { pattern: 'monitor *' },
+    { pattern: 'security *' },
+    { pattern: 'security alert list *' },
+  ])('minting refuses $pattern and cannot store its scope (R25)', async ({ pattern }) => {
+    await app.close()
+    db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true}', 'az-axi')
+    const adapter = createAzAdapter(new EmbeddedSecretSource(credentials), join(directory, 'writes.log'))
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-wildcards')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    const owner = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
+    const recent = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: owner, payload: { password } })
+    const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
+      headers: { ...owner, 'x-artium-reauth-ticket': recent.json().ticket }, payload: { label: 'Synthetic',
+        scope: { tools: [{ tool: 'az-axi', commands: [pattern] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
+    expect(minted.statusCode, minted.body).toBe(400)
+    expect(minted.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'Wildcards are not supported yet.' } })
+    expect(db.prepare('SELECT count(*) AS count FROM delegations').get()).toEqual({ count: 0 })
   })
 
   test.each<{ tool: ToolName, command: string, args: string[], parse?: (text: string) => unknown, code?: number,
@@ -963,6 +907,70 @@ describe('delegated tokens with in-memory auth rate limits', () => {
     expect(result.code).toBe(2)
     expect(result.secret).toBe('')
     expect(db.prepare('SELECT count(*) AS count FROM delegations').get()).toEqual({ count: 0 })
+  })
+
+  test.each(['get /version', 'create /access/users/{userid}/token/{tokenid}'])('minting preserves the exact Proxmox route %s (R1)', async command => {
+    await app.close()
+    addDiscoveryInstance('proxmox-axi')
+    db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run(JSON.stringify({
+      hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations } }), 'proxmox-axi')
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-proxmox')), audit: new Audit(db),
+      adapters: [createProxmoxAdapter(new EmbeddedSecretSource(credentials))], environment: {},
+      resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
+    const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password } })
+    const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
+      headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: { label: 'Synthetic',
+        scope: { tools: [{ tool: 'proxmox-axi', commands: [command] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
+    expect(minted.statusCode, minted.body).toBe(200)
+    const exchanged = exchangeDelegation(db, minted.json().token)
+    const tools = await app.inject({ url: '/v1/tools', headers: { authorization: `Bearer ${exchanged.accessToken}` } })
+    expect(tools.json().tools[0].commands).toContain(command)
+  })
+
+  test.each([
+    { tool: 'kubernetes-axi', selection: 'prepare -- apply', canonical: 'apply', execution: ['prepare', '--', 'apply', '--help'], discovered: 'prepare -- apply' },
+    { tool: 'kubernetes-axi', selection: 'server-dry-run -- apply', canonical: 'apply', execution: ['server-dry-run', '--', 'apply', '--help'], discovered: 'server-dry-run -- apply' },
+    { tool: 'kubernetes-axi', selection: 'prepare -- create token', canonical: 'create token', execution: ['prepare', '--', 'create', 'token', '--help'], discovered: 'prepare -- create token' },
+    { tool: 'kubernetes-axi', selection: 'server-dry-run -- create token', canonical: 'create token', execution: ['server-dry-run', '--', 'create', 'token', '--help'], discovered: 'server-dry-run -- create token' },
+    { tool: 'kubernetes-axi', selection: 'native -- get', canonical: 'native -- get', execution: ['native', '--', 'get', '--help'], discovered: 'native -- get' },
+    { tool: 'kubernetes-axi', selection: 'prepare -- create deployment', canonical: 'create deployment', execution: ['prepare', '--', 'create', 'deployment', '--help'], discovered: 'prepare -- create deployment' },
+    { tool: 'ado-axi', selection: 'wi list', canonical: 'work-item list', execution: ['wi', 'list', '--help'], discovered: 'work-item list' },
+    { tool: 'ado-axi', selection: 'prs list', canonical: 'pr list', execution: ['prs', 'list', '--help'], discovered: 'pr list' },
+    { tool: 'gh-axi', selection: 'issue list', canonical: 'issue list', execution: ['issue', 'list', '-R', 'synthetic/repository', '--help'], discovered: 'issue list' },
+    { tool: 'az-axi', selection: 'role assignment list', canonical: 'rbac list', execution: ['role', 'assignment', 'list', '--help'], discovered: 'rbac list' },
+    { tool: 'proxmox-axi', selection: 'post /access/users/{userid}/token/{tokenid}', canonical: 'create /access/users/{userid}/token/{tokenid}', execution: ['post', '/access/users/{userid}/token/{tokenid}', '--help'], discovered: 'create /access/users/{userid}/token/{tokenid}' },
+  ] as const)('$tool normalizes $selection from mint through execution and discovery (R15)', async ({ tool, selection, canonical, execution, discovered }) => {
+    await app.close()
+    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+    db.exec(`UPDATE tools SET native_settings = '{"allowWrites":true,"acquireCredential":true}' WHERE name = 'kubernetes-axi'`)
+    db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({
+      hostWrites: { allowWrites: true, operations: proxmoxInventory.writeOperations } }), 'proxmox-axi')
+    const source = new EmbeddedSecretSource(credentials)
+    const adapters = [createAdoAdapter(source), createGhAdapter(source), createAzAdapter(source, join(directory, 'writes.log')),
+      createProxmoxAdapter(source), await createKubernetesAdapter(source,
+        join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))]
+    const adapter = adapters.find(item => item.name === tool)!
+    app = createApp({ db, runner: await Runner.create(join(directory, 'calls-canonical')), audit: new Audit(db),
+      adapters: [adapter], environment: {}, resolver: new SharedIdentityResolver(credentials, db), credentialStore: credentials })
+    const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
+    const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password } })
+    const minted = await app.inject({ method: 'POST', url: '/v1/account/tokens',
+      headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: { label: 'Synthetic',
+        scope: { tools: [{ tool, commands: [selection] }] }, readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 } })
+    expect(minted.statusCode, minted.body).toBe(200)
+    const stored = db.prepare('SELECT scope_json FROM delegations WHERE id = ?').get(minted.json().id) as { scope_json: string }
+    expect(JSON.parse(stored.scope_json)).toEqual({ tools: [{ tool, commands: [canonical] }] })
+    const classification = classifyDelegatedCommand(adapter, execution)
+    expect(() => checkDelegation(stored.scope_json, false, adapter, classification.command, classification.effect)).not.toThrow()
+    const exchanged = exchangeDelegation(db, minted.json().token)
+    const delegated = { authorization: `Bearer ${exchanged.accessToken}` }
+    const run = await app.inject({ method: 'POST', url: `/v1/tools/${tool}/run`, headers: delegated, payload: { args: [...execution] } })
+    expect(run.json()).toMatchObject({ error: { code: 'CREDENTIAL_NOT_CONFIGURED' } })
+    addDiscoveryInstance(tool)
+    if (selection === 'native -- get') allowRawApi(db, tool, 'read', [])
+    const tools = await app.inject({ url: '/v1/tools', headers: delegated })
+    expect(tools.json().tools[0].commands).toContain(discovered)
   })
 
   test('Kubernetes token preparation requires an exact writable pick before resolving credentials', async () => {

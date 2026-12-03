@@ -102,7 +102,6 @@ let sharedDb: Database.Database
 let sharedAdminHeaders: Record<string, string>
 let sharedOrdinaryHeaders: Record<string, string>
 let resetStore: (targetDb?: Database.Database) => void
-let freshDefaultApp: ReturnType<typeof createApp> | undefined
 
 async function loginHeaders(targetUrl: string, username: string) {
   const login = await fetch(`${targetUrl}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -146,8 +145,8 @@ function useSharedAppSuite() {
     const source = new EmbeddedSecretSource(sharedStore)
     sharedNetwork = new FakeTokenTransport()
     sharedCache = new AzureTokenCache(sharedNetwork)
-    baseAdapters = [createFalconAdapter(source), createVectraAdapter(source, join(suiteDir, 'writes.log')),
-      createAzAdapter(source, join(suiteDir, 'az-writes.log'), sharedCache)]
+    baseAdapters = Object.freeze([createFalconAdapter(source), createVectraAdapter(source, join(suiteDir, 'writes.log')),
+      createAzAdapter(source, join(suiteDir, 'az-writes.log'), sharedCache)]) as unknown as Adapter<unknown>[]
     basePrepares = baseAdapters.map(adapter => adapter.prepare.bind(adapter))
     baseSchemas = baseAdapters.map(adapter => adapter.credentialSchema)
     sharedRunner = await Runner.create(join(suiteDir, 'calls'))
@@ -177,7 +176,6 @@ function useSharedAppSuite() {
     network.status = 200
     network.failure = undefined
     network.response = { access_token: azureTestToken, token_type: 'Bearer', expires_in: 3600 }
-    adapters.length = basePrepares.length
     for (let index = 0; index < basePrepares.length; index++) {
       const adapter = adapters[index]!
       const prepare = basePrepares[index]!
@@ -227,19 +225,14 @@ function useFreshAppSuite() {
     }
     runner = await Runner.create(join(caseDir, 'calls'))
     vi.mocked(credentialTls.credentialFetch).mockReset().mockRejectedValue(new Error('Unexpected synthetic network request'))
-    freshDefaultApp = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
+    app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
       resolver: new SharedIdentityResolver(store, db) })
-    app = freshDefaultApp
     url = await app.listen({ host: '127.0.0.1', port: 0 })
     headers = { ...sharedAdminHeaders }
   })
 
   afterEach(async () => {
-    if (app && app !== freshDefaultApp) await app.close()
-    if (freshDefaultApp) {
-      await freshDefaultApp.close()
-      freshDefaultApp = undefined
-    }
+    if (app) await app.close()
     if (db !== sharedDb && db.open) db.close()
     vi.restoreAllMocks()
     vi.mocked(spawn).mockReset()
@@ -940,6 +933,7 @@ test('schema-driven replacement reaches the isolated runner and keeps secrets ou
     args: [...fakeTool.args, 'hosted-profile', 'vectra-axi'],
   }))
   runner = await Runner.create(join(directory, 'calls'))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -969,6 +963,7 @@ test.each([
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1012,6 +1007,7 @@ test.each([
   const profile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
   vi.spyOn(adapter, 'prepare').mockRejectedValue(new Error('Synthetic credential check unavailable'))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1031,6 +1027,7 @@ test('mg-axi refuses enabling mail for an existing delegated credential', async 
   const prepare = vi.spyOn(adapter, 'prepare').mockRejectedValue(new Error('Unexpected credential execution'))
   store.replaceCredential('mg-axi', { mode: 'delegated', tenantId: azureTestTenant,
     clientId: values['mg-axi'].clientId, token: 'CANARY-msal-cache' }, 0, actor, 123)
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1065,6 +1062,7 @@ test.each([
   const source = new EmbeddedSecretSource(store)
   const adapter = tool === 'mg-axi' ? createMgAdapter(source, join(directory, 'writes.log'), profile)
     : createVectraAdapter(source, join(directory, 'writes.log'), profile)
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1083,6 +1081,7 @@ test.each(['PUT', 'PATCH'])('%s credential normalizes safe input and reports cha
   runner = await Runner.create(join(directory, 'calls'))
   const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))!
   const adapter = createVectraAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1125,6 +1124,7 @@ test.each([
     ...await prepare(args, reference, input), executable: fakeTool.executable,
     args: [...fakeTool.args, 'print', 'synthetic-health-output'],
   }))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1141,6 +1141,7 @@ test.each([
   runner = await Runner.create(join(directory, 'calls'))
   const profile = new CredentialProfile(profileSchema)
   const adapter = createMgAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [...adapters, adapter],
     environment: {}, resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1787,6 +1788,7 @@ test.each([
   vi.spyOn(adapter, 'prepare').mockImplementation(async (args, reference, input) => ({ ...await prepare(args, reference, input),
     executable: fakeTool.executable, args: [...fakeTool.args, ...output] }))
   runner = await Runner.create(join(directory, 'calls'))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters: [adapter],
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1813,6 +1815,7 @@ test.each([
 })
 
 test('disabled GitHub device connection checks its revision once runner capacity returns', async () => {
+  await app.close()
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   db.prepare('UPDATE tools SET enabled = 0 WHERE name = ?').run('gh-axi')
   fakeGithubDevice()
@@ -1886,6 +1889,7 @@ test('GitHub reconnect during an in-flight check checks the new revision while d
     if (record.event === 'health-check' && record.tool === 'gh-axi' && record.credential_revision === 2
       && record.outcome === 'success') completed()
   })
+  await app.close()
   app = createApp({ db, runner, audit, credentialStore: store, environment: {}, adapters: [adapter],
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -1981,6 +1985,7 @@ test.each([
 ])('ADO retains $auth secrets only for the same identity and exposes a secret-free editor', async value => {
   runner = await Runner.create(join(directory, 'calls'))
   const adapter = createAdoAdapter(new EmbeddedSecretSource(store))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -2018,6 +2023,7 @@ test.each([
   const source = new EmbeddedSecretSource(store)
   const adapter = tool === 'mg-axi' ? createMgAdapter(source, join(directory, 'writes.log'), profile)
     : createVectraAdapter(source, join(directory, 'writes.log'), profile)
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -2467,6 +2473,7 @@ test('write-access change reports checking while its re-check runs, then ok with
 test('a write-access check stays pending while ordinary calls fill the runner and succeeds on the next free tick', async () => {
   await replace('az-axi')
   const current = await (await request('GET', '/az-axi')).json() as { revision: number }
+  await app.close()
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   runner = await Runner.create(join(directory, 'calls-pending'))
   let completed!: () => void
@@ -2648,7 +2655,7 @@ test.each([
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters: [adapter],
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
-  headers = await adminHeaders()
+  headers = await loginHeaders(url, 'synthetic-user')
 
   const discovery = await fetch(`${url}/v1/tools`, { headers })
   expect(discovery.status).toBe(200)
@@ -2940,6 +2947,7 @@ describe('custom app and schema isolation (5)', () => {
 
 test('runner shutdown rejects a manual test without changing cached health', async () => {
   runner = await Runner.create(join(directory, 'calls-shutdown'))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {}, adapters,
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -3136,6 +3144,7 @@ test('Graph canonical credential can be tested while disabled and enabled for au
     ...await prepare(args, reference, input), executable: process.execPath,
     args: [join(process.cwd(), 'test/fake-tool/mg-adapter-child.mjs'), ...args],
   }))
+  await app.close()
   app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, adapters: [adapter], environment: {},
     resolver: new SharedIdentityResolver(store, db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -3511,8 +3520,8 @@ const adminChanges = () => db.prepare("SELECT action, target_id AS targetId, too
 const rawApiMode = (tool: string) => db.prepare('SELECT raw_api_mode AS mode, revision FROM tools WHERE name = ?').get(tool)
 
 
-describe('SQLite-only admin tools (10)', () => {
-  useSharedAppSuite()
+describe('per-test adapter registry mutation', () => {
+  useFreshAppSuite()
 
 test('tools report the Raw API modes they can be set to', async () => {
   const source = new EmbeddedSecretSource(store)
@@ -3528,6 +3537,14 @@ test('tools report the Raw API modes they can be set to', async () => {
   expect(rawApi['falcon-axi']).toEqual({ mode: 'off', modes: ['off', 'read', 'read-writes'], writes: true, openWrites: true, routes })
   expect(rawApi['ldap-axi']).toEqual({ mode: 'off', modes: [], writes: false, openWrites: false, routes })
 })
+
+})
+
+const rawApiRoutes = (tool: string) => db.prepare('SELECT raw_api_routes AS routes, revision FROM tools WHERE name = ?').get(tool)
+
+
+describe('SQLite-only admin tools (10)', () => {
+  useSharedAppSuite()
 
 test('saving empty raw routes records an explicit setting', async () => {
   const before = adminToolSchema.parse(await (await request('GET', '/az-axi')).json())
@@ -3553,6 +3570,11 @@ test('an administrator sets raw route patterns, the change is journaled with its
   expect(adminChanges()).toHaveLength(1)
 })
 
+})
+
+describe('per-test adapter registry mutation (2)', () => {
+  useFreshAppSuite()
+
 test.each([
   ['a tool without raw API routes', 'ldap-axi', { get: [], write: [] }, 'INVALID_INPUT'],
   ['a write pattern without a method', 'az-axi', { get: [], write: ['subscriptions/*'] }, 'INVALID_INPUT'],
@@ -3569,9 +3591,6 @@ test.each([
 })
 
 })
-
-const rawApiRoutes = (tool: string) => db.prepare('SELECT raw_api_routes AS routes, revision FROM tools WHERE name = ?').get(tool)
-
 
 describe('health checks, credential refresh, and runner state (23)', () => {
   useFreshAppSuite()
@@ -3609,6 +3628,11 @@ test('an administrator changes a tool Raw API mode, the change is journaled and 
   expect(adminChanges().map(change => (change as { action: string }).action)).toEqual(['set-tool-raw-api-read-writes', 'set-tool-raw-api-off'])
 })
 
+})
+
+describe('per-test adapter registry mutation (3)', () => {
+  useFreshAppSuite()
+
 test.each([
   ['a tool without raw API routes', 'ldap-axi', { mode: 'read' }, 'INVALID_INPUT'],
   ['an unknown mode', 'az-axi', { mode: 'writes' }, 'INVALID_INPUT'],
@@ -3621,6 +3645,11 @@ test.each([
   expect(rawApiMode(tool)).toEqual(before)
   expect(adminChanges()).toEqual([])
 })
+
+})
+
+describe('SQLite-only admin tools (12)', () => {
+  useSharedAppSuite()
 
 test('only an administrator changes a tool Raw API mode', async () => {
   const ordinary = await adminHeaders('synthetic-ordinary')
@@ -3663,7 +3692,7 @@ test.each([
 
 })
 
-describe('SQLite-only admin tools (12)', () => {
+describe('SQLite-only admin tools (13)', () => {
   useSharedAppSuite()
 
 test('Raw API settings made through the admin routes decide raw calls', async () => {
