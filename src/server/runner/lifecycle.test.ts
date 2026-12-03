@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -13,41 +13,28 @@ let root: string
 let runner: Runner
 let observedPreReadinessChildPid: number | undefined
 
-async function findOwnedProcesses(fixtureDir: string, ownerId: string) {
-  const marker = `ARTIUM_TEST_FIXTURE_ID=${ownerId}`
-  const cwdPrefix = `${fixtureDir}/`
+async function findOwnedProcesses(ownerMarker: string) {
   const entries = await readdir('/proc')
   const owned: number[] = []
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue
     const pid = Number(entry)
     if (pid === process.pid) continue
-    let matched = false
     try {
-      const cwd = await readlink(`/proc/${pid}/cwd`)
-      if (cwd === fixtureDir || cwd.startsWith(cwdPrefix)) matched = true
+      const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
+      if (cmdline.split('\0').includes(ownerMarker)) owned.push(pid)
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if (code !== 'ENOENT' && code !== 'ESRCH' && code !== 'EACCES') throw error
     }
-    if (!matched) {
-      try {
-        const environ = await readFile(`/proc/${pid}/environ`, 'utf8')
-        if (environ.split('\0').includes(marker)) matched = true
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code
-        if (code !== 'ENOENT' && code !== 'ESRCH' && code !== 'EACCES') throw error
-      }
-    }
-    if (matched) owned.push(pid)
   }
   return owned
 }
 
-async function cleanupOwnedProcesses(fixtureDir: string, ownerId: string) {
+async function cleanupOwnedProcesses(ownerMarker: string) {
   const deadline = Date.now() + 5_000
   for (;;) {
-    const owned = await findOwnedProcesses(fixtureDir, ownerId)
+    const owned = await findOwnedProcesses(ownerMarker)
     if (owned.length === 0) return
     for (const pid of owned) {
       try {
@@ -61,19 +48,14 @@ async function cleanupOwnedProcesses(fixtureDir: string, ownerId: string) {
         }
       }
     }
-    for (const pid of owned) {
-      let current = await state(pid)
-      while (current !== undefined && current !== 'Z' && Date.now() < deadline) {
-        current = await state(pid)
+    for (;;) {
+      const remaining = await findOwnedProcesses(ownerMarker)
+      if (remaining.length === 0) return
+      if (Date.now() >= deadline) {
+        throw new Error(`Owned test processes remained after cleanup: ${remaining.join(', ')}`)
       }
-      if (current !== undefined && current !== 'Z') {
-        throw new Error(`Owned test process ${pid} remained alive (${current}) after SIGKILL`)
-      }
-    }
-    const remaining = await findOwnedProcesses(fixtureDir, ownerId)
-    if (remaining.length === 0) return
-    if (Date.now() >= deadline) {
-      throw new Error(`Owned test processes remained after cleanup: ${remaining.join(', ')}`)
+      if (remaining.some(pid => !owned.includes(pid))) break
+      await new Promise<void>(resolve => setImmediate(resolve))
     }
   }
 }
@@ -82,11 +64,11 @@ async function createLifecycleFixture() {
   const dir = await mkdtemp(join(tmpdir(), 'artium-lifecycle-test-'))
   const callsRoot = join(dir, 'calls')
   const instance = await Runner.create(callsRoot)
-  const ownerId = randomUUID()
-  const cleanup = () => cleanupOwnedProcesses(dir, ownerId)
+  const ownerMarker = `artium-lifecycle-owner=${randomUUID()}`
+  const cleanup = () => cleanupOwnedProcesses(ownerMarker)
   const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}) =>
-    instance.run('synthetic-user', executable, args, { ...env, ARTIUM_TEST_FIXTURE_ID: ownerId }, [], options)
-  return { dir, callsRoot, runner: instance, ownerId, cleanup, run }
+    instance.run('synthetic-user', executable, args, { ...env, ARTIUM_TEST_OWNER_MARKER: ownerMarker }, [], options)
+  return { dir, callsRoot, runner: instance, ownerMarker, cleanup, run }
 }
 
 let activeFixture: Awaited<ReturnType<typeof createLifecycleFixture>>
@@ -146,7 +128,8 @@ function start(mode: string, options = {}, args: string[] = []) {
 async function state(pid: number): Promise<string | undefined> {
   try { return (await readFile(`/proc/${pid}/stat`, 'utf8')).split(') ')[1].split(' ')[0] }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'ENOENT' && code !== 'ESRCH') throw error
     return undefined
   }
 }
@@ -214,30 +197,30 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
 })
 
 test('escaped session teardown stops a detached child spawned before readiness is written', async () => {
-  const observedPath = join(fixture, 'observed.pid')
+  const readyPath = join(fixture, 'ready.json')
+  const spawnedPath = join(fixture, 'spawned.json')
   let watcher: ReturnType<typeof watch> | undefined
-  const observedPid = new Promise<number>((resolve, reject) => {
+  const spawned = new Promise<{ parent: number, child: number }>((resolve, reject) => {
     watcher = watch(fixture, async (_event, name) => {
-      if (name !== 'observed.pid') return
+      if (name !== 'spawned.json') return
       watcher?.close()
-      try { resolve(Number(await readFile(observedPath, 'utf8'))) } catch (error) { reject(error) }
+      try { resolve(JSON.parse(await readFile(spawnedPath, 'utf8'))) } catch (error) { reject(error) }
     })
   })
-  const script = [
-    "const { spawn } = require('node:child_process')",
-    "const { writeFileSync, renameSync } = require('node:fs')",
-    "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], { detached: true, stdio: 'ignore', env: process.env })",
-    "writeFileSync(process.env.ARTIUM_TEST_OBSERVED_PID_FILE + '.tmp', String(child.pid))",
-    "renameSync(process.env.ARTIUM_TEST_OBSERVED_PID_FILE + '.tmp', process.env.ARTIUM_TEST_OBSERVED_PID_FILE)",
-    'setInterval(() => {}, 60000)',
-  ].join('; ')
-  void activeFixture.run(process.execPath, ['-e', script], {
-    ARTIUM_TEST_READY_FILE: join(fixture, 'ready.json'),
-    ARTIUM_TEST_OBSERVED_PID_FILE: observedPath,
-  }).catch(() => {})
+  const call = activeFixture.run(fakeTool.executable, [...fakeTool.args, 'descendant'], {
+    ARTIUM_TEST_READY_FILE: readyPath,
+    ARTIUM_TEST_SPAWNED_FILE: spawnedPath,
+    ARTIUM_TEST_HOLD_BEFORE_READY: '1',
+  }).catch(error => error)
   try {
-    observedPreReadinessChildPid = await observedPid
+    const pids = await spawned
+    expect(await readdir(fixture)).not.toContain('ready.json')
+    process.kill(pids.parent, 'SIGKILL')
+    await call
+    expect(await state(pids.parent)).toBeUndefined()
+    observedPreReadinessChildPid = pids.child
     expect(await state(observedPreReadinessChildPid)).not.toBeUndefined()
+    expect(await state(observedPreReadinessChildPid)).not.toBe('Z')
   } finally {
     watcher?.close()
   }

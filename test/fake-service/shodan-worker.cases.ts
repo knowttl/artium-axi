@@ -11,20 +11,16 @@ import { withFakeService } from './fixture.js'
 export interface PackagedShodanWorkerDeps {
   packageRoot?: string
   withService?: typeof withFakeService
-  registerFinish?: (hook: () => Promise<void>) => void
   inspectStream?: typeof inspectShodanStream
   preview?: typeof shodanNativePreview
-  createWorker?: (options: ConstructorParameters<typeof ShodanWorker>[0]) => Pick<ShodanWorker, 'start' | 'stop'>
 }
 
 export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps = {}) {
   const packageRoot = deps.packageRoot ?? process.env.SHODAN_AXI_PACKAGE_DIR
   if (!packageRoot) throw new Error('SHODAN_AXI_PACKAGE_DIR must name the installed package')
   const runService = deps.withService ?? withFakeService
-  const registerFinish = deps.registerFinish ?? onTestFinished
   const inspectStream = deps.inspectStream ?? inspectShodanStream
   const preview = deps.preview ?? shodanNativePreview
-  const createWorker = deps.createWorker ?? (options => new ShodanWorker(options))
   const controller = new AbortController()
   let cancelWait!: (error: Error) => void
   const aborted = new Promise<never>((_resolve, reject) => { cancelWait = reject })
@@ -69,7 +65,7 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
     try {
       const args = await inspectStream(input)
       const confirmation = await preview(privateDir, args, input.operation, input.bounds, profile(), controller.signal, () => {}, ca)
-      const worker = createWorker({ directory: privateDir, input, confirmation, profile: profile(), signal: controller.signal,
+      const worker = new ShodanWorker({ directory: privateDir, input, confirmation, profile: profile(), signal: controller.signal,
         configuredCaPem: ca, authorize: () => {}, onReady: () => {}, onLoss: () => {}, onClosed: summary => summaries.push(summary),
         onEvent: value => { events.push(value); received() } })
       const running = worker.start()
@@ -95,7 +91,7 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
     }
   }, undefined, { port: 443, hosts: ['localhost', 'api.shodan.io', 'stream.shodan.io'] })
 
-  registerFinish(async () => {
+  onTestFinished(async () => {
     await stop()
     await fixtureRun.catch(() => {})
   })

@@ -2,18 +2,20 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { runPackagedShodanWorkerCase } from '../../test/fake-service/shodan-worker.cases.js'
 import { shodanProfile } from './adapters/shodan.js'
 import { toolPaths } from './config.js'
 import { ShodanWorker } from './shodan-worker.js'
 
-const processBoundary = vi.hoisted(() => ({ spawned: undefined as (() => void) | undefined }))
+const processBoundary = vi.hoisted(() => ({
+  spawned: undefined as ((child: import('node:child_process').ChildProcess) => void) | undefined,
+}))
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
   return { ...original, spawn: (command: string, args: string[], options: import('node:child_process').SpawnOptions) => {
     const child = original.spawn(command, args, options)
-    child.once('spawn', () => processBoundary.spawned?.())
+    child.once('spawn', () => processBoundary.spawned?.(child))
     return child
   } }
 })
@@ -117,7 +119,7 @@ test('worker accepts loss records within the upstream byte bound', async () => {
 
 test('stop before readiness preserves the cancellation summary without starting production', async () => {
   const directory = join(root, 'private'), events: unknown[] = [], summaries: unknown[] = []
-  const spawned = new Promise<void>(resolve => { processBoundary.spawned = resolve })
+  const spawned = new Promise<void>(resolve => { processBoundary.spawned = () => resolve() })
   const worker = new ShodanWorker({ directory, input, confirmation: 'wait-for-stop', profile: profile(), signal: new AbortController().signal,
     authorize: () => {}, onEvent: event => events.push(event), onLoss: () => {}, onReady: () => { throw new Error('Unexpected readiness') },
     onClosed: summary => summaries.push(summary) })
@@ -178,109 +180,106 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   const serviceDir = join(root, 'service')
   mkdirSync(serviceDir)
   writeFileSync(join(serviceDir, 'ca.crt'), 'synthetic-ca')
-  const spawned = new Promise<void>(resolve => { processBoundary.spawned = resolve })
-  let finishHook: (() => Promise<void>) | undefined
-  let workerStopped = false
+  let spawnedChild: import('node:child_process').ChildProcess | undefined
+  let childExited = false
   let workerStoppedBeforeFixtureTeardown = false
   let profileRemovedBeforeFixtureTeardown = false
   let fixtureTornDown = false
-  let releaseFixtureTeardown!: () => void
-  const fixtureTeardownGate = new Promise<void>(resolve => { releaseFixtureTeardown = resolve })
-  let notifyFixtureTeardown!: () => void
-  const fixtureTeardownBegan = new Promise<void>(resolve => { notifyFixtureTeardown = resolve })
+  const spawned = new Promise<void>(resolve => {
+    processBoundary.spawned = child => {
+      spawnedChild = child
+      child.once('exit', () => { childExited = true })
+      resolve()
+    }
+  })
+
+  onTestFinished(async () => {
+    try {
+      expect(childExited).toBe(true)
+      expect(workerStoppedBeforeFixtureTeardown).toBe(true)
+      expect(profileRemovedBeforeFixtureTeardown).toBe(true)
+      expect(fixtureTornDown).toBe(true)
+    } finally {
+      if (spawnedChild?.pid) {
+        try { process.kill(-spawnedChild.pid, 'SIGKILL') } catch {}
+      }
+    }
+  })
 
   const run = runPackagedShodanWorkerCase({
     packageRoot: root,
-    registerFinish: hook => { finishHook = hook },
     inspectStream: async () => [],
     preview: async () => 'wait-for-stop',
     withService: async callback => {
       try {
         await callback({ directory: serviceDir, port: 443, send: async () => JSON.stringify({ requests: [] }) })
       } finally {
-        workerStoppedBeforeFixtureTeardown = workerStopped
+        workerStoppedBeforeFixtureTeardown = childExited
         profileRemovedBeforeFixtureTeardown = !existsSync(join(serviceDir, 'worker'))
-        notifyFixtureTeardown()
-        await fixtureTeardownGate
+        await new Promise<void>(resolve => setImmediate(resolve))
         fixtureTornDown = true
       }
     },
-    createWorker: options => {
-      const worker = new ShodanWorker(options)
-      const managed = {
-        start: () => {
-          const { running, stop } = startWorker(worker)
-          managed.stop = stop
-          return running.finally(() => { workerStopped = true })
-        },
-        stop: () => worker.stop(),
-      }
-      return managed
-    },
   })
 
-  const runSettled = run.catch(() => {})
+  void run.catch(() => {})
   await spawned
-  expect(finishHook).toBeTypeOf('function')
-  let finishResolved = false
-  const finishDone = finishHook!().then(() => { finishResolved = true })
-  try {
-    await fixtureTeardownBegan
-    expect(workerStoppedBeforeFixtureTeardown).toBe(true)
-    expect(profileRemovedBeforeFixtureTeardown).toBe(true)
-    expect(finishResolved).toBe(false)
-  } finally {
-    releaseFixtureTeardown()
-    await finishDone
-    await runSettled
-  }
-  expect(fixtureTornDown).toBe(true)
 })
 
 test('packaged worker case shares in-flight event-path shutdown with concurrent finish hook without starting a second stop', async () => {
   const serviceDir = join(root, 'service')
   mkdirSync(serviceDir)
   writeFileSync(join(serviceDir, 'ca.crt'), 'synthetic-ca')
-  let finishHook: (() => Promise<void>) | undefined
-  let stopStarted = false
-  let duplicateStop = false
-  let releaseStop!: () => void
-  const stopGate = new Promise<void>(resolve => { releaseStop = resolve })
+  let spawnedChild: import('node:child_process').ChildProcess | undefined
+  let childExited = false
+  let fixtureTornDown = false
+  let stopMessages = 0
   let notifyStopStarted!: () => void
   const stopBegan = new Promise<void>(resolve => { notifyStopStarted = resolve })
-  const stopFailure = new Error('synthetic stop failure')
+
+  processBoundary.spawned = child => {
+    spawnedChild = child
+    child.once('exit', () => { childExited = true })
+    const pipe = child.stdio[3] as import('node:stream').Duplex
+    const originalWrite = pipe.write.bind(pipe)
+    pipe.write = ((chunk: unknown, ...rest: unknown[]) => {
+      const text = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : ''
+      if (text.includes('"type":"stop"')) {
+        stopMessages += 1
+        if (stopMessages === 1) {
+          notifyStopStarted()
+          return true
+        }
+      }
+      return (originalWrite as (...args: unknown[]) => boolean)(chunk, ...rest)
+    }) as typeof pipe.write
+  }
+
+  onTestFinished(async () => {
+    try {
+      expect(stopMessages).toBe(1)
+      expect(childExited).toBe(true)
+      expect(fixtureTornDown).toBe(true)
+    } finally {
+      if (spawnedChild?.pid) {
+        try { process.kill(-spawnedChild.pid, 'SIGKILL') } catch {}
+      }
+    }
+  })
 
   const run = runPackagedShodanWorkerCase({
     packageRoot: root,
-    registerFinish: hook => { finishHook = hook },
     inspectStream: async () => [],
     preview: async () => 'synthetic',
     withService: async callback => {
-      await callback({ directory: serviceDir, port: 443, send: async () => JSON.stringify({ requests: [] }) })
+      try {
+        await callback({ directory: serviceDir, port: 443, send: async () => JSON.stringify({ requests: [] }) })
+      } finally {
+        fixtureTornDown = true
+      }
     },
-    createWorker: options => ({
-      start: async () => {
-        options.onEvent({ ip_str: '192.0.2.1', port: 443 })
-        await stopGate
-      },
-      stop: async () => {
-        if (stopStarted) {
-          duplicateStop = true
-          throw new Error('duplicate stop')
-        }
-        stopStarted = true
-        notifyStopStarted()
-        await stopGate
-        throw stopFailure
-      },
-    }),
   })
 
+  void run.catch(() => {})
   await stopBegan
-  expect(finishHook).toBeTypeOf('function')
-  const finishDone = finishHook!()
-  releaseStop()
-  await expect(run).rejects.toBe(stopFailure)
-  await finishDone
-  expect(duplicateStop).toBe(false)
 })

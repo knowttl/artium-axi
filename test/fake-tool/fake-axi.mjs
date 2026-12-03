@@ -220,9 +220,22 @@ try {
     case 'child':
     case 'child-exit':
     case 'descendant': {
-      const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], {
-        detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: process.env,
+      const marker = process.env.ARTIUM_TEST_OWNER_MARKER
+      const childEnv = { ...process.env }
+      delete childEnv.ARTIUM_TEST_OWNER_MARKER
+      const childArgs = ['-e', 'setInterval(() => {}, 60000)', ...(marker ? ['--', marker] : [])]
+      const child = spawn(process.execPath, childArgs, {
+        detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: childEnv,
       })
+      const spawnedFile = process.env.ARTIUM_TEST_SPAWNED_FILE
+      if (spawnedFile) {
+        await writeFile(`${spawnedFile}.tmp`, JSON.stringify({ parent: process.pid, child: child.pid }))
+        await rename(`${spawnedFile}.tmp`, spawnedFile)
+      }
+      if (process.env.ARTIUM_TEST_HOLD_BEFORE_READY === '1') {
+        hold()
+        break
+      }
       console.log(JSON.stringify({ parent: process.pid, child: child.pid, detached: mode === 'descendant' }))
       await ready({ parent: process.pid, child: child.pid, detached: mode === 'descendant' })
       if (mode === 'child-exit') child.unref()
