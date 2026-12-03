@@ -33,7 +33,7 @@ import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
 import { checkDelegation, classifyDelegatedCommand, createDelegation } from '../../src/server/auth/delegations.js'
-import { exchangeDelegation, issueLoginTokens, issueRecentAuthTicket, verifyPrincipal } from '../../src/server/auth/tokens.js'
+import { exchangeDelegation, issueRecentAuthTicket, verifyPrincipal } from '../../src/server/auth/tokens.js'
 import { ArtiumError } from '../../src/shared/errors.js'
 import { decode } from '@toon-format/toon'
 import { SessionStore } from '../../src/cli/session.js'
@@ -51,7 +51,7 @@ let credentials: ReturnType<typeof createCredentialStore>
 let resetStore: (targetDb?: Database.Database) => void
 let ownerAccessToken: string
 let ownerTicket: string
-let ownerLogin: Extract<ReturnType<typeof issueLoginTokens>, { status: 'authenticated' }>
+let ownerSession: { tokens: Parameters<SessionStore['write']>[0], loginGeneration?: string, delegated?: boolean }
 const password = 'CANARY-local-password'
 const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
 
@@ -80,7 +80,9 @@ async function useApp(key: string, buildAdapters: () => Adapter<unknown>[] | Pro
 }
 
 function seedOwnerSession(targetUrl = url) {
-  new SessionStore(targetUrl, join(directory, 'owner', 'artium-axi', 'session.json')).write(ownerLogin)
+  new SessionStore(targetUrl, join(directory, 'owner', 'artium-axi', 'session.json')).write(
+    ownerSession.tokens, ownerSession.loginGeneration, ownerSession.delegated,
+  )
 }
 
 function ownerAdminHeaders() {
@@ -98,12 +100,17 @@ beforeAll(async () => {
   credentials.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-secret', region: 'us-2' }, 0, 'synthetic-development-user', Date.now())
   ownerAccessToken = issueTestAccessToken(db, 'synthetic-development-user')
   ownerTicket = issueRecentAuthTicket(db, ownerAccessToken).ticket
-  const issued = issueLoginTokens(db, 'synthetic-development-user')
-  if (issued.status !== 'authenticated') throw new Error('Expected authenticated login tokens')
-  ownerLogin = issued
-  resetStore = createStoreSnapshot(db)
   auditLines = []
   await useApp('falcon', () => [createRunnerTestAdapter(new EmbeddedSecretSource(credentials), true)], true)
+  directory = mkdtempSync(join(sharedDir, 'seed-owner-'))
+  expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
+  const seeded = new SessionStore(url, join(directory, 'owner', 'artium-axi', 'session.json')).read()
+  if (seeded?.status !== 'authenticated') throw new Error('Expected authenticated CLI login session')
+  const { loginGeneration, delegated, ...tokens } = seeded
+  ownerSession = { tokens, loginGeneration, delegated }
+  rmSync(directory, { recursive: true, force: true })
+  db.exec('DELETE FROM audit')
+  resetStore = createStoreSnapshot(db)
   vi.useRealTimers()
 })
 

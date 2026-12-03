@@ -45,6 +45,7 @@ import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
 import { encryptCredential } from '../../src/server/store/crypto.js'
 import { preflight } from '../../src/server/health/preflight.js'
+import { ToolHealth } from '../../src/server/health/health.js'
 
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
@@ -110,6 +111,21 @@ let sharedAdminHeaders: Record<string, string>
 let sharedOrdinaryHeaders: Record<string, string>
 let sharedBrowserCookie: string
 let resetStore: (targetDb?: Database.Database) => void
+const pendingHealth = new Set<Promise<unknown>>()
+
+function trackPendingHealth<T>(promise: Promise<T>): Promise<T>
+function trackPendingHealth<T>(promise: Promise<T> | undefined): Promise<T> | undefined
+function trackPendingHealth<T>(promise: Promise<T> | undefined): Promise<T> | undefined {
+  if (!promise) return promise
+  const tracked = promise.then(() => undefined, () => undefined)
+  pendingHealth.add(tracked)
+  void tracked.finally(() => pendingHealth.delete(tracked))
+  return promise
+}
+
+async function drainPendingHealth() {
+  while (pendingHealth.size > 0) await Promise.allSettled([...pendingHealth])
+}
 
 async function loginHeaders(targetUrl: string, username: string) {
   const login = await fetch(`${targetUrl}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -144,9 +160,14 @@ async function openSharedServer() {
   basePrepares = baseAdapters.map(adapter => adapter.prepare.bind(adapter))
   baseSchemas = baseAdapters.map(adapter => adapter.credentialSchema)
   sharedRunner = await Runner.create(join(directory, 'calls'))
-  sharedApp = createApp({ db: sharedDb, runner: sharedRunner, audit: new Audit(sharedDb), credentialStore: sharedStore,
-    environment: {}, adapters: baseAdapters, resolver: new SharedIdentityResolver(sharedStore, sharedDb) })
-  sharedUrl = await sharedApp.listen({ host: '127.0.0.1', port: 0 })
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    sharedApp = createApp({ db: sharedDb, runner: sharedRunner, audit: new Audit(sharedDb), credentialStore: sharedStore,
+      environment: {}, adapters: baseAdapters, resolver: new SharedIdentityResolver(sharedStore, sharedDb) })
+    sharedUrl = await sharedApp.listen({ host: '127.0.0.1', port: 0 })
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 beforeAll(async () => {
@@ -172,6 +193,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
+  await drainPendingHealth()
   if (!sharedDb.open) {
     sharedDb = openStore(join(directory, 'data', 'artium.db'), provider)
     await openSharedServer()
@@ -185,6 +207,14 @@ beforeEach(async () => {
   cache = sharedCache
   adapters = baseAdapters
   resetStore(db)
+  const originalRefresh = ToolHealth.prototype.refresh
+  vi.spyOn(ToolHealth.prototype, 'refresh').mockImplementation(function (this: ToolHealth, ...args) {
+    return trackPendingHealth(originalRefresh.apply(this, args))
+  })
+  const originalCheck = ToolHealth.prototype.check
+  vi.spyOn(ToolHealth.prototype, 'check').mockImplementation(function (this: ToolHealth, ...args) {
+    return trackPendingHealth(originalCheck.apply(this, args))!
+  })
   delete (network as Partial<FakeTokenTransport>).sendPostRequestAsync
   network.requests.length = 0
   network.status = 200
@@ -206,6 +236,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   if (app !== sharedApp) await app.close()
+  await drainPendingHealth()
   if (db !== sharedDb && db.open) db.close()
   vi.restoreAllMocks()
   vi.mocked(spawn).mockReset()
@@ -1009,8 +1040,14 @@ test.each([
     .rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })
   await failure(await request('PUT', '/mg-axi/credential', { value, expectedRevision: 1, expectedToolRevision: 1 }), 'INVALID_INPUT')
 
+  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
+  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
+    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
+  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
+  expect(login.statusCode).toBe(303)
   const page = await app.inject({ method: 'GET', url: '/admin/tools/mg-axi/instances/default',
-    headers: { cookie: await browserCookie() } })
+    headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
   expect(page.statusCode).toBe(200)
   expect(page.body).not.toContain('CANARY-')
   expect(page.body).toContain('action="/v1/admin/tools/mg-axi/instances/default/credential"')
