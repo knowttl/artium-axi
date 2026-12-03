@@ -446,8 +446,12 @@ test('a failing gate leaves no recorded pass', () => {
 
 function sequentialStageFixture() {
   write('bin/pnpm', `#!${process.execPath}
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 const args = process.argv.slice(2)
+if (args[0] === 'lint') {
+  writeFileSync('lint-launched', '')
+  if (existsSync('fail-lint')) process.exit(23)
+}
 if (args[0] === 'exec' && args[1] === 'vitest') {
   writeFileSync('vitest-launched', '')
 }
@@ -516,6 +520,18 @@ writeFileSync('sibling-finished', '')
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
   expect(existsSync(join(directory, 'sibling-started'))).toBe(true)
   expect(existsSync(join(directory, 'sibling-finished'))).toBe(false)
+  expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
+
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('fail-lint', '')
+  const lintFailure = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
+  expect(lintFailure.status, lintFailure.stdout.slice(-1500) + lintFailure.stderr.slice(-1500)).toBe(23)
+  expect(existsSync(join(directory, 'lint-launched'))).toBe(true)
   expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
 })
 

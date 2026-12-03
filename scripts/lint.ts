@@ -28,7 +28,10 @@ function run(args: string[]) {
     const chunks: Buffer[] = []
     child.stdout.on('data', chunk => chunks.push(chunk))
     child.stderr.on('data', chunk => chunks.push(chunk))
+    let finished = false
     const finish = (status: number, output: string, seconds: number) => {
+      if (finished) return
+      finished = true
       console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)
       if (status !== 0) console.error(output.trimEnd())
       resolve({ args, status, seconds, output })
