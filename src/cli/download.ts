@@ -5,12 +5,13 @@ import { ZodError } from 'zod'
 import { deviceStartResponseSchema, meResponseSchema, reauthResponseSchema, transferExecuteSchema, transferLimits,
   transferPrepareSchema, transferPreviewSchema, transferRoutesFor, transferTool, transferStatusSchema, transferWarningFor, ssoReauthResponseSchema } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
-import { artifactDestination } from './artifact-save.js'
+import { artifactDestination, assertArtifactPlatform } from './artifact-save.js'
 import { Client } from './http.js'
 import type { ManagedSession } from './managed-session.js'
 import { readPassword } from './password.js'
 
-export async function download(args: string[], output: (text: string) => void, managed?: ManagedSession) {
+export async function download(args: string[], output: (text: string) => void, managed?: ManagedSession, platform: NodeJS.Platform = process.platform) {
+  assertArtifactPlatform(platform)
   const announce = (value: Record<string, unknown>) => {
     const text = encode(value) + '\n'
     if (managed) managed.notice(text)
