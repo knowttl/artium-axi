@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { inspectShodanStream } from '../../src/server/adapters/shodan-stream.js'
@@ -22,6 +23,7 @@ export interface OwnedProcessScan {
 
 export interface ProcessOwnershipOptions {
   procRoot?: string
+  readFile?: (path: string) => string
   kill?: (pid: number, signal: NodeJS.Signals) => void
   deadlineMs?: number
   now?: () => number
@@ -47,44 +49,37 @@ function formatCmdline(raw: string) {
   return raw.split('\0').filter(Boolean).join(' ')
 }
 
+function readProcText(path: string, reader: (filePath: string) => string): string | undefined {
+  try {
+    return reader(path)
+  } catch (error) {
+    if (isIgnorableProcError(error)) return undefined
+    throw error
+  }
+}
+
 function inspectOwnedProcess(
   pid: number,
   ownerMarker: string,
   procRoot = '/proc',
+  reader: (filePath: string) => string = filePath => readFileSync(filePath, 'utf8'),
 ): { kind: 'owned'; cmdline: string } | { kind: 'transient-empty' } | { kind: 'unowned' } {
-  let rawCmdline: string
-  try {
-    rawCmdline = readFileSync(join(procRoot, String(pid), 'cmdline'), 'utf8')
-  } catch (error) {
-    if (isIgnorableProcError(error)) return { kind: 'unowned' }
-    throw error
-  }
-  if (rawCmdline.length === 0) {
-    let rawStat: string
-    try {
-      rawStat = readFileSync(join(procRoot, String(pid), 'stat'), 'utf8')
-    } catch (error) {
-      if (isIgnorableProcError(error)) return { kind: 'unowned' }
-      throw error
-    }
-    const parsed = parseProcStat(rawStat)
-    if (!parsed || parsed.state === 'Z' || (parsed.flags & PF_KTHREAD) !== 0) return { kind: 'unowned' }
-    return { kind: 'transient-empty' }
-  }
-  if (!rawCmdline.split('\0').some(arg => arg.includes(ownerMarker))) return { kind: 'unowned' }
-  let rawStat: string
-  try {
-    rawStat = readFileSync(join(procRoot, String(pid), 'stat'), 'utf8')
-  } catch (error) {
-    if (isIgnorableProcError(error)) return { kind: 'unowned' }
-    throw error
-  }
+  const rawStat = readProcText(join(procRoot, String(pid), 'stat'), reader)
+  if (rawStat === undefined) return { kind: 'unowned' }
   const parsed = parseProcStat(rawStat)
   if (!parsed || parsed.state === 'Z' || (parsed.flags & PF_KTHREAD) !== 0) return { kind: 'unowned' }
+  const rawCmdline = readProcText(join(procRoot, String(pid), 'cmdline'), reader)
+  if (rawCmdline === undefined) return { kind: 'unowned' }
+  if (rawCmdline.length === 0) return { kind: 'transient-empty' }
+  if (!rawCmdline.split('\0').some(arg => arg.includes(ownerMarker))) return { kind: 'unowned' }
   return { kind: 'owned', cmdline: formatCmdline(rawCmdline) }
 }
 
-export function findOwnedProcesses(ownerMarker: string, procRoot = '/proc'): OwnedProcessScan {
+export function findOwnedProcesses(
+  ownerMarker: string,
+  procRoot = '/proc',
+  reader?: (filePath: string) => string,
+): OwnedProcessScan {
   const entries = readdirSync(procRoot)
   const owned: OwnedProcess[] = []
   const transientEmpty: number[] = []
@@ -92,7 +87,7 @@ export function findOwnedProcesses(ownerMarker: string, procRoot = '/proc'): Own
     if (!/^\d+$/.test(entry)) continue
     const pid = Number(entry)
     if (procRoot === '/proc' && pid === process.pid) continue
-    const status = inspectOwnedProcess(pid, ownerMarker, procRoot)
+    const status = inspectOwnedProcess(pid, ownerMarker, procRoot, reader)
     if (status.kind === 'owned') owned.push({ pid, cmdline: status.cmdline })
     else if (status.kind === 'transient-empty') transientEmpty.push(pid)
   }
@@ -103,11 +98,11 @@ export function signalOwnedProcess(
   pid: number,
   ownerMarker: string,
   signal: NodeJS.Signals = 'SIGKILL',
-  options: Pick<ProcessOwnershipOptions, 'procRoot' | 'kill'> = {},
+  options: Pick<ProcessOwnershipOptions, 'procRoot' | 'readFile' | 'kill'> = {},
 ): boolean {
   const procRoot = options.procRoot ?? '/proc'
   const kill = options.kill ?? ((target: number, sig: NodeJS.Signals) => { process.kill(target, sig) })
-  const status = inspectOwnedProcess(pid, ownerMarker, procRoot)
+  const status = inspectOwnedProcess(pid, ownerMarker, procRoot, options.readFile)
   if (status.kind !== 'owned') return false
   try {
     kill(pid, signal)
@@ -135,19 +130,24 @@ export async function cleanupOwnedProcesses(
   const yieldTurn = options.yieldTurn ?? (() => new Promise<void>(resolve => setImmediate(resolve)))
   const deadline = now() + deadlineMs
   for (;;) {
-    const scan = findOwnedProcesses(ownerMarker, procRoot)
+    const scan = findOwnedProcesses(ownerMarker, procRoot, options.readFile)
     if (scan.owned.length === 0 && scan.transientEmpty.length === 0) return
+    const signaledPids = new Set<number>()
     for (const entry of scan.owned) {
-      signalOwnedProcess(entry.pid, ownerMarker, 'SIGKILL', options)
+      if (signalOwnedProcess(entry.pid, ownerMarker, 'SIGKILL', options)) {
+        signaledPids.add(entry.pid)
+      }
     }
-    const signaledPids = new Set(scan.owned.map(entry => entry.pid))
     for (;;) {
-      const next = findOwnedProcesses(ownerMarker, procRoot)
+      const next = findOwnedProcesses(ownerMarker, procRoot, options.readFile)
       if (next.owned.length === 0 && next.transientEmpty.length === 0) return
       if (now() >= deadline) {
         throw new Error(`Owned test processes remained after cleanup: ${formatSurvivingProcesses(next)}`)
       }
-      if (next.owned.some(entry => !signaledPids.has(entry.pid))) break
+      if (next.owned.some(entry => !signaledPids.has(entry.pid))) {
+        if (signaledPids.size === 0) await yieldTurn()
+        break
+      }
       await yieldTurn()
     }
   }
@@ -155,12 +155,14 @@ export async function cleanupOwnedProcesses(
 
 export interface PackagedShodanWorkerDeps {
   packageRoot?: string
+  ownerMarker?: string
   withService?: typeof withFakeService
 }
 
 export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps = {}) {
   const packageRoot = deps.packageRoot ?? process.env.SHODAN_AXI_PACKAGE_DIR
   if (!packageRoot) throw new Error('SHODAN_AXI_PACKAGE_DIR must name the installed package')
+  const ownerMarker = deps.ownerMarker ?? `artium-shodan-packaged-${randomUUID()}`
   const runService = deps.withService ?? withFakeService
   const controller = new AbortController()
   let cancelWait!: (error: Error) => void
@@ -195,7 +197,9 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
 
   const fixtureRun = runService(async ({ directory, send }) => {
     const previous = toolPaths['shodan-axi'], privateDir = join(directory, 'worker')
-    Object.assign(toolPaths, { 'shodan-axi': join(packageRoot, 'bin/shodan-axi.js') })
+    const markedPackageRoot = join(directory, ownerMarker)
+    if (!existsSync(markedPackageRoot)) symlinkSync(packageRoot, markedPackageRoot)
+    Object.assign(toolPaths, { 'shodan-axi': join(markedPackageRoot, 'bin/shodan-axi.js') })
     const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 10000, idleTimeout: 10000 },
       limits: {}, acceptUnknownCost: true as const }
     const profile = () => shodanProfile.prepare('shodan-axi', { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }, undefined, false)
@@ -227,14 +231,25 @@ export async function runPackagedShodanWorkerCase(deps: PackagedShodanWorkerDeps
         { method: 'GET', path: '/shodan/banners', canaryReceived: true, parameters: ['key', 't', 'debug'] },
       ])
     } finally {
-      await stop()
-      Object.assign(toolPaths, { 'shodan-axi': previous })
+      try {
+        await stop()
+        await cleanupOwnedProcesses(ownerMarker)
+      } finally {
+        Object.assign(toolPaths, { 'shodan-axi': previous })
+      }
     }
   }, undefined, { port: 443, hosts: ['localhost', 'api.shodan.io', 'stream.shodan.io'] })
 
   onTestFinished(async () => {
-    await stop()
-    await fixtureRun.catch(() => {})
+    const deadline = Date.now() + 5_000
+    await Promise.race([
+      (async () => {
+        await stop()
+        await fixtureRun.catch(() => {})
+      })(),
+      new Promise<void>(resolve => setTimeout(resolve, 2_500).unref()),
+    ])
+    await cleanupOwnedProcesses(ownerMarker, { deadlineMs: Math.max(0, deadline - Date.now()) })
   })
 
   await fixtureRun

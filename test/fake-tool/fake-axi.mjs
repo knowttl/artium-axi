@@ -226,11 +226,6 @@ try {
       const child = spawn(process.execPath, childArgs, {
         detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: process.env,
       })
-      const spawnedFile = process.env.ARTIUM_TEST_SPAWNED_FILE
-      if (spawnedFile) {
-        await writeFile(`${spawnedFile}.tmp`, JSON.stringify({ parent: process.pid, child: child.pid }))
-        await rename(`${spawnedFile}.tmp`, spawnedFile)
-      }
       if (process.env.ARTIUM_TEST_HOLD_BEFORE_READY === '1') {
         hold()
         break

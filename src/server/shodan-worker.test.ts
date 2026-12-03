@@ -50,6 +50,43 @@ function startWorker(worker: ShodanWorker) {
   return { running, stop }
 }
 
+async function teardownShodanFixture(
+  fixtureMarker: string,
+  fixtureRoot: string,
+  options: Parameters<typeof cleanupOwnedProcesses>[1] = {},
+) {
+  const deadlineMs = options.deadlineMs ?? 5_000
+  const now = options.now ?? Date.now
+  const deadline = now() + deadlineMs
+  try {
+    while (activeWorkers.length > 0) {
+      const entry = activeWorkers.pop()!
+      const remaining = deadline - now()
+      const graceMs = Math.max(0, Math.min(remaining, Math.floor(deadlineMs / 2)))
+      const stopPromise = entry.stop().catch(() => {})
+      const runningPromise = entry.running.catch(() => {})
+      if (graceMs > 0) {
+        await Promise.race([
+          Promise.all([stopPromise, runningPromise]),
+          new Promise<void>(resolve => setTimeout(resolve, graceMs).unref()),
+        ])
+      }
+    }
+    await cleanupOwnedProcesses(fixtureMarker, {
+      ...options,
+      deadlineMs: Math.max(0, deadline - now()),
+    })
+    rmSync(fixtureRoot, { recursive: true, force: true })
+  } finally {
+    processBoundary.spawned = undefined
+    processBoundary.workerScript = undefined
+    Object.assign(toolPaths, { 'shodan-axi': previous })
+    delete process.env.CANARY_AMBIENT
+    delete process.env.NODE_EXTRA_CA_CERTS
+    delete process.env.SSL_CERT_FILE
+  }
+}
+
 beforeEach(() => {
   ownerMarker = `artium-shodan-owner-${randomUUID()}`
   root = mkdtempSync(join(tmpdir(), `${ownerMarker}-`))
@@ -59,24 +96,7 @@ beforeEach(() => {
   process.env.CANARY_AMBIENT = 'must-not-inherit'
   const fixtureMarker = ownerMarker
   const fixtureRoot = root
-  onTestFinished(async () => {
-    try {
-      while (activeWorkers.length > 0) {
-        const entry = activeWorkers.pop()!
-        await entry.stop().catch(() => {})
-        await entry.running.catch(() => {})
-      }
-      await cleanupOwnedProcesses(fixtureMarker)
-      rmSync(fixtureRoot, { recursive: true, force: true })
-    } finally {
-      processBoundary.spawned = undefined
-      processBoundary.workerScript = undefined
-      Object.assign(toolPaths, { 'shodan-axi': previous })
-      delete process.env.CANARY_AMBIENT
-      delete process.env.NODE_EXTRA_CA_CERTS
-      delete process.env.SSL_CERT_FILE
-    }
-  })
+  onTestFinished(() => teardownShodanFixture(fixtureMarker, fixtureRoot))
 })
 
 test.each([
@@ -228,23 +248,30 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     "import { join } from 'node:path'",
     "import { onTestFinished, test, vi } from 'vitest'",
     `import { runPackagedShodanWorkerCase, signalOwnedProcess } from ${JSON.stringify(packagedCasesUrl)}`,
-    'const boundary = vi.hoisted(() => ({ spawned: undefined as ((child: import("node:child_process").ChildProcess) => void) | undefined }))',
+    'const boundary = vi.hoisted(() => ({ spawned: undefined as ((child: import("node:child_process").ChildProcess) => void) | undefined, previewed: undefined as ((child: import("node:child_process").ChildProcess) => void) | undefined }))',
     "vi.mock('node:child_process', async importOriginal => {",
     "  const original = await importOriginal<typeof import('node:child_process')>()",
     '  return { ...original, spawn: (command: string, args: string[], options: import("node:child_process").SpawnOptions) => {',
     `    const rewritten = args[0]?.endsWith('shodan-stream-worker.js') ? [${JSON.stringify(waitWorkerPath)}, ...args.slice(1)] : args`,
     '    const child = original.spawn(command, rewritten, options)',
     "    if (args[0]?.endsWith('shodan-stream-worker.js')) child.once('spawn', () => boundary.spawned?.(child))",
+    "    if (args[0]?.endsWith('shodan-axi.js')) child.once('spawn', () => boundary.previewed?.(child))",
     '    return child',
     '  } }',
     '})',
     "test('timeout triggers packaged finish hook', async () => {",
     '  let spawnedChild: import("node:child_process").ChildProcess | undefined',
+    '  let previewCmdline = ""',
     '  let workerCmdline = ""',
     '  let childExited = false',
     '  let workerStoppedBeforeFixtureTeardown = false',
     '  let profileRemovedBeforeFixtureTeardown = false',
     '  let fixtureTornDown = false',
+    '  boundary.previewed = child => {',
+    '    if (child.pid) {',
+    '      try { previewCmdline = readFileSync(`/proc/${child.pid}/cmdline`, "utf8").split("\\0").filter(Boolean).join(" ") } catch {}',
+    '    }',
+    '  }',
     '  boundary.spawned = child => {',
     '    spawnedChild = child',
     '    if (child.pid) {',
@@ -258,6 +285,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     '        state: ctx.task.result?.state,',
     '        error: ctx.task.result?.errors?.[0]?.message ?? null,',
     '        workerSpawned: Boolean(spawnedChild?.pid),',
+    '        previewCmdline,',
     '        workerCmdline,',
     '        childPid: spawnedChild?.pid ?? null,',
     '        childExited,',
@@ -271,6 +299,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     '  })',
     '  await runPackagedShodanWorkerCase({',
     `    packageRoot: ${JSON.stringify(realShodanPackageRoot)},`,
+    `    ownerMarker: ${JSON.stringify(ownerMarker)},`,
     '    withService: async callback => {',
     '      try {',
     `        await callback({ directory: ${JSON.stringify(serviceDir)}, port: 443, send: async () => JSON.stringify({ requests: [] }) })`,
@@ -303,6 +332,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     state: string
     error: string | null
     workerSpawned: boolean
+    previewCmdline: string
     workerCmdline: string
     childPid: number | null
     childExited: boolean
@@ -313,6 +343,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   expect(evidence.state).toBe('fail')
   expect(evidence.error).toContain('Test timed out')
   expect(evidence.workerSpawned).toBe(true)
+  expect(evidence.previewCmdline).toContain(ownerMarker)
   expect(evidence.workerCmdline).toContain(ownerMarker)
   expect(evidence.childExited).toBe(true)
   expect(evidence.workerStoppedBeforeFixtureTeardown).toBe(true)
@@ -369,6 +400,7 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
 
   const run = runPackagedShodanWorkerCase({
     packageRoot: realShodanPackageRoot,
+    ownerMarker,
     withService: async callback => {
       try {
         await callback({ directory: serviceDir, port: 443, send: async () => JSON.stringify({ requests: [] }) })
@@ -442,14 +474,15 @@ test('teardown fails with surviving PIDs and cmdlines before removing the fixtur
   mkdirSync(survivingFixtureDir, { recursive: true })
   writeFileSync(join(pidDir, 'stat'), '3001 (node) S 1 3001 3001 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0')
   writeFileSync(join(pidDir, 'cmdline'), `node\0${join(root, 'wait-for-stop-worker.mjs')}\0`)
+  activeWorkers.push({
+    stop: () => new Promise<void>(() => {}),
+    running: new Promise<void>(() => {}),
+  })
 
-  await expect((async () => {
-    await cleanupOwnedProcesses(ownerMarker, {
-      procRoot,
-      kill: () => {},
-      deadlineMs: 25,
-    })
-    rmSync(survivingFixtureDir, { recursive: true, force: true })
-  })()).rejects.toThrow(new RegExp(`3001.*${ownerMarker}.*wait-for-stop-worker\\.mjs`))
+  await expect(teardownShodanFixture(ownerMarker, survivingFixtureDir, {
+    procRoot,
+    kill: () => {},
+    deadlineMs: 50,
+  })).rejects.toThrow(new RegExp(`3001.*${ownerMarker}.*wait-for-stop-worker\\.mjs`))
   expect(existsSync(survivingFixtureDir)).toBe(true)
 })

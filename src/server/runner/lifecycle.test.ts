@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { rmSync, watch } from 'node:fs'
+import { readFileSync, rmSync, watch } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanupOwnedProcesses, findOwnedProcesses, signalOwnedProcess } from '../../../test/fake-service/shodan-worker.cases.js'
 import { runnerLimits } from '../config.js'
 import { fakeTool } from '../../../test/fake-tool/tool.js'
@@ -158,50 +158,40 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
 
 test('escaped session teardown stops a detached child spawned before readiness is written', async () => {
   const readyPath = join(fixture, 'ready.json')
-  const spawnedPath = join(fixture, 'spawned.json')
-  let watcher: ReturnType<typeof watch> | undefined
-  let rejectSpawned!: (error: unknown) => void
-  const closeWatcher = () => {
-    watcher?.close()
-    watcher = undefined
-  }
-  onTestFinished(closeWatcher)
-  const spawned = new Promise<{ parent: number, child: number }>((resolve, reject) => {
-    rejectSpawned = reject
-    watcher = watch(fixture, async (_event, name) => {
-      if (name !== 'spawned.json') return
-      closeWatcher()
-      try { resolve(JSON.parse(await readFile(spawnedPath, 'utf8'))) } catch (error) { reject(error) }
-    })
-  })
+  let settledError: Error | undefined
   const call = activeFixture.run(fakeTool.executable, [...fakeTool.args, 'descendant'], {
     ARTIUM_TEST_READY_FILE: readyPath,
-    ARTIUM_TEST_SPAWNED_FILE: spawnedPath,
     ARTIUM_TEST_HOLD_BEFORE_READY: '1',
   }).then(
     value => {
-      closeWatcher()
-      rejectSpawned(new Error(`Fake tool exited before publishing spawned.json (${value.exitCode})`))
+      settledError = new Error(`Fake tool exited before detached child was observed (${value.exitCode})`)
       return value
     },
     error => {
-      closeWatcher()
-      rejectSpawned(error)
+      settledError = error instanceof Error ? error : new Error(String(error))
       return error
     },
   )
-  try {
-    const pids = await spawned
-    expect(await readdir(fixture)).not.toContain('ready.json')
-    expect(signalOwnedProcess(pids.parent, activeFixture.ownerMarker, 'SIGKILL')).toBe(true)
-    await call
-    expect(await state(pids.parent)).toBeUndefined()
-    observedPreReadinessChildPid = pids.child
-    expect(await state(observedPreReadinessChildPid)).not.toBeUndefined()
-    expect(await state(observedPreReadinessChildPid)).not.toBe('Z')
-  } finally {
-    closeWatcher()
+  const deadline = Date.now() + 5_000
+  let parentPid: number | undefined
+  let childPid: number | undefined
+  while (Date.now() < deadline) {
+    if (settledError) throw settledError
+    const { owned } = findOwnedProcesses(activeFixture.ownerMarker)
+    parentPid = owned.find(entry => entry.cmdline.includes('fake-axi.mjs'))?.pid
+    childPid = owned.find(entry => !entry.cmdline.includes('fake-axi.mjs'))?.pid
+    if (parentPid !== undefined && childPid !== undefined) break
+    await new Promise<void>(resolve => setImmediate(resolve))
   }
+  expect(parentPid).toBeTypeOf('number')
+  expect(childPid).toBeTypeOf('number')
+  expect(await readdir(fixture)).not.toContain('ready.json')
+  expect(signalOwnedProcess(parentPid!, activeFixture.ownerMarker, 'SIGKILL')).toBe(true)
+  await call
+  expect(await state(parentPid!)).toBeUndefined()
+  observedPreReadinessChildPid = childPid
+  expect(await state(observedPreReadinessChildPid!)).not.toBeUndefined()
+  expect(await state(observedPreReadinessChildPid!)).not.toBe('Z')
 })
 
 test('startup removes abandoned call directories and symlinks without following them', async () => {
@@ -370,6 +360,28 @@ test('ownership scan excludes PF_KTHREAD and zombies while keeping live empty-cm
   })
   expect(killed).toEqual([1004, 1001])
   expect(findOwnedProcesses(marker, procRoot)).toEqual({ owned: [], transientEmpty: [] })
+
+  await writeProc(1005, 'node', 'R', 2, 0x00400000, `node\0--owner-marker=${marker}\0`)
+  const retriedKills: number[] = []
+  let cmdlineReads = 0
+  await cleanupOwnedProcesses(marker, {
+    procRoot,
+    deadlineMs: 500,
+    readFile: filePath => {
+      if (filePath === join(procRoot, '1005', 'cmdline')) {
+        cmdlineReads += 1
+        if (cmdlineReads === 2) return ''
+      }
+      return readFileSync(filePath, 'utf8')
+    },
+    kill: pid => {
+      retriedKills.push(pid)
+      rmSync(join(procRoot, String(pid)), { recursive: true, force: true })
+    },
+  })
+  expect(cmdlineReads).toBeGreaterThanOrEqual(3)
+  expect(retriedKills).toEqual([1005])
+  expect(findOwnedProcesses(marker, procRoot)).toEqual({ owned: [], transientEmpty: [] })
 })
 
 test('signaling refuses to signal a PID whose cmdline does not carry the fixture marker', async () => {
@@ -396,10 +408,16 @@ test('signaling refuses to signal a PID whose cmdline does not carry the fixture
   expect(findOwnedProcesses(activeFixture.ownerMarker, procRoot).owned.map(entry => entry.pid)).toEqual([2001])
 
   await writeFile(join(pidDir, 'cmdline'), 'node\0unrelated-worker.mjs\0')
+  const readOrder: string[] = []
   const signaled: number[] = []
   expect(signalOwnedProcess(2001, activeFixture.ownerMarker, 'SIGKILL', {
     procRoot,
+    readFile: filePath => {
+      readOrder.push(filePath.endsWith('/stat') ? 'stat' : 'cmdline')
+      return readFileSync(filePath, 'utf8')
+    },
     kill: pid => { signaled.push(pid) },
   })).toBe(false)
+  expect(readOrder).toEqual(['stat', 'cmdline'])
   expect(signaled).toEqual([])
 })
