@@ -27,7 +27,7 @@ export async function withAzureGateway(check: (fixture: {
   run: (args: string[], input?: { stdin: string }) => Promise<{ statusCode: number, json(): unknown }>
   send: (path: string) => Promise<string>
   db: ReturnType<typeof openStore>
-}) => Promise<void>, outcome: 'hold' | '504' | 'drop' = 'hold', onHeldRequest?: () => void) {
+}) => Promise<void>, onHeldRequest?: () => void) {
   await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
     const db = openStore(join(directory, 'artium.db'), provider)
@@ -47,7 +47,6 @@ export async function withAzureGateway(check: (fixture: {
         // Include child startup under parallel suite load before timing out a held response.
         fileArguments: call.fileArguments?.map(index => index + 3), limits: { timeoutMs: azureGatewayTimeoutMs },
         environment: { ...call.environment, NODE_EXTRA_CA_CERTS: join(directory, 'ca.crt'),
-          ARTIUM_TEST_AZURE_OUTCOME: outcome,
           ARTIUM_TEST_AZURE_ORIGIN: `https://localhost:${port}` } }
     } }
     const app = createApp({ db, audit: new Audit(db), runner, adapters: [hosted],
