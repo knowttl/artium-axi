@@ -135,21 +135,17 @@ export function createServerShell(options: ShellOptions): ServerShell {
   })
 
   app.setNotFoundHandler(() => { throw new ArtiumError('NOT_FOUND') })
-
   function registerUpgradePrefix(prefix: string) {
     if (!upgradePrefixes.includes(prefix)) upgradePrefixes.push(prefix)
     if (upgradeListenerInstalled) return
     upgradeListenerInstalled = true
     app.server.on('upgrade', (request, socket) => {
-      if (upgradePrefixes.some(allowed => (request.url ?? '').startsWith(allowed))) return
-      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      if (!upgradePrefixes.some(allowed => (request.url ?? '').startsWith(allowed))) socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
     })
   }
-
   function mountWithHandle<TDeps, TShell extends MountedShell>(buildHandle: (scopedApp: FastifyInstance) => TShell, plugin: RoutePlugin<TDeps, TShell>, deps: TDeps) {
     if (mountedPlugins.has(plugin.name)) throw new Error(`Plugin "${plugin.name}" is already mounted`)
-    mountedPlugins.add(plugin.name)
-    for (const prefix of plugin.prefixes) declaredPrefixes.push(prefix)
+    mountedPlugins.add(plugin.name); declaredPrefixes.push(...plugin.prefixes)
     app.register(async scoped => {
       let violation: Error | undefined
       scoped.addHook('onRoute', route => { unownedRoutes.delete(route); violation ??= pluginRouteError(plugin, route.method, route.url) })
@@ -157,19 +153,14 @@ export function createServerShell(options: ShellOptions): ServerShell {
       await plugin.register(buildHandle(scoped), deps)
     })
   }
-
   return {
     app, services, mountedPlugins, declaredPrefixes, onCloseHooks,
-    mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps?: TDeps) {
-      ensureRequestGuard()
-      mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, app: scopedApp, services, registerUpgradePrefix }), plugin, deps as TDeps)
-    },
+    mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps?: TDeps) { ensureRequestGuard(); mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, app: scopedApp, services, registerUpgradePrefix }), plugin, deps as TDeps) },
     registerUpgradePrefix,
     installBrowserSecurity(browserOptions: BrowserSecurityOptions = {}) {
       if (browserInstalled) throw new Error('Browser security is already installed')
       if (requestGuardInstalled) throw new Error('installBrowserSecurity() must be called before mounting plugins')
-      browserInstalled = true
-      browserRenderError = browserOptions.renderError
+      browserInstalled = true; browserRenderError = browserOptions.renderError
       const isBrowser = (request: FastifyRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
         request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) ||
         browserPages.includes(request.url.split('?')[0]!) ||

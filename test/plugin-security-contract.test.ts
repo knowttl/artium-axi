@@ -56,12 +56,21 @@ function typecheckVirtual(source: string) {
 
 const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : /\.(?:ts|tsx)$/.test(e.name) && !e.name.endsWith('.test.ts') ? [join(dir, e.name)] : [])
 
-function scanServerFile(filePath: string) {
-  const source = ts.createSourceFile(filePath, readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true)
+function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8')) {
+  const source = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true)
   const hits = { fastify: [] as string[], authorizeAdmin: [] as string[], onRoute: [] as string[], onRouteMutation: [] as string[], notFound: [] as string[] }
-  const factoryIds = new Set<string>(), namespaceIds = new Set<string>()
+  const factoryIds = new Set<string>(), namespaceIds = new Set<string>(), strConsts = new Map<string, string>(), callbacks = new Map<string, ts.Node>()
   const lineOf = (n: ts.Node) => source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1
   const propOf = (e: ts.Expression) => ts.isPropertyAccessExpression(e) ? e.name.text : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text : ts.isIdentifier(e) ? e.text : undefined
+  const resolveStr = (e: ts.Expression) => ts.isStringLiteralLike(e) ? e.text : ts.isIdentifier(e) ? strConsts.get(e.text) : undefined
+  const collect = (n: ts.Node) => {
+    if (ts.isFunctionDeclaration(n) && n.name) callbacks.set(n.name.text, n)
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+      if (ts.isStringLiteralLike(n.initializer)) strConsts.set(n.name.text, n.initializer.text)
+      else if (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer)) callbacks.set(n.name.text, n.initializer)
+    }
+    ts.forEachChild(n, collect)
+  }; collect(source)
   const scanOnRouteCb = (n: ts.Node) => {
     if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
       const prop = (ts.isPropertyAccessExpression(n.left) || ts.isElementAccessExpression(n.left)) ? propOf(n.left) : undefined
@@ -93,9 +102,10 @@ function scanServerFile(filePath: string) {
         if (arg0.text.endsWith('authorize-admin.js')) hits.authorizeAdmin.push(`dynamic import("${arg0.text}")`)
       }
       if (ts.isIdentifier(expr) && expr.text === 'require' && node.arguments.length === 1 && arg0 && ts.isStringLiteral(arg0) && arg0.text === 'fastify') hits.fastify.push('require("fastify")')
-      if (name === 'addHook' && arg0 && ts.isStringLiteralLike(arg0) && arg0.text === 'onRoute') {
+      if (name === 'addHook' && arg0 && resolveStr(arg0) === 'onRoute') {
         hits.onRoute.push(`line ${lineOf(node)}: addHook('onRoute', ...)`)
-        if (node.arguments[1]) scanOnRouteCb(node.arguments[1])
+        const cb = node.arguments[1]
+        if (cb) scanOnRouteCb(ts.isIdentifier(cb) && callbacks.has(cb.text) ? callbacks.get(cb.text)! : cb)
       }
       if (name === 'setNotFoundHandler') hits.notFound.push(`line ${lineOf(node)}: setNotFoundHandler(...)`)
     }
@@ -135,9 +145,9 @@ describe('plugin security contract', () => {
   test('compile-time shell brands reject unguarded browser plugins, raw Fastify registration, and authorizeAdmin on bearer-only shells', async () => {
     const bDecl = `import type Database from 'better-sqlite3'; import type { Audit } from '../src/server/audit/audit.js'; import type { AuthAttempts } from '../src/server/auth/attempts.js'; import { registerBrowser } from '../src/server/auth/browser.js'; declare const db: Database.Database, audit: Audit, attempts: AuthAttempts;`
     for (const [name, valid, code] of [
-      ['valid-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin } from '../src/server/shell.js'; declare const s: ReturnType<typeof createServerShell>; const p: RoutePlugin<void, MountedShell> = { name: 'p', prefixes: ['/v1/p'], register(m) { m.app.get('/v1/p', async () => ({})) } }; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(p); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(p)`],
+      ['valid-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const s: ReturnType<typeof createServerShell>, deps: Deps; const p: RoutePlugin<Deps, MountedShell> = { name: 'p', prefixes: ['/v1/p'], register(m, d) { m.app.get('/v1/p', async () => ({ t: d.tag })) } }; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(p, deps); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(p, deps)`],
       ['browser-plugin-on-bearer-shell', false, `import { createServerShell, type BrowserShell, type RoutePlugin } from '../src/server/shell.js'; declare const s: ReturnType<typeof createServerShell>; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(bp)`],
-      ['raw-fastify-plugin-register', false, `import type { FastifyInstance } from 'fastify'; import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; declare const raw: FastifyInstance, p: RoutePlugin<void, MountedShell>; p.register(raw)`],
+      ['raw-fastify-plugin-register', false, `import type { FastifyInstance } from 'fastify'; import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const raw: FastifyInstance, p: RoutePlugin<Deps, MountedShell>, deps: Deps; p.register(raw, deps)`],
       ['authorizeAdmin-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.authorizeAdmin(r)) } }`],
       ['registerBrowser-raw-fastify', false, `${bDecl} import type { FastifyInstance } from 'fastify'; declare const raw: FastifyInstance; registerBrowser(raw, db, audit, attempts, async () => undefined, [])`],
       ['registerBrowser-mounted-shell', false, `${bDecl} import type { MountedShell } from '../src/server/shell.js'; declare const s: MountedShell; registerBrowser(s, db, audit, attempts, async () => undefined, [])`],
@@ -174,6 +184,8 @@ describe('plugin security contract', () => {
       if (c.requireInShell) expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true)
       expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([])
     }
+    const synthetic = scanServerFile('virtual.ts', `const h = 'onRoute'; function cb(r: { url: string; prefix: string }) { r.url = '/x'; r.prefix = '/y' } app.addHook(h, cb)`)
+    expect(synthetic.onRoute.length).toBe(1); expect(synthetic.onRouteMutation).toEqual(['line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.prefix inside onRoute hook'])
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
@@ -252,7 +264,7 @@ describe('plugin security contract', () => {
 
   test('createPluginApp enforces global shell security invariants and installs upgrade listener only when an upgrade prefix is registered', async () => {
     const { db, audit } = await setupDb()
-    const probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.get('/v1/probe', async () => ({ ok: true })) } }
+    const probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.get('/v1/probe', async () => ({ ok: true })); s.app.post('/v1/probe', async () => ({ ok: true })) } }
     const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin) } })
     try {
       expect(app.server.listenerCount('upgrade')).toBe(0)
