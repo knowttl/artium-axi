@@ -14,7 +14,8 @@ import { createShodanAdapter } from '../src/server/adapters/shodan.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
 import { browserCookie, createBrowserSession, readBrowserSession } from '../src/server/auth/sessions.js'
-import { exchangeDelegation } from '../src/server/auth/tokens.js'
+import { exchangeDelegation, issueLoginTokens } from '../src/server/auth/tokens.js'
+import { ArtiumError } from '../src/shared/errors.js'
 import { mintConfirmation } from '../src/server/admin/confirmation-token.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
@@ -104,6 +105,8 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   app.get('/b', function () { this.setNotFoundHandler(() => {}) })
   // @ts-expect-error
   app.addHook('onRequest', function () { this.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.get('/h', { onRequest() { this.addHook('onRoute', () => {}) } }, async () => ({}))
   app.addHook('onRequest', async (request, reply) => { void request.id; void reply.statusCode }); app.addHook('preParsing', async (_req, _rep, payload) => payload)
   app.addHook('preValidation', (req, _rep, done) => { void req.url; done() }); app.addHook('preHandler', async () => {})
   app.addHook('preSerialization', async (_req, _rep, payload) => payload); app.addHook('onSend', async (_req, _rep, payload) => payload)
@@ -236,13 +239,14 @@ describe('plugin security contract', () => {
   })
 
   test('createPluginApp enforces global shell security invariants and installs upgrade listener only when an upgrade prefix is registered', async () => {
-    const { db, audit } = await setupDb(), probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.get('/v1/probe', async () => ({ ok: true })); s.app.post('/v1/probe', async () => ({ ok: true })) } }
-    const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin) } })
+    const { db, audit } = await setupDb(), probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.post('/v1/probe', async () => ({ ok: true })); s.app.get('/v1/probe/:id', async r => { s.services.authenticate(db, s.services.bearer(r.headers.authorization)); throw new ArtiumError('NOT_FOUND') }) } }
+    const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin) } }), login = issueLoginTokens(db, 'user-1')
+    if (login.status !== 'authenticated') throw new Error('expected authenticated login')
     try {
       expect(app.server.listenerCount('upgrade')).toBe(0)
       for (const [name, req, status, code, checkRequestId] of [
         ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true], ['untrusted-proxy', { method: 'POST', url: '/v1/probe', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: {} }, 400, 'PROXY_HEADERS_UNTRUSTED', false],
-        ['outdated-cli', { method: 'POST', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' }, payload: {} }, 426, 'CLI_OUTDATED', false], ['mounted-route', { method: 'GET', url: '/v1/probe' }, 200, null, false],
+        ['outdated-cli', { method: 'POST', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' }, payload: {} }, 426, 'CLI_OUTDATED', false], ['missing-protected-result', { method: 'GET', url: '/v1/probe/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }, 404, null, false],
       ] as const) { const res = await app.inject(req); expect(res.statusCode, name).toBe(status); if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy(); if (code) expect(res.json().error.code, name).toBe(code) }
     } finally { await app.close() }
     const upgradeApp = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } })

@@ -51,7 +51,10 @@ interface PluginHookSync {
 }
 export type PluginHookName = keyof PluginHookAsync
 export type PluginRouteHandler<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = (this: PluginApp, request: FastifyRequest<RG, RawServerDefault, RawRequestDefaultExpression, SC, FastifyTypeProviderDefault, CC>, reply: FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>) => ReturnType<RouteHandlerMethod<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
-export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler'>
+type RouteHookKey = 'onRequest' | 'preParsing' | 'preValidation' | 'preHandler' | 'preSerialization' | 'onSend' | 'onResponse' | 'onTimeout' | 'onError' | 'onRequestAbort'
+type RouteHook<H> = H extends (...args: infer A) => infer R ? (this: PluginApp, ...args: A) => R : H
+type PluginRouteHooks<O extends Partial<Record<RouteHookKey, unknown>>> = { [K in RouteHookKey]?: O[K] extends infer V ? V extends readonly (infer E)[] ? RouteHook<E>[] : RouteHook<V> : never }
+export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler' | RouteHookKey> & PluginRouteHooks<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
 export interface PluginRouteShorthandMethod {
   <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, opts: PluginRouteOptions<RG, CC, SC>, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
   <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
