@@ -1,7 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -421,6 +421,60 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
 
+const lockName = 'test-gate.lock'
+
+export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() : '/tmp') {
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, lockName)
+}
+
+function runFlock(fd: number, nonBlocking: boolean) {
+  return new Promise<{ status: number | null; stderr: string }>((resolvePromise, rejectPromise) => {
+    const child = spawn('flock', [nonBlocking ? '-n' : '-x', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] })
+    let stderr = ''
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', chunk => { stderr += chunk })
+    child.on('error', rejectPromise)
+    child.on('close', status => resolvePromise({ status, stderr: stderr.trim() }))
+  })
+}
+
+export async function acquireHostLock(lockPath: string) {
+  const dir = dirname(lockPath)
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const info = lstatSync(dir)
+  if (!info.isDirectory() || (uid !== null && info.uid !== uid)) {
+    throw new Error(`Lock directory is not an owned directory: ${dir}`)
+  }
+  chmodSync(dir, 0o700)
+  const openFlags = constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  const fd = openSync(lockPath, openFlags, 0o600)
+  try {
+    if (!fstatSync(fd).isFile()) {
+      throw new Error(`Lock path is not a regular file: ${lockPath}`)
+    }
+    const first = await runFlock(fd, true)
+    if (first.status === 1 && !first.stderr) {
+      process.stderr.write(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
+      const second = await runFlock(fd, false)
+      if (second.status !== 0) {
+        throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${second.stderr || `flock exited ${second.status}`}`)
+      }
+    } else if (first.status !== 0) {
+      throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${first.stderr || `flock exited ${first.status}`}`)
+    }
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+  return () => { closeSync(fd) }
+}
+
+function isHeavyStage(stage: Check[]) {
+  return stage.some(check => (check[0] === 'pnpm' && check[1] === 'lint') || check.includes('vitest'))
+}
+
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
@@ -489,8 +543,14 @@ async function main() {
     plan.checks.filter(check => check[1] === 'test:axi'),
     plan.checks.filter(check => check[1] === 'test:containers'),
   ]
+  let locked = false
   for (const stage of stages) {
-    const failure = stage.length ? await runStage(root, plan, stage) : undefined
+    if (!stage.length) continue
+    if (!locked && isHeavyStage(stage)) {
+      await acquireHostLock(hostLockPath())
+      locked = true
+    }
+    const failure = await runStage(root, plan, stage)
     if (failure) return failure.exit ?? 1
   }
   recordPass(key, plan)
