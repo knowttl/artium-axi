@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import { runPackagedShodanWorkerCase } from '../../test/fake-service/shodan-worker.cases.js'
+import { cleanupOwnedProcesses, findOwnedProcesses, runPackagedShodanWorkerCase, signalOwnedProcess } from '../../test/fake-service/shodan-worker.cases.js'
 import { shodanProfile } from './adapters/shodan.js'
 import { toolPaths } from './config.js'
 import { ShodanWorker } from './shodan-worker.js'
@@ -29,6 +30,7 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 const realShodanPackageRoot = fileURLToPath(new URL('../../tools/node_modules/@knowttl/shodan-axi', import.meta.url))
 const packagedCasesUrl = new URL('../../test/fake-service/shodan-worker.cases.ts', import.meta.url).href
 let root: string
+let ownerMarker: string
 const activeWorkers: Array<{ stop: () => Promise<void>; running: Promise<unknown> }> = []
 const previous = toolPaths['shodan-axi']
 const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 10000, idleTimeout: 5000 },
@@ -49,24 +51,31 @@ function startWorker(worker: ShodanWorker) {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'shodan-worker-'))
+  ownerMarker = `artium-shodan-owner-${randomUUID()}`
+  root = mkdtempSync(join(tmpdir(), `${ownerMarker}-`))
   mkdirSync(join(root, 'bin'))
   copyFileSync(fileURLToPath(new URL('../../test/fake-service/shodan-stream-worker.mjs', import.meta.url)), join(root, 'bin/shodan-stream-worker.js'))
   Object.assign(toolPaths, { 'shodan-axi': join(root, 'bin/shodan-axi.js') })
   process.env.CANARY_AMBIENT = 'must-not-inherit'
+  const fixtureMarker = ownerMarker
+  const fixtureRoot = root
   onTestFinished(async () => {
-    while (activeWorkers.length > 0) {
-      const entry = activeWorkers.pop()!
-      await entry.stop().catch(() => {})
-      await entry.running.catch(() => {})
+    try {
+      while (activeWorkers.length > 0) {
+        const entry = activeWorkers.pop()!
+        await entry.stop().catch(() => {})
+        await entry.running.catch(() => {})
+      }
+      await cleanupOwnedProcesses(fixtureMarker)
+      rmSync(fixtureRoot, { recursive: true, force: true })
+    } finally {
+      processBoundary.spawned = undefined
+      processBoundary.workerScript = undefined
+      Object.assign(toolPaths, { 'shodan-axi': previous })
+      delete process.env.CANARY_AMBIENT
+      delete process.env.NODE_EXTRA_CA_CERTS
+      delete process.env.SSL_CERT_FILE
     }
-    processBoundary.spawned = undefined
-    processBoundary.workerScript = undefined
-    Object.assign(toolPaths, { 'shodan-axi': previous })
-    delete process.env.CANARY_AMBIENT
-    delete process.env.NODE_EXTRA_CA_CERTS
-    delete process.env.SSL_CERT_FILE
-    rmSync(root, { recursive: true, force: true })
   })
 })
 
@@ -190,7 +199,6 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   mkdirSync(serviceDir)
   writeFileSync(join(serviceDir, 'ca.crt'), 'synthetic-ca')
   const evidencePath = join(root, 'timeout-evidence.json')
-  const workerPidPath = join(root, 'timeout-worker.pid')
   const waitWorkerPath = join(root, 'wait-for-stop-worker.mjs')
   writeFileSync(waitWorkerPath, [
     "import { Socket } from 'node:net'",
@@ -214,12 +222,12 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   ].join('\n'))
   const childTestPath = join(root, 'timeout-case.test.ts')
   const childConfigPath = join(root, 'timeout-case.config.mjs')
-  writeFileSync(childConfigPath, `export default { test: { include: [${JSON.stringify(childTestPath)}] } }\n`)
+  writeFileSync(childConfigPath, `export default { test: { include: [${JSON.stringify(childTestPath)}], pool: 'threads' } }\n`)
   writeFileSync(childTestPath, [
-    "import { existsSync, writeFileSync } from 'node:fs'",
+    "import { existsSync, readFileSync, writeFileSync } from 'node:fs'",
     "import { join } from 'node:path'",
     "import { onTestFinished, test, vi } from 'vitest'",
-    `import { runPackagedShodanWorkerCase } from ${JSON.stringify(packagedCasesUrl)}`,
+    `import { runPackagedShodanWorkerCase, signalOwnedProcess } from ${JSON.stringify(packagedCasesUrl)}`,
     'const boundary = vi.hoisted(() => ({ spawned: undefined as ((child: import("node:child_process").ChildProcess) => void) | undefined }))',
     "vi.mock('node:child_process', async importOriginal => {",
     "  const original = await importOriginal<typeof import('node:child_process')>()",
@@ -232,13 +240,16 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     '})',
     "test('timeout triggers packaged finish hook', async () => {",
     '  let spawnedChild: import("node:child_process").ChildProcess | undefined',
+    '  let workerCmdline = ""',
     '  let childExited = false',
     '  let workerStoppedBeforeFixtureTeardown = false',
     '  let profileRemovedBeforeFixtureTeardown = false',
     '  let fixtureTornDown = false',
     '  boundary.spawned = child => {',
     '    spawnedChild = child',
-    `    if (child.pid) writeFileSync(${JSON.stringify(workerPidPath)}, String(child.pid))`,
+    '    if (child.pid) {',
+    '      try { workerCmdline = readFileSync(`/proc/${child.pid}/cmdline`, "utf8").split("\\0").filter(Boolean).join(" ") } catch {}',
+    '    }',
     "    child.once('exit', () => { childExited = true })",
     '  }',
     '  onTestFinished(ctx => {',
@@ -247,6 +258,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     '        state: ctx.task.result?.state,',
     '        error: ctx.task.result?.errors?.[0]?.message ?? null,',
     '        workerSpawned: Boolean(spawnedChild?.pid),',
+    '        workerCmdline,',
     '        childPid: spawnedChild?.pid ?? null,',
     '        childExited,',
     '        workerStoppedBeforeFixtureTeardown,',
@@ -254,7 +266,7 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
     '        fixtureTornDown,',
     '      }))',
     '    } finally {',
-    "      if (spawnedChild?.pid) { try { process.kill(-spawnedChild.pid, 'SIGKILL') } catch {} }",
+    `      if (spawnedChild?.pid) signalOwnedProcess(spawnedChild.pid, ${JSON.stringify(ownerMarker)}, 'SIGKILL')`,
     '    }',
     '  })',
     '  await runPackagedShodanWorkerCase({',
@@ -274,64 +286,24 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   ].join('\n'))
 
   const vitestBin = join(repoRoot, 'node_modules/vitest/vitest.mjs')
-  let nestedChild: import('node:child_process').ChildProcess | undefined
-  let nestedClosed: Promise<number | null> | undefined
-  let nestedExited = false
-  onTestFinished(async () => {
-    const killPid = (pid: number) => {
-      try {
-        process.kill(-pid, 'SIGKILL')
-      } catch (groupError) {
-        if ((groupError as NodeJS.ErrnoException).code !== 'ESRCH') throw groupError
-        try {
-          process.kill(pid, 'SIGKILL')
-        } catch (pidError) {
-          if ((pidError as NodeJS.ErrnoException).code !== 'ESRCH') throw pidError
-        }
-      }
-    }
-    if (nestedChild?.pid && !nestedExited) {
-      killPid(nestedChild.pid)
-      await Promise.race([
-        nestedClosed?.catch(() => {}),
-        new Promise<void>(resolve => setTimeout(resolve, 2_000)),
-      ])
-    }
-    if (existsSync(workerPidPath)) {
-      const workerPid = Number(readFileSync(workerPidPath, 'utf8').trim())
-      if (Number.isInteger(workerPid) && workerPid > 0) {
-        killPid(workerPid)
-        const deadline = Date.now() + 2_000
-        while (Date.now() < deadline) {
-          try {
-            process.kill(workerPid, 0)
-            await new Promise<void>(resolve => setImmediate(resolve))
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ESRCH') break
-            throw error
-          }
-        }
-      }
-    }
-  })
   const child = spawn(process.execPath, [vitestBin, 'run', '--config', childConfigPath, childTestPath], {
     cwd: repoRoot,
     detached: true,
     env: { ...process.env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-  nestedChild = child
-  nestedClosed = new Promise<number | null>((resolve, reject) => {
-    child.once('error', error => { nestedExited = true; reject(error) })
-    child.once('close', code => { nestedExited = true; resolve(code) })
+  const exitCode = await new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', code => resolve(code))
   })
-  const exitCode = await nestedClosed
   expect(exitCode).toBe(1)
+  expect(readdirSync(root).some(name => name.endsWith('.pid'))).toBe(false)
   expect(existsSync(evidencePath)).toBe(true)
   const evidence = JSON.parse(readFileSync(evidencePath, 'utf8')) as {
     state: string
     error: string | null
     workerSpawned: boolean
+    workerCmdline: string
     childPid: number | null
     childExited: boolean
     workerStoppedBeforeFixtureTeardown: boolean
@@ -341,11 +313,13 @@ test('packaged worker case timeout teardown awaits worker shutdown before tearin
   expect(evidence.state).toBe('fail')
   expect(evidence.error).toContain('Test timed out')
   expect(evidence.workerSpawned).toBe(true)
+  expect(evidence.workerCmdline).toContain(ownerMarker)
   expect(evidence.childExited).toBe(true)
   expect(evidence.workerStoppedBeforeFixtureTeardown).toBe(true)
   expect(evidence.profileRemovedBeforeFixtureTeardown).toBe(true)
   expect(evidence.fixtureTornDown).toBe(true)
-  expect(() => process.kill(evidence.childPid!, 0)).toThrow()
+  expect(findOwnedProcesses(ownerMarker)).toEqual({ owned: [], transientEmpty: [] })
+  expect(signalOwnedProcess(evidence.childPid!, ownerMarker, 'SIGKILL')).toBe(false)
 }, 30_000)
 
 test('packaged worker case shares in-flight event-path shutdown with concurrent finish hook without starting a second stop', async () => {
@@ -389,9 +363,7 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
       expect(childExited).toBe(true)
       expect(fixtureTornDown).toBe(true)
     } finally {
-      if (spawnedChild?.pid) {
-        try { process.kill(-spawnedChild.pid, 'SIGKILL') } catch {}
-      }
+      if (spawnedChild?.pid) signalOwnedProcess(spawnedChild.pid, ownerMarker, 'SIGKILL')
     }
   })
 
@@ -408,4 +380,76 @@ test('packaged worker case shares in-flight event-path shutdown with concurrent 
 
   runSettled = run.catch(error => { runError = error })
   await stopBegan
+})
+
+test('marker ownership stops a stalled nested Vitest runner and its detached worker without any PID file', async () => {
+  const waitWorkerPath = join(root, 'wait-for-stop-worker.mjs')
+  writeFileSync(waitWorkerPath, 'setInterval(() => {}, 60000)\n')
+  const childTestPath = join(root, 'stall-case.test.ts')
+  const childConfigPath = join(root, 'stall-case.config.mjs')
+  writeFileSync(childConfigPath, `export default { test: { include: [${JSON.stringify(childTestPath)}], pool: 'threads' } }\n`)
+  writeFileSync(childTestPath, [
+    "import { spawn } from 'node:child_process'",
+    "import { test } from 'vitest'",
+    "test('stalls with detached worker', async () => {",
+    `  const worker = spawn(process.execPath, [${JSON.stringify(waitWorkerPath)}], { detached: true, stdio: 'ignore' })`,
+    '  await new Promise<void>((resolve, reject) => {',
+    "    worker.once('spawn', () => resolve())",
+    "    worker.once('error', reject)",
+    '  })',
+    '  worker.unref()',
+    "  process.stdout.write('STALLED_WORKER_READY\\n')",
+    '  await new Promise(() => {})',
+    '}, 30000)',
+  ].join('\n'))
+
+  const vitestBin = join(repoRoot, 'node_modules/vitest/vitest.mjs')
+  const child = spawn(process.execPath, [vitestBin, 'run', '--config', childConfigPath, childTestPath], {
+    cwd: repoRoot,
+    detached: true,
+    env: { ...process.env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const closed = new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', code => resolve(code))
+  })
+  await new Promise<void>((resolve, reject) => {
+    let stdout = ''
+    child.stdout.on('data', chunk => {
+      stdout += chunk.toString('utf8')
+      if (stdout.includes('STALLED_WORKER_READY')) resolve()
+    })
+    child.once('error', reject)
+    child.once('close', code => reject(new Error(`Nested runner exited early (${code})`)))
+  })
+
+  expect(readdirSync(root).some(name => name.endsWith('.pid'))).toBe(false)
+  const discovered = findOwnedProcesses(ownerMarker)
+  expect(discovered.owned.some(entry => entry.cmdline.includes('stall-case.test.ts'))).toBe(true)
+  expect(discovered.owned.some(entry => entry.cmdline.includes('wait-for-stop-worker.mjs'))).toBe(true)
+
+  await cleanupOwnedProcesses(ownerMarker)
+  await closed
+  expect(findOwnedProcesses(ownerMarker)).toEqual({ owned: [], transientEmpty: [] })
+}, 30_000)
+
+test('teardown fails with surviving PIDs and cmdlines before removing the fixture directory', async () => {
+  const procRoot = join(root, 'proc-surviving')
+  const pidDir = join(procRoot, '3001')
+  const survivingFixtureDir = join(root, 'fixture-must-remain')
+  mkdirSync(pidDir, { recursive: true })
+  mkdirSync(survivingFixtureDir, { recursive: true })
+  writeFileSync(join(pidDir, 'stat'), '3001 (node) S 1 3001 3001 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0')
+  writeFileSync(join(pidDir, 'cmdline'), `node\0${join(root, 'wait-for-stop-worker.mjs')}\0`)
+
+  await expect((async () => {
+    await cleanupOwnedProcesses(ownerMarker, {
+      procRoot,
+      kill: () => {},
+      deadlineMs: 25,
+    })
+    rmSync(survivingFixtureDir, { recursive: true, force: true })
+  })()).rejects.toThrow(new RegExp(`3001.*${ownerMarker}.*wait-for-stop-worker\\.mjs`))
+  expect(existsSync(survivingFixtureDir)).toBe(true)
 })

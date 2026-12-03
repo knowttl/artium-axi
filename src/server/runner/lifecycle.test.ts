@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { watch } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { rmSync, watch } from 'node:fs'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { cleanupOwnedProcesses, findOwnedProcesses, signalOwnedProcess } from '../../../test/fake-service/shodan-worker.cases.js'
 import { runnerLimits } from '../config.js'
 import { fakeTool } from '../../../test/fake-tool/tool.js'
 import { Runner } from './runner.js'
@@ -13,90 +15,18 @@ let root: string
 let runner: Runner
 let observedPreReadinessChildPid: number | undefined
 
-async function isTransientEmptyExec(pid: number) {
-  try {
-    const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
-    const rest = stat.split(') ')[1]?.split(' ')
-    if (!rest || rest[0] === 'Z' || rest[1] === '2' || pid === 2) return false
-    await readlink(`/proc/${pid}/exe`)
-    return true
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES') return false
-    throw error
-  }
-}
-
-async function findOwnedProcesses(ownerMarker: string) {
-  const entries = await readdir('/proc')
-  const owned: number[] = []
-  let transientEmpty = false
-  for (const entry of entries) {
-    if (!/^\d+$/.test(entry)) continue
-    const pid = Number(entry)
-    if (pid === process.pid) continue
-    try {
-      const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
-      if (cmdline.length === 0) {
-        if (await isTransientEmptyExec(pid)) transientEmpty = true
-        continue
-      }
-      if (cmdline.split('\0').includes(ownerMarker)) owned.push(pid)
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if (code !== 'ENOENT' && code !== 'ESRCH' && code !== 'EACCES') throw error
-    }
-  }
-  return { owned, transientEmpty }
-}
-
-async function cleanupOwnedProcesses(ownerMarker: string) {
-  const deadline = Date.now() + 5_000
-  for (;;) {
-    const { owned, transientEmpty } = await findOwnedProcesses(ownerMarker)
-    if (owned.length === 0) {
-      if (!transientEmpty) return
-      if (Date.now() >= deadline) {
-        throw new Error('Timed out waiting for transient exec process to publish cmdline')
-      }
-      await new Promise<void>(resolve => setImmediate(resolve))
-      continue
-    }
-    for (const pid of owned) {
-      try {
-        process.kill(-pid, 'SIGKILL')
-      } catch (groupError) {
-        if ((groupError as NodeJS.ErrnoException).code !== 'ESRCH') throw groupError
-        try {
-          process.kill(pid, 'SIGKILL')
-        } catch (pidError) {
-          if ((pidError as NodeJS.ErrnoException).code !== 'ESRCH') throw pidError
-        }
-      }
-    }
-    for (;;) {
-      const next = await findOwnedProcesses(ownerMarker)
-      if (next.owned.length === 0 && !next.transientEmpty) return
-      if (Date.now() >= deadline) {
-        throw new Error(`Owned test processes remained after cleanup: ${next.owned.join(', ')}`)
-      }
-      if (next.owned.some(pid => !owned.includes(pid))) break
-      await new Promise<void>(resolve => setImmediate(resolve))
-    }
-  }
-}
-
 async function createLifecycleFixture() {
   const dir = await mkdtemp(join(tmpdir(), 'artium-lifecycle-test-'))
   const callsRoot = join(dir, 'calls')
   const instance = await Runner.create(callsRoot)
-  const ownerMarker = `--owner-marker=artium-lifecycle-owner=${randomUUID()}`
+  const ownerMarker = `artium-lifecycle-owner=${randomUUID()}`
+  const ownerArg = `--owner-marker=${ownerMarker}`
   const cleanup = () => cleanupOwnedProcesses(ownerMarker)
-  const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}) => {
+  const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}, user = 'synthetic-user') => {
     const markedArgs = executable === fakeTool.executable && args[0] === fakeTool.args[0]
-      ? [args[0], ownerMarker, ...args.slice(1)]
+      ? [args[0], ownerArg, ...args.slice(1)]
       : args
-    return instance.run('synthetic-user', executable, markedArgs, env, [], options)
+    return instance.run(user, executable, markedArgs, env, [], options)
   }
   return { dir, callsRoot, runner: instance, ownerMarker, cleanup, run }
 }
@@ -110,7 +40,7 @@ afterEach(async () => {
   try {
     expect([undefined, 'Z']).toContain(await state(pid))
   } finally {
-    try { process.kill(-pid, 'SIGKILL') } catch {}
+    signalOwnedProcess(pid, activeFixture.ownerMarker, 'SIGKILL')
   }
 })
 
@@ -263,7 +193,7 @@ test('escaped session teardown stops a detached child spawned before readiness i
   try {
     const pids = await spawned
     expect(await readdir(fixture)).not.toContain('ready.json')
-    process.kill(pids.parent, 'SIGKILL')
+    expect(signalOwnedProcess(pids.parent, activeFixture.ownerMarker, 'SIGKILL')).toBe(true)
     await call
     expect(await state(pids.parent)).toBeUndefined()
     observedPreReadinessChildPid = pids.child
@@ -296,18 +226,17 @@ test('security resident buffers can exceed the Node heap bound and require a con
   expect((await call.result).code).toBe('CANCELLED')
 })
 
-// TD-058: exercise admission through real child calls; only the wait clock is fake.
 function occupy(users: string[]) {
   return users.map(user => {
     const controller = new AbortController()
-    const result = runner.run(user, fakeTool.executable, [...fakeTool.args, 'sleep', '60000'], {}, [],
-      { signal: controller.signal }).catch(error => error)
+    const result = activeFixture.run(fakeTool.executable, [...fakeTool.args, 'sleep', '60000'], {},
+      { signal: controller.signal }, user).catch(error => error)
     return { controller, result }
   })
 }
 
 function print(user = 'a', signal?: AbortSignal) {
-  return runner.run(user, fakeTool.executable, [...fakeTool.args, 'print', 'admitted'], {}, [], { signal })
+  return activeFixture.run(fakeTool.executable, [...fakeTool.args, 'print', 'admitted'], {}, { signal }, user)
 }
 
 test('fourth concurrent user call succeeds', async () => {
@@ -402,4 +331,75 @@ test('shutdown rejects queued calls without spawning them', async () => {
   await runner.shutdown()
   await expect(queued).resolves.toMatchObject({ code: 'RUNNER_CLOSED' })
   await expect(print()).rejects.toMatchObject({ code: 'RUNNER_CLOSED' })
+})
+
+test('ownership scan excludes PF_KTHREAD and zombies while keeping live empty-cmdline children of PID 2', async () => {
+  const procRoot = join(fixture, 'proc')
+  const writeProc = async (pid: number, comm: string, stateChar: string, ppid: number, flags: number, cmdline: string) => {
+    const dir = join(procRoot, String(pid))
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'stat'), `${pid} (${comm}) ${stateChar} ${ppid} ${pid} ${pid} 0 -1 ${flags} 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0`)
+    await writeFile(join(dir, 'cmdline'), cmdline)
+  }
+  const marker = activeFixture.ownerMarker
+  await writeProc(1001, 'node', 'R', 2, 0x00400000, '')
+  await writeProc(1002, 'kworker/0:1', 'I', 1, 0x04208060, '')
+  await writeProc(1003, 'node', 'Z', 1000, 0x00400000, `node\0--owner-marker=${marker}\0`)
+  await writeProc(1004, 'node', 'S', 2, 0x00400000, `node\0--owner-marker=${marker}\0`)
+
+  const initial = findOwnedProcesses(marker, procRoot)
+  expect(initial.owned.map(entry => entry.pid)).toEqual([1004])
+  expect(initial.transientEmpty).toEqual([1001])
+
+  const killed: number[] = []
+  let turns = 0
+  await cleanupOwnedProcesses(marker, {
+    procRoot,
+    deadlineMs: 500,
+    kill: pid => {
+      killed.push(pid)
+      rmSync(join(procRoot, String(pid)), { recursive: true, force: true })
+    },
+    yieldTurn: async () => {
+      turns += 1
+      if (turns === 1) {
+        await writeFile(join(procRoot, '1001', 'cmdline'), `node\0--owner-marker=${marker}\0`)
+      }
+      await new Promise<void>(resolve => setImmediate(resolve))
+    },
+  })
+  expect(killed).toEqual([1004, 1001])
+  expect(findOwnedProcesses(marker, procRoot)).toEqual({ owned: [], transientEmpty: [] })
+})
+
+test('signaling refuses to signal a PID whose cmdline does not carry the fixture marker', async () => {
+  const otherMarker = `artium-other-owner=${randomUUID()}`
+  const unrelated = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)', '--', `--owner-marker=${otherMarker}`], {
+    detached: true,
+    stdio: 'ignore',
+  })
+  unrelated.unref()
+  try {
+    expect(unrelated.pid).toBeTypeOf('number')
+    expect(signalOwnedProcess(unrelated.pid!, activeFixture.ownerMarker, 'SIGKILL')).toBe(false)
+    expect(await state(unrelated.pid!)).not.toBeUndefined()
+    expect(await state(unrelated.pid!)).not.toBe('Z')
+  } finally {
+    await cleanupOwnedProcesses(otherMarker)
+  }
+
+  const procRoot = join(fixture, 'proc-reuse')
+  const pidDir = join(procRoot, '2001')
+  await mkdir(pidDir, { recursive: true })
+  await writeFile(join(pidDir, 'stat'), '2001 (node) S 1 2001 2001 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0')
+  await writeFile(join(pidDir, 'cmdline'), `node\0--owner-marker=${activeFixture.ownerMarker}\0`)
+  expect(findOwnedProcesses(activeFixture.ownerMarker, procRoot).owned.map(entry => entry.pid)).toEqual([2001])
+
+  await writeFile(join(pidDir, 'cmdline'), 'node\0unrelated-worker.mjs\0')
+  const signaled: number[] = []
+  expect(signalOwnedProcess(2001, activeFixture.ownerMarker, 'SIGKILL', {
+    procRoot,
+    kill: pid => { signaled.push(pid) },
+  })).toBe(false)
+  expect(signaled).toEqual([])
 })

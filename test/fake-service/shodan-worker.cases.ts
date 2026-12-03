@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { inspectShodanStream } from '../../src/server/adapters/shodan-stream.js'
@@ -7,6 +7,151 @@ import { toolPaths } from '../../src/server/config.js'
 import { shodanNativePreview } from '../../src/server/shodan-preview.js'
 import { ShodanWorker } from '../../src/server/shodan-worker.js'
 import { withFakeService } from './fixture.js'
+
+const PF_KTHREAD = 0x00200000
+
+export interface OwnedProcess {
+  pid: number
+  cmdline: string
+}
+
+export interface OwnedProcessScan {
+  owned: OwnedProcess[]
+  transientEmpty: number[]
+}
+
+export interface ProcessOwnershipOptions {
+  procRoot?: string
+  kill?: (pid: number, signal: NodeJS.Signals) => void
+  deadlineMs?: number
+  now?: () => number
+  yieldTurn?: () => Promise<void>
+}
+
+function isIgnorableProcError(error: unknown) {
+  const code = (error as NodeJS.ErrnoException).code
+  return code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES'
+}
+
+function parseProcStat(stat: string): { state: string; flags: number } | undefined {
+  const endOfComm = stat.lastIndexOf(') ')
+  if (endOfComm < 0) return undefined
+  const fields = stat.slice(endOfComm + 2).trim().split(' ')
+  if (fields.length < 7) return undefined
+  const flags = Number(fields[6])
+  if (!Number.isFinite(flags)) return undefined
+  return { state: fields[0], flags }
+}
+
+function formatCmdline(raw: string) {
+  return raw.split('\0').filter(Boolean).join(' ')
+}
+
+function inspectOwnedProcess(
+  pid: number,
+  ownerMarker: string,
+  procRoot = '/proc',
+): { kind: 'owned'; cmdline: string } | { kind: 'transient-empty' } | { kind: 'unowned' } {
+  let rawCmdline: string
+  try {
+    rawCmdline = readFileSync(join(procRoot, String(pid), 'cmdline'), 'utf8')
+  } catch (error) {
+    if (isIgnorableProcError(error)) return { kind: 'unowned' }
+    throw error
+  }
+  if (rawCmdline.length === 0) {
+    let rawStat: string
+    try {
+      rawStat = readFileSync(join(procRoot, String(pid), 'stat'), 'utf8')
+    } catch (error) {
+      if (isIgnorableProcError(error)) return { kind: 'unowned' }
+      throw error
+    }
+    const parsed = parseProcStat(rawStat)
+    if (!parsed || parsed.state === 'Z' || (parsed.flags & PF_KTHREAD) !== 0) return { kind: 'unowned' }
+    return { kind: 'transient-empty' }
+  }
+  if (!rawCmdline.split('\0').some(arg => arg.includes(ownerMarker))) return { kind: 'unowned' }
+  let rawStat: string
+  try {
+    rawStat = readFileSync(join(procRoot, String(pid), 'stat'), 'utf8')
+  } catch (error) {
+    if (isIgnorableProcError(error)) return { kind: 'unowned' }
+    throw error
+  }
+  const parsed = parseProcStat(rawStat)
+  if (!parsed || parsed.state === 'Z' || (parsed.flags & PF_KTHREAD) !== 0) return { kind: 'unowned' }
+  return { kind: 'owned', cmdline: formatCmdline(rawCmdline) }
+}
+
+export function findOwnedProcesses(ownerMarker: string, procRoot = '/proc'): OwnedProcessScan {
+  const entries = readdirSync(procRoot)
+  const owned: OwnedProcess[] = []
+  const transientEmpty: number[] = []
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue
+    const pid = Number(entry)
+    if (procRoot === '/proc' && pid === process.pid) continue
+    const status = inspectOwnedProcess(pid, ownerMarker, procRoot)
+    if (status.kind === 'owned') owned.push({ pid, cmdline: status.cmdline })
+    else if (status.kind === 'transient-empty') transientEmpty.push(pid)
+  }
+  return { owned, transientEmpty }
+}
+
+export function signalOwnedProcess(
+  pid: number,
+  ownerMarker: string,
+  signal: NodeJS.Signals = 'SIGKILL',
+  options: Pick<ProcessOwnershipOptions, 'procRoot' | 'kill'> = {},
+): boolean {
+  const procRoot = options.procRoot ?? '/proc'
+  const kill = options.kill ?? ((target: number, sig: NodeJS.Signals) => { process.kill(target, sig) })
+  const status = inspectOwnedProcess(pid, ownerMarker, procRoot)
+  if (status.kind !== 'owned') return false
+  try {
+    kill(pid, signal)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false
+    throw error
+  }
+}
+
+function formatSurvivingProcesses(scan: OwnedProcessScan) {
+  return [
+    ...scan.owned.map(entry => `${entry.pid} (${entry.cmdline})`),
+    ...scan.transientEmpty.map(pid => `${pid} (<empty cmdline>)`),
+  ].join('; ')
+}
+
+export async function cleanupOwnedProcesses(
+  ownerMarker: string,
+  options: ProcessOwnershipOptions = {},
+): Promise<void> {
+  const procRoot = options.procRoot ?? '/proc'
+  const deadlineMs = options.deadlineMs ?? 5_000
+  const now = options.now ?? Date.now
+  const yieldTurn = options.yieldTurn ?? (() => new Promise<void>(resolve => setImmediate(resolve)))
+  const deadline = now() + deadlineMs
+  for (;;) {
+    const scan = findOwnedProcesses(ownerMarker, procRoot)
+    if (scan.owned.length === 0 && scan.transientEmpty.length === 0) return
+    for (const entry of scan.owned) {
+      signalOwnedProcess(entry.pid, ownerMarker, 'SIGKILL', options)
+    }
+    const signaledPids = new Set(scan.owned.map(entry => entry.pid))
+    for (;;) {
+      const next = findOwnedProcesses(ownerMarker, procRoot)
+      if (next.owned.length === 0 && next.transientEmpty.length === 0) return
+      if (now() >= deadline) {
+        throw new Error(`Owned test processes remained after cleanup: ${formatSurvivingProcesses(next)}`)
+      }
+      if (next.owned.some(entry => !signaledPids.has(entry.pid))) break
+      await yieldTurn()
+    }
+  }
+}
 
 export interface PackagedShodanWorkerDeps {
   packageRoot?: string
