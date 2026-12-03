@@ -221,6 +221,7 @@ const pathRules: PathRule[] = [
 const packageInputRules: InputRule[] = [
   { match: /^(?:tools\/)?package\.json$/, reason: 'package manifest' },
   { match: /^(?:tools\/)?pnpm-lock\.yaml$/, reason: 'dependency lockfile' },
+  { match: /^tsconfig\.json$/, reason: 'root TypeScript config used by CLI bundler' },
   { match: /^scripts\/build(?:-(?:cli|npm))?\.mjs$/, reason: 'client and npm package build scripts' },
   { match: /^(?:README\.md|LICENSE)$/, reason: 'files allowlist package documentation' },
   { match: /^skill\//, reason: 'files allowlist embedded skill' },
@@ -305,7 +306,7 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     }
   }
   let runtime = false
-  let browser = full
+  let browser = full || changed.some(file => pathRules.some(rule => rule.browser && rule.match.test(file)))
   let axiCheck = false
   const add = (predicate: (file: string) => boolean) => tests.filter(predicate).forEach(file => selected.add(file))
   for (const [source, owned] of executableOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))

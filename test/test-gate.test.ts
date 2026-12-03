@@ -290,6 +290,13 @@ test('README changes retain the installed-package journeys without server tests'
   expect(transitive.mode).toBe('affected')
   expect(transitive.packages).toMatchObject({ run: true, matched: ['src/cli/main.ts'] })
   expect(transitive.checks).toEqual(expect.arrayContaining([['pnpm', 'test:packages']]))
+  git('checkout', '--', 'tools/inventories/gh-axi.json')
+  write('tsconfig.json', '{"compilerOptions":{}}\n')
+  expect(plan()).toMatchObject({
+    mode: 'full',
+    packages: { run: true, matched: ['tsconfig.json'] },
+    checks: expect.arrayContaining([['pnpm', 'test:packages']]),
+  })
 })
 
 test('staged, unstaged and untracked inputs all contribute to selection and identity', () => {
@@ -818,6 +825,17 @@ test('test/fake-service/browser-auth.mjs selects browser checks without containe
       ['node', 'scripts/mg-headless-schema.ts'], ['node', 'scripts/test-gate.ts', '--check-owners'], ['pnpm', 'lint'], ['pnpm', 'test:browser'],
     ],
     containers: { run: false, matched: [], reason: 'no container inputs changed; skipping pnpm test:containers' },
+  })
+  git('checkout', '--', 'test/fake-service/browser-auth.mjs')
+  write('test/browser/harness.mjs', 'export {}\n')
+  git('add', 'test/browser/harness.mjs')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Browser harness fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  git('rm', '--quiet', 'test/browser/harness.mjs')
+  expect(plan()).toMatchObject({
+    mode: 'full',
+    checks: expect.arrayContaining([['pnpm', 'test:browser']]),
   })
 })
 
