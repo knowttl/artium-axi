@@ -112,7 +112,10 @@ export async function withFakeService(check: (fixture: {
     }
     await check({ directory, port: created.port, send: makeSend(directory, created.port) })
   } finally {
-    settledInFinally = true
-    await cleanup()
+    try {
+      await cleanup()
+    } finally {
+      settledInFinally = true
+    }
   }
 }

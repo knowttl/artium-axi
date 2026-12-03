@@ -14,7 +14,7 @@ test('the pinned ado-axi requests exactly the supported six az arguments', async
     const profile = join(directory, 'profile.json')
     const record = join(directory, 'az-argv')
     writeFileSync(profile, JSON.stringify({ defaultProfile: 'artium', profiles: { artium: { org: 'synthetic-org', auth: 'az' } } }))
-    const result = await new Promise<{ status: number | null, stdout: string, stderr: string }>(resolve => {
+    const result = await new Promise<{ status: number | null, stdout: string, stderr: string, error?: Error }>(resolve => {
       const child = spawn(process.execPath, ['--import', join(process.cwd(), 'test/fake-service/ado-transport.mjs'),
         join(process.cwd(), 'tools/node_modules/@knowttl/ado-axi/dist/bin/ado-axi.js'), 'project', 'list'], {
         cwd: directory, stdio: ['ignore', 'pipe', 'pipe'],
@@ -24,11 +24,24 @@ test('the pinned ado-axi requests exactly the supported six az arguments', async
       })
       let stdout = ''
       let stderr = ''
+      let settled = false
       const timer = setTimeout(() => { child.kill('SIGKILL') }, 10_000)
       child.stdout.on('data', chunk => { stdout += chunk })
       child.stderr.on('data', chunk => { stderr += chunk })
-      child.on('close', status => { clearTimeout(timer); resolve({ status, stdout, stderr }) })
+      child.on('error', error => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve({ status: null, stdout, stderr, error })
+      })
+      child.on('close', status => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve({ status, stdout, stderr })
+      })
     })
+    expect(result.error).toBeUndefined()
     expect(result.status, result.stdout + result.stderr).toBe(0)
     expect(readFileSync(record, 'utf8').trimEnd().split('\n')).toEqual(tokenArgs)
     expect(JSON.parse(await send('/__evidence')).requests).toContainEqual(expect.objectContaining({
