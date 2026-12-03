@@ -531,32 +531,10 @@ test('a failing gate leaves no recorded pass', () => {
 
 function sequentialStageFixture() {
   write('bin/pnpm', `#!${process.execPath}
-import { appendFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 const args = process.argv.slice(2)
-if (args[0] === 'lint') {
-  writeFileSync('lint-active', '')
-  appendFileSync('stage-order.log', 'lint-start\\n')
-  const deadline = Date.now() + 150
-  while (Date.now() < deadline) {
-    if (existsSync('vitest-launched')) {
-      appendFileSync('stage-order.log', 'overlap-seen-by-lint\\n')
-      break
-    }
-    await new Promise(done => setTimeout(done, 5))
-  }
-  unlinkSync('lint-active')
-  writeFileSync('lint-finished', '')
-  appendFileSync('stage-order.log', 'lint-end\\n')
-  process.exit(0)
-}
 if (args[0] === 'exec' && args[1] === 'vitest') {
   writeFileSync('vitest-launched', '')
-  if (existsSync('lint-active') || !existsSync('lint-finished')) {
-    appendFileSync('stage-order.log', 'overlap-seen-by-vitest\\n')
-  }
-  appendFileSync('stage-order.log', 'vitest-launch\\n')
-  writeFileSync('worker-cap.log', process.env.ARTIUM_AXI_VITEST_MAX_WORKERS ?? '')
-  process.exit(0)
 }
 process.exit(0)
 `)
@@ -567,38 +545,40 @@ process.exit(0)
   write('src/server/stage-order.test.ts', 'export {}\n')
 }
 
-test('lint and the vitest suite run at the same time', () => {
+test('lint finishes before the vitest stage is launched', () => {
   sequentialStageFixture()
-  const baseEnv: NodeJS.ProcessEnv = { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` }
-  delete baseEnv.ARTIUM_AXI_VITEST_MAX_WORKERS
-  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd: directory, encoding: 'utf8', env: baseEnv })
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
   expect(result.status, result.stdout + result.stderr).toBe(0)
-  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-launch'])
-  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
-
-  rmSync(join(directory, 'stage-order.log'), { force: true })
-  rmSync(join(directory, 'lint-finished'), { force: true })
-  rmSync(join(directory, 'vitest-launched'), { force: true })
-  const lowerResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
-    cwd: directory,
-    encoding: 'utf8',
-    env: { ...baseEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '1' },
-  })
-  expect(lowerResult.status, lowerResult.stdout + lowerResult.stderr).toBe(0)
-  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-launch'])
-  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('1')
-
-  rmSync(join(directory, 'stage-order.log'), { force: true })
-  rmSync(join(directory, 'lint-finished'), { force: true })
-  rmSync(join(directory, 'vitest-launched'), { force: true })
-  const higherResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
-    cwd: directory,
-    encoding: 'utf8',
-    env: { ...baseEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '6' },
-  })
-  expect(higherResult.status, higherResult.stdout + higherResult.stderr).toBe(0)
-  expect(readFileSync(join(directory, 'stage-order.log'), 'utf8').trim().split('\n')).toEqual(['lint-start', 'lint-end', 'vitest-launch'])
-  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
+  const events: string[] = []
+  let inStage = false
+  for (const line of result.stdout.split('\n')) {
+    if (line.startsWith('stage[')) {
+      inStage = true
+      continue
+    }
+    if (inStage) {
+      if (line.startsWith('  - ')) {
+        events.push(`stage:${line.slice(line.indexOf(': ') + 2)}`)
+        continue
+      }
+      inStage = false
+    }
+    if (line.startsWith('check[')) {
+      events.push(`done:${line.slice(line.indexOf(': ') + 2)}`)
+    }
+  }
+  const lintLaunched = events.indexOf('stage:pnpm,lint')
+  const lintFinished = events.indexOf('done:pnpm,lint')
+  const vitestLaunched = events.indexOf('stage:pnpm,exec,vitest,run')
+  const vitestFinished = events.indexOf('done:pnpm,exec,vitest,run')
+  expect(lintLaunched).toBeGreaterThan(-1)
+  expect(lintFinished).toBeGreaterThan(lintLaunched)
+  expect(vitestLaunched).toBeGreaterThan(lintFinished)
+  expect(vitestFinished).toBeGreaterThan(vitestLaunched)
 })
 
 test('a failing check stops the other running checks and returns its status', () => {

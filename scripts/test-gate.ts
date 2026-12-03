@@ -471,15 +471,6 @@ export async function acquireHostLock(lockPath: string) {
   return () => { closeSync(fd) }
 }
 
-const gateVitestMaxWorkers = 2
-
-export function resolveGateVitestMaxWorkers(override = process.env.ARTIUM_AXI_VITEST_MAX_WORKERS) {
-  if (override === undefined || override.trim() === '') return String(gateVitestMaxWorkers)
-  const trimmed = override.trim()
-  if (!/^[1-9]\d*$/.test(trimmed)) return override
-  return String(Math.min(Number(trimmed), gateVitestMaxWorkers))
-}
-
 function isLintCheck(check: Check) {
   return check[0] === 'pnpm' && check[1] === 'lint'
 }
@@ -495,11 +486,7 @@ function isHeavyStage(stage: Check[]) {
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
-    const env = command === 'pnpm' && args[0] === 'lint'
-      ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' }
-      : args.includes('vitest')
-        ? { ...process.env, ARTIUM_AXI_VITEST_MAX_WORKERS: resolveGateVitestMaxWorkers(process.env.ARTIUM_AXI_VITEST_MAX_WORKERS) }
-        : process.env
+    const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
     const streamed = args.includes('vitest') || args[0] === 'test:containers'
     const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
@@ -517,6 +504,7 @@ function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, .
 }
 
 async function runStage(root: string, plan: ReturnType<typeof selectGate>, checks: Check[]) {
+  console.log(encode({ stage: checks }))
   const children = new Set<ChildProcess>()
   let failure: Outcome | undefined
   await Promise.all(checks.map(async check => {
