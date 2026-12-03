@@ -1,7 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -420,6 +420,98 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
+type HostLock = { path: string; release: () => Promise<void> }
+
+export function hostLockPath(env: NodeJS.ProcessEnv = process.env) {
+  const runtimeDir = env.XDG_RUNTIME_DIR?.trim()
+  if (runtimeDir) return join(runtimeDir, 'artium-axi', 'test-gate.lock')
+  const uid = typeof process.getuid === 'function' ? `-${process.getuid()}` : ''
+  return join(tmpdir(), `artium-axi${uid}`, 'test-gate.lock')
+}
+
+function spawnLockHolder(lockPath: string, nonBlocking: boolean, onSpawn: (child: ChildProcess) => void) {
+  return new Promise<{ child: ChildProcess | null; busy: boolean }>((resolvePromise, rejectPromise) => {
+    const args = [nonBlocking ? '-n' : '-x', lockPath, 'sh', '-c', 'printf "acquired\\n"; IFS= read -r _']
+    const child = spawn('flock', args, { stdio: ['pipe', 'pipe', 'pipe'] })
+    onSpawn(child)
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    const settle = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      fn()
+    }
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', chunk => {
+      stdout += chunk
+      if (stdout.includes('acquired\n')) settle(() => resolvePromise({ child, busy: false }))
+    })
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.on('error', error => settle(() => rejectPromise(error)))
+    child.on('close', code => {
+      if (nonBlocking && code === 1) settle(() => resolvePromise({ child: null, busy: true }))
+      else settle(() => rejectPromise(new Error(`flock exited (${code ?? 'signal'}): ${stderr.trim()}`)))
+    })
+  })
+}
+
+async function acquireHostLock(lockPath: string, activeChildren: Set<ChildProcess>): Promise<HostLock> {
+  mkdirSync(dirname(lockPath), { recursive: true })
+  let holder: ChildProcess | null = null
+  let released = false
+  const terminateHolder = (kill: boolean) => {
+    if (released) return
+    released = true
+    if (!holder) return
+    holder.stdin?.end()
+    if (kill && holder.exitCode === null && holder.signalCode === null) holder.kill('SIGTERM')
+  }
+  const signalHandlers = new Map<NodeJS.Signals, () => void>()
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  const cleanupSignals = () => {
+    for (const [sig, fn] of signalHandlers) process.off(sig, fn)
+  }
+  for (const signal of signals) {
+    const handler = () => {
+      for (const child of activeChildren) child.kill('SIGTERM')
+      terminateHolder(true)
+      cleanupSignals()
+      process.kill(process.pid, signal)
+    }
+    signalHandlers.set(signal, handler)
+    process.on(signal, handler)
+  }
+  try {
+    const first = await spawnLockHolder(lockPath, true, child => { holder = child })
+    if (first.busy) {
+      process.stderr.write(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
+      await spawnLockHolder(lockPath, false, child => { holder = child })
+    }
+  } catch (error) {
+    terminateHolder(true)
+    cleanupSignals()
+    throw error
+  }
+  const release = async () => {
+    cleanupSignals()
+    const current = holder
+    if (!current || current.exitCode !== null || current.signalCode !== null) {
+      released = true
+      return
+    }
+    await new Promise<void>(resolvePromise => {
+      current.once('close', () => resolvePromise())
+      terminateHolder(false)
+    })
+  }
+  return { path: lockPath, release }
+}
+
+function isHeavyStage(stage: Check[]) {
+  return stage.some(check => (check[0] === 'pnpm' && check[1] === 'lint') || check.includes('vitest'))
+}
 
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
@@ -441,8 +533,7 @@ function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, .
   })
 }
 
-async function runStage(root: string, plan: ReturnType<typeof selectGate>, checks: Check[]) {
-  const children = new Set<ChildProcess>()
+async function runStage(root: string, plan: ReturnType<typeof selectGate>, checks: Check[], children: Set<ChildProcess>) {
   let failure: Outcome | undefined
   await Promise.all(checks.map(async check => {
     const outcome = await runCheck(root, plan, check, children)
@@ -489,8 +580,20 @@ async function main() {
     plan.checks.filter(check => check[1] === 'test:axi'),
     plan.checks.filter(check => check[1] === 'test:containers'),
   ]
+  const activeChildren = new Set<ChildProcess>()
   for (const stage of stages) {
-    const failure = stage.length ? await runStage(root, plan, stage) : undefined
+    if (!stage.length) continue
+    let failure: Outcome | undefined
+    if (isHeavyStage(stage)) {
+      const lock = await acquireHostLock(hostLockPath(), activeChildren)
+      try {
+        failure = await runStage(root, plan, stage, activeChildren)
+      } finally {
+        await lock.release()
+      }
+    } else {
+      failure = await runStage(root, plan, stage, activeChildren)
+    }
     if (failure) return failure.exit ?? 1
   }
   recordPass(key, plan)

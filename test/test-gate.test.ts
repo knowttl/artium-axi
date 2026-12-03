@@ -1,12 +1,16 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { hostLockPath } from '../scripts/test-gate.js'
+import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
+let runtime: string
+let previousRuntimeDir: string | undefined
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
@@ -32,7 +36,10 @@ function plan(...args: string[]) {
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
+  runtime = mkdtempSync(join(tmpdir(), 'artium-gate-runtime-'))
+  previousRuntimeDir = process.env.XDG_RUNTIME_DIR
   process.env.ARTIUM_AXI_GATE_RECORDS = records
+  process.env.XDG_RUNTIME_DIR = runtime
   write('.gitignore', 'node_modules\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
   copyFileSync(selector, join(directory, 'scripts/test-gate.ts'))
@@ -128,8 +135,11 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.ARTIUM_AXI_GATE_RECORDS
+  if (previousRuntimeDir === undefined) delete process.env.XDG_RUNTIME_DIR
+  else process.env.XDG_RUNTIME_DIR = previousRuntimeDir
   rmSync(directory, { recursive: true, force: true })
   rmSync(records, { recursive: true, force: true })
+  rmSync(runtime, { recursive: true, force: true })
 })
 
 test('documentation selects only generated-reference validation', () => {
@@ -946,4 +956,123 @@ test('affected runtime gate schedules --check-owners and fails when a route adds
   const result = runGate()
   expect(result.status, result.stdout + result.stderr).toBe(1)
   expect(result.stderr).toContain('src/server/adapters/unowned-adapter.ts')
+})
+
+test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_WORKERS', () => {
+  expect(resolveMaxWorkers(2, undefined)).toBe(2)
+  expect(resolveMaxWorkers(4, undefined)).toBe(4)
+  expect(resolveMaxWorkers(12, undefined)).toBe(4)
+  expect(resolveMaxWorkers(16, undefined)).toBe(4)
+  expect(resolveMaxWorkers(24, undefined)).toBe(6)
+  expect(resolveMaxWorkers(32, undefined)).toBe(6)
+  expect(resolveMaxWorkers(12, '3')).toBe(3)
+  expect(resolveMaxWorkers(12, '')).toBe(4)
+  expect(() => resolveMaxWorkers(12, '0')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
+  expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
+})
+
+test('hostLockPath prefers XDG_RUNTIME_DIR and falls back to tmpdir', () => {
+  expect(hostLockPath({ XDG_RUNTIME_DIR: '/run/user/1000' })).toBe('/run/user/1000/artium-axi/test-gate.lock')
+  const fallback = hostLockPath({})
+  expect(fallback.startsWith(tmpdir())).toBe(true)
+  expect(fallback.endsWith('test-gate.lock')).toBe(true)
+})
+
+async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000) {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error('Timed out waiting for condition')
+    await new Promise(done => setImmediate(done))
+  }
+}
+
+function setupLockFixture(root: string, lintScript: string) {
+  const writeAt = (path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+  const gitAt = (...args: string[]) => {
+    const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })
+    if (result.status !== 0) throw new Error(result.stderr)
+  }
+  writeAt('.gitignore', 'node_modules\n')
+  writeAt('scripts/errors-reference.ts', '')
+  writeAt('scripts/upstream-inventory.mjs', '')
+  writeAt('scripts/mg-headless-schema.ts', '')
+  copyFileSync(selector, join(root, 'scripts/test-gate.ts'))
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'), 'dir')
+  writeAt('scripts/hold-lint.mjs', lintScript)
+  writeAt('package.json', '{"scripts":{"lint":"node scripts/hold-lint.mjs"}}\n')
+  writeAt('vitest.config.mjs', "export default { test: { include: ['src/pass.test.ts'] } }\n")
+  writeAt('src/pass.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  gitAt('init', '--quiet')
+  gitAt('add', '.')
+  gitAt('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Lock fixture')
+  gitAt('update-ref', 'refs/remotes/origin/main', 'HEAD')
+}
+
+test('a second test:gate run waits for the host lock and proceeds after normal exit or SIGTERM', async () => {
+  const firstDir = mkdtempSync(join(tmpdir(), 'artium-lock-first-'))
+  const secondDir = mkdtempSync(join(tmpdir(), 'artium-lock-second-'))
+  const stateDir = mkdtempSync(join(tmpdir(), 'artium-lock-state-'))
+  const startedMarker = join(stateDir, 'first-started')
+  const releaseMarker = join(stateDir, 'release-first')
+  const finishedMarker = join(stateDir, 'first-finished')
+  const secondObserved = join(stateDir, 'second-observed')
+  try {
+    setupLockFixture(firstDir, `
+import { existsSync, writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(startedMarker)}, 'started')
+const deadline = Date.now() + 20_000
+while (!existsSync(${JSON.stringify(releaseMarker)}) && Date.now() < deadline) await new Promise(done => setImmediate(done))
+writeFileSync(${JSON.stringify(finishedMarker)}, 'finished')
+`)
+    setupLockFixture(secondDir, `
+import { existsSync, writeFileSync } from 'node:fs'
+writeFileSync(${JSON.stringify(secondObserved)}, existsSync(${JSON.stringify(finishedMarker)}) ? 'after-first' : 'overlapped')
+`)
+    const env = { ...process.env, XDG_RUNTIME_DIR: runtime, ARTIUM_AXI_GATE_RECORDS: records }
+    const spawnGate = (cwd: string) => {
+      const child = spawn(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+      let stderr = ''
+      child.stderr.setEncoding('utf8')
+      child.stderr.on('data', chunk => { stderr += chunk })
+      const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(resolveExit => {
+        child.on('close', (code, signal) => resolveExit({ code, signal }))
+      })
+      return { child, getStderr: () => stderr, exit }
+    }
+
+    const first = spawnGate(firstDir)
+    await waitForCondition(() => existsSync(startedMarker))
+    const second = spawnGate(secondDir)
+    await waitForCondition(() => second.getStderr().includes('waiting for another test:gate run to finish'))
+    expect(existsSync(secondObserved)).toBe(false)
+    writeFileSync(releaseMarker, 'go')
+    const [firstResult, secondResult] = await Promise.all([first.exit, second.exit])
+    expect(firstResult.code, first.getStderr()).toBe(0)
+    expect(secondResult.code, second.getStderr()).toBe(0)
+    expect(readFileSync(secondObserved, 'utf8')).toBe('after-first')
+
+    unlinkSync(startedMarker)
+    unlinkSync(releaseMarker)
+    unlinkSync(finishedMarker)
+    unlinkSync(secondObserved)
+
+    const interrupted = spawnGate(firstDir)
+    await waitForCondition(() => existsSync(startedMarker))
+    const waiter = spawnGate(secondDir)
+    await waitForCondition(() => waiter.getStderr().includes('waiting for another test:gate run to finish'))
+    expect(existsSync(secondObserved)).toBe(false)
+    interrupted.child.kill('SIGTERM')
+    const [interruptedResult, waiterResult] = await Promise.all([interrupted.exit, waiter.exit])
+    expect(interruptedResult.signal).toBe('SIGTERM')
+    expect(waiterResult.code, waiter.getStderr()).toBe(0)
+    expect(existsSync(secondObserved)).toBe(true)
+  } finally {
+    rmSync(firstDir, { recursive: true, force: true })
+    rmSync(secondDir, { recursive: true, force: true })
+    rmSync(stateDir, { recursive: true, force: true })
+  }
 })
