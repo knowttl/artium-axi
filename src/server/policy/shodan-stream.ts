@@ -1,6 +1,6 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { nativeSettingsSchemas } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -11,18 +11,18 @@ import { checkToolPolicy } from './policy.js'
 
 export interface ShodanOwner { user: string, family: string }
 
-export function shodanOwner(db: Database.Database, request: Pick<FastifyRequest, 'headers'>): ShodanOwner {
+export function shodanOwner(db: Database.Database, request: Pick<PluginRequest, 'headers'>): ShodanOwner {
   const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
   const user = verifyAccessToken(db, token)
   checkToolPolicy(db, user, 'shodan-axi')
   return { user, family: verifyAccessFamily(db, token) }
 }
 
-export function auditShodanDenials(app: FastifyInstance, db: Database.Database, audit: Audit) {
+export function auditShodanDenials(app: PluginApp, db: Database.Database, audit: Audit) {
   const prefixes = ['/v1/tools/shodan-axi/sessions', '/v1/tools/shodan-axi/scan-collections', '/v1/tools/shodan-axi/exports']
   type Identity = { credentialId: string, instance: string }
-  const identities = new WeakMap<FastifyRequest, Identity>()
-  const lookups: Array<(request: FastifyRequest, owner: ShodanOwner) => Identity | undefined> = []
+  const identities = new WeakMap<PluginRequest, Identity>()
+  const lookups: Array<(request: PluginRequest, owner: ShodanOwner) => Identity | undefined> = []
   app.addHook('onError', async (request, _reply, error) => {
     const path = request.url.split('?')[0]
     if (!prefixes.some(prefix => path === prefix || path.startsWith(prefix + '/'))) return
@@ -45,11 +45,11 @@ export function auditShodanDenials(app: FastifyInstance, db: Database.Database, 
       outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
   })
   return {
-    register(lookup: (request: FastifyRequest, owner: ShodanOwner) => Identity | undefined) { lookups.push(lookup) },
-    mark(request: FastifyRequest, resource: { credential: CredentialReference, instance: string }) {
+    register(lookup: (request: PluginRequest, owner: ShodanOwner) => Identity | undefined) { lookups.push(lookup) },
+    mark(request: PluginRequest, resource: { credential: CredentialReference, instance: string }) {
       identities.set(request, { credentialId: resource.credential.id, instance: resource.instance })
     },
-    markCredential(request: FastifyRequest, credential: CredentialReference) {
+    markCredential(request: PluginRequest, credential: CredentialReference) {
       const row = db.prepare("SELECT name FROM credentials WHERE tool = 'shodan-axi' AND id = ?").get(credential.id) as { name: string } | undefined
       if (row) identities.set(request, { credentialId: credential.id, instance: row.name })
     },

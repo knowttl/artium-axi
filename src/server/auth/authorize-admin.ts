@@ -1,14 +1,13 @@
-import type { FastifyRequest } from 'fastify'
 import { ArtiumError } from '../../shared/errors.js'
-import type { BrowserShell } from '../shell.js'
+import type { BrowserShell, PluginRequest } from '../shell.js'
 import { browserCookie, readBrowserSession, requireBrowserAdmin } from './sessions.js'
 import { requireRecentAuth, verifyAccessToken } from './tokens.js'
 
-export type AuthorizeAdmin = (request: FastifyRequest) => string
+export type AuthorizeAdmin = (request: PluginRequest) => string
 
 export function createAuthorizeAdmin(shell: BrowserShell): AuthorizeAdmin {
   const { db, audit } = shell.services
-  return function authorizeAdmin(request: FastifyRequest): string {
+  return function authorizeAdmin(request: PluginRequest): string {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     let userId: string | null = null
     try {

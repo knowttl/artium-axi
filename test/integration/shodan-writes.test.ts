@@ -59,9 +59,10 @@ async function prepare({ directory, port, send }: { directory: string, port: num
     return call
   } }
   const audit = new Audit(db), resolver = new SharedIdentityResolver(store, db)
-  const app = bare ? Fastify() : createApp({ db, runner, audit, credentialStore: store, environment: {}, resolver, adapters: [adapter] })
-  const plans = bare ? registerShodanWrites(app, db, resolver, adapter, runner, audit,
-    registerShodanSessions(app, db, resolver, adapter, runner, audit, auditShodanDenials(app, db, audit))) : undefined
+  const bareApp = bare ? Fastify() as unknown as import('../../src/server/shell.js').ServerApp : undefined
+  const app = bareApp ?? createApp({ db, runner, audit, credentialStore: store, environment: {}, resolver, adapters: [adapter] })
+  const plans = bareApp ? registerShodanWrites(bareApp, db, resolver, adapter, runner, audit,
+    registerShodanSessions(bareApp, db, resolver, adapter, runner, audit, auditShodanDenials(bareApp, db, audit))) : undefined
   const token = issueTestAccessToken(db, user)
   const post = (path: string, payload: object, bearer = token) => app.inject({ method: 'POST', url: `/v1/tools/shodan-axi/writes/${path}`,
     headers: { authorization: `Bearer ${bearer}` }, payload })

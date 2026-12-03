@@ -1,7 +1,7 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import type Database from 'better-sqlite3'
 import { certificateFields } from './certificate.js'
 import { registerCertificateAdmin } from './certificates.js'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { adminCredentialSchema, adminInstanceRoutes, adminInstanceSchema, adminToolParamsSchema, adminToolRoutes, adminToolSchema,
   healthSchema, instanceNameSchema, nativeSettingsSchemas, toolSchema, githubDeviceRoutes } from '../../shared/api.js'
@@ -105,8 +105,8 @@ const legacySecretFields = {
   'ha-axi': ['token'],
 }
 
-export function registerToolAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
-  authorize: (request: FastifyRequest) => string, options: ToolAdminOptions): void {
+export function registerToolAdmin(app: PluginApp, db: Database.Database, audit: Audit,
+  authorize: (request: PluginRequest) => string, options: ToolAdminOptions): void {
   const { adapters, store, health, credentialProfiles } = options
   registerCertificateAdmin(app, db, audit, authorize, store, health)
   const schemaFor = (tool: ToolName) => credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
@@ -118,7 +118,7 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
     }
     return result.data
   }
-  function toolName(request: FastifyRequest): ToolName {
+  function toolName(request: PluginRequest): ToolName {
     const parsed = adminToolParamsSchema.safeParse({ tool: (request.params as { tool?: unknown }).tool })
     if (!parsed.success) throw new ArtiumError('NOT_FOUND')
     return parsed.data.tool
@@ -127,7 +127,7 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
     if (!store) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
     return store
   }
-  function instanceName(request: FastifyRequest): string | undefined {
+  function instanceName(request: PluginRequest): string | undefined {
     const { name } = request.params as { name?: string }
     if (name !== undefined && !instanceNameSchema.safeParse(name).success) throw new ArtiumError('NOT_FOUND')
     return name
@@ -247,7 +247,7 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
       return credentialStore().replaceInstance(tool, instance.name, credential, instance.id, instance.revision, actor, now)
     })
   }
-  function writeChange(request: FastifyRequest, actor: string, tool: ToolName,
+  function writeChange(request: PluginRequest, actor: string, tool: ToolName,
     before: Record<string, unknown>, after: Record<string, unknown>): AuditEvent[] {
     const previous = writePolicies[tool].read(before)
     const next = writePolicies[tool].read(after)

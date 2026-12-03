@@ -1,9 +1,9 @@
+import type { PluginApp, PluginRequest } from './shell.js'
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { transferExecuteSchema, transferPrepareRequestSchema, transferReceiptSchema, transferRetrieveSchema,
   transferRoutesFor, transferStatusSchema, transferWarningFor, transferTool } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -34,10 +34,10 @@ interface Entry {
   timer: ReturnType<typeof setTimeout>
 }
 
-export function registerTransfers(app: FastifyInstance, db: Database.Database, audit: Audit, runner: Runner,
+export function registerTransfers(app: PluginApp, db: Database.Database, audit: Audit, runner: Runner,
   resolver: IdentityResolver, adapters: readonly Adapter<unknown>[], providedStore?: ArtifactStore) {
   const entries = new Map<string, Entry>()
-  const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance: string }>()
+  const admitted = new WeakMap<PluginRequest, { credentialId: string, instance: string }>()
   let store: Promise<ArtifactStore> | undefined = providedStore ? Promise.resolve(providedStore) : undefined
   audit.recoverInterruptedTransfers()
   app.addHook('onReady', async () => {
@@ -50,8 +50,8 @@ export function registerTransfers(app: FastifyInstance, db: Database.Database, a
       if (!(error instanceof ArtiumError) || error.code !== 'TEMP_UNAVAILABLE') throw error
     }
   })
-  const tokenFor = (request: FastifyRequest) => /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
-  function ownerFor(request: FastifyRequest): TransferOwner {
+  const tokenFor = (request: PluginRequest) => /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
+  function ownerFor(request: PluginRequest): TransferOwner {
     const token = tokenFor(request)
     const principal = verifyPrincipal(db, token)
     if (!principal.delegation && principal.source === 'sso') {
@@ -79,7 +79,7 @@ export function registerTransfers(app: FastifyInstance, db: Database.Database, a
     entries.delete(entry.reservation.scope.transferId)
     await entry.reservation.cancel()
   }
-  async function selected(request: FastifyRequest, input: { transferId: string } & Parameters<typeof checkTransferScope>[3]) {
+  async function selected(request: PluginRequest, input: { transferId: string } & Parameters<typeof checkTransferScope>[3]) {
     const identity = db.prepare('SELECT user_id, family_id FROM tokens WHERE hash = ?').get(hashToken(tokenFor(request))) as
       { user_id: string, family_id: string } | undefined
     const entry = entries.get(input.transferId)
@@ -107,7 +107,7 @@ export function registerTransfers(app: FastifyInstance, db: Database.Database, a
       return { ...prepared, limits: { ...prepared.limits, credentialTrust: readCredentialTrust(db, reference) } }
     }
   }
-  const context = (request: FastifyRequest, signal: AbortSignal) => ({ requestId: request.id, clientAddress: request.ip, signal })
+  const context = (request: PluginRequest, signal: AbortSignal) => ({ requestId: request.id, clientAddress: request.ip, signal })
   // Every application mutation is followed by synchronous authority rechecks
   // before its response. Active child/stream cancellation is awaited as well.
   app.addHook('onSend', async (request, _reply, payload) => {

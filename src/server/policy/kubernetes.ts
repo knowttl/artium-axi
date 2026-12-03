@@ -1,6 +1,6 @@
+import type { PluginRequest } from '../shell.js'
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { nativeSettingsSchemas } from '../../shared/api.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
@@ -13,7 +13,7 @@ import { checkToolPolicy } from './policy.js'
 import { readCredentialTrust } from '../store/trusted-certificates.js'
 
 export interface KubernetesOwner { user: string, family: string, delegation?: { id: string, scopeJson: string, readOnly: boolean, expiresAt: number } }
-export function kubernetesOwner(db: Database.Database, request: Pick<FastifyRequest, 'headers'>): KubernetesOwner {
+export function kubernetesOwner(db: Database.Database, request: Pick<PluginRequest, 'headers'>): KubernetesOwner {
   const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
   const { userId: user, familyId: family, delegation } = verifyPrincipal(db, token)
   checkToolPolicy(db, user, 'kubernetes-axi')

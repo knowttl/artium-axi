@@ -1,3 +1,4 @@
+import type { PluginApp, PluginRequest } from './shell.js'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
@@ -5,7 +6,6 @@ import { constants } from 'node:fs'
 import { mkdir, open, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { kubernetesFile, kubernetesSessionStart, kubernetesWorkspacePath } from '../shared/kubernetes.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -53,10 +53,10 @@ interface Session {
 }
 
 // A worker owns one operation through preview and confirmation, never a reusable connection.
-export function registerKubernetesSessions(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerKubernetesSessions(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, workspaces: ReturnType<typeof registerKubernetesWorkspaces>, trustedProxies: readonly string[] = []) {
   const sessions = new Map<string, Session>()
-  const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance?: string }>()
+  const admitted = new WeakMap<PluginRequest, { credentialId: string, instance?: string }>()
   const root = join(dirname(db.name), 'tool-logs', 'kubernetes-axi', 'byte-sessions')
   const initialized = (async () => {
     await mkdir(root, { recursive: true, mode: 0o700 })
@@ -69,7 +69,7 @@ export function registerKubernetesSessions(app: FastifyInstance, db: Database.Da
     if (session.expiresAt <= Date.now()) throw new ArtiumError('TOKEN_EXPIRED')
     if (kubernetesBinding(db, session.owner, session.credentialId, session.kind).hash !== session.binding) throw new ArtiumError('REVISION_CONFLICT')
   }
-  const record = (request: FastifyRequest, session: Session, action: string) => audit.record({ event: 'admin-change',
+  const record = (request: PluginRequest, session: Session, action: string) => audit.record({ event: 'admin-change',
     userId: session.owner.user, delegationId: session.owner.delegation?.id, tool: 'kubernetes-axi', requestId: request.id, clientAddress: request.ip,
     outcome: 'success', action: 'kubernetes-session-' + action, targetId: session.id })
   async function stop(session: Session, state: 'cancelled' | 'expired' | 'failed') {
@@ -81,7 +81,7 @@ export function registerKubernetesSessions(app: FastifyInstance, db: Database.Da
     session.artifacts = undefined
     await rm(session.directory, { recursive: true, force: true })
   }
-  async function selected(request: Pick<FastifyRequest, 'headers'>, id: string, command: string) {
+  async function selected(request: Pick<PluginRequest, 'headers'>, id: string, command: string) {
     const owner = kubernetesOwner(db, request)
     authorizeKubernetesOwner(db, owner, adapter, command)
     const session = sessions.get(id)
@@ -98,7 +98,7 @@ export function registerKubernetesSessions(app: FastifyInstance, db: Database.Da
       tunnelReady: session.state === 'running' && session.approvedPorts.length > 0 && session.ports.size === session.approvedPorts.length } : {}),
     ...(session.preview ? { preview: session.preview } : {}), ...(session.code ? { code: session.code } : {}),
     ...(session.result ? { result: session.result } : {}), ...(session.artifacts ? { artifacts: session.artifacts } : {}) })
-  async function execute(session: Session, input: Input, request: FastifyRequest) {
+  async function execute(session: Session, input: Input, request: PluginRequest) {
     try {
       await runner.runManaged(session.owner.user, session.controller.signal, async signal => {
         access(session)

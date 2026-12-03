@@ -1,9 +1,9 @@
+import type { PluginApp, PluginRequest } from './shell.js'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { shodanStreamConfirm, shodanStreamExtendPreview, shodanStreamRead, shodanStreamStart } from '../shared/shodan-stream.js'
 import { instanceNameSchema } from '../shared/api.js'
@@ -37,7 +37,7 @@ interface Session extends Omit<Plan, 'nativeToken' | 'timer'> {
   worker?: ShodanWorker, cleaned: boolean, extending?: boolean, extension?: { confirm: string, deadline: number, previous: number, expiresAt: number },
 }
 
-export function registerShodanSessions(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerShodanSessions(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, denials: ReturnType<typeof auditShodanDenials>) {
   const root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'sessions')
   const plans = new Map<string, Plan>(), sessions = new Map<string, Session>(), pending = new Map<string, Pending>(), capacity = new ShodanCapacity()
@@ -99,7 +99,7 @@ export function registerShodanSessions(app: FastifyInstance, db: Database.Databa
     await session.stopping
     if (session.discard) clear(session)
   }
-  const select = (request: FastifyRequest, id: string, recheck = true) => {
+  const select = (request: PluginRequest, id: string, recheck = true) => {
     const owner = shodanOwner(db, request), session = sessions.get(id)
     if (!session || session.owner.user !== owner.user || session.owner.family !== owner.family) throw new ArtiumError('NOT_FOUND')
     denials.mark(request, session)
@@ -115,7 +115,7 @@ export function registerShodanSessions(app: FastifyInstance, db: Database.Databa
     ...(session.retainedUntil ? { retainedUntil: session.retainedUntil } : {}),
     ...(session.summary ? { summary: session.summary } : {}) })
 
-  const preview = async (owner: ShodanOwner, input: Input, controller: AbortController, reserved?: Reservation, instance?: string, request?: FastifyRequest) => {
+  const preview = async (owner: ShodanOwner, input: Input, controller: AbortController, reserved?: Reservation, instance?: string, request?: PluginRequest) => {
     const args = await inspectShodanStream(input)
     const credential = reserved ? reserved.credential : await resolver.resolve(owner.user, 'shodan-axi', instance)
     if (request) denials.markCredential(request, credential)
@@ -170,7 +170,7 @@ export function registerShodanSessions(app: FastifyInstance, db: Database.Databa
     finally { reply.raw.off('close', disconnect) }
   })
 
-  const start = async (owner: ShodanOwner, body: Input & { confirm: string, instance?: string }, clientAddress: string | null, request?: FastifyRequest) => {
+  const start = async (owner: ShodanOwner, body: Input & { confirm: string, instance?: string }, clientAddress: string | null, request?: PluginRequest) => {
     const plan = plans.get(body.confirm)
     if (!plan || plan.owner.user !== owner.user || plan.owner.family !== owner.family) throw new ArtiumError('NOT_FOUND')
     if (request) denials.mark(request, plan)

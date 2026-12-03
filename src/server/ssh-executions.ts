@@ -1,8 +1,8 @@
+import type { PluginApp, PluginRequest } from './shell.js'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { sshExecutionInput, sshExecutionStatus, type SshExecutionInput } from '../shared/ssh-execution.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -35,9 +35,9 @@ const nativeResult = sshExecutionStatus.omit({ id: true, host: true }).extend({ 
   stdout: streamSchema, stderr: streamSchema, durationMs: z.number().nonnegative(), diagnostic: z.string().optional() })
 
 export interface SshExecutionOptions { provider: KeyProvider, writeLog: string, executable?: string }
-export function registerSshExecutions(app: FastifyInstance, options: SshExecutionOptions & {
+export function registerSshExecutions(app: PluginApp, options: SshExecutionOptions & {
   db: Database.Database, hosts: SshHosts, runner: Runner, audit: Audit, environment: NodeJS.ProcessEnv,
-  authorizeAdmin: (request: FastifyRequest) => string,
+  authorizeAdmin: (request: PluginRequest) => string,
 }): void {
   const { db, hosts, runner, audit, provider, writeLog, environment, executable = toolPaths['ssh-axi'] } = options
   const connections = new SshConnections(db, hosts, writeLog, executable)
@@ -59,7 +59,7 @@ export function registerSshExecutions(app: FastifyInstance, options: SshExecutio
     }
     return principal.delegation
   }
-  const identity = (request: FastifyRequest, command: string, effect: 'read' | 'write' = 'read', setup = false): Owner => {
+  const identity = (request: PluginRequest, command: string, effect: 'read' | 'write' = 'read', setup = false): Owner => {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     const principal = verifyPrincipal(db, token)
     const { userId: user, familyId: family } = principal
@@ -256,7 +256,7 @@ export function registerSshExecutions(app: FastifyInstance, options: SshExecutio
       clientAddress: request.ip, outcome: 'success', action: 'ssh-execution-read', targetId: row.id })
     return view(row)
   })
-  const recordRead = (request: FastifyRequest, userId: string, action: string, targetId = 'ssh-executions') => {
+  const recordRead = (request: PluginRequest, userId: string, action: string, targetId = 'ssh-executions') => {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     const delegation = token ? verifyPrincipal(db, token).delegation : null
     audit.record({ event: 'admin-change', userId, delegationId: delegation?.id ?? null, tool: 'ssh-axi', requestId: request.id, clientAddress: request.ip, outcome: 'success', action, targetId })

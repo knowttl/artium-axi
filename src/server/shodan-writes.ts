@@ -1,8 +1,8 @@
+import type { PluginApp } from './shell.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { instanceNameSchema } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -25,7 +25,7 @@ function inputHash(input: Input) {
     value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value)).digest('hex')
 }
 
-export function registerShodanWrites(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerShodanWrites(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, sessions: ReturnType<typeof registerShodanSessions>) {
   const prefix = '/v1/tools/shodan-axi/writes', root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'writes')
   const plans = new Map<string, Plan>()

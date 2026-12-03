@@ -35,7 +35,9 @@ export interface ShellServices {
   readonly bearer: (authorization: string | undefined) => string
   readonly verifyPrincipal: typeof verifyPrincipal; readonly authenticate: typeof verifyAccessToken
 }
-type HookFn<T> = T extends (...args: infer A) => infer R ? (this: PluginApp, ...args: A) => R : never
+type RestrictArg<A> = A extends FastifyRequest ? Omit<A, 'server'> & { readonly server: PluginApp } : A extends FastifyReply ? Omit<A, 'server' | 'request'> & { readonly server: PluginApp; readonly request: Omit<A['request'], 'server'> & { readonly server: PluginApp } } : A extends FastifyInstance ? PluginApp : A
+type RestrictArgs<T extends readonly unknown[]> = { [K in keyof T]: RestrictArg<T[K]> }
+type HookFn<T> = T extends (...args: infer A) => infer R ? (this: PluginApp, ...args: RestrictArgs<A>) => R : never
 type OnRegisterHook = (this: PluginApp, instance: PluginApp, opts: RegisterOptions & FastifyPluginOptions) => Promise<unknown> | void
 interface PluginHookAsync {
   onRequest: HookFn<onRequestAsyncHookHandler>; preParsing: HookFn<preParsingAsyncHookHandler>; preValidation: HookFn<preValidationAsyncHookHandler>; preHandler: HookFn<preHandlerAsyncHookHandler>
@@ -50,8 +52,13 @@ interface PluginHookSync {
   onListen: HookFn<onListenHookHandler>; onClose: (this: PluginApp, instance: PluginApp, done: HookHandlerDoneFunction) => void; preClose: HookFn<preCloseHookHandler>
 }
 export type PluginHookName = keyof PluginHookAsync
-export type PluginRouteHandler<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = (this: PluginApp, request: FastifyRequest<RG, RawServerDefault, RawRequestDefaultExpression, SC, FastifyTypeProviderDefault, CC>, reply: FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>) => ReturnType<RouteHandlerMethod<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
-export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler'>
+export type PluginRequest<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<FastifyRequest<RG, RawServerDefault, RawRequestDefaultExpression, SC, FastifyTypeProviderDefault, CC>, 'server'> & { readonly server: PluginApp }
+export type PluginReply<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<FastifyReply<RG, RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, CC, SC>, 'server' | 'request'> & { readonly server: PluginApp; readonly request: PluginRequest<RG, CC, SC> }
+export type PluginRouteHandler<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = (this: PluginApp, request: PluginRequest<RG, CC, SC>, reply: PluginReply<RG, CC, SC>) => ReturnType<RouteHandlerMethod<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
+type RouteHookKey = 'onRequest' | 'preParsing' | 'preValidation' | 'preHandler' | 'preSerialization' | 'onSend' | 'onResponse' | 'onTimeout' | 'onError' | 'onRequestAbort'
+type RestrictRouteHook<H> = H extends (...args: infer A) => infer R ? (this: PluginApp, ...args: RestrictArgs<A>) => R : H
+type PluginRouteHooks<O extends Partial<Record<RouteHookKey, unknown>>> = { [K in RouteHookKey]?: O[K] extends infer V ? V extends readonly (infer E)[] ? RestrictRouteHook<E>[] : RestrictRouteHook<V> : never }
+export type PluginRouteOptions<RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, SC extends FastifySchema = FastifySchema> = Omit<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>, 'errorHandler' | RouteHookKey> & PluginRouteHooks<RouteShorthandOptions<RawServerDefault, RawRequestDefaultExpression, RawReplyDefaultExpression, RG, CC, SC>>
 export interface PluginRouteShorthandMethod {
   <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, opts: PluginRouteOptions<RG, CC, SC>, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
   <RG extends RouteGenericInterface = RouteGenericInterface, CC = ContextConfigDefault, const SC extends FastifySchema = FastifySchema>(path: string, handler: PluginRouteHandler<RG, CC, SC>): PluginApp
@@ -71,16 +78,20 @@ export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName'
   after(): PluginApp & SafePromiseLike<undefined>
   after(afterListener: (err: Error | null) => void): PluginApp
 }
+export interface ServerApp extends PluginApp, Pick<FastifyInstance, 'inject' | 'listen' | 'close' | typeof Symbol.asyncDispose> {
+  ready(): ServerApp & SafePromiseLike<undefined>
+  ready(readyListener: (err: Error | null) => void | Promise<void>): ServerApp
+}
 
-export interface BrowserShellServices extends ShellServices { readonly authorizeAdmin: AuthorizeAdmin; readonly isBrowser: (request: FastifyRequest) => boolean }
+export interface BrowserShellServices extends ShellServices { readonly authorizeAdmin: AuthorizeAdmin; readonly isBrowser: (request: PluginRequest) => boolean }
 export interface MountedShell { readonly [SHELL_BRAND]: true; readonly app: PluginApp; readonly services: ShellServices; registerUpgradePrefix(prefix: string): void }
 export interface BrowserShell extends MountedShell { readonly [BROWSER_SHELL_BRAND]: true; readonly services: BrowserShellServices }
 export interface RoutePlugin<TDeps = void, TShell extends MountedShell = MountedShell> {
   readonly name: string; readonly prefixes: readonly string[]; readonly register: (shell: TShell, deps: TDeps) => void | Promise<void>
 }
-export interface BrowserSecurityOptions { readonly renderError?: (failure: ArtiumError, request: FastifyRequest, reply: FastifyReply) => unknown }
+export interface BrowserSecurityOptions { readonly renderError?: (failure: ArtiumError, request: PluginRequest, reply: PluginReply) => unknown }
 export interface ServerShell {
-  readonly app: FastifyInstance; readonly services: ShellServices
+  readonly app: ServerApp; readonly services: ShellServices
   readonly mountedPlugins: ReadonlySet<string>; readonly declaredPrefixes: readonly string[]; readonly onCloseHooks: readonly ((...args: unknown[]) => unknown)[]
   mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, MountedShell>): void
@@ -88,7 +99,7 @@ export interface ServerShell {
   installBrowserSecurity(options?: BrowserSecurityOptions): BrowserServerShell
 }
 export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mountedPlugins' | 'declaredPrefixes' | 'onCloseHooks'> {
-  readonly app: FastifyInstance
+  readonly app: ServerApp
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
 }
@@ -115,8 +126,9 @@ export function createServerShell(options: ShellOptions): ServerShell {
   const onCloseHooks: ((...args: unknown[]) => unknown)[] = []; (app as unknown as Record<symbol, unknown>)[Symbol.for('artium.onCloseHooks')] = onCloseHooks
   const unownedRoutes = new Set<{ method: string | string[], url: string }>()
   let upgradeListenerInstalled = false, requestGuardInstalled = false, browserInstalled = false
-  let browserIsBrowser: ((request: FastifyRequest) => boolean) | null = null
+  let browserIsBrowser: ((request: PluginRequest) => boolean) | null = null
   let browserRenderError: BrowserSecurityOptions['renderError']
+  const serverApp = app as unknown as ServerApp
 
   const rawAddHook = app.addHook
   app.addHook = function patchedAddHook(this: FastifyInstance, name: string, fn: (...args: unknown[]) => unknown) {
@@ -147,7 +159,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
     const path = request.url.split('?')[0]!, login = path === '/v1/auth/login' || path === '/v1/auth/delegated' || path === '/v1/auth/device' || path === '/v1/auth/device/poll'
     if (login) reply.header('X-Artium-Cli-Version', cliVersion)
     const version = request.headers['x-artium-cli-version']
-    if (path.startsWith('/v1/') && !login && version !== undefined && !(browserIsBrowser?.(request) ?? false) && (typeof version !== 'string' || !acceptsCliVersion(version))) {
+    if (path.startsWith('/v1/') && !login && version !== undefined && !(browserIsBrowser?.(request as unknown as PluginRequest) ?? false) && (typeof version !== 'string' || !acceptsCliVersion(version))) {
       throw hasCliUpdateCommand(version) ? new ArtiumError('CLI_OUTDATED', undefined, cliOutdatedUpdateNext) : new ArtiumError('CLI_OUTDATED')
     }
     if (!proxies.includes(request.socket.remoteAddress ?? '') && Object.keys(request.headers).some(name => name === 'forwarded' || name.startsWith('x-forwarded-'))) {
@@ -168,7 +180,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
         ? [...new Set(error.issues.flatMap(i => typeof i.path.at(-1) === 'string' && fields.has(i.path.at(-1) as string) ? [i.path.at(-1) as string] : []))] : undefined
       log('error', 'error', { requestId: request.id, code: failure.code, errorClass, route: request.routeOptions.url ?? '(unmatched)', ...(validationFields ? { validationFields } : {}), ...errorDiagnostic(error instanceof RunnerError && error.spawnError ? error.spawnError : error) })
     }
-    if (browserIsBrowser?.(request) && browserRenderError) return browserRenderError(failure, request, reply)
+    if (browserIsBrowser?.(request as unknown as PluginRequest) && browserRenderError) return browserRenderError(failure, request as unknown as PluginRequest, reply as unknown as PluginReply)
     reply.code(errors[failure.code].status).send(errorResponse(failure, request.id))
   })
 
@@ -181,25 +193,25 @@ export function createServerShell(options: ShellOptions): ServerShell {
       if (!upgradePrefixes.some(allowed => (request.url ?? '').startsWith(allowed))) socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
     })
   }
-  function mountWithHandle<TDeps, TShell extends MountedShell>(buildHandle: (scopedApp: FastifyInstance) => TShell, plugin: RoutePlugin<TDeps, TShell>, deps: TDeps) {
+  function mountWithHandle<TDeps, TShell extends MountedShell>(buildHandle: (scopedApp: PluginApp) => TShell, plugin: RoutePlugin<TDeps, TShell>, deps: TDeps) {
     if (mountedPlugins.has(plugin.name)) throw new Error(`Plugin "${plugin.name}" is already mounted`)
     mountedPlugins.add(plugin.name); declaredPrefixes.push(...plugin.prefixes)
     app.register(async scoped => {
       let violation: Error | undefined
       scoped.addHook('onRoute', route => { unownedRoutes.delete(route); violation ??= pluginRouteError(plugin, route.method, route.url) })
       scoped.addHook('onReady', async () => { if (violation) throw violation })
-      await plugin.register(buildHandle(scoped), deps)
+      await plugin.register(buildHandle(scoped as unknown as PluginApp), deps)
     })
   }
   return {
-    app, services, mountedPlugins, declaredPrefixes, onCloseHooks,
+    app: serverApp, services, mountedPlugins, declaredPrefixes, onCloseHooks,
     mount<TDeps>(plugin: RoutePlugin<TDeps, MountedShell>, deps?: TDeps) { ensureRequestGuard(); mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, app: scopedApp, services, registerUpgradePrefix }), plugin, deps as TDeps) },
     registerUpgradePrefix,
     installBrowserSecurity(browserOptions: BrowserSecurityOptions = {}) {
       if (browserInstalled) throw new Error('Browser security is already installed')
       if (requestGuardInstalled) throw new Error('installBrowserSecurity() must be called before mounting plugins')
       browserInstalled = true; browserRenderError = browserOptions.renderError
-      const isBrowser = (request: FastifyRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
+      const isBrowser = (request: PluginRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
         request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) ||
         browserPages.includes(request.url.split('?')[0]!) ||
         Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
@@ -207,25 +219,25 @@ export function createServerShell(options: ShellOptions): ServerShell {
       const readSession = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
       app.decorateReply('styleNonce', ''); app.register(cookie); app.register(formbody); app.register(csrf, { cookieOpts: browserCookieOptions })
       app.addHook('onRequest', async function browserCspHeaders(request, reply) {
-        if (!isBrowser(request)) return
+        if (!isBrowser(request as unknown as PluginRequest)) return
         reply.styleNonce = randomBytes(16).toString('base64')
         reply.header('cache-control', 'no-store').header('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${reply.styleNonce}'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`)
       })
       app.addHook('preValidation', function browserOriginCsrf(request, reply, done) {
-        if (!isBrowser(request) || ['GET', 'HEAD'].includes(request.method)) return done()
+        if (!isBrowser(request as unknown as PluginRequest) || ['GET', 'HEAD'].includes(request.method)) return done()
         if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
         if (request.url.split('?')[0] === '/theme') return done()
         if (request.cookies[browserCookie]) { try { if (readSession(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
         app.csrfProtection(request, reply, () => { if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }; done() })
       })
       app.addHook('onResponse', async function browserLastSeen(request, reply) {
-        if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
+        if (!isBrowser(request as unknown as PluginRequest) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
         try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readSession(request).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
       })
       ensureRequestGuard()
       const browserServices = { ...services, isBrowser } as BrowserShellServices
       const browserShell: BrowserServerShell = {
-        [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,
+        [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app: serverApp, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,
         mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) { mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app: scopedApp, services: browserServices, registerUpgradePrefix }), plugin, deps as TDeps) },
         registerUpgradePrefix,
       }

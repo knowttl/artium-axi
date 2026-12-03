@@ -52,7 +52,7 @@ import { registerShodanSessions } from './shodan-sessions.js'
 import { registerShodanCollections } from './shodan-collections.js'
 import { registerShodanWrites } from './shodan-writes.js'
 import { registerShodanExports } from './shodan-exports.js'
-import { createServerShell, type BrowserServerShell } from './shell.js'
+import { createServerShell, type BrowserServerShell, type PluginRequest } from './shell.js'
 
 export interface AppOptions {
   db: Database.Database; audit: Audit; runner: Runner; resolver: IdentityResolver
@@ -335,7 +335,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     () => revokeDelegation(db, request.params.id, userId, false))
     return reply.code(204).send()
   })
-  function accountTokenUser(request: import('fastify').FastifyRequest): string {
+  function accountTokenUser(request: PluginRequest): string {
     if (request.headers.authorization || !request.cookies[browserCookie]) return authenticate(db, bearer(request.headers.authorization))
     const current = readBrowserSession(db, request.cookies[browserCookie]!)
     if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')

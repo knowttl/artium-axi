@@ -1,10 +1,10 @@
+import type { PluginRequest, ServerApp } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { errorResponseSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 
-export async function adminRead<T>(app: FastifyInstance, request: FastifyRequest, url: string, schema: z.ZodType<T>): Promise<T> {
+export async function adminRead<T>(app: ServerApp, request: PluginRequest, url: string, schema: z.ZodType<T>): Promise<T> {
   const response = await app.inject({ method: 'GET', url, headers: { cookie: request.headers.cookie ?? '' } })
   if (response.statusCode >= 400) {
     const { error } = errorResponseSchema.parse(response.json())

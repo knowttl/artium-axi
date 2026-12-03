@@ -1,3 +1,4 @@
+import type { PluginApp, PluginReply, PluginRequest } from './shell.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, mkdirSync } from 'node:fs'
 import { copyFile, mkdir, open, readdir, rm } from 'node:fs/promises'
@@ -5,7 +6,6 @@ import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { ArtiumError } from '../shared/errors.js'
 import { authorizeKubernetesOwner, kubernetesBinding, kubernetesOwner, type KubernetesOwner } from './policy/kubernetes.js'
@@ -33,7 +33,7 @@ export async function kubernetesByteLease<T>(owner: { active: Set<Promise<unknow
   try { return await pending } finally { owner.active.delete(pending) }
 }
 
-export function sendKubernetesBytes(reply: FastifyReply, owner: { controller: AbortController, active: Set<Promise<unknown>> }, bytes: Buffer, sha256: string) {
+export function sendKubernetesBytes(reply: PluginReply, owner: { controller: AbortController, active: Set<Promise<unknown>> }, bytes: Buffer, sha256: string) {
   if (owner.controller.signal.aborted) throw new ArtiumError('CANCELLED')
   const cancel = () => { reply.raw.destroy() }
   const pending = finished(reply.raw).catch(() => {})
@@ -45,10 +45,10 @@ export function sendKubernetesBytes(reply: FastifyReply, owner: { controller: Ab
     'content-disposition': 'attachment; filename="artifact.bin"', 'x-content-type-options': 'nosniff' }).send(bytes)
 }
 
-export function registerKubernetesWorkspaces(app: FastifyInstance, db: Database.Database,
+export function registerKubernetesWorkspaces(app: PluginApp, db: Database.Database,
   resolver: IdentityResolver, adapter: Adapter<unknown>, audit: Audit) {
   const workspaces = new Map<string, Workspace>()
-  const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance?: string }>()
+  const admitted = new WeakMap<PluginRequest, { credentialId: string, instance?: string }>()
   const root = (async () => {
     const path = join(dirname(db.name), 'tool-logs', 'kubernetes-axi', 'workspaces')
     await mkdir(path, { recursive: true, mode: 0o700 })
@@ -56,12 +56,12 @@ export function registerKubernetesWorkspaces(app: FastifyInstance, db: Database.
     return path
   })()
   app.addHook('onReady', async () => { await root })
-  const ownerFor = (request: FastifyRequest, command?: string) => {
+  const ownerFor = (request: PluginRequest, command?: string) => {
     const owner = kubernetesOwner(db, request)
     if (command) authorizeKubernetesOwner(db, owner, adapter, command)
     return owner
   }
-  const record = (request: FastifyRequest, owner: KubernetesOwner, id: string, action: string) =>
+  const record = (request: PluginRequest, owner: KubernetesOwner, id: string, action: string) =>
     audit.record({ event: 'admin-change', userId: owner.user, delegationId: owner.delegation?.id, tool: 'kubernetes-axi', requestId: request.id,
       ...admitted.get(request),
       clientAddress: request.ip, outcome: 'success', action: 'kubernetes-workspace-' + action, targetId: id })
@@ -79,7 +79,7 @@ export function registerKubernetesWorkspaces(app: FastifyInstance, db: Database.
     })()
     return workspace.closing
   }
-  async function selected(request: FastifyRequest, id: string, command: string) {
+  async function selected(request: PluginRequest, id: string, command: string) {
     const owner = ownerFor(request, command)
     const workspace = workspaces.get(id)
     if (!workspace || workspace.owner.user !== owner.user || workspace.owner.family !== owner.family) throw new ArtiumError('NOT_FOUND')
@@ -231,20 +231,20 @@ export function registerKubernetesWorkspaces(app: FastifyInstance, db: Database.
     await rm(await root, { recursive: true, force: true })
   })
   return {
-    auditIdentity(request: FastifyRequest, userId: string | null, familyId: string | undefined) {
+    auditIdentity(request: PluginRequest, userId: string | null, familyId: string | undefined) {
       const id = request.url.startsWith(prefix + '/') ? (request.params as { id?: string } | undefined)?.id : undefined
       const workspace = id ? workspaces.get(id) : undefined
       return admitted.get(request) ?? (workspace && workspace.owner.user === userId && workspace.owner.family === familyId
         ? { credentialId: workspace.credential.id, instance: workspace.instance } : undefined)
     },
-    async materializeFile(request: FastifyRequest, id: string, path: string, destination: string, command: string) {
+    async materializeFile(request: PluginRequest, id: string, path: string, destination: string, command: string) {
       const workspace = await selected(request, id, command)
       const file = workspace.files.get(path)
       if (!file || file.state !== 'ready') throw new ArtiumError('INVALID_INPUT')
       await copyFile(join(workspace.directory, file.path), destination, constants.COPYFILE_EXCL)
       access(workspace)
     },
-    async materialize(request: FastifyRequest, id: string, directory: string, command: string) {
+    async materialize(request: PluginRequest, id: string, directory: string, command: string) {
       const workspace = await selected(request, id, command)
       if (![...workspace.files.values()].every(file => file.state === 'ready')) throw new ArtiumError('INVALID_INPUT')
       for (const file of workspace.files.values()) {

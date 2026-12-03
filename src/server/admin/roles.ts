@@ -1,5 +1,5 @@
+import type { ServerApp } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
 import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { browserCookie } from '../auth/browser.js'
@@ -16,7 +16,7 @@ function roleCounts(db: Database.Database, table: 'user_roles' | 'role_rules' | 
   return new Map(rows.map(row => [row.id, row.count]))
 }
 
-export function registerRolesPages(app: FastifyInstance, db: Database.Database): void {
+export function registerRolesPages(app: ServerApp, db: Database.Database): void {
   app.get('/admin/roles', async (request, reply) => {
     requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
     const current = readBrowserSession(db, request.cookies[browserCookie]!)

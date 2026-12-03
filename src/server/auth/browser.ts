@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import type { FastifyReply, FastifyRequest } from 'fastify'
-import type { BrowserShell } from '../shell.js'
+import type { BrowserShell , PluginReply, PluginRequest } from '../shell.js'
 import { accountSessionRoutes, loginSchema, passwordChangeSchema, reauthSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -23,7 +22,7 @@ import type { Adapter } from '../adapters/types.js'
 export { browserCookie } from './sessions.js'
 export const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 
-export function browserViewer(reply: FastifyReply, current: BrowserSession): Viewer {
+export function browserViewer(reply: PluginReply, current: BrowserSession): Viewer {
   return {
     name: current.display_name,
     method: current.source === 'sso' ? 'SSO' : current.break_glass ? 'Break-glass' : 'Password',
@@ -35,7 +34,7 @@ export function browserViewer(reply: FastifyReply, current: BrowserSession): Vie
   }
 }
 
-export function browserDocument(reply: FastifyReply, title: string, body: string, current?: BrowserSession, head = '') {
+export function browserDocument(reply: PluginReply, title: string, body: string, current?: BrowserSession, head = '') {
   const mode = readThemeMode(reply.request)
   return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"${mode === 'system' ? '' : ` data-theme="${mode}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} - artium-axi</title><link rel="stylesheet" href="/admin/assets/astryx.css">${head}</head><body${current ? ` class="signed-in" data-session-id="${escape(current.id)}"` : ''}>${body}</body></html>`)
 }
@@ -44,10 +43,10 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
   const { app } = shell
   const provider = new LocalAuthProvider(db)
-  const context = (request: FastifyRequest) => ({ requestId: request.id, clientAddress: request.ip })
-  const session = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
+  const context = (request: PluginRequest) => ({ requestId: request.id, clientAddress: request.ip })
+  const session = (request: PluginRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
 
-  const passwordForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[]): AuthBlock =>
+  const passwordForm = (reply: PluginReply, action: string, fields: AuthField[], buttons: AuthButton[]): AuthBlock =>
     ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf() }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })
   const passwordField = (id: string, label: string, autoComplete: string, hint?: string): AuthField => ({ id, name: id, label, type: 'password', autoComplete, hint })
   const signedOut = { icon: 'check', tone: 'ok' } as const
@@ -196,7 +195,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
       description: 'Admin changes need a confirmation every 15 minutes. Confirm your password, then submit your change again.',
       blocks: [passwordForm(reply, '/reauth', [passwordField('password', 'Password', 'current-password')], [cancel(current), { label: 'Confirm password', tone: 'primary' }])] }, current)
   })
-  async function reauthenticate(request: FastifyRequest) {
+  async function reauthenticate(request: PluginRequest) {
     const current = session(request)
     if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
     if (current.source === 'sso') throw new ArtiumError('REAUTH_REQUIRED')

@@ -1,5 +1,5 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { sshBindingInput, sshCredentialInput, sshDeleteInput, sshGrantInput, sshHostInput, type SshAdminHost } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -7,15 +7,15 @@ import type { Audit } from '../audit/audit.js'
 import { nextSshRevision, type SshHosts } from '../store/ssh-hosts.js'
 import { registerSshPages } from './ssh-pages.js'
 
-export function registerSshAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
-  authorize: (request: FastifyRequest) => string, credentials?: SshHosts): void {
+export function registerSshAdmin(app: PluginApp, db: Database.Database, audit: Audit,
+  authorize: (request: PluginRequest) => string, credentials?: SshHosts): void {
   function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const result = schema.safeParse(value)
     if (!result.success) throw new ArtiumError('INVALID_INPUT')
     return result.data
   }
   const expected = (table: 'ssh_hosts' | 'ssh_credentials', id: string, revision: number, create = false) => nextSshRevision(db, table, id, revision, create)
-  function change(request: FastifyRequest, action: string, targetId: string, mutation: (actor: string) => unknown) {
+  function change(request: PluginRequest, action: string, targetId: string, mutation: (actor: string) => unknown) {
     const actor = authorize(request)
     return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: 'ssh-axi',
       outcome: 'success', requestId: request.id, clientAddress: request.ip }, () => {

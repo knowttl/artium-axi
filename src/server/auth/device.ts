@@ -1,7 +1,7 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { devicePollSchema, deviceUserCodeSchema, ssoReauthSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -19,7 +19,7 @@ type Request = { userCode: string, address: string, createdAt: number, expiresAt
 
 // Bounded process-local approvals. Restart invalidates all outstanding requests.
 // Only hashes of device secrets are retained; browser proofs never leave the server.
-export function registerDevice(app: FastifyInstance, db: Database.Database, audit: Audit) {
+export function registerDevice(app: PluginApp, db: Database.Database, audit: Audit) {
   const requests = new Map<string, Request>()
   const creationLimits = new AuthRateLimits()
   const entryLimits = new AuthRateLimits()
@@ -42,7 +42,7 @@ export function registerDevice(app: FastifyInstance, db: Database.Database, audi
     if (!providers().some(provider => provider.id === identity.provider_id)) throw new ArtiumError('SSO_PROVIDER_ERROR')
     return current
   }
-  function create(request: FastifyRequest, reauth?: Request['reauth']) {
+  function create(request: PluginRequest, reauth?: Request['reauth']) {
     creationLimits.admitAddress(request.ip)
     if (!providers().length) throw new ArtiumError('SSO_PROVIDER_ERROR')
     const now = Date.now()
@@ -146,7 +146,7 @@ export function registerDevice(app: FastifyInstance, db: Database.Database, audi
   })
   app.addHook('onClose', async () => { requests.clear() })
   return {
-    reauthenticate(request: FastifyRequest, token: string, userId: string) {
+    reauthenticate(request: PluginRequest, token: string, userId: string) {
       const input = ssoReauthSchema.safeParse(request.body)
       if (!input.success) throw new ArtiumError('INVALID_INPUT')
       if (!('deviceCode' in input.data)) return create(request, { tokenHash: hashToken(token), userId })

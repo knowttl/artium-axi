@@ -1,9 +1,9 @@
+import type { PluginApp } from './shell.js'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { shodanScanInput, type shodanStreamStart } from '../shared/shodan-stream.js'
 import { instanceNameSchema } from '../shared/api.js'
@@ -26,7 +26,7 @@ interface Plan { id: string, owner: ShodanOwner, credential: CredentialReference
 interface Collection extends Omit<Plan, 'timer'> { state: 'running' | 'completed' | 'partial', controller: AbortController,
   result?: Record<string, unknown>, job: Promise<void>, timer: NodeJS.Timeout, sessionId?: string, changed: EventEmitter }
 
-export function registerShodanCollections(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerShodanCollections(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, sessions: Sessions, denials: ReturnType<typeof auditShodanDenials>) {
   const prefix = '/v1/tools/shodan-axi/scan-collections', root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'collections')
   const plans = new Map<string, Plan>(), collections = new Map<string, Collection>()

@@ -1,7 +1,7 @@
+import type { PluginRequest, ServerApp } from '../shell.js'
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminRoleToolParamsSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -24,9 +24,9 @@ import { listUserSessions, revokeUserSession } from '../auth/user-sessions.js'
 
 type PublicUser = z.infer<typeof adminUserSchema>
 
-export function registerAdmin(app: FastifyInstance, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
+export function registerAdmin(app: ServerApp, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: PluginRequest) => string {
   db.function('unicode_lower', { deterministic: true }, (value: string | null) => value === null ? null : value.toLowerCase())
-  function authorize(request: FastifyRequest): string {
+  function authorize(request: PluginRequest): string {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     let userId: string | null = null
     try {
@@ -96,7 +96,7 @@ export function registerAdmin(app: FastifyInstance, db: Database.Database, audit
       .header('Cache-Control', 'no-store').send(Readable.from(download()))
   } })
 
-  function change<T>(request: FastifyRequest, action: string, id: string, read: (id: string) => T, mutation: (actor: string, now: number) => void, tool: ToolName | null = null): T {
+  function change<T>(request: PluginRequest, action: string, id: string, read: (id: string) => T, mutation: (actor: string, now: number) => void, tool: ToolName | null = null): T {
     const actor = authorize(request)
     try {
       return audit.change({ event: 'admin-change', action, targetId: id, userId: actor, tool,

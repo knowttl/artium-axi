@@ -1,6 +1,6 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { adminCertificateRoutes, adminInstanceRoutes, adminToolParamsSchema, certificateInspectionSchema, instanceNameSchema, nativeSettingsSchemas } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -14,8 +14,8 @@ import { credentialCertificates, endpointRevision, readConfirmedLeaf, readCreden
 import { certificateNameChange, certificateTrustFields, savedCertificateTrust, useCertificateName } from '../credential-tls-settings.js'
 import { certificatePinError } from '../credential-tls.js'
 
-export function registerCertificateAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
-  authorize: (request: FastifyRequest) => string, store?: MutableCredentialStore, health?: ToolHealth): void {
+export function registerCertificateAdmin(app: PluginApp, db: Database.Database, audit: Audit,
+  authorize: (request: PluginRequest) => string, store?: MutableCredentialStore, health?: ToolHealth): void {
   const pending = new Map<string, { actor: string, reference: CredentialReference, expiresAt: number,
     inspection: Awaited<ReturnType<typeof inspectCertificate>>, caVerified: boolean, trustRevision: number }>()
   function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
@@ -23,7 +23,7 @@ export function registerCertificateAdmin(app: FastifyInstance, db: Database.Data
     if (!parsed.success) throw new ArtiumError('INVALID_INPUT')
     return parsed.data
   }
-  function credential(request: FastifyRequest) {
+  function credential(request: PluginRequest) {
     const { tool, name } = parse(adminToolParamsSchema.extend({ name: instanceNameSchema.optional() }), request.params)
     const reference = name === undefined ? store?.findCredential(tool) : store?.findInstance(tool, name)
     if (!reference) throw new ArtiumError(name === undefined ? 'CREDENTIAL_NOT_CONFIGURED' : 'NOT_FOUND')
@@ -45,7 +45,7 @@ export function registerCertificateAdmin(app: FastifyInstance, db: Database.Data
     const pinRequired = reference.tool === 'kubernetes-axi' && Boolean(value.tlsServerName) && certificates.length === 0 && saved.isCa
     return { certificates, value, saved, mode: saved.mode, pinRequired }
   }
-  function save(request: FastifyRequest, actor: string, reference: CredentialReference,
+  function save(request: PluginRequest, actor: string, reference: CredentialReference,
     inspection: Awaited<ReturnType<typeof inspectCertificate>>, mode: 'ca' | 'pin', fillFields: boolean, replace: boolean, caVerified: boolean, trustRevision: number) {
     audit.change({ event: 'admin-change', action: 'trust-certificate',
       targetId: inspection.anchor.fingerprint, subject: inspection.anchor.subject,
@@ -79,7 +79,7 @@ export function registerCertificateAdmin(app: FastifyInstance, db: Database.Data
       db.prepare('DELETE FROM tool_health WHERE credential_id = ?').run(reference.id)
     })
   }
-  const handlers: Record<keyof typeof adminCertificateRoutes, (request: FastifyRequest) => Promise<unknown>> = {
+  const handlers: Record<keyof typeof adminCertificateRoutes, (request: PluginRequest) => Promise<unknown>> = {
   list: async request => {
     authorize(request)
     parse(adminCertificateRoutes.list.input, request.query)

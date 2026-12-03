@@ -1,5 +1,5 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
 import type { SshExecutionRow } from '../ssh-executions.js'
@@ -23,11 +23,11 @@ function streamProps(stream: z.infer<typeof streamSchema> | undefined) {
     ...stream.truncated ? ['truncated'] : [], ...stream.encodingLoss ? ['encoding loss'] : [], ...stream.withheld ? ['withheld'] : []].join(' · ') }
 }
 
-export function registerSshAudit(app: FastifyInstance, db: Database.Database,
-  authorize: (request: FastifyRequest) => string,
-  recordRead: (request: FastifyRequest, user: string, action: string, target?: string) => unknown,
+export function registerSshAudit(app: PluginApp, db: Database.Database,
+  authorize: (request: PluginRequest) => string,
+  recordRead: (request: PluginRequest, user: string, action: string, target?: string) => unknown,
   prune: () => unknown, view: (row: SshExecutionRow, output: boolean) => unknown): void {
-  const read = (request: FastifyRequest, output: boolean, action: string) => {
+  const read = (request: PluginRequest, output: boolean, action: string) => {
     const user = authorize(request)
     const parsed = z.object({ before: z.coerce.number().int().positive().optional(), id: z.string().max(64).optional() }).strict().safeParse(request.query)
     if (!parsed.success) throw new ArtiumError('INVALID_INPUT')

@@ -1,11 +1,11 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { SshAdminHost } from '../../shared/ssh-admin.js'
 import { browserCookie } from '../auth/browser.js'
 import { readBrowserSession } from '../auth/sessions.js'
 import { renderPage } from './render-page.js'
 
-export function registerSshPages(app: FastifyInstance, db: Database.Database, authorize: (request: FastifyRequest) => string,
+export function registerSshPages(app: PluginApp, db: Database.Database, authorize: (request: PluginRequest) => string,
   readHosts: () => { hosts: SshAdminHost[], bindings: unknown[], grants: unknown[] },
   readCredentials: () => { credentials: unknown[] }): void {
   const parent = { href: '/admin/tools/ssh-axi', label: 'SSH' }

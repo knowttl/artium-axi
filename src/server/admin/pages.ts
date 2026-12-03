@@ -1,5 +1,5 @@
+import type { ServerApp } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
 import type { z } from 'zod'
 import { adminToolRoutes, nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -69,7 +69,7 @@ function operationGroups(tool: ToolName, supported: readonly string[], family: u
 
 const tabNames = ['instances', 'writes', 'raw-api', 'access', 'advanced'] as const
 type Tab = typeof tabNames[number]
-export function registerAdminPages(app: FastifyInstance, db: Database.Database,
+export function registerAdminPages(app: ServerApp, db: Database.Database,
   credentialProfiles: Partial<Record<ToolName, CredentialProfile>>, trustedCertificates: readonly TrustedCertificate[], adapters: readonly Adapter<unknown>[]): void {
   const roleCounts = () => new Map((db.prepare('SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[])
     .map(row => [row.tool, row.count]))

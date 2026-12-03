@@ -1,5 +1,5 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { confirmationRouteFor, confirmationRoutes } from '../../shared/confirmation-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { browserCookie } from '../auth/browser.js'
@@ -20,7 +20,7 @@ export const confirmationNames: Readonly<Record<string, (db: Database.Database, 
   'DELETE /v1/admin/tools/:tool/instances/:name': (_db, { name }) => typeof name === 'string' ? name : undefined,
 }
 
-export function registerConfirmationGate(app: FastifyInstance, db: Database.Database, isBrowser: (request: FastifyRequest) => boolean) {
+export function registerConfirmationGate(app: PluginApp, db: Database.Database, isBrowser: (request: PluginRequest) => boolean) {
   const nativeConfirmations = new WeakMap<object, string>()
   app.addHook('preValidation', async (request, reply) => {
     const key = `${request.method} ${request.routeOptions.url}`

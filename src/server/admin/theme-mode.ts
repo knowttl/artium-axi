@@ -1,8 +1,7 @@
-import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
 import { themeModes } from '../../views/theme-switch.js'
-import type { PluginApp } from '../shell.js'
+import type { PluginApp, PluginRequest } from '../shell.js'
 
 const themeModeSchema = z.enum(themeModes)
 
@@ -10,7 +9,7 @@ export const themeCookie = 'artium-theme'
 const themeCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax', maxAge: 365 * 24 * 60 * 60 } as const
 const sameOriginPath = /^\/(?![/\\])[^\u0000-\u001f\u007f]*$/
 
-export function readThemeMode(request: FastifyRequest) {
+export function readThemeMode(request: PluginRequest) {
   return themeModeSchema.catch('system').parse(request.cookies?.[themeCookie])
 }
 

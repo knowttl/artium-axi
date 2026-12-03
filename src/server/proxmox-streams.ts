@@ -1,9 +1,9 @@
+import type { PluginApp, PluginRequest } from './shell.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { decode } from '@toon-format/toon'
 import { z } from 'zod'
 import { ArtiumError } from '../shared/errors.js'
@@ -39,7 +39,7 @@ interface Lease {
   validateNative?: () => void,
 }
 
-export function registerProxmoxStreams(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerProxmoxStreams(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: ProxmoxAdapter, runner: Runner, access: ProxmoxAccess, results: ProtectedResults, audit: Audit,
   environment: NodeJS.ProcessEnv, proxies: readonly string[]) {
   const positive = (name: string, fallback: number, maximum: number) => {
@@ -53,7 +53,7 @@ export function registerProxmoxStreams(app: FastifyInstance, db: Database.Databa
     duplexBytes: Math.min(bytes, 64 * 1024 ** 2), uploadBytes: Math.min(bytes, transferLimits.artifactBytes),
     spiceBytes: Math.min(bytes, protectedResultLimits.bytes), perUser: perUserStreams, total: 16, frameBytes: 1048576 }
   const leases = new Map<string, Lease>(), prefix = '/v1/tools/proxmox-axi/streams'
-  const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance?: string }>()
+  const admitted = new WeakMap<PluginRequest, { credentialId: string, instance?: string }>()
   app.addHook('onError', async (request, _reply, error) => {
     if (!request.url.split('?')[0].startsWith(prefix)) return
     let userId: string | null = null, delegationId: string | null = null, familyId: string | undefined
@@ -78,7 +78,7 @@ export function registerProxmoxStreams(app: FastifyInstance, db: Database.Databa
     for (const name of await readdir(root)) if (name.startsWith('stream-')) await rm(join(root, name), { recursive: true, force: true })
   })()
   app.addHook('onReady', () => initialized)
-  const caller = (request: Pick<FastifyRequest, 'headers'>) => {
+  const caller = (request: Pick<PluginRequest, 'headers'>) => {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     const { userId, familyId, delegation } = verifyPrincipal(db, token)
     checkToolPolicy(db, userId, 'proxmox-axi')
@@ -119,7 +119,7 @@ export function registerProxmoxStreams(app: FastifyInstance, db: Database.Databa
   const reconcile = async () => {
     await Promise.all([...leases.values()].map(async lease => { try { authorize(lease) } catch { await stop(lease) } }))
   }
-  const select = (request: Pick<FastifyRequest, 'headers'>, id: string) => {
+  const select = (request: Pick<PluginRequest, 'headers'>, id: string) => {
     const owner = caller(request), lease = leases.get(id)
     if (!lease || lease.owner.userId !== owner.userId || lease.owner.familyId !== owner.familyId) throw new ArtiumError('NOT_FOUND')
     authorize(lease)

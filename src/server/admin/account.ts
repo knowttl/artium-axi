@@ -1,5 +1,5 @@
+import type { PluginReply } from '../shell.js'
 import type Database from 'better-sqlite3'
-import type { FastifyReply } from 'fastify'
 import type { BrowserSession } from '../auth/sessions.js'
 import { listUserSessions } from '../auth/user-sessions.js'
 import { toolProducts } from './design/status.js'
@@ -17,7 +17,7 @@ export function accountRoles(db: Database.Database, current: BrowserSession): st
     WHERE user_roles.user_id = ? ORDER BY roles.name`).all(current.user_id) as { name: string }[]).map(role => role.name)
 }
 
-export function accountProps(db: Database.Database, current: BrowserSession, reply: FastifyReply, origin: string, adapters: readonly Adapter<unknown>[]): AccountProps {
+export function accountProps(db: Database.Database, current: BrowserSession, reply: PluginReply, origin: string, adapters: readonly Adapter<unknown>[]): AccountProps {
   const csrf = reply.generateCsrf()
   const tools = db.prepare(`SELECT DISTINCT tools.name, tools.enabled FROM tools
     JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id

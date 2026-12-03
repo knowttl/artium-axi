@@ -1,6 +1,6 @@
+import type { PluginApp, PluginRequest } from '../shell.js'
 import { createPrivateKey, randomBytes, randomUUID, webcrypto } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import * as oidc from 'openid-client'
 import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
@@ -30,11 +30,11 @@ type Invitation = { id: string, expected_username: string, display_name: string,
 
 // Transactions are process-local, bounded and consumed before any asynchronous exchange.
 // Restarting the server invalidates outstanding sign-ins; tokens never enter the store.
-export function registerSso(app: FastifyInstance, db: Database.Database, audit: Audit,
+export function registerSso(app: PluginApp, db: Database.Database, audit: Audit,
   credentials?: ProviderCredentials, transport?: SsoFetch, devices?: ReturnType<typeof registerDevice>) {
   const pending = new Map<string, Pending>()
   const limits = new AuthRateLimits()
-  const context = (request: FastifyRequest, providerId: string) => ({ event: 'sign-in' as 'sign-in' | 'reauth',
+  const context = (request: PluginRequest, providerId: string) => ({ event: 'sign-in' as 'sign-in' | 'reauth',
     authenticationMethod: 'sso' as const, providerId, userId: null as string | null, tool: null,
     requestId: request.id, clientAddress: request.ip })
   function provider(id: string): Provider {

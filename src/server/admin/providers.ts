@@ -1,6 +1,6 @@
+import type { PluginRequest, ServerApp } from '../shell.js'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { adminProviderRoutes, adminProviderSchema, adminRoleRuleRoutes, adminUserParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -38,14 +38,14 @@ const profile = (kind: 'entra' | 'oidc') => new CredentialProfile({ type: 'objec
     { properties: { auth: { const: 'secret' } }, required: ['clientSecret'], not: { anyOf: [{ required: ['privateKey'] }, { required: ['thumbprintSha256'] }] } },
   ] })
 
-export function registerProviderAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
-  authorize: (request: FastifyRequest) => string, credentials?: ProviderCredentials): void {
+export function registerProviderAdmin(app: ServerApp, db: Database.Database, audit: Audit,
+  authorize: (request: PluginRequest) => string, credentials?: ProviderCredentials): void {
   function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const result = schema.safeParse(value)
     if (!result.success) throw new ArtiumError('INVALID_INPUT')
     return result.data
   }
-  function idFor(request: FastifyRequest): string {
+  function idFor(request: PluginRequest): string {
     const result = adminUserParamsSchema.safeParse(request.params)
     if (!result.success) throw new ArtiumError('NOT_FOUND')
     return result.data.id

@@ -1,4 +1,4 @@
-import type { FastifyReply } from 'fastify'
+import type { PluginReply } from '../shell.js'
 import { renderToString } from 'react-dom/server'
 import type { ConfirmationTokens } from '../../views/action-form.js'
 import type { AuthBlock } from '../../views/auth.js'
@@ -13,7 +13,7 @@ import { pageHelp } from './forms.js'
 import { hoistInlineStyles } from './inline-styles.js'
 import { readThemeMode } from './theme-mode.js'
 
-function respond<Name extends ViewName>(reply: FastifyReply, title: string, name: Name, props: ViewProps[Name], frame: FrameProps | undefined,
+function respond<Name extends ViewName>(reply: PluginReply, title: string, name: Name, props: ViewProps[Name], frame: FrameProps | undefined,
   current?: BrowserSession, notifiesOpener?: true) {
   const mode = readThemeMode(reply.request)
   const confirmations: ConfirmationTokens = { issued: {}, mint: current && ((method, path, name) => mintConfirmation(current.id, method, path, name)) }
@@ -25,7 +25,7 @@ function respond<Name extends ViewName>(reply: FastifyReply, title: string, name
   return browserDocument(reply, title, body, current, head)
 }
 
-export function renderPage<Name extends ViewName>(reply: FastifyReply, title: string, name: Name, props: ViewProps[Name],
+export function renderPage<Name extends ViewName>(reply: PluginReply, title: string, name: Name, props: ViewProps[Name],
   current: BrowserSession, description?: string, actions?: FrameAction[], heading?: string, parent?: { href: string, label: string }, helpTopic = title) {
   const viewer = browserViewer(reply, current)
   const { crumbs, brand, navigation, account, help } = adminChrome({ title, heading, parent, description, content: '', help: pageHelp(helpTopic, current.source),
@@ -44,7 +44,7 @@ export interface AuthPage {
   notifiesOpener?: true
 }
 
-export function renderAuthPage(reply: FastifyReply, { title, description, mark, blocks, footnote, helpTopic, notifiesOpener }: AuthPage, current?: BrowserSession) {
+export function renderAuthPage(reply: PluginReply, { title, description, mark, blocks, footnote, helpTopic, notifiesOpener }: AuthPage, current?: BrowserSession) {
   const viewer = current && browserViewer(reply, current)
   const home = !viewer ? '/login' : viewer.mustChange ? '/password' : viewer.administrator ? '/admin' : '/account'
   const switchable = reply.request.method === 'GET' && !reply.request.url.startsWith('/auth/sso/')

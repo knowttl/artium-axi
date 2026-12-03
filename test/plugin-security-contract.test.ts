@@ -18,7 +18,7 @@ import { exchangeDelegation } from '../src/server/auth/tokens.js'
 import { mintConfirmation } from '../src/server/admin/confirmation-token.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
-import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin } from '../src/server/shell.js'
+import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin, type ServerApp } from '../src/server/shell.js'
 import { openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
@@ -72,7 +72,7 @@ function findRestrictedImports(filePath: string) {
   visit(source); return { fastify, authorizeAdmin }
 }
 
-void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserShell) {
+void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserShell, serverApp: ServerApp) {
   const { app } = shell
   // @ts-expect-error
   app.addHook('onRoute', () => {})
@@ -83,7 +83,13 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   // @ts-expect-error
   browserShell.app.setNotFoundHandler(() => {})
   // @ts-expect-error
+  serverApp.addHook('onRoute', () => {})
+  // @ts-expect-error
+  serverApp.setNotFoundHandler(() => {})
+  // @ts-expect-error
   const raw: FastifyInstance = app; void raw
+  // @ts-expect-error
+  const rawServer: FastifyInstance = serverApp; void rawServer
   // @ts-expect-error
   app.get('/a', async () => ({})).addHook('onRoute', () => {})
   // @ts-expect-error
@@ -104,6 +110,26 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   app.get('/b', function () { this.setNotFoundHandler(() => {}) })
   // @ts-expect-error
   app.addHook('onRequest', function () { this.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.get('/c', async request => { request.server.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.get('/d', async request => { request.server.setNotFoundHandler(() => {}) })
+  // @ts-expect-error
+  app.get('/e', async (_request, reply) => { reply.server.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.get('/f', async (_request, reply) => { reply.server.setNotFoundHandler(() => {}) })
+  // @ts-expect-error
+  app.get('/g', async (_request, reply) => { reply.request.server.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.addHook('onRequest', async request => { request.server.addHook('onRoute', () => {}) })
+  // @ts-expect-error
+  app.addHook('onSend', async (_req, reply, payload) => { reply.server.setNotFoundHandler(() => {}); return payload })
+  // @ts-expect-error
+  app.get('/h', { onRequest() { this.addHook('onRoute', () => {}) } }, async () => ({}))
+  // @ts-expect-error
+  app.get('/i', { preHandler(request) { request.server.setNotFoundHandler(() => {}) } }, async () => ({}))
+  // @ts-expect-error
+  app.get('/j', { onSend(_request, reply, payload) { reply.server.addHook('onRoute', () => {}); return payload } }, async () => ({}))
   app.addHook('onRequest', async (request, reply) => { void request.id; void reply.statusCode }); app.addHook('preParsing', async (_req, _rep, payload) => payload)
   app.addHook('preValidation', (req, _rep, done) => { void req.url; done() }); app.addHook('preHandler', async () => {})
   app.addHook('preSerialization', async (_req, _rep, payload) => payload); app.addHook('onSend', async (_req, _rep, payload) => payload)
@@ -145,7 +171,7 @@ describe('plugin security contract', () => {
   test('compile-time shell brands reject unguarded browser plugins, raw Fastify registration, and authorizeAdmin on bearer-only shells', async () => {
     const bDecl = `import type Database from 'better-sqlite3'; import type { Audit } from '../src/server/audit/audit.js'; import type { AuthAttempts } from '../src/server/auth/attempts.js'; import { registerBrowser } from '../src/server/auth/browser.js'; declare const db: Database.Database, audit: Audit, attempts: AuthAttempts;`
     for (const [name, valid, code] of [
-      ['valid-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const s: ReturnType<typeof createServerShell>, deps: Deps; const p: RoutePlugin<Deps, MountedShell> = { name: 'p', prefixes: ['/v1/p'], register(m, d) { m.app.get('/v1/p', async () => ({ t: d.tag })) } }; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(p, deps); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(p, deps)`],
+      ['valid-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin, type ServerApp } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const s: ReturnType<typeof createServerShell>, deps: Deps; const p: RoutePlugin<Deps, MountedShell> = { name: 'p', prefixes: ['/v1/p'], register(m, d) { m.app.get('/v1/p', async () => ({ t: d.tag })) } }; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(p, deps); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(p, deps)`],
       ['browser-plugin-on-bearer-shell', false, `import { createServerShell, type BrowserShell, type RoutePlugin } from '../src/server/shell.js'; declare const s: ReturnType<typeof createServerShell>; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(bp)`],
       ['raw-fastify-plugin-register', false, `import type { FastifyInstance } from 'fastify'; import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const raw: FastifyInstance, p: RoutePlugin<Deps, MountedShell>, deps: Deps; p.register(raw, deps)`],
       ['authorizeAdmin-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.authorizeAdmin(r)) } }`],

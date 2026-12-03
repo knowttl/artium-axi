@@ -1,9 +1,9 @@
+import type { PluginApp } from './shell.js'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import type { FastifyInstance } from 'fastify'
 import { cliVersion } from '../shared/version.js'
 
-export function registerCliDownload(app: FastifyInstance) {
+export function registerCliDownload(app: PluginApp) {
   const bundlePath = new URL('../../cli/artium-axi.mjs', import.meta.url)
   for (const checksum of [false, true]) {
     app.get(`/cli/artium-axi.mjs${checksum ? '.sha256' : ''}`, async (_request, reply) => {
