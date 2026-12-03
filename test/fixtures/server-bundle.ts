@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import { ensureAdminClient } from './admin-client.js'
-import { digestPaths, readEvidence, replaceDirectory, withFixtureLock, writeEvidence, type InputKey } from './fixture-cache.js'
+import { digestPaths, isTestSource, readEvidence, replaceDirectory, withFixtureLock, writeEvidence, type InputKey } from './fixture-cache.js'
 
 type ServerBundleEvidence = {
   root: string
@@ -14,7 +14,28 @@ type ServerBundleEvidence = {
 
 const wrapperPath = fileURLToPath(import.meta.url)
 
+const extraConfigInputs = ['tsconfig.json', 'package.json', 'pnpm-lock.yaml', 'tools/pnpm-lock.yaml', 'node_modules/esbuild/package.json']
+const preBuildDirectories = ['src/server/', 'src/shared/', 'src/views/', 'tools/inventories/']
+
 let workerBundle: string | undefined
+
+function isExcludedFromServerSnapshot(relativePath: string): boolean {
+  return isTestSource(relativePath) || relativePath === 'src/server/admin/client' || relativePath.startsWith('src/server/admin/client/')
+}
+
+function serverSnapshotPaths(root: string, previousInputPaths?: readonly string[]): string[] {
+  const candidates = [
+    ...extraConfigInputs,
+    ...preBuildDirectories,
+    ...(previousInputPaths ?? []),
+    wrapperPath,
+  ]
+  const present = candidates.filter(entry => {
+    const clean = entry.endsWith('/') ? entry.slice(0, -1) : entry
+    return existsSync(resolve(root, clean))
+  })
+  return [...new Set(present)].sort()
+}
 
 function symlinksMatch(directory: string, root: string): boolean {
   const expected: [string, string][] = [
@@ -62,6 +83,9 @@ export function ensureServerBundle(options?: {
     if (isReusable(evidencePath, outputDirectory, root)) {
       return { bundle: join(outputDirectory, 'server.mjs'), rebuilt: false }
     }
+    const previous = readEvidence<ServerBundleEvidence>(evidencePath)
+    const snapshotPaths = serverSnapshotPaths(root, previous?.inputPaths)
+    const beforeSnapshot = digestPaths(snapshotPaths, root, isExcludedFromServerSnapshot)
     mkdirSync(cacheDirectory, { recursive: true })
     const staging = mkdtempSync(join(cacheDirectory, '.staging-server-bundle-'))
     try {
@@ -100,8 +124,11 @@ export function ensureServerBundle(options?: {
         external: ['argon2', 'better-sqlite3', 'ssh2'],
       })
       chmodSync(stagedBundle, 0o444)
-      const extraInputs = ['package.json', 'pnpm-lock.yaml', 'tools/pnpm-lock.yaml', 'node_modules/esbuild/package.json']
-        .filter(path => existsSync(resolve(root, path)))
+      const afterSnapshot = digestPaths(snapshotPaths, root, isExcludedFromServerSnapshot)
+      if (afterSnapshot !== beforeSnapshot) {
+        throw new Error('Server bundle inputs changed during build')
+      }
+      const extraInputs = extraConfigInputs.filter(path => existsSync(resolve(root, path)))
       const metafileInputs = Object.keys(result.metafile.inputs).filter(path => !path.startsWith('<'))
       const inputPaths = [...new Set([...metafileInputs, ...extraInputs, wrapperPath])].sort()
       const inputDigest = digestPaths(inputPaths, root)

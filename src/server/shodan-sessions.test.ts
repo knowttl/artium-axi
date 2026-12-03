@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, test, vi } from 'vitest'
+import { beforeAll, expect, test, vi } from 'vitest'
+import { ensureAdminClient } from '../../test/fixtures/admin-client.js'
 import { issueTestAccessToken, seedToolUser } from '../../test/fixtures/tokens.js'
 import { createApp } from './app.js'
 import { createShodanAdapter } from './adapters/shodan.js'
@@ -24,6 +25,10 @@ vi.mock('node:child_process', async importOriginal => {
       ? processBoundary.crash ? ['-e', 'process.exit(1)']
         : [fileURLToPath(new URL('../../test/fake-service/shodan-stream-worker.mjs', import.meta.url))] : args,
     { ...options, env: { ...options.env, ...(processBoundary.multiple ? { ARTIUM_TEST_MULTIPLE_EVENTS: '1' } : {}) } }) }
+})
+
+beforeAll(() => {
+  ensureAdminClient()
 })
 
 async function sessionFixture(capacity = 1, leaseSeconds = 1) {

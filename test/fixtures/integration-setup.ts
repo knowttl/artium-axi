@@ -5,6 +5,7 @@ import { createServer } from 'node:tls'
 import { beforeAll, afterAll, vi } from 'vitest'
 import { createTestCertificates } from '../fake-service/certificates.js'
 import { passwordDefaults } from '../../src/server/config.js'
+import { ensureAdminClient } from './admin-client.js'
 
 Object.assign(passwordDefaults, { memoryCost: 1024, timeCost: 1 })
 
@@ -37,6 +38,7 @@ vi.mock('node:tls', async importOriginal => {
 let directory: string
 let server: ReturnType<typeof createServer>
 beforeAll(async () => {
+  ensureAdminClient()
   directory = mkdtempSync(join(tmpdir(), 'artium-preflight-transport-'))
   if (process.env.ARTIUM_TEST_PREBUILT_CERTS) cpSync(process.env.ARTIUM_TEST_PREBUILT_CERTS, directory, { recursive: true })
   else createTestCertificates(directory, ['localhost'])

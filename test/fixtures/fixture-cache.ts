@@ -9,9 +9,9 @@ export type InputKey = {
 
 const waitBuffer = new Int32Array(new SharedArrayBuffer(4))
 
-function hashFile(hash: ReturnType<typeof createHash>, label: string, fullPath: string) {
+function hashFile(hash: ReturnType<typeof createHash>, label: string, fullPath: string, mode: number) {
   hash.update(JSON.stringify(label))
-  hash.update(JSON.stringify(statSync(fullPath).mode))
+  hash.update(JSON.stringify(mode))
   hash.update(createHash('sha256').update(readFileSync(fullPath)).digest())
 }
 
@@ -27,8 +27,9 @@ export function digestPaths(
       const fullPath = join(directory, entry.name)
       const label = labelPrefix ? `${labelPrefix}/${entry.name}` : entry.name
       if (exclude?.(label)) continue
-      if (entry.isDirectory()) visit(fullPath, label)
-      else hashFile(hash, label, fullPath)
+      const stats = statSync(fullPath)
+      if (stats.isDirectory()) visit(fullPath, label)
+      else hashFile(hash, label, fullPath, stats.mode)
     }
   }
   for (const entry of paths) {
@@ -38,7 +39,7 @@ export function digestPaths(
     const label = isAbsolute(clean) ? relative(root, fullPath) : clean
     hash.update(JSON.stringify(entry))
     if (isDirectoryPath) visit(fullPath, label)
-    else hashFile(hash, label, fullPath)
+    else hashFile(hash, label, fullPath, statSync(fullPath).mode)
   }
   return hash.digest('hex')
 }
@@ -57,27 +58,81 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
+function parseLockPid(contents: string): number {
+  const [pidText] = contents.trim().split(':', 1)
+  return Number(pidText)
+}
+
+function tryAcquireLock(lockPath: string, ownerRecord: string): number | undefined {
+  try {
+    const descriptor = openSync(lockPath, 'wx')
+    writeSync(descriptor, ownerRecord)
+    return descriptor
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return undefined
+    throw error
+  }
+}
+
+function tryReapStaleLock(lockPath: string, staleContents: string, ownerRecord: string): number | undefined {
+  const reapPath = `${lockPath}.reap`
+  let reapDescriptor: number | undefined
+  try {
+    reapDescriptor = openSync(reapPath, 'wx')
+    writeSync(reapDescriptor, `${process.pid}\n`)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    try {
+      const reapPid = parseLockPid(readFileSync(reapPath, 'utf8'))
+      const ageMs = Date.now() - statSync(reapPath).mtimeMs
+      if (reapPid && !isProcessAlive(reapPid) && ageMs > 5_000) unlinkSync(reapPath)
+    } catch {
+    }
+    return undefined
+  }
+  try {
+    let current: string
+    try {
+      current = readFileSync(lockPath, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return tryAcquireLock(lockPath, ownerRecord)
+      }
+      throw error
+    }
+    if (current !== staleContents) return undefined
+    const holder = parseLockPid(current)
+    if (!holder || isProcessAlive(holder)) return undefined
+    unlinkSync(lockPath)
+    return tryAcquireLock(lockPath, ownerRecord)
+  } finally {
+    try {
+      closeSync(reapDescriptor)
+    } finally {
+      rmSync(reapPath, { force: true })
+    }
+  }
+}
+
 export function withFixtureLock<T>(lockPath: string, action: () => T, timeoutMs = 120_000): T {
   mkdirSync(dirname(lockPath), { recursive: true })
+  const ownerRecord = `${process.pid}:${randomUUID()}\n`
   const deadline = Date.now() + timeoutMs
   let descriptor: number | undefined
   while (descriptor === undefined) {
+    descriptor = tryAcquireLock(lockPath, ownerRecord)
+    if (descriptor !== undefined) break
     try {
-      descriptor = openSync(lockPath, 'wx')
-      writeSync(descriptor, `${process.pid}\n`)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      try {
-        const holder = Number(readFileSync(lockPath, 'utf8').trim())
-        if (holder && !isProcessAlive(holder)) {
-          unlinkSync(lockPath)
-          continue
-        }
-      } catch {
+      const contents = readFileSync(lockPath, 'utf8')
+      const holder = parseLockPid(contents)
+      if (holder && !isProcessAlive(holder)) {
+        descriptor = tryReapStaleLock(lockPath, contents, ownerRecord)
+        if (descriptor !== undefined) break
       }
-      if (Date.now() >= deadline) throw new Error(`Timed out waiting for fixture lock ${lockPath}`)
-      Atomics.wait(waitBuffer, 0, 0, 50)
+    } catch {
     }
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for fixture lock ${lockPath}`)
+    Atomics.wait(waitBuffer, 0, 0, 50)
   }
   try {
     return action()

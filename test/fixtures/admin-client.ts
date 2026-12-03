@@ -14,24 +14,23 @@ const wrapperPath = fileURLToPath(import.meta.url)
 const adminClientInputPaths = [
   'package.json',
   'pnpm-lock.yaml',
+  'tsconfig.json',
   'scripts/build-admin-client.mjs',
   'src/client/',
   'src/views/',
   'src/shared/',
   'src/server/admin/design/',
-  'node_modules/@astryxdesign/core/src/reset.css',
-  'node_modules/@astryxdesign/core/dist/astryx.css',
-  'node_modules/@astryxdesign/theme-neutral/dist/theme.css',
-  'node_modules/@fontsource/figtree/files/figtree-latin-400-normal.woff2',
-  'node_modules/@fontsource/figtree/files/figtree-latin-500-normal.woff2',
-  'node_modules/@fontsource/figtree/files/figtree-latin-600-normal.woff2',
-  'node_modules/@fontsource/figtree/files/figtree-latin-700-normal.woff2',
-  'node_modules/@fontsource/figtree/LICENSE',
+  'node_modules/@astryxdesign/core/',
+  'node_modules/@astryxdesign/theme-neutral/',
+  'node_modules/@stylexjs/stylex/',
+  'node_modules/@fontsource/figtree/',
   'node_modules/react/',
   'node_modules/react-dom/',
   'node_modules/esbuild/',
   wrapperPath,
 ]
+
+let workerPrepared: { directory: string; rebuilt: boolean } | undefined
 
 function computeAdminClientKey(root: string): InputKey {
   return {
@@ -57,15 +56,20 @@ export function ensureAdminClient(options?: {
   cacheDirectory?: string
   outputDirectory?: string
 }): { directory: string; rebuilt: boolean } {
+  if (options === undefined && workerPrepared !== undefined && existsSync(workerPrepared.directory)) {
+    return { directory: workerPrepared.directory, rebuilt: false }
+  }
   const root = resolve(options?.root ?? process.cwd())
   const cacheDirectory = resolve(options?.cacheDirectory ?? join(root, '.tmp-fixture-cache'))
   const outputDirectory = resolve(options?.outputDirectory ?? join(root, 'src/server/admin/client'))
   const evidencePath = join(cacheDirectory, 'admin-client.evidence.json')
   const key = computeAdminClientKey(root)
   if (isReusable(evidencePath, outputDirectory, root, key)) {
-    return { directory: outputDirectory, rebuilt: false }
+    const result = { directory: outputDirectory, rebuilt: false }
+    if (options === undefined) workerPrepared = result
+    return result
   }
-  return withFixtureLock(join(cacheDirectory, 'admin-client.lock'), () => {
+  const result = withFixtureLock(join(cacheDirectory, 'admin-client.lock'), () => {
     const lockedKey = computeAdminClientKey(root)
     if (isReusable(evidencePath, outputDirectory, root, lockedKey)) {
       return { directory: outputDirectory, rebuilt: false }
@@ -79,4 +83,6 @@ export function ensureAdminClient(options?: {
     writeEvidence(evidencePath, { inputs: lockedKey, output } satisfies AdminClientEvidence)
     return { directory: outputDirectory, rebuilt: true }
   })
+  if (options === undefined) workerPrepared = result
+  return result
 }

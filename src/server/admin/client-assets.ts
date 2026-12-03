@@ -11,10 +11,7 @@ const assets = [
 
 export function registerAdminClientAssets(app: FastifyInstance): void {
   for (const { name, type } of assets) {
-    let body: Buffer | undefined
-    app.get(`/admin/assets/${name}`, async (_request, reply) => {
-      body ??= readFileSync(new URL(`./client/${name}`, import.meta.url))
-      return reply.type(type).send(body)
-    })
+    const body = readFileSync(new URL(`./client/${name}`, import.meta.url))
+    app.get(`/admin/assets/${name}`, async (_request, reply) => reply.type(type).send(body))
   }
 }

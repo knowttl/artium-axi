@@ -17,6 +17,7 @@ const clientInputsPaths = [
   'package.json',
   'pnpm-lock.yaml',
   'tools/pnpm-lock.yaml',
+  'tsconfig.json',
   'README.md',
   'LICENSE',
   'scripts/build-npm.mjs',
