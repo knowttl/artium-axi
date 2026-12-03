@@ -11,7 +11,7 @@ import { Runner } from './runner.js'
 let fixture: string
 let root: string
 let runner: Runner
-let cleanupEscaped: () => Promise<void>
+let tornDown = false
 
 async function cleanupOwnedProcesses(ownerId: string) {
   const marker = `ARTIUM_TEST_FIXTURE_ID=${ownerId}`
@@ -23,19 +23,32 @@ async function cleanupOwnedProcesses(ownerId: string) {
     if (pid === process.pid) continue
     let environ: string
     try { environ = await readFile(`/proc/${pid}/environ`, 'utf8') }
-    catch { continue }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ESRCH' || code === 'EACCES') continue
+      throw error
+    }
     if (!environ.split('\0').includes(marker)) continue
     killed.push(pid)
-    try { process.kill(-pid, 'SIGKILL') }
-    catch {
-      try { process.kill(pid, 'SIGKILL') } catch {}
+    try {
+      process.kill(-pid, 'SIGKILL')
+    } catch (groupError) {
+      if ((groupError as NodeJS.ErrnoException).code !== 'ESRCH') throw groupError
+      try {
+        process.kill(pid, 'SIGKILL')
+      } catch (pidError) {
+        if ((pidError as NodeJS.ErrnoException).code !== 'ESRCH') throw pidError
+      }
     }
   }
   const deadline = Date.now() + 5_000
   for (const pid of killed) {
-    while (Date.now() < deadline) {
-      const current = await state(pid)
-      if (current === undefined || current === 'Z') break
+    let current = await state(pid)
+    while (current !== undefined && current !== 'Z' && Date.now() < deadline) {
+      current = await state(pid)
+    }
+    if (current !== undefined && current !== 'Z') {
+      throw new Error(`Owned test process ${pid} remained alive (${current}) after SIGKILL`)
     }
   }
 }
@@ -48,37 +61,32 @@ async function createLifecycleFixture() {
   const cleanup = () => cleanupOwnedProcesses(ownerId)
   const run = (executable: string, args: string[], env: Record<string, string> = {}, options = {}) =>
     instance.run('synthetic-user', executable, args, { ...env, ARTIUM_TEST_FIXTURE_ID: ownerId }, [], options)
-  const teardown = async () => {
-    await instance.shutdown()
-    await cleanup()
-    try {
-      expect(await readdir(callsRoot)).toEqual([])
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-  return { dir, callsRoot, runner: instance, ownerId, cleanup, run, teardown }
+  return { dir, callsRoot, runner: instance, ownerId, cleanup, run }
 }
 
 let activeFixture: Awaited<ReturnType<typeof createLifecycleFixture>>
+
+async function teardownActiveFixture() {
+  if (tornDown) return
+  tornDown = true
+  vi.useRealTimers()
+  await runner.shutdown()
+  await activeFixture.cleanup()
+  try {
+    expect(await readdir(root)).toEqual([])
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+}
 
 beforeEach(async () => {
   activeFixture = await createLifecycleFixture()
   fixture = activeFixture.dir
   root = activeFixture.callsRoot
   runner = activeFixture.runner
-  cleanupEscaped = activeFixture.cleanup
+  tornDown = false
 })
-afterEach(async () => {
-  vi.useRealTimers()
-  await runner.shutdown()
-  await cleanupEscaped()
-  try {
-    expect(await readdir(root)).toEqual([])
-  } finally {
-    await rm(fixture, { recursive: true, force: true })
-  }
-})
+afterEach(teardownActiveFixture)
 
 // Watch before spawning, so the test waits for actual readiness rather than elapsed time.
 function start(mode: string, options = {}, args: string[] = []) {
@@ -170,16 +178,15 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
     expect(await state(pids.child!)).not.toBeUndefined()
     expect(await state(pids.child!)).not.toBe('Z')
   } finally {
-    await cleanupEscaped()
+    await activeFixture.cleanup()
   }
 })
 
 test('escaped session teardown stops a detached child spawned before readiness is written', async () => {
-  const inner = await createLifecycleFixture()
-  const observedPath = join(inner.dir, 'observed.pid')
+  const observedPath = join(fixture, 'observed.pid')
   let watcher: ReturnType<typeof watch> | undefined
   const observedPid = new Promise<number>((resolve, reject) => {
-    watcher = watch(inner.dir, async (_event, name) => {
+    watcher = watch(fixture, async (_event, name) => {
       if (name !== 'observed.pid') return
       watcher?.close()
       try { resolve(Number(await readFile(observedPath, 'utf8'))) } catch (error) { reject(error) }
@@ -193,15 +200,15 @@ test('escaped session teardown stops a detached child spawned before readiness i
     "renameSync(process.env.ARTIUM_TEST_OBSERVED_PID_FILE + '.tmp', process.env.ARTIUM_TEST_OBSERVED_PID_FILE)",
     'setInterval(() => {}, 60000)',
   ].join('; ')
-  const call = inner.run(process.execPath, ['-e', script], {
-    ARTIUM_TEST_READY_FILE: join(inner.dir, 'ready.json'),
+  const call = activeFixture.run(process.execPath, ['-e', script], {
+    ARTIUM_TEST_READY_FILE: join(fixture, 'ready.json'),
     ARTIUM_TEST_OBSERVED_PID_FILE: observedPath,
   }).catch(error => error)
   let childPid: number | undefined
   try {
     childPid = await observedPid
     expect(await state(childPid)).not.toBeUndefined()
-    await inner.teardown()
+    await teardownActiveFixture()
     await call
     expect([undefined, 'Z']).toContain(await state(childPid))
   } finally {

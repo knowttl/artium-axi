@@ -4,6 +4,7 @@ export interface StoppableWorker {
 
 export interface ManagedShodanWorkerControls {
   start: (worker: StoppableWorker, running: Promise<unknown>) => void
+  shutdown: () => Promise<void>
   stop: () => Promise<void>
   aborted: Promise<never>
 }
@@ -23,22 +24,27 @@ export function withManagedShodanWorker<T>(
   let cleanup: Promise<void> | undefined
   let stopped = false
 
-  const stop = () => {
-    stopped = true
-    onAbort?.()
-    cancelWait(new Error('Shodan worker stopped before delivering an event'))
+  const shutdown = () => {
     if (cleanup) return cleanup
     const current = active
     if (!current) return Promise.resolve()
     cleanup = (async () => {
       try {
-        await current.worker.stop().catch(() => {})
-        await current.running.catch(() => {})
+        await current.worker.stop()
+        await current.running
       } finally {
         if (active === current) active = undefined
       }
     })()
+    cleanup.catch(() => {})
     return cleanup
+  }
+
+  const stop = async () => {
+    stopped = true
+    onAbort?.()
+    cancelWait(new Error('Shodan worker stopped before delivering an event'))
+    await shutdown().catch(() => {})
   }
 
   const fixtureRun = runFixture(async context => {
@@ -49,6 +55,7 @@ export function withManagedShodanWorker<T>(
           cleanup = undefined
           if (stopped) void stop()
         },
+        shutdown,
         stop,
         aborted,
       })

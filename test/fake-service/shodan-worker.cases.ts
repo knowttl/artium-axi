@@ -39,8 +39,7 @@ test('packaged stream worker receives fake vendor events and cleans its private 
           controls.aborted,
           running.then(() => { throw new Error('Shodan worker exited before delivering an event') }),
         ])
-        await worker.stop()
-        await running
+        await controls.shutdown()
         expect(events).toMatchObject([{ ip_str: '192.0.2.1', port: 443 }])
         expect(JSON.stringify(events)).not.toContain('CANARY-')
         expect(summaries).toMatchObject([{ stopReason: 'cancelled' }])

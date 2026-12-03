@@ -229,3 +229,42 @@ test('timeout teardown awaits worker shutdown before tearing down the fixture an
   }
   expect(fixtureTornDown).toBe(true)
 })
+
+test('concurrent finish hook shares the in-flight event-path shutdown without starting a second stop', async () => {
+  let finishHook!: () => Promise<void>
+  let stopStarted = false
+  let releaseStop!: () => void
+  const stopGate = new Promise<void>(resolve => { releaseStop = resolve })
+  let notifyStopStarted!: () => void
+  const stopBegan = new Promise<void>(resolve => { notifyStopStarted = resolve })
+  const stopFailure = new Error('synthetic stop failure')
+  let duplicateStop = false
+  const worker = {
+    stop: async () => {
+      if (stopStarted) {
+        duplicateStop = true
+        throw new Error('duplicate stop')
+      }
+      stopStarted = true
+      notifyStopStarted()
+      await stopGate
+      throw stopFailure
+    },
+  }
+
+  const run = withManagedShodanWorker(
+    async callback => { await callback(undefined) },
+    hook => { finishHook = hook },
+    async (_context, controls) => {
+      controls.start(worker, Promise.resolve())
+      await controls.shutdown()
+    },
+  )
+
+  await stopBegan
+  const finishDone = finishHook()
+  releaseStop()
+  await expect(run).rejects.toBe(stopFailure)
+  await finishDone
+  expect(duplicateStop).toBe(false)
+})
