@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -976,9 +976,10 @@ test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_
   expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
 })
 
-function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = []) {
+function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [], env: NodeJS.ProcessEnv = process.env) {
   const child = spawn(process.execPath, ['--input-type=module', '-e', code, pathToFileURL(selector).href, lockPath, ...extraArgs], {
     detached: process.platform !== 'win32',
+    env,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let stdout = ''
@@ -1003,7 +1004,7 @@ function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [
       resolveExit({ code: exitCode, signal })
     })
   })
-  const waitForExit = (timeoutMs = 15_000) =>
+  const waitForExit = (timeoutMs: number) =>
     new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit, rejectExit) => {
       let settled = false
       const timer = setTimeout(() => {
@@ -1026,7 +1027,7 @@ function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [
       try { child.kill(signal) } catch {}
     }
   }
-  const waitFor = (read: () => string, needle: string, timeoutMs = 15_000) =>
+  const waitFor = (read: () => string, needle: string, timeoutMs: number) =>
     new Promise<void>((resolveWait, rejectWait) => {
       const check = () => {
         if (read().includes(needle)) {
@@ -1052,18 +1053,39 @@ function spawnLockWorker(code: string, lockPath: string, extraArgs: string[] = [
     waitForExit,
     getStdout: () => stdout,
     getStderr: () => stderr,
-    waitForStdout: (needle: string, timeoutMs?: number) => waitFor(() => stdout, needle, timeoutMs),
-    waitForStderr: (needle: string, timeoutMs?: number) => waitFor(() => stderr, needle, timeoutMs),
+    waitForStdout: (needle: string, timeoutMs: number) => waitFor(() => stdout, needle, timeoutMs),
+    waitForStderr: (needle: string, timeoutMs: number) => waitFor(() => stderr, needle, timeoutMs),
   }
+}
+
+function waitForFile(filePath: string, timeoutMs: number) {
+  return new Promise<void>((resolveWait, rejectWait) => {
+    let settled = false
+    const finish = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      watcher.close()
+      if (error) rejectWait(error)
+      else resolveWait()
+    }
+    const watcher = watch(dirname(filePath), () => {
+      if (existsSync(filePath)) finish()
+    })
+    const timer = setTimeout(() => finish(new Error(`Timed out waiting for ${filePath}`)), timeoutMs)
+    if (existsSync(filePath)) finish()
+  })
 }
 
 async function teardownLockWorkers(workers: Array<ReturnType<typeof spawnLockWorker>>, lockRoot: string) {
   for (const worker of workers) worker.killGroup('SIGKILL')
-  await Promise.allSettled(workers.map(worker => worker.waitForExit(5_000)))
+  await Promise.allSettled(workers.map(worker => worker.waitForExit(3_000)))
   rmSync(lockRoot, { recursive: true, force: true })
 }
 
 test('host lock blocks a flock probe while held and releases when the holder is SIGKILLed', async () => {
+  const deadlineAt = Date.now() + 20_000
+  const remainingMs = () => Math.max(1, deadlineAt - Date.now())
   const lockRoot = mkdtempSync(join(tmpdir(), 'artium-lock-direct-'))
   const lockPath = hostLockPath(lockRoot)
   const holderCode = [
@@ -1076,15 +1098,15 @@ test('host lock blocks a flock probe while held and releases when the holder is 
   try {
     const holder = spawnLockWorker(holderCode, lockPath)
     workers.push(holder)
-    await holder.waitForStdout('LOCKED\n')
+    await holder.waitForStdout('LOCKED\n', remainingMs())
     expect(statSync(dirname(lockPath)).mode & 0o777).toBe(0o700)
-    const busy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    const busy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
     expect(busy.error).toBeUndefined()
     expect(busy.status).toBe(1)
     holder.killGroup('SIGKILL')
-    const killed = await holder.waitForExit()
+    const killed = await holder.waitForExit(remainingMs())
     expect(killed.signal).toBe('SIGKILL')
-    const free = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    const free = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
     expect(free.error).toBeUndefined()
     expect(free.status, free.stderr).toBe(0)
   } finally {
@@ -1093,9 +1115,27 @@ test('host lock blocks a flock probe while held and releases when the holder is 
 })
 
 test('a second lock acquirer blocks, prints one waiting message, and proceeds once released', async () => {
+  const deadlineAt = Date.now() + 20_000
+  const remainingMs = () => Math.max(1, deadlineAt - Date.now())
   const lockRoot = mkdtempSync(join(tmpdir(), 'artium-lock-wait-'))
   const lockPath = hostLockPath(lockRoot)
   const timelinePath = join(lockRoot, 'timeline.log')
+  const blockingMarker = join(lockRoot, 'blocking-flock-entered')
+  const shimBin = join(lockRoot, 'bin')
+  mkdirSync(shimBin, { recursive: true })
+  const realFlock = spawnSync('which', ['flock'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
+  expect(realFlock.error).toBeUndefined()
+  expect(realFlock.status).toBe(0)
+  const flockShim = join(shimBin, 'flock')
+  writeFileSync(flockShim, [
+    '#!/bin/sh',
+    'if [ "$1" = "-x" ]; then',
+    `  printf '%s\\n' "$$" > ${JSON.stringify(blockingMarker)}`,
+    'fi',
+    `exec ${JSON.stringify(realFlock.stdout.trim())} "$@"`,
+    '',
+  ].join('\n'), { mode: 0o755 })
+  const waiterEnv = { ...process.env, PATH: `${shimBin}:${process.env.PATH ?? ''}` }
   const holderCode = [
     "import { appendFileSync } from 'node:fs'",
     "const { acquireHostLock } = await import(process.argv[1])",
@@ -1118,31 +1158,32 @@ test('a second lock acquirer blocks, prints one waiting message, and proceeds on
   try {
     const first = spawnLockWorker(holderCode, lockPath, [timelinePath])
     workers.push(first)
-    await first.waitForStdout('LOCKED\n')
-    const second = spawnLockWorker(waiterCode, lockPath, [timelinePath])
+    await first.waitForStdout('LOCKED\n', remainingMs())
+    const second = spawnLockWorker(waiterCode, lockPath, [timelinePath], waiterEnv)
     workers.push(second)
-    await second.waitForStderr(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
+    await second.waitForStderr(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`, remainingMs())
+    await waitForFile(blockingMarker, remainingMs())
     expect(readFileSync(timelinePath, 'utf8')).toBe('holder-locked\n')
     expect(second.getStdout()).toBe('')
     expect(second.child.exitCode).toBeNull()
-    const stillBusy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    const stillBusy = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
     expect(stillBusy.error).toBeUndefined()
     expect(stillBusy.status).toBe(1)
 
     first.child.stdin.end()
-    const firstExit = await first.waitForExit()
+    const firstExit = await first.waitForExit(remainingMs())
     expect(firstExit.code, first.getStderr()).toBe(0)
 
-    await second.waitForStdout('ACQUIRED\n')
-    const heldBySecond = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    await second.waitForStdout('ACQUIRED\n', remainingMs())
+    const heldBySecond = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
     expect(heldBySecond.error).toBeUndefined()
     expect(heldBySecond.status).toBe(1)
 
     second.child.stdin.end()
-    const secondExit = await second.waitForExit()
+    const secondExit = await second.waitForExit(remainingMs())
     expect(secondExit.code, second.getStderr()).toBe(0)
 
-    const released = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL' })
+    const released = spawnSync('flock', ['-n', lockPath, 'true'], { encoding: 'utf8', timeout: remainingMs(), killSignal: 'SIGKILL' })
     expect(released.error).toBeUndefined()
     expect(released.status, released.stderr).toBe(0)
     expect(readFileSync(timelinePath, 'utf8').trim().split('\n')).toEqual([
