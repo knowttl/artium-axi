@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { decode } from '@toon-format/toon'
@@ -140,9 +140,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  const lockFile = join(dirname(hostLockPath()), lockName)
+  const runtimeLockFile = join(dirname(hostLockPath()), lockName)
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  const stableLockFile = uid !== null ? join('/tmp', `artium-axi-${uid}`, lockName) : null
   delete process.env.ARTIUM_AXI_GATE_RECORDS
-  rmSync(lockFile, { force: true })
+  rmSync(runtimeLockFile, { force: true })
+  if (stableLockFile && stableLockFile !== runtimeLockFile) rmSync(stableLockFile, { force: true })
   rmSync(directory, { recursive: true, force: true })
   rmSync(records, { recursive: true, force: true })
 })
@@ -976,7 +979,7 @@ test('vitest worker cap defaults by core count and honors ARTIUM_AXI_VITEST_MAX_
   expect(() => resolveMaxWorkers(12, 'invalid')).toThrow(/ARTIUM_AXI_VITEST_MAX_WORKERS/)
 })
 
-test('hostLockPath uses a fixed per-user lock path regardless of environment and falls back to temp', () => {
+test('hostLockPath coordinates runtime and temp lock paths through a single stable per-user inode', () => {
   const uid = process.getuid!()
   const baseDir = mkdtempSync(join(tmpdir(), 'artium-lock-base-'))
   const runtimeBase = join(baseDir, 'run-user')
@@ -985,19 +988,35 @@ test('hostLockPath uses a fixed per-user lock path regardless of environment and
   mkdirSync(join(runtimeBase, String(uid)), { recursive: true })
   mkdirSync(tempBase, { recursive: true })
   try {
-    expect(hostLockPath({ uid, runtimeBase, tempBase })).toBe(join(runtimeBase, String(uid), 'artium-axi', 'test-gate.lock'))
-    expect(hostLockPath({ uid, runtimeBase: emptyRuntimeBase, tempBase })).toBe(join(tempBase, `artium-axi-${uid}`, 'test-gate.lock'))
+    const tempLock = hostLockPath({ uid, runtimeBase: emptyRuntimeBase, tempBase })
+    const runtimeLock = hostLockPath({ uid, runtimeBase, tempBase })
+    expect(tempLock).toBe(join(tempBase, `artium-axi-${uid}`, 'test-gate.lock'))
+    expect(runtimeLock).toBe(join(runtimeBase, String(uid), 'artium-axi', 'test-gate.lock'))
+    expect(lstatSync(runtimeLock).isSymbolicLink()).toBe(true)
+    expect(readlinkSync(runtimeLock)).toBe(tempLock)
   } finally {
     rmSync(baseDir, { recursive: true, force: true })
   }
 })
 
-async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs
-  while (!predicate()) {
-    if (Date.now() >= deadline) throw new Error('Timed out waiting for condition')
-    await new Promise(done => setImmediate(done))
-  }
+function waitForFile(filePath: string, timeoutMs = 15_000) {
+  return new Promise<void>((resolveWait, rejectWait) => {
+    if (existsSync(filePath)) {
+      resolveWait()
+      return
+    }
+    const watcher = watch(dirname(filePath), () => {
+      if (existsSync(filePath)) {
+        clearTimeout(timer)
+        watcher.close()
+        resolveWait()
+      }
+    })
+    const timer = setTimeout(() => {
+      watcher.close()
+      rejectWait(new Error(`Timed out waiting for ${filePath}`))
+    }, timeoutMs)
+  })
 }
 
 function setupLockFixture(root: string, fixtureLockName: string, lintScript: string, extraFiles: Record<string, string> = {}) {
@@ -1039,32 +1058,50 @@ test('a second test:gate run contends across differing XDG_RUNTIME_DIR environme
   const allowGrandchildExitMarker = join(stateDir, 'allow-grandchild-exit')
   const grandchildExitedMarker = join(stateDir, 'grandchild-exited')
   const secondObserved = join(stateDir, 'second-observed')
+  const waitForMarkerHelper = `
+const waitForFile = (filePath) => new Promise((resolve, reject) => {
+  if (existsSync(filePath)) return resolve()
+  const watcher = watch(${JSON.stringify(stateDir)}, () => {
+    if (existsSync(filePath)) {
+      clearTimeout(timer)
+      watcher.close()
+      resolve()
+    }
+  })
+  const timer = setTimeout(() => {
+    watcher.close()
+    reject(new Error('Timed out waiting for ' + filePath))
+  }, 20_000)
+})
+`
   try {
     setupLockFixture(firstDir, lockName, `
 import { spawn } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, watch, writeFileSync } from 'node:fs'
+${waitForMarkerHelper}
 const child = spawn(process.execPath, ['scripts/grandchild.mjs'], { stdio: 'ignore' })
+const childClosed = new Promise(done => child.on('close', done))
 process.on('SIGTERM', () => process.exit(0))
-const deadline = Date.now() + 20_000
-while (!existsSync(${JSON.stringify(releaseMarker)}) && Date.now() < deadline) await new Promise(done => setImmediate(done))
+await waitForFile(${JSON.stringify(releaseMarker)})
 child.kill('SIGTERM')
-await new Promise(done => child.on('close', done))
+await childClosed
 writeFileSync(${JSON.stringify(finishedMarker)}, 'finished')
 `, {
       'scripts/grandchild.mjs': `
-import { existsSync, writeFileSync } from 'node:fs'
-let stopping = false
-process.on('SIGTERM', () => {
-  stopping = true
-  writeFileSync(${JSON.stringify(grandchildStoppingMarker)}, 'stopping')
+import { existsSync, watch, writeFileSync } from 'node:fs'
+${waitForMarkerHelper}
+const keepAlive = setInterval(() => {}, 60_000)
+const stopped = new Promise(resolve => {
+  process.on('SIGTERM', () => {
+    clearInterval(keepAlive)
+    writeFileSync(${JSON.stringify(grandchildStoppingMarker)}, 'stopping')
+    resolve()
+  })
 })
 writeFileSync(${JSON.stringify(startedMarker)}, 'started')
-const deadline = Date.now() + 20_000
-while (!stopping && Date.now() < deadline) await new Promise(done => setImmediate(done))
-if (stopping) {
-  while (!existsSync(${JSON.stringify(allowGrandchildExitMarker)}) && Date.now() < deadline) await new Promise(done => setImmediate(done))
-  writeFileSync(${JSON.stringify(grandchildExitedMarker)}, 'exited')
-}
+await stopped
+await waitForFile(${JSON.stringify(allowGrandchildExitMarker)})
+writeFileSync(${JSON.stringify(grandchildExitedMarker)}, 'exited')
 `,
     })
     setupLockFixture(secondDir, lockName, `
@@ -1095,12 +1132,36 @@ writeFileSync(${JSON.stringify(secondObserved)}, status)
     const spawnGate = (cwd: string, env: NodeJS.ProcessEnv, detached = false) => {
       const child = spawn(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], { cwd, env, detached, stdio: ['ignore', 'pipe', 'pipe'] })
       let stderr = ''
+      const waiters: Array<() => void> = []
       child.stderr.setEncoding('utf8')
-      child.stderr.on('data', chunk => { stderr += chunk })
+      child.stderr.on('data', chunk => {
+        stderr += chunk
+        for (const notify of waiters) notify()
+      })
+      const waitForStderr = (needle: string, timeoutMs = 15_000) => new Promise<void>((resolveWait, rejectWait) => {
+        if (stderr.includes(needle)) {
+          resolveWait()
+          return
+        }
+        const check = () => {
+          if (stderr.includes(needle)) {
+            clearTimeout(timer)
+            const index = waiters.indexOf(check)
+            if (index !== -1) waiters.splice(index, 1)
+            resolveWait()
+          }
+        }
+        waiters.push(check)
+        const timer = setTimeout(() => {
+          const index = waiters.indexOf(check)
+          if (index !== -1) waiters.splice(index, 1)
+          rejectWait(new Error(`Timed out waiting for stderr containing: ${needle}`))
+        }, timeoutMs)
+      })
       const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(resolveExit => {
         child.on('close', (code, signal) => resolveExit({ code, signal }))
       })
-      return { child, getStderr: () => stderr, exit }
+      return { child, getStderr: () => stderr, waitForStderr, exit }
     }
 
     const resetMarkers = () => {
@@ -1111,9 +1172,9 @@ writeFileSync(${JSON.stringify(secondObserved)}, status)
     }
 
     const first = spawnGate(firstDir, envWithXdg)
-    await waitForCondition(() => existsSync(startedMarker))
+    await waitForFile(startedMarker)
     const second = spawnGate(secondDir, envWithoutXdg)
-    await waitForCondition(() => second.getStderr().includes('waiting for another test:gate run to finish'))
+    await second.waitForStderr('waiting for another test:gate run to finish')
     expect(existsSync(secondObserved)).toBe(false)
     writeFileSync(allowGrandchildExitMarker, 'go')
     writeFileSync(releaseMarker, 'go')
@@ -1125,14 +1186,15 @@ writeFileSync(${JSON.stringify(secondObserved)}, status)
     for (const groupDirected of [false, true]) {
       resetMarkers()
       const interrupted = spawnGate(firstDir, envWithXdg, groupDirected)
-      await waitForCondition(() => existsSync(startedMarker))
+      await waitForFile(startedMarker)
       const waiter = spawnGate(secondDir, envWithoutXdg)
-      await waitForCondition(() => waiter.getStderr().includes('waiting for another test:gate run to finish'))
+      await waiter.waitForStderr('waiting for another test:gate run to finish')
       expect(existsSync(secondObserved)).toBe(false)
       if (groupDirected) process.kill(-interrupted.child.pid!, 'SIGTERM')
       else interrupted.child.kill('SIGTERM')
-      await waitForCondition(() => existsSync(grandchildStoppingMarker))
+      await waitForFile(grandchildStoppingMarker)
       expect(spawnSync('flock', ['-n', fixtureLockFile, 'true']).status).toBe(1)
+      expect(readFileSync(fixtureLockFile, 'utf8').trim()).toBe(String(interrupted.child.pid))
       expect(existsSync(secondObserved)).toBe(false)
       writeFileSync(allowGrandchildExitMarker, 'go')
       const [interruptedResult, waiterResult] = await Promise.all([interrupted.exit, waiter.exit])
@@ -1145,4 +1207,19 @@ writeFileSync(${JSON.stringify(secondObserved)}, status)
     rmSync(secondDir, { recursive: true, force: true })
     rmSync(stateDir, { recursive: true, force: true })
   }
+})
+
+test('a failing check kills a SIGTERM-ignoring sibling after the shutdown deadline and preserves its exit status', () => {
+  concurrentFixture()
+  write('scripts/refuse.mjs', 'process.exit(23)\n')
+  write('scripts/stubborn.mjs', "process.on('SIGTERM', () => {}); setInterval(() => {}, 60_000)\n")
+  write('package.json', '{"scripts":{"lint":"node scripts/refuse.mjs"}}\n')
+  write('src/server/handshake.test.ts', `import { spawnSync } from 'node:child_process'
+import { test } from 'vitest'
+test('ignores SIGTERM', () => {
+  spawnSync(process.execPath, ['scripts/stubborn.mjs'])
+}, 30_000)
+`)
+  const result = runGate('--full')
+  expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
 })

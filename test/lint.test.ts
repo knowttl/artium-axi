@@ -50,12 +50,28 @@ test('a type error and a failing script check both fail lint with their diagnost
 
 test('runs at most two checks concurrently', () => {
   mkdirSync(join(directory, 'active'))
+  mkdirSync(join(directory, 'seen'))
+  mkdirSync(join(directory, 'done'))
   const tracker = (id: string, peer?: string) => `
-import { appendFileSync, existsSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, unlinkSync, watch, writeFileSync } from 'node:fs'
+const waitFor = (dir, name) => new Promise((resolve, reject) => {
+  if (existsSync(dir + '/' + name)) return resolve()
+  const watcher = watch(dir, () => {
+    if (existsSync(dir + '/' + name)) {
+      clearTimeout(timer)
+      watcher.close()
+      resolve()
+    }
+  })
+  const timer = setTimeout(() => {
+    watcher.close()
+    reject(new Error('Timed out waiting for ' + dir + '/' + name))
+  }, 10_000)
+})
 const marker = 'active/${id}'
 writeFileSync(marker, '')
-${peer ? `const deadline = Date.now() + 10_000\nwhile (!existsSync('active/${peer}') && Date.now() < deadline) await new Promise(done => setImmediate(done))\n` : ''}appendFileSync('concurrency.log', String(readdirSync('active').length) + '\\n')
-unlinkSync(marker)
+${peer ? `writeFileSync('seen/${id}', '')\nawait waitFor('seen', '${peer}')\n` : ''}appendFileSync('concurrency.log', String(readdirSync('active').length) + '\\n')
+${peer ? `writeFileSync('done/${id}', '')\nawait waitFor('done', '${peer}')\n` : ''}unlinkSync(marker)
 `
   write('scripts/tls-policy.ts', tracker('1', '2'))
   write('scripts/flaky-test-patterns.ts', tracker('2', '1'))

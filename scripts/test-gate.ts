@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -422,6 +422,24 @@ type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
 type HostLock = { path: string; release: (kill?: boolean) => Promise<void> }
 
+function ensureOwnedDirectory(dir: string, uid: number) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const info = statSync(dir)
+  if (!info.isDirectory() || info.uid !== uid) throw new Error(`Lock directory is not owned by uid ${uid}: ${dir}`)
+}
+
+function linkRuntimeLock(runtimeLock: string, stableLock: string, uid: number) {
+  ensureOwnedDirectory(dirname(runtimeLock), uid)
+  try {
+    if (lstatSync(runtimeLock).isSymbolicLink() && readlinkSync(runtimeLock) === stableLock) return runtimeLock
+  } catch {}
+  const tempLink = `${runtimeLock}.${process.pid}.tmp`
+  try { unlinkSync(tempLink) } catch {}
+  symlinkSync(stableLock, tempLink)
+  renameSync(tempLink, runtimeLock)
+  return runtimeLock
+}
+
 export function hostLockPath(
   options: { uid?: number | null; runtimeBase?: string; tempBase?: string } = {},
 ) {
@@ -429,15 +447,25 @@ export function hostLockPath(
   const uid = options.uid !== undefined ? options.uid : (typeof process.getuid === 'function' ? process.getuid() : null)
   const runtimeBase = options.runtimeBase ?? '/run/user'
   if (uid !== null) {
+    const tempDir = join(options.tempBase ?? '/tmp', `artium-axi-${uid}`)
+    const stableLock = join(tempDir, lockName)
+    let hasStable = false
+    try {
+      ensureOwnedDirectory(tempDir, uid)
+      hasStable = true
+    } catch {}
     const runtimeDir = join(runtimeBase, String(uid))
     try {
       const info = statSync(runtimeDir)
       if (info.isDirectory() && info.uid === uid) {
         accessSync(runtimeDir, constants.W_OK)
-        return join(runtimeDir, 'artium-axi', lockName)
+        const runtimeLock = join(runtimeDir, 'artium-axi', lockName)
+        if (hasStable) return linkRuntimeLock(runtimeLock, stableLock, uid)
+        ensureOwnedDirectory(dirname(runtimeLock), uid)
+        return runtimeLock
       }
     } catch {}
-    return join(options.tempBase ?? '/tmp', `artium-axi-${uid}`, lockName)
+    return stableLock
   }
   return join(options.tempBase ?? tmpdir(), 'artium-axi', lockName)
 }
@@ -501,7 +529,16 @@ async function waitForProcessTrees(children: Set<ChildProcess>, groups: Set<numb
 
 function spawnLockHolder(lockPath: string, nonBlocking: boolean, onSpawn: (child: ChildProcess) => void) {
   return new Promise<{ child: ChildProcess | null; busy: boolean }>((resolvePromise, rejectPromise) => {
-    const args = [nonBlocking ? '-n' : '-x', lockPath, 'sh', '-c', 'printf "acquired\\n"; IFS= read -r _']
+    const args = [
+      nonBlocking ? '-n' : '-x',
+      lockPath,
+      'sh',
+      '-c',
+      'printf "%s\\n" "$1" > "$2"; printf "acquired\\n"; IFS= read -r _',
+      '_',
+      String(process.pid),
+      lockPath,
+    ]
     const child = spawn('flock', args, { detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] })
     onSpawn(child)
     let stdout = ''
@@ -588,6 +625,14 @@ function runCheck(
   })
 }
 
+async function shutdownProcessTrees(children: Set<ChildProcess>, groups: Set<number>, graceMs = 5_000) {
+  for (const child of children) signalProcessTree(child, 'SIGTERM')
+  for (const pgid of groups) {
+    try { process.kill(-pgid, 'SIGTERM') } catch {}
+  }
+  await waitForProcessTrees(children, groups, graceMs)
+}
+
 async function runStage(
   root: string,
   plan: ReturnType<typeof selectGate>,
@@ -596,18 +641,17 @@ async function runStage(
   groups: Set<number>,
 ) {
   let failure: Outcome | undefined
+  let failShutdown: Promise<void> | undefined
   await Promise.all(checks.map(async check => {
     const outcome = await runCheck(root, plan, check, children, groups)
     console.log(encode({ check: outcome.check, exit: outcome.exit, seconds: outcome.seconds }))
     if (outcome.exit !== 0 && !failure) {
       failure = outcome
-      for (const child of children) signalProcessTree(child, 'SIGTERM')
-      for (const pgid of groups) {
-        try { process.kill(-pgid, 'SIGTERM') } catch {}
-      }
+      failShutdown = shutdownProcessTrees(children, groups)
     }
   }))
-  await waitForProcessTrees(children, groups)
+  if (failShutdown) await failShutdown
+  else await waitForProcessTrees(children, groups)
   return failure
 }
 
