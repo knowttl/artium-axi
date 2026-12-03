@@ -541,11 +541,11 @@ appendFileSync('stage-order.log', 'lint-end\\n')
   write('vitest.config.mjs', "export default { test: { include: ['src/server/stage-order.test.ts'] } }\n")
 }
 
-test('lint finishes before the vitest suite starts and caps gate vitest workers by default', () => {
+test('lint finishes before the vitest suite starts and bounds gate vitest workers', () => {
   sequentialStageFixture()
   write('src/server/stage-order.test.ts', `import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-test('runs after lint and sees capped worker count', () => {
+test('runs after lint and sees bounded worker count', () => {
   expect(readFileSync('stage-order.log', 'utf8').trim().split('\\n')).toEqual(['lint-start', 'lint-end'])
   appendFileSync('stage-order.log', 'vitest-start\\n')
   writeFileSync('worker-cap.log', process.env.ARTIUM_AXI_VITEST_MAX_WORKERS ?? '')
@@ -559,27 +559,46 @@ test('runs after lint and sees capped worker count', () => {
   expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
 
   rmSync(join(directory, 'stage-order.log'), { force: true })
-  const overrideResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
+  const lowerResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { ...defaultEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '3' },
+    env: { ...defaultEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '1' },
   })
-  expect(overrideResult.status, overrideResult.stdout + overrideResult.stderr).toBe(0)
-  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('3')
+  expect(lowerResult.status, lowerResult.stdout + lowerResult.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('1')
+
+  rmSync(join(directory, 'stage-order.log'), { force: true })
+  const higherResult = spawnSync(process.execPath, ['scripts/test-gate.ts', '--full', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...defaultEnv, ARTIUM_AXI_VITEST_MAX_WORKERS: '6' },
+  })
+  expect(higherResult.status, higherResult.stdout + higherResult.stderr).toBe(0)
+  expect(readFileSync(join(directory, 'worker-cap.log'), 'utf8')).toBe('2')
 })
 
-test('a failing check stops subsequent stages and returns its status', () => {
+test('a failing check stops the other running checks and returns its status', () => {
   sequentialStageFixture()
-  write('scripts/refuse.mjs', 'process.exit(23)\n')
-  write('package.json', '{"scripts":{"lint":"node scripts/refuse.mjs"}}\n')
+  write('scripts/upstream-inventory.mjs', `import { existsSync } from 'node:fs'
+const deadline = Date.now() + 20_000
+while (!existsSync('sibling-started') && Date.now() < deadline) await new Promise(done => setImmediate(done))
+process.exit(23)
+`)
+  write('scripts/mg-headless-schema.ts', `import { writeFileSync } from 'node:fs'
+writeFileSync('sibling-started', '')
+await new Promise(done => setTimeout(done, 25_000))
+writeFileSync('sibling-finished', '')
+`)
   write('src/server/stage-order.test.ts', `import { writeFileSync } from 'node:fs'
 import { test } from 'vitest'
-test('must not run after failing lint', () => {
+test('must not run after failing pre-check', () => {
   writeFileSync('suite-finished', '')
 })
 `)
   const result = runGate('--full')
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
+  expect(existsSync(join(directory, 'sibling-started'))).toBe(true)
+  expect(existsSync(join(directory, 'sibling-finished'))).toBe(false)
   expect(existsSync(join(directory, 'suite-finished'))).toBe(false)
 })
 

@@ -48,7 +48,7 @@ test('a type error and a failing script check both fail lint with their diagnost
   expect(result.stderr.match(/lint: ok /g)).toHaveLength(6)
 })
 
-test('runs type checks one at a time and at most two script checks concurrently', () => {
+test('runs at most two checks concurrently', () => {
   rmSync(join(directory, 'node_modules'), { force: true })
   mkdirSync(join(directory, 'node_modules/typescript/bin'), { recursive: true })
   write('node_modules/typescript/package.json', '{"name":"typescript","version":"0.0.0","exports":{"./bin/tsc":"./bin/tsc"}}\n')
