@@ -151,7 +151,8 @@ test.each([
 ] as const)('%s cleans attempted %s with partial creation %s', async (script, failure, partial) => {
   docker.partial = partial
   docker.failure = failure
-  await import(script)
+  const mod = await import(script) as { runBuildFakeServiceImage?: () => void }
+  mod.runBuildFakeServiceImage?.()
   expect(process.exitCode).toBe(1)
   expect(docker.attempted).not.toBe('')
   expect(docker.removed).toContain(docker.attempted)
@@ -187,8 +188,8 @@ test.each([false, true])('runner build failure cleans only its image with partia
 
 test('runner builder loads the caller supplied image tag', async () => {
   const image = 'artium-test-runner-s09-10-synthetic'
-  process.argv = [process.execPath, 'scripts/build-fake-service-image.mjs', '--runner', image]
-  await import(builder)
+  const mod = await import(builder) as { runBuildFakeServiceImage: (argv?: string[]) => void }
+  mod.runBuildFakeServiceImage(['--runner', image])
   expect(process.exitCode).toBeUndefined()
   expect([...docker.images]).toEqual([image])
   expect(docker.resources.size).toBe(0)
@@ -200,8 +201,8 @@ test('runner builder loads the caller supplied image tag and retains its task ca
   vi.stubEnv('ARTIUM_TEST_BUILDER', cache)
   vi.stubEnv('ARTIUM_TEST_BUILD_TOKEN', 'synthetic-task-token')
   docker.resources.add(`container:${cache}`)
-  process.argv = [process.execPath, 'scripts/build-fake-service-image.mjs', '--runner', image]
-  await import(builder)
+  const mod = await import(builder) as { runBuildFakeServiceImage: (argv?: string[]) => void }
+  mod.runBuildFakeServiceImage(['--runner', image])
   expect(process.exitCode).toBeUndefined()
   expect([...docker.images]).toEqual([image])
   expect([...docker.resources]).toEqual([`container:${cache}`])
@@ -223,7 +224,7 @@ test.each([{ status: 0, expected: undefined }, { status: 1, expected: 1 }])
   docker.orchestration = true
   docker.runnerStatus = status
   const walkingStarted = new Promise<void>(resolve => { docker.walkingStarted = resolve })
-  const checks = import(containerHarness)
+  const checks = import(containerHarness).then(mod => (mod as { runContainerChecks: () => Promise<void> }).runContainerChecks())
   await walkingStarted
   try {
     expect(docker.commands).toEqual([
