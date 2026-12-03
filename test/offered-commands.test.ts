@@ -25,7 +25,7 @@ test('a top-level gh-axi group absent from the inventory group list is reported 
   expect((await ghSurface(help)).offered).toEqual(['home', 'issue list', 'issue view', 'agent-task list', 'agent-task view'])
 })
 
-test('concurrent ghSurface calls return identical results without patching process streams', async () => {
+test('concurrent ghSurface calls return identical results and restore process streams', async () => {
   const stdoutWrite = process.stdout.write
   const stderrWrite = process.stderr.write
   const argv = process.argv
