@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import inspector from 'node:inspector'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
 import net from 'node:net'
 import ts from 'typescript'
 import { afterEach, describe, expect, test } from 'vitest'
@@ -26,30 +27,20 @@ import { createRunnerTestAdapter } from './fake-tool/tool.js'
 
 const tempDirs: string[] = []
 afterEach(() => { while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true }) })
-
 async function setupDb() {
-  const dir = mkdtempSync(join(tmpdir(), 'artium-contract-')); tempDirs.push(dir)
-  const keys = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
-  const db = openStore(join(dir, 'artium.sqlite'), keys)
+  const dir = mkdtempSync(join(tmpdir(), 'artium-contract-')), keys = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }), db = openStore(join(dir, 'artium.sqlite'), keys)
+  tempDirs.push(dir)
   db.exec(`INSERT INTO users (id, username, display_name, password_hash, administrator, must_change) VALUES ('admin-1', 'admin', 'Admin', 'hash', 1, 0), ('user-1', 'operator', 'Operator', 'hash', 0, 0);
-    INSERT INTO roles (id, name) VALUES ('role-1', 'ops');
+    INSERT INTO roles (id, name) VALUES ('role-1', 'ops'); INSERT INTO user_roles (user_id, role_id) VALUES ('admin-1', 'role-1'), ('user-1', 'role-1');
     INSERT INTO role_tools (role_id, tool) VALUES ('role-1', 'falcon-axi'), ('role-1', 'awx-axi'), ('role-1', 'proxmox-axi'), ('role-1', 'kubernetes-axi'), ('role-1', 'shodan-axi');
-    UPDATE tools SET enabled = 1 WHERE name IN ('falcon-axi', 'awx-axi', 'proxmox-axi', 'kubernetes-axi', 'shodan-axi');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('admin-1', 'role-1'), ('user-1', 'role-1')`)
+    UPDATE tools SET enabled = 1 WHERE name IN ('falcon-axi', 'awx-axi', 'proxmox-axi', 'kubernetes-axi', 'shodan-axi')`)
   const store = new FakeCredentialStore([]).seed(db), source = { getCredential: async () => ({ clientId: 'CANARY-client', clientSecret: 'CANARY-secret', region: 'us-2' }) }, adapter = createRunnerTestAdapter(source)
-  return {
-    db, resolver: new SharedIdentityResolver(store, db), audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(dir, 'calls')), adapter,
-    fullAdapters: [adapter, createProxmoxAdapter(source), await createKubernetesAdapter(source), createShodanAdapter(source)],
-    sshHosts: new SshHosts(db, keys), sshExecution: { provider: keys, writeLog: join(dir, 'ssh.log') },
-  }
+  return { db, resolver: new SharedIdentityResolver(store, db), audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(dir, 'calls')), adapter, fullAdapters: [adapter, createProxmoxAdapter(source), await createKubernetesAdapter(source), createShodanAdapter(source)], sshHosts: new SshHosts(db, keys), sshExecution: { provider: keys, writeLog: join(dir, 'ssh.log') } }
 }
-
 function typecheckVirtual(source: string) {
-  const root = resolve('.'), virtualFile = join(root, 'test/__virtual_contract_check__.ts')
-  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(join(root, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, root)
+  const root = resolve('.'), virtualFile = join(root, 'test/__virtual_contract_check__.ts'), parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(join(root, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, root)
   const host = ts.createCompilerHost(parsed.options), origGet = host.getSourceFile.bind(host), origExists = host.fileExists.bind(host)
-  host.getSourceFile = (f, l, e, c) => resolve(f) === virtualFile ? ts.createSourceFile(f, source, l) : origGet(f, l, e, c)
-  host.fileExists = f => resolve(f) === virtualFile || origExists(f)
+  host.getSourceFile = (f, l, e, c) => resolve(f) === virtualFile ? ts.createSourceFile(f, source, l) : origGet(f, l, e, c); host.fileExists = f => resolve(f) === virtualFile || origExists(f)
   const program = ts.createProgram([virtualFile], parsed.options, host)
   return ts.getPreEmitDiagnostics(program, program.getSourceFile(virtualFile)).map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
 }
@@ -60,36 +51,47 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
   const source = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true)
   const hits = { fastify: [] as string[], authorizeAdmin: [] as string[], onRoute: [] as string[], onRouteMutation: [] as string[], notFound: [] as string[] }
   const factoryIds = new Set<string>(), namespaceIds = new Set<string>()
-  type Scope = { parent?: Scope; strs: Map<string, string>; cbs: Map<string, ts.Node> }
+  type Binding = { node?: ts.Node; scope: Scope }; type Scope = { parent?: Scope; bindings: Map<string, Binding> }
   const lineOf = (n: ts.Node) => source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1
-  const propOf = (e: ts.Expression) => ts.isPropertyAccessExpression(e) ? e.name.text : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text : ts.isIdentifier(e) ? e.text : undefined
   const unwrap = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e) || ts.isNonNullExpression(e)) ? unwrap(e.expression) : e
-  const lookup = <T>(s: Scope | undefined, k: string, pick: (x: Scope) => Map<string, T>): T | undefined => !s ? undefined : pick(s).get(k) ?? lookup(s.parent, k, pick)
-  const resolveStr = (e: ts.Expression, s: Scope) => { const u = unwrap(e); return ts.isStringLiteralLike(u) ? u.text : ts.isIdentifier(u) ? lookup(s, u.text, x => x.strs) : undefined }
-  const scanOnRouteCb = (n: ts.Node) => {
-    if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
-      const prop = (ts.isPropertyAccessExpression(n.left) || ts.isElementAccessExpression(n.left)) ? propOf(n.left) : undefined
-      if (prop === 'url' || prop === 'prefix') hits.onRouteMutation.push(`line ${lineOf(n)}: assigns route.${prop} inside onRoute hook`)
-    }
-    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression) && n.expression.expression.text === 'Object' && n.expression.name.text === 'assign') {
-      for (const arg of n.arguments.slice(1)) if (ts.isObjectLiteralExpression(arg) && arg.properties.some(p => p.name && ['url', 'prefix'].includes(p.name.getText(source).replace(/^['"]|['"]$/g, '')))) hits.onRouteMutation.push(`line ${lineOf(n)}: Object.assign mutates route url/prefix inside onRoute hook`)
-    }
-    ts.forEachChild(n, scanOnRouteCb)
+  const lookup = (s: Scope | undefined, k: string): Binding | undefined => !s ? undefined : s.bindings.has(k) ? s.bindings.get(k) : lookup(s.parent, k)
+  const resolveNode = (e: ts.Expression, s: Scope, seen = new Set<string>()): Binding => {
+    const u = unwrap(e), b = ts.isIdentifier(u) && !seen.has(u.text) ? lookup(s, u.text) : undefined
+    if (!b) return { node: u, scope: s }
+    if (!b.node) return { node: undefined, scope: b.scope }
+    seen.add((u as ts.Identifier).text); return ts.isExpression(b.node) ? resolveNode(b.node, b.scope, seen) : b
+  }
+  const resolveStr = (e: ts.Expression, s: Scope) => { const n = resolveNode(e, s).node; return n && ts.isStringLiteralLike(n) ? n.text : undefined }
+  const propOf = (e: ts.Expression, s: Scope) => { const u = unwrap(e); return ts.isPropertyAccessExpression(u) ? u.name.text : ts.isElementAccessExpression(u) ? resolveStr(u.argumentExpression, s) : ts.isIdentifier(u) ? u.text : undefined }
+  const bindName = (scope: Scope, name: ts.BindingName, init?: ts.Expression) => {
+    if (ts.isIdentifier(name)) scope.bindings.set(name.text, { node: init ? unwrap(init) : undefined, scope })
+    else for (const el of name.elements) if (!ts.isOmittedExpression(el)) bindName(scope, el.name, el.initializer)
   }
   const childScope = (node: ts.Node, parent?: Scope): Scope => {
-    const scope: Scope = { parent, strs: new Map(), cbs: new Map() }
-    for (const st of ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node) ? node.statements : []) {
-      if (ts.isFunctionDeclaration(st) && st.name) scope.cbs.set(st.name.text, st)
-      if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer) {
-        const init = unwrap(d.initializer)
-        if (ts.isStringLiteralLike(init)) scope.strs.set(d.name.text, init.text)
-        else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) scope.cbs.set(d.name.text, init)
-      }
+    const scope: Scope = { parent, bindings: new Map() }
+    if (ts.isFunctionLike(node)) { if (ts.isFunctionExpression(node) && node.name) scope.bindings.set(node.name.text, { node, scope }); for (const p of node.parameters) bindName(scope, p.name, p.initializer) }
+    if (ts.isCatchClause(node) && node.variableDeclaration) bindName(scope, node.variableDeclaration.name)
+    if ((ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) && node.initializer && ts.isVariableDeclarationList(node.initializer)) for (const d of node.initializer.declarations) bindName(scope, d.name, d.initializer)
+    for (const st of ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node) ? node.statements : []) {
+      if ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) scope.bindings.set(st.name.text, { node: st, scope })
+      if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) bindName(scope, d.name, d.initializer)
     }
     return scope
   }
+  const nextOf = (n: ts.Node, s: Scope) => (ts.isBlock(n) || ts.isModuleBlock(n) || ts.isFunctionLike(n) || ts.isCaseClause(n) || ts.isDefaultClause(n) || ts.isCatchClause(n) || ts.isForStatement(n) || ts.isForInStatement(n) || ts.isForOfStatement(n)) ? childScope(n, s) : s
+  const scanOnRouteCb = (n: ts.Node, s: Scope) => {
+    const next = nextOf(n, s)
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      const left = unwrap(n.left), prop = (ts.isPropertyAccessExpression(left) || ts.isElementAccessExpression(left)) ? propOf(left, next) : undefined
+      if (prop === 'url' || prop === 'prefix') hits.onRouteMutation.push(`line ${lineOf(n)}: assigns route.${prop} inside onRoute hook`)
+    }
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression) && n.expression.expression.text === 'Object' && n.expression.name.text === 'assign') {
+      for (const arg of n.arguments.slice(1)) if (ts.isObjectLiteralExpression(arg) && arg.properties.some(p => ['url', 'prefix'].includes((p.name && (ts.isComputedPropertyName(p.name) ? resolveStr(p.name.expression, next) : p.name.getText(source).replace(/^['"]|['"]$/g, ''))) ?? ''))) hits.onRouteMutation.push(`line ${lineOf(n)}: Object.assign mutates route url/prefix inside onRoute hook`)
+    }
+    ts.forEachChild(n, c => scanOnRouteCb(c, next))
+  }
   const visit = (node: ts.Node, scope: Scope) => {
-    const nextScope = ts.isBlock(node) || ts.isModuleBlock(node) ? childScope(node, scope) : scope
+    const nextScope = nextOf(node, scope)
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.importClause && !node.importClause.isTypeOnly) {
       const mod = node.moduleSpecifier.text, b = node.importClause.namedBindings
       if (mod === 'fastify') {
@@ -102,7 +104,7 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
       }
     }
     if (ts.isCallExpression(node)) {
-      const expr = node.expression, name = propOf(expr), arg0 = node.arguments[0]
+      const expr = node.expression, name = propOf(expr, nextScope), arg0 = node.arguments[0]
       if (ts.isIdentifier(expr) && (expr.text === 'Fastify' || factoryIds.has(expr.text))) hits.fastify.push(`factory call "${expr.text}()"`)
       if (ts.isPropertyAccessExpression(expr) && ts.isIdentifier(expr.expression) && namespaceIds.has(expr.expression.text)) hits.fastify.push(`namespace factory call "${expr.expression.text}.${expr.name.text}()"`)
       if (expr.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length === 1 && arg0 && ts.isStringLiteral(arg0)) {
@@ -112,15 +114,14 @@ function scanServerFile(filePath: string, content = readFileSync(filePath, 'utf8
       if (ts.isIdentifier(expr) && expr.text === 'require' && node.arguments.length === 1 && arg0 && ts.isStringLiteral(arg0) && arg0.text === 'fastify') hits.fastify.push('require("fastify")')
       if (name === 'addHook' && arg0 && resolveStr(arg0, nextScope) === 'onRoute') {
         hits.onRoute.push(`line ${lineOf(node)}: addHook('onRoute', ...)`)
-        const cb = node.arguments[1] ? unwrap(node.arguments[1]) : undefined
-        if (cb) scanOnRouteCb(ts.isIdentifier(cb) ? (lookup(nextScope, cb.text, x => x.cbs) ?? cb) : cb)
+        const resolved = node.arguments[1] ? resolveNode(node.arguments[1], nextScope) : undefined
+        if (resolved?.node && ts.isFunctionLike(resolved.node)) scanOnRouteCb(resolved.node, resolved.scope)
       }
       if (name === 'setNotFoundHandler') hits.notFound.push(`line ${lineOf(node)}: setNotFoundHandler(...)`)
     }
     ts.forEachChild(node, child => visit(child, nextScope))
   }
-  visit(source, childScope(source))
-  return hits
+  visit(source, childScope(source)); return hits
 }
 
 const allHookTypes = ['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend', 'onResponse', 'onError', 'onTimeout', 'onRequestAbort', 'onClose', 'preClose', 'onReady', 'onListen', 'onRoute'] as const
@@ -131,8 +132,21 @@ const hookClassifiers: Record<string, readonly [string, (s: string) => boolean][
   onResponse: [['browserLastSeen', s => s.includes('last_seen_at')]],
   onError: [['proxmoxStreamsOnError', s => s.includes('startsWith(prefix)')], ['shodanDenialsOnError', s => s.includes('prefixes.some')], ['kubernetesSessionsOnError', s => s.includes('/v1/tools/kubernetes-axi')], ['sshExecutionsOnError', s => s.includes('/v1/ssh/')], ['protectedResultTakeAudit', s => s.includes('protected-result-take')]],
   preClose: [['proxmoxStreamsPreClose', s => s.includes('leases.values')], ['shodanSessionsPreClose', s => s.includes('shutdown.map')], ['kubernetesWorkspacesPreClose', s => s.includes('workspaces.values')], ['kubernetesSessionsPreClose', s => s.includes('sessions.values') && s.includes('session.timer')], ['sshExecutionsPreClose', s => s.includes('connections.shutdown')], ['transferRoutesPreClose', s => s.includes('entries.values')], ['appPreClose', s => s.includes('proxmoxMonitor')]],
-  onReady: [['initializedOnReady', s => s.includes('initialized')], ['kubernetesWorkspacesOnReady', s => s.includes('await root')], ['appHealthOnReady', s => s.includes('health.start')], ['transferRoutesOnReady', s => s.includes('prepareArtifact')]],
   onClose: [['deviceOnClose', s => s.includes('requests.clear')], ['ssoOnClose', s => s.includes('pending.clear')]],
+}
+function hookSourceNames(fns: readonly ((...args: unknown[]) => unknown)[]) {
+  const session = new inspector.Session(), scripts = new Map<string, string>(), g = globalThis as Record<string, unknown>, key = '__artiumHookInspect'
+  session.connect(); session.on('Debugger.scriptParsed', m => scripts.set(m.params.scriptId, m.params.url)); session.post('Debugger.enable'); g[key] = fns
+  try {
+    let arrId: string | undefined; const itemIds = new Map<string, string>()
+    session.post('Runtime.evaluate', { expression: `globalThis.${key}` }, (_e, r) => { arrId = r?.result.objectId })
+    if (arrId) session.post('Runtime.getProperties', { objectId: arrId, ownProperties: true }, (_e, r) => { for (const p of r?.result ?? []) if (/^\d+$/.test(p.name) && p.value?.objectId) itemIds.set(p.name, p.value.objectId) })
+    return fns.map((_, i) => {
+      let scriptId: string | undefined; const id = itemIds.get(String(i))
+      if (id) session.post('Runtime.getProperties', { objectId: id, internalProperties: true } as inspector.Runtime.GetPropertiesParameterType, (_e, r) => { scriptId = (r?.internalProperties?.find(p => p.name === '[[FunctionLocation]]')?.value?.value as { scriptId?: string } | undefined)?.scriptId })
+      return basename((scriptId ? scripts.get(scriptId) ?? '' : '').split('?')[0] ?? '').replace(/\.(?:ts|js)$/, '')
+    })
+  } finally { delete g[key]; session.disconnect() }
 }
 const classifyHook = (phase: string, fn: (...args: unknown[]) => unknown) =>
   fn.name === 'fastifyCookieHandler' || fn.name === 'fastifyCookieOnSendHandler' ? fn.name
@@ -145,7 +159,7 @@ const expectedMainHooks: Record<(typeof allHookTypes)[number], readonly string[]
   onError: ['proxmoxStreamsOnError', 'shodanDenialsOnError', 'kubernetesSessionsOnError', 'sshExecutionsOnError', 'protectedResultTakeAudit'],
   onTimeout: [], onRequestAbort: [], onClose: ['deviceOnClose', 'ssoOnClose'],
   preClose: ['proxmoxStreamsPreClose', 'shodanSessionsPreClose', 'kubernetesWorkspacesPreClose', 'kubernetesSessionsPreClose', 'sshExecutionsPreClose', 'transferRoutesPreClose', 'appPreClose'],
-  onReady: ['initializedOnReady', 'initializedOnReady', 'initializedOnReady', 'initializedOnReady', 'initializedOnReady', 'kubernetesWorkspacesOnReady', 'initializedOnReady', 'appHealthOnReady', 'transferRoutesOnReady'],
+  onReady: ['proxmox-streams', 'shodan-sessions', 'shodan-collections', 'shodan-writes', 'shodan-exports', 'kubernetes-workspaces', 'kubernetes-sessions', 'app', 'transfer-routes'],
   onListen: [], onRoute: [],
 }
 
@@ -163,13 +177,8 @@ describe('plugin security contract', () => {
       ['createAuthorizeAdmin-raw-deps', false, `import type Database from 'better-sqlite3'; import type { Audit } from '../src/server/audit/audit.js'; import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'; declare const db: Database.Database, audit: Audit; createAuthorizeAdmin(db, audit)`],
       ['createAuthorizeAdmin-mounted-shell', false, `import type { MountedShell } from '../src/server/shell.js'; import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'; declare const s: MountedShell; createAuthorizeAdmin(s)`],
       ['createAuthorizeAdmin-browser-shell', true, `import type { BrowserShell } from '../src/server/shell.js'; import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'; declare const bs: BrowserShell; createAuthorizeAdmin(bs)`],
-    ] as const) {
-      const diagnostics = typecheckVirtual(code)
-      if (valid) expect(diagnostics, name).toEqual([])
-      else expect(diagnostics.length, name).toBeGreaterThan(0)
-    }
-    const { db, audit } = await setupDb()
-    const browserShell = createServerShell({ db, audit, environment: {} }).installBrowserSecurity()
+    ] as const) { const d = typecheckVirtual(code); if (valid) expect(d, name).toEqual([]); else expect(d.length, name).toBeGreaterThan(0) }
+    const { db, audit } = await setupDb(), browserShell = createServerShell({ db, audit, environment: {} }).installBrowserSecurity()
     browserShell.mount({ name: 'admin-probe', prefixes: ['/v1/admin/probe'], register(s) { s.app.post('/v1/admin/probe', async r => ({ actor: s.services.authorizeAdmin(r) })) } } satisfies RoutePlugin<void, BrowserShell>)
     await browserShell.app.ready()
     try {
@@ -179,21 +188,15 @@ describe('plugin security contract', () => {
   }, 30000)
 
   test('architecture checks restrict Fastify factories, createAuthorizeAdmin, onRoute hooks, onRoute mutations, and setNotFoundHandler to shell.ts', () => {
-    const checks = (['fastify', 'authorizeAdmin', 'onRoute', 'onRouteMutation', 'notFound'] as const)
-      .map(key => ({ key, requireInShell: key !== 'onRouteMutation', violations: [] as string[], shellFound: false }))
+    const checks = (['fastify', 'authorizeAdmin', 'onRoute', 'onRouteMutation', 'notFound'] as const).map(key => ({ key, requireInShell: key !== 'onRouteMutation', violations: [] as string[], shellFound: false }))
     for (const file of walkServerFiles(resolve('src/server'))) {
       const rel = relative(resolve('.'), file), result = scanServerFile(file)
-      for (const c of checks) {
-        if (rel === 'src/server/shell.ts' && c.requireInShell) c.shellFound = result[c.key].length > 0
-        else if (result[c.key].length > 0) c.violations.push(`${rel}: ${result[c.key].join(', ')}`)
-      }
+      for (const c of checks) { if (rel === 'src/server/shell.ts' && c.requireInShell) c.shellFound = result[c.key].length > 0; else if (result[c.key].length > 0) c.violations.push(`${rel}: ${result[c.key].join(', ')}`) }
     }
-    for (const c of checks) {
-      if (c.requireInShell) expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true)
-      expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([])
-    }
-    const synthetic = scanServerFile('virtual.ts', `const h = 'onRoute' as const; function cb(r: { url: string; prefix: string }) { r.url = '/x'; r.prefix = '/y' } function unrelated() { const h = 'onSend'; const cb = () => {} } app.addHook(h, cb)`)
-    expect(synthetic.onRoute.length).toBe(1); expect(synthetic.onRouteMutation).toEqual(['line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.prefix inside onRoute hook'])
+    for (const c of checks) { if (c.requireInShell) expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true); expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([]) }
+    const synthetic = scanServerFile('virtual.ts', `const h = 'onRoute' as const, field = 'prefix' as const, nfKey = 'setNotFoundHandler' as const; function cb(r: { url: string; prefix: string }) { r.url = '/x'; r[field] = '/y' } function unrelated() { const h = 'onSend', cb = getExternal(); app.addHook('onRoute', cb); app.addHook(h, cb) } function withDefault(cb = (r: { url: string }) => { r.url = '/z' }) { app.addHook(h, cb) } app.addHook(h, cb); app[nfKey](() => {})`)
+    expect(synthetic.onRoute.length).toBe(3); expect(synthetic.notFound).toEqual(['line 1: setNotFoundHandler(...)'])
+    expect(synthetic.onRouteMutation).toEqual(['line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.url inside onRoute hook', 'line 1: assigns route.prefix inside onRoute hook'])
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
@@ -219,8 +222,7 @@ describe('plugin security contract', () => {
       ] as readonly [string, RegExp, string, RoutePlugin['register']][]) {
         const s = createServerShell({ db, audit, environment: {} }); let caught: unknown
         try { s.mount({ name, prefixes: ['/allowed'], register }); await s.app.ready() } catch (err) { caught = err } finally { await s.app.close().catch(() => {}) }
-        expect(caught, `${name} must fail boot`).toBeInstanceOf(Error)
-        const msg = (caught as Error).message
+        expect(caught, `${name} must fail boot`).toBeInstanceOf(Error); const msg = (caught as Error).message
         expect(msg, name).toContain(name); expect(msg, name).toMatch(method); expect(msg, name).toContain(url); expect(msg, name).toMatch(/outside declared prefixes/)
       }
       for (const [name, pattern, setup] of [
@@ -238,8 +240,7 @@ describe('plugin security contract', () => {
       await afterShell.app.ready(); expect(seenAfterError).toBe('plugin-boom'); await afterShell.app.close()
       const promiseShell = createServerShell({ db, audit, environment: {} })
       promiseShell.mount({ name: 'promise-plugin-valid', prefixes: ['/allowed'], register(m) { m.app.register(Promise.resolve({ default: async (s: typeof m.app) => { s.get('/allowed/async', ok) } })) } })
-      const promiseRes = await promiseShell.app.inject({ method: 'GET', url: '/allowed/async' })
-      expect(promiseRes.statusCode).toBe(200); expect(promiseRes.json()).toEqual({ ok: true }); await promiseShell.app.close()
+      const promiseRes = await promiseShell.app.inject({ method: 'GET', url: '/allowed/async' }); expect(promiseRes.statusCode).toBe(200); expect(promiseRes.json()).toEqual({ ok: true }); await promiseShell.app.close()
     } finally { db.close() }
   })
 
@@ -249,24 +250,20 @@ describe('plugin security contract', () => {
     try {
       await app.ready()
       const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[Object.getOwnPropertySymbols(app).find(s => s.description === 'fastify.hooks')!]!
-      expect(Object.fromEntries(allHookTypes.map(p => [p, (p === 'onClose' ? shell.onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))]))).toEqual(expectedMainHooks)
-
+      expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? hookSourceNames(hooksObj.onReady ?? []) : (p === 'onClose' ? shell.onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))]))).toEqual(expectedMainHooks)
       const cookieHeader = `${browserCookie}=${createBrowserSession(db, 'admin-1', 'csrf-secret-value').id}`
-      const proxyBrowser = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers: { cookie: cookieHeader, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['--help'] } })
-      expect(proxyBrowser.statusCode).toBe(400); expect(proxyBrowser.json().error.code).toBe('PROXY_HEADERS_UNTRUSTED'); expect(proxyBrowser.headers['x-artium-request-id']).toBeTruthy()
-      expect(proxyBrowser.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/); expect(proxyBrowser.headers['cache-control']).toBe('no-store')
       const delegationId = randomUUID(), exchanged = exchangeDelegation(db, createDelegation(db, 'user-1', { label: 'contract-delegation', scope: { tools: [{ tool: 'falcon-axi', commands: ['detection list'] }] }, readOnly: true, reusable: true, expiresAt: Date.now() + 60_000 }, [adapter], delegationId).token)
-      const proxyDelegated = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers: { authorization: `Bearer ${exchanged.accessToken}`, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['detection', 'list'] } })
-      expect(proxyDelegated.statusCode).toBe(400); expect(proxyDelegated.json().error.code).toBe('PROXY_HEADERS_UNTRUSTED')
-      expect(audit.query({ event: 'delegation-access', delegationId, limit: 10 }).records.some(r => r.outcome === 'success')).toBe(true)
-      const preVal = await app.inject({ method: 'POST', url: '/v1/account/sessions/revoke', headers: { cookie: cookieHeader }, payload: {} })
-      expect(preVal.statusCode).toBe(403); expect(preVal.json().error.code).toBe('CSRF_INVALID')
-      const loginPage = await app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!
-      const csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), tokenValue = csrfMatch?.[1] ?? csrfMatch?.[2]
-      expect(tokenValue).toBeTruthy()
-      const formSession = createBrowserSession(db, 'admin-1', csrfCookie.value), confirmToken = mintConfirmation(readBrowserSession(db, formSession.id).id, 'POST', '/v1/account/sessions/revoke', '')
-      const nativeConfirm = await app.inject({ method: 'POST', url: '/v1/account/sessions/revoke', headers: { cookie: `${browserCookie}=${formSession.id}; _csrf=${csrfCookie.value}`, origin: 'http://localhost:80', 'content-type': 'application/x-www-form-urlencoded' }, payload: `_csrf=${encodeURIComponent(tokenValue!)}&_confirm=${encodeURIComponent(confirmToken)}` })
-      expect(nativeConfirm.statusCode).toBe(303); expect(nativeConfirm.headers.location).toBe('/account')
+      for (const row of [
+        { name: 'proxy-browser', req: async () => ({ method: 'POST' as const, url: '/v1/tools/falcon-axi/run', headers: { cookie: cookieHeader, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['--help'] } }), status: 400, code: 'PROXY_HEADERS_UNTRUSTED', check: (res: Awaited<ReturnType<typeof app.inject>>) => { expect(res.headers['x-artium-request-id']).toBeTruthy(); expect(res.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/); expect(res.headers['cache-control']).toBe('no-store') } },
+        { name: 'proxy-delegated', req: async () => ({ method: 'POST' as const, url: '/v1/tools/falcon-axi/run', headers: { authorization: `Bearer ${exchanged.accessToken}`, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['detection', 'list'] } }), status: 400, code: 'PROXY_HEADERS_UNTRUSTED', check: () => { expect(audit.query({ event: 'delegation-access', delegationId, limit: 10 }).records.some(r => r.outcome === 'success')).toBe(true) } },
+        { name: 'pre-validation-csrf', req: async () => ({ method: 'POST' as const, url: '/v1/account/sessions/revoke', headers: { cookie: cookieHeader }, payload: {} }), status: 403, code: 'CSRF_INVALID' },
+        { name: 'native-confirmation', req: async () => {
+          const loginPage = await app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!
+          const csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), tokenValue = csrfMatch?.[1] ?? csrfMatch?.[2]
+          expect(tokenValue).toBeTruthy(); const formSession = createBrowserSession(db, 'admin-1', csrfCookie.value), confirmToken = mintConfirmation(readBrowserSession(db, formSession.id).id, 'POST', '/v1/account/sessions/revoke', '')
+          return { method: 'POST' as const, url: '/v1/account/sessions/revoke', headers: { cookie: `${browserCookie}=${formSession.id}; _csrf=${csrfCookie.value}`, origin: 'http://localhost:80', 'content-type': 'application/x-www-form-urlencoded' }, payload: `_csrf=${encodeURIComponent(tokenValue!)}&_confirm=${encodeURIComponent(confirmToken)}` }
+        }, status: 303, check: (res: Awaited<ReturnType<typeof app.inject>>) => { expect(res.headers.location).toBe('/account') } },
+      ]) { const res = await app.inject(await row.req()); expect(res.statusCode, row.name).toBe(row.status); if (row.code) expect(res.json().error.code, row.name).toBe(row.code); row.check?.(res) }
     } finally { await app.close(); db.close() }
   })
 
@@ -283,14 +280,12 @@ describe('plugin security contract', () => {
         ['mounted-route', { method: 'GET', url: '/v1/probe' }, 200, null, false],
       ] as const) {
         const res = await app.inject(req); expect(res.statusCode, name).toBe(status)
-        if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy()
-        if (code) expect(res.json().error.code, name).toBe(code)
+        if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy(); if (code) expect(res.json().error.code, name).toBe(code)
       }
     } finally { await app.close() }
     const upgradeApp = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } })
     try {
-      expect(upgradeApp.server.listenerCount('upgrade')).toBe(1)
-      await upgradeApp.listen({ port: 0, host: '127.0.0.1' })
+      expect(upgradeApp.server.listenerCount('upgrade')).toBe(1); await upgradeApp.listen({ port: 0, host: '127.0.0.1' })
       const { port } = upgradeApp.server.address() as net.AddressInfo
       const upgradeResponse = await new Promise<string>((res, rej) => {
         const socket = net.connect(port, '127.0.0.1', () => socket.write('GET /v1/tools/proxmox-axi/streams/1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'))
