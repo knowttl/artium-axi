@@ -11,43 +11,14 @@ const covers = (patterns, command) => patterns.some(pattern => command === patte
 const words = text => text.split(' ').filter(Boolean)
 
 export const pinnedGhBinary = fileURLToPath(new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root))
-const pinnedGhBinaryUrl = new URL('node_modules/gh-axi/dist/bin/gh-axi.js', root).href
-let ghHelpCall = 0
+const pinnedGhCliUrl = new URL('node_modules/gh-axi/dist/src/cli.js', root).href
+let pinnedGhMain
 let pinnedGhTopHelp
-let ghHelpQueue = Promise.resolve()
 
 function ghHelpSpawn(binary, args) {
   const result = spawnSync(process.execPath, [binary, ...args, '--help'], { encoding: 'utf8', env: { PATH: process.env.PATH } })
   if (result.status !== 0) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${result.stderr}`)
   return result.stdout
-}
-
-function ghHelpInProcess(args) {
-  const run = async () => {
-    let output = ''
-    let stderr = ''
-    const previousArgv = process.argv
-    const previousExitCode = process.exitCode
-    const previousStdoutWrite = process.stdout.write
-    const previousStderrWrite = process.stderr.write
-    process.argv = [process.execPath, pinnedGhBinary, ...args, '--help']
-    process.exitCode = undefined
-    process.stdout.write = chunk => { output += String(chunk); return true }
-    process.stderr.write = chunk => { stderr += String(chunk); return true }
-    try {
-      await import(`${pinnedGhBinaryUrl}?help=${++ghHelpCall}`)
-      if (process.exitCode) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${stderr || output}`)
-      return output
-    } finally {
-      process.argv = previousArgv
-      process.exitCode = previousExitCode
-      process.stdout.write = previousStdoutWrite
-      process.stderr.write = previousStderrWrite
-    }
-  }
-  const result = ghHelpQueue.then(run, run)
-  ghHelpQueue = result.then(() => {}, () => {})
-  return result
 }
 
 async function ghHelp(source, args) {
@@ -57,7 +28,14 @@ async function ghHelp(source, args) {
       pinnedGhTopHelp ??= ghHelpSpawn(pinnedGhBinary, [])
       return pinnedGhTopHelp
     }
-    return await ghHelpInProcess(args)
+    pinnedGhMain ??= (await import(pinnedGhCliUrl)).main
+    let output = ''
+    await pinnedGhMain({
+      argv: [...args, '--help'],
+      stdout: { write: chunk => { output += String(chunk); return true } },
+    })
+    if (!output || /^error:/m.test(output)) throw new Error(`gh-axi ${args.join(' ')} --help failed: ${output}`)
+    return output
   }
   return ghHelpSpawn(source, args)
 }
