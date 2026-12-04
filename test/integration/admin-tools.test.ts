@@ -23,7 +23,7 @@ import { failedTlsSocket } from '../fixtures/failed-tls-socket.js'
 import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { Audit } from '../../src/server/audit/audit.js'
-import { healthDefaults, runnerLimits } from '../../src/server/config.js'
+import { authDefaults, healthDefaults, runnerLimits, tokenDefaults } from '../../src/server/config.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner, RunnerError } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
@@ -102,6 +102,14 @@ let sharedDb: Database.Database
 let sharedAdminHeaders: Record<string, string>
 let sharedOrdinaryHeaders: Record<string, string>
 let resetStore: (targetDb?: Database.Database) => void
+
+function refreshSeededAuth(targetDb: Database.Database, now = Date.now()) {
+  const familyExpiresAt = now + tokenDefaults.familyMs
+  targetDb.prepare('UPDATE session_families SET expires_at = ?').run(familyExpiresAt)
+  targetDb.prepare("UPDATE tokens SET expires_at = ? WHERE type = 'access'").run(Math.min(now + tokenDefaults.accessMs, familyExpiresAt))
+  targetDb.prepare("UPDATE tokens SET expires_at = ? WHERE type = 'refresh'").run(familyExpiresAt)
+  targetDb.prepare('UPDATE recent_auth_tickets SET expires_at = ?').run(Math.min(now + authDefaults.recentAuthMs, familyExpiresAt))
+}
 
 async function loginHeaders(targetUrl: string, username: string) {
   const login = await fetch(`${targetUrl}/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -259,7 +267,11 @@ beforeAll(async () => {
   sharedOrdinaryHeaders = await loginHeaders(seedUrl, 'synthetic-ordinary')
   await seedApp.close()
   sharedDb.exec('DELETE FROM audit')
-  resetStore = createStoreSnapshot(sharedDb)
+  const restoreSnapshot = createStoreSnapshot(sharedDb)
+  resetStore = (targetDb = sharedDb) => {
+    restoreSnapshot(targetDb)
+    refreshSeededAuth(targetDb)
+  }
 })
 
 afterAll(async () => {
