@@ -1,8 +1,11 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtemp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { decode } from '@toon-format/toon'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { copyClientInput } from '../fixtures/client-inputs.js'
 import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import type Database from 'better-sqlite3'
 import { createApp } from '../../src/server/app.js'
@@ -37,6 +40,7 @@ beforeEach(async () => {
   // Install the rejecting boundary before constructing the application.
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Network is forbidden in this fixture') }))
   directory = await mkdtemp(join(tmpdir(), 'artium-mail-transfer-'))
+  copyClientInput('bundle', join(directory, 'artium-axi.mjs'))
   const root = join(directory, 'artifacts')
   await mkdir(root, { mode: 0o700 })
   const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
@@ -109,9 +113,19 @@ test('bundled CLI saves and receipts Graph MIME bytes in a new private file', as
   await mkdir(join(directory, 'downloads'), { mode: 0o700 })
   const destination = join(directory, 'downloads', 'message.eml')
   const cli = async (args: string[]) => {
-    const { code, stdout, stderr } = await runInProcessCli(['download', ...args], {
-      env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
-    })
+    const env = { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }
+    if (!args.includes('--execute')) {
+      const { code, stdout, stderr } = await runInProcessCli(['download', ...args], { env })
+      expect(code, stdout + stderr).toBe(0)
+      expect(stderr).toBe('')
+      return stdout
+    }
+    const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), 'download', ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = '', stderr = ''
+    child.stdout.on('data', chunk => { stdout += chunk })
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.stdin.end()
+    const [code] = await once(child, 'close')
     expect(code, stdout + stderr).toBe(0)
     expect(stderr).toBe('')
     return stdout

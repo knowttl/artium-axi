@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { mkdir, readdir, stat } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { join } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { expect, test } from 'vitest'
+import { copyClientInput } from '../fixtures/client-inputs.js'
 import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { createApp } from '../../src/server/app.js'
 import { createCheckpointAdapter } from '../../src/server/adapters/checkpoint.js'
@@ -30,6 +33,7 @@ async function withCheckpoint(check: (fixture: {
   evidence: () => Promise<{ requests: { path: string, canaryReceived: boolean }[], mutations: number }>,
 }) => Promise<void>) {
   await withFakeService(async ({ directory, port, send }) => {
+    const bundle = copyClientInput('bundle', join(directory, 'artium-axi.mjs'))
     const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
     const db = openStore(join(directory, 'artium.db'), key)
     const credentials = createCredentialStore(db, key)
@@ -63,9 +67,19 @@ async function withCheckpoint(check: (fixture: {
     const post = (path: string, body: unknown = {}) => fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body) })
     const settings = async () => (await fetch(url + '/v1/admin/tools/checkpoint-axi', { headers })).json()
     const cli = async (args: string[]) => {
-      const { code, stdout, stderr } = await runInProcessCli(['download', ...args], {
-        env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
-      })
+      const env = { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }
+      if (!args.includes('--execute')) {
+        const { code, stdout, stderr } = await runInProcessCli(['download', ...args], { env })
+        expect(stdout + stderr).not.toContain('CANARY-')
+        return { code, stdout, stderr }
+      }
+      const child = spawn(process.execPath, [bundle, 'download', ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+      let stdout = ''
+      let stderr = ''
+      child.stdout.on('data', chunk => { stdout += chunk })
+      child.stderr.on('data', chunk => { stderr += chunk })
+      child.stdin.end()
+      const [code] = await once(child, 'close')
       expect(stdout + stderr).not.toContain('CANARY-')
       return { code, stdout, stderr }
     }

@@ -1,10 +1,10 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterAll, expect, test } from 'vitest'
+import { afterAll, expect, inject, test } from 'vitest'
 import { cliVersion } from '../src/shared/version.js'
 import { copyClientInput } from './fixtures/client-inputs.js'
 import { execInProcessCli, executeInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
@@ -15,6 +15,22 @@ const bundle = copyClientInput('bundle', join(directory, 'artium-axi.mjs'))
 
 afterAll(() => {
   rmSync(directory, { recursive: true, force: true })
+})
+
+test('cold commands import leaves process stdout and stderr error listeners unchanged', async () => {
+  const coldCommands = join(directory, 'cold-artium-axi-commands.mjs')
+  copyFileSync(inject('clientInputs').commands, coldCommands)
+  const beforeStdoutErrors = [...process.stdout.rawListeners('error')]
+  const beforeStderrErrors = [...process.stderr.rawListeners('error')]
+
+  const result = await executeInProcessCli(coldCommands, bundle, ['--help'], {
+    cwd: directory,
+    env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory },
+  })
+  expect(result.code).toBe(0)
+  expect(result.stdout).toContain('usage: artium-axi')
+  expect(process.stdout.rawListeners('error')).toEqual(beforeStdoutErrors)
+  expect(process.stderr.rawListeners('error')).toEqual(beforeStderrErrors)
 })
 
 test('captures stdout, stderr and exit codes for normal and failing in-process CLI calls', async () => {

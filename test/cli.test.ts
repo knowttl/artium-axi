@@ -117,8 +117,12 @@ async function cli(args: string[], environment: NodeJS.ProcessEnv = {}, controll
     ARTIUM_AXI_CA_FILE: join(directory, 'ca.crt'), ...environment }
   if (controlled) return controlledCli(args, env)
   const standaloneVersion = args.length === 1 && ['--version', '-v', '-V'].includes(args[0])
-  if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined && !standaloneVersion) {
-    return runInProcessCli(args, { cwd: directory, env, input, executable })
+  const usesInputBoundary = input !== undefined
+    || args.some(arg => /^--(?:body-file|file|filter-file|payload-file)(?:=|$)/.test(arg) || arg === '--password-stdin' || arg === '--token-stdin')
+    || (args.includes('shodan-axi') && args.includes('alert') && args.includes('import') && !args.includes('--help'))
+    || (args[0] === 'az-axi' && !args.includes('--help') && (args.includes('query') || (args.includes('api') && (args.includes('GET') || args.includes('POST')))))
+  if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined && !standaloneVersion && !usesInputBoundary) {
+    return runInProcessCli(args, { cwd: directory, env, executable })
   }
   try {
     const pending = execute(process.execPath, [executable, ...args], { cwd: directory, timeout: 20_000, env })

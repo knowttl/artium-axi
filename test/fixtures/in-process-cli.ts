@@ -6,7 +6,6 @@ import { inject } from 'vitest'
 export interface InProcessCliOptions {
   env: NodeJS.ProcessEnv
   cwd?: string
-  input?: string
   executable?: string
 }
 
@@ -37,6 +36,14 @@ function loadCliModule(commandsPath: string): Promise<RunCli> {
   return loaded
 }
 
+function restoreErrorListeners(stream: NodeJS.WriteStream, saved: Set<unknown>) {
+  for (const listener of stream.rawListeners('error')) {
+    if (!saved.has(listener)) {
+      stream.off('error', listener as (...args: unknown[]) => void)
+    }
+  }
+}
+
 export function executeInProcessCli(
   commandsPath: string,
   defaultBundlePath: string,
@@ -44,8 +51,8 @@ export function executeInProcessCli(
   options: InProcessCliOptions,
 ): Promise<InProcessCliResult> {
   const run = async (): Promise<InProcessCliResult> => {
-    const runCli = await loadCliModule(commandsPath)
-    const captured = { stdout: '', stderr: '' }
+    const savedStdoutErrorListeners = new Set<unknown>(process.stdout.rawListeners('error'))
+    const savedStderrErrorListeners = new Set<unknown>(process.stderr.rawListeners('error'))
     const savedEnv = { ...process.env }
     const savedArgv = process.argv
     const savedExitCode = process.exitCode
@@ -55,26 +62,31 @@ export function executeInProcessCli(
     const savedStdoutIsTty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
     const savedStderrIsTty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY')
     const savedStdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')
-    const stdin = Object.assign(new PassThrough(), { isTTY: false })
-    stdin.on('error', () => {})
-    if (options.input !== undefined) stdin.end(options.input)
-    const capture = (target: 'stdout' | 'stderr', original: typeof process.stdout.write) =>
-      ((chunk: string | Uint8Array, encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void), callback?: (error?: Error | null) => void) => {
-        const active = ioStorage.getStore()
-        if (!active) {
-          return original.call(process[target], chunk, encodingOrCallback as BufferEncoding, callback)
-        }
-        const encoding = typeof encodingOrCallback === 'string' ? encodingOrCallback : 'utf8'
-        const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(encoding)
-        if (target === 'stdout') active.stdout += text
-        else active.stderr += text
-        const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback
-        done?.(null)
-        return true
-      }) as typeof process.stdout.write
-    const argv = [process.execPath, options.executable ?? defaultBundlePath, ...args]
+    let stdin: (PassThrough & { isTTY: boolean }) | undefined
+    let stateMutated = false
     let changedCwd = false
     try {
+      const runCli = await loadCliModule(commandsPath)
+      const captured = { stdout: '', stderr: '' }
+      stdin = Object.assign(new PassThrough(), { isTTY: false })
+      stdin.on('error', () => {})
+      stdin.end()
+      const capture = (target: 'stdout' | 'stderr', original: typeof process.stdout.write) =>
+        ((chunk: string | Uint8Array, encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void), callback?: (error?: Error | null) => void) => {
+          const active = ioStorage.getStore()
+          if (!active) {
+            return original.call(process[target], chunk, encodingOrCallback as BufferEncoding, callback)
+          }
+          const encoding = typeof encodingOrCallback === 'string' ? encodingOrCallback : 'utf8'
+          const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(encoding)
+          if (target === 'stdout') active.stdout += text
+          else active.stderr += text
+          const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback
+          done?.(null)
+          return true
+        }) as typeof process.stdout.write
+      const argv = [process.execPath, options.executable ?? defaultBundlePath, ...args]
+      stateMutated = true
       for (const key of Object.keys(process.env)) delete process.env[key]
       for (const [key, value] of Object.entries(options.env)) {
         if (value !== undefined) process.env[key] = value
@@ -98,19 +110,23 @@ export function executeInProcessCli(
         argv,
       }
     } finally {
-      stdin.destroy()
-      if (savedStdinDescriptor) Object.defineProperty(process, 'stdin', savedStdinDescriptor)
-      if (savedStdoutIsTty) Object.defineProperty(process.stdout, 'isTTY', savedStdoutIsTty)
-      else delete (process.stdout as { isTTY?: boolean }).isTTY
-      if (savedStderrIsTty) Object.defineProperty(process.stderr, 'isTTY', savedStderrIsTty)
-      else delete (process.stderr as { isTTY?: boolean }).isTTY
-      process.stdout.write = savedStdoutWrite
-      process.stderr.write = savedStderrWrite
-      if (changedCwd || process.cwd() !== savedCwd) process.chdir(savedCwd)
-      process.exitCode = savedExitCode
-      process.argv = savedArgv
-      for (const key of Object.keys(process.env)) delete process.env[key]
-      Object.assign(process.env, savedEnv)
+      stdin?.destroy()
+      if (stateMutated) {
+        if (savedStdinDescriptor) Object.defineProperty(process, 'stdin', savedStdinDescriptor)
+        if (savedStdoutIsTty) Object.defineProperty(process.stdout, 'isTTY', savedStdoutIsTty)
+        else delete (process.stdout as { isTTY?: boolean }).isTTY
+        if (savedStderrIsTty) Object.defineProperty(process.stderr, 'isTTY', savedStderrIsTty)
+        else delete (process.stderr as { isTTY?: boolean }).isTTY
+        process.stdout.write = savedStdoutWrite
+        process.stderr.write = savedStderrWrite
+        if (changedCwd || process.cwd() !== savedCwd) process.chdir(savedCwd)
+        process.exitCode = savedExitCode
+        process.argv = savedArgv
+        for (const key of Object.keys(process.env)) delete process.env[key]
+        Object.assign(process.env, savedEnv)
+      }
+      restoreErrorListeners(process.stdout, savedStdoutErrorListeners)
+      restoreErrorListeners(process.stderr, savedStderrErrorListeners)
     }
   }
   const result = inProcessQueue.then(run, run)
