@@ -281,10 +281,12 @@ function parseHex4(text: string, start: number): number {
   return value
 }
 
-function decodeJsonEscapes(text: string): string {
-  if (!text.includes('\\')) return text
+function decodeJsonEscapesWithMask(text: string): { decoded: string, escapedPrefix: Int32Array } | null {
+  if (!text.includes('\\')) return null
   const parts: string[] = []
+  const escapedRuns: number[] = []
   let segmentStart = 0
+  let decodedLength = 0
   let index = 0
   while (index < text.length) {
     if (text.charCodeAt(index) !== 92 || index + 1 >= text.length) {
@@ -319,21 +321,43 @@ function decodeJsonEscapes(text: string): string {
       }
     }
     if (replacement !== null) {
-      if (index > segmentStart) parts.push(text.slice(segmentStart, index))
+      if (index > segmentStart) {
+        parts.push(text.slice(segmentStart, index))
+        decodedLength += index - segmentStart
+      }
       parts.push(replacement)
+      escapedRuns.push(decodedLength, decodedLength + replacement.length)
+      decodedLength += replacement.length
       index += advance
       segmentStart = index
     } else {
       index++
     }
   }
-  if (segmentStart === 0) return text
-  if (segmentStart < text.length) parts.push(text.slice(segmentStart))
-  return parts.join('')
+  if (escapedRuns.length === 0) return null
+  if (segmentStart < text.length) {
+    parts.push(text.slice(segmentStart))
+    decodedLength += text.length - segmentStart
+  }
+  const escapedPrefix = new Int32Array(decodedLength + 1)
+  for (let run = 0; run < escapedRuns.length; run += 2) {
+    for (let pos = escapedRuns[run]!; pos < escapedRuns[run + 1]!; pos++) escapedPrefix[pos + 1] = 1
+  }
+  for (let pos = 1; pos <= decodedLength; pos++) escapedPrefix[pos] = escapedPrefix[pos]! + escapedPrefix[pos - 1]!
+  return { decoded: parts.join(''), escapedPrefix }
 }
 
-function containsSecretForm(text: string, forms: readonly string[]): boolean {
-  return forms.some(form => findMergedFormSpans(text, text.length, form).length > 0)
+function containsEscapedSecretForm(text: string, forms: readonly string[]): boolean {
+  const decodedWithMask = decodeJsonEscapesWithMask(text)
+  if (!decodedWithMask) return false
+  const { decoded, escapedPrefix } = decodedWithMask
+  for (const form of forms) {
+    const spans = findMergedFormSpans(decoded, decoded.length, form)
+    for (let index = 0; index < spans.length; index += 2) {
+      if (escapedPrefix[spans[index + 1]!]! > escapedPrefix[spans[index]!]!) return true
+    }
+  }
+  return false
 }
 
 function scrubValue(value: unknown, secrets: readonly string[]): unknown {
@@ -407,10 +431,8 @@ export async function executeRestRequest(
         try { body = scrubValue(JSON.parse(decoded), secrets) }
         catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
       } else {
-        const scrubbed = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
-        const escapeSource = truncated ? scrubRestSecrets(decoded, secrets) : scrubbed
-        if (containsSecretForm(decodeJsonEscapes(escapeSource), secretForms)) throw new ArtiumError('SECRET_IN_OUTPUT')
-        body = scrubbed
+        if (containsEscapedSecretForm(decoded, secretForms)) throw new ArtiumError('SECRET_IN_OUTPUT')
+        body = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
       }
     } else {
       const decoder = new TextDecoder('utf-8', { fatal: false })

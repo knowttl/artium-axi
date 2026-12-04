@@ -185,6 +185,11 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end(`${'x'.repeat(55)}${token.slice(0, 8)}${escapedTail}${'y'.repeat(40)}`)
     return
   }
+  if (method === 'GET' && url === '/v1/escaped-raw-lookahead-collision') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`${'x'.repeat(62)}00\\u0033\\u0030${'y'.repeat(40)}`)
+    return
+  }
   if (method === 'GET' && url === '/v1/invalid-utf8-tail') {
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
     reply.end(Buffer.concat([Buffer.alloc(70, 0x78), Buffer.from([0xe2, 0x80])]))
@@ -263,6 +268,7 @@ beforeAll(async () => {
   const longTokenApi = store.createInstance('rest-axi', { name: 'long-token-api', description: 'Long bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: longBearerSecret }, maxResponseBytes: 64 }, actor, now)
   const singleCharTokenApi = store.createInstance('rest-axi', { name: 'single-char-token-api', description: 'Single-char bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'q' }, maxResponseBytes: 65_536 }, actor, now)
   const overlapTokenApi = store.createInstance('rest-axi', { name: 'overlap-token-api', description: 'Overlapping bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: overlapBearerSecret }, maxResponseBytes: 64 }, actor, now)
+  const hexOverlapTokenApi = store.createInstance('rest-axi', { name: 'hex-overlap-token-api', description: 'Hex escape overlap bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '0030' }, maxResponseBytes: 64 }, actor, now)
   const filteredBearerApi = store.createInstance('rest-axi', { name: 'filtered-bearer-api', description: 'Filtered bearer API' }, {
     baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, allowPatterns: ['^GET /items(/.*)?$'], denyPatterns: ['^GET /items/secret$'],
   }, actor, now)
@@ -271,7 +277,7 @@ beforeAll(async () => {
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, hexOverlapTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -593,6 +599,14 @@ test('truncated non-JSON response whose Unicode-escaped bearer canary extends be
     expect(result.stdout).not.toContain(bearerSecret.slice(0, 8))
     expect(result.stderr).not.toContain(bearerSecret.slice(0, 8))
   }
+})
+
+test('truncated non-JSON response with a raw credential match inside a look-ahead Unicode escape fails closed without leaking prefix', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'hex-overlap-token-api', 'GET', '/escaped-raw-lookahead-collision'])
+  expect(result.exitCode).toBe(1)
+  expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+  expect(result.stdout).not.toContain('xx00')
+  expect(result.stderr).not.toContain('xx00')
 })
 
 test('completed authenticated text response exceeding maxResponseBytes with an invalid UTF-8 tail fails closed', async () => {
