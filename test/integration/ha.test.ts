@@ -325,7 +325,7 @@ test('hosted credential input retains the native origin and token constraints', 
 
 const jsonUpload = (value: unknown, name = 'payload.json') => ({ name, contentBase64: Buffer.from(JSON.stringify(value)).toString('base64') })
 
-test('managed reads cover diagnostics, states, actions, events, automations, scripts, scenes, registries, helpers and dashboards', async () => {
+test('managed reads cover diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards, and write-only events fire previews without dispatch', async () => {
   await withHomeAssistant(async ({ app, db, headers, evidence }) => {
     db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'ha-axi'").run()
     const run = async (args: string[], files?: { name: string, contentBase64: string }[]) => {
