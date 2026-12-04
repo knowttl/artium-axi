@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -448,48 +448,95 @@ test('a failing gate leaves no recorded pass', () => {
   expect(runGate().status).toBe(17)
 })
 
-const handshake = `import { existsSync, writeFileSync } from 'node:fs'
-const [self, other] = process.argv.slice(2)
-writeFileSync(self, '')
-const deadline = Date.now() + 20_000
-while (!existsSync(other) && Date.now() < deadline) await new Promise(done => setImmediate(done))
-process.exit(existsSync(other) ? 0 : 9)
-`
-
-function concurrentFixture() {
-  write('scripts/handshake.mjs', handshake)
-  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started","test:packages":"node -e \\"\\"","test:containers":"node -e \\"\\""}}\n')
+function sequentialStageFixture() {
+  write('bin/pnpm', `#!${process.execPath}
+import { existsSync, writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+if (args[0] === 'lint') {
+  writeFileSync('lint-launched', '')
+  if (existsSync('fail-lint')) process.exit(23)
+}
+if (args[0] === 'exec' && args[1] === 'vitest') {
+  writeFileSync('vitest-launched', '')
+}
+process.exit(0)
+`)
+  chmodSync(join(directory, 'bin/pnpm'), 0o755)
+  write('package.json', '{"type":"module","scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\"","test:containers":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
-  write('vitest.config.mjs', "export default { test: { include: ['src/server/handshake.test.ts'] } }\n")
+  write('src/server/stage-order.test.ts', 'export {}\n')
 }
 
-test('lint and the vitest suite run at the same time', () => {
-  concurrentFixture()
-  write('src/server/handshake.test.ts', `import { spawnSync } from 'node:child_process'
-import { expect, test } from 'vitest'
-test('sees lint running', () => {
-  expect(spawnSync(process.execPath, ['scripts/handshake.mjs', 'vitest-started', 'lint-started']).status).toBe(0)
-})
-`)
-  const result = runGate()
+test('lint finishes before the vitest stage is launched', () => {
+  sequentialStageFixture()
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
   expect(result.status, result.stdout + result.stderr).toBe(0)
+  const events: string[] = []
+  let inStage = false
+  for (const line of result.stdout.split('\n')) {
+    if (line.startsWith('stage[')) {
+      inStage = true
+      continue
+    }
+    if (inStage) {
+      if (line.startsWith('  - ')) {
+        events.push(`stage:${line.slice(line.indexOf(': ') + 2)}`)
+        continue
+      }
+      inStage = false
+    }
+    if (line.startsWith('check[')) {
+      events.push(`done:${line.slice(line.indexOf(': ') + 2)}`)
+    }
+  }
+  const lintLaunched = events.indexOf('stage:pnpm,lint')
+  const lintFinished = events.indexOf('done:pnpm,lint')
+  const vitestLaunched = events.indexOf('stage:pnpm,exec,vitest,run')
+  const vitestFinished = events.indexOf('done:pnpm,exec,vitest,run')
+  expect(lintLaunched).toBeGreaterThan(-1)
+  expect(lintFinished).toBeGreaterThan(lintLaunched)
+  expect(vitestLaunched).toBeGreaterThan(lintFinished)
+  expect(vitestFinished).toBeGreaterThan(vitestLaunched)
 })
 
 test('a failing check stops the other running checks and returns its status', () => {
-  concurrentFixture()
-  write('scripts/refuse.mjs', 'process.exit(23)\n')
-  write('package.json', '{"scripts":{"lint":"node scripts/refuse.mjs"}}\n')
-  write('src/server/handshake.test.ts', `import { writeFileSync } from 'node:fs'
-import { test } from 'vitest'
-test('outlives the failing lint', async () => {
-  await new Promise(done => setTimeout(done, 25_000))
-  writeFileSync('suite-finished', '')
-}, 30_000)
+  sequentialStageFixture()
+  write('scripts/upstream-inventory.mjs', `import { existsSync } from 'node:fs'
+const deadline = Date.now() + 20_000
+while (!existsSync('sibling-started') && Date.now() < deadline) await new Promise(done => setImmediate(done))
+process.exit(23)
 `)
-  const result = runGate()
+  write('scripts/mg-headless-schema.ts', `import { writeFileSync } from 'node:fs'
+writeFileSync('sibling-started', '')
+await new Promise(done => setTimeout(done, 25_000))
+writeFileSync('sibling-finished', '')
+`)
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
-  expect(existsSync(join(directory, 'suite-finished'))).toBe(false)
+  expect(existsSync(join(directory, 'sibling-started'))).toBe(true)
+  expect(existsSync(join(directory, 'sibling-finished'))).toBe(false)
+  expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
+
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('fail-lint', '')
+  const lintFailure = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
+  expect(lintFailure.status, lintFailure.stdout.slice(-1500) + lintFailure.stderr.slice(-1500)).toBe(23)
+  expect(existsSync(join(directory, 'lint-launched'))).toBe(true)
+  expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
 })
 
 test.each(['docs/guide.md', 'docs/cards-css-parity.zip', 'docs/acceptance-results.json'])(

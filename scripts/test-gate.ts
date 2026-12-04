@@ -276,8 +276,16 @@ export async function acquireHostLock(lockPath: string) {
   return () => { closeSync(fd) }
 }
 
+function isLintCheck(check: Check) {
+  return check[0] === 'pnpm' && check[1] === 'lint'
+}
+
+function isVitestCheck(check: Check) {
+  return check.includes('vitest')
+}
+
 function isHeavyStage(stage: Check[]) {
-  return stage.some(check => (check[0] === 'pnpm' && (check[1] === 'lint' || check[1] === 'test:packages')) || check.includes('vitest'))
+  return stage.some(check => isLintCheck(check) || isVitestCheck(check) || (check[0] === 'pnpm' && check[1] === 'test:packages'))
 }
 
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
@@ -301,6 +309,7 @@ function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, .
 }
 
 async function runStage(root: string, plan: ReturnType<typeof selectGate>, checks: Check[]) {
+  console.log(encode({ stage: checks }))
   const children = new Set<ChildProcess>()
   let failure: Outcome | undefined
   await Promise.all(checks.map(async check => {
@@ -336,7 +345,9 @@ async function main() {
   const stages = reused
     ? [plan.checks.filter(check => check[1] === 'test:packages')]
     : [
-      plan.checks.filter(check => !stageChecks.has(check[1])),
+      plan.checks.filter(check => !stageChecks.has(check[1]) && !isLintCheck(check) && !isVitestCheck(check)),
+      plan.checks.filter(isLintCheck),
+      plan.checks.filter(isVitestCheck),
       plan.checks.filter(check => check[1] === 'test:packages'),
       plan.checks.filter(check => check[1] === 'test:browser'),
       plan.checks.filter(check => check[1] === 'test:axi'),
