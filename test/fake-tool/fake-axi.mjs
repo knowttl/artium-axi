@@ -220,7 +220,11 @@ try {
     case 'child':
     case 'child-exit':
     case 'descendant': {
-      const marker = mode === 'descendant' ? process.env.ARTIUM_TEST_WORKER_MARKER : undefined
+      const marker = mode === 'descendant'
+        ? (process.env.ARTIUM_TEST_WORKER_MARKER?.startsWith('artium-test-worker:')
+          ? process.env.ARTIUM_TEST_WORKER_MARKER
+          : `artium-test-worker:fake-axi-${process.pid}`)
+        : undefined
       const childArgs = ['-e', 'setInterval(() => {}, 60000)', ...(marker ? ['--', marker] : [])]
       const child = spawn(process.execPath, childArgs, {
         detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: process.env,

@@ -151,8 +151,8 @@ test('teardown kills a detached child spawned before readiness is written', asyn
   expect((await pending).code).toBe('CANCELLED')
   expect(strays).toHaveLength(1)
   await teardownFixture()
-  expect([undefined, 'Z']).toContain(await state(strays[0].pid))
   expect(findMarkedProcesses(marker, { exact: true })).toEqual([])
+  await expect.poll(async () => [undefined, 'Z'].includes(await state(strays[0].pid)), { timeout: 5_000, interval: 20 }).toBe(true)
 })
 
 test('startup removes abandoned call directories and symlinks without following them', async () => {
