@@ -23,6 +23,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { createTestCertificates } from './fake-service/certificates.js'
 import { copyClientInput } from './fixtures/client-inputs.js'
+import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 const acType01Config: RestInstanceConfig = createRestInstanceConfigSchema().parse({
@@ -62,7 +63,15 @@ let holdClosed = 0
 let onHoldArrived: (() => void) | undefined
 let onHoldClosed: (() => void) | undefined
 
-function runArtiumCli(args: string[], stdinText?: string, envOverride: NodeJS.ProcessEnv = cliEnv): Promise<CliOutput> {
+async function runArtiumCli(args: string[], stdinText?: string, envOverride: NodeJS.ProcessEnv = cliEnv, subprocess = false): Promise<CliOutput> {
+  if (!subprocess) {
+    const result = await runInProcessCli(args, {
+      env: envOverride,
+      input: stdinText ?? '',
+      timeout: 15_000,
+    })
+    return { exitCode: result.code, stdout: result.stdout, stderr: result.stderr }
+  }
   return new Promise(resolve => {
     const child = execFile(process.execPath, [bundle, ...args], { env: envOverride, timeout: 15_000, maxBuffer: 5 * 1024 * 1024 },
       (error, stdout, stderr) => {
@@ -247,7 +256,7 @@ test('AC-002 / CC-001 / CC-007: describe returns metadata without secrets and un
 })
 
 test('AC-003: call executes GET with query params and bearer or none auth', async () => {
-  const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/items', '-q', 'limit=2'])
+  const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/items', '-q', 'limit=2'], undefined, cliEnv, true)
   expect(result.exitCode).toBe(0)
   const expectedBody = { items: [{ id: '1', name: 'alpha' }, { id: '2', name: 'beta' }], limit: 2 }
   expect(JSON.parse(result.stdout)).toEqual({

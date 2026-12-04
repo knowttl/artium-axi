@@ -112,11 +112,12 @@ async function ready(input: Pick<TransferScope, 'selection' | 'targetDigest'> = 
 }
 function events() { return db.prepare("SELECT outcome, client_save_outcome, archive_bytes FROM audit WHERE event = 'transfer' ORDER BY id").all() as
   { outcome: string, client_save_outcome: string, archive_bytes: number | null }[] }
-async function cli(args: string[], started?: (child: ChildProcess) => void, managed = false, _delegated = false, command = 'download') {
-  if (!started && !managed) {
-    const result = await runInProcessCli([command, ...args], {
+async function cli(args: string[], started?: (child: ChildProcess) => void, managed = false, _delegated = false, command = 'download', subprocess = false) {
+  if (!started && !subprocess) {
+    const result = await runInProcessCli([...(managed ? ['--managed-session'] : []), command, ...args], {
       env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
       input: '',
+      ...(managed ? { managedSessionInput: JSON.stringify({ serverUrl: url, accessToken: token }) } : {}),
     })
     expect(result.stdout + result.stderr).not.toContain(password)
     return { code: result.code, stdout: result.stdout, stderr: result.stderr }
@@ -317,7 +318,7 @@ test.each([false, true])('bundled CLI privately verifies and publishes inert byt
   expect(first).toMatchObject({ code: 0, stderr: '' })
   expect(first.stdout).toContain(transferWarning)
   const prepared = decode(first.stdout) as { transferId: string, confirm: string }
-  const saved = await cli([...args, '--transfer', prepared.transferId, '--execute', '--confirm', prepared.confirm], undefined, managed)
+  const saved = await cli([...args, '--transfer', prepared.transferId, '--execute', '--confirm', prepared.confirm], undefined, managed, false, 'download', managed)
   expect(saved).toMatchObject({ code: 0, stderr: '' })
   expect(saved.stdout).toContain('saveOutcome: verified-save')
   expect(saved.stdout).toContain('receipt: confirmed')

@@ -8,7 +8,6 @@ import { expect, test } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
 import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { toolInput } from '../../src/cli/input.js'
-import { SessionStore } from '../../src/cli/session.js'
 import { createApp } from '../../src/server/app.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { Audit } from '../../src/server/audit/audit.js'
@@ -179,9 +178,6 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
         ...transfer, transferId: '77066c24-bcb0-4a39-9304-551a617ac080', execute: true, confirm: 'synthetic-confirm',
       } })).statusCode).toBe(401)
       const url = await app.listen({ host: '127.0.0.1', port: 0 })
-      new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
-        accessToken: session.accessToken, refreshToken: 'CANARY-unused-refresh',
-        accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
       const managedCli = async (args: string[]) => {
         const child = spawn(process.execPath, [bundle, '--managed-session', 'download', ...args],
           { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ARTIUM_TEST_FIXTURE: 'hybrid-integration' },
@@ -199,9 +195,10 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
         return stdout
       }
       const inProcessCli = async (args: string[]) => {
-        const result = await runInProcessCli(['download', ...args], {
-          env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
+        const result = await runInProcessCli(['--managed-session', 'download', ...args], {
+          env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
           input: '',
+          managedSessionInput: JSON.stringify({ serverUrl: url, accessToken: session.accessToken }),
         })
         expect(result).toMatchObject({ code: 0, stderr: '' })
         expect(result.stdout).not.toContain('CANARY-')

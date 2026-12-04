@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { expect, test, vi } from 'vitest'
+import { findMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { SessionStore } from '../src/cli/session.js'
-import { preloadInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
+import { createWatchedInProcessCli, preloadInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
 
 test('runInProcessCli restores process state when cwd setup fails', async () => {
   const savedEnv = { ...process.env }
@@ -237,16 +238,34 @@ test.skipIf(process.platform === 'win32')('runInProcessCli cancels a stalled --b
     if (writer) {
       await writer.close()
     } else {
+      let reader: number | undefined
       try {
-        const reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK)
-        closeSync(reader)
-        const handle = await writerOpen.catch(() => undefined)
+        reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK)
+        const handle = await waitWithBound(writerOpen, 1_000, 'FIFO writer open to settle during cleanup').catch(() => undefined)
         await handle?.close()
-      } catch {}
+      } catch {} finally {
+        if (reader !== undefined) {
+          try { closeSync(reader) } catch {}
+        }
+      }
     }
     rmSync(directory, { recursive: true, force: true })
     process.exitCode = savedExitCode
     for (const key of Object.keys(process.env)) delete process.env[key]
     Object.assign(process.env, savedEnv)
   }
+})
+
+test.skipIf(process.platform !== 'linux')('createWatchedInProcessCli registers its worker with the gate stray-process marker and awaits exit on close', async () => {
+  const marker = `watched-marker-${randomUUID()}`
+  const runner = createWatchedInProcessCli({ fixtureMarker: marker })
+  try {
+    await runner.warm()
+    const visible = findMarkedProcesses(`${testWorkerMarkerPrefix}${marker}-`, { exact: false, platform: 'linux' })
+    expect(visible).toHaveLength(1)
+  } finally {
+    await runner.close()
+  }
+  expect(runner.activeCount()).toBe(0)
+  expect(findMarkedProcesses(`${testWorkerMarkerPrefix}${marker}-`, { exact: false, platform: 'linux' })).toEqual([])
 })

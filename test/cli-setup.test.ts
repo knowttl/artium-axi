@@ -48,7 +48,7 @@ beforeAll(async () => {
 })
 beforeEach(() => { granted = []; skillResponse = undefined; onSkillsServed = undefined })
 afterAll(async () => {
-  watchedCli.close()
+  await watchedCli.close()
   for (const child of activeSubprocesses) killSubprocess(child, 'SIGKILL')
   activeSubprocesses.clear()
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))

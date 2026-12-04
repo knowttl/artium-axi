@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { inject } from 'vitest'
+import { testWorkerMarkerPrefix } from '../../scripts/test-gate.js'
 import {
   executeInProcessCli,
   loadCliModule,
@@ -18,7 +19,7 @@ export interface WatchedCliOptions extends InProcessCliOptions {
 export interface WatchedCliRunner {
   warm: (timeoutMs?: number) => Promise<void>
   run: (args: string[], options: WatchedCliOptions) => Promise<InProcessCliResult>
-  close: () => void
+  close: () => Promise<void>
   activeCount: () => number
 }
 
@@ -46,12 +47,14 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
   const activeWorkers = new Set<ChildProcess>()
   let worker: Promise<ChildProcess> | undefined
   let nextRequestId = 0
+  let nextWorkerId = 0
 
   const ensureWorker = (startupBudgetMs: number): Promise<ChildProcess> => {
     if (!worker) {
       const { commands, bundle } = inject('clientInputs')
+      const workerMarker = `${testWorkerMarkerPrefix}${config.fixtureMarker}-${process.pid}-${++nextWorkerId}`
       const started = new Promise<ChildProcess>((resolve, reject) => {
-        const child = spawn(process.execPath, [workerScriptPath, commands, bundle], {
+        const child = spawn(process.execPath, [workerScriptPath, commands, bundle, workerMarker], {
           cwd: config.cwd,
           detached: process.platform !== 'win32',
           env: { ...process.env, ARTIUM_TEST_FIXTURE: config.fixtureMarker },
@@ -224,10 +227,22 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
     })
   }
 
-  const close = () => {
+  const close = async (): Promise<void> => {
     worker = undefined
-    for (const child of activeWorkers) killProcessGroup(child, 'SIGKILL')
+    const children = [...activeWorkers]
     activeWorkers.clear()
+    await Promise.all(children.map(child => {
+      if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve()
+      return new Promise<void>(resolve => {
+        const done = () => {
+          clearTimeout(forceKill)
+          resolve()
+        }
+        child.once('close', done)
+        killProcessGroup(child, 'SIGTERM')
+        const forceKill = setTimeout(() => killProcessGroup(child, 'SIGKILL'), 1_000)
+      })
+    }))
   }
 
   return {

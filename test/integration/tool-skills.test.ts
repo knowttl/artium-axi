@@ -30,8 +30,8 @@ const watchedCli = createWatchedInProcessCli({ fixtureMarker: 'tool-skills' })
 beforeAll(async () => {
   await watchedCli.warm()
 })
-afterAll(() => {
-  watchedCli.close()
+afterAll(async () => {
+  await watchedCli.close()
 })
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-skills-api-'))
@@ -180,12 +180,19 @@ test.skipIf(process.platform === 'win32')('the parent-watched setup runner stops
     if (writer) {
       await writer.close()
     } else {
+      let reader: number | undefined
       try {
-        const reader = openSync(blockedSkill, constants.O_RDONLY | constants.O_NONBLOCK)
-        closeSync(reader)
-        const handle = await writerOpen.catch(() => undefined)
+        reader = openSync(blockedSkill, constants.O_RDONLY | constants.O_NONBLOCK)
+        const handle = await Promise.race([
+          writerOpen.catch(() => undefined),
+          new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 1_000)),
+        ])
         await handle?.close()
-      } catch {}
+      } catch {} finally {
+        if (reader !== undefined) {
+          try { closeSync(reader) } catch {}
+        }
+      }
     }
   }
 })
