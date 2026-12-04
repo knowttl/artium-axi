@@ -66,7 +66,7 @@ test('delegated AWX credential creation requires an exact writable pick', async 
     const bundle = copyClientInput('bundle', join(directory, 'delegated-client.mjs'))
     const cli = async (config: string, args: string[], input = '') => {
       const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config), ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }
-      if (!args.includes('--token-stdin') && input === '') {
+      if (!args.includes('--token-stdin') && !args.includes('--confirm') && input === '') {
         return runInProcessCli(args, { env })
       }
       const child = spawn(process.execPath, [bundle, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })

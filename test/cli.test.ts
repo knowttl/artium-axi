@@ -118,9 +118,10 @@ async function cli(args: string[], environment: NodeJS.ProcessEnv = {}, controll
   if (controlled) return controlledCli(args, env)
   const standaloneVersion = args.length === 1 && ['--version', '-v', '-V'].includes(args[0])
   const usesInputBoundary = input !== undefined
+    || args.includes('--managed-session')
     || args.some(arg => /^--(?:body-file|file|filter-file|payload-file)(?:=|$)/.test(arg) || arg === '--password-stdin' || arg === '--token-stdin')
     || (args.includes('shodan-axi') && args.includes('alert') && args.includes('import') && !args.includes('--help'))
-    || (args[0] === 'az-axi' && !args.includes('--help') && (args.includes('query') || (args.includes('api') && (args.includes('GET') || args.includes('POST')))))
+    || (args[0] === 'az-axi' && !args.includes('--help'))
   if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined && !standaloneVersion && !usesInputBoundary) {
     return runInProcessCli(args, { cwd: directory, env, executable })
   }

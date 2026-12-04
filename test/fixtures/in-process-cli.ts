@@ -59,6 +59,8 @@ export function executeInProcessCli(
     const savedCwd = process.cwd()
     const savedStdoutWrite = process.stdout.write
     const savedStderrWrite = process.stderr.write
+    const savedStdoutWriteDescriptor = Object.getOwnPropertyDescriptor(process.stdout, 'write')
+    const savedStderrWriteDescriptor = Object.getOwnPropertyDescriptor(process.stderr, 'write')
     const savedStdoutIsTty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
     const savedStderrIsTty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY')
     const savedStdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')
@@ -117,8 +119,10 @@ export function executeInProcessCli(
         else delete (process.stdout as { isTTY?: boolean }).isTTY
         if (savedStderrIsTty) Object.defineProperty(process.stderr, 'isTTY', savedStderrIsTty)
         else delete (process.stderr as { isTTY?: boolean }).isTTY
-        process.stdout.write = savedStdoutWrite
-        process.stderr.write = savedStderrWrite
+        if (savedStdoutWriteDescriptor) Object.defineProperty(process.stdout, 'write', savedStdoutWriteDescriptor)
+        else delete (process.stdout as { write?: unknown }).write
+        if (savedStderrWriteDescriptor) Object.defineProperty(process.stderr, 'write', savedStderrWriteDescriptor)
+        else delete (process.stderr as { write?: unknown }).write
         if (changedCwd || process.cwd() !== savedCwd) process.chdir(savedCwd)
         process.exitCode = savedExitCode
         process.argv = savedArgv

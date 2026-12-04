@@ -75,6 +75,8 @@ test('restores argv, env, cwd, exitCode and stdio in finally when runCli throws'
   const beforeExitCode = process.exitCode
   const beforeStdoutWrite = process.stdout.write
   const beforeStderrWrite = process.stderr.write
+  const beforeStdoutWriteDescriptor = Object.getOwnPropertyDescriptor(process.stdout, 'write')
+  const beforeStderrWriteDescriptor = Object.getOwnPropertyDescriptor(process.stderr, 'write')
   const beforeStdin = process.stdin
 
   await expect(executeInProcessCli(syntheticModule, bundle, ['alpha'], {
@@ -89,6 +91,8 @@ test('restores argv, env, cwd, exitCode and stdio in finally when runCli throws'
   expect(process.exitCode).toBe(beforeExitCode)
   expect(process.stdout.write).toBe(beforeStdoutWrite)
   expect(process.stderr.write).toBe(beforeStderrWrite)
+  expect(Object.getOwnPropertyDescriptor(process.stdout, 'write')).toEqual(beforeStdoutWriteDescriptor)
+  expect(Object.getOwnPropertyDescriptor(process.stderr, 'write')).toEqual(beforeStderrWriteDescriptor)
   expect(process.stdin).toBe(beforeStdin)
 })
 
