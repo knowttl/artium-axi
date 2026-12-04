@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
 let directory: string
@@ -46,6 +47,24 @@ test('a type error and a failing script check both fail lint with their diagnost
   expect(result.stderr).toContain("client/broken.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'")
   expect(result.stderr).toContain('lint: FAILED scripts/scoped-pins.ts')
   expect(result.stderr.match(/lint: ok /g)).toHaveLength(6)
+
+  const spawnError = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      'const { run } = await import(process.argv[1]); const outcome = await run(["scripts/scoped-pins.ts"], process.argv[2]); console.log(JSON.stringify(outcome))',
+      pathToFileURL(join(directory, 'scripts/lint.ts')).href,
+      join(directory, 'missing-node'),
+    ],
+    { cwd: directory, encoding: 'utf8' },
+  )
+  expect(spawnError.status, spawnError.stderr).toBe(0)
+  expect(spawnError.stderr.match(/lint: FAILED scripts\/scoped-pins\.ts/g)).toHaveLength(1)
+  expect(spawnError.stderr).toContain('ENOENT')
+  const outcome = JSON.parse(spawnError.stdout.trim()) as { status: number; output: string }
+  expect(outcome.status).toBe(1)
+  expect(outcome.output).toContain('ENOENT')
 })
 
 test('runs at most two checks concurrently', () => {

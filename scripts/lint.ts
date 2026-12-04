@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
@@ -19,12 +20,12 @@ function labelFor(args: string[]) {
   return args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
 }
 
-function run(args: string[]) {
-  return new Promise<{ args: string[]; status: number; seconds: number; output: string }>(resolve => {
+export function run(args: string[], executable = process.execPath) {
+  return new Promise<{ args: string[]; status: number; seconds: number; output: string }>(resolvePromise => {
     const started = performance.now()
     const label = labelFor(args)
     console.error(`lint: start ${label}`)
-    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     child.stdout.on('data', chunk => chunks.push(chunk))
     child.stderr.on('data', chunk => chunks.push(chunk))
@@ -34,7 +35,7 @@ function run(args: string[]) {
       finished = true
       console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)
       if (status !== 0) console.error(output.trimEnd())
-      resolve({ args, status, seconds, output })
+      resolvePromise({ args, status, seconds, output })
     }
     child.on('error', error => finish(1, String(error), 0))
     child.on('close', status => finish(status ?? 1, Buffer.concat(chunks).toString('utf8'), (performance.now() - started) / 1000))
@@ -56,8 +57,10 @@ async function runWithConcurrency(items: string[][], limit: number) {
   return results
 }
 
-const results = [
-  ...(await runWithConcurrency(typeChecks, 1)),
-  ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),
-]
-process.exitCode = results.every(result => result.status === 0) ? 0 : 1
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const results = [
+    ...(await runWithConcurrency(typeChecks, 1)),
+    ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),
+  ]
+  process.exitCode = results.every(result => result.status === 0) ? 0 : 1
+}
