@@ -36,6 +36,14 @@ export function editorProfile(tool: ToolName, profile?: CredentialProfile): Cred
   if (tool === 'tenable-axi') return tenableProfile
   if (tool === 'hybrid-axi') return hybridProfile
   if (tool === 'ha-axi') return haProfile
+  if (tool === 'rest-axi') return new CredentialProfile({
+    type: 'object',
+    required: ['baseUrl'],
+    properties: {
+      baseUrl: { type: 'string', title: 'Base URL', description: 'Upstream HTTPS base URL without query string, fragment or embedded credentials.' },
+      token: { type: 'string', 'x-secret': true, title: 'Bearer token', description: 'Upstream bearer token stored encrypted at rest.' },
+    },
+  }, 'rest-axi')
   if (profile && tool !== 'az-axi') return profile
   const text = { type: 'string' }
   const secret = { ...text, 'x-secret': true }

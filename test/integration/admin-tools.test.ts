@@ -73,6 +73,7 @@ const values = {
   'shodan-axi': { origin: 'https://api.shodan.io', auth: 'api-key', apiKey: 'CANARY-shodan-key' },
   'gitea-axi': { origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY-gitea-token' },
   'ha-axi': { origin: 'https://home.example', token: 'CANARY-ha-token' },
+  'rest-axi': { baseUrl: 'https://api.example.test/v1', auth: { type: 'bearer', token: 'CANARY-rest-token' } },
   'unifi-axi': { origin: 'https://controller.example', apiKey: 'CANARY-unifi-key' },
   'proxmox-axi': { origin: 'https://cluster.example', auth: 'api-token', tokenId: 'reader@pve!automation', token: 'CANARY-proxmox-token' },
   'gh-axi': { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' },

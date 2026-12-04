@@ -1,0 +1,319 @@
+import { createHash } from 'node:crypto'
+import type Database from 'better-sqlite3'
+import { ArtiumError } from '../../shared/errors.js'
+import {
+  assertNever, blockedCallerHeaderNames, collectRestSecrets, createRestInstanceConfigSchema,
+  isInsecureHttpAllowed, parseRestArgs, restAxiDefaults, sanitizeAuthForDescribe,
+  type RestAuth, type RestCallResponse, type RestDescribeOutput, type RestInstanceConfig,
+  type RestListEntry, type RestMethod, type ValidatedRestTarget,
+} from '../../shared/rest-axi.js'
+import type { Audit } from '../audit/audit.js'
+import { instanceGranted } from '../policy/policy.js'
+import { canonicalizePath } from '../policy/raw-api.js'
+import { SecretScanner } from '../runner/scan.js'
+import type { CredentialInstance, CredentialStore } from '../store/credential-store.js'
+import type { RunnerInput } from '../runner/input.js'
+import type { RunnerResult } from '../runner/runner.js'
+import { writePolicy } from './write-policy.js'
+import type { Adapter } from './types.js'
+
+const controlCharPattern = /[\x00-\x1f\x7f]/
+const sha256 = (value: string | Uint8Array): string => createHash('sha256').update(value).digest('hex')
+
+export const restWritePolicy = writePolicy({
+  unlocks: 'REST calls are open by default across HTTP methods; per-instance allowPatterns and denyPatterns restrict routes.',
+  blocked: 'Automatic redirects, caller auth-header overrides, full URLs and path traversal remain blocked.',
+})
+
+export function canonicalizeRestPath(rawPath: string): { canonicalPath: string, inlineQuery: [string, string][] } {
+  if (!rawPath || controlCharPattern.test(rawPath)) throw new ArtiumError('INVALID_INPUT', 'Request path is empty or contains control characters.')
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawPath) || rawPath.startsWith('//')) throw new ArtiumError('INVALID_INPUT', 'Full URLs and scheme-relative paths are forbidden.')
+  if (rawPath.includes('#') || rawPath.includes('\\') || !rawPath.startsWith('/')) throw new ArtiumError('INVALID_INPUT', 'Request path must be a relative path starting with /.')
+  const queryIndex = rawPath.indexOf('?')
+  const pathPart = queryIndex < 0 ? rawPath : rawPath.slice(0, queryIndex)
+  const queryPart = queryIndex < 0 ? undefined : rawPath.slice(queryIndex + 1)
+  let canonicalPath: string
+  if (pathPart === '/') canonicalPath = '/'
+  else {
+    try { canonicalPath = `/${canonicalizePath(pathPart.slice(1))}` }
+    catch { throw new ArtiumError('INVALID_INPUT', 'Request path contains invalid, empty, traversal or encoded-separator segments.') }
+  }
+  const inlineQuery: [string, string][] = []
+  if (queryPart) {
+    for (const [key, value] of new URLSearchParams(queryPart)) {
+      if (controlCharPattern.test(key) || controlCharPattern.test(value)) throw new ArtiumError('INVALID_INPUT', 'Query parameter contains control characters.')
+      inlineQuery.push([key, value])
+    }
+  }
+  return { canonicalPath, inlineQuery }
+}
+
+export function validateCallerHeaders(headers: readonly [string, string][], auth: RestAuth): void {
+  for (const [name, value] of headers) {
+    const lower = name.toLowerCase()
+    if (blockedCallerHeaderNames.has(lower) || controlCharPattern.test(value)) throw new ArtiumError('INVALID_INPUT', `Header ${name} cannot be set by caller.`)
+    if (auth.type !== 'none' && lower === 'authorization') throw new ArtiumError('INVALID_INPUT', 'Authorization header cannot be overridden on authenticated instances.')
+    if (auth.type === 'api-key' && auth.in === 'header' && lower === auth.name.toLowerCase()) throw new ArtiumError('INVALID_INPUT', `API key header ${auth.name} cannot be overridden by caller.`)
+  }
+}
+
+export function validateAndBuildRestTarget(
+  config: RestInstanceConfig,
+  request: { method: RestMethod, rawPath: string, query: readonly [string, string][] },
+): ValidatedRestTarget {
+  const { canonicalPath, inlineQuery } = canonicalizeRestPath(request.rawPath)
+  const combinedQuery: [string, string][] = [...inlineQuery, ...request.query]
+  if (config.auth.type === 'api-key' && config.auth.in === 'query') {
+    const reserved = config.auth.name
+    if (combinedQuery.some(([key]) => key === reserved)) {
+      throw new ArtiumError('INVALID_INPUT', `API key query parameter ${reserved} cannot be overridden by caller.`)
+    }
+  }
+  const matchTarget = `${request.method} ${canonicalPath}`
+  if (config.denyPatterns.some(pattern => new RegExp(pattern).test(matchTarget))) throw new ArtiumError('ROUTE_BLOCKED')
+  if (config.allowPatterns.length > 0 && !config.allowPatterns.some(pattern => new RegExp(pattern).test(matchTarget))) throw new ArtiumError('ROUTE_BLOCKED')
+  const url = new URL(`${config.baseUrl}${canonicalPath}`)
+  for (const [key, value] of combinedQuery) url.searchParams.append(key, value)
+  return { method: request.method, canonicalPath, url, query: combinedQuery } as unknown as ValidatedRestTarget
+}
+
+export interface BoundedFetchResult {
+  status: number; headers: Headers; rawBytes: Buffer; bytesRead: number; truncated: boolean
+}
+
+export async function boundedFetch(
+  url: URL,
+  init: { method: string, headers: Record<string, string>, body?: string | Uint8Array, timeoutMs: number, maxResponseBytes: number, signal?: AbortSignal },
+): Promise<BoundedFetchResult> {
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; controller.abort() }, init.timeoutMs)
+  const onCallerAbort = () => controller.abort()
+  init.signal?.addEventListener('abort', onCallerAbort, { once: true })
+  try {
+    const response = await fetch(url, {
+      method: init.method, headers: init.headers,
+      body: init.body !== undefined ? (typeof init.body === 'string' ? init.body : Buffer.from(init.body)) : undefined,
+      redirect: 'manual', signal: controller.signal,
+    })
+    if (!response.body || init.method === 'HEAD' || response.status === 204) {
+      await response.body?.cancel().catch(() => {})
+      return { status: response.status, headers: response.headers, rawBytes: Buffer.alloc(0), bytesRead: 0, truncated: false }
+    }
+    const reader = response.body.getReader()
+    const chunks: Buffer[] = []
+    let bytesRead = 0
+    let truncated = false
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value || value.byteLength === 0) continue
+        const remaining = init.maxResponseBytes - bytesRead
+        if (value.byteLength > remaining) {
+          if (remaining > 0) { chunks.push(Buffer.from(value.subarray(0, remaining))); bytesRead += remaining }
+          truncated = true
+          await reader.cancel().catch(() => {})
+          break
+        }
+        chunks.push(Buffer.from(value))
+        bytesRead += value.byteLength
+      }
+    } finally { reader.releaseLock() }
+    return { status: response.status, headers: response.headers, rawBytes: Buffer.concat(chunks, bytesRead), bytesRead, truncated }
+  } catch (error) {
+    if (error instanceof ArtiumError) throw error
+    if (timedOut) throw new ArtiumError('UPSTREAM_TIMEOUT')
+    if (init.signal?.aborted) throw new ArtiumError('CANCELLED')
+    throw new ArtiumError('UPSTREAM_UNREACHABLE')
+  } finally {
+    clearTimeout(timer)
+    init.signal?.removeEventListener('abort', onCallerAbort)
+  }
+}
+
+export function scrubRestSecrets(text: string, secrets: readonly string[]): string {
+  if (secrets.length === 0) return text
+  const forms = new Set<string>()
+  for (const secret of secrets) {
+    const bytes = Buffer.from(secret, 'utf8')
+    forms.add(secret); forms.add(bytes.toString('base64')); forms.add(bytes.toString('base64url'))
+    forms.add(encodeURIComponent(secret)); forms.add(JSON.stringify(secret).slice(1, -1))
+  }
+  let output = text
+  for (const form of [...forms].sort((a, b) => b.length - a.length)) {
+    if (form.length > 0 && output.includes(form)) output = output.replaceAll(form, '[redacted]')
+  }
+  return output
+}
+
+function setHeader(headers: Record<string, string>, name: string, value: string): void {
+  const lower = name.toLowerCase()
+  for (const existing of Object.keys(headers)) if (existing.toLowerCase() === lower) delete headers[existing]
+  headers[name] = value
+}
+
+function isJsonContentType(contentType: string | null): boolean {
+  const mime = contentType?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  return mime === 'application/json' || mime.endsWith('+json')
+}
+
+export async function executeRestRequest(
+  target: ValidatedRestTarget,
+  options: {
+    config: RestInstanceConfig; callerHeaders: readonly [string, string][]
+    body?: { content: string | Uint8Array, isJson?: boolean }
+    timeoutMs?: number; maxResponseBytes?: number; includeHeaders?: boolean; signal?: AbortSignal
+  },
+): Promise<{ response: RestCallResponse, serialized: string }> {
+  const { config } = options
+  const timeoutMs = options.timeoutMs ?? config.timeoutMs
+  if (timeoutMs > config.timeoutMs) throw new ArtiumError('INVALID_INPUT', `Requested timeout exceeds instance limit (${config.timeoutMs} ms).`)
+  const maxResponseBytes = options.maxResponseBytes ?? config.maxResponseBytes
+  if (maxResponseBytes > config.maxResponseBytes) throw new ArtiumError('INVALID_INPUT', `Requested max-bytes exceeds instance limit (${config.maxResponseBytes} bytes).`)
+  const headers: Record<string, string> = { ...config.defaultHeaders }
+  for (const [name, value] of options.callerHeaders) setHeader(headers, name, value)
+  if (options.body?.isJson && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json'
+  switch (config.auth.type) {
+    case 'none': break
+    case 'bearer': setHeader(headers, 'Authorization', `Bearer ${config.auth.token}`); break
+    case 'api-key':
+    case 'basic':
+    case 'oauth2-client-credentials': throw new ArtiumError('UPSTREAM_AUTH_ERROR', `Auth type ${config.auth.type} is not enabled in this slice.`)
+    default: assertNever(config.auth)
+  }
+  const fetched = await boundedFetch(new URL(target.url.href), {
+    method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes, signal: options.signal,
+  })
+  const contentType = fetched.headers.get('content-type')
+  let body: unknown = null
+  if (fetched.status !== 204 && target.method !== 'HEAD' && fetched.bytesRead > 0) {
+    const decoded = new TextDecoder('utf-8', { fatal: false }).decode(fetched.rawBytes)
+    if (!fetched.truncated && isJsonContentType(contentType)) {
+      try { body = JSON.parse(decoded) } catch { body = decoded }
+    } else body = decoded
+  }
+  const responseHeaders = options.includeHeaders ? Object.fromEntries([...fetched.headers.entries()].map(([k, v]) => [k, k.toLowerCase() === 'set-cookie' ? '[redacted]' : v])) : undefined
+  const envelope: RestCallResponse = {
+    status: fetched.status, ok: fetched.status >= 200 && fetched.status < 300, contentType,
+    ...(responseHeaders ? { headers: responseHeaders } : {}),
+    truncated: fetched.truncated, bytesRead: fetched.bytesRead, body,
+  }
+  const secrets = collectRestSecrets(config.auth)
+  const scrubbed = scrubRestSecrets(JSON.stringify(envelope), secrets)
+  if (new SecretScanner(secrets).scan('stdout', Buffer.from(scrubbed, 'utf8'))) throw new ArtiumError('SECRET_IN_OUTPUT')
+  return { response: JSON.parse(scrubbed) as RestCallResponse, serialized: `${scrubbed}\n` }
+}
+
+export interface RestExecutionContext {
+  requestId: string; clientAddress: string | null; delegationId: string | null; signal?: AbortSignal; audit: Audit
+}
+
+export interface RestAdapter extends Adapter<RestInstanceConfig> {
+  execute(args: readonly string[], userId: string, input: RunnerInput, context: RestExecutionContext):
+    Promise<RunnerResult & { instance?: string, credentialId?: string }>
+}
+
+export function isRestAdapter(adapter: Adapter<unknown>): adapter is RestAdapter {
+  return adapter.name === 'rest-axi' && 'execute' in adapter && typeof (adapter as Partial<RestAdapter>).execute === 'function'
+}
+
+const jsonResult = (stdout: string, started: number, extra?: { instance?: string, credentialId?: string }) => ({
+  stdout, stderr: '', exitCode: 0, durationMs: Date.now() - started,
+  outputBytes: { stdout: Buffer.byteLength(stdout, 'utf8'), stderr: 0 },
+  timedOut: false, truncated: { stdout: false, stderr: false }, ...extra,
+})
+
+export function createRestAdapter(
+  db: Database.Database,
+  store: Pick<CredentialStore, 'listInstances' | 'readCredential'>,
+  environment: NodeJS.ProcessEnv = process.env,
+): RestAdapter {
+  const allowInsecureHttp = () => isInsecureHttpAllowed(environment)
+  const credentialSchema = createRestInstanceConfigSchema({ allowInsecureHttp: allowInsecureHttp() })
+  const parseConfig = (raw: unknown): RestInstanceConfig => {
+    const parsed = createRestInstanceConfigSchema({ allowInsecureHttp: allowInsecureHttp() }).safeParse(raw)
+    if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
+    return parsed.data
+  }
+  const grantedEnabled = (userId: string): CredentialInstance[] =>
+    store.listInstances('rest-axi').filter(instance => instance.enabled && instanceGranted(db, userId, 'rest-axi', instance.id))
+  const requireInstance = (userId: string, name: string): CredentialInstance => {
+    const found = grantedEnabled(userId).find(instance => instance.name === name)
+    if (!found) throw new ArtiumError('INSTANCE_NOT_FOUND')
+    return found
+  }
+
+  return {
+    name: 'rest-axi', executable: 'rest-axi', credentialSchema, timeoutMs: restAxiDefaults.timeoutMs,
+    blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['call'],
+    sensitiveArguments: () => ({ flags: ['-H', '--header', '-q', '--query', '-d', '--body', '--json'], positions: [] }),
+    validateArgs(args, input) {
+      const parsed = parseRestArgs(args, input)
+      if (parsed.command === 'call') canonicalizeRestPath(parsed.rawPath)
+      if (parsed.command === 'help') return { help: true }
+    },
+    classify(args, input) {
+      const parsed = parseRestArgs(args, input)
+      return parsed.command === 'call'
+        ? { command: 'call', effect: ['GET', 'HEAD', 'OPTIONS'].includes(parsed.method) ? 'read' : 'write' }
+        : { command: parsed.command, effect: 'read' }
+    },
+    async prepare() { throw new ArtiumError('TOOL_NOT_GRANTED') },
+    async prepareForCaller() { throw new ArtiumError('INTERNAL_ERROR') },
+    async execute(args, userId, input, context) {
+      const started = Date.now()
+      const parsed = parseRestArgs(args, input)
+      if (parsed.command === 'help') {
+        return jsonResult('Usage: artium-axi rest-axi list | describe <instance> | call <instance> <METHOD> <path> [flags]\n', started)
+      }
+      if (parsed.command === 'list') {
+        const instances: RestListEntry[] = grantedEnabled(userId).map(instance => {
+          const config = parseConfig(store.readCredential(instance))
+          return {
+            name: instance.name, description: instance.description, baseUrl: config.baseUrl, authType: config.auth.type,
+            hasDocs: config.docsUrls.length > 0 || config.openApiUrl !== undefined,
+            hasSkill: Boolean(config.skill), hasFilters: config.allowPatterns.length > 0 || config.denyPatterns.length > 0,
+          }
+        })
+        return jsonResult(`${JSON.stringify({ instances })}\n`, started)
+      }
+      if (parsed.command === 'describe') {
+        const instance = requireInstance(userId, parsed.instance)
+        const config = parseConfig(store.readCredential(instance))
+        const output: RestDescribeOutput = {
+          name: instance.name, description: instance.description, baseUrl: config.baseUrl,
+          auth: sanitizeAuthForDescribe(config.auth), defaultHeaders: config.defaultHeaders,
+          allowPatterns: config.allowPatterns, denyPatterns: config.denyPatterns, docsUrls: config.docsUrls,
+          ...(config.openApiUrl !== undefined ? { openApiUrl: config.openApiUrl } : {}),
+          ...(config.skill !== undefined ? { skill: config.skill } : {}),
+          timeoutMs: config.timeoutMs, maxResponseBytes: config.maxResponseBytes,
+        }
+        return jsonResult(`${JSON.stringify(output)}\n`, started, { instance: instance.name, credentialId: instance.id })
+      }
+      canonicalizeRestPath(parsed.rawPath)
+      const instance = requireInstance(userId, parsed.instance)
+      const config = parseConfig(store.readCredential(instance))
+      validateCallerHeaders(parsed.headers, config.auth)
+      const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query })
+      const bodyContent = parsed.body?.content ?? ''
+      const auditIdentity = {
+        userId, delegationId: context.delegationId, tool: 'rest-axi' as const,
+        requestId: context.requestId, clientAddress: context.clientAddress, credentialId: instance.id, instance: instance.name,
+      }
+      context.audit.record({
+        ...auditIdentity, event: 'raw-api', outcome: 'allowed', route: target.canonicalPath,
+        method: target.method, path: target.canonicalPath,
+        query: target.query.map(([name, value]) => ({ name, sha256: sha256(value) })),
+        bodySha256: sha256(bodyContent), bodyBytes: Buffer.byteLength(bodyContent),
+      })
+      const { response, serialized } = await executeRestRequest(target, {
+        config, callerHeaders: parsed.headers,
+        body: parsed.body ? { content: parsed.body.content, isJson: parsed.body.kind === 'json' } : undefined,
+        timeoutMs: parsed.timeoutMs, maxResponseBytes: parsed.maxResponseBytes, includeHeaders: parsed.includeHeaders, signal: context.signal,
+      })
+      context.audit.record({ ...auditIdentity, event: 'raw-api-result', outcome: 'success', upstreamStatus: response.status, exitCode: 0 })
+      return jsonResult(serialized, started, { instance: instance.name, credentialId: instance.id })
+    },
+  }
+}

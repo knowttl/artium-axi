@@ -5,6 +5,7 @@ import { decode, encode } from '@toon-format/toon'
 import { parseRunRequest, runInputSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
+import { isRestAdapter } from '../adapters/rest.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
@@ -253,6 +254,36 @@ export async function runTool<Credential>(
     }
     try {
       if (resolutionFailure) throw resolutionFailure.error
+      if (isRestAdapter(adapter)) {
+        let restMeta: { instance?: string, credentialId?: string } = {}
+        const executed = await observe(async () => {
+          const outcome = await adapter.execute(args, userId, input, {
+            requestId: context.requestId,
+            clientAddress: context.clientAddress,
+            delegationId,
+            signal: context.signal,
+            audit,
+          })
+          restMeta = { instance: outcome.instance, credentialId: outcome.credentialId }
+          return outcome
+        })
+        const restIdentity = {
+          ...identity,
+          credentialId: restMeta.credentialId ?? identity.credentialId,
+          instance: restMeta.instance ?? identity.instance,
+        }
+        recordTerminal({
+          ...restIdentity,
+          event: 'run-terminal',
+          action: 'unknown',
+          outcome: 'completed',
+          exitCode: executed.exitCode,
+          errorCode: null,
+          durationMs: executed.durationMs,
+          outputBytes: executed.outputBytes,
+        })
+        return { ...executed, instance: restMeta.instance }
+      }
       const prepared = adapter.prepareForCaller ? await adapter.prepareForCaller(args, userId, input)
         : await adapter.prepare(args, reference!, input, { rawReadWrites })
       const awxRequiresPreview = adapter.name === 'awx-axi' && !prepared.invocation?.help

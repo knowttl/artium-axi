@@ -41,6 +41,15 @@ export async function toolInput(tool: string, original: string[]) {
   }
   const args = tool === 'gitea-axi' ? normalizeGiteaFileArguments(original) : [...original]
   const input: RunInput = {}
+  if (tool === 'rest-axi' && args[0] === 'call' && !args.some(arg => ['--help', '-h'].includes(arg))) {
+    for (let index = 4; index < args.length; index++) {
+      if (args[index] === '-f') args[index] = '--file'
+      else if (args[index].startsWith('-f=')) args[index] = `--file=${args[index].slice(3)}`
+    }
+    if (args.includes('--stdin')) {
+      input.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin')).toString('utf8')
+    }
+  }
   if (tool === 'proxmox-axi' && args.includes('--protected-input') && !args.includes('--help')) {
     if (process.stdin.isTTY) throw new ArtiumError('UNSUPPORTED_INPUT', 'Pipe a private JSON object with api and secrets fields on stdin.')
     input.stdin = (await readBounded(process.stdin, 65536, '--protected-input with closed stdin')).toString('utf8')

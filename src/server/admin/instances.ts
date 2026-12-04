@@ -22,6 +22,7 @@ const testGuide = {
   'ssh-axi': 'doctor <granted-host> through the signed-in CLI; no shared tenant credential test is available',
   'technitium-axi': 'Technitium user session get (authenticated read)',
   'ha-axi': 'Home Assistant doctor (authenticated GET /api/config)',
+  'rest-axi': 'Per-instance REST API configuration',
   'shodan-axi': 'Shodan API information (authenticated read)',
   'gitea-axi': 'Gitea doctor',
   'kubernetes-axi': 'Kubernetes pod read',
@@ -37,7 +38,7 @@ const testGuide = {
   'falcon-axi': 'Falcon auth status', 'vectra-axi': 'Vectra health list', 'az-axi': 'Azure account list',
   'mg-axi': 'Graph entra user list --limit 1', 'ldap-axi': 'LDAP auth status',
 }
-const endpointFields = ['origin', 'url', 'host', 'org', 'tenantId', 'region']
+const endpointFields = ['origin', 'baseUrl', 'url', 'host', 'org', 'tenantId', 'region']
 
 type Tool = z.infer<typeof adminToolSchema>
 type Instance = z.infer<typeof adminInstanceSchema>
