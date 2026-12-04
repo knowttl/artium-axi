@@ -309,8 +309,8 @@ const expectedProductionRoutes: readonly string[] = [
   'POST /v1/transfers/gitea/cancel', 'POST /v1/transfers/gitea/execute', 'POST /v1/transfers/gitea/prepare', 'POST /v1/transfers/gitea/receipt', 'POST /v1/transfers/gitea/retrieve', 'POST /v1/transfers/gitea/status',
   'POST /v1/transfers/hybrid/cancel', 'POST /v1/transfers/hybrid/execute', 'POST /v1/transfers/hybrid/prepare', 'POST /v1/transfers/hybrid/receipt', 'POST /v1/transfers/hybrid/retrieve', 'POST /v1/transfers/hybrid/status',
   'POST /v1/transfers/mg/cancel', 'POST /v1/transfers/mg/execute', 'POST /v1/transfers/mg/prepare', 'POST /v1/transfers/mg/receipt', 'POST /v1/transfers/mg/retrieve', 'POST /v1/transfers/mg/status',
-  'PUT /v1/admin/roles/:id/tools', 'PUT /v1/admin/roles/:id/tools/:tool/instances', 'PUT /v1/admin/roles/:id/tools/:tool/raw-api', 'PUT /v1/admin/tools/:tool/credential', 'PUT /v1/admin/tools/:tool/instances/:name/credential', 'PUT /v1/admin/tools/:tool/raw-api/routes',
-  'PUT /v1/admin/tools/:tool/user-grants', 'PUT /v1/admin/tools/awx-axi/origin', 'PUT /v1/admin/users/:id/roles', 'PUT /v1/tools/kubernetes-axi/workspaces/:id/files/*',
+  'PUT /v1/admin/roles/:id/tools', 'PUT /v1/admin/roles/:id/tools/:tool/instances', 'PUT /v1/admin/roles/:id/tools/:tool/raw-api', 'PUT /v1/admin/roles/:id/tools/:tool/writes', 'PUT /v1/admin/tools/:tool/credential', 'PUT /v1/admin/tools/:tool/instances/:name/credential',
+  'PUT /v1/admin/tools/:tool/raw-api/routes', 'PUT /v1/admin/tools/:tool/user-grants', 'PUT /v1/admin/tools/awx-axi/origin', 'PUT /v1/admin/users/:id/roles', 'PUT /v1/tools/kubernetes-axi/workspaces/:id/files/*',
 ]
 
 describe('plugin security contract', () => {

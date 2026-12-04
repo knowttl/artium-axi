@@ -6,12 +6,12 @@ import { shodanProfile } from '../../src/server/adapters/shodan.js'
 import { toolPaths } from '../../src/server/config.js'
 import { shodanNativePreview } from '../../src/server/shodan-preview.js'
 import { ShodanWorker } from '../../src/server/shodan-worker.js'
-import { withFakeService } from './fixture.js'
+import { startWorkerAndWait, withManagedShodanWorker } from './shodan-worker-stop.js'
 
 test('packaged stream worker receives fake vendor events and cleans its private profile on stop', async () => {
   const packageRoot = process.env.SHODAN_AXI_PACKAGE_DIR
   if (!packageRoot) throw new Error('SHODAN_AXI_PACKAGE_DIR must name the installed package')
-  await withFakeService(async ({ directory, send }) => {
+  await withManagedShodanWorker<ShodanWorker>(async ({ directory, send, setActiveWorker, stopActiveWorker }) => {
     const previous = toolPaths['shodan-axi'], privateDir = join(directory, 'worker')
     Object.assign(toolPaths, { 'shodan-axi': join(packageRoot, 'bin/shodan-axi.js') })
     const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 10000, idleTimeout: 10000 },
@@ -27,9 +27,9 @@ test('packaged stream worker receives fake vendor events and cleans its private 
       const worker = new ShodanWorker({ directory: privateDir, input, confirmation, profile: profile(), signal: controller.signal,
         configuredCaPem: ca, authorize: () => {}, onReady: () => {}, onLoss: () => {}, onClosed: summary => summaries.push(summary),
         onEvent: value => { events.push(value); received() } })
-      const running = worker.start()
-      await event
-      await worker.stop()
+      setActiveWorker(worker)
+      const { running } = await startWorkerAndWait(worker, event, 'Shodan worker exited before emitting an event')
+      await stopActiveWorker()
       await running
       expect(events).toMatchObject([{ ip_str: '192.0.2.1', port: 443 }])
       expect(JSON.stringify(events)).not.toContain('CANARY-')
@@ -38,6 +38,8 @@ test('packaged stream worker receives fake vendor events and cleans its private 
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([
         { method: 'GET', path: '/shodan/banners', canaryReceived: true, parameters: ['key', 't', 'debug'] },
       ])
-    } finally { Object.assign(toolPaths, { 'shodan-axi': previous }) }
-  }, undefined, { port: 443, hosts: ['localhost', 'api.shodan.io', 'stream.shodan.io'] })
+    } finally {
+      try { await stopActiveWorker() } finally { Object.assign(toolPaths, { 'shodan-axi': previous }) }
+    }
+  })
 }, 120000)

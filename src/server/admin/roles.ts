@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
 import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { Adapter } from '../adapters/types.js'
 import { describe, rawApiModeWords, toolProducts, toolState } from './design/status.js'
 import { initials } from './chrome.js'
 import { adminRead, lastChange } from './forms.js'
@@ -14,7 +15,7 @@ function roleCounts(db: Database.Database, table: 'user_roles' | 'role_rules' | 
   return new Map(rows.map(row => [row.id, row.count]))
 }
 
-export function registerRolesPages(shell: BrowserShell, db: Database.Database): void {
+export function registerRolesPages(shell: BrowserShell, db: Database.Database, adapters: readonly Adapter<unknown>[] = []): void {
   const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin/roles', async (request, reply) => {
     requireBrowserAdmin(request, false)
@@ -71,6 +72,9 @@ export function registerRolesPages(shell: BrowserShell, db: Database.Database): 
       }),
       rawApi: tools.filter(tool => tool.rawApi.modes.length > 0 && role.tools.includes(tool.name)).map(tool =>
         ({ name: tool.name, product: toolProducts[tool.name].name, mode: rawApiModeWords[tool.rawApi.mode].label, off: tool.rawApi.mode === 'off', allowed: role.rawApiTools.includes(tool.name) })),
+      writes: tools.filter(tool => adapters.some(adapter => adapter.name === tool.name && adapter.requiresRoleWriteGrant) && role.tools.includes(tool.name)).map(tool =>
+        ({ name: tool.name, product: toolProducts[tool.name].name, enabled: tool.writeAccess.enabled, operations: tool.writeAccess.allowedOperations.length,
+          allowed: role.writeTools.includes(tool.name) })),
       members: {
         people: members.users.map(user => ({ href: '/admin/users/' + encodeURIComponent(user.id), name: user.displayName, initials: initials(user.displayName), username: user.username,
           grants: [...new Set(user.roleGrants.filter(grant => grant.roleId === role.id).map(grant => grant.origin === 'direct' ? 'direct' as const : 'rule' as const))].map(origin => describe('grant', origin)),

@@ -190,6 +190,7 @@ export class ToolHealth {
       instance: target && store?.listInstances(tool).find(instance => instance.id === target.id)?.name || null }
     try {
       if (tool === 'ssh-axi') throw new ArtiumError('INVALID_INPUT', 'SSH authentication is checked per host.', 'Run artium-axi ssh-axi doctor <host> as a caller with a shell grant.')
+      if (tool === 'rest-axi') throw new ArtiumError('INVALID_INPUT', 'REST API instances are checked per instance.', 'Use artium-axi rest-axi describe <instance> or call <instance> as a granted caller.')
       reference = this.resolve(tool, credentialId)
       if (!adapter) throw new ArtiumError('TOOL_DISABLED')
       if (!reference) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')

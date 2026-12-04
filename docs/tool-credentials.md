@@ -580,7 +580,9 @@ See the [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) fo
 Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assistant administrator account in the managed credential editor.
 Artium encrypts the token and supplies a private SecretRef for each invocation.
 To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
-There are no native settings; raw writes follow [Raw API access](safety.md#raw-api-access).
+Dedicated writes default off and use native settings `writes.allowWrites` and `writes.operations`, configured in the tool's **Write permissions** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
+Each role that runs dedicated writes also needs the Home Assistant role write grant for the selected instance, configured on the role's page in **Roles** (or `PUT /v1/admin/roles/:id/tools/ha-axi/writes`) alongside its instance scope (`PUT /v1/admin/roles/:id/tools/ha-axi/instances`).
+Raw `api` and `ws` writes follow [Raw API access](safety.md#raw-api-access).
 
 See [Home Assistant commands](commands.md#home-assistant) and the [supported capability boundary](safety.md#home-assistant).
 

@@ -2,16 +2,16 @@
   "generatedBy": "scripts/ha-inventory.ts",
   "tool": "ha-axi",
   "package": "@knowttl/ha-axi",
-  "version": "0.1.0-alpha.0",
-  "integrity": "sha512-xSkP3GrINu3iNe6g3YPKdz6SAAJrgRoOMNMmU4YVHCF5G+JQcLRi7CVOs5dFFbLmIVcHA1zTRKG/y9uReEcjAw==",
+  "version": "0.1.0-alpha.6",
+  "integrity": "sha512-CC9ex5v06NKlLUwL9pUz+e37PcBDqwuawZa02zS7zrzh4YfNwNSbxCm2t6h2RMI2GfnFUYxmngGda6vv6PD0tQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "1a461be2eae2fdaf462ac7973adab9e3b2b4e1d0ce935420ad8d500b907964ae"
+      "sha256": "ad2e67b50aafee45ee1cc30fc668d544a05090b653384e8f2f2cce3b9177979b"
     },
     {
       "path": "artium-inventory.json",
-      "sha256": "1a451dd549ef45fb75bdb0a7054420a9483fdeb054f90a4516cbdbb89343f385"
+      "sha256": "eb5645a8ee8e213f4c473221c23cffaaf5f951805f7b02d22e1e362de3d84d78"
     },
     {
       "path": "axi-credential.schema.json",
@@ -19,15 +19,15 @@
     },
     {
       "path": "skills/ha-axi/SKILL.md",
-      "sha256": "3d1f8ceb8996a1416b1f8df11507a4f5ffa5586f50477cab49f075edfb243e71"
+      "sha256": "59932f2c4959dc31eee5cb6562d9beee4a9f4420d47a2f2c4e54bd74d53f2dd8"
     },
     {
       "path": "dist/cli.js",
-      "sha256": "a48b13dcbf87dbe179e6772504fe3f02cb6e4b1ea86cd7d8e94ae73ee600a6f6"
+      "sha256": "f3c68dce89cd5e98a9a4c521878c5bd4b317a68425d38dd2384818d00b66eed2"
     },
     {
       "path": "dist/core/output/command.js",
-      "sha256": "1ffc95fbd2a5a835eb0b06c36ba6369a94cf19aa905a1c9c30a920206d214fba"
+      "sha256": "50a2140ff5767388116f04db894e0096ad407ae128999e5668116e4377fa9d98"
     },
     {
       "path": "dist/core/credentials/config.js",
@@ -35,11 +35,27 @@
     },
     {
       "path": "dist/core/transport/rest.js",
-      "sha256": "3b33fcb3f72d439d0fafc15e620ea7e10ed76b67490b70609ea868542d8dde08"
+      "sha256": "f5db1f1d1fb6f41163578349d4c95716abdf32bc1582d07722d7155814ac9ba2"
     },
     {
       "path": "dist/core/transport/ws.js",
-      "sha256": "7f69d2b1065b10e094c94d8122ba6c39ac1cd42039cb49147dfde859a47551c5"
+      "sha256": "6ad79acd3fb272a3095431b7fd20271d3bcb7900a1bed0fe0daee5c6aa8a33e7"
+    },
+    {
+      "path": "dist/core/transport/mutate.js",
+      "sha256": "689cea06dfc9e22aed09949045e44d27be4030f625478cfe249ffee26ca25e84"
+    },
+    {
+      "path": "dist/core/transport/mutate-ws.js",
+      "sha256": "5458424399191cba6a7be32bf1854a45bca48dbda8dfd7b6851604bef6d46249"
+    },
+    {
+      "path": "dist/core/writes/coordinator.js",
+      "sha256": "6ed52f36ed88cc2285bf775f8433cf65e51dc754704fdb6e1650378c7a1a858c"
+    },
+    {
+      "path": "dist/core/writes/journal.js",
+      "sha256": "90184cd81ec82f6f970b1e6494bd046f7d33215df7956f93bd7296033085ad82"
     },
     {
       "path": "dist/core/writes/passthrough.js",
@@ -51,7 +67,39 @@
     },
     {
       "path": "dist/features/diagnostics/commands.js",
-      "sha256": "f3438a68182ce82733515eaa7907edc960e083968e4655eeb0c688d24cbf9570"
+      "sha256": "e0221872f22d3ee14fa8f8a1cafdb9899d124cad5762779f876e02391b6fc805"
+    },
+    {
+      "path": "dist/features/states/commands.js",
+      "sha256": "30ba80ed8b4fe9165db7d1d50900275e52f1897bef49b55f290a7b54e121c457"
+    },
+    {
+      "path": "dist/features/actions/commands.js",
+      "sha256": "e6cbec5dbeaa3b163c1409df4b2e758f8b2d96bb7b804cca56d857f40d8d0b01"
+    },
+    {
+      "path": "dist/features/automations/commands.js",
+      "sha256": "c8c3500bc52259bc4bf9fc6830cd4695f5858555b121d30ad9e6a4fdcf1e8f76"
+    },
+    {
+      "path": "dist/features/stored-configs/resource.js",
+      "sha256": "20d3b6bd89a66fc84b4df4590d4e0bc139417152f0c0f2eba5aae9243d760914"
+    },
+    {
+      "path": "dist/features/registries/resource.js",
+      "sha256": "a80cd903457acc0878757ef3b4084578b616f46674656ed0788e8eab1644f5f9"
+    },
+    {
+      "path": "dist/features/helpers/commands.js",
+      "sha256": "c73906f2d33e1e9b813152a9a37e87fb0523fcbb62da821f02f6839d4b50abb9"
+    },
+    {
+      "path": "dist/features/helpers/types.js",
+      "sha256": "6f8dd0c0014c9435520206c898534d6b0f94b337a97b8f2f12d836fff96f7de6"
+    },
+    {
+      "path": "dist/features/dashboards/commands.js",
+      "sha256": "526fb9d8117ff41629367b0fd86cebc5f28a0bd7f8baf5ef5df701bcfe72f403"
     },
     {
       "path": "dist/features/raw/classify.js",
@@ -59,7 +107,7 @@
     },
     {
       "path": "dist/features/raw/commands.js",
-      "sha256": "bc88099a1cd420122c44a2021c336dc0f1cad1f14a29863e9284fd900a086140"
+      "sha256": "41dae317f72250f6a3fc852ca96be87faf62232f4a6447c799b58935865b1833"
     }
   ],
   "credentialSchema": {
@@ -153,7 +201,121 @@
     "title": "Home Assistant credential profile",
     "description": "AXI Credential Standard v2 hosted profile. Secret values must be references; hosted profiles are HTTPS-only and never carry allowInsecureHttp."
   },
+  "writeOperations": [
+    "actions.call",
+    "automations.delete",
+    "automations.write",
+    "dashboards.delete",
+    "dashboards.write",
+    "events.fire",
+    "helpers.create",
+    "helpers.delete",
+    "helpers.update",
+    "registries.delete",
+    "registries.write",
+    "scenes.delete",
+    "scenes.write",
+    "scripts.delete",
+    "scripts.write",
+    "states.set"
+  ],
   "commands": [
+    {
+      "command": "actions list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "domain": "value"
+      }
+    },
+    {
+      "command": "actions call",
+      "effect": "write",
+      "grantId": "actions.call",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value",
+        "return-response": "boolean"
+      }
+    },
+    {
+      "command": "events fire",
+      "effect": "write",
+      "grantId": "events.fire",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "automations list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "automations get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "automations traces",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "automations trace-get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "automations create",
+      "effect": "write",
+      "grantId": "automations.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "automations update",
+      "effect": "write",
+      "grantId": "automations.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "automations delete",
+      "effect": "write",
+      "grantId": "automations.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
     {
       "command": "help",
       "effect": "read",
@@ -194,6 +356,79 @@
       "effect": "read",
       "flags": {
         "help": "boolean"
+      }
+    },
+    {
+      "command": "dashboards list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "dashboards get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "url-path": "value"
+      }
+    },
+    {
+      "command": "dashboards resources",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "dashboards create",
+      "effect": "write",
+      "grantId": "dashboards.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "dashboards update",
+      "effect": "write",
+      "grantId": "dashboards.write",
+      "flags": {
+        "help": "boolean",
+        "url-path": "value",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "dashboards save",
+      "effect": "write",
+      "grantId": "dashboards.write",
+      "flags": {
+        "help": "boolean",
+        "url-path": "value",
+        "replace-strategy": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "dashboards delete",
+      "effect": "write",
+      "grantId": "dashboards.delete",
+      "flags": {
+        "help": "boolean",
+        "url-path": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
       }
     },
     {
@@ -243,6 +478,55 @@
       }
     },
     {
+      "command": "helpers list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "type": "value"
+      }
+    },
+    {
+      "command": "helpers create",
+      "effect": "write",
+      "grantId": "helpers.create",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "helpers update",
+      "effect": "write",
+      "grantId": "helpers.update",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value",
+        "clear-icon": "boolean",
+        "clear-initial": "boolean",
+        "clear-maximum": "boolean",
+        "clear-minimum": "boolean",
+        "clear-pattern": "boolean",
+        "clear-unit_of_measurement": "boolean"
+      }
+    },
+    {
+      "command": "helpers delete",
+      "effect": "write",
+      "grantId": "helpers.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
       "command": "api",
       "effect": "passthrough",
       "flags": {
@@ -261,6 +545,304 @@
         "help": "boolean",
         "payload-file": "value",
         "timeout": "value"
+      }
+    },
+    {
+      "command": "registries entities list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "domain": "value",
+        "area": "value",
+        "device": "value",
+        "label": "value"
+      }
+    },
+    {
+      "command": "registries entities update",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries devices list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "area": "value",
+        "label": "value",
+        "manufacturer": "value"
+      }
+    },
+    {
+      "command": "registries devices update",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries areas list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "floor": "value",
+        "label": "value"
+      }
+    },
+    {
+      "command": "registries areas create",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries areas update",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries areas delete",
+      "effect": "write",
+      "grantId": "registries.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries floors list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "registries floors create",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries floors update",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries floors delete",
+      "effect": "write",
+      "grantId": "registries.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries labels list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "registries labels create",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries labels update",
+      "effect": "write",
+      "grantId": "registries.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "registries labels delete",
+      "effect": "write",
+      "grantId": "registries.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "states list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean",
+        "domain": "value"
+      }
+    },
+    {
+      "command": "states get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "states set",
+      "effect": "write",
+      "grantId": "states.set",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "scripts list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "scripts get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "scripts create",
+      "effect": "write",
+      "grantId": "scripts.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "scripts update",
+      "effect": "write",
+      "grantId": "scripts.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "scripts delete",
+      "effect": "write",
+      "grantId": "scripts.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "scenes list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "scenes get",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
+      }
+    },
+    {
+      "command": "scenes create",
+      "effect": "write",
+      "grantId": "scenes.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "scenes update",
+      "effect": "write",
+      "grantId": "scenes.write",
+      "flags": {
+        "help": "boolean",
+        "payload-file": "value",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
+      }
+    },
+    {
+      "command": "scenes delete",
+      "effect": "write",
+      "grantId": "scenes.delete",
+      "flags": {
+        "help": "boolean",
+        "execute": "boolean",
+        "confirm": "value",
+        "request-id": "value"
       }
     }
   ],
@@ -306,25 +888,75 @@
   ],
   "discovery": {
     "commands": [
+      "actions list",
+      "actions call",
+      "events fire",
+      "automations list",
+      "automations get",
+      "automations traces",
+      "automations trace-get",
+      "automations create",
+      "automations update",
+      "automations delete",
       "help",
       "auth status",
       "profile list",
       "doctor",
       "status",
       "config check",
+      "dashboards list",
+      "dashboards get",
+      "dashboards resources",
+      "dashboards create",
+      "dashboards update",
+      "dashboards save",
+      "dashboards delete",
       "logs list",
       "repairs list",
       "integrations list",
       "template render",
       "history get",
       "logbook list",
+      "helpers list",
+      "helpers create",
+      "helpers update",
+      "helpers delete",
       "api",
-      "ws"
+      "ws",
+      "registries entities list",
+      "registries entities update",
+      "registries devices list",
+      "registries devices update",
+      "registries areas list",
+      "registries areas create",
+      "registries areas update",
+      "registries areas delete",
+      "registries floors list",
+      "registries floors create",
+      "registries floors update",
+      "registries floors delete",
+      "registries labels list",
+      "registries labels create",
+      "registries labels update",
+      "registries labels delete",
+      "states list",
+      "states get",
+      "states set",
+      "scripts list",
+      "scripts get",
+      "scripts create",
+      "scripts update",
+      "scripts delete",
+      "scenes list",
+      "scenes get",
+      "scenes create",
+      "scenes update",
+      "scenes delete"
     ],
     "example": [
       "status"
     ],
-    "help": "Managed Home Assistant reads and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nProfile changes, config path, native journal commands and configuration overrides are unavailable.\n"
+    "help": "Managed Home Assistant reads, confirmed dedicated writes and open api and ws passthroughs. Run artium-axi ha-axi help for the native command list.\nDedicated writes preview without --execute and require administrator write enablement, the matching grant ID and --execute --confirm <digest> to execute with the native intent journal.\nRaw api and ws writes pass through when the Raw API mode, grants and route policy allow them. Artium refuses writes under a read-only token, read grant or read-only instance. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write.\nProfile changes, config path, native journal commands and configuration overrides are unavailable.\n"
   },
   "adapterBoundary": {
     "inputFileFlags": [
