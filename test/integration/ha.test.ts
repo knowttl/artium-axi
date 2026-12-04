@@ -329,6 +329,9 @@ test('dedicated writes keep preview, execute, intent journal and refuse read-onl
 
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
       .run(JSON.stringify({ writes: { allowWrites: true, operations: allGrants } }))
+    const refusedNoRoleWrite = await run(headers, { args: [...samples[0].args, '--execute', '--confirm', '1.0'], files: samples[0].files })
+    expect(refusedNoRoleWrite.json().error?.code, refusedNoRoleWrite.body).toBe('FLAG_BLOCKED')
+    db.prepare("UPDATE role_tools SET writes = 1 WHERE role_id = 'synthetic-role' AND tool = 'ha-axi'").run()
     const delegated = (readOnly: boolean, commands: string[]) => {
       const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
         scope: { tools: [{ tool: 'ha-axi', commands }] } }, [adapter])
@@ -365,5 +368,46 @@ test('dedicated writes keep preview, execute, intent journal and refuse read-onl
     const journalLines = readFileSync(join(directory, 'ha-writes.log'), 'utf8').trim().split('\n').map(line => JSON.parse(line) as { kind: string })
     expect(journalLines.filter(entry => entry.kind === 'intent')).toHaveLength(samples.length)
     expect(journalLines.filter(entry => entry.kind === 'outcome')).toHaveLength(samples.length)
+  })
+})
+
+test('a read-granted role can list states but cannot execute an administrator-enabled states.set on a writable instance', async () => {
+  await withHomeAssistant(async ({ app, db, headers, store, evidence }) => {
+    const run = (payload: { args: string[], files?: { name: string, contentBase64: string }[], instance?: string }) =>
+      app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload })
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
+      .run(JSON.stringify({ writes: { allowWrites: true, operations: ['states.set'] } }))
+    const listed = await run({ args: ['states', 'list', '--domain', 'light'] })
+    expect(listed.statusCode, listed.body).toBe(200)
+    expect(listed.json().exitCode, listed.json().stdout).toBe(0)
+    expect(decode(listed.json().stdout)).toMatchObject({ count: 1 })
+
+    const setArgs = ['states', 'set', 'light.synthetic', 'on', '--payload-file', 'payload.json']
+    const files = [jsonUpload({ brightness: 120 })]
+    const preview = await run({ args: setArgs, files })
+    expect(preview.statusCode, preview.body).toBe(200)
+    const confirm = /^confirm: (\S+)$/m.exec(preview.json().stdout as string)?.[1]
+    expect(confirm).toBeTruthy()
+
+    const refused = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files })
+    expect(refused.json().error?.code, refused.body).toBe('FLAG_BLOCKED')
+    expect(homeAssistantRequests(await evidence()).filter(request => request.method === 'POST')).toEqual([])
+
+    const credential = store.readCredential(store.findInstance('ha-axi', 'default')!)
+    const secondary = store.createInstance('ha-axi', { name: 'secondary', description: '' }, credential, actor, Date.now())
+    db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(secondary.id)
+    db.exec(`INSERT INTO roles (id, name) VALUES ('secondary-writer', 'Secondary Writer');
+      INSERT INTO user_roles (user_id, role_id) VALUES ('${actor}', 'secondary-writer');
+      INSERT INTO role_tools (role_id, tool, writes, all_instances) VALUES ('secondary-writer', 'ha-axi', 1, 0)`)
+    db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('secondary-writer', 'ha-axi', ?)").run(secondary.id)
+
+    const refusedDefault = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files, instance: 'default' })
+    expect(refusedDefault.json().error?.code, refusedDefault.body).toBe('FLAG_BLOCKED')
+    expect(homeAssistantRequests(await evidence()).filter(request => request.method === 'POST')).toEqual([])
+
+    const allowedSecondary = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files, instance: 'secondary' })
+    expect(allowedSecondary.statusCode, allowedSecondary.body).toBe(200)
+    expect(allowedSecondary.json().exitCode, allowedSecondary.json().stdout).toBe(0)
+    expect(decode(allowedSecondary.json().stdout)).toMatchObject({ outcome: 'executed_verified' })
   })
 })

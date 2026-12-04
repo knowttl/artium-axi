@@ -113,6 +113,7 @@ export function createHaAdapter(source: SecretSource, writeLog?: string): Adapte
     authorizeOperation,
     rawApi: { commands: openPassthroughs, writes: true, help: (args, input) => haArguments(args, input).invocation.help },
     openPassthroughs,
+    requiresRoleWriteGrant: true,
     classify(args, input) {
       const classification = classifyCommand(inventory.commands, (a, i) => haArguments(a, i).invocation, args, input)
       return openPassthroughs.includes(classification.command) ? { ...classification, effect: haArguments(args, input).effect } : classification

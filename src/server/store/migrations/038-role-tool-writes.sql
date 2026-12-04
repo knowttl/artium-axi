@@ -1,0 +1,1 @@
+ALTER TABLE role_tools ADD COLUMN writes INTEGER NOT NULL DEFAULT 0 CHECK (writes IN (0, 1));

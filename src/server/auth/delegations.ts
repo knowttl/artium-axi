@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { createDelegationSchema, delegationScopeSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { checkToolPolicy, instanceGranted, rawApiCommand, rawApiGranted, rawApiModeAllows, rawApiRouteList } from '../policy/policy.js'
+import { checkToolPolicy, instanceGranted, rawApiCommand, rawApiGranted, rawApiModeAllows, rawApiRouteList, roleWriteGranted } from '../policy/policy.js'
 import { kubernetesRawDelete } from '../policy/raw-api.js'
 import { hashToken, revokeFamily } from './tokens.js'
 import proxmox from '../../../tools/inventories/proxmox-axi.json' with { type: 'json' }
@@ -240,6 +240,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
       { native_settings: string, raw_api_mode: string, raw_api_routes: string | null }
     const nativeWriteRoutes = adapter.name === 'kubernetes-axi' ? rawApiRouteList(row.raw_api_routes, 'write') : []
     const namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, JSON.parse(row.native_settings))
+    const canNamedWrite = (id?: string) => namedWrites && (!adapter.requiresRoleWriteGrant || roleWriteGranted(db, userId, adapter.name, id))
     const apiInstances = new Map<string, { writes: ReadonlySet<string | undefined>, visible?: ReadonlySet<string | undefined> }>()
     const visibleInstances = new Set<string | undefined>()
     const passthroughWriteInstances = new Set<string | undefined>()
@@ -292,8 +293,9 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
       }
       commands.sort()
     }
-    return commands.length ? [{ adapter, readOnly: !namedWrites && !passthroughWriteInstances.size,
-      instanceReadOnly: (id: string) => !namedWrites && !passthroughWriteInstances.has(id), visibleInstances, commands, apiInstances }] : []
+    const hasNamedWrite = visibleInstances.size ? [...visibleInstances].some(id => canNamedWrite(id)) : canNamedWrite()
+    return commands.length ? [{ adapter, readOnly: !hasNamedWrite && !passthroughWriteInstances.size,
+      instanceReadOnly: (id: string) => !canNamedWrite(id) && !passthroughWriteInstances.has(id), visibleInstances, commands, apiInstances }] : []
   })
 }
 

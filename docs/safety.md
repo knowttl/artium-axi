@@ -522,14 +522,14 @@ The [reviewed inventory](../tools/inventories/ha-axi.json) lists the hosted comm
 Artium refuses `--config` and `--profile` before credential access.
 The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
 Diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards read commands always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
-Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) default off and require administrator write enablement with the matching grant ID in `writes.operations`.
-Dedicated writes preview without `--execute` (running with `HA_AXI_READ_ONLY=true`) and require `--execute --confirm <digest>` to dispatch with the tool's durable intent journal and readback verification.
+Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) default off and require administrator write enablement with the matching grant ID in `writes.operations` plus a role write grant for the selected instance.
+Dedicated writes preview without `--execute` (running with `HA_AXI_READ_ONLY=true`) and require `--execute --confirm <digest>` to dispatch with the tool's durable intent journal; commands whose targets support state inspection perform readback verification, while fire-and-forget writes such as `events fire` record `executed_unverified`.
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
 Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
 Raw passthrough writes need Raw API `read-writes` mode and a role raw grant for the instance.
 They send once without administrator Allow writes, preview, confirmation or a native journal.
 A read-only instance refuses dedicated and passthrough writes with `FLAG_BLOCKED`.
-Delegated calls require an exact command pick.
+Delegated `api` and `ws` passthrough calls require an exact command pick. Tool-wide delegated grants cover managed commands, including dedicated writes when the token is writable, the operation is enabled and the caller's role grants writes for the instance.
 A read-only token, a read grant or a passthrough pick without API writes refuses writes with `DELEGATED_SCOPE_DENIED`.
 A `ws` command has no HTTP path, so Artium refuses it whenever the route list for its effect is nonempty.
 Delegated discovery applies the same rule independently to WebSocket reads and writes.

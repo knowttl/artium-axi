@@ -698,6 +698,7 @@ export const adminInvitationRoutes = {
 export const adminRoleSchema = z.strictObject({ id: accountId, name: z.string().min(1), tools: z.array(toolSchema),
   instanceGrants: z.array(z.strictObject({ tool: toolSchema, instances: z.array(instanceNameSchema) })),
   rawApiTools: z.array(toolSchema),
+  writeTools: z.array(toolSchema),
   revision: z.number().int().positive(), updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable() })
 export const adminRolesResponseSchema = z.strictObject({ roles: z.array(adminRoleSchema), nextCursor: accountId.nullable() })
 export const adminRoleRoutes = {
@@ -724,6 +725,9 @@ export const adminRoleRoutes = {
       expectedRevision: z.number().int().positive() }).refine(input => input.scope === 'all' || input.instances.length > 0),
     response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'replace-role-tool-instances' },
   rawApi: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/raw-api',
+    input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
+    response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
+  writes: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/writes',
     input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
     response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
 } as const

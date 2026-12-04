@@ -57,6 +57,23 @@ export function rawApiGranted(db: Database.Database, userId: string, tool: ToolN
   `).get(userId, tool)
 }
 
+export function roleWriteGranted(db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean {
+  if (credentialId !== undefined) {
+    return !!db.prepare(`
+      SELECT 1 FROM user_roles
+      JOIN role_tools ON role_tools.role_id = user_roles.role_id
+      WHERE user_roles.user_id = ? AND role_tools.tool = ? AND role_tools.writes = 1 AND (role_tools.all_instances = 1 OR EXISTS (
+        SELECT 1 FROM role_tool_instances WHERE role_tool_instances.role_id = role_tools.role_id
+          AND role_tool_instances.tool = role_tools.tool AND role_tool_instances.credential_id = ?)) LIMIT 1
+    `).get(userId, tool, credentialId)
+  }
+  return !!db.prepare(`
+    SELECT 1 FROM user_roles
+    JOIN role_tools ON role_tools.role_id = user_roles.role_id
+    WHERE user_roles.user_id = ? AND role_tools.tool = ? AND role_tools.writes = 1 LIMIT 1
+  `).get(userId, tool)
+}
+
 export function rawApiCommand(adapter: Adapter<unknown>, command: string): boolean {
   return adapter.rawApi?.commands.some(prefix => command === prefix || command.startsWith(`${prefix} `)) ?? false
 }
