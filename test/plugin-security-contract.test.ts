@@ -244,6 +244,7 @@ const hookClassifiers: Record<string, readonly [string, (s: string) => boolean][
   onError: [['proxmoxStreamsOnError', s => s.includes('startsWith(prefix)')], ['shodanDenialsOnError', s => s.includes('prefixes.some')], ['kubernetesSessionsOnError', s => s.includes('/v1/tools/kubernetes-axi')], ['sshExecutionsOnError', s => s.includes('/v1/ssh/')], ['protectedResultTakeAudit', s => s.includes('protected-result-take')]],
   preClose: [['proxmoxStreamsPreClose', s => s.includes('leases.values')], ['shodanSessionsPreClose', s => s.includes('shutdown.map')], ['kubernetesWorkspacesPreClose', s => s.includes('workspaces.values')], ['kubernetesSessionsPreClose', s => s.includes('sessions.values') && s.includes('session.timer')], ['sshExecutionsPreClose', s => s.includes('connections.shutdown')], ['transferRoutesPreClose', s => s.includes('entries.values')], ['appPreClose', s => s.includes('proxmoxMonitor')], ['toolRunPreClose', s => s.includes('ownsProtectedResults')]],
   onClose: [['deviceOnClose', s => s.includes('requests.clear')], ['ssoOnClose', s => s.includes('pending.clear')]],
+  onReady: [['initializedOnReady', s => s.includes('initialized')], ['kubernetesWorkspacesOnReady', s => s.includes('await root')], ['appHealthOnReady', s => s.includes('health.start')], ['transferRoutesOnReady', s => s.includes('prepareArtifact')]],
 }
 function hookSourceNames(fns: readonly ((...args: unknown[]) => unknown)[]) {
   const session = new inspector.Session(), scripts = new Map<string, string>(), g = globalThis as Record<string, unknown>, key = '__artiumHookInspect'
@@ -261,7 +262,7 @@ const expectedMainHooks: Record<(typeof allHookTypes)[number], readonly string[]
   onSend: ['fastifyCookieOnSendHandler', 'confirmationGateOnSend', 'reconcileProxmox', 'abortRevokedDelegatedReads', 'proxmoxStreamsReconcile', 'shodanSessionsReconcile', 'shodanCollectionsReconcile', 'shodanWritesReconcile', 'shodanExportsReconcile', 'kubernetesWorkspacesReconcile', 'kubernetesSessionsReconcile', 'sshExecutionsReconcile', 'transferRoutesOnSend'],
   onResponse: ['browserLastSeen'], onError: ['proxmoxStreamsOnError', 'shodanDenialsOnError', 'kubernetesSessionsOnError', 'sshExecutionsOnError', 'protectedResultTakeAudit'], onTimeout: [], onRequestAbort: [], onClose: ['deviceOnClose', 'ssoOnClose'],
   preClose: ['proxmoxStreamsPreClose', 'shodanSessionsPreClose', 'kubernetesWorkspacesPreClose', 'kubernetesSessionsPreClose', 'sshExecutionsPreClose', 'transferRoutesPreClose', 'appPreClose'],
-  onReady: ['proxmox-streams', 'shodan-sessions', 'shodan-collections', 'shodan-writes', 'shodan-exports', 'kubernetes-workspaces', 'kubernetes-sessions', 'app', 'transfer-routes'], onListen: [], onRoute: [], onRegister: [],
+  onReady: ['proxmox-streams:initializedOnReady', 'shodan-sessions:initializedOnReady', 'shodan-collections:initializedOnReady', 'shodan-writes:initializedOnReady', 'shodan-exports:initializedOnReady', 'kubernetes-workspaces:kubernetesWorkspacesOnReady', 'kubernetes-sessions:initializedOnReady', 'app:appHealthOnReady', 'transfer-routes:transferRoutesOnReady'], onListen: [], onRoute: [], onRegister: [],
 }
 
 const materializeUrl = (url: string) => url.replaceAll(':tool', 'awx-axi').replaceAll(':operation', 'token-create').replaceAll(':provider', 'provider-1').replaceAll(':id', 'item-1').replaceAll(':sessionId', 'session-1').replaceAll(':name', 'instance-1').replaceAll(':jobId', 'job-1').replace(/:[a-zA-Z0-9_]+/g, 'param-1')
@@ -473,7 +474,8 @@ describe('plugin security contract', () => {
         { name: 'hook-snapshot', run: async () => {
           const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[Object.getOwnPropertySymbols(app).find(s => s.description === 'fastify.hooks')!]!
           const onCloseHooks = (app as unknown as Record<symbol, ((...args: unknown[]) => unknown)[]>)[Symbol.for('artium.onCloseHooks')] ?? []
-          expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? hookSourceNames(hooksObj.onReady ?? []) : (p === 'onClose' ? onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))])), 'hook-snapshot').toEqual(expectedMainHooks)
+          const onReadyHooks = hooksObj.onReady ?? [], onReadySources = hookSourceNames(onReadyHooks)
+          expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? onReadyHooks.map((fn, i) => `${onReadySources[i]}:${classifyHook(p, fn)}`) : (p === 'onClose' ? onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))])), 'hook-snapshot').toEqual(expectedMainHooks)
         } },
         { name: 'proxy-browser', req: async () => ({ method: 'POST' as const, url: '/v1/tools/falcon-axi/run', headers: { cookie: cookieHeader, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['--help'] } }), status: 400, code: 'PROXY_HEADERS_UNTRUSTED', check: (res: Awaited<ReturnType<typeof app.inject>>) => { expect(res.headers['x-artium-request-id']).toBeTruthy(); expect(res.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/); expect(res.headers['cache-control']).toBe('no-store') } },
         { name: 'proxy-delegated', req: async () => ({ method: 'POST' as const, url: '/v1/tools/falcon-axi/run', headers: { authorization: `Bearer ${exchanged.accessToken}`, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['detection', 'list'] } }), status: 400, code: 'PROXY_HEADERS_UNTRUSTED', check: () => { expect(audit.query({ event: 'delegation-access', delegationId, limit: 10 }).records.some(r => r.outcome === 'success')).toBe(true) } },
@@ -532,20 +534,20 @@ describe('plugin security contract', () => {
     const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {}, onRoute(method, url) { for (const m of Array.isArray(method) ? method : [method]) routes.push({ method: m, url }) } })
     try {
       await shell.app.ready()
+      const loginPage = await shell.app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!
+      const csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), validCsrfToken = csrfMatch?.[1] ?? csrfMatch?.[2]
+      const session = createBrowserSession(db, 'admin-1', csrfCookie.value), fullCookie = `${browserCookie}=${session.id}; _csrf=${csrfCookie.value}`
+      const parsed = expectedProductionRoutes.map(e => ({ method: e.slice(0, e.indexOf(' ')), url: e.slice(e.indexOf(' ') + 1) }))
+      const mutating = parsed.filter(r => r.method !== 'GET' && r.method !== 'HEAD'), readRoutes = parsed.filter(r => r.method === 'GET' || r.method === 'HEAD')
       for (const [name, run] of [
         ['production-route-inventory', (label: string) => {
           expect([...shell.mountedPlugins].sort(), `${label} mountedPlugins`).toEqual([...productionPluginNames].sort())
           expect(routes.filter(r => !productionRoutePrefixes.some(p => matchesRoutePrefix(r.url, p))), `${label} declaredPrefixes`).toEqual([])
           expect(routes.map(r => `${r.method} ${r.url}`).sort(), `${label} exactRoutes`).toEqual(expectedProductionRoutes)
         }],
+        ['login-csrf-token', (label: string) => { expect(validCsrfToken, label).toBeTruthy() }],
+        ['route-partition-minimums', (label: string) => { expect(mutating.length, `${label} mutating`).toBeGreaterThan(25); expect(readRoutes.length, `${label} read`).toBeGreaterThan(20) }],
       ] as const) run(name)
-      const loginPage = await shell.app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!
-      const csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), validCsrfToken = csrfMatch?.[1] ?? csrfMatch?.[2]
-      expect(validCsrfToken).toBeTruthy()
-      const session = createBrowserSession(db, 'admin-1', csrfCookie.value), fullCookie = `${browserCookie}=${session.id}; _csrf=${csrfCookie.value}`
-      const parsed = expectedProductionRoutes.map(e => ({ method: e.slice(0, e.indexOf(' ')), url: e.slice(e.indexOf(' ') + 1) }))
-      const mutating = parsed.filter(r => r.method !== 'GET' && r.method !== 'HEAD'), readRoutes = parsed.filter(r => r.method === 'GET' || r.method === 'HEAD')
-      expect(mutating.length).toBeGreaterThan(25); expect(readRoutes.length).toBeGreaterThan(20)
       const mutatingChecks = [
         { name: 'missing Origin', skipTheme: false, headers: { cookie: fullCookie }, payload: { _csrf: validCsrfToken } },
         { name: 'missing _csrf cookie', skipTheme: true, headers: { cookie: `${browserCookie}=${session.id}`, origin: 'http://localhost:80' }, payload: {} },
