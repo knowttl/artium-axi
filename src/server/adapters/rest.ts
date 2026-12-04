@@ -266,11 +266,74 @@ function isJsonContentType(contentType: string | null): boolean {
   return mime === 'application/json' || mime.endsWith('+json')
 }
 
-function looksLikeJsonBody(text: string): boolean {
-  const trimmed = text.replace(/^\uFEFF/, '').trimStart()
-  if (trimmed.length === 0) return false
-  const first = trimmed[0]
-  return first === '{' || first === '[' || first === '"'
+function parseHex4(text: string, start: number): number {
+  if (start + 4 > text.length) return -1
+  let value = 0
+  for (let offset = 0; offset < 4; offset++) {
+    const code = text.charCodeAt(start + offset)
+    let digit: number
+    if (code >= 48 && code <= 57) digit = code - 48
+    else if (code >= 65 && code <= 70) digit = code - 55
+    else if (code >= 97 && code <= 102) digit = code - 87
+    else return -1
+    value = (value << 4) | digit
+  }
+  return value
+}
+
+function decodeJsonEscapes(text: string): string {
+  if (!text.includes('\\')) return text
+  const parts: string[] = []
+  let segmentStart = 0
+  let index = 0
+  while (index < text.length) {
+    if (text.charCodeAt(index) !== 92 || index + 1 >= text.length) {
+      index++
+      continue
+    }
+    const next = text.charCodeAt(index + 1)
+    let replacement: string | null = null
+    let advance = 2
+    if (next === 34) replacement = '"'
+    else if (next === 92) replacement = '\\'
+    else if (next === 47) replacement = '/'
+    else if (next === 98) replacement = '\b'
+    else if (next === 102) replacement = '\f'
+    else if (next === 110) replacement = '\n'
+    else if (next === 114) replacement = '\r'
+    else if (next === 116) replacement = '\t'
+    else if (next === 117) {
+      const unit = parseHex4(text, index + 2)
+      if (unit >= 0) {
+        if (unit >= 0xd800 && unit <= 0xdbff && index + 7 < text.length && text.charCodeAt(index + 6) === 92 && text.charCodeAt(index + 7) === 117) {
+          const low = parseHex4(text, index + 8)
+          if (low >= 0xdc00 && low <= 0xdfff) {
+            replacement = String.fromCharCode(unit, low)
+            advance = 12
+          }
+        }
+        if (replacement === null) {
+          replacement = String.fromCharCode(unit)
+          advance = 6
+        }
+      }
+    }
+    if (replacement !== null) {
+      if (index > segmentStart) parts.push(text.slice(segmentStart, index))
+      parts.push(replacement)
+      index += advance
+      segmentStart = index
+    } else {
+      index++
+    }
+  }
+  if (segmentStart === 0) return text
+  if (segmentStart < text.length) parts.push(text.slice(segmentStart))
+  return parts.join('')
+}
+
+function containsSecretForm(text: string, forms: readonly string[]): boolean {
+  return forms.some(form => findMergedFormSpans(text, text.length, form).length > 0)
 }
 
 function scrubValue(value: unknown, secrets: readonly string[]): unknown {
@@ -343,12 +406,11 @@ export async function executeRestRequest(
         if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')
         try { body = scrubValue(JSON.parse(decoded), secrets) }
         catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
-      } else if (looksLikeJsonBody(decoded)) {
-        if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')
-        try { body = JSON.stringify(scrubValue(JSON.parse(decoded), secrets)) }
-        catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
       } else {
-        body = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
+        const scrubbed = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
+        const escapeSource = truncated ? scrubRestSecrets(decoded, secrets) : scrubbed
+        if (containsSecretForm(decodeJsonEscapes(escapeSource), secretForms)) throw new ArtiumError('SECRET_IN_OUTPUT')
+        body = scrubbed
       }
     } else {
       const decoder = new TextDecoder('utf-8', { fatal: false })
