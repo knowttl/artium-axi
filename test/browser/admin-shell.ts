@@ -9,6 +9,9 @@ import type { Readable } from 'node:stream'
 import { after, afterEach, before, beforeEach, test, type TestContext } from 'node:test'
 import { tokenCreation, waitForReauthPills, waitForTime } from './harness.mjs'
 
+const { adminInstanceSchema, errorResponseSchema, githubDeviceRoutes } =
+  await import(new URL('../../dist/src/shared/api.js', import.meta.url).href)
+
 type Fixture = {
   url: string
   clock: string
@@ -31,6 +34,7 @@ const connectionDraftWithLateHydration = 'the instance connection applies certif
 const editedOverrides = ' endpoint changes keep explicitly edited certificate overrides'
 const resizeCadence = 'confirmation expiry survives resizing across the mobile breakpoint'
 const graphCertificateRotation = 'certificate inspection pins and replaces the selected Graph endpoint'
+const githubDeviceReauthentication = 'GitHub device connection retries a poll after reauthentication and stops with the server error'
 let chromeDebugPort: number
 
 before(async () => {
@@ -127,6 +131,7 @@ function browser(script: string) {
 beforeEach(async context => {
   server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], {
     env: { ...process.env, ARTIUM_TEST_GRAPH_CERTIFICATES: context.name === graphCertificateRotation ? '1' : '0',
+      ARTIUM_TEST_GITHUB_DEVICE_DENIED: context.name === githubDeviceReauthentication ? '1' : '0',
       ARTIUM_TEST_SKIP_HYDRATION: [pickerWithLateHydration, trackChangesWithLateHydration,
       actionsWithLateHydration, filtersWithLateHydration, instanceSheetWithLateHydration, credentialEditorWithLateHydration, connectionDraftWithLateHydration,
       resizeCadence].includes(context.name) || context.name.endsWith(editedOverrides) ? '1' : '0' },
@@ -164,11 +169,13 @@ afterEach(async () => {
 
 after(() => chrome(['stop']))
 
-async function expireConfirmation() {
+async function advanceServerClock(advanceMs: number) {
   const response = await fetch(fixture.clock, { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ advanceMs: 900_000 }) })
+    body: JSON.stringify({ advanceMs }) })
   assert.equal(response.status, 200)
 }
+
+const expireConfirmation = () => advanceServerClock(900_000)
 
 test('SSH password form saves and rotates write-only credentials through confirmation', () => {
   browser(`
@@ -401,28 +408,16 @@ test('account CLI command copies its text', () => {
   `)
 })
 
-async function verifyReauthCadence() {
-  const response = await fetch(fixture.clock, { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ advanceMs: 812_000 }) })
-  assert.equal(response.status, 200)
-  browser(`${waitForReauthPills}
-    await page.open(base + '/admin');
-    await page.eval(() => {
-      document.addEventListener('astryx-hydrated', () => {
-        document.documentElement.dataset.reauthTestHydrated = String(performance.now());
-      }, { once: true });
-      const script = document.createElement('script');
-      script.src = '/admin/assets/hydrate.js?resume';
-      document.head.append(script);
-    });
-    await page.wait('html[data-reauth-test-hydrated]');
-    await waitForReauthPills('Changes unlocked · 2 min', 'on');`)
+type ClockMessage = { id?: number, method?: string, error?: { message: string }, result?: { result?: { value?: number } } }
+
+async function withBrowserClock(path: string, run: (
+  advance: (budget: number) => Promise<void>, send: (method: string, params: object) => Promise<ClockMessage['result']>
+) => Promise<void>) {
   const targets: { url: string, webSocketDebuggerUrl: string }[] = await (await fetch(`http://127.0.0.1:${chromeDebugPort}/json/list`)).json()
-  const target = targets.find(page => page.url === fixture.url + '/admin')
+  const target = targets.find(page => page.url === fixture.url + path)
   assert.ok(target)
   const socket = new WebSocket(target.webSocketDebuggerUrl)
   let nextId = 0
-  type ClockMessage = { id?: number, method?: string, error?: { message: string }, result?: { result?: { value?: number } } }
   const waitForMessage = async (matches: (message: ClockMessage) => boolean) => {
     for await (const [event] of on(socket, 'message', { signal: AbortSignal.timeout(5000) })) {
       const message: ClockMessage = JSON.parse(event.data)
@@ -445,6 +440,27 @@ async function verifyReauthCadence() {
   try {
     await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
     await send('Emulation.setVirtualTimePolicy', { policy: 'pause' })
+    await run(advance, send)
+  } finally { socket.close() }
+}
+
+async function verifyReauthCadence() {
+  const response = await fetch(fixture.clock, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ advanceMs: 812_000 }) })
+  assert.equal(response.status, 200)
+  browser(`${waitForReauthPills}
+    await page.open(base + '/admin');
+    await page.eval(() => {
+      document.addEventListener('astryx-hydrated', () => {
+        document.documentElement.dataset.reauthTestHydrated = String(performance.now());
+      }, { once: true });
+      const script = document.createElement('script');
+      script.src = '/admin/assets/hydrate.js?resume';
+      document.head.append(script);
+    });
+    await page.wait('html[data-reauth-test-hydrated]');
+    await waitForReauthPills('Changes unlocked · 2 min', 'on');`)
+  await withBrowserClock('/admin', async (advance, send) => {
     const clock = await send('Runtime.evaluate', {
       expression: 'performance.now() - Number(document.documentElement.dataset.reauthTestHydrated)', returnByValue: true,
     })
@@ -464,7 +480,7 @@ async function verifyReauthCadence() {
     browser(`await page.eval(() => { const now = Date.now.bind(Date); Date.now = () => now() - 120_000; });`)
     await advance(30_000)
     browser(`${waitForReauthPills} await waitForReauthPills('Changes locked', 'off', 0);`)
-  } finally { socket.close() }
+  })
 }
 
 test('the overview shows the local execution time after hydration', async () => {
@@ -941,10 +957,21 @@ test('GitHub device connection creates an instance, cancels an attempt and saves
     await page.wait('[data-connect-github] [name=expectedRevision][value="1"]');
     check(await page.eval(() => document.body.innerText.includes('Connected account: synthetic-machine')), 'Connected identity missing');
     check(await page.eval(() => !document.documentElement.outerHTML.includes('gho_CANARY-browser-device') && !document.documentElement.outerHTML.includes('ABCD-EFGH')), 'Token was exposed');
-    const instanceId = await page.eval(() => document.querySelector('[data-connect-github] [name=expectedId]').value);
-    await page.eval(async () => {
+  `)
+  const saved = adminInstanceSchema.parse(JSON.parse(browser(`
+    console.log(JSON.stringify(await page.eval(async () => {
+      const response = await fetch('/v1/admin/tools/gh-axi/instances/default', { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('Could not read the saved GitHub instance: ' + response.status);
+      return response.json();
+    })));
+  `)))
+  const latePoll = githubDeviceRoutes.poll.response.parse({ status: 'connected', credential: {
+    ...saved, revision: saved.revision + 1, metadata: { ...saved.metadata, login: 'synthetic-replacement' },
+  } })
+  browser(`
+    await page.eval(() => {
+      const latePoll = ${JSON.stringify(latePoll)};
       const originalFetch = window.fetch.bind(window);
-      const credential = await (await originalFetch('/v1/admin/tools/gh-axi/instances/default', { headers: { Accept: 'application/json' } })).json();
       let releasePoll;
       let pollOptions;
       window.fetch = async (url, options) => {
@@ -958,7 +985,7 @@ test('GitHub device connection creates an instance, cancels an attempt and saves
           const poll = await originalFetch('/v1/admin/tools/gh-axi/device/poll', pollOptions);
           const outcome = await poll.json();
           document.body.dataset.cancelledPoll = poll.status + ':' + outcome.error?.code;
-          releasePoll(Response.json({ status: 'connected', credential: { ...credential, revision: credential.revision + 1 } }));
+          releasePoll(Response.json(latePoll));
         }
         return response;
       };
@@ -975,6 +1002,14 @@ test('GitHub device connection creates an instance, cancels an attempt and saves
     check(await page.eval(() => document.querySelector('[data-github-status]').textContent.includes('Connection cancelled.')), 'Cancellation not confirmed');
     check(await page.eval(() => document.body.dataset.cancelledPoll === '404:NOT_FOUND'), 'The API accepted a poll for the cancelled attempt');
     await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    const savedAfterCancel = await page.eval(async () => {
+      const response = await fetch('/v1/admin/tools/gh-axi/instances/default', { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('Could not read the GitHub instance after cancellation: ' + response.status);
+      const instance = await response.json();
+      return { id: instance.id, revision: instance.revision, login: instance.metadata.login };
+    });
+    check(savedAfterCancel.id === ${JSON.stringify(saved.id)} && savedAfterCancel.revision === 1
+      && savedAfterCancel.login === 'synthetic-machine', 'Cancellation changed the saved GitHub instance');
     await page.click('form:has([name=enabled]) button');
     await page.wait('#confirmation[open]');
     await page.click('#confirmation button[value=cancel]');
@@ -1015,7 +1050,7 @@ test('GitHub device connection creates an instance, cancels an attempt and saves
     check(await page.eval(() => document.querySelector('[data-connect-github] button[type=submit]').disabled), 'Connect unlocked before the poll settled');
     await page.eval(() => window.finishGithubPoll());
     await page.wait('[data-connect-github] [name=expectedRevision][value="2"]');
-    check(await page.eval(() => document.querySelector('[data-connect-github] [name=expectedId]').value) === instanceId, 'Reconnect changed the instance identity');
+    check(await page.eval(() => document.querySelector('[data-connect-github] [name=expectedId]').value) === ${JSON.stringify(saved.id)}, 'Reconnect changed the instance identity');
     check(await page.eval(() => document.body.innerText.includes('Connected account: synthetic-replacement.')), 'Reconnect did not save the replacement account');
   `)
 })
@@ -1048,15 +1083,38 @@ const stubGithubDevice = (expiresInMs: number, poll: string) => `
     await page.wait('[data-github-authorization]:not([hidden])');
   `
 
-test('GitHub device connection retries a poll after reauthentication and stops with the server error', () => {
-  browser(stubGithubDevice(900_000, `
-          if (polls === 1) return Response.json({ error: { code: 'REAUTH_REQUIRED', source: 'artium-axi', requestId: 'req-1',
-            message: 'Recent identity confirmation is required.', next: 'In the browser, confirm at /reauth using Microsoft for SSO or your local password. Local CLI users confirm their password through /v1/auth/reauth.' } }, { status: 401 });
-          return Response.json({ error: { code: 'UPSTREAM_AUTH_FAILED', source: 'artium-axi', requestId: 'req-2',
-            message: 'GitHub authorization was denied or device flow is unavailable.', next: 'Start a new connection, or use a personal access token or GitHub App.' } }, { status: 503 });`) + `
-    check(await page.eval(() => document.querySelector('[data-github-code]').textContent === 'WXYZ-2345'
-      && document.querySelector('[data-github-link]').href === 'https://github.example/login/device'), 'The code or link was not shown');
+test(githubDeviceReauthentication, async () => {
+  await advanceServerClock(840_000)
+  const responses = JSON.parse(browser(`
+    await page.open(base + '/admin/tools/gh-axi');
+    await page.eval(async () => {
+      await fetch('/test/trust-ca', { method: 'POST' });
+      const send = window.fetch.bind(window);
+      const responses = document.githubPollResponses = [];
+      window.fetch = async (url, options) => {
+        if (url !== '/v1/admin/tools/gh-axi/device/poll') return send(url, options);
+        if (responses.length === 0) {
+          const clock = await send('/test/clock', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ advanceMs: 120_000 }) });
+          if (!clock.ok) throw new Error('Could not expire recent authentication');
+        }
+        const response = await send(url, options);
+        responses.push({ status: response.status, body: await response.clone().json() });
+        document.body.dataset.githubPolls = String(responses.length);
+        return response;
+      };
+    });
+    await page.fill('[data-connect-github] [name=instance]', 'default');
+    await page.fill('[data-connect-github] [name=origin]', base);
+    await page.click('[data-connect-github] button');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('[data-github-authorization]:not([hidden])');
+    check(await page.eval(() => document.querySelector('[data-github-code]').textContent === 'ABCD-EFGH'
+      && document.querySelector('[data-github-link]').href === location.origin + '/login/device'), 'The code or link was not shown');
     check(await page.eval(() => document.querySelector('[data-github-status]').textContent.startsWith('Waiting for GitHub approval. Code expires in ')), 'The countdown was not shown');
+    await page.wait('body[data-github-polls="1"]');
+    check(await page.eval(() => document.githubPollResponses[0].status === 401), 'The poll reached GitHub while recent authentication was expired');
     await page.wait('#reauth-dialog[open]');
     await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
     await page.click('#reauth-dialog button:not([type=button])');
@@ -1066,10 +1124,17 @@ test('GitHub device connection retries a poll after reauthentication and stops w
     check(await page.eval(() => document.querySelector('[data-github-status]').textContent.startsWith('Connection stopped.')), 'The connection did not stop');
     await page.wait('[data-cancel-github][aria-disabled=true]');
     await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
-  `)
+    console.log(JSON.stringify(await page.eval(() => document.githubPollResponses)));
+  `)) as { status: number, body: unknown }[]
+  assert.deepEqual(responses.map(({ status, body }) => [status, errorResponseSchema.parse(body).error.code]),
+    [[401, 'REAUTH_REQUIRED'], [503, 'UPSTREAM_AUTH_FAILED']])
 })
 
-test('GitHub device connection reports an expired code and stops polling', () => {
+test('GitHub device connection reports an expired code and stops polling', async context => {
+  chrome(['newpage', 'about:blank', '--no-snapshot'])
+  const tab = /^\s*(\d+),about:blank,true$/m.exec(chrome(['pages']))?.[1]
+  assert.ok(tab)
+  context.after(() => { chrome(['closepage', tab]) })
   browser(stubGithubDevice(5000, `
           document.body.dataset.githubPolledAt = String(Date.now());
           const submit = document.querySelector('[data-connect-github] button[type=submit]');
@@ -1089,6 +1154,10 @@ test('GitHub device connection reports an expired code and stops polling', () =>
     check(unlockDelay >= 0 && unlockDelay < 2000, 'The page did not unlock at expiry');
     await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
   `)
+  await withBrowserClock('/admin/tools/gh-axi', async advance => {
+    await advance(30_001)
+    browser(`check(await page.eval(() => document.body.dataset.githubPolls) === '1', 'The browser polled GitHub after expiry');`)
+  })
 })
 
 test('GitHub device connection does not confirm cancellation after session expiry', async () => {
