@@ -20,7 +20,7 @@ export const confirmationNames: Readonly<Record<string, (db: Database.Database, 
 
 export function registerConfirmationGate(shell: BrowserShell, db: Database.Database) {
   const { app } = shell
-  const { hasBrowserSession, isBrowser, readBrowserSession } = shell.services
+  const { hasBrowserSession, readBrowserSession } = shell.services
   const nativeConfirmations = new WeakMap<object, string>()
   app.addHook('preValidation', async function confirmationGatePreValidation(request, reply) {
     const key = `${request.method} ${request.routeOptions.url}`
@@ -28,7 +28,7 @@ export function registerConfirmationGate(shell: BrowserShell, db: Database.Datab
     const native = Boolean(request.headers['content-type']?.startsWith('application/x-www-form-urlencoded'))
     const route = request.routeOptions.url ? confirmationRoutes[key] : undefined
     const unreachable = !request.routeOptions.url && native && request.method === 'POST' && ['PUT', 'PATCH', 'DELETE'].some(method => confirmationRouteFor(method, path))
-    if (!route && !unreachable || !isBrowser(request) || !hasBrowserSession(request)) return
+    if (!route && !unreachable || !hasBrowserSession(request)) return
     const session = readBrowserSession(request)
     const referrer = (() => {
       try { return new URL(request.headers.referer ?? '') } catch { return undefined }

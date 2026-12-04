@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { confirmationRoutes } from '../../src/shared/confirmation-routes.js'
+import { registerAdmin } from '../../src/server/admin/api.js'
 import { registerConfirmationGate } from '../../src/server/admin/confirmation.js'
 import { mintConfirmation } from '../../src/server/admin/confirmation-token.js'
 import { createAppShell } from '../../src/server/app.js'
@@ -13,6 +14,7 @@ import { browserCookie, registerBrowser } from '../../src/server/auth/browser.js
 import { createDelegation } from '../../src/server/auth/delegations.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { ToolHealth } from '../../src/server/health/health.js'
 import { Runner } from '../../src/server/runner/runner.js'
 import { createServerShell } from '../../src/server/shell.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
@@ -399,12 +401,23 @@ test('an Authorization header does not replace the confirmation on a route the s
   expect((await app.inject({ url: '/admin/tokens', headers })).statusCode).toBe(200)
 })
 
-test('clearing the session cookie after browser CSRF validation still requires confirmation and leaves sessions active', async () => {
+test('clearing the session cookie after browser CSRF validation still requires confirmation and leaves sessions and admin targets unchanged', async () => {
   const gateAudit = new Audit(db)
+  const gateRunner = await Runner.create(join(directory, 'gate-calls'))
   const gateShell = createServerShell({ db, audit: gateAudit, environment: {}, allowRootRoutes: true }).installBrowserSecurity()
   registerBrowser(gateShell, db, gateAudit, gateShell.services.authAttempts, async () => undefined, [])
+  registerAdmin(gateShell, db, gateAudit, gateShell.services.authAttempts, { adapters: [], runner: gateRunner, health: new ToolHealth(db, gateAudit, gateRunner, []), credentialProfiles: {} })
+  const adminUrl = archive('synthetic-second')
+  const savedCookies = new WeakMap<object, string>()
   gateShell.app.addHook('preValidation', async request => {
-    if (request.url === '/v1/account/sessions/revoke') delete request.cookies[browserCookie]
+    if ((request.url === '/v1/account/sessions/revoke' || request.url === adminUrl) && request.cookies[browserCookie]) {
+      savedCookies.set(request, request.cookies[browserCookie]!)
+      delete request.cookies[browserCookie]
+    }
+  })
+  gateShell.app.addHook('preHandler', async request => {
+    const saved = savedCookies.get(request)
+    if (request.url === adminUrl && saved) request.cookies[browserCookie] = saved
   })
   registerConfirmationGate(gateShell, db)
   try {
@@ -413,15 +426,16 @@ test('clearing the session cookie after browser CSRF validation still requires c
     const csrfToken = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
     const first = createBrowserSession(db, owner, csrfCookie, now)
     createBrowserSession(db, owner, csrfCookie, now)
+    db.prepare('UPDATE sessions SET reauthenticated_at = ?').run(now)
+    addUser('synthetic-second')
     const activeBefore = (db.prepare('SELECT COUNT(*) AS count FROM sessions WHERE revoked_at IS NULL').get() as { count: number }).count
-    const response = await gateShell.app.inject({
-      method: 'POST',
-      url: '/v1/account/sessions/revoke',
-      headers: { host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${first.id}; _csrf=${csrfCookie}` },
-      payload: { _csrf: csrfToken },
-    })
-    expect([response.statusCode, response.json().error?.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])
+    const reqHeaders = { host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${first.id}; _csrf=${csrfCookie}` }
+    const accountResponse = await gateShell.app.inject({ method: 'POST', url: '/v1/account/sessions/revoke', headers: reqHeaders, payload: { _csrf: csrfToken } })
+    expect([accountResponse.statusCode, accountResponse.json().error?.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])
     expect((db.prepare('SELECT COUNT(*) AS count FROM sessions WHERE revoked_at IS NULL').get() as { count: number }).count).toBe(activeBefore)
+    const adminResponse = await gateShell.app.inject({ method: 'POST', url: adminUrl, headers: reqHeaders, payload: { _csrf: csrfToken, expectedRevision: 1 } })
+    expect([adminResponse.statusCode, adminResponse.json().error?.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])
+    expect(archived('synthetic-second')).toBe(false)
   } finally {
     await gateShell.app.close()
   }

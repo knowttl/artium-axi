@@ -230,12 +230,10 @@ export function createServerShell(options: ShellOptions): ServerShell {
         browserPages.includes(request.url.split('?')[0]!) ||
         Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
       browserIsBrowser = isBrowser
-      const readSession = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
       const verifiedBrowserRequests = new WeakMap<FastifyRequest, string>(), verifiedBrowserMutations = new WeakMap<FastifyRequest, string>()
+      const capturedToken = (request: FastifyRequest, mutation = false) => (mutation || !['GET', 'HEAD'].includes(request.method) ? verifiedBrowserMutations : verifiedBrowserRequests).get(request)
       const assertBrowserRequest = (request: FastifyRequest, mutation: boolean): string => {
-        if (!isBrowser(request)) throw new ArtiumError('CSRF_INVALID')
-        const map = mutation || !['GET', 'HEAD'].includes(request.method) ? verifiedBrowserMutations : verifiedBrowserRequests
-        const token = map.get(request)
+        const token = capturedToken(request, mutation)
         if (token === undefined) throw new ArtiumError('CSRF_INVALID')
         return token
       }
@@ -258,14 +256,15 @@ export function createServerShell(options: ShellOptions): ServerShell {
         })
       })
       app.addHook('onResponse', async function browserLastSeen(request, reply) {
-        if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
-        try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readSession(request).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
+        const token = capturedToken(request)
+        if (!token || reply.statusCode >= 400) return
+        try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readBrowserSession(db, token).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
       })
       ensureRequestGuard()
       const browserServices = {
         ...services,
         isBrowser,
-        hasBrowserSession: (request: FastifyRequest) => Boolean((['GET', 'HEAD'].includes(request.method) ? verifiedBrowserRequests : verifiedBrowserMutations).get(request)),
+        hasBrowserSession: (request: FastifyRequest) => Boolean(capturedToken(request)),
         readBrowserSession: (request: FastifyRequest, now?: number) => readBrowserSession(db, assertBrowserRequest(request, false), now),
         requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => requireBrowserAdmin(db, assertBrowserRequest(request, mutation), mutation),
         captureBrowserSession: (request: FastifyRequest): BrowserSessionProof => {
