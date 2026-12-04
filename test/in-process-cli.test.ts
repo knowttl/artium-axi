@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { SessionStore } from '../src/cli/session.js'
-import { runInProcessCli } from './fixtures/in-process-cli.js'
+import { preloadInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
 
 test('runInProcessCli restores process state when cwd setup fails', async () => {
   const savedEnv = { ...process.env }
@@ -39,12 +39,31 @@ test('runInProcessCli restores process state when cwd setup fails', async () => 
   }
 })
 
+async function waitWithBound(promise: Promise<void>, ms: number, label: string) {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms waiting for ${label}`)), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 test('runInProcessCli cancels an in-flight call when its deadline expires and restores process state', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'artium-in-process-timeout-'))
+  let observed = false
   let closed = false
+  let markObserved!: () => void
   let markClosed!: () => void
+  const requestObserved = new Promise<void>(resolve => { markObserved = resolve })
   const requestClosed = new Promise<void>(resolve => { markClosed = resolve })
   const server = createServer(request => {
+    observed = true
+    markObserved()
     request.on('close', () => {
       closed = true
       markClosed()
@@ -67,11 +86,22 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
       accessExpiresAt: Date.now() + 3_600_000,
       familyExpiresAt: Date.now() + 43_200_000,
     })
-    await expect(runInProcessCli(['whoami'], {
-      timeout: 100,
+    await preloadInProcessCli()
+    const invocation = runInProcessCli(['whoami'], {
+      timeout: 500,
       env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
-    })).rejects.toThrow(/timed out after 100ms: artium-axi whoami/)
-    await requestClosed
+    })
+    invocation.catch(() => {})
+    await Promise.race([
+      requestObserved,
+      invocation.then(
+        () => { throw new Error('CLI invocation resolved before server observed request') },
+        error => { throw new Error(`CLI invocation failed before server observed request: ${(error as Error).message}`) },
+      ),
+    ])
+    await expect(invocation).rejects.toThrow(/timed out after 500ms: artium-axi whoami/)
+    await waitWithBound(requestClosed, 1_000, 'cancelled request to close')
+    expect(observed).toBe(true)
     expect(closed).toBe(true)
     expect(process.argv).toEqual(savedArgv)
     expect(process.exitCode).toBe(savedExitCode)

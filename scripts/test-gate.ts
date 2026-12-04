@@ -117,8 +117,8 @@ function installedIdentity(root: string) {
     root: digest(resolve(root, 'node_modules/.pnpm/lock.yaml')), tools: digest(resolve(root, 'tools/node_modules/.pnpm/lock.yaml')) }
 }
 
-export function recordKey(root: string, plan: ReturnType<typeof selectGate>) {
-  const environment = Object.entries(process.env).filter(([name]) => recordedEnvironment.test(name) && !unrecordedEnvironment.has(name))
+export function recordKey(root: string, plan: ReturnType<typeof selectGate>, env: NodeJS.ProcessEnv = process.env) {
+  const environment = Object.entries(env).filter(([name]) => recordedEnvironment.test(name) && !unrecordedEnvironment.has(name))
     .sort(([left], [right]) => left < right ? -1 : 1)
   return createHash('sha256').update(JSON.stringify([plan.inputSha256, plan.base, plan.checks, installedIdentity(root), environment])).digest('hex')
 }
@@ -226,7 +226,7 @@ async function runStage(root: string, plan: ReturnType<typeof selectGate>, check
   return failure
 }
 
-export function runGatePlan(args: string[], root = process.cwd()) {
+export function runGatePlan(args: string[], root = process.cwd(), env: NodeJS.ProcessEnv = process.env) {
   let values
   try {
     ;({ values } = parseArgs({ args, options: { base: { type: 'string' }, plan: { type: 'boolean' },
@@ -236,7 +236,7 @@ export function runGatePlan(args: string[], root = process.cwd()) {
   }
   if (values.help) return { status: 0, stdout: `${help}\n` }
   const plan = selectGate(root, values)
-  const key = recordKey(root, plan)
+  const key = recordKey(root, plan, env)
   return { status: 0, stdout: `${encode({ ...plan, record: key })}\n`, values, plan, key }
 }
 

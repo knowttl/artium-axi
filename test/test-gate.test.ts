@@ -422,9 +422,8 @@ test.each([
 ])('$name are part of the recorded pass identity', ({ change }) => {
   write('docs/guide.md', '# Guide changed\n')
   const recordFor = (environment: NodeJS.ProcessEnv) => {
-    const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--plan'],
-      { cwd: directory, encoding: 'utf8', env: { ...process.env, CI: '', NODE_OPTIONS: '', ...environment } })
-    expect(result.status, result.stdout + result.stderr).toBe(0)
+    const result = runGatePlan(['--plan'], directory, { ...process.env, CI: '', NODE_OPTIONS: '', ...environment })
+    expect(result.status, result.stdout).toBe(0)
     return (decode(result.stdout) as { record: string }).record
   }
   expect(recordFor({})).toBe(recordFor({}))
