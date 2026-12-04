@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import inspector from 'node:inspector'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import net from 'node:net'
 import type { FastifyInstance } from 'fastify'
 import ts from 'typescript'
@@ -61,7 +61,9 @@ function typecheckVirtual(source: string) {
 
 const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : /\.(?:[cm]?[jt]sx?)$/.test(e.name) ? [join(dir, e.name)] : [])
 
-const isSessionsMod = (mod: string) => /(?:^|\/)sessions(?:\.[cm]?[jt]s)?$/.test(mod)
+const isSessionsMod = (filePath: string, mod: string) => mod.startsWith('.')
+  ? /(?:^|\/)src\/server\/auth\/sessions(?:\.[cm]?[jt]s)?$/.test(resolve(dirname(filePath), mod).replaceAll('\\', '/'))
+  : /(?:^|\/)sessions(?:\.[cm]?[jt]s)?$/.test(mod)
 const browserSessionFns = new Set(['readBrowserSession', 'requireBrowserAdmin'])
 
 function findRestrictedImports(filePath: string, text = readFileSync(filePath, 'utf8')) {
@@ -81,10 +83,15 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
       } else if (mod.endsWith('authorize-admin.js') && ic && !ic.isTypeOnly && b) {
         if (ts.isNamespaceImport(b)) authorizeAdmin.push(`namespace import "* as ${b.name.text}" from "${mod}"`)
         else for (const el of b.elements) if (!el.isTypeOnly && (el.propertyName?.text ?? el.name.text) === 'createAuthorizeAdmin') authorizeAdmin.push(`value import "createAuthorizeAdmin" from "${mod}"`)
-      } else if (isSessionsMod(mod) && ic && !ic.isTypeOnly && b) {
+      } else if (isSessionsMod(filePath, mod) && ic && !ic.isTypeOnly && b) {
         if (ts.isNamespaceImport(b)) browserSessionAuth.push(`namespace import "* as ${b.name.text}" from "${mod}"`)
         else for (const el of b.elements) if (!el.isTypeOnly && browserSessionFns.has(el.propertyName?.text ?? el.name.text)) browserSessionAuth.push(`value import "${el.propertyName?.text ?? el.name.text}" from "${mod}"`)
       }
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteralLike(node.moduleReference.expression)) {
+      const mod = node.moduleReference.expression.text
+      if (mod === 'fastify') { fastifyInstance.push(`import-equals "${node.name.text}" from "fastify"`); if (!node.isTypeOnly) fastify.push(`import-equals "${node.name.text}" from "fastify"`) }
+      else if (!node.isTypeOnly && mod.endsWith('authorize-admin.js')) authorizeAdmin.push(`import-equals "${node.name.text}" from "${mod}"`)
+      else if (!node.isTypeOnly && isSessionsMod(filePath, mod)) browserSessionAuth.push(`import-equals "${node.name.text}" from "${mod}"`)
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const mod = node.moduleSpecifier.text, ec = node.exportClause
       if (mod === 'fastify') {
@@ -95,7 +102,7 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
           for (const el of ec.elements) if ((el.propertyName?.text ?? el.name.text) === 'FastifyInstance') fastifyInstance.push('re-export "FastifyInstance" from "fastify"')
           if (!node.isTypeOnly) { if (!ec.elements.length) fastify.push('empty re-export from "fastify"'); else for (const el of ec.elements) if (!el.isTypeOnly) fastify.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "fastify"`) }
         }
-      } else if (isSessionsMod(mod) && !node.isTypeOnly) {
+      } else if (isSessionsMod(filePath, mod) && !node.isTypeOnly) {
         if (!ec || ts.isNamespaceExport(ec)) browserSessionAuth.push(ec ? `namespace re-export "* as ${ec.name.text}" from "${mod}"` : `star re-export from "${mod}"`)
         else for (const el of ec.elements) if (!el.isTypeOnly && browserSessionFns.has(el.propertyName?.text ?? el.name.text)) browserSessionAuth.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "${mod}"`)
       }
@@ -107,15 +114,25 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
       if (callee.kind === ts.SyntaxKind.ImportKeyword) {
         if (spec === 'fastify') fastify.push('dynamic import("fastify")')
         else if (spec?.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`)
-        else if (spec && isSessionsMod(spec)) browserSessionAuth.push(`dynamic import("${spec}")`)
+        else if (spec && isSessionsMod(filePath, spec)) browserSessionAuth.push(`dynamic import("${spec}")`)
       } else if (isReq && spec) {
         if (spec === 'fastify') fastify.push('require("fastify")')
-        else if (isSessionsMod(spec)) browserSessionAuth.push(`require("${spec}")`)
+        else if (isSessionsMod(filePath, spec)) browserSessionAuth.push(`require("${spec}")`)
       }
     }
     ts.forEachChild(node, visit)
   }
   visit(source); return { fastify, authorizeAdmin, fastifyInstance, browserSessionAuth }
+}
+
+function scanBrowserSessionAuth(roots: readonly string[], baseDir = resolve('.')) {
+  let shellFound = false; const violations: string[] = []
+  for (const root of roots) for (const file of walkServerFiles(root)) {
+    const rel = relative(baseDir, file).replaceAll('\\', '/'), hits = findRestrictedImports(file).browserSessionAuth
+    if (rel === 'src/server/shell.ts') shellFound = hits.length > 0
+    else if (hits.length > 0) violations.push(`${rel}: ${hits.join(', ')}`)
+  }
+  return { shellFound, violations }
 }
 
 void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserShell, serverShell: ServerShell, browserServerShell: BrowserServerShell) {
@@ -309,17 +326,24 @@ describe('plugin security contract', () => {
   }, 30000)
 
   test('import check restricts Fastify factory, FastifyInstance, createAuthorizeAdmin, readBrowserSession, and requireBrowserAdmin imports to shell.ts', () => {
-    const checks = (['fastify', 'authorizeAdmin', 'fastifyInstance', 'browserSessionAuth'] as const).map(key => ({ key, violations: [] as string[], shellFound: false }))
+    const checks = (['fastify', 'authorizeAdmin', 'fastifyInstance'] as const).map(key => ({ key, violations: [] as string[], shellFound: false }))
     for (const file of walkServerFiles(resolve('src/server'))) {
       const rel = relative(resolve('.'), file), result = findRestrictedImports(file)
       for (const c of checks) { if (rel === 'src/server/shell.ts') c.shellFound = result[c.key].length > 0; else if (result[c.key].length > 0) c.violations.push(`${rel}: ${result[c.key].join(', ')}`) }
     }
-    const testSessionViolations = walkServerFiles(resolve('test')).flatMap(file => { const hits = findRestrictedImports(file).browserSessionAuth; return hits.length ? [`${relative(resolve('.'), file)}: ${hits.join(', ')}`] : [] })
-    expect(testSessionViolations, 'forbidden browserSessionAuth outside shell.ts in test/').toEqual([])
     for (const c of checks) { expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true); expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([]) }
-    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
-    for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-template', true, 'type T = import(`fastify`).FastifyInstance'], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\ntype RT = import(\`fastify\`).FastifyRequest\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
-    for (const [name, bad, src] of [['named-read', true, `import { readBrowserSession } from './sessions.js'`], ['named-admin', true, `import { requireBrowserAdmin } from '../auth/sessions.js'`], ['named-alias', true, `import { readBrowserSession as r } from './sessions.js'`], ['namespace', true, `import * as s from './sessions.js'`], ['reexport-named', true, `export { requireBrowserAdmin } from './sessions.js'`], ['reexport-star', true, `export * from './sessions.js'`], ['reexport-ns', true, `export * as s from './sessions.js'`], ['dyn-import', true, `import('./sessions.js')`], ['require', true, `require('./sessions.js')`], ['create-require', true, `createRequire(import.meta.url)('./sessions.js')`], ['allowed-other', false, `import { browserCookie, createBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'\nimport type { readBrowserSession, requireBrowserAdmin } from './sessions.js'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).browserSessionAuth.length > 0, name).toBe(bad)
+    const sessionScan = scanBrowserSessionAuth([resolve('src'), resolve('test'), resolve('scripts')])
+    expect(sessionScan.shellFound, 'shell.ts must contain browserSessionAuth').toBe(true)
+    expect(sessionScan.violations, 'forbidden browserSessionAuth outside shell.ts').toEqual([])
+    const seededTree = mkdtempSync(join(tmpdir(), 'artium-import-scan-'))
+    tempDirs.push(seededTree)
+    mkdirSync(join(seededTree, 'src/server'), { recursive: true }); mkdirSync(join(seededTree, 'src/shared'), { recursive: true })
+    writeFileSync(join(seededTree, 'src/server/shell.ts'), `import { readBrowserSession, requireBrowserAdmin } from './auth/sessions.js'\n`)
+    writeFileSync(join(seededTree, 'src/shared/reexport.ts'), `export { readBrowserSession } from '../server/auth/sessions.js'\n`)
+    expect(scanBrowserSessionAuth([join(seededTree, 'src')], seededTree)).toEqual({ shellFound: true, violations: ['src/shared/reexport.ts: re-export "readBrowserSession" from "../server/auth/sessions.js"'] })
+    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['import-equals', true, `import f = require('fastify')`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-equals-type', true, `import type f = require('fastify')`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-template', true, 'type T = import(`fastify`).FastifyInstance'], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\ntype RT = import(\`fastify\`).FastifyRequest\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['named-read', true, `import { readBrowserSession } from './sessions.js'`], ['named-admin', true, `import { requireBrowserAdmin } from './sessions.js'`], ['named-alias', true, `import { readBrowserSession as r } from './sessions.js'`], ['namespace', true, `import * as s from './sessions.js'`], ['import-equals', true, `import s = require('./sessions.js')`], ['reexport-named', true, `export { requireBrowserAdmin } from './sessions.js'`], ['reexport-star', true, `export * from './sessions.js'`], ['reexport-ns', true, `export * as s from './sessions.js'`], ['dyn-import', true, `import('./sessions.js')`], ['require', true, `require('./sessions.js')`], ['create-require', true, `createRequire(import.meta.url)('./sessions.js')`], ['import-equals-type-only', false, `import type s = require('./sessions.js')`], ['allowed-other', false, `import { browserCookie, createBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'\nimport type { readBrowserSession, requireBrowserAdmin } from './sessions.js'`]] as const) expect(findRestrictedImports('src/server/auth/seeded.ts', src).browserSessionAuth.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
