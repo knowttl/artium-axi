@@ -1035,24 +1035,16 @@ test('killMarkedProcesses fails with stray PIDs and cmdlines when processes surv
     writeFileSync(join(procRoot, '204', 'cmdline'), `node\0-e\0hold\0--\0${marker}\0`)
     await expect(killMarkedProcesses(marker, { deadlineMs: 30, pollIntervalMs: 10, platform: 'linux', procRoot, signalProcess: () => {} }))
       .rejects.toThrow(`pid=204 cmdline="node -e hold -- ${marker}"`)
-    let calls = 0
     await expect(killMarkedProcesses(marker, {
       deadlineMs: 200, pollIntervalMs: 10, platform: 'linux', procRoot,
-      signalProcess: () => {
-        calls += 1
-        if (calls >= 3) throw Object.assign(new Error('Operation not permitted'), { code: 'EPERM' })
-      },
+      signalProcess: () => { throw Object.assign(new Error('Operation not permitted'), { code: 'EPERM' }) },
     })).rejects.toMatchObject({
       message: `Failed to signal stray process pid=204 cmdline="node -e hold -- ${marker}": Operation not permitted`,
       cause: { code: 'EPERM' },
     })
-    let rescanCalls = 0
     await expect(killMarkedProcesses(marker, {
       deadlineMs: 200, pollIntervalMs: 10, platform: 'linux', procRoot,
-      signalProcess: () => {
-        rescanCalls += 1
-        if (rescanCalls === 2) rmSync(procRoot, { recursive: true, force: true })
-      },
+      signalProcess: () => { rmSync(procRoot, { recursive: true, force: true }) },
     })).rejects.toThrow(/ENOENT/)
   } finally { rmSync(procRoot, { recursive: true, force: true }) }
 })

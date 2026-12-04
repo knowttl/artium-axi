@@ -29,8 +29,10 @@ test('packaged stream worker receives fake vendor events and cleans its private 
         onEvent: value => { events.push(value); received() } })
       setActiveWorker(worker)
       const running = worker.start()
-      running.catch(() => {})
-      await event
+      await Promise.race([
+        event,
+        running.then(() => { if (events.length === 0) throw new Error('Shodan worker exited before emitting an event') }),
+      ])
       await stopActiveWorker()
       await running
       expect(events).toMatchObject([{ ip_str: '192.0.2.1', port: 443 }])
