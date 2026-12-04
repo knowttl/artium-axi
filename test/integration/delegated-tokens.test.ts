@@ -17,6 +17,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
@@ -128,9 +129,18 @@ afterAll(async () => {
   rmSync(sharedDir, { recursive: true, force: true })
 })
 
-async function cli(args: string[], input = '', config = 'owner', privateOutput = false, environment: NodeJS.ProcessEnv = {}, managedSession?: { accessToken: string }) {
-  const child = spawn(process.execPath, [bundle, ...args], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
-    ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment }, stdio: ['pipe', 'pipe', 'pipe', privateOutput || managedSession ? 'pipe' : 'ignore', managedSession ? 'pipe' : 'ignore'] })
+async function cli(args: string[], input = '', config = 'owner', privateOutput = false, environment: NodeJS.ProcessEnv = {}, managedSession?: { accessToken: string }, subprocess = false) {
+  const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
+    ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment }
+  const usesProcessBoundary = subprocess || input !== '' || privateOutput || managedSession !== undefined
+    || args.includes('--managed-session')
+    || args.some(arg => /^--(?:body-file|file|filter-file|payload-file)(?:=|$)/.test(arg)
+      || arg === '--password-stdin' || arg === '--token-stdin' || arg === '--token-fd')
+  if (!usesProcessBoundary) {
+    const result = await runInProcessCli(args, { env, executable: bundle })
+    return { ...result, secret: '' }
+  }
+  const child = spawn(process.execPath, [bundle, ...args], { env, stdio: ['pipe', 'pipe', 'pipe', privateOutput || managedSession ? 'pipe' : 'ignore', managedSession ? 'pipe' : 'ignore'] })
   let stdout = ''; let stderr = ''; let secret = ''
   child.stdout!.on('data', chunk => { stdout += chunk })
   child.stderr!.on('data', chunk => { stderr += chunk })
@@ -1051,10 +1061,10 @@ describe('delegated tokens with in-flight read abort state', () => {
       const watcher = watch(directory, (_event, name) => { if (name === 'ready.json') { watcher.close(); resolve() } })
       watcher.once('error', reject)
     })
-    const read = cli(['falcon-axi', 'detection', 'list'], '', 'agent')
+    const read = cli(['falcon-axi', 'detection', 'list'], '', 'agent', false, {}, undefined, true)
     await ready
     const row = db.prepare('SELECT id FROM delegations').get() as { id: string }
-    expect((await cli(['token', 'revoke', row.id])).code).toBe(0)
+    expect((await cli(['token', 'revoke', row.id], '', 'owner', false, {}, undefined, true)).code).toBe(0)
     const result = await read
     expect(result.code).toBe(1)
     expect(result.stdout).toContain('CANCELLED')

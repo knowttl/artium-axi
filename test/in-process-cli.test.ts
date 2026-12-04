@@ -120,12 +120,14 @@ test('serializes concurrent in-process calls without interleaving process-global
     '}',
   ].join('\n'))
 
+  let first: Promise<Awaited<ReturnType<typeof executeInProcessCli>>> | undefined
+  let second: Promise<Awaited<ReturnType<typeof executeInProcessCli>>> | undefined
   try {
-    const first = executeInProcessCli(syntheticModule, bundle, ['first'], {
+    first = executeInProcessCli(syntheticModule, bundle, ['first'], {
       cwd: directory,
       env: { CALL_LABEL: 'one' },
     })
-    const second = executeInProcessCli(syntheticModule, bundle, ['second'], {
+    second = executeInProcessCli(syntheticModule, bundle, ['second'], {
       cwd: directory,
       env: { CALL_LABEL: 'two' },
     })
@@ -142,6 +144,8 @@ test('serializes concurrent in-process calls without interleaving process-global
       'end:second:two',
     ])
   } finally {
+    releaseFirst()
+    await Promise.allSettled([first, second])
     delete (globalThis as Record<string, unknown>)[stateKey]
   }
 })

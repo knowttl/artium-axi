@@ -23,6 +23,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { createTestCertificates } from './fake-service/certificates.js'
 import { copyClientInput } from './fixtures/client-inputs.js'
+import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 const acType01Config: RestInstanceConfig = createRestInstanceConfigSchema().parse({
@@ -62,7 +63,17 @@ let holdClosed = 0
 let onHoldArrived: (() => void) | undefined
 let onHoldClosed: (() => void) | undefined
 
-function runArtiumCli(args: string[], stdinText?: string, envOverride: NodeJS.ProcessEnv = cliEnv): Promise<CliOutput> {
+async function runArtiumCli(args: string[], stdinText?: string, envOverride: NodeJS.ProcessEnv = cliEnv): Promise<CliOutput> {
+  const usesProcessBoundary = stdinText !== undefined
+    || args.includes('--timeout')
+    || args.includes('--stdin')
+    || args.includes('-f')
+    || args.some(arg => /^--(?:body-file|file|filter-file|payload-file)(?:=|$)/.test(arg)
+      || arg === '--password-stdin' || arg === '--token-stdin')
+  if (!usesProcessBoundary) {
+    const result = await runInProcessCli(args, { env: envOverride, executable: bundle })
+    return { exitCode: result.code, stdout: result.stdout, stderr: result.stderr }
+  }
   return new Promise(resolve => {
     const child = execFile(process.execPath, [bundle, ...args], { env: envOverride, timeout: 15_000, maxBuffer: 5 * 1024 * 1024 },
       (error, stdout, stderr) => {
