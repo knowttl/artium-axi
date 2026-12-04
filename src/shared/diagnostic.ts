@@ -47,6 +47,10 @@ export function diagnosticCode(value: unknown): string | null {
   return validDiagnosticCode(value) || typeof value === 'string' && Object.hasOwn(errors, value) ? value : null
 }
 
+function isDateTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 8_640_000_000_000_000
+}
+
 export function structuredDiagnostic(input: unknown): StructuredDiagnostic | undefined {
   if (!input || typeof input !== 'object') return
   const detail = input as Record<string, unknown>
@@ -60,7 +64,7 @@ export function structuredDiagnostic(input: unknown): StructuredDiagnostic | und
     ...(typeof detail.upstreamStatus === 'number' && Number.isInteger(detail.upstreamStatus) && detail.upstreamStatus >= 100 && detail.upstreamStatus <= 599
       ? { upstreamStatus: detail.upstreamStatus } : {}),
     ...(detail.trust === 'self-signed' || detail.trust === 'untrusted' ? { trust: detail.trust } : {}),
-    ...(Number.isSafeInteger(detail.checkedAt) ? { checkedAt: detail.checkedAt as number } : {}),
+    ...(isDateTimestamp(detail.checkedAt) ? { checkedAt: detail.checkedAt } : {}),
     ...(detail.credentialRevision === null || Number.isSafeInteger(detail.credentialRevision)
       ? { credentialRevision: detail.credentialRevision as number | null } : {}),
   }
@@ -76,7 +80,7 @@ export function leavesCachedHealth(errorCode: string | null | undefined): boolea
 }
 
 export function readSuccessfulTestHealth(result: { status?: unknown, checkedAt?: unknown, credentialRevision?: unknown, errorCode?: unknown } | null) {
-  if (result?.status !== 'ok' || typeof result.checkedAt !== 'number' || !Number.isSafeInteger(result.checkedAt) ||
+  if (result?.status !== 'ok' || !isDateTimestamp(result.checkedAt) ||
       typeof result.credentialRevision !== 'number' || !Number.isSafeInteger(result.credentialRevision) || result.errorCode !== null) return
   return { status: 'ok', checkedAt: result.checkedAt, credentialRevision: result.credentialRevision, errorCode: null }
 }
