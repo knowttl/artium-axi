@@ -2,11 +2,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { shodanProfile } from './adapters/shodan.js'
 import { toolPaths } from './config.js'
 import { ShodanWorker } from './shodan-worker.js'
-import { createMemoizedWorkerStop } from '../../test/fake-service/shodan-worker-stop.js'
+import { withManagedShodanWorker } from '../../test/fake-service/shodan-worker-stop.js'
 
 const processBoundary = vi.hoisted(() => ({ spawned: undefined as (() => void) | undefined }))
 vi.mock('node:child_process', async importOriginal => {
@@ -153,22 +153,35 @@ test('worker failure removes its private profile before returning', async () => 
   expect(existsSync(directory)).toBe(false)
 })
 
-test('memoized stop shares one in-flight promise and clears active worker only after settlement', async () => {
-  const directory = join(root, 'private')
-  let ready!: () => void
-  const started = new Promise<void>(resolve => { ready = resolve })
-  const worker = new ShodanWorker({ directory, input, confirmation: 'synthetic', profile: profile(), signal: new AbortController().signal,
-    authorize: () => {}, onEvent: () => {}, onLoss: () => {}, onReady: ready })
-  const workerStop = createMemoizedWorkerStop<ShodanWorker>()
-  workerStop.set(worker)
-  const running = worker.start()
-  await started
-  const bodyStop = workerStop.stop()
-  const finishStop = workerStop.stop()
-  expect(finishStop).toBe(bodyStop)
-  expect(workerStop.current()).toBe(worker)
-  await finishStop
-  await running
-  expect(workerStop.current()).toBeUndefined()
-  expect(existsSync(directory)).toBe(false)
+test('managed shodan worker keeps fake service up while memoized finish hook awaits stop', async () => {
+  const hooks: Array<() => void | Promise<void>> = []
+  let privateDir = ''
+  await withManagedShodanWorker(async ({ directory, send, setActiveWorker, getActiveWorker, stopActiveWorker }) => {
+    privateDir = join(directory, 'worker')
+    let ready!: () => void
+    const started = new Promise<void>(resolve => { ready = resolve })
+    const worker = new ShodanWorker({ directory: privateDir, input, confirmation: 'synthetic', profile: profile(), signal: new AbortController().signal,
+      authorize: () => {}, onEvent: () => {}, onLoss: () => {}, onReady: ready })
+    let releaseStop!: () => void
+    const gate = new Promise<void>(resolve => { releaseStop = resolve })
+    const gated = { stop: async () => { await gate; await worker.stop() } }
+    setActiveWorker(gated)
+    const running = worker.start()
+    await started
+    const bodyStop = stopActiveWorker()
+    const finishStop = hooks[0]()
+    let finishSettled = false
+    void Promise.resolve(finishStop).then(() => { finishSettled = true })
+    expect(finishStop).toBe(bodyStop)
+    expect(getActiveWorker()).toBe(gated)
+    expect(JSON.parse(await send('/__evidence'))).toMatchObject({ requests: [] })
+    expect(finishSettled).toBe(false)
+    releaseStop()
+    await finishStop
+    await running
+    expect(finishSettled).toBe(true)
+    expect(getActiveWorker()).toBeUndefined()
+  }, { port: 0, hosts: ['localhost'] }, hook => { hooks.push(hook); onTestFinished(hook) })
+  expect(hooks).toHaveLength(1)
+  expect(existsSync(privateDir)).toBe(false)
 })

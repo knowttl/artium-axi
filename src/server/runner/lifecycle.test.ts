@@ -132,12 +132,23 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
 })
 
 test('teardown kills a detached child spawned before readiness is written', async () => {
-  const result = await runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, 'descendant'], {
+  const controller = new AbortController()
+  const pending = runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, 'descendant'], {
     ARTIUM_TEST_READY_FILE: join(fixture, 'missing', 'ready.json'),
     ARTIUM_TEST_WORKER_MARKER: marker,
-  }, [], { timeoutMs: 500 }).catch(error => error)
-  expect(result.code).toBe('TIMEOUT')
-  const strays = findMarkedProcesses(marker, { exact: true })
+  }, [], { signal: controller.signal }).catch(error => error)
+  const strays = await new Promise<ReturnType<typeof findMarkedProcesses>>((resolve, reject) => {
+    const check = () => {
+      const found = findMarkedProcesses(marker, { exact: true })
+      if (found.length === 0) return
+      clearInterval(poll); clearTimeout(timer); resolve(found)
+    }
+    const poll = setInterval(check, 20)
+    const timer = setTimeout(() => { clearInterval(poll); reject(new Error('Detached child did not appear')) }, 10_000)
+    check()
+  })
+  controller.abort()
+  expect((await pending).code).toBe('CANCELLED')
   expect(strays).toHaveLength(1)
   await teardownFixture()
   expect([undefined, 'Z']).toContain(await state(strays[0].pid))

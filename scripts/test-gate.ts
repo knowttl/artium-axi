@@ -149,8 +149,7 @@ export function findMarkedProcesses(
   { exact = false, platform = process.platform, procRoot = '/proc' }: { exact?: boolean; platform?: NodeJS.Platform; procRoot?: string } = {},
 ): MarkedProcess[] {
   if (platform !== 'linux') return []
-  let entries: string[]
-  try { entries = readdirSync(procRoot) } catch { return [] }
+  const entries = readdirSync(procRoot)
   const matches: MarkedProcess[] = []
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue
@@ -223,7 +222,9 @@ export function checkStrayMarkedProcesses(
   if (platform !== 'linux') {
     return { status: 'skipped' as const, reason: `stray-process check skipped on non-Linux platform (${platform})`, processes: [] as MarkedProcess[] }
   }
-  const processes = findMarkedProcesses(prefix, { exact: false, platform, procRoot })
+  let processes: MarkedProcess[]
+  try { processes = findMarkedProcesses(prefix, { exact: false, platform, procRoot }) }
+  catch (error) { return { status: 'error' as const, error: `cannot enumerate ${procRoot}: ${(error as Error).message}`, processes: [] as MarkedProcess[] } }
   return processes.length === 0 ? { status: 'pass' as const, processes } : { status: 'fail' as const, processes }
 }
 
@@ -349,20 +350,24 @@ async function main() {
       locked = true
     }
     const failure = await runStage(root, plan, stage)
-    if (failure) return failure.exit ?? 1
+    let strayFailed = false
     if (stage.some(check => check.includes('vitest'))) {
       const strayCheck = checkStrayMarkedProcesses()
       if (strayCheck.status === 'skipped') {
         console.log(encode({ check: ['stray-processes'], skipped: true, reason: strayCheck.reason }))
+      } else if (strayCheck.status === 'error') {
+        process.stderr.write(`test-gate: ${strayCheck.error}\n`)
+        console.log(encode({ check: ['stray-processes'], exit: 1, error: strayCheck.error }))
+        strayFailed = true
       } else if (strayCheck.status === 'fail') {
         const details = strayCheck.processes.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join('\n')
         process.stderr.write(`test-gate: stray test worker processes survived Vitest:\n${details}\n`)
         console.log(encode({ check: ['stray-processes'], exit: 1, processes: strayCheck.processes }))
-        return 1
-      } else {
-        console.log(encode({ check: ['stray-processes'], exit: 0, count: 0 }))
-      }
+        strayFailed = true
+      } else console.log(encode({ check: ['stray-processes'], exit: 0, count: 0 }))
     }
+    if (failure) return failure.exit ?? 1
+    if (strayFailed) return 1
   }
   if (!reused) recordPass(key, plan)
   return 0

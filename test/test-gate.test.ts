@@ -972,13 +972,11 @@ test('findMarkedProcesses ignores kernel threads and zombies, and non-Linux stra
     addProc(101, 'kworker/0:1', 'S', 0x00200000, ['node', '--', marker])
     addProc(102, 'node', 'Z', 0x00400000, ['node', '--', marker])
     addProc(103, 'node (worker)', 'S', 0x00400000, ['node', '-e', 'hold', '--', marker])
-    expect(findMarkedProcesses(testWorkerMarkerPrefix, { platform: 'linux', procRoot })).toEqual([
-      { pid: 103, cmdline: `node -e hold -- ${marker}` },
-    ])
+    expect(findMarkedProcesses(testWorkerMarkerPrefix, { platform: 'linux', procRoot })).toEqual([{ pid: 103, cmdline: `node -e hold -- ${marker}` }])
+    expect(() => findMarkedProcesses(testWorkerMarkerPrefix, { platform: 'linux', procRoot: join(procRoot, 'missing') })).toThrow()
+    expect(checkStrayMarkedProcesses({ platform: 'linux', procRoot: join(procRoot, 'missing') })).toMatchObject({ status: 'error' })
     expect(checkStrayMarkedProcesses({ platform: 'darwin', procRoot })).toMatchObject({ status: 'skipped' })
-  } finally {
-    rmSync(procRoot, { recursive: true, force: true })
-  }
+  } finally { rmSync(procRoot, { recursive: true, force: true }) }
 })
 
 test('killMarkedProcesses fails with stray PIDs and cmdlines when processes survive the deadline', async () => {
@@ -988,15 +986,15 @@ test('killMarkedProcesses fails with stray PIDs and cmdlines when processes surv
     mkdirSync(join(procRoot, '204'))
     writeFileSync(join(procRoot, '204', 'stat'), '204 (node) S 1 1 1 0 -1 4194304 0\n')
     writeFileSync(join(procRoot, '204', 'cmdline'), `node\0-e\0hold\0--\0${marker}\0`)
-    await expect(killMarkedProcesses(marker, {
-      deadlineMs: 30, pollIntervalMs: 10, platform: 'linux', procRoot, signalProcess: () => {},
-    })).rejects.toThrow(`pid=204 cmdline="node -e hold -- ${marker}"`)
-  } finally {
-    rmSync(procRoot, { recursive: true, force: true })
-  }
+    await expect(killMarkedProcesses(marker, { deadlineMs: 30, pollIntervalMs: 10, platform: 'linux', procRoot, signalProcess: () => {} }))
+      .rejects.toThrow(`pid=204 cmdline="node -e hold -- ${marker}"`)
+  } finally { rmSync(procRoot, { recursive: true, force: true }) }
 })
 
-test('test:gate fails after Vitest if a process carrying the marker prefix remains', () => {
+test.each([
+  { name: 'passing', body: 'expect(2).toBe(2)' },
+  { name: 'failing', body: 'expect(2).toBe(1)' },
+])('test:gate reports stray marked processes after a $name Vitest stage', ({ body }) => {
   write('package.json', '{"scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
@@ -1006,7 +1004,7 @@ test('test:gate fails after Vitest if a process carrying the marker prefix remai
   git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
     '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Stray process gate fixture')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(2).toBe(2))\n")
+  write('test/release-workflow.test.ts', `import { expect, test } from 'vitest'; test('ok', () => ${body})\n`)
 
   const leakedMarker = `${markerPrefix}seeded-leak`
   const stray = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)', '--', leakedMarker], { stdio: 'ignore' })
