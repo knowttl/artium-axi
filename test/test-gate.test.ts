@@ -1079,8 +1079,10 @@ test.each([
     })
     expect(result.error).toBeUndefined()
     const output = result.stdout + result.stderr
+    expect(output).toMatch(new RegExp(`check\\[\\d+\\]: pnpm,exec,vitest,run[^\\n]*\\nexit: ${vitestExit}\\n`))
     if (process.platform === 'linux') {
       expect(result.status).toBe(1)
+      expect(output).toMatch(/check\[1\]: stray-processes\nexit: 1\n/)
       expect(output).toContain(`pid=${stray.pid}`)
       expect(output).toContain(leakedMarker)
       const outerCheck = checkStrayMarkedProcesses()
