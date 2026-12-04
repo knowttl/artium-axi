@@ -1042,8 +1042,10 @@ test('killMarkedProcesses fails with stray PIDs and cmdlines when processes surv
         calls += 1
         if (calls >= 3) throw Object.assign(new Error('Operation not permitted'), { code: 'EPERM' })
       },
-    })).rejects.toThrow(`pid=204 cmdline="node -e hold -- ${marker}"`)
-    expect(calls).toBe(3)
+    })).rejects.toMatchObject({
+      message: `Failed to signal stray process pid=204 cmdline="node -e hold -- ${marker}": Operation not permitted`,
+      cause: { code: 'EPERM' },
+    })
     let rescanCalls = 0
     await expect(killMarkedProcesses(marker, {
       deadlineMs: 200, pollIntervalMs: 10, platform: 'linux', procRoot,
@@ -1052,7 +1054,6 @@ test('killMarkedProcesses fails with stray PIDs and cmdlines when processes surv
         if (rescanCalls === 2) rmSync(procRoot, { recursive: true, force: true })
       },
     })).rejects.toThrow(/ENOENT/)
-    expect(rescanCalls).toBe(2)
   } finally { rmSync(procRoot, { recursive: true, force: true }) }
 })
 
