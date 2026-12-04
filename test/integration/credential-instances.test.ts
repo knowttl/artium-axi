@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { createToolRunApp } from '../fixtures/plugin-app.js'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
 import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { Audit } from '../../src/server/audit/audit.js'
@@ -34,7 +34,7 @@ test('instance selection reaches the service and invalid selections fail closed'
       'falcon-axi': join(process.cwd(), 'tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js') })
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     const source = new EmbeddedSecretSource(store)
-    const app = createApp({ db, runner, audit: new Audit(db), resolver: new SharedIdentityResolver(store, db),
+    const app = createToolRunApp({ db, runner, audit: new Audit(db), resolver: new SharedIdentityResolver(store, db),
       adapters: [createGiteaAdapter(source), createFalconAdapter(source, join(directory, 'writes.log'))], environment: {} })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (payload: object) => app.inject({ method: 'POST', url: '/v1/tools/gitea-axi/run', headers,
@@ -136,7 +136,7 @@ test('a raw API grant on one role does not extend to instances only another role
     const previous = toolPaths['gitea-axi']
     Object.assign(toolPaths, { 'gitea-axi': join(process.cwd(), 'tools/node_modules/@knowttl/gitea-axi/dist/cli.js') })
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
-    const app = createApp({ db, runner, audit: new Audit(db), resolver: new SharedIdentityResolver(store, db),
+    const app = createToolRunApp({ db, runner, audit: new Audit(db), resolver: new SharedIdentityResolver(store, db),
       adapters: [createGiteaAdapter(new EmbeddedSecretSource(store))], environment: {} })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (instance: string) => app.inject({ method: 'POST', url: '/v1/tools/gitea-axi/run', headers,
@@ -181,7 +181,7 @@ test('a role limited to one instance runs it without a flag and is refused on th
     const previous = toolPaths['gitea-axi']
     Object.assign(toolPaths, { 'gitea-axi': join(process.cwd(), 'tools/node_modules/@knowttl/gitea-axi/dist/cli.js') })
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
-    const app = createApp({ db, runner, audit: new Audit(db), resolver: new SharedIdentityResolver(store, db),
+    const app = createToolRunApp({ db, runner, audit: new Audit(db), resolver: new SharedIdentityResolver(store, db),
       adapters: [createGiteaAdapter(new EmbeddedSecretSource(store))], environment: {} })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (payload: object) => app.inject({ method: 'POST', url: '/v1/tools/gitea-axi/run', headers,

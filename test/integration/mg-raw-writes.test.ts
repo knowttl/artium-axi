@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { createToolRunApp } from '../fixtures/plugin-app.js'
 import { loadCredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { createMgAdapter } from '../../src/server/adapters/mg.js'
 import { createDelegation } from '../../src/server/auth/delegations.js'
@@ -23,7 +23,7 @@ const rawPath = '/users/00000000-0000-0000-0000-000000000004/synthetic-raw'
 
 let directory: string
 let db: ReturnType<typeof openStore>
-let app: ReturnType<typeof createApp>
+let app: ReturnType<typeof createToolRunApp>
 let headers: Record<string, string>
 let adapter: ReturnType<typeof createMgAdapter>
 
@@ -43,8 +43,8 @@ beforeEach(async () => {
     const call = await prepare(...input)
     return { ...call, executable: process.execPath, args: [join(process.cwd(), 'test/fake-tool/mg-adapter-child.mjs'), ...call.args] }
   }
-  app = createApp({ db, audit: new Audit(db, Date.now, () => {}),
-    runner: await Runner.create(join(directory, 'calls')), adapters: [adapter], credentialStore: store,
+  app = createToolRunApp({ db, audit: new Audit(db, Date.now, () => {}),
+    runner: await Runner.create(join(directory, 'calls')), adapters: [adapter],
     resolver: new SharedIdentityResolver(store, db), environment: {} })
   headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
 })
