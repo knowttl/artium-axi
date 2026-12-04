@@ -28,7 +28,7 @@ import { registerAuditPage } from './admin/audit.js'
 import { registerTokenPage } from './admin/delegated-tokens.js'
 import { renderAuthPage } from './admin/render-page.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { checkToolPolicy, toolReadOnly } from './policy/policy.js'
+import { checkToolPolicy, rawApiGranted, rawApiModeAllows, roleWriteGranted, toolReadOnly } from './policy/policy.js'
 import { runTool } from './runner/run.js'
 import type { Runner } from './runner/runner.js'
 import type { MutableCredentialStore } from './store/credential-store.js'
@@ -161,20 +161,32 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     const discovery = delegation ? delegatedDiscovery(db, userId, delegation, adapters, resolver)
       : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined, instanceReadOnly: undefined, visibleInstances: undefined }))
     const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly, visibleInstances }) => {
-      const row = db.prepare(`SELECT native_settings AS nativeSettings, credentials.revision AS configured
+      const row = db.prepare(`SELECT native_settings AS nativeSettings, raw_api_mode AS rawApiMode, credentials.revision AS configured
         FROM tools LEFT JOIN credentials ON credentials.tool = tools.name
-        WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, configured: number | null }
+        WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, rawApiMode: string, configured: number | null }
       const configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
         : adapter.name === 'awx-axi' && options.credentialStore
           ? options.credentialStore.listInstances(adapter.name).some(instance => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(instance)))
           : Boolean(row.configured)
-      const readOnlyByPolicy = readOnly ?? toolReadOnly(adapter, toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings)))
-      const instances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
-        .filter(instance => !visibleInstances || visibleInstances.has(instance.id)).map(instance => {
+      const dedicatedWrites = toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings))
+      const rawWrites = rawApiModeAllows(adapter, row.rawApiMode, 'write')
+      const roleScopedFullSession = !delegation && Boolean(adapter.requiresRoleWriteGrant)
+      const effectiveInstanceReadOnly = roleScopedFullSession
+        ? (instanceId: string) => !(dedicatedWrites && roleWriteGranted(db, userId, adapter.name, instanceId)
+            || rawWrites && rawApiGranted(db, userId, adapter.name, instanceId))
+        : instanceReadOnly
+      const usableInstances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
+        .filter(instance => !visibleInstances || visibleInstances.has(instance.id))
+      const readOnlyByPolicy = readOnly ?? (roleScopedFullSession
+        ? (usableInstances.length
+          ? usableInstances.every(instance => instance.readOnly || effectiveInstanceReadOnly!(instance.id))
+          : !(dedicatedWrites && roleWriteGranted(db, userId, adapter.name) || rawWrites && rawApiGranted(db, userId, adapter.name)))
+        : toolReadOnly(adapter, dedicatedWrites))
+      const instances = usableInstances.map(instance => {
         const stored = healthSchema.safeParse(db.prepare(`SELECT status, checked_at AS checkedAt, credential_revision AS credentialRevision,
           error_code AS errorCode FROM tool_health WHERE credential_id = ? AND credential_revision = ?`).get(instance.id, instance.revision))
         const state = stored.success ? stored.data : undefined
-        return { name: instance.name, description: instance.description, readOnly: (instanceReadOnly?.(instance.id) ?? readOnlyByPolicy) || instance.readOnly,
+        return { name: instance.name, description: instance.description, readOnly: (effectiveInstanceReadOnly?.(instance.id) ?? readOnlyByPolicy) || instance.readOnly,
           status: state?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'),
           ...(state?.status === 'error' && state.errorCode ? { errorCode: state.errorCode } : {}) }
       })

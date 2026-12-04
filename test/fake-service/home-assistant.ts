@@ -59,6 +59,8 @@ export function homeAssistantController(record: (event: Event) => void) {
         reply(200, { entity_id: stateMatch[1], state: next.state, attributes: next.attributes, last_changed: changedAt })
       } else if (req.method === 'GET' && url.pathname === '/api/services') {
         reply(200, [{ domain: 'light', services: { turn_on: { name: 'Turn on', description: 'Turn on a light', fields: {}, target: { entity: [{ domain: ['light'] }] } } } }])
+      } else if (req.method === 'GET' && /^\/api\/logbook\/[^/]+$/.test(url.pathname)) {
+        reply(200, [{ when: changedAt, name: 'Synthetic Event', entity_id: 'light.synthetic', message: 'synthetic_event' }])
       } else if (req.method === 'POST' && url.pathname === '/api/template') {
         res.writeHead(200, { 'content-type': 'text/plain' })
         res.end((body as { template: string }).template)

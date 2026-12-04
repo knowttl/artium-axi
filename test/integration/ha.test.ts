@@ -325,17 +325,20 @@ test('hosted credential input retains the native origin and token constraints', 
 
 const jsonUpload = (value: unknown, name = 'payload.json') => ({ name, contentBase64: Buffer.from(JSON.stringify(value)).toString('base64') })
 
-test('managed reads cover diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards', async () => {
-  await withHomeAssistant(async ({ app, headers }) => {
-    const run = async (args: string[]) => {
-      const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args } })
+test('managed reads cover diagnostics, states, actions, events, automations, scripts, scenes, registries, helpers and dashboards', async () => {
+  await withHomeAssistant(async ({ app, db, headers, evidence }) => {
+    db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'ha-axi'").run()
+    const run = async (args: string[], files?: { name: string, contentBase64: string }[]) => {
+      const response = await app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload: { args, ...(files ? { files } : {}) } })
       expect(response.statusCode, `${args.join(' ')}: ${response.body}`).toBe(200)
       expect(response.json().exitCode, `${args.join(' ')}: ${response.json().stdout}`).toBe(0)
       return decode(response.json().stdout) as Record<string, unknown>
     }
     expect(await run(['logs', 'list', '--level', 'warning'])).toMatchObject({ count: 1 })
+    expect(await run(['logbook', 'list', '--since', '1h'])).toMatchObject({ count: 1, entries: [{ entityId: 'light.synthetic', event: 'synthetic_event' }] })
     expect(await run(['states', 'list', '--domain', 'light'])).toMatchObject({ count: 1 })
     expect(await run(['actions', 'list', '--domain', 'light'])).toMatchObject({ count: 1 })
+    expect(await run(['events', 'fire', 'synthetic_event', '--payload-file', 'payload.json'], [jsonUpload({ source: 'synthetic' })])).toMatchObject({ outcome: 'preview' })
     expect(await run(['automations', 'list'])).toMatchObject({ count: 1 })
     expect(await run(['automations', 'get', 'existing_auto'])).toMatchObject({ id: 'existing_auto', config: { alias: 'Existing Automation' } })
     expect(await run(['scripts', 'list'])).toMatchObject({ count: 1 })
@@ -346,6 +349,9 @@ test('managed reads cover diagnostics, states, actions, automations, scripts, sc
     expect(await run(['helpers', 'list', '--type', 'input_boolean'])).toMatchObject({ count: 1 })
     expect(await run(['dashboards', 'list'])).toMatchObject({ count: 1 })
     expect(await run(['dashboards', 'get', '--url-path', 'synthetic-dash'])).toMatchObject({ kind: 'views' })
+    const requests = homeAssistantRequests(await evidence())
+    expect(requests.some(request => request.method === 'GET' && request.path.startsWith('/api/logbook/'))).toBe(true)
+    expect(requests.filter(request => request.method === 'POST')).toEqual([])
   })
 })
 
@@ -509,5 +515,27 @@ test('a read-granted role can list states but cannot execute an administrator-en
     const enabledWrite = await app.inject({ url: '/v1/tools', headers: delegated(['states set']) })
     expect(enabledWrite.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: false,
       instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: false }] }])
+
+    db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'ha-axi'").run()
+    const fullSessionOneInstance = await app.inject({ url: '/v1/tools', headers })
+    expect(fullSessionOneInstance.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: false,
+      instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: false }] }])
+
+    db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'ha-axi'").run()
+    const fullSessionNoToolWrites = await app.inject({ url: '/v1/tools', headers })
+    expect(fullSessionNoToolWrites.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: true,
+      instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: true }] }])
+
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
+      .run(JSON.stringify({ writes: { allowWrites: true, operations: ['states.set'] } }))
+    await setRoleWrites('secondary-writer', false)
+    const fullSessionNoRoleWrite = await app.inject({ url: '/v1/tools', headers })
+    expect(fullSessionNoRoleWrite.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: true,
+      instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: true }] }])
+
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'ha-axi'").run()
+    const fullSessionRawWrites = await app.inject({ url: '/v1/tools', headers })
+    expect(fullSessionRawWrites.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: false,
+      instances: [{ name: 'default', readOnly: false }, { name: 'secondary', readOnly: false }] }])
   })
 })
