@@ -266,6 +266,7 @@ beforeAll(async () => {
   const singleCharTokenApi = store.createInstance('rest-axi', { name: 'single-char-token-api', description: 'Single-char bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'q' }, maxResponseBytes: 65_536 }, actor, now)
   const overlapTokenApi = store.createInstance('rest-axi', { name: 'overlap-token-api', description: 'Overlapping bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: overlapBearerSecret }, maxResponseBytes: 64 }, actor, now)
   const hexOverlapTokenApi = store.createInstance('rest-axi', { name: 'hex-overlap-token-api', description: 'Hex escape overlap bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '0030' }, maxResponseBytes: 64 }, actor, now)
+  const whitespaceTokenApi = store.createInstance('rest-axi', { name: 'whitespace-token-api', description: 'Whitespace-padded bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'CANARY-wire-token ' } }, actor, now)
   const filteredBearerApi = store.createInstance('rest-axi', { name: 'filtered-bearer-api', description: 'Filtered bearer API' }, {
     baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, allowPatterns: ['^GET /items(/.*)?$'], denyPatterns: ['^GET /items/secret$'],
   }, actor, now)
@@ -274,7 +275,7 @@ beforeAll(async () => {
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, hexOverlapTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, hexOverlapTokenApi, whitespaceTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -655,6 +656,22 @@ test('overlapping raw and URL-encoded secret forms crossing maxResponseBytes are
   expect(result.stdout).not.toContain('25CANARY')
   expect(result.stdout).not.toContain('CANARY')
   expect(result.stderr).not.toContain('CANARY')
+})
+
+test('whitespace-normalized bearer token is redacted in complete and truncated responses', async () => {
+  const effectiveToken = 'CANARY-wire-token'
+  const echoed = await runArtiumCli(['rest-axi', 'call', 'whitespace-token-api', 'GET', '/echo'])
+  expect(echoed.exitCode).toBe(0)
+  expect(echoed.stdout).not.toContain(effectiveToken)
+  expect(echoed.stdout).not.toContain(Buffer.from(effectiveToken, 'utf8').toString('base64'))
+  expect(echoed.stderr).not.toContain(effectiveToken)
+  const truncated = await runArtiumCli(['rest-axi', 'call', 'whitespace-token-api', 'GET', '/split-secret', '--max-bytes', '64'])
+  expect(truncated.exitCode).toBe(0)
+  const parsed = JSON.parse(truncated.stdout) as { truncated: boolean, bytesRead: number, body: string }
+  expect(parsed.truncated).toBe(true)
+  expect(parsed.bytesRead).toBe(64)
+  expect(truncated.stdout).not.toContain(effectiveToken.slice(0, 8))
+  expect(truncated.stderr).not.toContain(effectiveToken.slice(0, 8))
 })
 
 test('pre-aborted signal prevents upstream dispatch including writes', async () => {

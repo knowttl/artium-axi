@@ -382,6 +382,17 @@ function collectStrings(value: unknown, out: string[]): void {
   }
 }
 
+function collectEffectiveRestSecrets(auth: RestAuth): string[] {
+  const values = new Set<string>(collectRestSecrets(auth))
+  if (auth.type === 'bearer') {
+    const trailingTrimmed = auth.token.replace(/[ \t\r\n]+$/g, '')
+    if (trailingTrimmed.length > 0) values.add(trailingTrimmed)
+    const trimmed = trailingTrimmed.replace(/^[ \t\r\n]+/g, '')
+    if (trimmed.length > 0) values.add(trimmed)
+  }
+  return [...values]
+}
+
 export async function executeRestRequest(
   target: ValidatedRestTarget,
   options: {
@@ -406,7 +417,7 @@ export async function executeRestRequest(
     case 'oauth2-client-credentials': throw new ArtiumError('UPSTREAM_AUTH_ERROR', `Auth type ${config.auth.type} is not enabled in this slice.`)
     default: assertNever(config.auth)
   }
-  const secrets = collectRestSecrets(config.auth)
+  const secrets = collectEffectiveRestSecrets(config.auth)
   const secretForms = secrets.length > 0 ? restSecretForms(secrets) : []
   const maxSecretFormBytes = secretForms.reduce((max, form) => Math.max(max, Buffer.byteLength(form, 'utf8'), form.length * 6), 0)
   const overlapBytes = Math.min(restAxiDefaults.maxConfiguredResponseBytes, maxSecretFormBytes)
