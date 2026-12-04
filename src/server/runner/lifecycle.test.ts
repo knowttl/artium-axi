@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { findMarkedProcesses, killMarkedProcesses, testWorkerMarkerPrefix } from '../../../scripts/test-gate.js'
 import { runnerLimits } from '../config.js'
 import { fakeTool } from '../../../test/fake-tool/tool.js'
 import { Runner } from './runner.js'
@@ -10,16 +12,25 @@ import { Runner } from './runner.js'
 let fixture: string
 let root: string
 let runner: Runner
+let marker: string
 beforeEach(async () => {
   fixture = await mkdtemp(join(tmpdir(), 'artium-lifecycle-test-'))
   root = join(fixture, 'calls')
   runner = await Runner.create(root)
+  marker = `${testWorkerMarkerPrefix}${randomUUID()}`
 })
-afterEach(async () => {
+async function teardownFixture() {
   vi.useRealTimers()
-  await runner.shutdown()
   try {
+    await runner.shutdown()
     expect(await readdir(root)).toEqual([])
+  } finally {
+    await killMarkedProcesses(marker)
+  }
+}
+afterEach(async () => {
+  try {
+    await teardownFixture()
   } finally {
     await rm(fixture, { recursive: true, force: true })
   }
@@ -40,6 +51,7 @@ function start(mode: string, options = {}, args: string[] = []) {
   })
   const result = runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, mode, ...args], {
     ARTIUM_TEST_READY_FILE: path, ARTIUM_TEST_CLEANUP_FILE: join(fixture, 'cleanup'),
+    ARTIUM_TEST_WORKER_MARKER: marker,
   }, [], options)
   const settled = result.catch(error => {
     watcher.close()
@@ -115,8 +127,21 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
     expect(await state(pids.child!)).not.toBeUndefined()
     expect(await state(pids.child!)).not.toBe('Z')
   } finally {
-    process.kill(-pids.child!, 'SIGKILL')
+    try { process.kill(-pids.child!, 'SIGKILL') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
   }
+})
+
+test('teardown kills a detached child spawned before readiness is written', async () => {
+  const result = await runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, 'descendant'], {
+    ARTIUM_TEST_READY_FILE: join(fixture, 'missing', 'ready.json'),
+    ARTIUM_TEST_WORKER_MARKER: marker,
+  }, [], { timeoutMs: 500 }).catch(error => error)
+  expect(result.code).toBe('TIMEOUT')
+  const strays = findMarkedProcesses(marker, { exact: true })
+  expect(strays).toHaveLength(1)
+  await teardownFixture()
+  expect([undefined, 'Z']).toContain(await state(strays[0].pid))
+  expect(findMarkedProcesses(marker, { exact: true })).toEqual([])
 })
 
 test('startup removes abandoned call directories and symlinks without following them', async () => {

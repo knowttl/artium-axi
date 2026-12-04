@@ -139,6 +139,93 @@ type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
 
 const lockName = 'test-gate.lock'
+export const testWorkerMarkerPrefix = 'artium-test-worker:'
+const pfKthread = 0x00200000n
+
+export type MarkedProcess = { pid: number; cmdline: string }
+
+export function findMarkedProcesses(
+  marker: string,
+  { exact = false, platform = process.platform, procRoot = '/proc' }: { exact?: boolean; platform?: NodeJS.Platform; procRoot?: string } = {},
+): MarkedProcess[] {
+  if (platform !== 'linux') return []
+  let entries: string[]
+  try { entries = readdirSync(procRoot) } catch { return [] }
+  const matches: MarkedProcess[] = []
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue
+    let stat: string
+    try { stat = readFileSync(join(procRoot, entry, 'stat'), 'utf8') } catch { continue }
+    const closeParen = stat.lastIndexOf(')')
+    if (closeParen === -1) continue
+    const fields = stat.slice(closeParen + 2).split(' ')
+    const state = fields[0]
+    if (!state || state === 'Z' || state === 'X' || state === 'x') continue
+    if (!fields[6] || !/^\d+$/.test(fields[6]) || (BigInt(fields[6]) & pfKthread) !== 0n) continue
+    let rawCmdline: string
+    try { rawCmdline = readFileSync(join(procRoot, entry, 'cmdline'), 'utf8') } catch { continue }
+    const argv = rawCmdline.split('\0').filter(Boolean)
+    if (exact ? argv.some(arg => arg === marker) : argv.some(arg => arg.startsWith(marker))) {
+      matches.push({ pid: Number(entry), cmdline: argv.join(' ') })
+    }
+  }
+  return matches.sort((left, right) => left.pid - right.pid)
+}
+
+export async function killMarkedProcesses(
+  marker: string,
+  { deadlineMs = 5_000, pollIntervalMs = 20, platform = process.platform, procRoot = '/proc',
+    signalProcess = (pid: number, signal: NodeJS.Signals) => process.kill(pid, signal) }: {
+    deadlineMs?: number; pollIntervalMs?: number; platform?: NodeJS.Platform; procRoot?: string
+    signalProcess?: (pid: number, signal: NodeJS.Signals) => void
+  } = {},
+) {
+  if (platform !== 'linux') return
+  const sendKills = (strays: MarkedProcess[]) => {
+    for (const stray of strays) {
+      try { signalProcess(stray.pid, 'SIGKILL') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+    }
+  }
+  const initial = findMarkedProcesses(marker, { exact: true, platform, procRoot })
+  if (initial.length === 0) return
+  sendKills(initial)
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    let settled = false
+    const done = (error?: Error) => {
+      if (settled) return
+      settled = true
+      clearInterval(poll)
+      clearTimeout(timer)
+      if (error) rejectPromise(error)
+      else resolvePromise()
+    }
+    const check = () => {
+      const remaining = findMarkedProcesses(marker, { exact: true, platform, procRoot })
+      if (remaining.length === 0) done()
+      else sendKills(remaining)
+    }
+    const poll = setInterval(check, pollIntervalMs)
+    const timer = setTimeout(() => {
+      const remaining = findMarkedProcesses(marker, { exact: true, platform, procRoot })
+      if (remaining.length === 0) { done(); return }
+      const details = remaining.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join(', ')
+      done(new Error(`Stray marked processes survived teardown after ${deadlineMs}ms: ${details}`))
+    }, deadlineMs)
+    check()
+  })
+}
+
+export function checkStrayMarkedProcesses(
+  { prefix = testWorkerMarkerPrefix, platform = process.platform, procRoot = '/proc' }: {
+    prefix?: string; platform?: NodeJS.Platform; procRoot?: string
+  } = {},
+) {
+  if (platform !== 'linux') {
+    return { status: 'skipped' as const, reason: `stray-process check skipped on non-Linux platform (${platform})`, processes: [] as MarkedProcess[] }
+  }
+  const processes = findMarkedProcesses(prefix, { exact: false, platform, procRoot })
+  return processes.length === 0 ? { status: 'pass' as const, processes } : { status: 'fail' as const, processes }
+}
 
 export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() : '/tmp') {
   const uid = typeof process.getuid === 'function' ? process.getuid() : null
@@ -263,6 +350,19 @@ async function main() {
     }
     const failure = await runStage(root, plan, stage)
     if (failure) return failure.exit ?? 1
+    if (stage.some(check => check.includes('vitest'))) {
+      const strayCheck = checkStrayMarkedProcesses()
+      if (strayCheck.status === 'skipped') {
+        console.log(encode({ check: ['stray-processes'], skipped: true, reason: strayCheck.reason }))
+      } else if (strayCheck.status === 'fail') {
+        const details = strayCheck.processes.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join('\n')
+        process.stderr.write(`test-gate: stray test worker processes survived Vitest:\n${details}\n`)
+        console.log(encode({ check: ['stray-processes'], exit: 1, processes: strayCheck.processes }))
+        return 1
+      } else {
+        console.log(encode({ check: ['stray-processes'], exit: 0, count: 0 }))
+      }
+    }
   }
   if (!reused) recordPass(key, plan)
   return 0

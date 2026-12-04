@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { shodanProfile } from './adapters/shodan.js'
 import { toolPaths } from './config.js'
 import { ShodanWorker } from './shodan-worker.js'
+import { createMemoizedWorkerStop } from '../../test/fake-service/shodan-worker-stop.js'
 
 const processBoundary = vi.hoisted(() => ({ spawned: undefined as (() => void) | undefined }))
 vi.mock('node:child_process', async importOriginal => {
@@ -149,5 +150,25 @@ test('worker failure removes its private profile before returning', async () => 
   const worker = new ShodanWorker({ directory, input, confirmation: 'crash', profile: profile(), signal: new AbortController().signal,
     authorize: () => {}, onEvent: () => {}, onLoss: () => {}, onReady: () => {} })
   await expect(worker.start()).rejects.toThrow()
+  expect(existsSync(directory)).toBe(false)
+})
+
+test('memoized stop shares one in-flight promise and clears active worker only after settlement', async () => {
+  const directory = join(root, 'private')
+  let ready!: () => void
+  const started = new Promise<void>(resolve => { ready = resolve })
+  const worker = new ShodanWorker({ directory, input, confirmation: 'synthetic', profile: profile(), signal: new AbortController().signal,
+    authorize: () => {}, onEvent: () => {}, onLoss: () => {}, onReady: ready })
+  const workerStop = createMemoizedWorkerStop<ShodanWorker>()
+  workerStop.set(worker)
+  const running = worker.start()
+  await started
+  const bodyStop = workerStop.stop()
+  const finishStop = workerStop.stop()
+  expect(finishStop).toBe(bodyStop)
+  expect(workerStop.current()).toBe(worker)
+  await finishStop
+  await running
+  expect(workerStop.current()).toBeUndefined()
   expect(existsSync(directory)).toBe(false)
 })

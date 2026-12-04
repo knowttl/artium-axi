@@ -6,12 +6,13 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { hostLockPath } from '../scripts/test-gate.js'
+import { checkStrayMarkedProcesses, findMarkedProcesses, hostLockPath, killMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
 let lockName: string
+let markerPrefix: string
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
@@ -20,10 +21,12 @@ function write(path: string, text: string) {
   writeFileSync(join(directory, path), text)
 }
 
-function installFixtureGate(targetDir: string, fixtureLockName: string) {
+function installFixtureGate(targetDir: string, fixtureLockName: string, fixtureMarkerPrefix = `artium-test-worker-fixture-${randomUUID()}:`) {
   const source = readFileSync(selector, 'utf8')
-  const updated = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
-  if (updated === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
+  const withLock = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
+  if (withLock === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
+  const updated = withLock.replace("export const testWorkerMarkerPrefix = 'artium-test-worker:'", `export const testWorkerMarkerPrefix = ${JSON.stringify(fixtureMarkerPrefix)}`)
+  if (updated === withLock) throw new Error('Expected fixed testWorkerMarkerPrefix literal in scripts/test-gate.ts')
   mkdirSync(join(targetDir, 'scripts'), { recursive: true })
   writeFileSync(join(targetDir, 'scripts/test-gate.ts'), updated)
 }
@@ -46,11 +49,12 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
   lockName = `test-gate-${randomUUID()}.lock`
+  markerPrefix = `artium-test-worker-fixture-${randomUUID()}:`
   process.env.ARTIUM_AXI_GATE_RECORDS = records
   write('.gitignore', 'node_modules\n')
   write('package.json', '{"scripts":{"test:packages":"node -e \\"\\""}}\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
-  installFixtureGate(directory, lockName)
+  installFixtureGate(directory, lockName, markerPrefix)
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   write('docs/guide.md', '# Guide\n')
   write('docs/errors.md', '# Synthetic error reference\n')
@@ -954,4 +958,67 @@ test('running test:gate with an unusable lock path exits non-zero and names the 
   expect(result.error).toBeUndefined()
   expect(result.status).not.toBe(0)
   expect(result.stdout + result.stderr).toContain(unusableLockPath)
+})
+
+test('findMarkedProcesses ignores kernel threads and zombies, and non-Linux stray checks report skipped', () => {
+  const procRoot = mkdtempSync(join(tmpdir(), 'artium-proc-'))
+  try {
+    const addProc = (pid: number, comm: string, procState: string, flags: number, argv: string[]) => {
+      mkdirSync(join(procRoot, String(pid)))
+      writeFileSync(join(procRoot, String(pid), 'stat'), `${pid} (${comm}) ${procState} 1 1 1 0 -1 ${flags} 0\n`)
+      writeFileSync(join(procRoot, String(pid), 'cmdline'), `${argv.join('\0')}\0`)
+    }
+    const marker = `${testWorkerMarkerPrefix}case-1`
+    addProc(101, 'kworker/0:1', 'S', 0x00200000, ['node', '--', marker])
+    addProc(102, 'node', 'Z', 0x00400000, ['node', '--', marker])
+    addProc(103, 'node (worker)', 'S', 0x00400000, ['node', '-e', 'hold', '--', marker])
+    expect(findMarkedProcesses(testWorkerMarkerPrefix, { platform: 'linux', procRoot })).toEqual([
+      { pid: 103, cmdline: `node -e hold -- ${marker}` },
+    ])
+    expect(checkStrayMarkedProcesses({ platform: 'darwin', procRoot })).toMatchObject({ status: 'skipped' })
+  } finally {
+    rmSync(procRoot, { recursive: true, force: true })
+  }
+})
+
+test('killMarkedProcesses fails with stray PIDs and cmdlines when processes survive the deadline', async () => {
+  const procRoot = mkdtempSync(join(tmpdir(), 'artium-proc-deadline-'))
+  try {
+    const marker = `${testWorkerMarkerPrefix}deadline-1`
+    mkdirSync(join(procRoot, '204'))
+    writeFileSync(join(procRoot, '204', 'stat'), '204 (node) S 1 1 1 0 -1 4194304 0\n')
+    writeFileSync(join(procRoot, '204', 'cmdline'), `node\0-e\0hold\0--\0${marker}\0`)
+    await expect(killMarkedProcesses(marker, {
+      deadlineMs: 30, pollIntervalMs: 10, platform: 'linux', procRoot, signalProcess: () => {},
+    })).rejects.toThrow(`pid=204 cmdline="node -e hold -- ${marker}"`)
+  } finally {
+    rmSync(procRoot, { recursive: true, force: true })
+  }
+})
+
+test('test:gate fails after Vitest if a process carrying the marker prefix remains', () => {
+  write('package.json', '{"scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\""}}\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('vitest.config.mjs', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Stray process gate fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(2).toBe(2))\n")
+
+  const leakedMarker = `${markerPrefix}seeded-leak`
+  const stray = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)', '--', leakedMarker], { stdio: 'ignore' })
+  try {
+    const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
+      cwd: directory, encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL',
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.status).toBe(1)
+    expect(result.stdout + result.stderr).toContain(`pid=${stray.pid}`)
+    expect(result.stdout + result.stderr).toContain(leakedMarker)
+  } finally {
+    if (stray.pid) try { process.kill(stray.pid, 'SIGKILL') } catch {}
+  }
 })
