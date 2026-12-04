@@ -1039,9 +1039,9 @@ test('killMarkedProcesses fails with stray PIDs and cmdlines when processes surv
 })
 
 test.each([
-  { name: 'passing', body: 'expect(2).toBe(2)' },
-  { name: 'failing', body: 'expect(2).toBe(1)' },
-])('test:gate reports stray marked processes after a $name Vitest stage', ({ body }) => {
+  { name: 'passing', body: 'expect(2).toBe(2)', vitestExit: 0 },
+  { name: 'failing', body: 'expect(2).toBe(1)', vitestExit: 1 },
+])('test:gate reports stray marked processes after a $name Vitest stage', ({ body, vitestExit }) => {
   write('package.json', '{"scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
@@ -1060,9 +1060,16 @@ test.each([
       cwd: directory, encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL',
     })
     expect(result.error).toBeUndefined()
-    expect(result.status).toBe(1)
-    expect(result.stdout + result.stderr).toContain(`pid=${stray.pid}`)
-    expect(result.stdout + result.stderr).toContain(leakedMarker)
+    const output = result.stdout + result.stderr
+    if (process.platform === 'linux') {
+      expect(result.status).toBe(1)
+      expect(output).toContain(`pid=${stray.pid}`)
+      expect(output).toContain(leakedMarker)
+    } else {
+      expect(result.status).toBe(vitestExit)
+      expect(output).toContain('stray-processes')
+      expect(output).toContain('skipped: true')
+    }
   } finally {
     if (stray.pid) try { process.kill(stray.pid, 'SIGKILL') } catch {}
   }

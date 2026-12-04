@@ -167,9 +167,11 @@ import { withManagedShodanWorker } from ${JSON.stringify(helperUrl)}
 import { ShodanWorker } from ${JSON.stringify(workerUrl)}
 import { shodanProfile } from ${JSON.stringify(profileUrl)}
 import { toolPaths } from ${JSON.stringify(configUrl)}
-test('timeout while stop is pending', async () => {
+test('finish hooks run while stop is pending', async () => {
   Object.assign(toolPaths, { 'shodan-axi': ${JSON.stringify(join(root, 'bin/shodan-axi.js'))} })
-  await withManagedShodanWorker(async ({ directory, send, setActiveWorker, getActiveWorker, stopActiveWorker }) => {
+  let markStopEntered!: () => void, failStopEntered!: (error: unknown) => void
+  const stopEntered = new Promise<void>((r, j) => { markStopEntered = r; failStopEntered = j })
+  const managed = withManagedShodanWorker(async ({ directory, send, setActiveWorker, getActiveWorker, stopActiveWorker }) => {
     const privateDir = join(directory, 'worker')
     let ready!: () => void
     const started = new Promise<void>(r => { ready = r })
@@ -192,12 +194,15 @@ test('timeout while stop is pending', async () => {
         }).finally(() => { releaseStop(); void bodyStop.then(() => { if (existsSync(privateDir)) writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: false })) }) })
       })
     })
-    await new Promise(() => {})
+    markStopEntered()
+    await bodyStop
   }, { port: 0, hosts: ['localhost'] })
-}, 500)
+  managed.catch(failStopEntered)
+  await stopEntered
+})
 `)
   const run = spawnSync(process.execPath, [resolve('node_modules/vitest/vitest.mjs'), 'run', '--root', root, specFile], { encoding: 'utf8', timeout: 20_000 })
   expect(run.error).toBeUndefined()
-  expect(run.status).toBe(1)
+  expect(run.status).toBe(0)
   expect(JSON.parse(readFileSync(evidenceFile, 'utf8'))).toEqual({ serviceUp: true, activeDuringStop: true, sameStop: true })
 })
