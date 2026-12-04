@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
 import { closeSync, constants, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
-import { open, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -149,13 +148,34 @@ test.skipIf(process.platform === 'win32')('the parent-watched setup runner stops
   execFileSync('mkfifo', [blockedSkill])
   let secondSnapshotLoaded = false
   let fifoOpened = false
-  let writer: FileHandle | undefined
-  const writerOpen = open(blockedSkill, 'w').then(handle => {
-    writer = handle
-    fifoOpened = true
-    return handle
+  let writerFd: number | undefined
+  const rendezvous = new AbortController()
+  const fifoReady = new Promise<void>((resolve, reject) => {
+    const probe = () => {
+      if (rendezvous.signal.aborted) {
+        clearInterval(interval)
+        resolve()
+        return
+      }
+      try {
+        writerFd = openSync(blockedSkill, constants.O_WRONLY | constants.O_NONBLOCK)
+        fifoOpened = true
+        clearInterval(interval)
+        resolve()
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENXIO') {
+          clearInterval(interval)
+          reject(error)
+        }
+      }
+    }
+    const interval = setInterval(probe, 10)
+    rendezvous.signal.addEventListener('abort', () => {
+      clearInterval(interval)
+      resolve()
+    }, { once: true })
   })
-  const fifoReady = writerOpen.then(() => {})
+  fifoReady.catch(() => {})
   vi.mocked(toolSkills.loadToolSkill).mockImplementation(tool => {
     const content = loadToolSkill(tool, `tools/node_modules/@knowttl/${tool}/skills/${tool}/SKILL.md`)
     if (tool === 'ldap-axi') secondSnapshotLoaded = true
@@ -177,22 +197,10 @@ test.skipIf(process.platform === 'win32')('the parent-watched setup runner stops
     expect(fifoOpened).toBe(true)
     expect(watchedCli.activeCount()).toBe(0)
   } finally {
-    if (writer) {
-      await writer.close()
-    } else {
-      let reader: number | undefined
-      try {
-        reader = openSync(blockedSkill, constants.O_RDONLY | constants.O_NONBLOCK)
-        const handle = await Promise.race([
-          writerOpen.catch(() => undefined),
-          new Promise<undefined>(resolve => setTimeout(() => resolve(undefined), 1_000)),
-        ])
-        await handle?.close()
-      } catch {} finally {
-        if (reader !== undefined) {
-          try { closeSync(reader) } catch {}
-        }
-      }
+    rendezvous.abort()
+    await fifoReady.catch(() => {})
+    if (writerFd !== undefined) {
+      try { closeSync(writerFd) } catch {}
     }
   }
 })

@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { closeSync, constants, mkdtempSync, openSync, rmSync } from 'node:fs'
-import { open, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -200,11 +199,7 @@ test.skipIf(process.platform === 'win32')('runInProcessCli cancels a stalled --b
   const savedStdoutWrite = process.stdout.write
   const savedStderrWrite = process.stderr.write
   const savedStdin = process.stdin
-  let writer: FileHandle | undefined
-  const writerOpen = open(fifo, 'w').then(handle => {
-    writer = handle
-    return handle
-  })
+  const keeperFd = openSync(fifo, constants.O_RDWR | constants.O_NONBLOCK)
   try {
     await preloadInProcessCli()
     const invocation = runInProcessCli(['ha-axi', 'api', 'POST', 'services/light/turn_on', '--body-file', fifo], {
@@ -212,7 +207,6 @@ test.skipIf(process.platform === 'win32')('runInProcessCli cancels a stalled --b
       env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: 'http://127.0.0.1:1', ARTIUM_AXI_TEST_HTTP: '1' },
     })
     invocation.catch(() => {})
-    await waitWithBound(writerOpen, 2_000, 'CLI to open --body-file FIFO')
     const outcome = await waitWithBound(
       invocation.then(
         () => { throw new Error('Expected stalled --body-file invocation to reject on deadline') },
@@ -235,20 +229,7 @@ test.skipIf(process.platform === 'win32')('runInProcessCli cancels a stalled --b
     const followUp = await runInProcessCli(['--help'], { env: { PATH: process.env.PATH } })
     expect(followUp.code).toBe(0)
   } finally {
-    if (writer) {
-      await writer.close()
-    } else {
-      let reader: number | undefined
-      try {
-        reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK)
-        const handle = await waitWithBound(writerOpen, 1_000, 'FIFO writer open to settle during cleanup').catch(() => undefined)
-        await handle?.close()
-      } catch {} finally {
-        if (reader !== undefined) {
-          try { closeSync(reader) } catch {}
-        }
-      }
-    }
+    try { closeSync(keeperFd) } catch {}
     rmSync(directory, { recursive: true, force: true })
     process.exitCode = savedExitCode
     for (const key of Object.keys(process.env)) delete process.env[key]

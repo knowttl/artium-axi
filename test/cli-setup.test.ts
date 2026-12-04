@@ -49,8 +49,20 @@ beforeAll(async () => {
 beforeEach(() => { granted = []; skillResponse = undefined; onSkillsServed = undefined })
 afterAll(async () => {
   await watchedCli.close()
-  for (const child of activeSubprocesses) killSubprocess(child, 'SIGKILL')
+  const children = [...activeSubprocesses]
   activeSubprocesses.clear()
+  await Promise.all(children.map(child => {
+    if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve()
+    return new Promise<void>(resolve => {
+      const done = () => {
+        clearTimeout(forceKill)
+        resolve()
+      }
+      child.once('close', done)
+      killSubprocess(child, 'SIGTERM')
+      const forceKill = setTimeout(() => killSubprocess(child, 'SIGKILL'), 1_000)
+    })
+  }))
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   rmSync(directory, { recursive: true, force: true })
 })
@@ -106,9 +118,6 @@ test.skipIf(process.platform !== 'win32')('Windows setup installs labelled Power
   }
 })
 function killSubprocess(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM') {
-  if (child.pid !== undefined && process.platform !== 'win32') {
-    try { process.kill(-child.pid, signal) } catch {}
-  }
   if (child.exitCode === null && child.signalCode === null) {
     try { child.kill(signal) } catch {}
   }
@@ -122,7 +131,6 @@ function runSubprocess(
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      detached: process.platform !== 'win32',
       env: { ...options.env, ...subprocessMarker },
       stdio: ['ignore', 'pipe', 'pipe'],
     })

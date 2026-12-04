@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { closeSync, constants, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
@@ -421,4 +422,61 @@ test.each([
   { args: ['raw', 'get', '--path', '/synthetic/v1', '--query', '@query.graphql'] },
 ])('Falcon leaves $args untouched without a graphql file upload', async ({ args }) => {
   expect(await toolInput('falcon-axi', args)).toEqual({ args })
+})
+
+test.skipIf(process.platform === 'win32')('ordinary file input without a signal waits for delayed FIFO data', async () => {
+  const fifo = join(directory, 'delayed-body.json')
+  execFileSync('mkfifo', [fifo])
+  const payload = JSON.stringify({ entity_id: 'light.synthetic' })
+  const reading = toolInput('ha-axi', ['api', 'POST', 'services/light/turn_on', '--body-file', fifo])
+  let writerFd: number | undefined
+  try {
+    writerFd = await new Promise<number>((resolve, reject) => {
+      const deadline = Date.now() + 2_000
+      const interval = setInterval(() => {
+        try {
+          const fd = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK)
+          clearInterval(interval)
+          resolve(fd)
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENXIO') {
+            clearInterval(interval)
+            reject(error)
+          } else if (Date.now() >= deadline) {
+            clearInterval(interval)
+            reject(new Error('Timed out waiting for ordinary toolInput to open FIFO'))
+          }
+        }
+      }, 10)
+    })
+    writeSync(writerFd, payload)
+    closeSync(writerFd)
+    writerFd = undefined
+    const request = await reading
+    expect(request).toEqual({
+      args: ['api', 'POST', 'services/light/turn_on', '--body-file', 'delayed-body.json'],
+      files: [{ name: 'delayed-body.json', size: Buffer.byteLength(payload), contentBase64: Buffer.from(payload).toString('base64') }],
+    })
+  } finally {
+    if (writerFd !== undefined) {
+      try { closeSync(writerFd) } catch {}
+    }
+    rmSync(fifo, { force: true })
+  }
+})
+
+test.skipIf(process.platform === 'win32')('cancellable file input with an AbortSignal aborts a stalled FIFO read', async () => {
+  const fifo = join(directory, 'stalled-body.json')
+  execFileSync('mkfifo', [fifo])
+  const keeperFd = openSync(fifo, constants.O_RDWR | constants.O_NONBLOCK)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 50)
+  try {
+    await expect(toolInput('ha-axi', ['api', 'POST', 'services/light/turn_on', '--body-file', fifo], controller.signal))
+      .rejects.toMatchObject({ code: 'CANCELLED' })
+  } finally {
+    clearTimeout(timer)
+    try { closeSync(keeperFd) } catch {}
+    rmSync(fifo, { force: true })
+  }
 })

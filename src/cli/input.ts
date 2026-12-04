@@ -1,4 +1,4 @@
-import { closeSync, constants, createReadStream, fstatSync, openSync } from 'node:fs'
+import { closeSync, constants, createReadStream, openSync, statSync } from 'node:fs'
 import { Socket } from 'node:net'
 import { parseArgs } from 'node:util'
 import { basename } from 'node:path'
@@ -14,14 +14,14 @@ import { currentCancellationSignal } from './http.js'
 import { technitiumToolInput } from './technitium-input.js'
 import { scanRestCallCliInput } from '../shared/rest-axi.js'
 
-function openInputStream(path: string): Readable {
-  if (process.platform === 'win32') return createReadStream(path)
+function openInputStream(path: string, signal?: AbortSignal): Readable {
+  if (!signal || process.platform === 'win32') return createReadStream(path)
   let fd: number | undefined
   try {
+    const stat = statSync(path)
+    if (!stat.isFIFO() && !stat.isSocket()) return createReadStream(path)
     fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
-    const stat = fstatSync(fd)
-    if (stat.isFIFO() || stat.isSocket()) return new Socket({ fd, readable: true, writable: false })
-    return createReadStream('', { fd })
+    return new Socket({ fd, readable: true, writable: false })
   } catch {
     if (fd !== undefined) {
       try { closeSync(fd) } catch {}
@@ -77,7 +77,7 @@ export async function toolInput(tool: string, original: string[], signal = curre
       const { index, inline, path } = scanned.fileOption
       if (!path || path === '-') throw new ArtiumError('UNSUPPORTED_INPUT', 'A file flag requires a local file path.')
       const name = basename(path)
-      const content = await readBounded(openInputStream(path), inputLimits.fileBytes, undefined, signal)
+      const content = await readBounded(openInputStream(path, signal), inputLimits.fileBytes, undefined, signal)
       restInput.files = [{ name, size: content.length, contentBase64: content.toString('base64') }]
       scanned.args[index] = inline ? `--file=${name}` : name
     }
@@ -95,7 +95,7 @@ export async function toolInput(tool: string, original: string[], signal = curre
   async function stageFile(path: string, name: string, limit: number) {
     if (input.files?.some(file => file.name === name)) throw new ArtiumError('INVALID_INPUT', 'Upload file names must be distinct.')
     if ((input.files?.length ?? 0) >= inputLimits.files) throw new ArtiumError('INVALID_INPUT', 'Too many upload files.')
-    const content = await readBounded(openInputStream(path), limit, undefined, signal)
+    const content = await readBounded(openInputStream(path, signal), limit, undefined, signal)
     totalFileBytes += content.length
     if (totalFileBytes > inputLimits.totalFileBytes) throw new ArtiumError('INVALID_INPUT', 'Uploads exceed the total byte limit.')
     input.files ??= []
