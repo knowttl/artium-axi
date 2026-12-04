@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { findMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { copyClientInput } from './fixtures/client-inputs.js'
-import { createWatchedInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
+import { createWatchedInProcessCli } from './fixtures/in-process-cli.js'
 import { setup } from '../src/cli/setup.js'
 import { SessionStore } from '../src/cli/session.js'
 import { loadToolSkill } from '../src/server/tool-skills.js'
@@ -291,7 +291,7 @@ test.each([
       verifiedShellInvocation = invocation
     } else {
       expect(invocation).toBe(verifiedShellInvocation)
-      const result = await runInProcessCli(['--help'], {
+      const result = await watchedCli.run(['--help'], {
         cwd: directory,
         executable: bundle,
         timeout: 10_000,

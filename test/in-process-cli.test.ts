@@ -4,10 +4,10 @@ import { closeSync, constants, mkdtempSync, openSync, rmSync, writeFileSync } fr
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { expect, test, vi } from 'vitest'
+import { expect, inject, test, vi } from 'vitest'
 import { findMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { SessionStore } from '../src/cli/session.js'
-import { createWatchedInProcessCli, preloadInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
+import { createWatchedInProcessCli, preloadInProcessCli, runInProcessCli, warmWatchedInProcessCli } from './fixtures/in-process-cli.js'
 import { executeInProcessCli } from './fixtures/in-process-cli-core.js'
 
 test('runInProcessCli restores process state when cwd setup fails', async () => {
@@ -17,6 +17,8 @@ test('runInProcessCli restores process state when cwd setup fails', async () => 
   const savedExitCode = process.exitCode
   const savedStdoutWrite = process.stdout.write
   const savedStderrWrite = process.stderr.write
+  const savedStdoutErrorListeners = [...process.stdout.listeners('error')]
+  const savedStderrErrorListeners = [...process.stderr.listeners('error')]
   const savedStdin = process.stdin
   const missingDirectory = join(tmpdir(), `artium-missing-cwd-${randomUUID()}`)
   const markerKey = 'ARTIUM_IN_PROCESS_CLI_RESTORE_MARKER'
@@ -34,6 +36,8 @@ test('runInProcessCli restores process state when cwd setup fails', async () => 
     expect(process.exitCode).toBe(7)
     expect(process.stdout.write).toBe(savedStdoutWrite)
     expect(process.stderr.write).toBe(savedStderrWrite)
+    expect(process.stdout.listeners('error')).toEqual(savedStdoutErrorListeners)
+    expect(process.stderr.listeners('error')).toEqual(savedStderrErrorListeners)
     expect(process.stdin).toBe(savedStdin)
   } finally {
     process.exitCode = savedExitCode
@@ -102,7 +106,7 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
       accessExpiresAt: Date.now() + 3_600_000,
       familyExpiresAt: Date.now() + 43_200_000,
     })
-    await preloadInProcessCli()
+    await warmWatchedInProcessCli()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const invocation = runInProcessCli(['whoami'], {
       timeout: 500,
@@ -164,9 +168,10 @@ test('runInProcessCli rejects an over-budget invocation when a synchronous phase
   const savedStdin = process.stdin
   try {
     await preloadInProcessCli()
+    const { commands, bundle } = inject('clientInputs')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(1_000).mockReturnValue(6_000)
-    await expect(runInProcessCli(['--help'], {
+    await expect(executeInProcessCli(commands, bundle, ['--help'], {
       timeout: 5_000,
       env: { PATH: process.env.PATH },
     })).rejects.toMatchObject({
@@ -202,7 +207,7 @@ test.skipIf(process.platform === 'win32')('runInProcessCli cancels a stalled --b
   const savedStdin = process.stdin
   const keeperFd = openSync(fifo, constants.O_RDWR | constants.O_NONBLOCK)
   try {
-    await preloadInProcessCli()
+    await warmWatchedInProcessCli()
     const invocation = runInProcessCli(['ha-axi', 'api', 'POST', 'services/light/turn_on', '--body-file', fifo], {
       timeout: 250,
       env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: 'http://127.0.0.1:1', ARTIUM_AXI_TEST_HTTP: '1' },
@@ -265,6 +270,8 @@ test('executeInProcessCli charges cold module loading to the invocation deadline
   const savedExitCode = process.exitCode
   const savedStdoutWrite = process.stdout.write
   const savedStderrWrite = process.stderr.write
+  const savedStdoutErrorListeners = [...process.stdout.listeners('error')]
+  const savedStderrErrorListeners = [...process.stderr.listeners('error')]
   const savedStdin = process.stdin
   const markerKey = 'ARTIUM_IN_PROCESS_CLI_COLD_LOAD_MARKER'
   process.env[markerKey] = 'original-value'
@@ -296,11 +303,65 @@ test('executeInProcessCli charges cold module loading to the invocation deadline
     expect(process.exitCode).toBe(7)
     expect(process.stdout.write).toBe(savedStdoutWrite)
     expect(process.stderr.write).toBe(savedStderrWrite)
+    expect(process.stdout.listeners('error')).toEqual(savedStdoutErrorListeners)
+    expect(process.stderr.listeners('error')).toEqual(savedStderrErrorListeners)
     expect(process.stdin).toBe(savedStdin)
   } finally {
     rmSync(directory, { recursive: true, force: true })
     process.exitCode = savedExitCode
     for (const key of Object.keys(process.env)) delete process.env[key]
     Object.assign(process.env, savedEnv)
+  }
+})
+
+test.skipIf(process.platform === 'win32')('runInProcessCli times out a synchronously blocked CA file read via its independent watchdog and runs a subsequent invocation', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'artium-in-process-blocked-ca-'))
+  const caFifo = join(directory, 'ca.crt')
+  execFileSync('mkfifo', [caFifo])
+  try {
+    new SessionStore('https://127.0.0.1:1', join(directory, 'artium-axi/session.json')).write({
+      status: 'authenticated',
+      accessToken: 'CANARY-access',
+      refreshToken: 'CANARY-refresh',
+      accessExpiresAt: Date.now() + 3_600_000,
+      familyExpiresAt: Date.now() + 43_200_000,
+    })
+    await warmWatchedInProcessCli()
+    const invocation = runInProcessCli(['whoami'], {
+      timeout: 250,
+      env: {
+        PATH: process.env.PATH,
+        HOME: directory,
+        XDG_CONFIG_HOME: directory,
+        ARTIUM_AXI_URL: 'https://127.0.0.1:1',
+        ARTIUM_AXI_CA_FILE: caFifo,
+      },
+    })
+    invocation.catch(() => {})
+    const outcome = await waitWithBound(
+      invocation.then(
+        () => { throw new Error('Expected synchronously blocked CA read to reject on deadline') },
+        error => error as NodeJS.ErrnoException & { killed?: boolean, signal?: string },
+      ),
+      2_000,
+      'synchronously blocked CA read to time out',
+    )
+    expect(outcome).toMatchObject({
+      code: 'ETIMEDOUT',
+      killed: true,
+      signal: 'SIGTERM',
+    })
+    expect(outcome.message).toMatch(/timed out after 250ms: artium-axi whoami/)
+    if (process.platform === 'linux') {
+      expect(findMarkedProcesses(`${testWorkerMarkerPrefix}in-process-cli-`, { exact: false, platform: 'linux' })).toEqual([])
+    }
+    const followUp = await runInProcessCli(['--help'], {
+      timeout: 5_000,
+      env: { PATH: process.env.PATH },
+    })
+    expect(followUp.code).toBe(0)
+    expect(followUp.stdout).toContain('usage: artium-axi')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
   }
 })

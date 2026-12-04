@@ -13,7 +13,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
-import { preloadInProcessCli, runInProcessCli } from '../fixtures/in-process-cli.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
 
@@ -70,7 +70,6 @@ test.each([
         const scanArgs = ['shodan-axi', 'scan', 'submit', '192.0.2.1', '--wait', waitSeconds, '--limit', limit, '--max-bytes', '4096',
           '--idle-timeout', idleTimeout, '--scan-credit-budget', '1', '--max-requests', '1',
           '--allow-operation', 'OP-009,OP-046', '--accept-unknown-cost', '--json']
-        await preloadInProcessCli()
         const preview = await runInProcessCli(scanArgs, { timeout: 10_000, env: scanEnv })
         if (preview.code !== 0) throw preview
         if (expandGrant) db.exec("UPDATE role_tools SET all_instances=1 WHERE role_id='synthetic-role' AND tool='shodan-axi'")

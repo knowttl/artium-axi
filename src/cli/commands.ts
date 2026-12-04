@@ -33,11 +33,6 @@ import { readStoredSession } from './session.js'
 
 let managed: ManagedSession | undefined
 let failureContext = 'main'
-for (const stream of [process.stdout, process.stderr]) {
-  stream.on('error', (error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EPIPE') throw error
-  })
-}
 function output(stream: 'stdout' | 'stderr', text: string) {
   if (process[stream].destroyed) return
   if (managed) managed.write(stream, text)

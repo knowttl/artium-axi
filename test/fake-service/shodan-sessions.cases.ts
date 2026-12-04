@@ -12,7 +12,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
-import { preloadInProcessCli, runInProcessCli } from '../fixtures/in-process-cli.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
 
@@ -79,7 +79,6 @@ test('hosted stream preview, read and stop use the real packaged worker with pri
         if (result.code !== 0) throw result
         return JSON.parse(result.stdout)
       }
-      await preloadInProcessCli()
       const startedAt = performance.now()
       const started = await cli('start', '--operation', 'OP-046', '--limit', '10', '--max-bytes', '4096',
         '--timeout', '8000', '--idle-timeout', '10000', '--accept-unknown-cost', '--confirm', confirm)

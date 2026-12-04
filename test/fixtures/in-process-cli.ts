@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { inject } from 'vitest'
+import { afterAll, inject } from 'vitest'
 import { testWorkerMarkerPrefix } from '../../scripts/test-gate.js'
 import {
   executeInProcessCli,
@@ -34,11 +34,33 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM
   }
 }
 
+let sharedWatchedCli: WatchedCliRunner | undefined
+
+function getSharedWatchedCli(): WatchedCliRunner {
+  if (!sharedWatchedCli) {
+    sharedWatchedCli = createWatchedInProcessCli({ fixtureMarker: 'in-process-cli' })
+  }
+  return sharedWatchedCli
+}
+
+afterAll(async () => {
+  const runner = sharedWatchedCli
+  sharedWatchedCli = undefined
+  if (runner) await runner.close()
+})
+
 export async function preloadInProcessCli(): Promise<void> {
   await loadCliModule(inject('clientInputs').commands)
 }
 
+export async function warmWatchedInProcessCli(timeoutMs = 10_000): Promise<void> {
+  await getSharedWatchedCli().warm(timeoutMs)
+}
+
 export function runInProcessCli(args: string[], options: InProcessCliOptions): Promise<InProcessCliResult> {
+  if (options.timeout !== undefined) {
+    return getSharedWatchedCli().run(args, { ...options, timeout: options.timeout })
+  }
   const { commands, bundle } = inject('clientInputs')
   return executeInProcessCli(commands, bundle, args, options)
 }
@@ -46,8 +68,14 @@ export function runInProcessCli(args: string[], options: InProcessCliOptions): P
 export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?: string }): WatchedCliRunner {
   const activeWorkers = new Set<ChildProcess>()
   let worker: Promise<ChildProcess> | undefined
+  let queue = Promise.resolve()
   let nextRequestId = 0
   let nextWorkerId = 0
+  const cleanupOnProcessExit = () => {
+    for (const child of activeWorkers) killProcessGroup(child, 'SIGKILL')
+    activeWorkers.clear()
+  }
+  process.once('exit', cleanupOnProcessExit)
 
   const ensureWorker = (startupBudgetMs: number): Promise<ChildProcess> => {
     if (!worker) {
@@ -114,7 +142,7 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
     await ensureWorker(timeoutMs)
   }
 
-  const run = async (args: string[], options: WatchedCliOptions): Promise<InProcessCliResult> => {
+  const runOnce = async (args: string[], options: WatchedCliOptions): Promise<InProcessCliResult> => {
     const startedAt = performance.now()
     const totalBudgetMs = options.startDeadlineAfter ? 10_000 : options.timeout
     const child = await ensureWorker(totalBudgetMs)
@@ -132,7 +160,7 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
         })
       })
       throw Object.assign(
-        new Error(`CLI invocation timed out after ${options.timeout}ms (timeout): artium-axi ${args.join(' ')}`),
+        new Error(`CLI invocation timed out after ${options.timeout}ms: artium-axi ${args.join(' ')}`),
         { code: 'ETIMEDOUT', killed: true, deadline: 'timeout', timeoutMs: options.timeout, signal: 'SIGTERM' },
       )
     }
@@ -165,8 +193,9 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
           settled = true
           clearTimers()
           activeWorkers.delete(child)
+          const suffix = deadline === 'timeout' ? '' : ` (${deadline})`
           reject(Object.assign(
-            new Error(`CLI invocation timed out after ${reportedMs}ms (${deadline}): artium-axi ${args.join(' ')}`),
+            new Error(`CLI invocation timed out after ${reportedMs}ms${suffix}: artium-axi ${args.join(' ')}`),
             { code: 'ETIMEDOUT', killed: true, deadline, timeoutMs: reportedMs, signal: signal ?? 'SIGTERM' },
           ))
         })
@@ -227,7 +256,14 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
     })
   }
 
+  const run = (args: string[], options: WatchedCliOptions): Promise<InProcessCliResult> => {
+    const result = queue.then(() => runOnce(args, options), () => runOnce(args, options))
+    queue = result.then(() => {}, () => {})
+    return result
+  }
+
   const close = async (): Promise<void> => {
+    process.off('exit', cleanupOnProcessExit)
     worker = undefined
     const children = [...activeWorkers]
     activeWorkers.clear()
