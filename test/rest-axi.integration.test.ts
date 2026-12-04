@@ -43,6 +43,7 @@ interface CliOutput { exitCode: number; stdout: string; stderr: string }
 
 const bearerSecret = 'CANARY-rest-bearer-token-98765/+=special'
 const longBearerSecret = `CANARY-long-bearer-${'a'.repeat(5000)}`
+const overlapBearerSecret = '%CANARY-overlap-secret%'
 let directory: string
 let bundle: string
 let db: Database.Database
@@ -145,7 +146,13 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
   }
   if (method === 'GET' && url === '/v1/repeated-single-char') {
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
-    reply.end('q'.repeat(200_000))
+    reply.end('q'.repeat(1_000_001))
+    return
+  }
+  if (method === 'GET' && url === '/v1/overlapping-secret') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`${'x'.repeat(30)}${token.slice(0, -1)}${encodeURIComponent(token)}${'y'.repeat(40)}`)
     return
   }
   if (method === 'POST' && url === '/v1/slow-write') {
@@ -204,6 +211,7 @@ beforeAll(async () => {
   const boundedAuthApi = store.createInstance('rest-axi', { name: 'bounded-auth-api', description: 'Bounded bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, maxResponseBytes: 64 }, actor, now)
   const longTokenApi = store.createInstance('rest-axi', { name: 'long-token-api', description: 'Long bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: longBearerSecret }, maxResponseBytes: 64 }, actor, now)
   const singleCharTokenApi = store.createInstance('rest-axi', { name: 'single-char-token-api', description: 'Single-char bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'q' }, maxResponseBytes: 65_536 }, actor, now)
+  const overlapTokenApi = store.createInstance('rest-axi', { name: 'overlap-token-api', description: 'Overlapping bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: overlapBearerSecret }, maxResponseBytes: 64 }, actor, now)
   const filteredBearerApi = store.createInstance('rest-axi', { name: 'filtered-bearer-api', description: 'Filtered bearer API' }, {
     baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, allowPatterns: ['^GET /items(/.*)?$'], denyPatterns: ['^GET /items/secret$'],
   }, actor, now)
@@ -212,7 +220,7 @@ beforeAll(async () => {
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -503,14 +511,32 @@ test('completed authenticated text response exceeding maxResponseBytes with an i
   expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
 })
 
-test('truncated scrubbing of a repeated one-character bearer token completes linearly without leaking', async () => {
-  const result = await runArtiumCli(['rest-axi', 'call', 'single-char-token-api', 'GET', '/repeated-single-char'])
+test('truncated scrubbing of a repeated one-character bearer token completes linearly without stalling the event loop', async () => {
+  const config = createRestInstanceConfigSchema({ allowInsecureHttp: true }).parse({
+    baseUrl: `${upstreamOrigin}/v1`,
+    auth: { type: 'bearer', token: 'q' },
+    maxResponseBytes: 1_000_000,
+  })
+  const target = validateAndBuildRestTarget(config, { method: 'GET', rawPath: '/repeated-single-char', query: [] })
+  const started = performance.now()
+  const { response } = await executeRestRequest(target, { config, callerHeaders: [] })
+  const elapsedMs = performance.now() - started
+  expect(response.truncated).toBe(true)
+  expect(response.bytesRead).toBe(1_000_000)
+  expect(String(response.body)).not.toContain('q')
+  expect(String(response.body).startsWith('[redacted]')).toBe(true)
+  expect(elapsedMs).toBeLessThan(1_000)
+})
+
+test('overlapping raw and URL-encoded secret forms crossing maxResponseBytes are merged and never leak a fragment', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'overlap-token-api', 'GET', '/overlapping-secret'])
   expect(result.exitCode).toBe(0)
   const parsed = JSON.parse(result.stdout) as { truncated: boolean, bytesRead: number, body: string }
   expect(parsed.truncated).toBe(true)
-  expect(parsed.bytesRead).toBe(65_536)
-  expect(parsed.body).not.toContain('q')
-  expect(parsed.body.startsWith('[redacted]')).toBe(true)
+  expect(parsed.bytesRead).toBe(64)
+  expect(result.stdout).not.toContain('25CANARY')
+  expect(result.stdout).not.toContain('CANARY')
+  expect(result.stderr).not.toContain('CANARY')
 })
 
 test('pre-aborted signal prevents upstream dispatch including writes', async () => {

@@ -146,11 +146,9 @@ export function restSecretForms(secrets: readonly string[]): string[] {
 
 export function scrubRestSecrets(text: string, secrets: readonly string[]): string {
   if (secrets.length === 0) return text
-  let output = text
-  for (const form of restSecretForms(secrets)) {
-    if (output.includes(form)) output = output.replaceAll(form, '[redacted]')
-  }
-  return output
+  const forms = restSecretForms(secrets)
+  if (forms.length === 0) return text
+  return scrubMergedText(text, text.length, forms)
 }
 
 function truncateUtf8Safe(text: string, maxBytes: number): string {
@@ -159,18 +157,14 @@ function truncateUtf8Safe(text: string, maxBytes: number): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, maxBytes), { stream: true })
 }
 
-function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number, forms: readonly string[]): string {
-  let cutText: string
-  try { cutText = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes.subarray(0, maxBytes), { stream: true }) }
-  catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
-  const cutIndex = cutText.length
+function scrubMergedText(decoded: string, cutIndex: number, forms: readonly string[], maxBytes?: number): string {
   const nextMatch = forms.map(form => decoded.indexOf(form, 0))
   const parts: string[] = []
   let outputBytes = 0
   let position = 0
-  while (position < cutIndex && outputBytes < maxBytes) {
+  while (position < cutIndex && (maxBytes === undefined || outputBytes < maxBytes)) {
+    let bestForm = -1
     let bestIndex = -1
-    let bestLength = 0
     for (let index = 0; index < forms.length; index++) {
       let found = nextMatch[index]!
       if (found !== -1 && found < position) {
@@ -178,9 +172,9 @@ function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number,
         nextMatch[index] = found
       }
       if (found === -1 || found >= cutIndex) continue
-      if (bestIndex === -1 || found < bestIndex || (found === bestIndex && forms[index]!.length > bestLength)) {
+      if (bestIndex === -1 || found < bestIndex) {
         bestIndex = found
-        bestLength = forms[index]!.length
+        bestForm = index
       }
     }
     if (bestIndex === -1) {
@@ -189,12 +183,39 @@ function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number,
       outputBytes += Buffer.byteLength(tail, 'utf8')
       break
     }
+    let spanEnd = bestIndex + forms[bestForm]!.length
+    nextMatch[bestForm] = decoded.indexOf(forms[bestForm]!, bestIndex + 1)
+    let extended = true
+    while (extended) {
+      extended = false
+      const limit = Math.min(spanEnd, cutIndex)
+      for (let index = 0; index < forms.length; index++) {
+        let found = nextMatch[index]!
+        while (found !== -1 && found < limit) {
+          const end = found + forms[index]!.length
+          if (end > spanEnd) {
+            spanEnd = end
+            extended = true
+          }
+          found = decoded.indexOf(forms[index]!, found + 1)
+          nextMatch[index] = found
+        }
+      }
+    }
     const prefix = decoded.slice(position, bestIndex)
     parts.push(prefix, '[redacted]')
     outputBytes += Buffer.byteLength(prefix, 'utf8') + 10
-    position = bestIndex + bestLength
+    position = spanEnd
   }
-  return truncateUtf8Safe(parts.join(''), maxBytes)
+  const combined = parts.join('')
+  return maxBytes === undefined ? combined : truncateUtf8Safe(combined, maxBytes)
+}
+
+function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number, forms: readonly string[]): string {
+  let cutText: string
+  try { cutText = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes.subarray(0, maxBytes), { stream: true }) }
+  catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+  return scrubMergedText(decoded, cutText.length, forms, maxBytes)
 }
 
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
