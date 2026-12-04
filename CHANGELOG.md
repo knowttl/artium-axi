@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.0.65](https://github.com/knowttl/artium-axi/compare/v0.0.64...v0.0.65) (2026-12-04)
+
+
+### Features
+
+* **ha:** pin @knowttl/ha-axi 0.1.0-alpha.6 and support dedicated writes ([#658](https://github.com/knowttl/artium-axi/issues/658)) ([1a62aab](https://github.com/knowttl/artium-axi/commit/1a62aab74a321bb16cb08930b61084a2520a4eef))
+* **rest-axi:** implement S1.1 tracer bullet (supersedes [#661](https://github.com/knowttl/artium-axi/issues/661)) ([#663](https://github.com/knowttl/artium-axi/issues/663)) ([169984b](https://github.com/knowttl/artium-axi/commit/169984b95eb09689724e8966fafba47f87346446))
+* **server:** add ServerShell, BrowserShell, and direct-call PluginApp restrictions ([#652](https://github.com/knowttl/artium-axi/issues/652)) ([3abadd7](https://github.com/knowttl/artium-axi/commit/3abadd763a68d80334eac086aac3166e7c0c2f58))
+* **server:** gate readBrowserSession and requireBrowserAdmin behind BrowserShell ([#662](https://github.com/knowttl/artium-axi/issues/662)) ([1ca1870](https://github.com/knowttl/artium-axi/commit/1ca1870cb8a656ee7690eac40dbebc03e706f325))
+* **server:** move tool-run routes onto ServerShell as toolRunPlugin ([#665](https://github.com/knowttl/artium-axi/issues/665)) ([0c2b8e2](https://github.com/knowttl/artium-axi/commit/0c2b8e21a58ffca0da17055479b378edb16a892c))
+* **server:** narrow ServerShell.app to PluginApp and register route modules via plugin types ([#655](https://github.com/knowttl/artium-axi/issues/655)) ([2abd3b2](https://github.com/knowttl/artium-axi/commit/2abd3b2f550c1e171d5278c148f830c6d78b03d9))
+
+
+### Bug Fixes
+
+* **rest-axi:** fail closed on truncated/undecodable redaction and pre-aborted calls ([#664](https://github.com/knowttl/artium-axi/issues/664)) ([f024e0b](https://github.com/knowttl/artium-axi/commit/f024e0b963cb90df38be58ac83c0df08feb4eab1))
+* **test-gate:** run tsc sequentially and finish lint before Vitest ([#654](https://github.com/knowttl/artium-axi/issues/654)) ([f79716e](https://github.com/knowttl/artium-axi/commit/f79716e084071b73eb91318df679b0433011b1f3))
+* **test-gate:** serialize heavy phases with host lock and prove kernel wait ([#639](https://github.com/knowttl/artium-axi/issues/639)) ([7d83cbb](https://github.com/knowttl/artium-axi/commit/7d83cbbd28f3f14c9a49d1a259a46a151932f834))
+* **test:** close detached worker teardown races and fail gate on strays ([#659](https://github.com/knowttl/artium-axi/issues/659)) ([2e6b0b4](https://github.com/knowttl/artium-axi/commit/2e6b0b4ac2656d8a66c21bcd22e1b944a024902a))
+* **test:** isolate in-memory app state tests on fresh apps per test ([#653](https://github.com/knowttl/artium-axi/issues/653)) ([dc95d7d](https://github.com/knowttl/artium-axi/commit/dc95d7d325205e913d454570d318a81a32f856cc))
+
+
+### Performance Improvements
+
+* **lint:** run incremental tsc with per-project build info ([#660](https://github.com/knowttl/artium-axi/issues/660)) ([39cdb04](https://github.com/knowttl/artium-axi/commit/39cdb04a7ac0aebc9b0af8ca32e9bdce50cdfb12))
+* **test:** eliminate subprocess waits and cache pinned gh release by SHA-256 ([#629](https://github.com/knowttl/artium-axi/issues/629)) ([bcbcf4c](https://github.com/knowttl/artium-axi/commit/bcbcf4cfc1e5dafac98a36db8e683d517dc14ebd))
+* **test:** run fresh in-process fake TLS server per test ([#648](https://github.com/knowttl/artium-axi/issues/648)) ([78e9c5c](https://github.com/knowttl/artium-axi/commit/78e9c5c80bd733169831021c9fc7a8a19e31fe0e))
+
 ## [0.0.64](https://github.com/knowttl/artium-axi/compare/v0.0.63...v0.0.64) (2026-12-03)
 
 
