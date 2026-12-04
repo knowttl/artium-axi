@@ -1,8 +1,10 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, constants, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
+import { pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
 import { afterAll, afterEach, expect, test, vi } from 'vitest'
 import tenable from '../../tools/inventories/tenable-axi.json' with { type: 'json' }
 import { inputLimits } from '../shared/api.js'
@@ -424,27 +426,112 @@ test.each([
   expect(await toolInput('falcon-axi', args)).toEqual({ args })
 })
 
+async function waitForChildExit(child: ChildProcess, timeoutMs: number): Promise<{ code: number | null, signal: NodeJS.Signals | null }> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return { code: child.exitCode, signal: child.signalCode }
+  }
+  return new Promise((resolve, reject) => {
+    const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
+      clearTimeout(timer)
+      resolve({ code, signal })
+    }
+    const timer = setTimeout(() => {
+      child.off('close', onClose)
+      reject(new Error(`Timed out after ${timeoutMs}ms waiting for child process to exit`))
+    }, timeoutMs)
+    child.once('close', onClose)
+  })
+}
+
+async function stopChild(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return
+  await new Promise<void>(resolve => {
+    const done = () => {
+      clearTimeout(forceKill)
+      resolve()
+    }
+    child.once('close', done)
+    try { child.kill('SIGTERM') } catch {}
+    const forceKill = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        try { child.kill('SIGKILL') } catch {}
+      }
+    }, 1_000)
+  })
+}
+
+async function raceWithDeadline<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`)), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 test.skipIf(process.platform === 'win32')('ordinary file input without a signal waits for delayed FIFO data', async () => {
   const fifo = join(directory, 'delayed-body.json')
+  const readerModule = join(directory, 'delayed-fifo-input.mjs')
   execFileSync('mkfifo', [fifo])
+  await build({
+    entryPoints: ['src/cli/input.ts'],
+    outfile: readerModule,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24.11',
+  })
   const payload = JSON.stringify({ entity_id: 'light.synthetic' })
-  const reading = toolInput('ha-axi', ['api', 'POST', 'services/light/turn_on', '--body-file', fifo])
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      'const { toolInput } = await import(process.argv[1]); const result = await toolInput("ha-axi", ["api", "POST", "services/light/turn_on", "--body-file", process.argv[2]]); process.stdout.write(JSON.stringify(result));',
+      pathToFileURL(readerModule).href,
+      fifo,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] },
+  )
+  let stdout = ''
+  let stderr = ''
+  child.stdout.setEncoding('utf8')
+  child.stderr.setEncoding('utf8')
+  child.stdout.on('data', chunk => { stdout += chunk })
+  child.stderr.on('data', chunk => { stderr += chunk })
+  const childExit = waitForChildExit(child, 5_000)
+  childExit.catch(() => {})
   let writerFd: number | undefined
   try {
     writerFd = await new Promise<number>((resolve, reject) => {
       const deadline = Date.now() + 2_000
+      let settled = false
+      const finish = (error: Error | null, fd?: number) => {
+        if (settled) return
+        settled = true
+        clearInterval(interval)
+        child.off('close', onEarlyExit)
+        if (error) reject(error)
+        else resolve(fd!)
+      }
+      const onEarlyExit = (code: number | null, signal: NodeJS.Signals | null) => {
+        finish(new Error(`FIFO reader exited before opening FIFO (code=${code ?? 'null'}, signal=${signal ?? 'null'}): ${stderr}`))
+      }
+      child.once('close', onEarlyExit)
       const interval = setInterval(() => {
         try {
           const fd = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK)
-          clearInterval(interval)
-          resolve(fd)
+          finish(null, fd)
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code !== 'ENXIO') {
-            clearInterval(interval)
-            reject(error)
+            finish(error as Error)
           } else if (Date.now() >= deadline) {
-            clearInterval(interval)
-            reject(new Error('Timed out waiting for ordinary toolInput to open FIFO'))
+            finish(new Error('Timed out waiting for ordinary toolInput to open FIFO'))
           }
         }
       }, 10)
@@ -452,8 +539,9 @@ test.skipIf(process.platform === 'win32')('ordinary file input without a signal 
     writeSync(writerFd, payload)
     closeSync(writerFd)
     writerFd = undefined
-    const request = await reading
-    expect(request).toEqual({
+    const exit = await childExit
+    expect({ code: exit.code, signal: exit.signal, stderr }).toEqual({ code: 0, signal: null, stderr: '' })
+    expect(JSON.parse(stdout)).toEqual({
       args: ['api', 'POST', 'services/light/turn_on', '--body-file', 'delayed-body.json'],
       files: [{ name: 'delayed-body.json', size: Buffer.byteLength(payload), contentBase64: Buffer.from(payload).toString('base64') }],
     })
@@ -461,7 +549,9 @@ test.skipIf(process.platform === 'win32')('ordinary file input without a signal 
     if (writerFd !== undefined) {
       try { closeSync(writerFd) } catch {}
     }
+    await stopChild(child)
     rmSync(fifo, { force: true })
+    rmSync(readerModule, { force: true })
   }
 })
 
@@ -471,12 +561,23 @@ test.skipIf(process.platform === 'win32')('cancellable file input with an AbortS
   const keeperFd = openSync(fifo, constants.O_RDWR | constants.O_NONBLOCK)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 50)
+  const reading = toolInput('ha-axi', ['api', 'POST', 'services/light/turn_on', '--body-file', fifo], controller.signal)
+  reading.catch(() => {})
   try {
-    await expect(toolInput('ha-axi', ['api', 'POST', 'services/light/turn_on', '--body-file', fifo], controller.signal))
-      .rejects.toMatchObject({ code: 'CANCELLED' })
+    const outcome = await raceWithDeadline(
+      reading.then(
+        () => { throw new Error('Expected cancellable toolInput to reject on abort') },
+        error => error,
+      ),
+      1_000,
+      'cancellable toolInput to abort stalled FIFO read',
+    )
+    expect(outcome).toMatchObject({ code: 'CANCELLED' })
   } finally {
     clearTimeout(timer)
+    controller.abort()
     try { closeSync(keeperFd) } catch {}
+    await raceWithDeadline(reading.then(() => {}, () => {}), 500, 'FIFO reader cleanup').catch(() => {})
     rmSync(fifo, { force: true })
   }
 })

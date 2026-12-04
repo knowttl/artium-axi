@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { closeSync, constants, mkdtempSync, openSync, rmSync } from 'node:fs'
+import { closeSync, constants, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -8,6 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { findMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { SessionStore } from '../src/cli/session.js'
 import { createWatchedInProcessCli, preloadInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
+import { executeInProcessCli } from './fixtures/in-process-cli-core.js'
 
 test('runInProcessCli restores process state when cwd setup fails', async () => {
   const savedEnv = { ...process.env }
@@ -164,7 +165,7 @@ test('runInProcessCli rejects an over-budget invocation when a synchronous phase
   try {
     await preloadInProcessCli()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValue(6_000)
+    vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(1_000).mockReturnValue(6_000)
     await expect(runInProcessCli(['--help'], {
       timeout: 5_000,
       env: { PATH: process.env.PATH },
@@ -249,4 +250,57 @@ test.skipIf(process.platform !== 'linux')('createWatchedInProcessCli registers i
   }
   expect(runner.activeCount()).toBe(0)
   expect(findMarkedProcesses(`${testWorkerMarkerPrefix}${marker}-`, { exact: false, platform: 'linux' })).toEqual([])
+})
+
+test('executeInProcessCli charges cold module loading to the invocation deadline and restores process state', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'artium-in-process-cold-load-'))
+  const slowCommands = join(directory, 'slow-commands.mjs')
+  writeFileSync(
+    slowCommands,
+    'await new Promise(resolve => { const timer = setTimeout(resolve, 10_000); timer.unref() })\nexport async function runCli() {}\n',
+  )
+  const savedEnv = { ...process.env }
+  const savedArgv = [...process.argv]
+  const savedCwd = process.cwd()
+  const savedExitCode = process.exitCode
+  const savedStdoutWrite = process.stdout.write
+  const savedStderrWrite = process.stderr.write
+  const savedStdin = process.stdin
+  const markerKey = 'ARTIUM_IN_PROCESS_CLI_COLD_LOAD_MARKER'
+  process.env[markerKey] = 'original-value'
+  process.exitCode = 7
+  try {
+    const invocation = executeInProcessCli(slowCommands, join(directory, 'bundle.mjs'), ['--help'], {
+      timeout: 100,
+      env: { [markerKey]: 'cold-load-value', EXTRA_LEAK: 'leaked' },
+    })
+    invocation.catch(() => {})
+    const outcome = await waitWithBound(
+      invocation.then(
+        () => { throw new Error('Expected cold load invocation to reject on deadline') },
+        error => error as NodeJS.ErrnoException & { killed?: boolean, signal?: string },
+      ),
+      1_000,
+      'cold load invocation to reject at deadline',
+    )
+    expect(outcome).toMatchObject({
+      code: 'ETIMEDOUT',
+      killed: true,
+      signal: 'SIGTERM',
+      message: 'CLI invocation timed out after 100ms: artium-axi --help',
+    })
+    expect(process.env[markerKey]).toBe('original-value')
+    expect(process.env.EXTRA_LEAK).toBeUndefined()
+    expect(process.argv).toEqual(savedArgv)
+    expect(process.cwd()).toBe(savedCwd)
+    expect(process.exitCode).toBe(7)
+    expect(process.stdout.write).toBe(savedStdoutWrite)
+    expect(process.stderr.write).toBe(savedStderrWrite)
+    expect(process.stdin).toBe(savedStdin)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+    process.exitCode = savedExitCode
+    for (const key of Object.keys(process.env)) delete process.env[key]
+    Object.assign(process.env, savedEnv)
+  }
 })

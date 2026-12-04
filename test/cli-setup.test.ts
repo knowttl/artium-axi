@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { findMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { copyClientInput } from './fixtures/client-inputs.js'
 import { createWatchedInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
 import { setup } from '../src/cli/setup.js'
@@ -282,7 +283,7 @@ test.each([
     const invocation = match![1]
     if (verifiedShellInvocation === undefined) {
       const result = await runSubprocess(process.platform === 'win32' ? 'powershell.exe' : 'sh',
-        process.platform === 'win32' ? ['-NoProfile', '-Command', `${invocation} --help`] : ['-c', `${invocation} --help`],
+        process.platform === 'win32' ? ['-NoProfile', '-Command', `${invocation} --help`] : ['-c', `exec ${invocation} --help`],
         { cwd: directory, timeout: 10_000, env: { PATH: process.env.PATH, HOME: target, USERPROFILE: target } })
       expect(result.code).toBe(0)
       expect(result.stderr).toBe('')
@@ -570,4 +571,39 @@ test.skipIf(process.platform === 'win32')('authenticated setup subprocess stops 
   expect(skillsObserved).toBe(true)
   expect(activeSubprocesses.size).toBe(0)
   expect(watchedCli.activeCount()).toBe(0)
+  if (process.platform === 'linux') {
+    expect(findMarkedProcesses(`${testWorkerMarkerPrefix}cli-setup-`, { exact: false, platform: 'linux' })).toEqual([])
+  }
+})
+
+test.skipIf(process.platform === 'win32')('shell exec smoke invocation stops within its timeout without leaving a surviving CLI process', async () => {
+  const target = home()
+  const skillPath = join(target, '.agents/skills/artium-axi/SKILL.md')
+  mkdirSync(dirname(skillPath), { recursive: true })
+  execFileSync('mkfifo', [skillPath])
+  let skillsObserved = false
+  const skillsServed = new Promise<void>(resolve => {
+    onSkillsServed = () => {
+      skillsObserved = true
+      resolve()
+    }
+  })
+  const invocation = `${shellQuote(process.execPath)} ${shellQuote(bundle)}`
+  await expect(runSubprocess('sh', ['-c', `exec ${invocation} setup --host codex`], {
+    cwd: directory,
+    timeout: 500,
+    startDeadlineAfter: skillsServed,
+    env: sessionEnv(target),
+  })).rejects.toMatchObject({
+    code: 'ETIMEDOUT',
+    killed: true,
+    deadline: 'post-response',
+    timeoutMs: 500,
+  })
+  expect(skillsObserved).toBe(true)
+  expect(activeSubprocesses.size).toBe(0)
+  if (process.platform === 'linux') {
+    expect(findMarkedProcesses(bundle, { exact: true, platform: 'linux' })).toEqual([])
+    expect(findMarkedProcesses(`${testWorkerMarkerPrefix}cli-setup-`, { exact: false, platform: 'linux' })).toEqual([])
+  }
 })
