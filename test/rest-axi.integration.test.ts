@@ -149,6 +149,11 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end('q'.repeat(1_000_001))
     return
   }
+  if (method === 'GET' && url === '/v1/repeated-self-overlap') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`x${'a'.repeat(1_000_000)}`)
+    return
+  }
   if (method === 'GET' && url === '/v1/overlapping-secret') {
     const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
@@ -525,6 +530,23 @@ test('truncated scrubbing of a repeated one-character bearer token completes lin
   expect(response.bytesRead).toBe(1_000_000)
   expect(String(response.body)).not.toContain('q')
   expect(String(response.body).startsWith('[redacted]')).toBe(true)
+  expect(elapsedMs).toBeLessThan(1_000)
+})
+
+test('truncated scrubbing of a long self-overlapping bearer token completes linearly without superlinear overlap rescanning', async () => {
+  const token = 'a'.repeat(12_000)
+  const config = createRestInstanceConfigSchema({ allowInsecureHttp: true }).parse({
+    baseUrl: `${upstreamOrigin}/v1`,
+    auth: { type: 'bearer', token },
+    maxResponseBytes: 1_000_000,
+  })
+  const target = validateAndBuildRestTarget(config, { method: 'GET', rawPath: '/repeated-self-overlap', query: [] })
+  const started = performance.now()
+  const { response } = await executeRestRequest(target, { config, callerHeaders: [] })
+  const elapsedMs = performance.now() - started
+  expect(response.truncated).toBe(true)
+  expect(response.bytesRead).toBe(1_000_000)
+  expect(response.body).toBe('x[redacted]')
   expect(elapsedMs).toBeLessThan(1_000)
 })
 

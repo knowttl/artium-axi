@@ -157,52 +157,89 @@ function truncateUtf8Safe(text: string, maxBytes: number): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, maxBytes), { stream: true })
 }
 
+function kmpPrefixLengths(pattern: string): Uint32Array {
+  const lengths = new Uint32Array(pattern.length)
+  let length = 0
+  for (let index = 1; index < pattern.length; index++) {
+    while (length > 0 && pattern.charCodeAt(index) !== pattern.charCodeAt(length)) length = lengths[length - 1]!
+    if (pattern.charCodeAt(index) === pattern.charCodeAt(length)) length++
+    lengths[index] = length
+  }
+  return lengths
+}
+
+function findMergedFormSpans(decoded: string, cutIndex: number, pattern: string): number[] {
+  const spans: number[] = []
+  const patternLength = pattern.length
+  if (patternLength === 0 || cutIndex <= 0) return spans
+  const scanEnd = Math.min(decoded.length, cutIndex + patternLength - 1)
+  if (scanEnd < patternLength) return spans
+  const prefixes = kmpPrefixLengths(pattern)
+  let matched = 0
+  for (let index = 0; index < scanEnd; index++) {
+    const code = decoded.charCodeAt(index)
+    while (matched > 0 && code !== pattern.charCodeAt(matched)) matched = prefixes[matched - 1]!
+    if (code === pattern.charCodeAt(matched)) matched++
+    if (matched === patternLength) {
+      const start = index - patternLength + 1
+      const end = index + 1
+      if (spans.length > 0 && start < spans[spans.length - 1]!) {
+        if (end > spans[spans.length - 1]!) spans[spans.length - 1] = end
+      } else {
+        spans.push(start, end)
+      }
+      matched = prefixes[matched - 1]!
+    }
+  }
+  return spans
+}
+
 function scrubMergedText(decoded: string, cutIndex: number, forms: readonly string[], maxBytes?: number): string {
-  const nextMatch = forms.map(form => decoded.indexOf(form, 0))
+  const formSpans = forms.map(form => findMergedFormSpans(decoded, cutIndex, form))
+  const cursors = new Int32Array(forms.length)
   const parts: string[] = []
   let outputBytes = 0
   let position = 0
   while (position < cutIndex && (maxBytes === undefined || outputBytes < maxBytes)) {
-    let bestForm = -1
-    let bestIndex = -1
-    for (let index = 0; index < forms.length; index++) {
-      let found = nextMatch[index]!
-      if (found !== -1 && found < position) {
-        found = decoded.indexOf(forms[index]!, position)
-        nextMatch[index] = found
-      }
-      if (found === -1 || found >= cutIndex) continue
-      if (bestIndex === -1 || found < bestIndex) {
-        bestIndex = found
-        bestForm = index
+    let spanStart = -1
+    let spanEnd = -1
+    for (let index = 0; index < formSpans.length; index++) {
+      const spans = formSpans[index]!
+      let cursor = cursors[index]!
+      while (cursor < spans.length && spans[cursor]! < position) cursor += 2
+      cursors[index] = cursor
+      if (cursor >= spans.length) continue
+      const start = spans[cursor]!
+      if (spanStart === -1 || start < spanStart) {
+        spanStart = start
+        spanEnd = spans[cursor + 1]!
       }
     }
-    if (bestIndex === -1) {
+    if (spanStart === -1) {
       const tail = decoded.slice(position, cutIndex)
       parts.push(tail)
       outputBytes += Buffer.byteLength(tail, 'utf8')
       break
     }
-    let spanEnd = bestIndex + forms[bestForm]!.length
-    nextMatch[bestForm] = decoded.indexOf(forms[bestForm]!, bestIndex + 1)
     let extended = true
     while (extended) {
       extended = false
       const limit = Math.min(spanEnd, cutIndex)
-      for (let index = 0; index < forms.length; index++) {
-        let found = nextMatch[index]!
-        while (found !== -1 && found < limit) {
-          const end = found + forms[index]!.length
+      for (let index = 0; index < formSpans.length; index++) {
+        const spans = formSpans[index]!
+        let cursor = cursors[index]!
+        while (cursor < spans.length && spans[cursor]! < limit) {
+          const end = spans[cursor + 1]!
           if (end > spanEnd) {
             spanEnd = end
             extended = true
           }
-          found = decoded.indexOf(forms[index]!, found + 1)
-          nextMatch[index] = found
+          cursor += 2
         }
+        cursors[index] = cursor
       }
     }
-    const prefix = decoded.slice(position, bestIndex)
+    const prefix = decoded.slice(position, spanStart)
     parts.push(prefix, '[redacted]')
     outputBytes += Buffer.byteLength(prefix, 'utf8') + 10
     position = spanEnd
