@@ -2337,10 +2337,19 @@ test('trust automatically tests credentials and displays the exact failure', () 
   `)
 })
 
+const invalidTestHealth = new Map<string, object>([
+  ['invalid-health', { status: 'unknown' }],
+  ['invalid-checkedAt', { checkedAt: 1700000000000.5 }],
+  ['invalid-credentialRevision', { credentialRevision: 1.5 }],
+  ['invalid-errorCode', { errorCode: 'TOOL_FAILED' }],
+  ['out-of-range-checkedAt', { checkedAt: Number.MAX_SAFE_INTEGER }],
+])
+
 for (const [failure, expected] of [
   ['network', 'Connection test: Could not reach the artium admin server.'],
   ['parse', 'Connection test: response was not valid JSON. HTTP 200.'],
   ['structured', 'Connection test: HTTP 503. The tool exited unsuccessfully. (TOOL_FAILED). Failed step: token acquisition. Code: EHOSTUNREACH. Transport: EHOSTUNREACH. Provider: AADSTS7000222. Upstream HTTP 503.'],
+  ...Array.from(invalidTestHealth.keys(), field => [field, 'Connection test: response did not match the connection-test format. HTTP 200.']),
 ]) test('automatic retest reports a safe ' + failure + ' detail', () => {
   browser(`
     await createInstance('vectra-axi', { kind: 'qux', apiVersion: '2.5', origin: base, auth: 'token', token: 'CANARY-valid' });
@@ -2350,12 +2359,22 @@ for (const [failure, expected] of [
     await page.wait('#certificate-inspection[open]');
     await page.click('[name=confirmedFingerprint]');
     await page.eval(() => {
+      sessionStorage.removeItem('test-retest-console');
+      for (const method of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table']) {
+        const original = console[method];
+        console[method] = (...args) => {
+          sessionStorage.setItem('test-retest-console', method);
+          original.apply(console, args);
+        };
+      }
       const original = window.fetch.bind(window);
       window.fetch = async (...args) => {
         if (String(args[0]).endsWith('/test')) {
           ${failure === 'network' ? "throw new TypeError('Échec réseau CANARY-private-value', { cause: { code: 'ECONNREFUSED' } });" : failure === 'structured'
             ? "return Response.json({ error: { code: 'TOOL_FAILED', message: 'CANARY-private-value', diagnostic: { stage: 'token acquisition', toolCode: 'EHOSTUNREACH', transportCode: 'EHOSTUNREACH', providerCode: 'AADSTS7000222', upstreamStatus: 503, message: 'CANARY-private-value' } } }, { status: 503 });"
-            : "return new Response('CANARY-private-value', { status: 200 });"}
+            : failure === 'parse' ? "return new Response('CANARY-private-value', { status: 200 });"
+              : `return Response.json({ status: 'ok', checkedAt: 1700000000000, credentialRevision: 1, errorCode: null,
+                ...${JSON.stringify(invalidTestHealth.get(failure))} });`}
         }
         return original(...args);
       };
@@ -2366,6 +2385,7 @@ for (const [failure, expected] of [
     const message = await page.eval(() => document.querySelector('[data-test-result]').textContent);
     check(message.startsWith('${expected}'), 'Missing safe failure category: ' + message);
     check(!message.includes('CANARY-private-value'), 'Client failure exposed response or exception text');
+    check(await page.eval(() => sessionStorage.getItem('test-retest-console') === null), 'The retest wrote to the console');
   `)
 })
 
@@ -2555,7 +2575,7 @@ for (const action of ['save', 'test', 'trust']) {
 }
 
 for (const action of ['save', 'test']) {
-  for (const outcome of ['redirect', 'html', 'invalid-health', 'ok']) {
+  for (const outcome of ['redirect', 'html', ...invalidTestHealth.keys(), 'ok']) {
     test(action + ' credential test validates ' + outcome + ' response', () => {
       browser(`
         await createInstance('falcon-axi', falconValue);
@@ -2577,9 +2597,8 @@ for (const action of ['save', 'test']) {
               return response;
             }
             if (outcome === 'html') return new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } });
-            return Response.json(outcome === 'ok'
-              ? { status: 'ok', checkedAt: Date.now(), credentialRevision: 1, errorCode: null }
-              : { status: 'unknown', checkedAt: null, credentialRevision: null, errorCode: null });
+            return Response.json({ status: 'ok', checkedAt: 1700000000000, credentialRevision: 1, errorCode: null,
+              ...${JSON.stringify(invalidTestHealth.get(outcome) ?? {})} });
           };
         });
         if (${JSON.stringify(action)} === 'save') {
@@ -2603,8 +2622,9 @@ for (const action of ['save', 'test']) {
           await page.wait('[data-test-result]:not(:empty)');
           check(await page.eval(() => document.querySelector('[data-test-result]').textContent === 'Test passed.'), 'Valid health was rejected');
         } else {
-          await page.wait('.astryx-toast[data-type=error]');
+          await page.wait('.astryx-toast[data-type=error], [data-test-result]:not(:empty)');
           check(await page.eval(() => document.querySelector('[data-test-result]').textContent === ''), 'Invalid health reported success');
+          await page.wait('.astryx-toast[data-type=error]');
         }
       `);
     });

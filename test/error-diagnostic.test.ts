@@ -2,6 +2,26 @@ import { expect, test } from 'vitest'
 import { errorDiagnostic } from '../src/server/error-diagnostic.js'
 import { readTestResponse } from '../src/shared/diagnostic.js'
 
+test.each([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER])('connection success rejects an unformattable timestamp %s', async checkedAt => {
+  const response = Response.json({ status: 'ok', checkedAt, credentialRevision: 1, errorCode: null })
+  await expect(readTestResponse(response)).rejects.toThrow()
+})
+
+test.each([8_640_000_000_000_000, -8_640_000_000_000_000])('connection success accepts the date boundary %s', async checkedAt => {
+  const health = { status: 'ok', checkedAt, credentialRevision: 1, errorCode: null }
+  await expect(readTestResponse(Response.json(health))).resolves.toEqual({ health })
+})
+
+test('a connection failure retains its diagnostic when the timestamp cannot be displayed', async () => {
+  const response = Response.json({ error: { code: 'TOOL_FAILED', source: 'artium-axi', requestId: 'synthetic-request',
+    message: 'The tool exited unsuccessfully.', next: 'Inspect the test diagnostic.',
+    diagnostic: { stage: 'tool run', message: 'Details unavailable.', checkedAt: Number.MAX_SAFE_INTEGER, credentialRevision: 1 },
+  } }, { status: 503 })
+  await expect(readTestResponse(response)).resolves.toMatchObject({ health: {
+    status: 'error', checkedAt: null, errorCode: 'TOOL_FAILED', diagnostic: { stage: 'tool run', credentialRevision: 1 },
+  } })
+})
+
 test('a stale browser test request gives reload guidance without replacing health', async () => {
   const response = Response.json({ error: { code: 'CSRF_INVALID', source: 'artium-axi', requestId: 'synthetic-request',
     message: 'Synthetic request rejection.', next: 'Retry.' } }, { status: 403 })
