@@ -353,7 +353,7 @@ test.skipIf(process.platform === 'win32')('runInProcessCli times out a synchrono
     })
     expect(outcome.message).toMatch(/timed out after 250ms: artium-axi whoami/)
     if (process.platform === 'linux') {
-      expect(findMarkedProcesses(`${testWorkerMarkerPrefix}in-process-cli-`, { exact: false, platform: 'linux' })).toEqual([])
+      expect(findMarkedProcesses(`${testWorkerMarkerPrefix}in-process-cli-${process.pid}-`, { exact: false, platform: 'linux' })).toEqual([])
     }
     const followUp = await runInProcessCli(['--help'], {
       timeout: 5_000,
@@ -363,5 +363,28 @@ test.skipIf(process.platform === 'win32')('runInProcessCli times out a synchrono
     expect(followUp.stdout).toContain('usage: artium-axi')
   } finally {
     rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('runInProcessCli rejects a late IPC reply when the parent deadline elapsed before its watchdog timer fired', async () => {
+  try {
+    await warmWatchedInProcessCli()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(1_000).mockReturnValue(6_000)
+    await expect(runInProcessCli(['--help'], {
+      timeout: 5_000,
+      env: { PATH: process.env.PATH },
+    })).rejects.toMatchObject({
+      code: 'ETIMEDOUT',
+      killed: true,
+      signal: 'SIGTERM',
+      deadline: 'timeout',
+      timeoutMs: 5_000,
+      message: 'CLI invocation timed out after 5000ms: artium-axi --help',
+      stdout: expect.stringContaining('usage: artium-axi'),
+    })
+  } finally {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
   }
 })

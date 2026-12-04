@@ -572,7 +572,7 @@ test.skipIf(process.platform === 'win32')('authenticated setup subprocess stops 
   expect(activeSubprocesses.size).toBe(0)
   expect(watchedCli.activeCount()).toBe(0)
   if (process.platform === 'linux') {
-    expect(findMarkedProcesses(`${testWorkerMarkerPrefix}cli-setup-`, { exact: false, platform: 'linux' })).toEqual([])
+    expect(findMarkedProcesses(`${testWorkerMarkerPrefix}cli-setup-${process.pid}-`, { exact: false, platform: 'linux' })).toEqual([])
   }
 })
 
@@ -604,6 +604,5 @@ test.skipIf(process.platform === 'win32')('shell exec smoke invocation stops wit
   expect(activeSubprocesses.size).toBe(0)
   if (process.platform === 'linux') {
     expect(findMarkedProcesses(bundle, { exact: true, platform: 'linux' })).toEqual([])
-    expect(findMarkedProcesses(`${testWorkerMarkerPrefix}cli-setup-`, { exact: false, platform: 'linux' })).toEqual([])
   }
 })

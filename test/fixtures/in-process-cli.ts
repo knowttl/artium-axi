@@ -168,6 +168,7 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
     return new Promise((resolve, reject) => {
       let settled = false
       let timedOut = false
+      let postResponseStartedAt: number | undefined
       let deadlineTimer: NodeJS.Timeout | undefined
       let safetyTimer: NodeJS.Timeout | undefined
       let forceKillTimer: NodeJS.Timeout | undefined
@@ -210,6 +211,31 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
         settled = true
         clearTimers()
         detach()
+        const now = performance.now()
+        const stdout = message.result?.stdout ?? message.error?.stdout
+        const stderr = message.result?.stderr ?? message.error?.stderr
+        if (options.startDeadlineAfter) {
+          if (postResponseStartedAt !== undefined && now - postResponseStartedAt >= options.timeout) {
+            reject(Object.assign(
+              new Error(`CLI invocation timed out after ${options.timeout}ms (post-response): artium-axi ${args.join(' ')}`),
+              { code: 'ETIMEDOUT', killed: true, deadline: 'post-response', timeoutMs: options.timeout, signal: 'SIGTERM', stdout, stderr },
+            ))
+            return
+          }
+          if (now - startedAt >= totalBudgetMs) {
+            reject(Object.assign(
+              new Error(`CLI invocation timed out after ${totalBudgetMs}ms (safety): artium-axi ${args.join(' ')}`),
+              { code: 'ETIMEDOUT', killed: true, deadline: 'safety', timeoutMs: totalBudgetMs, signal: 'SIGTERM', stdout, stderr },
+            ))
+            return
+          }
+        } else if (now - startedAt >= options.timeout) {
+          reject(Object.assign(
+            new Error(`CLI invocation timed out after ${options.timeout}ms: artium-axi ${args.join(' ')}`),
+            { code: 'ETIMEDOUT', killed: true, deadline: 'timeout', timeoutMs: options.timeout, signal: 'SIGTERM', stdout, stderr },
+          ))
+          return
+        }
         if (message.ok && message.result) resolve(message.result)
         else reject(Object.assign(new Error(message.error?.message ?? 'CLI worker error'), message.error))
       }
@@ -238,6 +264,7 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
         safetyTimer = setTimeout(() => triggerTimeout(10_000, 'safety'), Math.max(1, remainingBudgetMs))
         options.startDeadlineAfter.then(() => {
           if (settled || timedOut) return
+          postResponseStartedAt = performance.now()
           deadlineTimer = setTimeout(() => triggerTimeout(options.timeout, 'post-response'), options.timeout)
         }, () => {})
       } else {
