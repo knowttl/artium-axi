@@ -1,32 +1,48 @@
 import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
-const checks: string[][] = [
+const typeChecks: string[][] = [
   [tsc, '--noEmit'],
   [tsc, '-p', 'tsconfig.scripts.json'],
   [tsc, '-p', 'tsconfig.axi-check.json'],
   [tsc, '-p', 'tsconfig.client.json'],
+]
+const scriptChecks: string[][] = [
   ['--check', 'scripts/axi-check.ts'],
   ['scripts/tls-policy.ts'],
   ['scripts/flaky-test-patterns.ts'],
   ['scripts/scoped-pins.ts'],
 ]
 
-function run(args: string[]) {
-  return new Promise<{ args: string[]; status: number; seconds: number; output: string }>(resolve => {
+function labelFor(args: string[]) {
+  return args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
+}
+
+export function run(args: string[], executable = process.execPath) {
+  return new Promise<{ args: string[]; status: number; seconds: number; output: string }>(resolvePromise => {
     const started = performance.now()
-    const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    const label = labelFor(args)
+    console.error(`lint: start ${label}`)
+    const child = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
     child.stdout.on('data', chunk => chunks.push(chunk))
     child.stderr.on('data', chunk => chunks.push(chunk))
-    child.on('error', error => resolve({ args, status: 1, seconds: 0, output: String(error) }))
-    child.on('close', status => resolve({ args, status: status ?? 1, seconds: (performance.now() - started) / 1000,
-      output: Buffer.concat(chunks).toString('utf8') }))
+    let finished = false
+    const finish = (status: number, output: string, seconds: number) => {
+      if (finished) return
+      finished = true
+      console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)
+      if (status !== 0) console.error(output.trimEnd())
+      resolvePromise({ args, status, seconds, output })
+    }
+    child.on('error', error => finish(1, String(error), 0))
+    child.on('close', status => finish(status ?? 1, Buffer.concat(chunks).toString('utf8'), (performance.now() - started) / 1000))
   })
 }
 
-const maxConcurrency = 2
+const maxScriptConcurrency = 2
 
 async function runWithConcurrency(items: string[][], limit: number) {
   const results = new Array<Awaited<ReturnType<typeof run>>>(items.length)
@@ -41,10 +57,10 @@ async function runWithConcurrency(items: string[][], limit: number) {
   return results
 }
 
-const results = await runWithConcurrency(checks, maxConcurrency)
-for (const { args, status, seconds, output } of results) {
-  const label = args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
-  console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)
-  if (status !== 0) console.error(output.trimEnd())
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const results = [
+    ...(await runWithConcurrency(typeChecks, 1)),
+    ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),
+  ]
+  process.exitCode = results.every(result => result.status === 0) ? 0 : 1
 }
-process.exitCode = results.every(result => result.status === 0) ? 0 : 1

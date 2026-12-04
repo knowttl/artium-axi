@@ -39,10 +39,10 @@ Before opening or updating a pull request, run the single local gate:
 pnpm test:gate
 ```
 
-Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` in parallel with the full default Vitest suite.
+Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` and finishes it before Vitest starts.
 Run standalone `pnpm lint` only when checking types or lint rules directly during iteration.
 
-`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
+`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects one at a time followed by the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
 `pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
 With a baseline, findings on added or changed lines fail lint.
 The check covers the whole file for non-ignored untracked tests and for files renamed into scope.
@@ -71,13 +71,13 @@ Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already
 `scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
 Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
 `pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-Every `pnpm test:gate` run executes the full default Vitest suite in parallel with `scripts/errors-reference.ts`, `scripts/upstream-inventory.mjs`, `scripts/mg-headless-schema.ts` and `pnpm lint`, followed by `pnpm test:packages` as its own stage.
+Every `pnpm test:gate` run executes `scripts/errors-reference.ts`, `scripts/upstream-inventory.mjs` and `scripts/mg-headless-schema.ts`, then `pnpm lint`, then the full default Vitest suite, followed by `pnpm test:packages` as its own stage.
 Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
 Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` add `pnpm test:browser` as a gate stage.
 Changes to `scripts/axi-check.ts` add `pnpm test:axi` as a gate stage.
 When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint, Vitest and `pnpm test:packages`; otherwise it skips the container stage with a printed reason.
 When the gate runs lint, it passes its selected baseline to the flaky-test checker.
-Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
+Lint finishes before the Vitest stage starts, and a failing check stops running siblings in its stage, prevents later stages from launching, and sets the exit status.
 Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
 A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
 The record key covers the input identity, base, checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
