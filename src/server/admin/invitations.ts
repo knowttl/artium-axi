@@ -7,7 +7,6 @@ import { adminInvitationRoutes, adminInvitationSchema, adminUserParamsSchema, ty
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
 import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
 import { hashToken } from '../auth/tokens.js'
 import { adminRead } from './forms.js'
 import { describe } from './design/status.js'
@@ -17,7 +16,7 @@ import { roleTools } from './users.js'
 
 export function registerInvitationAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const result = schema.safeParse(value)
     if (!result.success) throw new ArtiumError('INVALID_INPUT')
@@ -100,8 +99,8 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
   })
 
   app.get('/admin/invitations', async (request, reply) => {
-    requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(db, request.cookies[browserCookie]!)
+    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
+    const current = readBrowserSession(request.cookies[browserCookie]!)
     const { userId, sheet: open, ...query } = parse(adminInvitationRoutes.list.input.extend({ userId: z.string().min(1).optional(),
       sheet: z.string().regex(/^(new-invitation|resend-.+)$/).optional() }), request.query)
     const user = userId ? localUser(userId) : null

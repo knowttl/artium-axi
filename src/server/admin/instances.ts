@@ -7,7 +7,6 @@ import { ArtiumError, errors } from '../../shared/errors.js'
 import { diagnosticText } from '../../shared/diagnostic.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
 import { credentialCertificates } from '../store/trusted-certificates.js'
 import type { ToolName } from '../store/credential-store.js'
 import { toolEndpoints } from '../tool-endpoints.js'
@@ -98,10 +97,10 @@ export function instancesPanel(options: { tool: Tool, rows: InstanceRow[], profi
 }
 
 export function registerInstancePages(shell: BrowserShell, db: Database.Database, credentialProfiles: Partial<Record<ToolName, CredentialProfile>>): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin/tools/:tool/instances/:name', async (request, reply) => {
-    requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(db, request.cookies[browserCookie]!)
+    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
+    const current = readBrowserSession(request.cookies[browserCookie]!)
     const params = adminInstanceParamsSchema.safeParse(request.params)
     if (!params.success) throw new ArtiumError('NOT_FOUND')
     const api = `/v1/admin/tools/${params.data.tool}`

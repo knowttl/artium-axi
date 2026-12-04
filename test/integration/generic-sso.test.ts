@@ -3,10 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { createAppShell } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
-import { readBrowserSession } from '../../src/server/auth/sessions.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
 import { openStore } from '../../src/server/store/db.js'
@@ -18,7 +17,8 @@ import { seedBrowserSso, seedSsoInvitation } from '../fixtures/sso.js'
 
 let directory: string
 let db: Database.Database
-let app: ReturnType<typeof createApp>
+let shell: ReturnType<typeof createAppShell>
+let app: ReturnType<typeof createAppShell>['app']
 let fakes: Awaited<ReturnType<typeof seedBrowserSso>>[]
 let discoveryFailure: 'redirect' | 'issuer' | undefined
 const headers = { host: 'localhost', 'x-forwarded-proto': 'https' }
@@ -38,7 +38,7 @@ beforeEach(async () => {
     `https://localhost/auth/sso/${provider.id}/callback`, { generic: provider, authentication: index ? 'certificate' : 'secret',
       secretMethod: 'client_secret_basic', clientSecret: 'CANARY-basic+/:= secret' }))
   discoveryFailure = undefined
-  app = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters: [],
+  shell = createAppShell({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters: [],
     environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' }, resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db),
     providerCredentials: credentials, ssoFetch: async (url, options) => {
       const index = providers.findIndex(provider => url.startsWith(provider.issuer + '/'))
@@ -53,6 +53,7 @@ beforeEach(async () => {
       }
       return fakes[index].fetch(url, options)
     } })
+  app = shell.app
 })
 
 afterEach(async () => {
@@ -84,7 +85,7 @@ test('two generic providers with the same subject sign in to separate accounts u
     const response = await finish(await start(index))
     expect(response.statusCode).toBe(200)
     const session = response.cookies.find(cookie => cookie.name === browserCookie)!.value
-    expect(readBrowserSession(db, session).user_id).toBe(provider.id + '-user')
+    expect(shell.services.readBrowserSession(session).user_id).toBe(provider.id + '-user')
   }
   expect(db.prepare("SELECT count(*) AS count FROM audit WHERE event = 'sign-in' AND outcome = 'success'").get()).toEqual({ count: 2 })
 })
@@ -136,7 +137,7 @@ test.each([0, 1])('generic provider %s confirms its bound browser identity with 
   const confirmation = await finish(await start(index, `/auth/sso/${providers[index].id}/start?reauth=1`, session))
   expect(confirmation.statusCode).toBe(200)
   expect(fakes[index].authorizations.at(-1)).toMatchObject({ prompt: 'login', max_age: '0' })
-  expect(readBrowserSession(db, session).reauthenticated_at).not.toBeNull()
+  expect(shell.services.readBrowserSession(session).reauthenticated_at).not.toBeNull()
 })
 
 test('a callback routed to another provider consumes state without exchanging the code', async () => {

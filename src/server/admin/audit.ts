@@ -4,7 +4,6 @@ import { adminAuditExportRoute, adminAuditRoute, toolSchema } from '../../shared
 import { ArtiumError } from '../../shared/errors.js'
 import { diagnosticCode } from '../../shared/diagnostic.js'
 import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
 import { auditOutcome } from './design/status.js'
 import { renderPage } from './render-page.js'
 import type { Audit, AuditRecord } from '../audit/audit.js'
@@ -15,10 +14,10 @@ const ranges = { '24h': { label: '24 h', ms: 24 * 3600_000 }, '7d': { label: '7 
 const timeFields = ['occurred_at', 'checked_at', 'cutoff']
 
 export function registerAuditPage(shell: BrowserShell, db: Database.Database, audit: Audit): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin/audit', async (request, reply) => {
-    requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(db, request.cookies[browserCookie]!)
+    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
+    const current = readBrowserSession(request.cookies[browserCookie]!)
     // Empty form fields mean no filter; the API itself accepts only explicit valid filters.
     // `range` and `record` are page state: the time preset and the record shown in the detail panel.
     const { range, record: selectedId, ...filters } = Object.fromEntries(Object.entries(request.query as Record<string, unknown>)

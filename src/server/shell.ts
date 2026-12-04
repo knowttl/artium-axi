@@ -12,7 +12,7 @@ import { acceptsCliVersion, cliVersion, hasCliUpdateCommand } from '../shared/ve
 import type { Audit } from './audit/audit.js'
 import { AuthAttempts, AuthRateLimits } from './auth/attempts.js'
 import { createAuthorizeAdmin, type AuthorizeAdmin } from './auth/authorize-admin.js'
-import { browserCookie, readBrowserSession } from './auth/sessions.js'
+import { browserCookie, readBrowserSession, requireBrowserAdmin, type BrowserSession } from './auth/sessions.js'
 import { checkAuthSettings } from './auth/settings.js'
 import { hashToken, verifyAccessToken, verifyPrincipal } from './auth/tokens.js'
 import { errorDiagnostic } from './error-diagnostic.js'
@@ -75,7 +75,12 @@ export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName'
   after(afterListener: (err: Error | null) => void): PluginApp
 }
 
-export interface BrowserShellServices extends ShellServices { readonly authorizeAdmin: AuthorizeAdmin; readonly isBrowser: (request: FastifyRequest) => boolean }
+export interface BrowserShellServices extends ShellServices {
+  readonly authorizeAdmin: AuthorizeAdmin
+  readonly isBrowser: (request: FastifyRequest) => boolean
+  readonly readBrowserSession: (id: string, now?: number) => BrowserSession
+  readonly requireBrowserAdmin: (id: string, mutation: boolean) => string
+}
 export interface MountedShell { readonly [SHELL_BRAND]: true; readonly app: PluginApp; readonly services: ShellServices; registerUpgradePrefix(prefix: string): void }
 export interface BrowserShell extends MountedShell { readonly [BROWSER_SHELL_BRAND]: true; readonly services: BrowserShellServices }
 export interface RoutePlugin<TDeps = void, TShell extends MountedShell = MountedShell> {
@@ -230,7 +235,12 @@ export function createServerShell(options: ShellOptions): ServerShell {
         try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readSession(request).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
       })
       ensureRequestGuard()
-      const browserServices = { ...services, isBrowser } as BrowserShellServices
+      const browserServices = {
+        ...services,
+        isBrowser,
+        readBrowserSession: (id: string, now?: number) => readBrowserSession(db, id, now),
+        requireBrowserAdmin: (id: string, mutation: boolean) => requireBrowserAdmin(db, id, mutation),
+      } as BrowserShellServices
       const browserShell: BrowserServerShell = {
         [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,
         mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) { mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app: scopedApp, services: browserServices, registerUpgradePrefix }), plugin, deps as TDeps) },

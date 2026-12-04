@@ -7,7 +7,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
 import type { AuthAttempts } from './attempts.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './local.js'
-import { browserCookie, browserIdentity, browserReauthRemainingMs, createBrowserSession, readBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'
+import { browserCookie, browserIdentity, browserReauthRemainingMs, createBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'
 import { escape } from '../admin/escape.js'
 import { readThemeMode, registerThemeRoute } from '../admin/theme-mode.js'
 import { renderAuthPage, renderPage } from '../admin/render-page.js'
@@ -42,10 +42,10 @@ export function browserDocument(reply: FastifyReply, title: string, body: string
 
 export function registerBrowser(shell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts,
   providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
-  const { app } = shell
+  const { app, services: { readBrowserSession } } = shell
   const provider = new LocalAuthProvider(db)
   const context = (request: FastifyRequest) => ({ requestId: request.id, clientAddress: request.ip })
-  const session = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
+  const session = (request: FastifyRequest) => readBrowserSession(request.cookies[browserCookie] ?? '')
 
   const passwordForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[]): AuthBlock =>
     ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf() }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })
@@ -166,7 +166,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
     const input = passwordChangeSchema.safeParse(request.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')
     await provider.changePassword(current.user_id, input.data.currentPassword, input.data.newPassword, audit,
-      context(request), Date.now(), { sessionId: request.cookies[browserCookie]! })
+      context(request), Date.now(), { readSession: () => readBrowserSession(request.cookies[browserCookie]!) })
     return reply.clearCookie(browserCookie, cookieOptions).clearCookie('_csrf', cookieOptions).redirect('/login', 303)
   })
   app.get('/reauth', async (request, reply) => {

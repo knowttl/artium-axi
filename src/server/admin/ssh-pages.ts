@@ -3,13 +3,12 @@ import type { FastifyRequest } from 'fastify'
 import type { BrowserShell } from '../shell.js'
 import type { SshAdminHost } from '../../shared/ssh-admin.js'
 import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession } from '../auth/sessions.js'
 import { renderPage } from './render-page.js'
 
 export function registerSshPages(shell: BrowserShell, db: Database.Database, authorize: (request: FastifyRequest) => string,
   readHosts: () => { hosts: SshAdminHost[], bindings: unknown[], grants: unknown[] },
   readCredentials: () => { credentials: unknown[] }): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession } } = shell
   const parent = { href: '/admin/tools/ssh-axi', label: 'SSH' }
   app.get('/admin/ssh', async (request, reply) => {
     authorize(request)
@@ -28,7 +27,7 @@ export function registerSshPages(shell: BrowserShell, db: Database.Database, aut
       users,
       bindings: bindings.map(binding => ({ ...binding, sudo: Boolean(binding.sudo) })),
       grants: grants.map(grant => ({ host: grant.host, user: grant.user, username: names.get(grant.user) ?? null, shell: Boolean(grant.shell), sudo: Boolean(grant.sudo) })) },
-    readBrowserSession(db, request.cookies[browserCookie] ?? ''), undefined,
+    readBrowserSession(request.cookies[browserCookie] ?? ''), undefined,
     [{ label: 'Encrypted credentials', href: '/admin/ssh/credentials', variant: 'secondary', icon: 'key' },
       { label: 'Execution audit', href: '/admin/ssh/audit', variant: 'secondary', icon: 'list' },
       { label: 'Tool access', href: '/admin/tools/ssh-axi', variant: 'secondary', icon: 'sliders' }],
@@ -38,7 +37,7 @@ export function registerSshPages(shell: BrowserShell, db: Database.Database, aut
     authorize(request)
     return renderPage(reply, 'SSH credentials', 'sshCredentials', { csrf: reply.generateCsrf(),
       credentials: (readCredentials().credentials as { id: string, revision: number }[]).map(({ id, revision }) => ({ id, revision })) },
-    readBrowserSession(db, request.cookies[browserCookie] ?? ''), undefined, [
+    readBrowserSession(request.cookies[browserCookie] ?? ''), undefined, [
       { label: 'Hosts, bindings and grants', href: '/admin/ssh', variant: 'secondary', icon: 'terminal' },
       { label: 'Execution audit', href: '/admin/ssh/audit', variant: 'secondary', icon: 'list' },
       { label: 'Tool access', href: '/admin/tools/ssh-axi', variant: 'secondary', icon: 'sliders' }],

@@ -11,7 +11,6 @@ import { readUsername } from '../auth/bootstrap.js'
 import { hashPassword } from '../auth/local.js'
 import { revokeUserSessions } from '../auth/tokens.js'
 import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession } from '../auth/sessions.js'
 import type { BrowserShell } from '../shell.js'
 import { registerToolAdmin, type ToolAdminOptions } from './tools.js'
 import { registerProviderAdmin } from './providers.js'
@@ -124,7 +123,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     parse(adminUserRoutes.sessions.input, request.query)
     readUser(id)
     const currentFamily = !request.headers.authorization && request.cookies[browserCookie]
-      ? readBrowserSession(db, request.cookies[browserCookie]!).family_id : null
+      ? shell.services.readBrowserSession(request.cookies[browserCookie]!).family_id : null
     return listUserSessions(db, id, currentFamily)
   } })
   app.route({ method: adminUserRoutes.revokeSession.method, url: adminUserRoutes.revokeSession.path, handler: async request => {

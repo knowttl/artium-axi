@@ -10,7 +10,6 @@ import type { Audit } from '../audit/audit.js'
 import { browserCookie } from '../auth/browser.js'
 import { entraCredential } from '../auth/entra-credential.js'
 import { oidcCredential } from '../auth/oidc-credential.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
 import { certificateFields } from './certificate.js'
 import { credentialEditor } from './credential-form.js'
@@ -41,7 +40,7 @@ const profile = (kind: 'entra' | 'oidc') => new CredentialProfile({ type: 'objec
 
 export function registerProviderAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string, credentials?: ProviderCredentials): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const result = schema.safeParse(value)
     if (!result.success) throw new ArtiumError('INVALID_INPUT')
@@ -167,8 +166,8 @@ export function registerProviderAdmin(shell: BrowserShell, db: Database.Database
   })
 
   for (const path of ['/admin/settings/sign-in', '/admin/settings/sign-in/:id', '/admin/settings/sign-in/:id/matches/:ruleId']) app.get(path, async (request, reply) => {
-    requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(db, request.cookies[browserCookie]!)
+    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
+    const current = readBrowserSession(request.cookies[browserCookie]!)
     const { providers } = await adminRead(app, request, adminProviderRoutes.list.path, adminProviderRoutes.list.response)
     const id = (request.params as { id?: string }).id
     const csrf = reply.generateCsrf()

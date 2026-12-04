@@ -11,7 +11,7 @@ import { renderAuthPage } from '../admin/render-page.js'
 import type { AuthBlock } from '../../views/auth.js'
 import { AuthRateLimits } from './attempts.js'
 import { browserCookie } from './browser.js'
-import { browserIdentity, readBrowserSession } from './sessions.js'
+import { browserIdentity } from './sessions.js'
 import { hashToken, issueLoginTokens, issueRecentAuthTicket } from './tokens.js'
 
 type Request = { userCode: string, address: string, createdAt: number, expiresAt: number,
@@ -21,7 +21,7 @@ type Request = { userCode: string, address: string, createdAt: number, expiresAt
 // Bounded process-local approvals. Restart invalidates all outstanding requests.
 // Only hashes of device secrets are retained; browser proofs never leave the server.
 export function registerDevice(shell: BrowserShell, db: Database.Database, audit: Audit) {
-  const { app } = shell
+  const { app, services: { readBrowserSession } } = shell
   const requests = new Map<string, Request>()
   const creationLimits = new AuthRateLimits()
   const entryLimits = new AuthRateLimits()
@@ -39,7 +39,7 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
       .all() as { id: string, name: string }[]
   }
   function approver(token: string) {
-    const current = readBrowserSession(db, token)
+    const current = readBrowserSession(token)
     const identity = browserIdentity(db, current)
     if (!providers().some(provider => provider.id === identity.provider_id)) throw new ArtiumError('SSO_PROVIDER_ERROR')
     return current
@@ -105,7 +105,7 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     const row = byUserCode(code)
     let current
     if (request.cookies[browserCookie]) {
-      try { current = readBrowserSession(db, request.cookies[browserCookie]!) }
+      try { current = readBrowserSession(request.cookies[browserCookie]!) }
       catch (error) { if (!(error instanceof ArtiumError)) throw error }
     }
     const details: AuthBlock[] = [

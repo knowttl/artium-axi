@@ -13,7 +13,7 @@ import { AuthRateLimits } from './attempts.js'
 import { entraCredential } from './entra-credential.js'
 import { oidcCredential } from './oidc-credential.js'
 import { browserCookie, cookieOptions } from './browser.js'
-import { browserIdentity, createBrowserSession, readBrowserSession, type BrowserSession } from './sessions.js'
+import { browserIdentity, createBrowserSession, type BrowserSession } from './sessions.js'
 import { hashToken, revokeUserSessions } from './tokens.js'
 import { deviceUserCodeSchema } from '../../shared/api.js'
 import type { registerDevice } from './device.js'
@@ -33,7 +33,7 @@ type Invitation = { id: string, expected_username: string, display_name: string,
 // Restarting the server invalidates outstanding sign-ins; tokens never enter the store.
 export function registerSso(shell: BrowserShell, db: Database.Database, audit: Audit,
   credentials?: ProviderCredentials, transport?: SsoFetch, devices?: ReturnType<typeof registerDevice>) {
-  const { app } = shell
+  const { app, services: { readBrowserSession } } = shell
   const pending = new Map<string, Pending>()
   const limits = new AuthRateLimits()
   const context = (request: FastifyRequest, providerId: string) => ({ event: 'sign-in' as 'sign-in' | 'reauth',
@@ -113,7 +113,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
       if (query.data.reauth) {
         event.event = 'reauth'
         const sessionToken = request.cookies[browserCookie] ?? ''
-        const session = readBrowserSession(db, sessionToken)
+        const session = readBrowserSession(sessionToken)
         const identity = browserIdentity(db, session)
         if (identity.provider_id !== current.id || identity.issuer !== current.issuer) throw new ArtiumError('SSO_STATE_INVALID')
         event.userId = session.user_id
@@ -200,7 +200,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
         if (!authTime.success || subject !== proof.subject) throw new ArtiumError('SSO_TOKEN_INVALID')
         audit.change({ ...event, event: 'reauth', userId, subject, outcome: 'success' }, () => {
           unchanged(transaction)
-          const session = readBrowserSession(db, proof.sessionToken)
+          const session = readBrowserSession(proof.sessionToken)
           const bound = browserIdentity(db, session)
           if (bound.id !== proof.identityId || bound.subject !== subject || bound.issuer !== transaction.provider.issuer ||
             bound.provider_id !== transaction.provider.id) throw new ArtiumError('SSO_STATE_INVALID')
