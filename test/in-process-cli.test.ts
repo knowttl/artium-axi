@@ -63,17 +63,22 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
   const directory = mkdtempSync(join(tmpdir(), 'artium-in-process-timeout-'))
   let observed = false
   let closed = false
-  let markObserved!: () => void
-  let markClosed!: () => void
-  const requestObserved = new Promise<void>(resolve => { markObserved = resolve })
-  const requestClosed = new Promise<void>(resolve => { markClosed = resolve })
+  let markObserved!: (connection: { socketClosed: Promise<void> }) => void
+  const requestObserved = new Promise<{ socketClosed: Promise<void> }>(resolve => { markObserved = resolve })
   const server = createServer(request => {
     observed = true
-    markObserved()
-    request.on('close', () => {
-      closed = true
-      markClosed()
+    const { socket } = request
+    const socketClosed = new Promise<void>((resolve, reject) => {
+      socket.once('close', () => {
+        closed = true
+        resolve()
+      })
+      socket.once('error', error => {
+        if ((error as NodeJS.ErrnoException).code !== 'ECONNRESET') reject(error)
+      })
     })
+    socketClosed.catch(() => {})
+    markObserved({ socketClosed })
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
@@ -101,7 +106,7 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
       env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
     })
     invocation.catch(() => {})
-    await waitWithBound(
+    const { socketClosed } = await waitWithBound(
       Promise.race([
         requestObserved,
         invocation.then(
@@ -126,7 +131,7 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
         realSetTimeout,
         realClearTimeout,
       ),
-      waitWithBound(requestClosed, 1_000, 'cancelled request to close', realSetTimeout, realClearTimeout),
+      waitWithBound(socketClosed, 1_000, 'cancelled socket to close', realSetTimeout, realClearTimeout),
     ])
     expect(outcome.message).toMatch(/timed out after 500ms: artium-axi whoami/)
     expect(observed).toBe(true)
