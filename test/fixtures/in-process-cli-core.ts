@@ -8,6 +8,9 @@ export interface InProcessCliOptions {
   input?: string
   executable?: string
   timeout?: number
+  managedSessionInput?: string
+  managedSessionSignIn?: boolean
+  tokenFd?: number
 }
 
 export interface InProcessCliResult {
@@ -15,9 +18,16 @@ export interface InProcessCliResult {
   stderr: string
   code: number
   argv: string[]
+  secret?: string
+  managedOutput?: string
 }
 
-export type RunCli = (args?: string[], signal?: AbortSignal) => Promise<void>
+export interface InProcessCliIo {
+  managedSession?: { input?: PassThrough, output: PassThrough }
+  tokenWriters?: ReadonlyMap<number, (text: string) => void>
+}
+
+export type RunCli = (args?: string[], signal?: AbortSignal, io?: InProcessCliIo) => Promise<void>
 
 const ioStorage = new AsyncLocalStorage<{ stdout: string, stderr: string }>()
 const loadedModules = new Map<string, Promise<RunCli>>()
@@ -54,6 +64,25 @@ export function executeInProcessCli(
     const stdin = Object.assign(new PassThrough(), { isTTY: false })
     stdin.on('error', () => {})
     if (options.input !== undefined) stdin.end(options.input)
+    let managedInput: PassThrough | undefined
+    let managedOutput: PassThrough | undefined
+    let managedOutputText = ''
+    let tokenOutput = ''
+    const io: InProcessCliIo | undefined = options.managedSessionInput !== undefined || options.managedSessionSignIn || options.tokenFd !== undefined ? {} : undefined
+    if (io && (options.managedSessionInput !== undefined || options.managedSessionSignIn)) {
+      managedOutput = new PassThrough()
+      managedOutput.on('error', () => {})
+      managedOutput.on('data', chunk => { managedOutputText += Buffer.from(chunk).toString('utf8') })
+      if (options.managedSessionInput !== undefined) {
+        managedInput = new PassThrough()
+        managedInput.on('error', () => {})
+        managedInput.end(options.managedSessionInput)
+      }
+      io.managedSession = { ...(managedInput ? { input: managedInput } : {}), output: managedOutput }
+    }
+    if (io && options.tokenFd !== undefined) {
+      io.tokenWriters = new Map([[options.tokenFd, text => { tokenOutput += text }]])
+    }
     const controller = new AbortController()
     let timeoutError: Error | undefined
     let timer: NodeJS.Timeout | undefined
@@ -100,6 +129,8 @@ export function executeInProcessCli(
           timeoutError = createTimeoutError()
           controller.abort(timeoutError)
           stdin.destroy(timeoutError)
+          managedInput?.destroy(timeoutError)
+          managedOutput?.destroy(timeoutError)
         }, options.timeout)
       }
       const checkDeadline = () => {
@@ -108,12 +139,14 @@ export function executeInProcessCli(
           timeoutError = createTimeoutError()
           controller.abort(timeoutError)
           stdin.destroy(timeoutError)
+          managedInput?.destroy(timeoutError)
+          managedOutput?.destroy(timeoutError)
           return timeoutError
         }
         return undefined
       }
       try {
-        await ioStorage.run(captured, () => runCli(args, controller.signal))
+        await ioStorage.run(captured, () => runCli(args, controller.signal, io))
       } catch (error) {
         const overdue = checkDeadline()
         if (overdue) throw overdue
@@ -121,10 +154,19 @@ export function executeInProcessCli(
       }
       const overdue = checkDeadline()
       if (overdue) throw overdue
-      return { stdout: captured.stdout, stderr: captured.stderr, code: Number(process.exitCode ?? 0), argv }
+      return {
+        stdout: captured.stdout,
+        stderr: captured.stderr,
+        code: Number(process.exitCode ?? 0),
+        argv,
+        ...(options.tokenFd !== undefined ? { secret: tokenOutput.trim() } : {}),
+        ...(managedOutput ? { managedOutput: managedOutputText } : {}),
+      }
     } finally {
       clearTimeout(timer)
       stdin.destroy()
+      managedInput?.destroy()
+      managedOutput?.destroy()
       if (savedStdinDescriptor) Object.defineProperty(process, 'stdin', savedStdinDescriptor)
       if (savedStdoutIsTty) Object.defineProperty(process.stdout, 'isTTY', savedStdoutIsTty)
       else delete (process.stdout as { isTTY?: boolean }).isTTY

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, constants, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { open, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -147,27 +148,44 @@ test.skipIf(process.platform === 'win32')('the parent-watched setup runner stops
   rmSync(blockedSkill)
   execFileSync('mkfifo', [blockedSkill])
   let secondSnapshotLoaded = false
-  let markSecondSnapshotLoaded!: () => void
-  const secondSnapshotReady = new Promise<void>(resolve => { markSecondSnapshotLoaded = resolve })
+  let fifoOpened = false
+  let writer: FileHandle | undefined
+  const writerOpen = open(blockedSkill, 'w').then(handle => {
+    writer = handle
+    fifoOpened = true
+    return handle
+  })
+  const fifoReady = writerOpen.then(() => {})
   vi.mocked(toolSkills.loadToolSkill).mockImplementation(tool => {
     const content = loadToolSkill(tool, `tools/node_modules/@knowttl/${tool}/skills/${tool}/SKILL.md`)
-    if (tool === 'ldap-axi') {
-      secondSnapshotLoaded = true
-      markSecondSnapshotLoaded()
-    }
+    if (tool === 'ldap-axi') secondSnapshotLoaded = true
     return content
   })
   db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'ldap-axi')")
-  await expect(watchedCli.run(['setup', '--host', 'codex'], {
-    ...options,
-    timeout: 500,
-    startDeadlineAfter: secondSnapshotReady,
-  })).rejects.toMatchObject({
-    code: 'ETIMEDOUT',
-    killed: true,
-    deadline: 'post-response',
-    timeoutMs: 500,
-  })
-  expect(secondSnapshotLoaded).toBe(true)
-  expect(watchedCli.activeCount()).toBe(0)
+  try {
+    await expect(watchedCli.run(['setup', '--host', 'codex'], {
+      ...options,
+      timeout: 500,
+      startDeadlineAfter: fifoReady,
+    })).rejects.toMatchObject({
+      code: 'ETIMEDOUT',
+      killed: true,
+      deadline: 'post-response',
+      timeoutMs: 500,
+    })
+    expect(secondSnapshotLoaded).toBe(true)
+    expect(fifoOpened).toBe(true)
+    expect(watchedCli.activeCount()).toBe(0)
+  } finally {
+    if (writer) {
+      await writer.close()
+    } else {
+      try {
+        const reader = openSync(blockedSkill, constants.O_RDONLY | constants.O_NONBLOCK)
+        closeSync(reader)
+        const handle = await writerOpen.catch(() => undefined)
+        await handle?.close()
+      } catch {}
+    }
+  }
 })

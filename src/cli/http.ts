@@ -22,6 +22,10 @@ export function withClientCancellation<T>(signal: AbortSignal | undefined, work:
   return signal ? invocationCancellation.run(signal, work) : work()
 }
 
+export function currentCancellationSignal(): AbortSignal | undefined {
+  return invocationCancellation.getStore()
+}
+
 export class Client {
   private readonly cancellation = new AbortController()
   private readonly inheritedCancellation = invocationCancellation.getStore()

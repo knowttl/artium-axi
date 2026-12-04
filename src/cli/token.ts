@@ -8,7 +8,12 @@ import { Client } from './http.js'
 import { readPassword } from './password.js'
 import type { ManagedSession } from './managed-session.js'
 
-export async function tokenCommand(args: string[], output: (text: string) => void, managed?: ManagedSession) {
+export async function tokenCommand(
+  args: string[],
+  output: (text: string) => void,
+  managed?: ManagedSession,
+  tokenWriters?: ReadonlyMap<number, (text: string) => void>,
+) {
   const action = args[0]
   if (args.includes('--help')) {
     output('usage: artium-axi token create --label <label> --tool <tool> --expires <ISO-date> [--write] [--reusable] [--command <tool:command>] [--exact <tool:command>] [--api-write <tool:command>] [--instance <tool:name>] [--token-fd <fd>] [--password-stdin|--sso]\n       artium-axi token list\n       artium-axi token revoke <id>\nCommand picks are exact. Wildcards are not supported yet.\n--instance limits every selection for a tool to the named instances; without it a tool selection covers every instance you can use. API and native selections are broad and require an exact pick.\nAPI, raw, native and passthrough picks are read-only; --api-write selects one that may send writes and requires --write.\nRead-only blocks writes, but some reads send data externally or incur costs.\nSSH write access reaches every host and sudo grant available to the creator.\n')
@@ -76,8 +81,12 @@ export async function tokenCommand(args: string[], output: (text: string) => voi
   const fd = fdText === undefined ? 1 : Number(fdText)
   if (fdText !== undefined) {
     if (!/^\d+$/.test(fdText) || fd < 3) throw new ArtiumError('INVALID_INPUT')
-    try { const stat = fstatSync(fd); if (!stat.isFIFO() && !stat.isSocket()) throw new Error(); writeSync(fd, Buffer.alloc(0)) }
-    catch { throw new ArtiumError('INVALID_INPUT', 'The token descriptor must be a writable pipe or socket.') }
+    if (tokenWriters) {
+      if (!tokenWriters.has(fd)) throw new ArtiumError('INVALID_INPUT', 'The token descriptor must be a writable pipe or socket.')
+    } else {
+      try { const stat = fstatSync(fd); if (!stat.isFIFO() && !stat.isSocket()) throw new Error(); writeSync(fd, Buffer.alloc(0)) }
+      catch { throw new ArtiumError('INVALID_INPUT', 'The token descriptor must be a writable pipe or socket.') }
+    }
   }
   if (picks.length) output('warning: Exact selections may be broad or issue credentials that outlive this token. Revoke issued credentials separately.\n')
   if (flags.has('--write') && [...tools, ...picks].some(item => item.tool === 'ssh-axi')) {
@@ -104,6 +113,7 @@ export async function tokenCommand(args: string[], output: (text: string) => voi
   const { ticket } = reauthResponseSchema.parse(proof)
   const response = createdDelegationSchema.parse(await client.request('/v1/account/tokens', 'POST', { label, scope: { tools: selections },
       readOnly: !flags.has('--write'), reusable: flags.has('--reusable'), expiresAt }, accessToken, false, { 'x-artium-reauth-ticket': ticket }))
-  writeSync(fd, `${response.token}\n`)
+  if (fdText !== undefined && tokenWriters) tokenWriters.get(fd)!(`${response.token}\n`)
+  else writeSync(fd, `${response.token}\n`)
   output(`status: created\nid: ${response.id}\nexpiresAt: ${new Date(response.expiresAt).toISOString()}\n`)
 }

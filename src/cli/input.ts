@@ -1,4 +1,5 @@
-import { createReadStream } from 'node:fs'
+import { closeSync, constants, createReadStream, fstatSync, openSync } from 'node:fs'
+import { Socket } from 'node:net'
 import { parseArgs } from 'node:util'
 import { basename } from 'node:path'
 import type { Readable } from 'node:stream'
@@ -9,16 +10,40 @@ import { inputLimits, parseRunRequest } from '../shared/api.js'
 import type { RunInput } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, hasHaHelpOption, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
+import { currentCancellationSignal } from './http.js'
 import { technitiumToolInput } from './technitium-input.js'
 import { scanRestCallCliInput } from '../shared/rest-axi.js'
 
-async function readBounded(stream: Readable, limit: number, stdinAlternative?: string): Promise<Buffer> {
+function openInputStream(path: string): Readable {
+  if (process.platform === 'win32') return createReadStream(path)
+  let fd: number | undefined
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK)
+    const stat = fstatSync(fd)
+    if (stat.isFIFO() || stat.isSocket()) return new Socket({ fd, readable: true, writable: false })
+    return createReadStream('', { fd })
+  } catch {
+    if (fd !== undefined) {
+      try { closeSync(fd) } catch {}
+    }
+    throw new ArtiumError('INVALID_INPUT', 'Tool input could not be read.', 'Check the local input file or stdin.')
+  }
+}
+
+async function readBounded(stream: Readable, limit: number, stdinAlternative?: string, signal?: AbortSignal): Promise<Buffer> {
+  if (signal?.aborted) {
+    stream.destroy()
+    throw new ArtiumError('CANCELLED')
+  }
   const chunks: Buffer[] = []
   let bytes = 0
-  // Keep the deadline referenced: an idle pipe must fail rather than exit silently.
   const deadline = stdinAlternative === undefined ? undefined : setTimeout(() => {
     stream.destroy(new ArtiumError('INVALID_INPUT', `no stdin EOF after 5 s; close stdin or pass ${stdinAlternative}`))
   }, 5000)
+  const onAbort = () => {
+    stream.destroy(new ArtiumError('CANCELLED'))
+  }
+  signal?.addEventListener('abort', onAbort, { once: true })
   try {
     for await (const chunk of stream) {
       const buffer = Buffer.from(chunk)
@@ -28,13 +53,16 @@ async function readBounded(stream: Readable, limit: number, stdinAlternative?: s
     }
   } catch (error) {
     if (error instanceof ArtiumError) throw error
+    if (signal?.aborted) throw new ArtiumError('CANCELLED')
     throw new ArtiumError('INVALID_INPUT', 'Tool input could not be read.', 'Check the local input file or stdin.')
-  } finally { clearTimeout(deadline) }
+  } finally {
+    clearTimeout(deadline)
+    signal?.removeEventListener('abort', onAbort)
+  }
   return Buffer.concat(chunks)
 }
 
-// Only reviewed file flags upload local contents; other paths remain arguments.
-export async function toolInput(tool: string, original: string[]) {
+export async function toolInput(tool: string, original: string[], signal = currentCancellationSignal()) {
   parseRunRequest({ args: original })
   if (tool === 'technitium-axi') {
     const prepared = await technitiumToolInput(original)
@@ -44,12 +72,12 @@ export async function toolInput(tool: string, original: string[]) {
     const scanned = scanRestCallCliInput(original)
     const restInput: RunInput = {}
     if (scanned.useStdin) {
-      restInput.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin')).toString('utf8')
+      restInput.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin', signal)).toString('utf8')
     } else if (scanned.fileOption) {
       const { index, inline, path } = scanned.fileOption
       if (!path || path === '-') throw new ArtiumError('UNSUPPORTED_INPUT', 'A file flag requires a local file path.')
       const name = basename(path)
-      const content = await readBounded(createReadStream(path), inputLimits.fileBytes)
+      const content = await readBounded(openInputStream(path), inputLimits.fileBytes, undefined, signal)
       restInput.files = [{ name, size: content.length, contentBase64: content.toString('base64') }]
       scanned.args[index] = inline ? `--file=${name}` : name
     }
@@ -61,13 +89,13 @@ export async function toolInput(tool: string, original: string[]) {
   const input: RunInput = {}
   if (tool === 'proxmox-axi' && args.includes('--protected-input') && !args.includes('--help')) {
     if (process.stdin.isTTY) throw new ArtiumError('UNSUPPORTED_INPUT', 'Pipe a private JSON object with api and secrets fields on stdin.')
-    input.stdin = (await readBounded(process.stdin, 65536, '--protected-input with closed stdin')).toString('utf8')
+    input.stdin = (await readBounded(process.stdin, 65536, '--protected-input with closed stdin', signal)).toString('utf8')
   }
   let totalFileBytes = 0
   async function stageFile(path: string, name: string, limit: number) {
     if (input.files?.some(file => file.name === name)) throw new ArtiumError('INVALID_INPUT', 'Upload file names must be distinct.')
     if ((input.files?.length ?? 0) >= inputLimits.files) throw new ArtiumError('INVALID_INPUT', 'Too many upload files.')
-    const content = await readBounded(createReadStream(path), limit)
+    const content = await readBounded(openInputStream(path), limit, undefined, signal)
     totalFileBytes += content.length
     if (totalFileBytes > inputLimits.totalFileBytes) throw new ArtiumError('INVALID_INPUT', 'Uploads exceed the total byte limit.')
     input.files ??= []
@@ -89,7 +117,7 @@ export async function toolInput(tool: string, original: string[]) {
     && args.some(arg => arg === '--filename' || arg.startsWith('--filename='))
     && !args.some(arg => ['--help', '-h'].includes(arg))) {
     if (process.stdin.isTTY) throw new ArtiumError('UNSUPPORTED_INPUT', 'Pipe gist content on stdin.')
-    input.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--filename with closed stdin')).toString('utf8')
+    input.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--filename with closed stdin', signal)).toString('utf8')
   }
   const hunting = tool === 'mg-axi' && args.slice(0, 3).join(' ') === 'security hunting query'
   const rule = tool === 'mg-axi' && ['mail rule create', 'mail rule update'].includes(args.slice(0, 3).join(' '))
@@ -133,7 +161,7 @@ export async function toolInput(tool: string, original: string[]) {
       if (path === '-' && (tool === 'gitea-axi' && ['--input', '--body-file', '--notes-file'].includes(flag) || tool === 'tenable-axi' || tool === 'falcon-axi' || tool === 'hybrid-axi' && flag === '--body-file'
         || tool === 'awx-axi' && (flag === '--password-file' || flag === '--inputs-file' && args[0] === 'credential'))) {
         if (input.stdin !== undefined) throw new ArtiumError('INVALID_INPUT')
-        input.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, flag)).toString('utf8')
+        input.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, flag, signal)).toString('utf8')
         continue
       }
       if (!path || path === '-') throw new ArtiumError('UNSUPPORTED_INPUT', 'A file flag requires a local file path.')
@@ -178,7 +206,7 @@ export async function toolInput(tool: string, original: string[]) {
     }
     if (tool === 'az-axi' && route && !input.files?.length && !explicitInput &&
       (route.handlerCommand === 'api' || !positional) && !process.stdin.isTTY) {
-      const stdin = await readBounded(process.stdin, inputLimits.stdinBytes, route.handlerCommand === 'api' ? '--data (supported body flag: --body)' : '--file')
+      const stdin = await readBounded(process.stdin, inputLimits.stdinBytes, route.handlerCommand === 'api' ? '--data (supported body flag: --body)' : '--file', signal)
       if (stdin.length) input.stdin = stdin.toString('utf8')
     }
   }

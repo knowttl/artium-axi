@@ -20,7 +20,7 @@ import { shodanWrite } from './shodan-write.js'
 import { resolveProxmoxStream } from '../shared/proxmox-commands.js'
 import { ssoLogin } from './device.js'
 import { cliVersion } from '../shared/version.js'
-import { ManagedSession } from './managed-session.js'
+import { ManagedSession, type ManagedSessionChannels } from './managed-session.js'
 import { update } from './update.js'
 import { download } from './download.js'
 import { sessionContext } from './session-context.js'
@@ -61,7 +61,12 @@ async function resolveDiscoveryInstance(client: Client, tool: string, instance: 
   return false
 }
 
-async function main(args: string[]) {
+export interface RunCliIo {
+  managedSession?: ManagedSessionChannels
+  tokenWriters?: ReadonlyMap<number, (text: string) => void>
+}
+
+async function main(args: string[], io?: RunCliIo) {
   const instanceAt = args[0] === '--managed-session' ? 1 : 0
   let instance: string | undefined
   if (args[instanceAt] === '--instance') {
@@ -122,7 +127,7 @@ async function main(args: string[]) {
       throw new ArtiumError('INVALID_INPUT', 'This command is unavailable in managed session mode.',
         'The caller manages session persistence, password changes and revocation.')
     }
-    try { managed = await ManagedSession.read(args[0] === 'login') }
+    try { managed = await ManagedSession.read(args[0] === 'login', io?.managedSession) }
     catch (error) {
       if (help !== 'download' || !(error instanceof ArtiumError) || error.code !== 'INVALID_INPUT') throw error
       output('stdout', commandHelp(help))
@@ -205,7 +210,7 @@ async function main(args: string[]) {
   if (command === 'session-context') { output('stdout', await sessionContext()); return }
   if (command === 'update') { output('stdout', await update()); return }
   if (command === 'download') { await download(args.slice(1), text => output('stdout', text), managed); return }
-  if (command === 'token') { await tokenCommand(args.slice(1), text => output('stdout', text), managed); return }
+  if (command === 'token') { await tokenCommand(args.slice(1), text => output('stdout', text), managed, io?.tokenWriters); return }
   if (command === 'setup') { output('stdout', await setup(args.slice(1))); return }
   if (command === 'doctor') {
     if (args.length !== 1) throw new ArtiumError('INVALID_INPUT', undefined, 'Use artium-axi doctor.')
@@ -397,10 +402,10 @@ function printError(error: unknown, args: string[]) {
   process.exitCode = errors[response.error.code].exitCode
 }
 
-export async function runCli(args = process.argv.slice(2), signal?: AbortSignal): Promise<void> {
+export async function runCli(args = process.argv.slice(2), signal?: AbortSignal, io?: RunCliIo): Promise<void> {
   try {
     try {
-      await withClientCancellation(signal, () => main(args))
+      await withClientCancellation(signal, () => main(args, io))
     } catch (error) {
       printError(error, args)
     }

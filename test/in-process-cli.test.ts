@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { closeSync, constants, mkdtempSync, openSync, rmSync } from 'node:fs'
+import { open, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -181,6 +183,68 @@ test('runInProcessCli rejects an over-budget invocation when a synchronous phase
   } finally {
     vi.restoreAllMocks()
     vi.useRealTimers()
+    process.exitCode = savedExitCode
+    for (const key of Object.keys(process.env)) delete process.env[key]
+    Object.assign(process.env, savedEnv)
+  }
+})
+
+test.skipIf(process.platform === 'win32')('runInProcessCli cancels a stalled --body-file FIFO upload at its deadline and restores process state', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'artium-in-process-body-file-'))
+  const fifo = join(directory, 'body.json')
+  execFileSync('mkfifo', [fifo])
+  const savedEnv = { ...process.env }
+  const savedArgv = [...process.argv]
+  const savedExitCode = process.exitCode
+  const savedStdoutWrite = process.stdout.write
+  const savedStderrWrite = process.stderr.write
+  const savedStdin = process.stdin
+  let writer: FileHandle | undefined
+  const writerOpen = open(fifo, 'w').then(handle => {
+    writer = handle
+    return handle
+  })
+  try {
+    await preloadInProcessCli()
+    const invocation = runInProcessCli(['ha-axi', 'api', 'POST', 'services/light/turn_on', '--body-file', fifo], {
+      timeout: 250,
+      env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: 'http://127.0.0.1:1', ARTIUM_AXI_TEST_HTTP: '1' },
+    })
+    invocation.catch(() => {})
+    await waitWithBound(writerOpen, 2_000, 'CLI to open --body-file FIFO')
+    const outcome = await waitWithBound(
+      invocation.then(
+        () => { throw new Error('Expected stalled --body-file invocation to reject on deadline') },
+        error => error as NodeJS.ErrnoException & { killed?: boolean, signal?: string },
+      ),
+      1_500,
+      'stalled --body-file invocation to settle after deadline',
+    )
+    expect(outcome).toMatchObject({
+      code: 'ETIMEDOUT',
+      killed: true,
+      signal: 'SIGTERM',
+    })
+    expect(outcome.message).toMatch(/timed out after 250ms: artium-axi ha-axi api POST services\/light\/turn_on --body-file/)
+    expect(process.argv).toEqual(savedArgv)
+    expect(process.exitCode).toBe(savedExitCode)
+    expect(process.stdout.write).toBe(savedStdoutWrite)
+    expect(process.stderr.write).toBe(savedStderrWrite)
+    expect(process.stdin).toBe(savedStdin)
+    const followUp = await runInProcessCli(['--help'], { env: { PATH: process.env.PATH } })
+    expect(followUp.code).toBe(0)
+  } finally {
+    if (writer) {
+      await writer.close()
+    } else {
+      try {
+        const reader = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK)
+        closeSync(reader)
+        const handle = await writerOpen.catch(() => undefined)
+        await handle?.close()
+      } catch {}
+    }
+    rmSync(directory, { recursive: true, force: true })
     process.exitCode = savedExitCode
     for (const key of Object.keys(process.env)) delete process.env[key]
     Object.assign(process.env, savedEnv)

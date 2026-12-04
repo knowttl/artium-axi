@@ -130,12 +130,14 @@ afterAll(async () => {
 })
 
 async function cli(args: string[], input = '', config = 'owner', privateOutput = false, environment: NodeJS.ProcessEnv = {}, managedSession?: { accessToken: string }, subprocess = false) {
-  if (!privateOutput && !managedSession && !subprocess) {
+  if (!subprocess) {
     const result = await runInProcessCli(args, {
       env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config), ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment },
       input,
+      ...(managedSession ? { managedSessionInput: JSON.stringify({ serverUrl: url, ...managedSession }) } : {}),
+      ...(privateOutput ? { tokenFd: 3 } : {}),
     })
-    return { code: result.code, stdout: result.stdout, stderr: result.stderr, secret: '', argv: result.argv }
+    return { code: result.code, stdout: result.stdout, stderr: result.stderr, secret: result.secret ?? '', argv: result.argv }
   }
   if (!bundle) bundle = copyClientInput('bundle', join(sharedDir, 'client.mjs'))
   const child = spawn(process.execPath, [bundle, ...args], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
@@ -153,9 +155,9 @@ async function cli(args: string[], input = '', config = 'owner', privateOutput =
   return { code, stdout, stderr, secret: secret.trim(), argv: child.spawnargs }
 }
 
-async function mint(extra: string[] = []) {
+async function mint(extra: string[] = [], subprocess = false) {
   const result = await cli(['token', 'create', '--label', 'Synthetic', '--tool', 'falcon-axi', '--expires',
-    new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3', ...extra], `${password}\n`, 'owner', true)
+    new Date(Date.now() + 600_000).toISOString(), '--password-stdin', '--token-fd', '3', ...extra], `${password}\n`, 'owner', true, {}, undefined, subprocess)
   expect(result.code, result.stdout.match(/code: "[A-Z_]+"/)?.[0]).toBe(0)
   expect(result.secret.startsWith('artd_')).toBe(true)
   expect((result.stdout + result.stderr + result.argv.join(' ')).includes(result.secret)).toBe(false)
@@ -518,7 +520,7 @@ describe('delegated tokens with in-memory delegated-read registry', () => {
       scope: { tools: [{ tool: 'proxmox-axi', commands: ['transfer get /nodes/{node}/rrd'] }] },
       readOnly: false, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
     const session = exchangeDelegation(db, delegation.token)
-    const allowed = await cli(['--managed-session', 'proxmox-axi', 'stream', '--', 'transfer', 'get', '/nodes/{node}/rrd', '--help'], '', 'agent', false, {}, session)
+    const allowed = await cli(['--managed-session', 'proxmox-axi', 'stream', '--', 'transfer', 'get', '/nodes/{node}/rrd', '--help'], '', 'agent', false, {}, session, true)
     expect(allowed.code, allowed.stdout).toBe(0)
     expect(allowed.stdout).toContain('transfer get /nodes/{node}/rrd')
     const refused = await cli(['--managed-session', 'proxmox-axi', 'stream', 'limits', '--help'], '', 'agent', false, {}, session)
@@ -843,7 +845,7 @@ describe('delegated tokens with in-memory auth rate limits', () => {
 
   test('read-only token limits real CLI calls and revocation stops the session', async () => {
     expect((await cli(['login', '--username', 'synthetic-user', '--password-stdin'], `${password}\n`)).code).toBe(0)
-    const token = await mint()
+    const token = await mint([], true)
     expect(JSON.stringify(db.prepare('SELECT * FROM delegations').all()).includes(token)).toBe(false)
     expect((await cli(['login', '--token-stdin'], `${token}\n`, 'owner')).code).toBe(2)
     const login = await cli(['login', '--token-stdin'], `${token}\n`, 'agent')

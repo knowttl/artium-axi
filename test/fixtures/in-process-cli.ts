@@ -216,6 +216,9 @@ export function createWatchedInProcessCli(config: { fixtureMarker: string, cwd?:
         env: options.env,
         input: options.input,
         executable: options.executable,
+        managedSessionInput: options.managedSessionInput,
+        managedSessionSignIn: options.managedSessionSignIn,
+        tokenFd: options.tokenFd,
       }
       child.send({ id, args, options: workerOptions })
     })

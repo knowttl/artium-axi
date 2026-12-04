@@ -1,10 +1,16 @@
 import { fstatSync, writeSync } from 'node:fs'
 import { Socket } from 'node:net'
+import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { loginResponseSchema } from '../shared/api.js'
 import type { LoginResponse } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { SecretScanner } from '../server/runner/scan.js'
+
+export interface ManagedSessionChannels {
+  input?: Readable
+  output: Writable
+}
 
 const sessionSchema = z.strictObject({
   serverUrl: z.string().url(), accessToken: z.string().min(1), refreshToken: z.string().min(1).optional(),
@@ -15,31 +21,39 @@ export class ManagedSession {
   private refreshing?: Promise<void>
   private readonly secrets: string[] = []
   private readonly output = { stdout: '', stderr: '' }
-  private constructor(private readonly channel: Socket, private session?: z.infer<typeof sessionSchema>) {
+  private constructor(private readonly channel: Writable, private session?: z.infer<typeof sessionSchema>) {
     if (session) this.protect(session.accessToken, ...(session.refreshToken ? [session.refreshToken] : []))
   }
 
-  static async read(signIn = false): Promise<ManagedSession> {
+  static async read(signIn = false, channels?: ManagedSessionChannels): Promise<ManagedSession> {
     try {
-      for (const fd of signIn ? [4] : [3, 4]) {
-        const stat = fstatSync(fd)
-        if (!stat.isFIFO() && !stat.isSocket()) throw new Error()
+      let input: Readable | undefined
+      let channel: Writable
+      if (channels) {
+        if (!channels.output || (!signIn && !channels.input)) throw new Error()
+        input = channels.input
+        channel = channels.output
+      } else {
+        for (const fd of signIn ? [4] : [3, 4]) {
+          const stat = fstatSync(fd)
+          if (!stat.isFIFO() && !stat.isSocket()) throw new Error()
+        }
+        writeSync(4, Buffer.alloc(0))
+        if (!signIn) input = new Socket({ fd: 3, readable: true, writable: false })
+        channel = new Socket({ fd: 4, readable: false, writable: true })
       }
-      writeSync(4, Buffer.alloc(0))
       let session: z.infer<typeof sessionSchema> | undefined
-      if (!signIn) {
-        const input = new Socket({ fd: 3, readable: true, writable: false })
+      if (!signIn && input) {
         const chunks: Buffer[] = []
         let bytes = 0
         for await (const chunk of input) {
-          bytes += chunk.length
+          const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+          bytes += buffer.length
           if (bytes > 64 * 1024) { input.destroy(); throw new Error() }
-          chunks.push(chunk)
+          chunks.push(buffer)
         }
         session = sessionSchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
       }
-      const channel = new Socket({ fd: 4, readable: false, writable: true })
-      // Errors are translated at the write boundary; never print raw channel errors.
       channel.on('error', () => {})
       return new ManagedSession(channel, session)
     } catch {
