@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { decode } from '@toon-format/toon'
 import { copyClientInput } from './fixtures/client-inputs.js'
+import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { SessionStore } from '../src/cli/session.js'
 import { Client } from '../src/cli/http.js'
 import { ArtiumError, errorResponse } from '../src/shared/errors.js'
@@ -78,7 +79,7 @@ afterEach(async () => {
   await new Promise<void>(resolve => server.close(() => resolve()))
   rmSync(directory, { recursive: true, force: true })
 })
-async function run(args = ['falcon-axi', 'detection', 'list']) {
+async function spawnBundle(args = ['falcon-axi', 'detection', 'list']) {
   const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), ...args], {
     cwd: directory, env: { XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -87,6 +88,14 @@ async function run(args = ['falcon-axi', 'detection', 'list']) {
   child.stdout.on('data', chunk => { stdout += chunk })
   child.stderr.on('data', chunk => { stderr += chunk })
   const [code] = await once(child, 'close')
+  return { stdout, stderr, code }
+}
+async function run(args = ['falcon-axi', 'detection', 'list']) {
+  const { stdout, stderr, code } = await runInProcessCli(args, {
+    cwd: directory,
+    executable: join(directory, 'artium-axi.mjs'),
+    env: { XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
+  })
   return { stdout, stderr, code }
 }
 
@@ -104,18 +113,18 @@ test('a bundle copied during publication remains executable', async () => {
       })
     })
     await Promise.all([copied, promisify(execFile)(process.execPath, ['scripts/build-cli.mjs', publication])])
-    expect(await run(['--help'])).toMatchObject({ code: 0, stderr: '', stdout: expect.stringContaining('usage: artium-axi') })
+    expect(await spawnBundle(['--help'])).toMatchObject({ code: 0, stderr: '', stdout: expect.stringContaining('usage: artium-axi') })
   } finally { watcher.close() }
 })
 
 test('editing a private bundle leaves other copies and the prepared input executable', async () => {
   const other = copyClientInput('bundle', join(directory, 'other.mjs'))
   writeFileSync(join(directory, 'artium-axi.mjs'), "process.stdout.write('private replacement\\n')")
-  expect(await run(['--version'])).toEqual({ code: 0, stdout: 'private replacement\n', stderr: '' })
+  expect(await spawnBundle(['--version'])).toEqual({ code: 0, stdout: 'private replacement\n', stderr: '' })
   expect(await promisify(execFile)(process.execPath, [other, '--version']))
     .toEqual({ stdout: `${cliVersion}\n`, stderr: '' })
   copyClientInput('bundle', join(directory, 'artium-axi.mjs'))
-  expect(await run(['--version'])).toEqual({ code: 0, stdout: `${cliVersion}\n`, stderr: '' })
+  expect(await spawnBundle(['--version'])).toEqual({ code: 0, stdout: `${cliVersion}\n`, stderr: '' })
 })
 
 test('only a pre-execution expiry permits one refresh and one retry of the same arguments', async () => {

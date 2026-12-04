@@ -19,6 +19,7 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 
 async function withTokenService(check: (context: {
   app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, store: ReturnType<typeof createCredentialStore>,
@@ -64,8 +65,11 @@ test('delegated AWX credential creation requires an exact writable pick', async 
     const url = await app.listen({ host: '127.0.0.1', port: 0 })
     const bundle = copyClientInput('bundle', join(directory, 'delegated-client.mjs'))
     const cli = async (config: string, args: string[], input = '') => {
-      const child = spawn(process.execPath, [bundle, ...args], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config),
-        ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, stdio: ['pipe', 'pipe', 'pipe'] })
+      const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: join(directory, config), ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }
+      if (!args.includes('--token-stdin') && input === '') {
+        return runInProcessCli(args, { env })
+      }
+      const child = spawn(process.execPath, [bundle, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
       let stdout = ''; let stderr = ''
       child.stdout.on('data', chunk => { stdout += chunk })
       child.stderr.on('data', chunk => { stderr += chunk })

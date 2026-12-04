@@ -2,8 +2,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import Fastify from 'fastify'
 import { expect, test, vi } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
@@ -22,7 +20,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { withFakeService } from '../fake-service/fixture.js'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 
 const user = 'synthetic-development-user'
 const writes = { grants: { [user]: ['OP-013', 'OP-027', 'OP-037', 'OP-038'] }, maxQueryCredits: 5, maxRequests: 10 }
@@ -145,10 +143,9 @@ test('CLI domain preview reports a partial DNS page', async () => {
   await withWriteApp(async ({ app, directory, send, token }) => {
     await send('/__shodan/dns-more')
     const url = await app.listen({ host: '127.0.0.1', port: 0 })
-    const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
     new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: token,
       refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3600_000, familyExpiresAt: Date.now() + 3600_000 })
-    const { stdout } = await promisify(execFile)(process.execPath, [bundle, 'shodan-axi', 'alert', 'domain', 'example.test',
+    const { stdout } = await execInProcessCli(['shodan-axi', 'alert', 'domain', 'example.test',
       '--triggers', 'malware', '--allow-operation', 'OP-040,OP-013,OP-019', '--query-credit-budget', '4', '--max-requests', '6', '--accept-unknown-cost', '--json'],
     { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
     expect(JSON.parse(stdout)).toMatchObject({ dnsMore: true, futureDnsTracking: false })

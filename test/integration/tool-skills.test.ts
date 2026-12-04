@@ -1,11 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -107,19 +105,17 @@ test('one unavailable granted skill fails the whole snapshot', async () => {
 test('the standalone CLI adds a new role grant using the same signed-in session', async () => {
   const url = await app.listen({ host: '127.0.0.1', port: 0 })
   const bundle = join(directory, 'standalone.mjs')
-  copyClientInput('bundle', bundle)
   new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
     accessToken: headers.authorization.slice('Bearer '.length), refreshToken: 'CANARY-refresh',
     accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
-  const execute = promisify(execFile)
-  const options = { env: { PATH: process.env.PATH, HOME: directory, USERPROFILE: directory, XDG_CONFIG_HOME: directory,
-    ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, timeout: 10_000 }
+  const options = { executable: bundle, env: { PATH: process.env.PATH, HOME: directory, USERPROFILE: directory, XDG_CONFIG_HOME: directory,
+    ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }
   db.exec("DELETE FROM role_tools WHERE tool = 'ldap-axi'")
-  const first = await execute(process.execPath, [bundle, 'setup', '--host', 'codex'], options)
+  const first = await execInProcessCli(['setup', '--host', 'codex'], options)
   expect(first.stdout).toContain('falcon-axi,installed')
   expect(first.stdout).not.toContain('ldap-axi')
   db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'ldap-axi')")
-  const second = await execute(process.execPath, [bundle, 'setup', '--host', 'codex'], options)
+  const second = await execInProcessCli(['setup', '--host', 'codex'], options)
   expect(second.stderr).toBe('')
   expect(second.stdout).toContain('falcon-axi,unchanged')
   expect(second.stdout).toContain('ldap-axi,installed')

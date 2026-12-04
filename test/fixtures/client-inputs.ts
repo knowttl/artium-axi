@@ -3,7 +3,7 @@ import { inject } from 'vitest'
 
 declare module 'vitest' {
   export interface ProvidedContext {
-    clientInputs: { bundle: string, tarball: string }
+    clientInputs: { bundle: string, tarball: string, commands: string }
   }
 }
 

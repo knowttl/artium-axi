@@ -21,6 +21,7 @@ import { EmbeddedSecretSource, type SecretSource } from '../../src/server/store/
 import { loadTrustedCa } from '../../src/server/trusted-ca.js'
 import { SessionStore } from '../../src/cli/session.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { withFakeService } from '../fake-service/fixture.js'
 
@@ -104,9 +105,13 @@ async function withHomeAssistant(check: (fixture: {
         pendingGate = { entered, gate }
         return { entered: enteredPromise, release }
       }
+      const env = { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }
+      const usesFileFlag = (args: string[]) => args.some(arg =>
+        arg === '--body-file' || arg.startsWith('--body-file=') || arg === '--payload-file' || arg.startsWith('--payload-file='))
       await check({ app, db, adapter, store, directory, headers: { authorization: `Bearer ${token}` },
-        cli: args => promisify(execFile)(process.execPath, [bundle, ...args], { timeout: 15_000,
-          env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }),
+        cli: args => usesFileFlag(args)
+          ? promisify(execFile)(process.execPath, [bundle, ...args], { timeout: 15_000, env })
+          : execInProcessCli(args, { env }),
         evidence: async () => JSON.parse(await send('/__evidence')) as Evidence,
         setRoleWrites, rolePageHtml, pauseNextCredentialRead })
     } finally {
