@@ -107,6 +107,8 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
 }
 
 const browserSessionValidatorNames = new Set(['readBrowserSession', 'requireBrowserAdmin'])
+const expectedShellExports = ['createServerShell', 'matchesRoutePrefix', 'readBrowserMutationProof'] as const
+const allowedShellExports = new Set<string>(expectedShellExports)
 const sessionSelectPattern = /\bSELECT\b[^'`";]*\bFROM\s+sessions\b/i
 function findExportedSessionValidators(files: readonly string[], overrides?: ReadonlyMap<string, string>) {
   const host = ts.createCompilerHost(virtualConfig.options), origGet = host.getSourceFile.bind(host), origExists = host.fileExists.bind(host)
@@ -128,8 +130,12 @@ function findExportedSessionValidators(files: readonly string[], overrides?: Rea
       const target = (exp.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(exp) : exp
       if ((target.flags & ts.SymbolFlags.Value) === 0) continue
       const origName = target.getName()
-      if (browserSessionValidatorNames.has(exp.getName()) || browserSessionValidatorNames.has(origName)) {
+      const initSym = (target.declarations ?? []).map(d => ts.isVariableDeclaration(d) && d.initializer ? checker.getSymbolAtLocation(d.initializer) : undefined).find(Boolean)
+      const initTarget = initSym && (initSym.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(initSym) : initSym
+      if (browserSessionValidatorNames.has(exp.getName()) || browserSessionValidatorNames.has(origName) || (initTarget && browserSessionValidatorNames.has(initTarget.getName()))) {
         violations.push(`${rel}: exports ${exp.getName()}`)
+      } else if (rel === 'src/server/shell.ts' && !allowedShellExports.has(exp.getName())) {
+        violations.push(`${rel}: unexpected export ${exp.getName()}`)
       }
     }
     if (rel !== 'src/server/shell.ts' && sessionSelectPattern.test(sf.getText())) {
@@ -395,14 +401,15 @@ describe('plugin security contract', () => {
     expect('readBrowserSession' in sessionsMod).toBe(false)
     expect('requireBrowserAdmin' in sessionsMod).toBe(false)
     const shellMod = await import('../src/server/shell.js')
-    expect(Object.keys(shellMod)).not.toContain('readBrowserSession')
-    expect(Object.keys(shellMod)).not.toContain('requireBrowserAdmin')
-    const seededSessions = resolve('src/server/auth/sessions.ts'), seededExtra = resolve('src/server/auth/seeded-validator.ts')
+    expect(Object.keys(shellMod).sort()).toEqual([...expectedShellExports])
+    const seededSessions = resolve('src/server/auth/sessions.ts'), seededShell = resolve('src/server/shell.ts'), seededExtra = resolve('src/server/auth/seeded-validator.ts')
     for (const [name, files, overrides, expected] of [
       ['seeded-reexport-read', [seededSessions], new Map([[seededSessions, 'export function readBrowserSession() { return null }\n']]), ['src/server/auth/sessions.ts: exports readBrowserSession']],
       ['seeded-reexport-admin', [seededSessions], new Map([[seededSessions, 'export function requireBrowserAdmin() { return "" }\n']]), ['src/server/auth/sessions.ts: exports requireBrowserAdmin']],
       ['seeded-alias-reexport', [seededSessions, seededExtra], new Map([[seededSessions, 'export function readBrowserSession() { return null }\n'], [seededExtra, "export { readBrowserSession as check } from './sessions.js'\n"]]), ['src/server/auth/sessions.ts: exports readBrowserSession', 'src/server/auth/seeded-validator.ts: exports check']],
       ['seeded-star-reexport', [seededSessions, seededExtra], new Map([[seededSessions, 'export function requireBrowserAdmin() { return "" }\n'], [seededExtra, "export * from './sessions.js'\n"]]), ['src/server/auth/sessions.ts: exports requireBrowserAdmin', 'src/server/auth/seeded-validator.ts: exports requireBrowserAdmin']],
+      ['seeded-shell-alias-var', [seededShell], new Map([[seededShell, 'function readBrowserSession() { return null }\nexport const leak = readBrowserSession\n']]), ['src/server/shell.ts: exports leak']],
+      ['seeded-shell-unexpected-export', [seededShell], new Map([[seededShell, 'export function unexpectedHelper() { return null }\n']]), ['src/server/shell.ts: unexpected export unexpectedHelper']],
       ['seeded-session-query-export', [seededExtra], new Map([[seededExtra, "function load(db: { prepare: (q: string) => { get: (id: string) => unknown } }, id: string) { return db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) }\nexport const checkCookie = load\n"]]), ['src/server/auth/seeded-validator.ts: queries sessions table outside shell.ts']],
     ] as const) expect(findExportedSessionValidators(files, overrides), name).toEqual(expected)
     for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['import-equals', true, `import f = require('fastify')`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
