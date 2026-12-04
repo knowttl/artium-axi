@@ -31,6 +31,10 @@ function loadRunCli(): Promise<RunCli> {
   return loadedRunCli
 }
 
+export async function preloadInProcessCli(): Promise<void> {
+  await loadRunCli()
+}
+
 export function runInProcessCli(args: string[], options: InProcessCliOptions): Promise<InProcessCliResult> {
   const run = async (): Promise<InProcessCliResult> => {
     const runCli = await loadRunCli()

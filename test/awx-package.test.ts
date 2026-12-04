@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createAwxAdapter } from '../src/server/adapters/awx.js'
+import { toolPaths } from '../src/server/config.js'
 import { Runner } from '../src/server/runner/runner.js'
 
 type AwxMain = (options?: {
@@ -63,21 +64,25 @@ test.each([
       { id: 'synthetic', tool: 'awx-axi' })
     const useRunner = command[0] === 'inventory' && command[1] === 'host-create' && value === '{}' && attached
     if (useRunner) {
-      const bin = join(directory, 'opt/tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js')
-      const expected = spawnSync(process.execPath, [bin, ...command, '--help'], { encoding: 'utf8' })
-      const args = call.executable === process.execPath
-        ? call.args.map((arg, index) => index === 3 ? join(directory, 'opt/tools/node_modules/.bin/awx-axi') : arg)
-        : [bin, ...call.args]
+      const previousToolPath = toolPaths['awx-axi']
+      const packagedBin = join(directory, 'opt/tools/node_modules/.bin/awx-axi')
+      Object.assign(toolPaths, { 'awx-axi': packagedBin })
       const runner = await Runner.create(join(directory, 'opt/artium/calls'))
       try {
-        const result = await runner.run('synthetic', process.execPath, args, call.environment, call.secrets, call.limits, {}, call.files)
+        const runnerCall = await adapter.prepare([...command, 'synthetic', ...(attached ? [`--${flag}=${value}`] : [`--${flag}`, value]), '--confirm', '--help'],
+          { id: 'synthetic', tool: 'awx-axi' })
+        const expected = spawnSync(packagedBin, [...command, '--help'], { encoding: 'utf8' })
+        const result = await runner.run('synthetic', runnerCall.executable, runnerCall.args, runnerCall.environment, runnerCall.secrets, runnerCall.limits, {}, runnerCall.files)
         expect(expected.status, expected.stderr).toBe(0)
         expect(result.exitCode, result.stderr).toBe(0)
         expect(result.stdout).toBe(expected.stdout)
         expect(result.stdout).toContain(`awx-axi ${command.join(' ')}`)
-        expect(call.effect).toBe('read')
-        expect(call.args).toEqual([...command, '--help'])
-      } finally { await runner.shutdown() }
+        expect(runnerCall.effect).toBe('read')
+        expect(runnerCall.args).toEqual([...command, '--help'])
+      } finally {
+        Object.assign(toolPaths, { 'awx-axi': previousToolPath })
+        await runner.shutdown()
+      }
       return
     }
     const expected = await runAwxInProcess([...command, '--help'])

@@ -305,3 +305,14 @@ test('lists findings in every in-scope test without failing when no baseline exi
   expect(result.stdout).toContain('advisory mode')
   expect(result.stdout).toContain(`src/server/legacy.test.ts:1: ${callCount}`)
 })
+
+test('reports a known violation when invoked directly through a symlink', () => {
+  write('src/server/example.test.ts', 'await new Promise(resolve => setTimeout(resolve, 100))\n')
+  mkdirSync(join(directory, 'scripts'), { recursive: true })
+  const symlinkPath = join(directory, 'scripts/flaky-link.ts')
+  symlinkSync(checker, symlinkPath)
+  symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
+  const result = spawnSync(process.execPath, [symlinkPath], { cwd: directory, encoding: 'utf8' })
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain(`src/server/example.test.ts:1: ${fixedSleep}`)
+})

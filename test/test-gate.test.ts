@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { hostLockPath, recordKey, selectGate } from '../scripts/test-gate.js'
+import { hostLockPath, runGatePlan } from '../scripts/test-gate.js'
 import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
@@ -35,14 +35,11 @@ function git(...args: string[]) {
 }
 
 function plan(...args: string[]) {
-  let explicitBase: string | undefined
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === '--base') explicitBase = args[++index]
-    else if (args[index] === '--fresh') continue
-    else throw new Error(`Unsupported plan argument: ${args[index]}`)
-  }
-  const selected = selectGate(directory, { base: explicitBase })
-  return { ...selected, record: recordKey(directory, selected) }
+  const result = runGatePlan(['--plan', ...args], directory)
+  expect(result.status, result.stdout).toBe(0)
+  return decode(result.stdout) as { mode: string; base: string | null; changed: string[];
+    tests: string[]; checks: string[][]; inputSha256: string; reasons: string[];
+    containers: { run: boolean; matched: string[]; reason: string } }
 }
 
 beforeEach(() => {

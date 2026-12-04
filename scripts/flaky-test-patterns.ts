@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 const fixedSleep = 'fixed sleep: wait for the observable outcome instead'
@@ -571,7 +570,7 @@ export function runFlakyTestPatterns(root = process.cwd(), env: NodeJS.ProcessEn
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const result = runFlakyTestPatterns(process.cwd(), process.env)
   if (result.stdout) process.stdout.write(result.stdout)
   if (result.status !== 0) throw new Error(result.stderr)

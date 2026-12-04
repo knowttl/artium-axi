@@ -226,21 +226,26 @@ async function runStage(root: string, plan: ReturnType<typeof selectGate>, check
   return failure
 }
 
-async function main() {
+export function runGatePlan(args: string[], root = process.cwd()) {
   let values
   try {
-    ;({ values } = parseArgs({ options: { base: { type: 'string' }, plan: { type: 'boolean' },
+    ;({ values } = parseArgs({ args, options: { base: { type: 'string' }, plan: { type: 'boolean' },
       fresh: { type: 'boolean' }, help: { type: 'boolean' } }, strict: true, allowPositionals: false }))
   } catch (error) {
-    console.log(encode({ error: (error as Error).message, help: [help] }))
-    return 2
+    return { status: 2, stdout: `${encode({ error: (error as Error).message, help: [help] })}\n` }
   }
-  if (values.help) { console.log(help); return 0 }
-  const root = process.cwd()
+  if (values.help) return { status: 0, stdout: `${help}\n` }
   const plan = selectGate(root, values)
   const key = recordKey(root, plan)
-  console.log(encode({ ...plan, record: key }))
-  if (values.plan) return 0
+  return { status: 0, stdout: `${encode({ ...plan, record: key })}\n`, values, plan, key }
+}
+
+async function main() {
+  const root = process.cwd()
+  const planned = runGatePlan(process.argv.slice(2), root)
+  process.stdout.write(planned.stdout)
+  if (planned.status !== 0 || !planned.values || planned.values.plan) return planned.status
+  const { values, plan, key } = planned
   const recorded = join(recordDirectory(), `${key}.json`)
   const reused = !values.fresh && existsSync(recorded)
   if (reused) console.log(encode({ reused: recorded }))

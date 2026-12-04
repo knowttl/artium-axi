@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createApp } from '../../src/server/app.js'
@@ -11,7 +13,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
-import { runInProcessCli } from '../fixtures/in-process-cli.js'
+import { copyClientInput } from '../fixtures/client-inputs.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
 
@@ -60,6 +62,7 @@ test.each([
     try {
       const url = await app.listen({ host: '127.0.0.1', port: 0 })
       const token = issueTestAccessToken(db, 'synthetic-development-user')
+      const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: token,
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
       const scanEnv = { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }
@@ -67,11 +70,12 @@ test.each([
         const scanArgs = ['shodan-axi', 'scan', 'submit', '192.0.2.1', '--wait', waitSeconds, '--limit', limit, '--max-bytes', '4096',
           '--idle-timeout', idleTimeout, '--scan-credit-budget', '1', '--max-requests', '1',
           '--allow-operation', 'OP-009,OP-046', '--accept-unknown-cost', '--json']
-        const preview = await runInProcessCli(scanArgs, { env: scanEnv })
-        expect(preview.code, preview.stdout + preview.stderr).toBe(0)
+        const preview = await promisify(execFile)(process.execPath, [bundle, ...scanArgs], { timeout: 10000, env: scanEnv })
         if (expandGrant) db.exec("UPDATE role_tools SET all_instances=1 WHERE role_id='synthetic-role' AND tool='shodan-axi'")
-        const executed = await runInProcessCli([...scanArgs, '--execute', '--confirm', JSON.parse(preview.stdout).confirm], { env: scanEnv })
-        return { code: executed.code, stdout: executed.stdout, stderr: executed.stderr }
+        return await new Promise<{ code: number | string | null, stdout: string, stderr: string }>(resolve => {
+          execFile(process.execPath, [bundle, ...scanArgs, '--execute', '--confirm', JSON.parse(preview.stdout).confirm],
+            { timeout: 60000, env: scanEnv }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? error.signal ?? 'failed' : 0, stdout, stderr }))
+        })
       }
       await send('/__shodan/stream-loss?count=0')
       await send(fault)
