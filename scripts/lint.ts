@@ -26,7 +26,22 @@ function run(args: string[]) {
   })
 }
 
-const results = await Promise.all(checks.map(run))
+const maxConcurrency = 2
+
+async function runWithConcurrency(items: string[][], limit: number) {
+  const results = new Array<Awaited<ReturnType<typeof run>>>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await run(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
+const results = await runWithConcurrency(checks, maxConcurrency)
 for (const { args, status, seconds, output } of results) {
   const label = args.map(arg => arg.startsWith('/') ? 'tsc' : arg).join(' ')
   console.error(`lint: ${status === 0 ? 'ok' : 'FAILED'} ${label} (${seconds.toFixed(1)}s)`)

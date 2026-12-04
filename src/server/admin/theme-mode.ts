@@ -1,7 +1,8 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
 import { themeModes } from '../../views/theme-switch.js'
+import type { PluginApp } from '../shell.js'
 
 const themeModeSchema = z.enum(themeModes)
 
@@ -13,7 +14,7 @@ export function readThemeMode(request: FastifyRequest) {
   return themeModeSchema.catch('system').parse(request.cookies?.[themeCookie])
 }
 
-export function registerThemeRoute(app: FastifyInstance): void {
+export function registerThemeRoute(app: PluginApp): void {
   app.post('/theme', async (request, reply) => {
     const input = z.object({ theme: themeModeSchema, next: z.string().regex(sameOriginPath).catch('/') }).safeParse(request.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')

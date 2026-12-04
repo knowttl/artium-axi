@@ -49,6 +49,7 @@ const definitions = {
   INVALID_RESPONSE: { status: 500, message: 'The server returned an invalid response.', next: 'Check the server URL and API version.' },
   KEY_LEVEL_RESTRICTED: { status: 403, message: 'HTTP 403: restricted key cannot download.', next: 'Request vetted-account download access. Administrator write settings cannot grant upstream entitlement. No other key or route was tried.' },
   PERMISSION_DENIED: { status: 403, message: 'HTTP 403: download denied; key level unknown.', next: 'Check upstream entitlement and request account vetting where required. Administrator write settings cannot grant upstream entitlement. No other key or route was tried.' },
+  ARTIFACT_PLATFORM_UNSUPPORTED: { status: 400, message: 'Saving downloads needs Linux (including WSL).', next: 'Run this command from a Linux shell, with a destination whose parent directory is private (mode 0700) and owned by you.' },
   ARTIFACT_SAVE_FAILED: { status: 400, message: 'The archive was not verified and saved.', next: 'Check the dedicated private destination directory. Start a fresh preview and confirmation; interrupted transfers cannot be retried.' },
   DEV_AUTH_INVALID: { status: 503, message: 'Development authentication settings are unsupported.', next: 'Remove ARTIUM_AXI_DEV and ARTIUM_AXI_DEV_TOKEN_FILE and use local sign-in.' },
   PROXY_HEADERS_UNTRUSTED: { status: 400, message: 'Forwarding headers came from an untrusted address.', next: 'Connect through the configured trusted proxy or remove forwarding headers.' },

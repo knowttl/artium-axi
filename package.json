@@ -1,6 +1,6 @@
 {
   "name": "artium-axi",
-  "version": "0.0.63",
+  "version": "0.0.64",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -18,6 +18,7 @@
     "build:npm": "node scripts/build-npm.mjs",
     "test:containers": "node scripts/container-checks.mjs",
     "test:browser": "pnpm build && node --test test/browser/*.mjs test/browser/*.ts",
+    "test:packages": "vitest run --config vitest.packages.config.ts",
     "test:axi": "node scripts/axi-check.ts",
     "test:walking-skeleton": "pnpm build && node scripts/walking-skeleton.mjs",
     "test": "node scripts/upstream-inventory.mjs && node scripts/mg-headless-schema.ts && vitest run",
@@ -31,7 +32,7 @@
     "errors:generate": "node scripts/errors-reference.ts --write",
     "offered:generate": "node scripts/offered-commands.mjs",
     "pin:freshness": "node scripts/pin-freshness.mjs",
-    "check": "node scripts/errors-reference.ts && pnpm lint && pnpm test && pnpm build && pnpm test:axi",
+    "check": "node scripts/errors-reference.ts && pnpm lint && pnpm test && pnpm test:packages && pnpm build && pnpm test:axi",
     "hygiene:check": "node scripts/hygiene-check.ts"
   },
   "devDependencies": {

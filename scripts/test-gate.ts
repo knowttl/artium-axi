@@ -1,20 +1,18 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { encode } from '@toon-format/toon'
-import ts from 'typescript'
 
-const help = 'node scripts/test-gate.ts [--base <commit>] [--plan] [--full] [--fresh]\n' +
-  'Select local checks against the unique merge base with origin/main.\n' +
+const help = 'node scripts/test-gate.ts [--base <commit>] [--plan] [--fresh]\n' +
+  'Run the full local gate against the unique merge base with origin/main.\n' +
   '--base <commit>  Use an explicit ancestor instead.\n' +
-  '--plan           Print selection and input identity without running checks.\n' +
-  '--full           Require the full suite (releases and weekly local validation).\n' +
+  '--plan           Print the gate plan and input identity without running checks.\n' +
   '--fresh          Run the checks even when an identical pass is recorded.\n' +
-  'Examples: pnpm test:gate; pnpm test:gate --plan; pnpm test:gate --full; pnpm test:gate --full --fresh'
+  'Examples: pnpm test:gate; pnpm test:gate --plan; pnpm test:gate --fresh'
 const recordedEnvironment = /^(?:CI|TZ|LANG|LC_ALL|NODE_ENV|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|ARTIUM_.*)$/
 const unrecordedEnvironment = new Set(['ARTIUM_AXI_GATE_RECORDS'])
 const recordRetentionMs = 30 * 24 * 60 * 60 * 1000
@@ -24,25 +22,38 @@ function git(root: string, args: string[]) {
   return result.status === 0 ? result.stdout.trimEnd() : null
 }
 
-function affectedFiles(root: string, files: string[], changed: string[]) {
-  const dependents = new Map<string, Set<string>>()
-  const options = { moduleResolution: ts.ModuleResolutionKind.NodeNext, resolveJsonModule: true, allowJs: true }
-  for (const file of files.filter(file => /\.(?:ts|tsx|mjs)$/.test(file) && existsSync(resolve(root, file)))) {
-    const path = resolve(root, file)
-    for (const imported of ts.preProcessFile(readFileSync(path, 'utf8'), true, true).importedFiles) {
-      if (!imported.fileName.startsWith('.')) continue
-      const resolved = ts.resolveModuleName(imported.fileName, path, options, ts.sys).resolvedModule
-      const dependency = relative(root, resolved?.resolvedFileName ?? resolve(dirname(path), imported.fileName))
-      if (!dependents.has(dependency)) dependents.set(dependency, new Set())
-      dependents.get(dependency)!.add(file)
-    }
-  }
-  const affected = new Set(changed)
-  for (const file of affected) for (const dependent of dependents.get(file) ?? []) affected.add(dependent)
-  return affected
-}
+type ContainerRule = { match: RegExp; reason: string }
 
-function selectGate(root: string, { base, full = false }: { base?: string; full?: boolean } = {}) {
+const packageTestPattern = /^test\/(?:npm-package|client-package)\.test\.ts$/
+
+const generatedReferences = new Map([
+  ['docs/errors.md', 'scripts/errors-reference.ts'],
+  ['docs/awx-parity-matrix.md', 'scripts/awx-parity.mjs'],
+])
+
+const browserInputRules: RegExp[] = [
+  /^test\/browser\/.*\.(?:mjs|mts|ts)$/,
+  /^test\/fake-service\/browser-auth\.mjs$/,
+]
+
+const containerInputRules: ContainerRule[] = [
+  { match: /^Dockerfile$/, reason: 'production container image definition' },
+  { match: /^\.dockerignore$/, reason: 'production container build context filter' },
+  { match: /^(?:docker-)?compose(?:\.[^/]+)?\.ya?ml$/, reason: 'Docker Compose deployment definition' },
+  { match: /^scripts\/build.*\.mjs$/, reason: 'container image and bundle build scripts' },
+  { match: /^scripts\/(?:install-gh|native-smoke|falcon-smoke)\.mjs$/, reason: 'scripts packaged and run inside Dockerfile' },
+  { match: /^scripts\/(?:container-checks|fake-services|mg-headless-check|runner-container-check|walking-skeleton|host-limits)\.mjs$/, reason: 'container acceptance harness scripts' },
+  { match: /^bin\//, reason: 'packaged container server executable' },
+  { match: /^libexec\//, reason: 'packaged container helper executables' },
+  { match: /^tools\//, reason: 'pinned upstream tools and inventories packaged in the image' },
+  { match: /^(?:package\.json|pnpm-lock\.yaml|tsconfig\.json)$/, reason: 'root manifests and TypeScript config packaged in the image' },
+  { match: /^test\/fake-service\/(?!browser-auth\.mjs$)/, reason: 'fake-service image, TLS helper and container probes' },
+  { match: /^test\/runner\//, reason: 'runner container image and probes' },
+  { match: /^test\/walking-skeleton\//, reason: 'walking-skeleton container image and probes' },
+  { match: /^test\/fake-tool\//, reason: 'fake tool fixtures packaged in runner container image' },
+]
+
+function selectGate(root: string, { base }: { base?: string } = {}) {
   const tracked = git(root, ['ls-files', '-z'])
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
   if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
@@ -61,95 +72,39 @@ function selectGate(root: string, { base, full = false }: { base?: string; full?
     hash.update(JSON.stringify([file, bytes?.length ?? null]) + '\n')
     if (bytes) hash.update(bytes)
   }
-  const tests = files.filter(file => /^(src|test)\/.*\.test\.ts$/.test(file))
-  const graphSeeds = changed.flatMap(file => file.startsWith('src/server/store/migrations/') ? [file, 'src/server/store/db.ts'] : [file])
-  const affected = affectedFiles(root, files, graphSeeds)
-  const selected = new Set(tests.filter(file => affected.has(file)))
-  const executableOwners: [RegExp, RegExp][] = [
-    [/^src\/server\/maintenance\.ts$/, /^(?:test\/integration\/bootstrap|src\/server\/store\/(?:backup|rotate-key))\.test\.ts$/],
-    [/^src\/server\/main\.ts$/, /^(?:test\/integration\/(?:api|bootstrap)|src\/server\/store\/rotate-key)\.test\.ts$/],
-  ]
-  const runtimeOwners: [RegExp, RegExp][] = [
-    [/^src\/server\/adapters\/ado/, /^test\/integration\/ado/],
-    [/^src\/server\/adapters\/awx/, /^test\/integration\/awx-/],
-    [/^src\/server\/adapters\/az(?:ure-.+)?\.ts$/, /^test\/integration\/azure-/],
-    [/^src\/server\/adapters\/beyondtrust\.ts$/, /^test\/integration\/beyondtrust\.test\.ts$/],
-    [/^src\/server\/adapters\/checkpoint\.ts$/, /^test\/integration\/checkpoint\.test\.ts$/],
-    [/^src\/server\/adapters\/hybrid\.ts$/, /^test\/integration\/hybrid\.test\.ts$/],
-    [/^src\/server\/(?:adapters\/)?kubernetes/, /^test\/integration\/kubernetes-workspaces\.test\.ts$/],
-    [/^src\/server\/adapters\/ldap\.ts$/, /^test\/integration\/ldap\.test\.ts$/],
-    [/^src\/server\/adapters\/mg\.ts$/, /^test\/integration\/mg-mail/],
-    [/^src\/server\/adapters\/(?:network-reads|unifi)\.ts$/, /^test\/integration\/network-reads\.test\.ts$/],
-    [/^src\/server\/(?:adapters\/proxmox|proxmox-streams)/, /^test\/integration\/(?:proxmox-instances|delegated-proxmox-streams)\.test\.ts$/],
-    [/^src\/server\/(?:adapters\/)?shodan/, /^test\/integration\/shodan-/],
-    [/^src\/server\/(?:adapters\/ssh|ssh-)/, /^test\/integration\/ssh-/],
-    [/^src\/server\/adapters\/technitium\.ts$/, /^test\/integration\/technitium/],
-    [/^src\/server\/adapters\/ha\.ts$/, /^test\/integration\/ha\.test\.ts$/],
-    [/^src\/server\/adapters\/tenable\.ts$/, /^test\/integration\/tenable\.test\.ts$/],
-    [/^src\/server\/adapters\/vectra\.ts$/, /^test\/integration\/vectra\.test\.ts$/],
-    [/^src\/server\/transfer/, /^test\/integration\/(?:mg-mail-)?transfers\.test\.ts$/],
-  ]
-  const generatedReferences = new Map([
-    ['docs/errors.md', 'scripts/errors-reference.ts'],
-    ['docs/awx-parity-matrix.md', 'scripts/awx-parity.mjs'],
-  ])
+  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) &&
+    !packageTestPattern.test(file) && existsSync(resolve(root, file)))
   const referenceChecks = new Set(['scripts/errors-reference.ts'])
-  const reasons: string[] = []
-  let runtime = false
-  const add = (predicate: (file: string) => boolean) => tests.filter(predicate).forEach(file => selected.add(file))
-  for (const [source, owned] of executableOwners) if ([...affected].some(file => source.test(file))) add(test => owned.test(test))
-  let browser = false
-  const adminInterface = () => add(file => /^test\/(?:admin-client-assets|admin-status|design-system|inline-styles)\.test\.ts$/.test(file) ||
-    /^test\/integration\/admin-/.test(file))
-  const packages = () => add(file => /^test\/(?:npm-package|client-package)\.test\.ts$/.test(file))
-  const cli = () => {
-    add(file => file.startsWith('src/cli/') || /^test\/cli(?:[.-])/.test(file))
-    add(file => /^test\/integration\/(?:api|beyondtrust|checkpoint|cli-auth|file-input|hybrid|mg-mail-transfers|tool-skills|transfers)\.test\.ts$/.test(file))
-    packages()
-  }
-  const serverJourneys = () => {
-    add(file => /^test\/integration\/(?:api|cli-auth|tool-skills|transfers)\.test\.ts$/.test(file))
-    add(file => /^test\/integration\/(?:ado-auth|audit|audited-run|published-credentials|rotation|trusted-ca)\.test\.ts$/.test(file))
-    add(file => file === 'test/cli.test.ts' || file === 'test/tool-skills.test.ts')
-  }
-  if (full) reasons.push('explicit full suite')
-  if (selectedBase === null || diff === null) reasons.push('missing or ambiguous ancestor base')
   for (const file of changed) {
-    if (generatedReferences.has(file)) { referenceChecks.add(generatedReferences.get(file)!); continue }
-    if (file.startsWith('docs/') && file.endsWith('.md') || file === 'CONTRIBUTING.md' || file === 'AGENTS.md') continue
-    if (file === '.no-mistakes.yaml' || file === '.gitignore') continue
-    if (file === 'README.md' || file === 'LICENSE') { packages(); continue }
-    runtime = true
-    if (!existsSync(resolve(root, file))) { reasons.push(`deleted runtime input: ${file}`); continue }
-    if (file.startsWith('test/browser/') && /\.(?:mjs|mts|ts)$/.test(file)) { browser = true; continue }
-    if (file.startsWith('skill/')) { cli(); continue }
-    if (/^(src|test)\/.*\.test\.ts$/.test(file)) continue
-    if (file.startsWith('src/cli/') && file.endsWith('.ts')) { cli(); continue }
-    if (/^src\/(?:views|client)\/.*\.tsx?$/.test(file) || /^src\/server\/admin\/design\/.*\.css$/.test(file)) {
-      adminInterface()
-      serverJourneys()
-      continue
-    }
-    if (file === 'src/shared/api.ts') { cli(); serverJourneys(); continue }
-    if (file.startsWith('src/server/store/migrations/') && file.endsWith('.sql') ||
-      file.startsWith('src/server/') && /\.tsx?$/.test(file) &&
-      !/^src\/server\/(?:config|app)\.ts$/.test(file) && file !== 'src/server/adapters/types.ts') {
-      for (const [source, owned] of runtimeOwners) if (source.test(file)) add(test => owned.test(test))
-      serverJourneys()
-      continue
-    }
-    reasons.push(`full-suite owner or unknown path: ${file}`)
+    if (generatedReferences.has(file)) referenceChecks.add(generatedReferences.get(file)!)
   }
-  if (!reasons.length && (changed.length === 0 || runtime && selected.size === 0 && !browser)) reasons.push('empty affected selection')
-  const mode = reasons.length ? 'full' : selected.size || browser ? 'affected' : 'docs'
-  const checks = [...referenceChecks].map((script): [string, ...string[]] => ['node', script])
-  if (mode === 'full' || runtime) checks.push(['node', 'scripts/upstream-inventory.mjs'],
-    ['node', 'scripts/mg-headless-schema.ts'], ['pnpm', 'lint'])
-  const selectedTests = mode === 'full' ? tests : [...selected].sort()
-  if (selectedTests.length) checks.push(['pnpm', 'exec', 'vitest', 'run', ...(mode === 'full' ? [] : selectedTests)])
-  if (browser && mode !== 'full') checks.push(['pnpm', 'test:browser'])
-  return { mode, reasons: reasons.length ? reasons : [mode === 'docs' ? 'documentation and generated references' : 'import dependents and explicit runtime owners'],
-    base: selectedBase, head, inputSha256: hash.digest('hex'), node: process.version, changed, tests: selectedTests, checks }
+  const browser = changed.some(file => browserInputRules.some(rule => rule.test(file)) &&
+    (existsSync(resolve(root, file)) || /^test\/browser\/.*\.test\.ts$/.test(file)))
+  const axiCheck = changed.includes('scripts/axi-check.ts') && existsSync(resolve(root, 'scripts/axi-check.ts'))
+  const containerMatches = selectedBase === null || diff === null
+    ? []
+    : changed.filter(file => containerInputRules.some(rule => rule.match.test(file)))
+  const containers = selectedBase === null || diff === null
+    ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:containers' }
+    : containerMatches.length > 0
+      ? { run: true, matched: containerMatches, reason: `container inputs changed: ${containerMatches.join(', ')}` }
+      : { run: false, matched: [] as string[], reason: 'no container inputs changed; skipping pnpm test:containers' }
+  const reasons = selectedBase === null || diff === null
+    ? ['missing or ambiguous ancestor base']
+    : ['full default Vitest suite']
+  const checks: [string, ...string[]][] = [
+    ...[...referenceChecks].map((script): [string, ...string[]] => ['node', script]),
+    ['node', 'scripts/upstream-inventory.mjs'],
+    ['node', 'scripts/mg-headless-schema.ts'],
+    ['pnpm', 'lint'],
+    ['pnpm', 'exec', 'vitest', 'run'],
+    ['pnpm', 'test:packages'],
+  ]
+  if (browser) checks.push(['pnpm', 'test:browser'])
+  if (axiCheck) checks.push(['pnpm', 'test:axi'])
+  if (containers.run) checks.push(['pnpm', 'test:containers'])
+  return { mode: 'full', reasons, base: selectedBase, head, inputSha256: hash.digest('hex'),
+    node: process.version, changed, tests, checks, containers }
 }
 
 function recordDirectory() {
@@ -183,11 +138,65 @@ function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
 type Check = string[]
 type Outcome = { check: Check; exit: number | null; seconds: number }
 
+const lockName = 'test-gate.lock'
+
+export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() : '/tmp') {
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, lockName)
+}
+
+function runFlock(fd: number, nonBlocking: boolean) {
+  return new Promise<{ status: number | null; stderr: string }>((resolvePromise, rejectPromise) => {
+    const child = spawn('flock', [nonBlocking ? '-n' : '-x', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] })
+    let stderr = ''
+    child.stderr?.setEncoding('utf8')
+    child.stderr?.on('data', chunk => { stderr += chunk })
+    child.on('error', rejectPromise)
+    child.on('close', status => resolvePromise({ status, stderr: stderr.trim() }))
+  })
+}
+
+export async function acquireHostLock(lockPath: string) {
+  const dir = dirname(lockPath)
+  const uid = typeof process.getuid === 'function' ? process.getuid() : null
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const info = lstatSync(dir)
+  if (!info.isDirectory() || (uid !== null && info.uid !== uid)) {
+    throw new Error(`Lock directory is not an owned directory: ${dir}`)
+  }
+  chmodSync(dir, 0o700)
+  const openFlags = constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+  const fd = openSync(lockPath, openFlags, 0o600)
+  try {
+    if (!fstatSync(fd).isFile()) {
+      throw new Error(`Lock path is not a regular file: ${lockPath}`)
+    }
+    const first = await runFlock(fd, true)
+    if (first.status === 1 && !first.stderr) {
+      process.stderr.write(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
+      const second = await runFlock(fd, false)
+      if (second.status !== 0) {
+        throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${second.stderr || `flock exited ${second.status}`}`)
+      }
+    } else if (first.status !== 0) {
+      throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${first.stderr || `flock exited ${first.status}`}`)
+    }
+  } catch (error) {
+    closeSync(fd)
+    throw error
+  }
+  return () => { closeSync(fd) }
+}
+
+function isHeavyStage(stage: Check[]) {
+  return stage.some(check => (check[0] === 'pnpm' && (check[1] === 'lint' || check[1] === 'test:packages')) || check.includes('vitest'))
+}
+
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
     const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
-    const streamed = args.includes('vitest')
+    const streamed = args.includes('vitest') || args[0] === 'test:packages' || args[0] === 'test:containers'
     const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
     const chunks: Buffer[] = []
@@ -221,7 +230,7 @@ async function main() {
   let values
   try {
     ;({ values } = parseArgs({ options: { base: { type: 'string' }, plan: { type: 'boolean' },
-      full: { type: 'boolean' }, fresh: { type: 'boolean' }, help: { type: 'boolean' } }, strict: true, allowPositionals: false }))
+      fresh: { type: 'boolean' }, help: { type: 'boolean' } }, strict: true, allowPositionals: false }))
   } catch (error) {
     console.log(encode({ error: (error as Error).message, help: [help] }))
     return 2
@@ -233,23 +242,36 @@ async function main() {
   console.log(encode({ ...plan, record: key }))
   if (values.plan) return 0
   const recorded = join(recordDirectory(), `${key}.json`)
-  if (!values.fresh && existsSync(recorded)) {
-    console.log(encode({ reused: recorded }))
-    return 0
-  }
-  const stages = [plan.checks.filter(check => check[1] !== 'test:browser'), plan.checks.filter(check => check[1] === 'test:browser')]
+  const reused = !values.fresh && existsSync(recorded)
+  if (reused) console.log(encode({ reused: recorded }))
+  const stageChecks = new Set(['test:packages', 'test:browser', 'test:axi', 'test:containers'])
+  const stages = reused
+    ? [plan.checks.filter(check => check[1] === 'test:packages')]
+    : [
+      plan.checks.filter(check => !stageChecks.has(check[1])),
+      plan.checks.filter(check => check[1] === 'test:packages'),
+      plan.checks.filter(check => check[1] === 'test:browser'),
+      plan.checks.filter(check => check[1] === 'test:axi'),
+      plan.checks.filter(check => check[1] === 'test:containers'),
+    ]
+  let locked = false
   for (const stage of stages) {
-    const failure = stage.length ? await runStage(root, plan, stage) : undefined
+    if (!stage.length) continue
+    if (!locked && isHeavyStage(stage)) {
+      await acquireHostLock(hostLockPath())
+      locked = true
+    }
+    const failure = await runStage(root, plan, stage)
     if (failure) return failure.exit ?? 1
   }
-  recordPass(key, plan)
+  if (!reused) recordPass(key, plan)
   return 0
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main() }
   catch (error) {
-    console.log(encode({ error: (error as Error).message, help: ['Run pnpm test for the full suite; repair the selector before delivery.'] }))
+    console.log(encode({ error: (error as Error).message, help: ['Run pnpm test and pnpm test:packages for the full suite; repair the gate before delivery.'] }))
     process.exitCode = 1
   }
 }

@@ -1,4 +1,4 @@
-export function shodanWrites(record) {
+export function shodanWrites(record, notifyHeldRequest = () => process.send?.('held-request')) {
   const alerts = new Map([['synthetic-alert', { id: 'synthetic-alert', name: 'Synthetic', filters: { ip: ['192.0.2.0/24'] },
     expiration: null, notifiers: ['synthetic-notifier'], triggers: { new_service: { ignore: ['192.0.2.1:443'] } }, notify: { token: 'CANARY-notifier-secret' } }]])
   const members = new Map([['reader@example.test', { username: 'reader', email: 'reader@example.test', api_key: 'CANARY-issued-secret' }]])
@@ -37,7 +37,7 @@ export function shodanWrites(record) {
     req.on('end', () => {
       if (holdWrites && req.method !== 'GET') {
         req.socket.once('close', () => { heldWriteClosed = true; notifyWriteClosed?.() })
-        process.send?.('held-request')
+        notifyHeldRequest()
         return
       }
       const body = Buffer.concat(chunks).toString()

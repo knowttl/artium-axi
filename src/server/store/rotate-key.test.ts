@@ -12,6 +12,7 @@ import { EnvironmentKeyProvider } from './key-provider.js'
 import { acquireMaintenanceLock } from './maintenance-lock.js'
 import { rotateKey } from './rotate-key.js'
 import { SshHosts } from './ssh-hosts.js'
+import { serverBundlePath } from '../../../test/fixtures/server-bundle.js'
 
 let directory: string
 let file: string
@@ -169,21 +170,11 @@ test('a running real server blocks rotation and releases maintenance after a cra
     VALUES ('synthetic-admin', 'synthetic-admin', 'Synthetic Admin', 'unusable', 1);
     INSERT INTO bootstrap_metadata VALUES (1, 1)`)
   seeded.close()
-  cpSync('src/server/admin/client', join(directory, 'client'), { recursive: true })
-  const entry = await bundle(`
-    import { Server } from 'node:net';
-    import { serverDefaults } from './src/server/config.ts';
-    Object.assign(serverDefaults, { host: '127.0.0.1', port: 0, temporaryDirectory: ${JSON.stringify(join(directory, 'calls'))} });
-    const listen = Server.prototype.listen;
-    Server.prototype.listen = function (...args) {
-      this.once('listening', () => process.stdout.write(JSON.stringify(this.address()) + '\\n'));
-      return listen.apply(this, args);
-    };
-    await import('./src/server/main.ts');
-  `, 'server')
+  const entry = serverBundlePath()
   const environment = { ...process.env,
     ARTIUM_AXI_DATABASE_FILE: file, ARTIUM_AXI_MASTER_KEY_FILE: '',
-    ARTIUM_AXI_MASTER_KEY: oldProvider.getKey().bytes.toString('base64'), ARTIUM_AXI_AUDIT_STDOUT: '0' }
+    ARTIUM_AXI_MASTER_KEY: oldProvider.getKey().bytes.toString('base64'), ARTIUM_AXI_AUDIT_STDOUT: '0',
+    ARTIUM_TEST_SERVER_EPHEMERAL: '1', ARTIUM_TEST_SERVER_TEMP_DIR: join(directory, 'calls') }
   const release = acquireMaintenanceLock(file)
   try {
     const attempt = spawn(process.execPath, [entry], { env: environment })

@@ -173,7 +173,7 @@ await withFakeService(async ({ directory, port, send }) => {
     mkdirSync(destinationDirectory, { mode: 0o700 })
     const destination = join(destinationDirectory, 'attachment.bin')
     const cliArgs = ['download', '--operation', 'gitea.release.download', '--selector', 'example/project/releases/v1+build/77',
-      '--type', 'attachment', '--destination', destination, '--password-stdin']
+      '--type', 'attachment', '--destination', destination]
     const cli = (args: string[]) => new Promise<string>((resolve, reject) => {
       const child = spawn(process.execPath, ['/work/dist/cli/artium-axi.mjs', ...args], { env: environment, stdio: 'pipe' })
       let output = ''; let error = ''
@@ -181,7 +181,7 @@ await withFakeService(async ({ directory, port, send }) => {
       child.stderr.on('data', chunk => { error += chunk })
       child.on('error', reject)
       child.on('close', code => code === 0 ? resolve(output) : reject(new Error(`${code}: ${output} ${error}`)))
-      child.stdin.end('CANARY-local-password\n')
+      child.stdin.end()
     })
     const previewOutput = await cli(cliArgs)
     const { transferId, confirm: confirmation } = decode(previewOutput) as { transferId: string, confirm: string }
@@ -190,9 +190,9 @@ await withFakeService(async ({ directory, port, send }) => {
     assert.deepEqual(readFileSync(destination), expected)
     const selected = { selection: { operation: 'gitea.issue.download', selector: 'example/project/42/77', type: 'attachment' },
       targetDigest: transferTargetDigest(join(directory, 'denied.bin')) }
-    const withoutProof = await app.inject({ method: 'POST', url: routes.prepare.path, headers, payload: selected })
-    assert.notEqual(withoutProof.statusCode, 200, withoutProof.body)
-    const owned = await app.inject({ method: 'POST', url: routes.prepare.path, headers: proof, payload: selected })
+    const unauthenticated = await app.inject({ method: 'POST', url: routes.prepare.path, payload: selected })
+    assert.equal(unauthenticated.statusCode, 401, unauthenticated.body)
+    const owned = await app.inject({ method: 'POST', url: routes.prepare.path, headers, payload: selected })
     assert.equal(owned.statusCode, 200, owned.body)
     const clientSession = new SessionStore(serverUrl, sessionPath(process.platform, environment)).read()
     assert.equal(clientSession?.status, 'authenticated')

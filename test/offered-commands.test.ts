@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,24 +13,40 @@ test.each(Object.keys(review))('%s offers no command that is neither admitted, b
     .toEqual(review[tool])
 })
 
-test('the pinned gh-axi offers no top-level group missing from the inventory group list', () => {
-  expect(unknownGhGroups(), 'new upstream gh-axi group: admit it in scripts/gh-inventory.mjs or list it under blockedCommands').toEqual([])
+test('the pinned gh-axi offers no top-level group missing from the inventory group list', async () => {
+  expect(await unknownGhGroups(), 'new upstream gh-axi group: admit it in scripts/gh-inventory.mjs or list it under blockedCommands').toEqual([])
 })
 
-test('a top-level gh-axi group absent from the inventory group list is reported with its commands', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'artium-offered-'))
+test('a top-level gh-axi group absent from the inventory group list is reported with its commands', async () => {
+  const help = ([first]: string[]) => first === undefined
+    ? 'usage: gh-axi [command] [args] [flags]\ncommands[3]:\n  (none)=dashboard, issue, agent-task'
+    : `usage: gh-axi ${first} <subcommand> [flags]\nsubcommands[2]:\n  list, view <number>`
+  expect(await unknownGhGroups(help)).toEqual(['agent-task'])
+  expect((await ghSurface(help)).offered).toEqual(['home', 'issue list', 'issue view', 'agent-task list', 'agent-task view'])
+})
+
+test('concurrent ghSurface calls return identical results without mutating process streams or exitCode', async () => {
+  const stdoutWrite = process.stdout.write
+  const stderrWrite = process.stderr.write
+  const argv = process.argv
+  const previousExitCode = process.exitCode
+  process.exitCode = 7
   try {
-    const binary = join(directory, 'gh-axi.mjs')
-    writeFileSync(binary, `const [first] = process.argv.slice(2)
-console.log(first === '--help'
-  ? 'usage: gh-axi [command] [args] [flags]\\ncommands[3]:\\n  (none)=dashboard, issue, agent-task'
-  : \`usage: gh-axi \${first} <subcommand> [flags]\\nsubcommands[2]:\\n  list, view <number>\`)
-`)
-    chmodSync(binary, 0o755)
-    expect(unknownGhGroups(binary)).toEqual(['agent-task'])
-    expect(ghSurface(binary).offered).toEqual(['home', 'issue list', 'issue view', 'agent-task list', 'agent-task view'])
+    const firstPromise = ghSurface()
+    const secondPromise = ghSurface()
+    expect(process.stdout.write).toBe(stdoutWrite)
+    expect(process.stderr.write).toBe(stderrWrite)
+    expect(process.argv).toBe(argv)
+    const [first, second] = await Promise.all([firstPromise, secondPromise])
+    expect(first.groups).toEqual(second.groups)
+    expect(first.offered).toEqual(second.offered)
+    expect(first.offered.length).toBeGreaterThan(0)
+    expect(process.stdout.write).toBe(stdoutWrite)
+    expect(process.stderr.write).toBe(stderrWrite)
+    expect(process.argv).toBe(argv)
+    expect(process.exitCode).toBe(7)
   } finally {
-    rmSync(directory, { recursive: true, force: true })
+    process.exitCode = previousExitCode
   }
 })
 

@@ -26,15 +26,23 @@ The root install also installs frozen upstream dependencies; native build approv
 
 ## Local validation and delivery
 
-Run from the repository root:
+While iterating on a branch, run only the targeted tests for the files you are changing:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm lint
+pnpm exec vitest run path/to/affected.test.ts
+```
+
+Before opening or updating a pull request, run the single local gate:
+
+```sh
 pnpm test:gate
 ```
 
-`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks concurrently and prints each check's duration; a failed check prints its diagnostics.
+Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` in parallel with the full default Vitest suite.
+Run standalone `pnpm lint` only when checking types or lint rules directly during iteration.
+
+`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
 `pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
 With a baseline, findings on added or changed lines fail lint.
 The check covers the whole file for non-ignored untracked tests and for files renamed into scope.
@@ -51,73 +59,44 @@ For a single-line output contract, use `toHaveBeenCalledExactlyOnceWith` on a sp
 It does not run container acceptance or the private hygiene check.
 Before publication, follow the [private hygiene requirements](#private-hygiene-check).
 
-Every change ships from a feature branch through the local no-mistakes pipeline configured in [.no-mistakes.yaml](.no-mistakes.yaml).
-Before submission, check the intended public outcomes across sibling callers and error paths using the review checklist in the gate configuration.
+Every change ships from a feature branch through a single required local check (`pnpm test:gate`) per PR head; there is no hosted PR CI.
+Release automation is separate from local acceptance.
+Before submission, check the intended public outcomes across sibling callers and error paths.
 For startup changes, cover installed executable paths, every supported host hook, account replacement, cancellation and session-lock release.
 For write changes, cover uncertain outcomes, rename recovery, native help and confirmation rules.
 For web UI changes, follow the [design system](docs/design-system.md#changing-the-ui).
-Follow the repair scope in the [gate configuration](.no-mistakes.yaml), then review the complete base-to-candidate diff, including earlier repairs and final documentation.
-Batch documentation against the repaired behavior before final candidate review; focused checks do not replace the full final-diff review or required validation.
-Keep valid findings, acceptance standards and the configured repair budget intact.
 Coordinate overlapping upstream pin or generated-inventory changes while an approved change awaits merge, and refresh the base before expensive validation where practical.
-Before committing pipeline-bound work, run `pnpm lint` and `pnpm test:gate`; never run `pnpm check` for it, because the pipeline gate already validates the change.
-Commit the changes before starting:
+Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already validating the PR head.
 
-```sh
-no-mistakes doctor
-no-mistakes axi run --intent "Describe the requested outcome and acceptance criteria" --wait 8m
-```
-
-Keep the run in the foreground.
-If the wait returns before completion, reattach with bare `no-mistakes axi run`.
-Read each gate and follow its instructions until the pipeline reports checks passed.
-Product and scope decisions require owner approval.
-The repository declares `no_ci: true`: there is no hosted test CI, and local no-mistakes validation is the change gate.
-Release automation is separate from local acceptance.
-
-The local Test step runs `pnpm test:gate` (G1 affected-test selection) through `commands.test` in the [gate configuration](.no-mistakes.yaml).
-If the configured command fails, use the failure digest described in the Test instructions in that configuration.
-The selector compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
+`scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
 Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
-`pnpm test:gate --plan` prints the selected tests, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-Keep that output with the validation evidence.
-Import dependents select module tests; server changes also select matching adapter owners, a short set of journeys and a security core (audit, audited runs, Azure DevOps authentication, published credentials, key rotation and trusted CAs).
-Executable entry points reached by the import graph select their consumer tests; SQL migrations select store dependents, and the shared API selects CLI and server journeys.
-Explicit owners retain CLI bundles and installed package journeys where applicable.
-Embedded skills run CLI and package checks rather than taking the documentation shortcut.
-Admin interface files (`src/views/`, `src/client/` and `src/server/admin/design/*.css`) select their import dependents, the admin interface tests and the server journeys.
-Changes under `test/browser/` run `pnpm test:browser` instead of the full suite.
-`.no-mistakes.yaml` and `.gitignore` changes need no runtime check.
-Generated inventories, schemas, dynamic fixtures, other shared code, toolchain changes, unknown paths, deleted runtime inputs, missing or ambiguous bases, unchanged inputs and empty runtime test selections require the full suite.
-When the gate runs lint, it passes its selected baseline to the flaky-test checker, including for `--full`.
+`pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
+Every `pnpm test:gate` run executes the full default Vitest suite in parallel with `scripts/errors-reference.ts`, `scripts/upstream-inventory.mjs`, `scripts/mg-headless-schema.ts` and `pnpm lint`, followed by `pnpm test:packages` as its own stage.
+Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
+Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` add `pnpm test:browser` as a gate stage.
+Changes to `scripts/axi-check.ts` add `pnpm test:axi` as a gate stage.
+When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint, Vitest and `pnpm test:packages`; otherwise it skips the container stage with a printed reason.
+When the gate runs lint, it passes its selected baseline to the flaky-test checker.
 Lint and the Vitest suite run at the same time, and the first failing check stops the others and sets the exit status.
+Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
 A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
-The record key covers the input identity, base, selected checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
-An identical key reuses the pass without running checks; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
-Every selection checks `docs/errors.md` freshness with `scripts/errors-reference.ts`.
-Changes or deletions of `docs/awx-parity-matrix.md` also select `scripts/awx-parity.mjs`; these generated-reference edits and other documentation-only edits select no runtime tests.
-README and license changes also run the package journeys that copy those files.
-Freshness checks and types run for runtime changes.
-Run `pnpm test:gate --full` before every release and at least weekly during active local development to catch missing ownership relationships.
-`pnpm test` and `pnpm check` always retain the full suite, including release automation.
+The record key covers the input identity, base, checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
+An identical key reuses the pass for the other stages while still running `pnpm test:packages`; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
+Run `pnpm test:gate --fresh` before every release.
+`pnpm test` runs the default Vitest suite (excluding `test/npm-package.test.ts` and `test/client-package.test.ts`, which run through `pnpm test:packages` on every `pnpm test:gate` run and `pnpm check`).
 Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
 Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
 The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
 The GitHub certificate transport tests download and verify the pinned GitHub CLI on Linux amd64; native GitHub CLI checks are skipped on other platforms and architectures.
 CLI and package journeys use private writable copies, install prefixes, npm caches and session directories rather than rebuilding shared `dist/` inputs.
 Preparation always rebuilds from current source and package content; it does not reuse artifacts from previous invocations.
-Selection does not waive the separate container acceptance or private hygiene requirements.
-
-The [gate configuration](.no-mistakes.yaml) owns the validation-handoff evidence fields, reuse rules, repair requirements and documentation-stage policy.
-The Test report includes the absolute path to the handoff outside the checkout and its raw logs and selection records, so a later run can receive them through `--verification-plan <file>`.
-The verification plan is a UTF-8 file that identifies the saved handoff and the required offline checks, not a command string or a replacement for the baseline.
+The local gate does not waive the separate container acceptance or private hygiene requirements.
 Keep process evidence uncommitted.
 
 ## Container acceptance
 
-Run `pnpm test:containers` for pull requests touching `Dockerfile`, `.dockerignore`, `scripts/`, `tools/`, `bin/`, `test/fake-service/`, `test/runner/`, `test/walking-skeleton/`, `package.json` or `pnpm-lock.yaml`.
-Changes only to `src/server/`, `src/cli/`, docs, workflows or skills do not require it.
-The [gate configuration](.no-mistakes.yaml) owns the triggering paths and exemptions.
+`pnpm test:gate` automatically triggers `pnpm test:containers` as a gate stage when changed paths against the merge base touch container inputs (defined as data in `scripts/test-gate.ts`) and skips it with a printed reason for `src/server/`, `src/cli/`, docs, workflow or skill-only changes.
+`scripts/test-gate.ts` owns the triggering paths and exemptions.
 After release-please creates a release, the release workflow's `containers` job runs acceptance against the release tag and must pass before npm and image publication.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.

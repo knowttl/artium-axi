@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -17,7 +17,7 @@ beforeEach(() => {
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   for (const name of ['tls-policy', 'flaky-test-patterns', 'scoped-pins', 'axi-check']) write(`scripts/${name}.ts`, 'export {}\n')
   for (const name of ['', '.scripts', '.axi-check', '.client']) {
-    write(`tsconfig${name}.json`, '{"compilerOptions":{"noEmit":true,"strict":true},"include":["src/**/*.ts"]}\n')
+    write(`tsconfig${name}.json`, '{"compilerOptions":{"noEmit":true,"strict":true,"types":[],"skipLibCheck":true},"include":["src/**/*.ts"]}\n')
   }
   mkdirSync(join(directory, 'src'))
   write('src/value.ts', 'export const value: number = 1\n')
@@ -36,7 +36,7 @@ test('a clean tree passes every check', () => {
 })
 
 test('a type error and a failing script check both fail lint with their diagnostics while the other checks still report', () => {
-  write('tsconfig.client.json', '{"compilerOptions":{"noEmit":true,"strict":true},"include":["client/**/*.ts"]}\n')
+  write('tsconfig.client.json', '{"compilerOptions":{"noEmit":true,"strict":true,"types":[],"skipLibCheck":true},"include":["client/**/*.ts"]}\n')
   mkdirSync(join(directory, 'client'))
   write('client/broken.ts', "export const broken: number = 'text'\n")
   write('scripts/scoped-pins.ts', 'process.exit(5)\n')
@@ -46,4 +46,45 @@ test('a type error and a failing script check both fail lint with their diagnost
   expect(result.stderr).toContain("client/broken.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'")
   expect(result.stderr).toContain('lint: FAILED scripts/scoped-pins.ts')
   expect(result.stderr.match(/lint: ok /g)).toHaveLength(6)
+})
+
+test('runs at most two checks concurrently', () => {
+  mkdirSync(join(directory, 'active'))
+  mkdirSync(join(directory, 'seen'))
+  mkdirSync(join(directory, 'done'))
+  const tracker = (id: string, peer?: string) => `
+import { appendFileSync, existsSync, readdirSync, unlinkSync, watch, writeFileSync } from 'node:fs'
+const waitFor = (dir, name) => new Promise((resolve, reject) => {
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    clearTimeout(timer)
+    watcher.close()
+    resolve()
+  }
+  const watcher = watch(dir, () => {
+    if (existsSync(dir + '/' + name)) finish()
+  })
+  const timer = setTimeout(() => {
+    if (done) return
+    done = true
+    watcher.close()
+    reject(new Error('Timed out waiting for ' + dir + '/' + name))
+  }, 10_000)
+  if (existsSync(dir + '/' + name)) finish()
+})
+const marker = 'active/${id}'
+writeFileSync(marker, '')
+${peer ? `writeFileSync('seen/${id}', '')\nawait waitFor('seen', '${peer}')\n` : ''}appendFileSync('concurrency.log', String(readdirSync('active').length) + '\\n')
+${peer ? `writeFileSync('done/${id}', '')\nawait waitFor('done', '${peer}')\n` : ''}unlinkSync(marker)
+`
+  write('scripts/tls-policy.ts', tracker('1', '2'))
+  write('scripts/flaky-test-patterns.ts', tracker('2', '1'))
+  write('scripts/scoped-pins.ts', tracker('3'))
+  const result = lint()
+  expect(result.status, result.stderr).toBe(0)
+  const counts = readFileSync(join(directory, 'concurrency.log'), 'utf8').trim().split('\n').map(Number)
+  expect(counts).toHaveLength(3)
+  expect(Math.max(...counts)).toBe(2)
 })

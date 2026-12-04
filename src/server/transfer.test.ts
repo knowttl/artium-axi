@@ -6,7 +6,7 @@ import { checkTransferAccess, checkTransferCapacity, checkTransferScope, createT
 import { giteaTransferOperations } from '../shared/gitea-writes.js'
 
 const now = Date.UTC(2026, 0, 1)
-const owner = { userId: 'person', sessionFamilyId: 'family', reauthenticatedAt: now }
+const owner = { userId: 'person', sessionFamilyId: 'family' }
 const request = { selection: { operation: 'hash-download-bin' as const, selector: 'a'.repeat(64), type: 'bin' as const },
   targetDigest: transferTargetDigest('/synthetic/private/new-archive.gz') }
 let db: Database.Database
@@ -120,9 +120,16 @@ test.each([
   { sql: 'UPDATE users SET disabled = 1', changedOwner: owner, code: 'USER_DISABLED' },
   { sql: `UPDATE session_families SET revoked_at = ${now}`, changedOwner: owner, code: 'TOKEN_INVALID' },
   { sql: `UPDATE session_families SET expires_at = ${now}`, changedOwner: owner, code: 'TOKEN_INVALID' },
-  { sql: '', changedOwner: { ...owner, reauthenticatedAt: now - 900000 }, code: 'REAUTH_REQUIRED' },
-  { sql: '', changedOwner: { ...owner, reauthenticatedAt: null }, code: 'REAUTH_REQUIRED' },
 ])('access rechecks current policy and stays default-off: $code', ({ sql, changedOwner, code }) => {
   db.exec(sql)
   expect(() => checkTransferAccess(db, changedOwner, request.selection.operation, now)).toThrow(expect.objectContaining({ code }))
+})
+
+test('local sessions skip reauthentication while granted SSO sessions still require recent auth', () => {
+  db.prepare('UPDATE tools SET native_settings = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: [request.selection.operation] } }))
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: null }, request.selection.operation, now)).not.toThrow()
+  db.exec("UPDATE users SET source = 'sso', password_hash = NULL, must_change = 0 WHERE id = 'person'")
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: null }, request.selection.operation, now)).toThrow(expect.objectContaining({ code: 'REAUTH_REQUIRED' }))
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: now - 900000 }, request.selection.operation, now)).toThrow(expect.objectContaining({ code: 'REAUTH_REQUIRED' }))
+  expect(() => checkTransferAccess(db, { ...owner, reauthenticatedAt: now }, request.selection.operation, now)).not.toThrow()
 })
