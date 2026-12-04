@@ -96,11 +96,15 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
       }
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal) && node.argument.literal.text === 'fastify') {
       if (!node.qualifier || (ts.isIdentifier(node.qualifier) && node.qualifier.text === 'FastifyInstance')) fastifyInstance.push('import("fastify") type reference')
-    } else if (ts.isCallExpression(node) && node.arguments[0]) {
-      const unwrap = (n: ts.Expression): ts.Expression => ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n, arg = unwrap(node.arguments[0]), callee = unwrap(node.expression), inner = ts.isCallExpression(callee) ? unwrap(callee.expression) : undefined
-      const spec = ts.isStringLiteralLike(arg) ? arg.text : undefined, isReq = (ts.isIdentifier(callee) && callee.text === 'require') || (inner !== undefined && ((ts.isIdentifier(inner) && inner.text === 'createRequire') || (ts.isPropertyAccessExpression(inner) && inner.name.text === 'createRequire')))
-      if (callee.kind === ts.SyntaxKind.ImportKeyword) { if (spec === 'fastify') fastify.push('dynamic import("fastify")'); else if (spec?.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`) }
-      else if (spec === 'fastify' && isReq) fastify.push('require("fastify")')
+    } else if (ts.isCallExpression(node)) {
+      const unwrap = (n: ts.Expression): ts.Expression => ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n, callee = unwrap(node.expression)
+      if (ts.isIdentifier(callee) && callee.text === 'Fastify') fastify.push('factory call "Fastify()"')
+      if (node.arguments[0]) {
+        const arg = unwrap(node.arguments[0]), inner = ts.isCallExpression(callee) ? unwrap(callee.expression) : undefined
+        const spec = ts.isStringLiteralLike(arg) ? arg.text : undefined, isReq = (ts.isIdentifier(callee) && callee.text === 'require') || (inner !== undefined && ((ts.isIdentifier(inner) && inner.text === 'createRequire') || (ts.isPropertyAccessExpression(inner) && inner.name.text === 'createRequire')))
+        if (callee.kind === ts.SyntaxKind.ImportKeyword) { if (spec === 'fastify') fastify.push('dynamic import("fastify")'); else if (spec?.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`) }
+        else if (spec === 'fastify' && isReq) fastify.push('require("fastify")')
+      }
     }
     ts.forEachChild(node, visit)
   }
@@ -415,15 +419,14 @@ describe('plugin security contract', () => {
       ['seeded-shell-unexpected-export', [seededShell], new Map([[seededShell, 'export function unexpectedHelper() { return null }\n']]), ['src/server/shell.ts: unexpected export unexpectedHelper']],
       ['seeded-session-query-export', [seededExtra], new Map([[seededExtra, "function load(db: { prepare: (q: string) => { get: (id: string) => unknown } }, id: string) { return db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) }\nexport const checkCookie = load\n"]]), ['src/server/auth/seeded-validator.ts: queries sessions table outside shell.ts']],
     ] as const) expect(findExportedSessionValidators(files, overrides), name).toEqual(expected)
-    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['import-equals', true, `import f = require('fastify')`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['direct-factory-call', true, `Fastify()`], ['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['import-equals', true, `import f = require('fastify')`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
     for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance, FastifyRequest } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-equals-type', true, `import type f = require('fastify')`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-template', true, 'type T = import(`fastify`).FastifyInstance'], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\ntype RT = import(\`fastify\`).FastifyRequest\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
     const { db, audit } = await setupDb()
     try {
-      const ok = async () => ({ ok: true }), valid: RoutePlugin = { name: 'unique', prefixes: ['/v1/unique'], register(m) { m.app.get('/v1/unique', ok) } }, dupShell = createServerShell({ db, audit, environment: {} })
-      dupShell.mount(valid); expect(() => dupShell.mount(valid)).toThrow(/already mounted/); await dupShell.app.close()
+      const ok = async () => ({ ok: true }), valid: RoutePlugin = { name: 'unique', prefixes: ['/v1/unique'], register(m) { m.app.get('/v1/unique', ok) } }
       for (const [name, method, url, register] of [
         ['direct-get', /GET/, '/v1/forbidden', m => { m.app.get('/v1/forbidden', ok) }], ['boundary', /GET/, '/allowed-other', m => { m.app.get('/allowed-other', ok) }],
         ['trace-shorthand', /TRACE/, '/outside', m => { m.app.trace('/outside', ok) }], ['query-shorthand', /QUERY/, '/outside', m => { m.app.query('/outside', ok) }],
@@ -449,12 +452,14 @@ describe('plugin security contract', () => {
         try { setup(s); await s.app.ready() } catch (err) { caught = err } finally { await s.app.close().catch(() => {}) }
         expect(caught, `${name} must fail boot`).toBeInstanceOf(Error); expect((caught as Error).message, name).toMatch(pattern)
       }
-      const afterShell = createServerShell({ db, audit, environment: {} }); let seenAfterError: string | undefined
-      afterShell.mount({ name: 'after-arity', prefixes: ['/allowed'], register(m) { m.app.register(async () => { throw new Error('plugin-boom') }).after(err => { seenAfterError = err?.message }) } })
-      await afterShell.app.ready(); expect(seenAfterError).toBe('plugin-boom'); await afterShell.app.close()
-      const promiseShell = createServerShell({ db, audit, environment: {} })
-      promiseShell.mount({ name: 'promise-plugin-valid', prefixes: ['/allowed'], register(m) { m.app.register(Promise.resolve({ default: async (s: typeof m.app) => { s.get('/allowed/async', ok) } })) } })
-      const promiseRes = await promiseShell.app.inject({ method: 'GET', url: '/allowed/async' }); expect(promiseRes.statusCode).toBe(200); expect(promiseRes.json()).toEqual({ ok: true }); await promiseShell.app.close()
+      for (const [name, run] of [
+        ['duplicate-mount', async (s, label) => { s.mount(valid); expect(() => s.mount(valid), label).toThrow(/already mounted/) }],
+        ['after-arity', async (s, label) => { let seenAfterError: string | undefined; s.mount({ name: label, prefixes: ['/allowed'], register(m) { m.app.register(async () => { throw new Error('plugin-boom') }).after(err => { seenAfterError = err?.message }) } }); await s.app.ready(); expect(seenAfterError, label).toBe('plugin-boom') }],
+        ['promise-plugin-valid', async (s, label) => { s.mount({ name: label, prefixes: ['/allowed'], register(m) { m.app.register(Promise.resolve({ default: async (scoped: typeof m.app) => { scoped.get('/allowed/async', ok) } })) } }); const promiseRes = await s.app.inject({ method: 'GET', url: '/allowed/async' }); expect(promiseRes.statusCode, label).toBe(200); expect(promiseRes.json(), label).toEqual({ ok: true }) }],
+      ] as readonly [string, (s: ReturnType<typeof createServerShell>, label: string) => Promise<void>][]) {
+        const s = createServerShell({ db, audit, environment: {} })
+        try { await run(s, name) } finally { await s.app.close() }
+      }
     } finally { db.close() }
   })
 
@@ -487,12 +492,18 @@ describe('plugin security contract', () => {
     const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }) } })
     try {
       expect(app.server.listenerCount('upgrade')).toBe(0)
-      for (const [name, req, status, code, checkRequestId] of [
-        ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true],
-        ['untrusted-proxy', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: { args: ['--help'] } }, 400, 'PROXY_HEADERS_UNTRUSTED', false],
-        ['outdated-cli', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-artium-cli-version': '0.0.1' }, payload: { args: ['--help'] } }, 426, 'CLI_OUTDATED', false],
-        ['missing-result', { method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }, 404, undefined, false],
-      ] as const) { const res = await app.inject(req); expect(res.statusCode, name).toBe(status); if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy(); if (code) expect(res.json().error.code, name).toBe(code) }
+      for (const [name, req, status, code, checkRequestId, checkProtectedResultAudit] of [
+        ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true, false],
+        ['untrusted-proxy', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: { args: ['--help'] } }, 400, 'PROXY_HEADERS_UNTRUSTED', false, false],
+        ['outdated-cli', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-artium-cli-version': '0.0.1' }, payload: { args: ['--help'] } }, 426, 'CLI_OUTDATED', false, false],
+        ['missing-result', { method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }, 404, 'NOT_FOUND', true, true],
+      ] as const) {
+        const res = await app.inject(req); const requestId = String(res.headers['x-artium-request-id'] ?? '')
+        expect(res.statusCode, name).toBe(status)
+        if (checkRequestId) expect(requestId, name).toBeTruthy()
+        if (code) expect(res.json().error.code, name).toBe(code)
+        if (checkProtectedResultAudit) expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND'), name).toBe(true)
+      }
     } finally { await app.close() }
     const fullApp = createApp({ db, audit, runner, resolver, adapters: [adapter], environment: {} })
     try { const missing = await fullApp.inject({ method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }), requestId = String(missing.headers['x-artium-request-id'] ?? ''); expect(missing.statusCode).toBe(404); expect(requestId).toBeTruthy(); expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND')).toBe(true) } finally { await fullApp.close() }
