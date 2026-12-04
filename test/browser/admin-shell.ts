@@ -1020,7 +1020,7 @@ test('GitHub device connection creates an instance, cancels an attempt and saves
   `)
 })
 
-const stubGithubDevice = (expiresInMs: number, poll: string) => `
+const stubGithubDevice = (expiresInMs: number, poll: string, cancel = '') => `
     await page.open(base + '/admin/tools/gh-axi');
     await page.eval(() => {
       const send = window.fetch.bind(window);
@@ -1036,6 +1036,9 @@ const stubGithubDevice = (expiresInMs: number, poll: string) => `
           polls++;
           document.body.dataset.githubPolls = String(polls);
           ${poll}
+        }
+        if (url === '/v1/admin/tools/gh-axi/device/cancel') {
+          ${cancel}
         }
         return send(url, options);
       };
@@ -1066,6 +1069,28 @@ test('GitHub device connection retries a poll after reauthentication and stops w
     check(await page.eval(() => document.querySelector('[data-github-status]').textContent.startsWith('Connection stopped.')), 'The connection did not stop');
     await page.wait('[data-cancel-github][aria-disabled=true]');
     await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+  `)
+})
+
+test('overlapping GitHub cancel and poll reauthentication requests release the connection form', () => {
+  const challenge = `Response.json({ error: { code: 'REAUTH_REQUIRED', source: 'artium-axi', requestId: 'req-1',
+    message: 'Recent identity confirmation is required.', next: 'Confirm your identity.' } }, { status: 401 })`
+  browser(stubGithubDevice(900_000, `
+    return new Promise(resolve => { window.finishGithubPoll = () => resolve(${challenge}); });`,
+  `return ${challenge};`) + `
+    await page.wait('body[data-github-polls="1"]');
+    await page.click('[data-cancel-github]');
+    await page.wait('#reauth-dialog[open]');
+    await page.eval(() => {
+      document.addEventListener('artium-reauth-request', () => { document.body.dataset.pollRequestedReauth = ''; }, { once: true });
+      window.finishGithubPoll();
+    });
+    await page.wait('body[data-poll-requested-reauth]');
+    await page.click('[data-reauth-cancel]');
+    await page.wait('#reauth-dialog:not([open])');
+    await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    check(await page.eval(() => document.querySelector('[data-github-status]').textContent === 'Cancellation could not be confirmed. Reload to check the credential.'),
+      'Cancel did not settle with the server challenge');
   `)
 })
 
