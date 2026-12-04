@@ -10,7 +10,7 @@ import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
-import { createCredentialStore, migrate, openStore } from '../../src/server/store/db.js'
+import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { readCredentialTrust } from '../../src/server/store/trusted-certificates.js'
 import { preflight } from '../../src/server/health/preflight.js'
@@ -550,12 +550,53 @@ test('upgrading a confirmed CA renewal preserves the displayed leaf', async () =
   serve('rotated')
   const renewal = await inspect()
   expect((await app.inject({ method: 'POST', url: base + '/trust', headers, payload: { inspectionId: renewal.inspectionId, confirmedFingerprint: renewal.chain[0].fingerprint, mode: 'ca', replace: true } })).statusCode).toBe(200)
-  db.exec('ALTER TABLE certificate_endpoint_state DROP COLUMN confirmed_leaf_fingerprint; DELETE FROM migrations WHERE version = 37')
-  migrate(db)
+  db.exec('ALTER TABLE certificate_endpoint_state DROP COLUMN confirmed_leaf_fingerprint; ALTER TABLE role_tools DROP COLUMN writes; DELETE FROM migrations WHERE version > 36')
+  openStore(join(directory, 'data', 'artium.db'), provider).close()
   expect((await app.inject({ method: 'GET', url: base, headers })).json().certificates[0].leaf.fingerprint).toBe(renewal.chain[0].fingerprint)
   const after = await inspect()
   expect(after.previousFingerprints).toEqual([])
   expect(after.warnings).not.toContain('This endpoint was previously trusted with a different fingerprint. This may be rotation or interception.')
+})
+
+test.each([36, 38])('upgrading schema %s reconciles a stale confirmed leaf with the saved fingerprint', async version => {
+  const instance = store.createInstance('unifi-axi', { name: 'rotation', description: '' }, {
+    origin: endpoint, apiKey: 'CANARY-key', tls: { trustedCertificatePem: pem('ca'), peerFingerprintSha256: fingerprint('rotated') },
+  }, 'synthetic-development-user', Date.now())
+  const original = new X509Certificate(pem('leaf')).fingerprint256
+  const saved = new X509Certificate(pem('rotated')).fingerprint256
+  db.prepare('INSERT INTO trusted_certificates (id, credential_id, endpoint, fingerprint, leaf_fingerprint, pem, leaf_pem, mode, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('synthetic-ca', instance.id, endpoint + '/', new X509Certificate(pem('ca')).fingerprint256, original, pem('ca'), pem('leaf'), 'ca', Date.now(), 'synthetic-development-user')
+  db.prepare('INSERT INTO certificate_endpoint_state VALUES (?, ?, ?, ?, ?)').run(instance.id, endpoint + '/', 1, pem('leaf'), original)
+  if (version === 36) db.exec('ALTER TABLE certificate_endpoint_state DROP COLUMN confirmed_leaf_fingerprint; ALTER TABLE role_tools DROP COLUMN writes')
+  db.prepare('DELETE FROM migrations WHERE version > ?').run(version)
+  openStore(join(directory, 'data', 'artium.db'), provider).close()
+  const base = '/v1/admin/tools/unifi-axi/instances/rotation/certificates'
+  expect((await app.inject({ method: 'GET', url: base, headers })).json().certificates[0]).toMatchObject({ leaf: null, leafFingerprint: saved })
+  serve('rotated')
+  const inspection = (await app.inject({ method: 'POST', url: base + '/inspect', headers, payload: {} })).json()
+  expect(inspection).toMatchObject({ previousFingerprints: [], rotation: false, verificationError: null })
+  expect((await app.inject({ method: 'GET', url: base, headers })).json().certificates[0]).toMatchObject({ leaf: { fingerprint: saved }, leafFingerprint: saved })
+})
+
+test('using the certificate name reconciles the moved CA display with the saved fingerprint', async () => {
+  const origin = endpoint.replace('localhost', '127.0.0.1')
+  const instance = store.createInstance('unifi-axi', { name: 'rotation', description: '' }, {
+    origin, apiKey: 'CANARY-key', tls: { trustedCertificatePem: pem('ca'), peerFingerprintSha256: fingerprint('rotated') },
+  }, 'synthetic-development-user', Date.now())
+  const oldLeaf = new X509Certificate(pem('leaf')).fingerprint256
+  const saved = new X509Certificate(pem('rotated')).fingerprint256
+  db.prepare('INSERT INTO trusted_certificates (id, credential_id, endpoint, fingerprint, leaf_fingerprint, pem, leaf_pem, mode, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('synthetic-ca', instance.id, origin + '/', new X509Certificate(pem('ca')).fingerprint256, oldLeaf, pem('ca'), pem('leaf'), 'ca', Date.now(), 'synthetic-development-user')
+  db.prepare('INSERT INTO certificate_endpoint_state VALUES (?, ?, ?, ?, ?)').run(instance.id, origin + '/', 1, pem('leaf'), oldLeaf)
+  serve('rotated')
+  const base = '/v1/admin/tools/unifi-axi/instances/rotation/certificates'
+  const inspection = await app.inject({ method: 'POST', url: base + '/inspect', headers, payload: {} })
+  expect(inspection.statusCode, inspection.body).toBe(200)
+  const renamed = await app.inject({ method: 'POST', url: base + '/use-name', headers, payload: { inspectionId: inspection.json().inspectionId } })
+  expect(renamed.statusCode, renamed.body).toBe(200)
+  expect((await app.inject({ method: 'GET', url: base, headers })).json().certificates).toEqual([
+    expect.objectContaining({ endpoint: endpoint + '/', leaf: expect.objectContaining({ fingerprint: saved }), leafFingerprint: saved }),
+  ])
 })
 
 test.each(['edit', 'remove'] as const)('clearing a confirmed leaf through %s does not revive an old leaf', async action => {
@@ -591,6 +632,25 @@ test.each(['edit', 'remove'] as const)('clearing a confirmed leaf through %s doe
   expect(after.previousFingerprints).toEqual([])
   expect(after.warnings).not.toContain('This endpoint was previously trusted with a different fingerprint. This may be rotation or interception.')
   expect((await app.inject({ method: 'GET', url: base + '/certificates', headers })).json().certificates[0]).toMatchObject({ leaf: null, leafFingerprint: null })
+  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
+  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
+    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
+  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
+  const page = await app.inject({ method: 'GET', url: '/admin/tools/proxmox-axi/instances/rotation', headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+  expect(page.statusCode).toBe(200)
+  expect(/<table[^>]*aria-label="Trusted certificates"[^>]*>(.*?)<\/table>/.exec(page.body)?.[1]).toContain('Save a SHA-256 fingerprint in Certificate verification, then inspect the certificate.')
+  const latest = store.findInstance('proxmox-axi', 'rotation')!
+  const tool = (await app.inject({ method: 'GET', url: '/v1/admin/tools/proxmox-axi', headers })).json()
+  const value = store.readCredential(latest) as Record<string, unknown>
+  const restored = await app.inject({ method: 'PATCH', url: base + '/credential', headers, payload: { expectedId: latest.id, expectedRevision: latest.revision,
+    expectedToolRevision: tool.revision, value: { ...value, certificatePin: { origin: endpoint, sha256: fingerprint('rotated'), replaceHostname: false } } } })
+  expect(restored.statusCode, restored.body).toBe(200)
+  expect(await inspect()).toMatchObject({ previousFingerprints: [], rotation: false, verificationError: null })
+  const restoredFingerprint = new X509Certificate(pem('rotated')).fingerprint256
+  expect((await app.inject({ method: 'GET', url: base + '/certificates', headers })).json().certificates[0]).toMatchObject({
+    leaf: { fingerprint: restoredFingerprint }, leafFingerprint: restoredFingerprint,
+  })
 })
 
 test.each(['leaf', 'empty-subject'] as const)('removing a CA uses saved fingerprint %s instead of the old display', async savedLeaf => {

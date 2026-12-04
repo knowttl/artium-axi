@@ -43,7 +43,7 @@ import { diffSettings } from '../audit/settings-diff.js'
 import type { Runner } from '../runner/runner.js'
 import type { ToolHealth } from '../health/health.js'
 import type { CredentialReference, MutableCredentialStore, ToolName } from '../store/credential-store.js'
-import { readCredentialTrust, syncConfirmedLeaves } from '../store/trusted-certificates.js'
+import { readCredentialTrust, syncConfirmedLeaf } from '../store/trusted-certificates.js'
 import { credentialTlsSettings, retainCredentialTls, savedCertificateTrust, tlsCredentialRoots } from '../credential-tls-settings.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { certificateEndpoint } from '../certificate-endpoint.js'
@@ -618,7 +618,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
         const fingerprint = savedCertificateTrust(tool, credential).fingerprint
         const previous = endpoint === previousEndpoint ? savedCertificateTrust(tool, stored).fingerprint : undefined
         if (endpoint !== previousEndpoint || fingerprint?.replaceAll(':', '').toLowerCase() !== previous?.replaceAll(':', '').toLowerCase()) {
-          syncConfirmedLeaves(db, replacement.id, fingerprint, [endpoint])
+          syncConfirmedLeaf(db, replacement.id, endpoint, fingerprint ?? null)
         }
       }
       events[0]!.credentialId = replacement.id
