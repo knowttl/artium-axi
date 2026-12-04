@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createApp } from '../../src/server/app.js'
@@ -71,19 +70,19 @@ test.each([
         const scanArgs = ['shodan-axi', 'scan', 'submit', '192.0.2.1', '--wait', waitSeconds, '--limit', limit, '--max-bytes', '4096',
           '--idle-timeout', idleTimeout, '--scan-credit-budget', '1', '--max-requests', '1',
           '--allow-operation', 'OP-009,OP-046', '--accept-unknown-cost', '--json']
-        if (bundle) {
-          const preview = await promisify(execFile)(process.execPath, [bundle, ...scanArgs], { timeout: 10000, env: scanEnv })
-          if (expandGrant) db.exec("UPDATE role_tools SET all_instances=1 WHERE role_id='synthetic-role' AND tool='shodan-axi'")
-          return await new Promise<{ code: number | string | null, stdout: string, stderr: string }>(resolve => {
-            execFile(process.execPath, [bundle, ...scanArgs, '--execute', '--confirm', JSON.parse(preview.stdout).confirm],
-              { timeout: 60000, env: scanEnv }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? error.signal ?? 'failed' : 0, stdout, stderr }))
-          })
-        }
         await preloadInProcessCli()
         const preview = await runInProcessCli(scanArgs, { timeout: 10_000, env: scanEnv })
         if (preview.code !== 0) throw preview
         if (expandGrant) db.exec("UPDATE role_tools SET all_instances=1 WHERE role_id='synthetic-role' AND tool='shodan-axi'")
-        return await runInProcessCli([...scanArgs, '--execute', '--confirm', JSON.parse(preview.stdout).confirm], {
+        const confirm = JSON.parse(preview.stdout).confirm
+        if (bundle) {
+          return await new Promise<{ code: number | string | null, stdout: string, stderr: string }>(resolve => {
+            execFile(process.execPath, [bundle, ...scanArgs, '--execute', '--confirm', confirm],
+              { timeout: 60000, env: { ...scanEnv, ARTIUM_TEST_FIXTURE: 'shodan-collections' } },
+              (error, stdout, stderr) => resolve({ code: error ? error.code ?? error.signal ?? 'failed' : 0, stdout, stderr }))
+          })
+        }
+        return await runInProcessCli([...scanArgs, '--execute', '--confirm', confirm], {
           timeout: 60_000,
           env: scanEnv,
         })

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { afterAll, beforeAll, beforeEach, expect, inject, test, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from './fixtures/client-inputs.js'
-import { runInProcessCli } from './fixtures/in-process-cli.js'
+import { createWatchedInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
 import { setup } from '../src/cli/setup.js'
 import { SessionStore } from '../src/cli/session.js'
 import { loadToolSkill } from '../src/server/tool-skills.js'
@@ -21,78 +21,7 @@ const directory = mkdtempSync(join(tmpdir(), "artium-setup-$&-$`-$'-$$-"))
 const bundle = join(directory, 'standalone.mjs')
 const subprocessMarker = { ARTIUM_TEST_FIXTURE: 'cli-setup' }
 const activeSubprocesses = new Set<ChildProcess>()
-const cliWorkerScript = `
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { PassThrough } from 'node:stream'
-import { pathToFileURL } from 'node:url'
-const runCli = (await import(pathToFileURL(process.argv[1]).href)).runCli
-const ioStorage = new AsyncLocalStorage()
-const savedStdoutWrite = process.stdout.write
-const savedStderrWrite = process.stderr.write
-const savedStdoutIsTty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
-const savedStderrIsTty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY')
-const savedStdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')
-const capture = (target, original) => (chunk, encodingOrCallback, callback) => {
-  const active = ioStorage.getStore()
-  if (!active) return original.call(process[target], chunk, encodingOrCallback, callback)
-  const encoding = typeof encodingOrCallback === 'string' ? encodingOrCallback : 'utf8'
-  const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(encoding)
-  if (target === 'stdout') active.stdout += text
-  else active.stderr += text
-  const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback
-  done?.(null)
-  return true
-}
-process.on('message', async message => {
-  const { id, args, cwd, executable, env } = message
-  const savedEnv = { ...process.env }
-  const savedArgv = process.argv
-  const savedExitCode = process.exitCode
-  const savedCwd = process.cwd()
-  const captured = { stdout: '', stderr: '' }
-  const stdin = Object.assign(new PassThrough(), { isTTY: false })
-  stdin.on('error', () => {})
-  let changedCwd = false
-  try {
-    for (const key of Object.keys(process.env)) delete process.env[key]
-    for (const [key, value] of Object.entries(env)) {
-      if (value !== undefined) process.env[key] = value
-    }
-    process.argv = [process.execPath, executable, ...args]
-    process.exitCode = undefined
-    if (cwd !== undefined) {
-      process.chdir(cwd)
-      changedCwd = true
-    }
-    process.stdout.write = capture('stdout', savedStdoutWrite)
-    process.stderr.write = capture('stderr', savedStderrWrite)
-    Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
-    Object.defineProperty(process.stderr, 'isTTY', { value: false, configurable: true })
-    Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
-    await ioStorage.run(captured, () => runCli(args))
-    process.send?.({ id, ok: true, result: { stdout: captured.stdout, stderr: captured.stderr, code: Number(process.exitCode ?? 0) } })
-  } catch (error) {
-    process.send?.({ id, ok: false, error: { message: error instanceof Error ? error.message : String(error), code: error?.code } })
-  } finally {
-    stdin.destroy()
-    if (savedStdinDescriptor) Object.defineProperty(process, 'stdin', savedStdinDescriptor)
-    if (savedStdoutIsTty) Object.defineProperty(process.stdout, 'isTTY', savedStdoutIsTty)
-    else delete process.stdout.isTTY
-    if (savedStderrIsTty) Object.defineProperty(process.stderr, 'isTTY', savedStderrIsTty)
-    else delete process.stderr.isTTY
-    process.stdout.write = savedStdoutWrite
-    process.stderr.write = savedStderrWrite
-    if (changedCwd) process.chdir(savedCwd)
-    process.exitCode = savedExitCode
-    process.argv = savedArgv
-    for (const key of Object.keys(process.env)) delete process.env[key]
-    Object.assign(process.env, savedEnv)
-  }
-})
-process.send?.({ ready: true })
-`
-let cliWorker: Promise<ChildProcess> | undefined
-let cliRequestId = 0
+const watchedCli = createWatchedInProcessCli({ fixtureMarker: 'cli-setup', cwd: directory })
 let granted: ToolName[] = []
 let skillResponse: unknown
 let onSkillsServed: (() => void) | undefined
@@ -115,10 +44,11 @@ beforeAll(async () => {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+  await watchedCli.warm()
 })
 beforeEach(() => { granted = []; skillResponse = undefined; onSkillsServed = undefined })
 afterAll(async () => {
-  cliWorker = undefined
+  watchedCli.close()
   for (const child of activeSubprocesses) killSubprocess(child, 'SIGKILL')
   activeSubprocesses.clear()
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
@@ -276,140 +206,6 @@ function sessionEnv(home: string, claudeConfigDir?: string, piAgentDir?: string)
   }
 }
 
-function ensureCliWorker(): Promise<ChildProcess> {
-  if (!cliWorker) {
-    const started = new Promise<ChildProcess>((resolve, reject) => {
-      const child = spawn(process.execPath, ['--input-type=module', '-e', cliWorkerScript, inject('clientInputs').commands], {
-        cwd: directory,
-        detached: process.platform !== 'win32',
-        env: { ...process.env, ...subprocessMarker },
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      })
-      activeSubprocesses.add(child)
-      let stderr = ''
-      let settled = false
-      const startupTimer = setTimeout(() => {
-        if (settled) return
-        settled = true
-        killSubprocess(child, 'SIGKILL')
-        activeSubprocesses.delete(child)
-        if (cliWorker === started) cliWorker = undefined
-        reject(new Error(`CLI worker startup timed out: ${stderr}`))
-      }, 10_000)
-      child.stderr?.setEncoding('utf8')
-      child.stderr?.on('data', chunk => { stderr += chunk })
-      const onMessage = (message: { ready?: boolean }) => {
-        if (!message?.ready || settled) return
-        settled = true
-        clearTimeout(startupTimer)
-        child.off('message', onMessage)
-        resolve(child)
-      }
-      child.on('message', onMessage)
-      child.once('error', error => {
-        if (cliWorker === started) cliWorker = undefined
-        activeSubprocesses.delete(child)
-        if (settled) return
-        settled = true
-        clearTimeout(startupTimer)
-        reject(error)
-      })
-      child.once('close', code => {
-        if (cliWorker === started) cliWorker = undefined
-        activeSubprocesses.delete(child)
-        if (settled) return
-        settled = true
-        clearTimeout(startupTimer)
-        reject(new Error(`CLI worker exited during startup with code ${code ?? 'null'}: ${stderr}`))
-      })
-    })
-    cliWorker = started
-  }
-  return cliWorker
-}
-
-async function runWatchedCli(
-  args: string[],
-  options: { cwd: string, executable: string, env: NodeJS.ProcessEnv, timeout: number, startDeadlineAfter?: Promise<void> },
-): Promise<{ stdout: string, stderr: string, code: number }> {
-  const child = await ensureCliWorker()
-  const id = ++cliRequestId
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let timedOut = false
-    let deadlineTimer: NodeJS.Timeout | undefined
-    let safetyTimer: NodeJS.Timeout | undefined
-    let forceKillTimer: NodeJS.Timeout | undefined
-    const clearTimers = () => {
-      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer)
-      if (safetyTimer !== undefined) clearTimeout(safetyTimer)
-      if (forceKillTimer !== undefined) clearTimeout(forceKillTimer)
-    }
-    const detach = () => {
-      child.off('message', onMessage)
-      child.off('close', onClose)
-      child.off('error', onError)
-    }
-    const triggerTimeout = (elapsedMs: number, deadline: 'post-response' | 'safety' | 'timeout') => {
-      if (settled || timedOut) return
-      timedOut = true
-      detach()
-      cliWorker = undefined
-      killSubprocess(child, 'SIGTERM')
-      forceKillTimer = setTimeout(() => killSubprocess(child, 'SIGKILL'), 1_000)
-      child.once('close', (_code, signal) => {
-        if (settled) return
-        settled = true
-        clearTimers()
-        activeSubprocesses.delete(child)
-        reject(Object.assign(
-          new Error(`CLI invocation timed out after ${elapsedMs}ms (${deadline}): artium-axi ${args.join(' ')}`),
-          { code: 'ETIMEDOUT', killed: true, deadline, timeoutMs: elapsedMs, signal: signal ?? 'SIGTERM' },
-        ))
-      })
-    }
-    const onMessage = (message: { id?: number, ok?: boolean, result?: { stdout: string, stderr: string, code: number }, error?: { message: string, code?: string } }) => {
-      if (message?.id !== id || settled || timedOut) return
-      settled = true
-      clearTimers()
-      detach()
-      if (message.ok && message.result) resolve(message.result)
-      else reject(Object.assign(new Error(message.error?.message ?? 'CLI worker error'), { code: message.error?.code }))
-    }
-    const onError = (error: Error) => {
-      if (settled || timedOut) return
-      settled = true
-      clearTimers()
-      detach()
-      cliWorker = undefined
-      activeSubprocesses.delete(child)
-      reject(error)
-    }
-    const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
-      if (settled || timedOut) return
-      settled = true
-      clearTimers()
-      detach()
-      cliWorker = undefined
-      activeSubprocesses.delete(child)
-      reject(new Error(`CLI worker exited unexpectedly (code=${code ?? 'null'}, signal=${signal ?? 'null'})`))
-    }
-    child.on('message', onMessage)
-    child.once('error', onError)
-    child.once('close', onClose)
-    if (options.startDeadlineAfter) {
-      safetyTimer = setTimeout(() => triggerTimeout(10_000, 'safety'), 10_000)
-      options.startDeadlineAfter.then(() => {
-        if (settled || timedOut) return
-        deadlineTimer = setTimeout(() => triggerTimeout(options.timeout, 'post-response'), options.timeout)
-      }, () => {})
-    } else {
-      deadlineTimer = setTimeout(() => triggerTimeout(options.timeout, 'timeout'), options.timeout)
-    }
-    child.send({ id, args, cwd: options.cwd, executable: options.executable, env: options.env })
-  })
-}
-
 async function cli(
   home: string,
   args: string[],
@@ -418,13 +214,14 @@ async function cli(
   piAgentDir?: string,
   options: { timeout?: number, startDeadlineAfter?: Promise<void> } = {},
 ) {
-  return runWatchedCli(args, {
+  const result = await watchedCli.run(args, {
     cwd: directory,
     executable,
     timeout: options.timeout ?? 10_000,
     startDeadlineAfter: options.startDeadlineAfter,
     env: sessionEnv(home, claudeConfigDir, piAgentDir),
   })
+  return { stdout: result.stdout, stderr: result.stderr, code: result.code }
 }
 
 function cliSubprocess(
@@ -764,4 +561,5 @@ test.skipIf(process.platform === 'win32')('authenticated setup subprocess stops 
   })
   expect(skillsObserved).toBe(true)
   expect(activeSubprocesses.size).toBe(0)
+  expect(watchedCli.activeCount()).toBe(0)
 })

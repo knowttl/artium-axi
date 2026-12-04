@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { runInProcessCli } from '../fixtures/in-process-cli.js'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { createWatchedInProcessCli } from '../fixtures/in-process-cli.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -24,6 +25,13 @@ let db: Database.Database
 let app: ReturnType<typeof createApp>
 let headers: { authorization: string }
 const loadToolSkill = toolSkills.loadToolSkill
+const watchedCli = createWatchedInProcessCli({ fixtureMarker: 'tool-skills' })
+beforeAll(async () => {
+  await watchedCli.warm()
+})
+afterAll(() => {
+  watchedCli.close()
+})
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-skills-api-'))
   db = openStore(join(directory, 'artium.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') }))
@@ -111,15 +119,55 @@ test('the standalone CLI adds a new role grant using the same signed-in session'
   const options = { executable: bundle, timeout: 10_000, env: { PATH: process.env.PATH, HOME: directory, USERPROFILE: directory, XDG_CONFIG_HOME: directory,
     ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }
   db.exec("DELETE FROM role_tools WHERE tool = 'ldap-axi'")
-  const first = await runInProcessCli(['setup', '--host', 'codex'], options)
+  const first = await watchedCli.run(['setup', '--host', 'codex'], options)
   expect(first.code, first.stdout + first.stderr).toBe(0)
   expect(first.stdout).toContain('falcon-axi,installed')
   expect(first.stdout).not.toContain('ldap-axi')
   db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'ldap-axi')")
-  const second = await runInProcessCli(['setup', '--host', 'codex'], options)
+  const second = await watchedCli.run(['setup', '--host', 'codex'], options)
   expect(second.code, second.stdout + second.stderr).toBe(0)
   expect(second.stderr).toBe('')
   expect(second.stdout).toContain('falcon-axi,unchanged')
   expect(second.stdout).toContain('ldap-axi,installed')
   expect(readFileSync(join(directory, '.agents/skills/ldap-axi/SKILL.md'), 'utf8')).toContain('artium-axi ldap-axi user list')
+})
+
+test.skipIf(process.platform === 'win32')('the parent-watched setup runner stops the second role-grant invocation when an installed skill blocks on a FIFO', async () => {
+  const url = await app.listen({ host: '127.0.0.1', port: 0 })
+  const bundle = join(directory, 'standalone.mjs')
+  new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
+    accessToken: headers.authorization.slice('Bearer '.length), refreshToken: 'CANARY-refresh',
+    accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
+  const options = { executable: bundle, timeout: 10_000, env: { PATH: process.env.PATH, HOME: directory, USERPROFILE: directory, XDG_CONFIG_HOME: directory,
+    ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }
+  db.exec("DELETE FROM role_tools WHERE tool = 'ldap-axi'")
+  const first = await watchedCli.run(['setup', '--host', 'codex'], options)
+  expect(first.code, first.stdout + first.stderr).toBe(0)
+  const blockedSkill = join(directory, '.agents/skills/falcon-axi/SKILL.md')
+  rmSync(blockedSkill)
+  execFileSync('mkfifo', [blockedSkill])
+  let secondSnapshotLoaded = false
+  let markSecondSnapshotLoaded!: () => void
+  const secondSnapshotReady = new Promise<void>(resolve => { markSecondSnapshotLoaded = resolve })
+  vi.mocked(toolSkills.loadToolSkill).mockImplementation(tool => {
+    const content = loadToolSkill(tool, `tools/node_modules/@knowttl/${tool}/skills/${tool}/SKILL.md`)
+    if (tool === 'ldap-axi') {
+      secondSnapshotLoaded = true
+      markSecondSnapshotLoaded()
+    }
+    return content
+  })
+  db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'ldap-axi')")
+  await expect(watchedCli.run(['setup', '--host', 'codex'], {
+    ...options,
+    timeout: 500,
+    startDeadlineAfter: secondSnapshotReady,
+  })).rejects.toMatchObject({
+    code: 'ETIMEDOUT',
+    killed: true,
+    deadline: 'post-response',
+    timeoutMs: 500,
+  })
+  expect(secondSnapshotLoaded).toBe(true)
+  expect(watchedCli.activeCount()).toBe(0)
 })
