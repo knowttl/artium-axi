@@ -182,7 +182,11 @@ export async function killMarkedProcesses(
   if (platform !== 'linux') return
   const sendKills = (strays: MarkedProcess[]) => {
     for (const stray of strays) {
-      try { signalProcess(stray.pid, 'SIGKILL') } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error }
+      try { signalProcess(stray.pid, 'SIGKILL') } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+          throw new Error(`Failed to signal stray process pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}: ${(error as Error).message}`, { cause: error })
+        }
+      }
     }
   }
   const initial = findMarkedProcesses(marker, { exact: true, platform, procRoot })
@@ -190,25 +194,35 @@ export async function killMarkedProcesses(
   sendKills(initial)
   await new Promise<void>((resolvePromise, rejectPromise) => {
     let settled = false
+    let poll: ReturnType<typeof setInterval> | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
     const done = (error?: Error) => {
       if (settled) return
       settled = true
-      clearInterval(poll)
-      clearTimeout(timer)
+      if (poll) clearInterval(poll)
+      if (timer) clearTimeout(timer)
       if (error) rejectPromise(error)
       else resolvePromise()
     }
     const check = () => {
-      const remaining = findMarkedProcesses(marker, { exact: true, platform, procRoot })
-      if (remaining.length === 0) done()
-      else sendKills(remaining)
+      try {
+        const remaining = findMarkedProcesses(marker, { exact: true, platform, procRoot })
+        if (remaining.length === 0) done()
+        else sendKills(remaining)
+      } catch (error) {
+        done(error instanceof Error ? error : new Error(String(error)))
+      }
     }
-    const poll = setInterval(check, pollIntervalMs)
-    const timer = setTimeout(() => {
-      const remaining = findMarkedProcesses(marker, { exact: true, platform, procRoot })
-      if (remaining.length === 0) { done(); return }
-      const details = remaining.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join(', ')
-      done(new Error(`Stray marked processes survived teardown after ${deadlineMs}ms: ${details}`))
+    poll = setInterval(check, pollIntervalMs)
+    timer = setTimeout(() => {
+      try {
+        const remaining = findMarkedProcesses(marker, { exact: true, platform, procRoot })
+        if (remaining.length === 0) { done(); return }
+        const details = remaining.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join(', ')
+        done(new Error(`Stray marked processes survived teardown after ${deadlineMs}ms: ${details}`))
+      } catch (error) {
+        done(error instanceof Error ? error : new Error(String(error)))
+      }
     }, deadlineMs)
     check()
   })
