@@ -133,8 +133,8 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
 
 test('teardown kills a detached child spawned before readiness is written', async () => {
   const controller = new AbortController()
-  const pending = runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, 'descendant'], {
-    ARTIUM_TEST_READY_FILE: join(fixture, 'missing', 'ready.json'),
+  const pending = runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, 'descendant', 'no-ready'], {
+    ARTIUM_TEST_READY_FILE: join(fixture, 'ready.json'),
     ARTIUM_TEST_WORKER_MARKER: marker,
   }, [], { signal: controller.signal }).catch(error => error)
   const strays = await new Promise<ReturnType<typeof findMarkedProcesses>>((resolve, reject) => {

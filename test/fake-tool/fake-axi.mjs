@@ -226,6 +226,7 @@ try {
         detached: mode === 'descendant', stdio: args[0] === 'pipes' ? ['ignore', 'inherit', 'inherit'] : 'ignore', env: process.env,
       })
       console.log(JSON.stringify({ parent: process.pid, child: child.pid, detached: mode === 'descendant' }))
+      if (args.includes('no-ready')) { hold(); break }
       await ready({ parent: process.pid, child: child.pid, detached: mode === 'descendant' })
       if (mode === 'child-exit') child.unref()
       else hold()
