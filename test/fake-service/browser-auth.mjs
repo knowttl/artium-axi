@@ -124,15 +124,22 @@ server.post('/test/clock', async request => {
   return { now: Date.now() }
 })
 if (process.env.ARTIUM_TEST_SSO === '1') {
+  let reauthStatus
   server.addHook('onRequest', async request => {
     if (request.url.startsWith('/auth/sso/synthetic-entra/callback')) callbackCookies = {
       session: Boolean(request.cookies['artium-session']), preauth: Boolean(request.cookies['artium-sso']), csrf: Boolean(request.cookies._csrf),
     }
+    if (request.url === '/reauth?status=1') await reauthStatus?.promise
   })
   server.post('/test/sso-protocol', async request => {
     const selected = request.body.providerId === 'synthetic-generic' ? genericSso : sso
     selected.token.claims = request.body.claims
     selected.token.tamperSignature = request.body.tamperSignature
+    if (request.body.holdReauthStatus === true) reauthStatus ??= Promise.withResolvers()
+    if (request.body.holdReauthStatus === false) {
+      reauthStatus?.resolve()
+      reauthStatus = undefined
+    }
     if (request.body.administrator !== undefined) db.prepare("UPDATE users SET administrator = ? WHERE id = 'synthetic-browser-sso'").run(request.body.administrator ? 1 : 0)
     if (request.body.grantFalcon) db.exec(`UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';
       INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('synthetic-browser-sso', 'synthetic-role');`)
