@@ -21,7 +21,7 @@ function write(path: string, text: string) {
   writeFileSync(join(directory, path), text)
 }
 
-function installFixtureGate(targetDir: string, fixtureLockName: string, fixtureMarkerPrefix = `artium-test-worker-fixture-${randomUUID()}:`) {
+function installFixtureGate(targetDir: string, fixtureLockName: string, fixtureMarkerPrefix = `${testWorkerMarkerPrefix}fixture-${randomUUID()}:`) {
   const source = readFileSync(selector, 'utf8')
   const withLock = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
   if (withLock === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
@@ -49,7 +49,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
   lockName = `test-gate-${randomUUID()}.lock`
-  markerPrefix = `artium-test-worker-fixture-${randomUUID()}:`
+  markerPrefix = `${testWorkerMarkerPrefix}fixture-${randomUUID()}:`
   process.env.ARTIUM_AXI_GATE_RECORDS = records
   write('.gitignore', 'node_modules\n')
   write('package.json', '{"scripts":{"test:packages":"node -e \\"\\""}}\n')
@@ -1059,7 +1059,7 @@ test('killMarkedProcesses fails with stray PIDs and cmdlines when processes surv
 test.each([
   { name: 'passing', body: 'expect(2).toBe(2)', vitestExit: 0 },
   { name: 'failing', body: 'expect(2).toBe(1)', vitestExit: 1 },
-])('test:gate reports stray marked processes after a $name Vitest stage', ({ body, vitestExit }) => {
+])('test:gate reports stray marked processes after a $name Vitest stage', async ({ body, vitestExit }) => {
   write('package.json', '{"scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
@@ -1083,6 +1083,11 @@ test.each([
       expect(result.status).toBe(1)
       expect(output).toContain(`pid=${stray.pid}`)
       expect(output).toContain(leakedMarker)
+      const outerCheck = checkStrayMarkedProcesses()
+      expect(outerCheck.status).toBe('fail')
+      expect(outerCheck.processes).toEqual(expect.arrayContaining([
+        expect.objectContaining({ pid: stray.pid, cmdline: expect.stringContaining(leakedMarker) }),
+      ]))
     } else {
       expect(result.status).toBe(vitestExit)
       expect(output).toContain('stray-processes')
@@ -1090,5 +1095,6 @@ test.each([
     }
   } finally {
     if (stray.pid) try { process.kill(stray.pid, 'SIGKILL') } catch {}
+    await killMarkedProcesses(leakedMarker)
   }
 })
