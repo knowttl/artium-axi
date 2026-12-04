@@ -164,27 +164,37 @@ function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number,
   try { cutText = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes.subarray(0, maxBytes), { stream: true }) }
   catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
   const cutIndex = cutText.length
-  let output = ''
+  const nextMatch = forms.map(form => decoded.indexOf(form, 0))
+  const parts: string[] = []
+  let outputBytes = 0
   let position = 0
-  while (position < cutIndex) {
+  while (position < cutIndex && outputBytes < maxBytes) {
     let bestIndex = -1
     let bestLength = 0
-    for (const form of forms) {
-      const found = decoded.indexOf(form, position)
+    for (let index = 0; index < forms.length; index++) {
+      let found = nextMatch[index]!
+      if (found !== -1 && found < position) {
+        found = decoded.indexOf(forms[index]!, position)
+        nextMatch[index] = found
+      }
       if (found === -1 || found >= cutIndex) continue
-      if (bestIndex === -1 || found < bestIndex || (found === bestIndex && form.length > bestLength)) {
+      if (bestIndex === -1 || found < bestIndex || (found === bestIndex && forms[index]!.length > bestLength)) {
         bestIndex = found
-        bestLength = form.length
+        bestLength = forms[index]!.length
       }
     }
     if (bestIndex === -1) {
-      output += decoded.slice(position, cutIndex)
+      const tail = decoded.slice(position, cutIndex)
+      parts.push(tail)
+      outputBytes += Buffer.byteLength(tail, 'utf8')
       break
     }
-    output += decoded.slice(position, bestIndex) + '[redacted]'
+    const prefix = decoded.slice(position, bestIndex)
+    parts.push(prefix, '[redacted]')
+    outputBytes += Buffer.byteLength(prefix, 'utf8') + 10
     position = bestIndex + bestLength
   }
-  return truncateUtf8Safe(output, maxBytes)
+  return truncateUtf8Safe(parts.join(''), maxBytes)
 }
 
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
@@ -262,7 +272,7 @@ export async function executeRestRequest(
       let decoded: string
       try {
         const decoder = new TextDecoder('utf-8', { fatal: true })
-        decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+        decoded = fetched.truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
       } catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
       if (isJsonContentType(rawContentType)) {
         if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')

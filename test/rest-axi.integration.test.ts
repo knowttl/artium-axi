@@ -138,6 +138,16 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
     return
   }
+  if (method === 'GET' && url === '/v1/invalid-utf8-tail') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(Buffer.concat([Buffer.alloc(70, 0x78), Buffer.from([0xe2, 0x80])]))
+    return
+  }
+  if (method === 'GET' && url === '/v1/repeated-single-char') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end('q'.repeat(200_000))
+    return
+  }
   if (method === 'POST' && url === '/v1/slow-write') {
     slowWriteCount++
     reply.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
@@ -193,6 +203,7 @@ beforeAll(async () => {
   const numericTokenApi = store.createInstance('rest-axi', { name: 'numeric-token-api', description: 'Numeric bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '200' } }, actor, now)
   const boundedAuthApi = store.createInstance('rest-axi', { name: 'bounded-auth-api', description: 'Bounded bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, maxResponseBytes: 64 }, actor, now)
   const longTokenApi = store.createInstance('rest-axi', { name: 'long-token-api', description: 'Long bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: longBearerSecret }, maxResponseBytes: 64 }, actor, now)
+  const singleCharTokenApi = store.createInstance('rest-axi', { name: 'single-char-token-api', description: 'Single-char bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'q' }, maxResponseBytes: 65_536 }, actor, now)
   const filteredBearerApi = store.createInstance('rest-axi', { name: 'filtered-bearer-api', description: 'Filtered bearer API' }, {
     baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, allowPatterns: ['^GET /items(/.*)?$'], denyPatterns: ['^GET /items/secret$'],
   }, actor, now)
@@ -201,7 +212,7 @@ beforeAll(async () => {
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -484,6 +495,22 @@ test('truncated JSON response with Unicode-escaped bearer canary fails closed wi
   expect(result.stdout).not.toContain(bearerSecret.slice(1))
   expect(result.stdout).not.toContain('\\u0043')
   expect(result.stderr).not.toContain(bearerSecret.slice(1))
+})
+
+test('completed authenticated text response exceeding maxResponseBytes with an invalid UTF-8 tail fails closed', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', '/invalid-utf8-tail'])
+  expect(result.exitCode).toBe(1)
+  expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+})
+
+test('truncated scrubbing of a repeated one-character bearer token completes linearly without leaking', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'single-char-token-api', 'GET', '/repeated-single-char'])
+  expect(result.exitCode).toBe(0)
+  const parsed = JSON.parse(result.stdout) as { truncated: boolean, bytesRead: number, body: string }
+  expect(parsed.truncated).toBe(true)
+  expect(parsed.bytesRead).toBe(65_536)
+  expect(parsed.body).not.toContain('q')
+  expect(parsed.body.startsWith('[redacted]')).toBe(true)
 })
 
 test('pre-aborted signal prevents upstream dispatch including writes', async () => {
