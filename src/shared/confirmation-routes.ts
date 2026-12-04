@@ -34,6 +34,7 @@ export const confirmationRoutes: Readonly<Record<string, ConfirmationRoute>> = {
   'PUT /v1/admin/users/:id/roles': { tier: 2 },
   'PUT /v1/admin/roles/:id/tools': { tier: 2 },
   'PUT /v1/admin/roles/:id/tools/:tool/raw-api': { tier: 2 },
+  'PUT /v1/admin/roles/:id/tools/:tool/writes': { tier: 2 },
   'PUT /v1/admin/roles/:id/tools/:tool/instances': { tier: 2 },
   'PATCH /v1/admin/token-settings': { tier: 2 },
   'PATCH /v1/admin/users/:id': { tier: 2 },

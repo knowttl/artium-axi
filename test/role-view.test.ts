@@ -61,6 +61,20 @@ test('a role granting no raw API tool says how to offer it', () => {
   expect(find(html, element => element.tagName === 'p').map(text)).toContain('Grant a tool with raw API routes to offer this.')
 })
 
+test('each dedicated write row posts its route and confirmation and reports tool write state', () => {
+  const html = render({ writes: [{ name: 'ha-axi', product: 'Home Assistant', enabled: true, operations: 2, allowed: true }] })
+  const ha = formFor(html, '/v1/admin/roles/synthetic-role/tools/ha-axi/writes', 'PUT')!
+  expect(formAttributes(ha).slice(0, 4)).toEqual(['post', 'Change Synthetic Role’s dedicated write access to Home Assistant? Changes apply to every member on the next call.', undefined, 'Save access'])
+  expect(fields(ha)).toEqual([['_csrf', 'hidden', 'synthetic-csrf', undefined, undefined], ['expectedRevision', 'hidden', '7', undefined, undefined], ['enabled', 'checkbox', '', '', undefined]])
+  expect(attribute(nodes(ha).find(element => attribute(element, 'name') === 'enabled')!, 'aria-label')).toBe('Allow writes for Home Assistant')
+  expect(find(html, element => text(element) === 'Tool writes: On (2 operations).')).not.toEqual([])
+
+  const offHtml = render({ writes: [{ name: 'ha-axi', product: 'Home Assistant', enabled: false, operations: 0, allowed: false }] })
+  expect(fields(formFor(offHtml, '/v1/admin/roles/synthetic-role/tools/ha-axi/writes', 'PUT')!).at(-1)).toEqual(['enabled', 'checkbox', '', undefined, undefined])
+  expect(find(offHtml, element => text(element) === 'Tool writes: Off. Members cannot run dedicated writes until an administrator enables them.')).not.toEqual([])
+  expect(find(render({ writes: [] }), element => attribute(element, 'action')?.endsWith('/writes') === true)).toEqual([])
+})
+
 test('an unused role offers a typed-name delete', () => {
   const form = formFor(render(), '/v1/admin/roles/synthetic-role', 'DELETE')!
   expect(formAttributes(form)).toEqual(['post', 'Delete Synthetic Role? Its tool grants will be removed. This cannot be undone.', undefined, 'Delete role', 'Synthetic Role'])

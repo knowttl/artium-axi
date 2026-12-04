@@ -11,6 +11,7 @@ import falconInventory from '../../tools/inventories/falcon-axi.json' with { typ
 import unifiInventory from '../../tools/inventories/unifi-axi.json' with { type: 'json' }
 import proxmoxInventory from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import technitiumInventory from '../../tools/inventories/technitium-axi.json' with { type: 'json' }
+import haInventory from '../../tools/inventories/ha-axi.json' with { type: 'json' }
 
 export const inputLimits = {
   requestBytes: 16 * 1024 * 1024,
@@ -353,6 +354,7 @@ export const falconWriteOperations = falconInventory.commands.filter(route => ro
 export const unifiWriteOperations = unifiInventory.writeOperations
 export const proxmoxWriteOperations = proxmoxInventory.writeOperations
 export const technitiumWriteOperations = technitiumInventory.writeOperations
+export const haWriteOperations = haInventory.writeOperations
 export const nativeSettingsSchemas = {
   'ssh-axi': z.strictObject({ allowWrites: z.boolean().optional() }),
   'gitea-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
@@ -378,7 +380,8 @@ export const nativeSettingsSchemas = {
     operations: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/)).min(1).max(64) }).optional() }),
   'awx-axi': z.strictObject({ allowWrites: z.boolean().optional(), allowDeletes: z.boolean().optional(), allowSecurityAdministration: z.boolean().optional(), allowConfigurationWrites: z.boolean().optional() }),
   'ldap-axi': z.strictObject({}),
-  'ha-axi': z.strictObject({}),
+  'ha-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
+    operations: z.array(z.enum(haWriteOperations)).min(1).max(haWriteOperations.length) }).optional() }),
   'rest-axi': z.strictObject({}),
   'technitium-axi': z.strictObject({
     writes: z.strictObject({ allowWrites: z.boolean(), operations: z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length) }).optional(),
@@ -417,10 +420,10 @@ export function tenableWriteSettings(settings: Record<string, unknown>): Record<
 export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): boolean {
   if (!settings || typeof settings !== 'object') return false
   if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)
-  if (tool === 'gitea-axi' || tool === 'unifi-axi') return (settings.writes as { allowWrites?: unknown } | undefined)?.allowWrites === true
+  if (tool === 'gitea-axi' || tool === 'unifi-axi' || tool === 'ha-axi') return (settings.writes as { allowWrites?: unknown } | undefined)?.allowWrites === true
   if (tool === 'ssh-axi') return settings.allowWrites === true
   if (tool === 'proxmox-axi' || tool === 'technitium-axi') return (settings.hostWrites as { allowWrites?: unknown } | undefined)?.allowWrites === true
-  if (tool === 'ldap-axi' || tool === 'ha-axi' || tool === 'rest-axi') return false
+  if (tool === 'ldap-axi' || tool === 'rest-axi') return false
   if (tool === 'falcon-axi') return settings.writes === undefined ? settings.allowWrites === true
     : (settings.writes as { allowWrites?: unknown }).allowWrites === true
   if (tool === 'gh-axi' || tool === 'mg-axi' || tool === 'vectra-axi' || tool === 'tenable-axi' || tool === 'hybrid-axi' || tool === 'checkpoint-axi' || tool === 'beyondtrust-axi') {
@@ -696,6 +699,7 @@ export const adminInvitationRoutes = {
 export const adminRoleSchema = z.strictObject({ id: accountId, name: z.string().min(1), tools: z.array(toolSchema),
   instanceGrants: z.array(z.strictObject({ tool: toolSchema, instances: z.array(instanceNameSchema) })),
   rawApiTools: z.array(toolSchema),
+  writeTools: z.array(toolSchema),
   revision: z.number().int().positive(), updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable() })
 export const adminRolesResponseSchema = z.strictObject({ roles: z.array(adminRoleSchema), nextCursor: accountId.nullable() })
 export const adminRoleRoutes = {
@@ -722,6 +726,9 @@ export const adminRoleRoutes = {
       expectedRevision: z.number().int().positive() }).refine(input => input.scope === 'all' || input.instances.length > 0),
     response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'replace-role-tool-instances' },
   rawApi: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/raw-api',
+    input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
+    response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
+  writes: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/writes',
     input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
     response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
 } as const

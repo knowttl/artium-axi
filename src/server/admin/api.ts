@@ -266,7 +266,8 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     const instanceGrants = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND all_instances = 0 ORDER BY tool').all(id) as { tool: string }[])
       .map(({ tool }) => ({ tool, instances: (instanceNames.all(id, tool) as { name: string }[]).map(instance => instance.name) }))
     const rawApiTools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND raw_api = 1 ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
-    return adminRoleSchema.parse({ ...row, tools, instanceGrants, rawApiTools })
+    const writeTools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND writes = 1 ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
+    return adminRoleSchema.parse({ ...row, tools, instanceGrants, rawApiTools, writeTools })
   }
 
   app.route({ method: adminRoleRoutes.get.method, url: adminRoleRoutes.get.path, handler: async request => {
@@ -379,6 +380,24 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     if (role.rawApiTools.includes(tool) === input.enabled) return role
     return change(request, `${input.enabled ? 'grant' : 'revoke'}-role-raw-api`, id, readRole, (actor, now) => {
       db.prepare('UPDATE role_tools SET raw_api = ? WHERE role_id = ? AND tool = ?').run(Number(input.enabled), id, tool)
+      db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
+    }, tool)
+  } })
+  app.route({ method: adminRoleRoutes.writes.method, url: adminRoleRoutes.writes.path, handler: async request => {
+    authorize(request)
+    const { id, tool } = parse(adminRoleToolParamsSchema, request.params)
+    const input = parse(adminRoleRoutes.writes.input, request.body)
+    const role = readRole(id)
+    if (role.revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
+    if (!tools.adapters.find(adapter => adapter.name === tool)?.requiresRoleWriteGrant) {
+      throw new ArtiumError('INVALID_INPUT', 'This tool does not use a role write grant.', 'Role write grants apply only to tools that require per-role write authorization.')
+    }
+    if (!role.tools.includes(tool)) {
+      throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', 'Grant the tool to the role before choosing its write access.')
+    }
+    if (role.writeTools.includes(tool) === input.enabled) return role
+    return change(request, `${input.enabled ? 'grant' : 'revoke'}-role-writes`, id, readRole, (actor, now) => {
+      db.prepare('UPDATE role_tools SET writes = ? WHERE role_id = ? AND tool = ?').run(Number(input.enabled), id, tool)
       db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
     }, tool)
   } })
