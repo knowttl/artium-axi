@@ -7,7 +7,7 @@ import net from 'node:net'
 import type { FastifyInstance } from 'fastify'
 import ts from 'typescript'
 import { afterEach, describe, expect, test } from 'vitest'
-import { createApp, createAppShell } from '../src/server/app.js'
+import { createApp, createAppShell, productionPluginNames, productionRoutePrefixes } from '../src/server/app.js'
 import { createKubernetesAdapter } from '../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../src/server/adapters/proxmox.js'
 import { createShodanAdapter } from '../src/server/adapters/shodan.js'
@@ -18,7 +18,7 @@ import { exchangeDelegation, issueLoginTokens } from '../src/server/auth/tokens.
 import { mintConfirmation } from '../src/server/admin/confirmation-token.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
-import { createServerShell, type BrowserServerShell, type BrowserShell, type MountedShell, type RoutePlugin, type ServerShell } from '../src/server/shell.js'
+import { createServerShell, matchesRoutePrefix, type BrowserServerShell, type BrowserShell, type MountedShell, type RoutePlugin, type ServerShell } from '../src/server/shell.js'
 import { openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
@@ -367,11 +367,13 @@ describe('plugin security contract', () => {
   })
 
   test('createAppShell registers the exact production route inventory and every browser-reachable route runs CSP, Origin, session-cookie, and CSRF hooks', async () => {
-    const { db, resolver, audit, runner, fullAdapters, sshHosts, sshExecution } = await setupDb(), routes: string[] = []
-    const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {}, onRoute(method, url) { for (const m of Array.isArray(method) ? method : [method]) routes.push(`${m} ${url}`) } })
+    const { db, resolver, audit, runner, fullAdapters, sshHosts, sshExecution } = await setupDb(), routes: { method: string, url: string }[] = []
+    const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {}, onRoute(method, url) { for (const m of Array.isArray(method) ? method : [method]) routes.push({ method: m, url }) } })
     try {
       await shell.app.ready()
-      expect(routes.sort()).toEqual(expectedProductionRoutes)
+      expect([...shell.mountedPlugins].sort()).toEqual([...productionPluginNames].sort())
+      expect(routes.filter(r => !productionRoutePrefixes.some(p => matchesRoutePrefix(r.url, p)))).toEqual([])
+      expect(routes.map(r => `${r.method} ${r.url}`).sort()).toEqual(expectedProductionRoutes)
       const loginPage = await shell.app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!
       const csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), validCsrfToken = csrfMatch?.[1] ?? csrfMatch?.[2]
       expect(validCsrfToken).toBeTruthy()

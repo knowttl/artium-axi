@@ -61,6 +61,14 @@ export interface AppOptions {
   ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
 }
 
+export const productionPluginNames: readonly string[] = []
+
+export const productionRoutePrefixes = [
+  '/v1/tools/:tool/run', '/v1/results/', '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me',
+  '/v1/auth/', '/v1/account/', '/v1/admin/', '/v1/ssh/', '/v1/transfers/', '/auth/sso/',
+  '/admin', '/', '/login', '/logout', '/account', '/password', '/reauth', '/theme', '/device',
+] as const
+
 export function createAppShell(options: AppOptions): BrowserServerShell {
   const { db, audit, runner, resolver, adapters, environment = process.env } = options
   const credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = Object.fromEntries(toolSchema.options.flatMap(tool => {
