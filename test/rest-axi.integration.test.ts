@@ -177,6 +177,14 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end('{"id":9007199254740993}')
     return
   }
+  if (method === 'GET' && (url === '/v1/split-escaped-secret-text' || url === '/v1/split-escaped-secret-no-ct')) {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escapedTail = [...token.slice(8)].map(ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')
+    if (url === '/v1/split-escaped-secret-text') reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    else reply.writeHead(200)
+    reply.end(`${'x'.repeat(55)}${token.slice(0, 8)}${escapedTail}${'y'.repeat(40)}`)
+    return
+  }
   if (method === 'GET' && url === '/v1/invalid-utf8-tail') {
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
     reply.end(Buffer.concat([Buffer.alloc(70, 0x78), Buffer.from([0xe2, 0x80])]))
@@ -575,6 +583,16 @@ test('authenticated text/plain response with large JSON integer returns unchange
   const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/large-int-json-text'])
   expect(result.exitCode).toBe(0)
   expect((JSON.parse(result.stdout) as { body: string }).body).toBe('{"id":9007199254740993}')
+})
+
+test('truncated non-JSON response whose Unicode-escaped bearer canary extends beyond canonical overlap fails closed without leaking prefix', async () => {
+  for (const route of ['/split-escaped-secret-text', '/split-escaped-secret-no-ct'] as const) {
+    const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', route])
+    expect(result.exitCode).toBe(1)
+    expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+    expect(result.stdout).not.toContain(bearerSecret.slice(0, 8))
+    expect(result.stderr).not.toContain(bearerSecret.slice(0, 8))
+  }
 })
 
 test('completed authenticated text response exceeding maxResponseBytes with an invalid UTF-8 tail fails closed', async () => {

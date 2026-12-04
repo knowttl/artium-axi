@@ -384,7 +384,7 @@ export async function executeRestRequest(
   }
   const secrets = collectRestSecrets(config.auth)
   const secretForms = secrets.length > 0 ? restSecretForms(secrets) : []
-  const maxSecretFormBytes = secretForms.reduce((max, form) => Math.max(max, Buffer.byteLength(form, 'utf8')), 0)
+  const maxSecretFormBytes = secretForms.reduce((max, form) => Math.max(max, Buffer.byteLength(form, 'utf8'), form.length * 6), 0)
   const overlapBytes = Math.min(restAxiDefaults.maxConfiguredResponseBytes, maxSecretFormBytes)
   const fetched = await boundedFetch(new URL(target.url.href), {
     method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes: maxResponseBytes + overlapBytes, signal: options.signal,
