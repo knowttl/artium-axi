@@ -116,7 +116,9 @@ export function createHaAdapter(source: SecretSource, writeLog?: string): Adapte
     requiresRoleWriteGrant: true,
     classify(args, input) {
       const classification = classifyCommand(inventory.commands, (a, i) => haArguments(a, i).invocation, args, input)
-      return openPassthroughs.includes(classification.command) ? { ...classification, effect: haArguments(args, input).effect } : classification
+      if (classification.command === 'unknown') return classification
+      try { return { ...classification, effect: haArguments(args, input).effect } }
+      catch { return { command: 'unknown', effect: 'write' } }
     },
     async prepare(args, reference, input) {
       const call = haArguments(args, input)

@@ -547,3 +547,50 @@ test('a read-granted role can list states but cannot execute an administrator-en
     expect(disabledRun.json().error?.code, disabledRun.body).toBe('INSTANCE_DISABLED')
   })
 })
+
+test('delegated tokens can preview dedicated writes without execute while refusing unauthorized or disabled execution', async () => {
+  await withHomeAssistant(async ({ app, db, adapter, evidence, setRoleWrites }) => {
+    db.prepare("UPDATE tools SET raw_api_mode = 'off', native_settings = ? WHERE name = 'ha-axi'")
+      .run(JSON.stringify({ writes: { allowWrites: true, operations: ['states.set'] } }))
+    await setRoleWrites('synthetic-role', true)
+    const delegated = (readOnly: boolean, commands: string[]) => {
+      const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
+        scope: { tools: [{ tool: 'ha-axi', commands }] } }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    const run = (auth: { authorization: string }, payload: { args: string[], files?: { name: string, contentBase64: string }[] }) =>
+      app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers: auth, payload })
+
+    const readOnlyStatesSet = delegated(true, ['states set'])
+    const setArgs = ['states', 'set', 'light.synthetic', 'on', '--payload-file', 'payload.json']
+    const setFiles = [jsonUpload({ brightness: 120 })]
+    const roPreview = await run(readOnlyStatesSet, { args: setArgs, files: setFiles })
+    expect(roPreview.statusCode, roPreview.body).toBe(200)
+    expect(roPreview.json().exitCode, roPreview.json().stdout).toBe(0)
+    expect(roPreview.json().stdout).toContain('outcome: preview\n')
+    const roConfirm = /^confirm: (\S+)$/m.exec(roPreview.json().stdout as string)?.[1]
+    expect(roConfirm).toBeTruthy()
+    const roExecute = await run(readOnlyStatesSet, { args: [...setArgs, '--execute', '--confirm', roConfirm!], files: setFiles })
+    expect(roExecute.json().error?.code, roExecute.body).toBe('DELEGATED_SCOPE_DENIED')
+    const readOnlyDiscovery = await app.inject({ url: '/v1/tools', headers: readOnlyStatesSet })
+    expect(readOnlyDiscovery.json().tools).toMatchObject([{ name: 'ha-axi', commands: ['states set'], readOnly: true,
+      instances: [{ name: 'default', readOnly: true }] }])
+
+    const writableDisabledOp = delegated(false, ['events fire'])
+    const disabledDiscovery = await app.inject({ url: '/v1/tools', headers: writableDisabledOp })
+    expect(disabledDiscovery.json().tools).toMatchObject([{ name: 'ha-axi', commands: ['events fire'], readOnly: true,
+      instances: [{ name: 'default', readOnly: true }] }])
+    const fireArgs = ['events', 'fire', 'synthetic_event', '--payload-file', 'payload.json']
+    const fireFiles = [jsonUpload({ source: 'synthetic' })]
+    const disabledPreview = await run(writableDisabledOp, { args: fireArgs, files: fireFiles })
+    expect(disabledPreview.statusCode, disabledPreview.body).toBe(200)
+    expect(disabledPreview.json().exitCode, disabledPreview.json().stdout).toBe(0)
+    expect(disabledPreview.json().stdout).toContain('outcome: preview\n')
+    const disabledConfirm = /^confirm: (\S+)$/m.exec(disabledPreview.json().stdout as string)?.[1]
+    expect(disabledConfirm).toBeTruthy()
+    const disabledExecute = await run(writableDisabledOp, { args: [...fireArgs, '--execute', '--confirm', disabledConfirm!], files: fireFiles })
+    expect(disabledExecute.json().error?.code, disabledExecute.body).toBe('FLAG_BLOCKED')
+
+    expect(homeAssistantRequests(await evidence()).filter(request => request.method === 'POST')).toEqual([])
+  })
+})

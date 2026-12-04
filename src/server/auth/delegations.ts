@@ -207,7 +207,7 @@ export function delegatedDiscoveryRequest(adapter: Adapter<unknown>, args: reado
 type Classification = ReturnType<typeof classifyDelegatedCommand>
 
 export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter: Adapter<unknown>,
-  authorize: (classification: Classification, invocation: string) => void = classification =>
+  authorize: (classification: Classification, invocation: string, route: CommandRoute) => void = classification =>
     checkDelegation(scopeJson, readOnly, adapter, classification.command, classification.effect)): string[] {
   const tool = adapter.name
   const commands = commandRoutes(tool).flatMap(route => {
@@ -223,7 +223,7 @@ export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter:
         if (!managed && !(tool === 'kubernetes-axi' && kubernetesHostedRoutes.some(route => route.command === command))
           && !(tool === 'proxmox-axi' && (proxmoxHostedRoutes.some(route => route.command === command) || proxmox.streamCommands.some(route => route.command === command)))) adapter.validateArgs([...command.split(' '), '--help'])
         if (managed && readOnly && ['connection open', 'connection set'].includes(command)) return []
-        authorize(classification, command)
+        authorize(classification, command, route)
         return [command]
       }
       catch { return [] }
@@ -248,7 +248,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     const candidates = (command: string) => adapter.name === 'ssh-axi' || !resolver ? [undefined]
       : resolver.usableInstances(userId, adapter.name, delegation, command)
         .filter(instance => instanceGranted(db, userId, adapter.name, instance.id))
-    const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (classification, invocation) => {
+    const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (classification, invocation, route) => {
       const { command, effect } = classification
       const open = adapter.openPassthroughs?.includes(command)
       const raw = rawApiCommand(adapter, command)
@@ -276,7 +276,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
         return true
       }) : []
       if (!readable && !eligible.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-      if (adapter.requiresRoleWriteGrant && effect === 'write' && !open && !raw && namedWrites) {
+      if (adapter.requiresRoleWriteGrant && (effect === 'write' || route.effect === 'write') && !open && !raw && namedWrites) {
         let enabled = true
         if (adapter.authorizeOperation) {
           try { adapter.authorizeOperation(command, nativeSettings) }
