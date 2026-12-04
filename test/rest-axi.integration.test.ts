@@ -354,7 +354,7 @@ test('delegation scoped to one instance restricts list, describe and call to tha
     reusable: true,
     expiresAt: Date.now() + 60_000,
     scope: { tools: [{ tool: 'rest-axi', commands: ['list', 'describe', 'call'], instances: ['api-a'] }] },
-  }, [adapterInstance], 'delegation-rest-single')
+  }, [adapterInstance], '00000000-0000-4000-8000-000000000001')
   const delegatedEnv: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: join(directory, 'delegated-config'),
     ARTIUM_AXI_URL: artiumUrl, ARTIUM_AXI_CA_FILE: caFile,
