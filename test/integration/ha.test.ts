@@ -9,13 +9,15 @@ import { createApp } from '../../src/server/app.js'
 import { createHaAdapter, haProfile } from '../../src/server/adapters/ha.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { createDelegation } from '../../src/server/auth/delegations.js'
-import { exchangeDelegation } from '../../src/server/auth/tokens.js'
+import { browserCookie } from '../../src/server/auth/browser.js'
+import { createBrowserSession } from '../../src/server/auth/sessions.js'
+import { exchangeDelegation, issueRecentAuthTicket } from '../../src/server/auth/tokens.js'
 import { toolPaths } from '../../src/server/config.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
-import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { EmbeddedSecretSource, type SecretSource } from '../../src/server/store/secret-source.js'
 import { loadTrustedCa } from '../../src/server/trusted-ca.js'
 import { SessionStore } from '../../src/cli/session.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
@@ -37,18 +39,36 @@ async function withHomeAssistant(check: (fixture: {
   app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string }, adapter: ReturnType<typeof createHaAdapter>,
   store: ReturnType<typeof createCredentialStore>,
   cli: (args: string[]) => Promise<{ stdout: string }>, evidence: () => Promise<Evidence>, directory: string,
+  setRoleWrites: (roleId: string, enabled: boolean) => Promise<void>,
+  rolePageHtml: (roleId: string) => Promise<string>,
+  pauseNextCredentialRead: () => { entered: Promise<void>, release: () => void },
 }) => Promise<void>) {
   await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
     const db = openStore(join(directory, 'artium.db'), provider)
     await seedToolUser(db)
+    db.prepare('UPDATE users SET administrator = 1 WHERE id = ?').run(actor)
     const store = createCredentialStore(db, provider)
     store.replaceCredential('ha-axi', { origin: `https://localhost:${port}`, token: 'CANARY-ha-token' }, 0, actor, Date.now())
     db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'ha-axi'").run()
     allowRawApi(db, 'ha-axi', 'read-writes', [])
     const previousPath = toolPaths['ha-axi']
     Object.assign(toolPaths, { 'ha-axi': join(process.cwd(), 'tools/node_modules/@knowttl/ha-axi/dist/cli.js') })
-    const adapter = createHaAdapter(new EmbeddedSecretSource(store), join(directory, 'ha-writes.log'))
+    const embedded = new EmbeddedSecretSource(store)
+    let pendingGate: { entered: () => void, gate: Promise<void> } | undefined
+    const source: SecretSource = {
+      getSettings: reference => embedded.getSettings(reference),
+      async getCredential(reference) {
+        if (pendingGate) {
+          const current = pendingGate
+          pendingGate = undefined
+          current.entered()
+          await current.gate
+        }
+        return embedded.getCredential(reference)
+      },
+    }
+    const adapter = createHaAdapter(source, join(directory, 'ha-writes.log'))
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     const app = createApp({ db, runner, audit: new Audit(db), environment: {}, credentialStore: store,
       resolver: new SharedIdentityResolver(store, db), adapters: [adapter] })
@@ -59,10 +79,36 @@ async function withHomeAssistant(check: (fixture: {
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
         accessToken: token, refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000,
         familyExpiresAt: Date.now() + 43_200_000 })
+      const adminHeaders = () => ({ authorization: `Bearer ${token}`, 'x-artium-reauth-ticket': issueRecentAuthTicket(db, token).ticket })
+      const setRoleWrites = async (roleId: string, enabled: boolean) => {
+        const current = await app.inject({ method: 'GET', url: `/v1/admin/roles/${roleId}`, headers: adminHeaders() })
+        expect(current.statusCode, current.body).toBe(200)
+        const updated = await app.inject({ method: 'PUT', url: `/v1/admin/roles/${roleId}/tools/ha-axi/writes`,
+          headers: adminHeaders(), payload: { enabled, expectedRevision: current.json().revision } })
+        expect(updated.statusCode, updated.body).toBe(200)
+        if (enabled) expect(updated.json().writeTools).toContain('ha-axi')
+        else expect(updated.json().writeTools).not.toContain('ha-axi')
+      }
+      const rolePageHtml = async (roleId: string) => {
+        const session = createBrowserSession(db, actor, 'synthetic-csrf')
+        const page = await app.inject({ method: 'GET', url: `/admin/roles/${roleId}`,
+          headers: { cookie: `${browserCookie}=${session.id}` } })
+        expect(page.statusCode, page.body).toBe(200)
+        return page.body
+      }
+      const pauseNextCredentialRead = () => {
+        let entered!: () => void
+        let release!: () => void
+        const enteredPromise = new Promise<void>(resolve => { entered = resolve })
+        const gate = new Promise<void>(resolve => { release = resolve })
+        pendingGate = { entered, gate }
+        return { entered: enteredPromise, release }
+      }
       await check({ app, db, adapter, store, directory, headers: { authorization: `Bearer ${token}` },
         cli: args => promisify(execFile)(process.execPath, [bundle, ...args], { timeout: 15_000,
           env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }),
-        evidence: async () => JSON.parse(await send('/__evidence')) as Evidence })
+        evidence: async () => JSON.parse(await send('/__evidence')) as Evidence,
+        setRoleWrites, rolePageHtml, pauseNextCredentialRead })
     } finally {
       await app.close()
       await runner.shutdown()
@@ -304,7 +350,7 @@ test('managed reads cover diagnostics, states, actions, automations, scripts, sc
 })
 
 test('dedicated writes keep preview, execute, intent journal and refuse read-only instances, read-only tokens and read grants', async () => {
-  await withHomeAssistant(async ({ app, db, adapter, headers, directory, evidence }) => {
+  await withHomeAssistant(async ({ app, db, adapter, headers, directory, evidence, setRoleWrites }) => {
     const run = (auth: { authorization: string }, payload: { args: string[], files?: { name: string, contentBase64: string }[] }) =>
       app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers: auth, payload })
     const allGrants = [
@@ -331,7 +377,7 @@ test('dedicated writes keep preview, execute, intent journal and refuse read-onl
       .run(JSON.stringify({ writes: { allowWrites: true, operations: allGrants } }))
     const refusedNoRoleWrite = await run(headers, { args: [...samples[0].args, '--execute', '--confirm', '1.0'], files: samples[0].files })
     expect(refusedNoRoleWrite.json().error?.code, refusedNoRoleWrite.body).toBe('FLAG_BLOCKED')
-    db.prepare("UPDATE role_tools SET writes = 1 WHERE role_id = 'synthetic-role' AND tool = 'ha-axi'").run()
+    await setRoleWrites('synthetic-role', true)
     const delegated = (readOnly: boolean, commands: string[]) => {
       const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
         scope: { tools: [{ tool: 'ha-axi', commands }] } }, [adapter])
@@ -372,11 +418,15 @@ test('dedicated writes keep preview, execute, intent journal and refuse read-onl
 })
 
 test('a read-granted role can list states but cannot execute an administrator-enabled states.set on a writable instance', async () => {
-  await withHomeAssistant(async ({ app, db, headers, store, evidence }) => {
+  await withHomeAssistant(async ({ app, db, adapter, headers, store, evidence, setRoleWrites, rolePageHtml, pauseNextCredentialRead }) => {
     const run = (payload: { args: string[], files?: { name: string, contentBase64: string }[], instance?: string }) =>
       app.inject({ method: 'POST', url: '/v1/tools/ha-axi/run', headers, payload })
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
       .run(JSON.stringify({ writes: { allowWrites: true, operations: ['states.set'] } }))
+    const beforeHtml = await rolePageHtml('synthetic-role')
+    expect(beforeHtml).toContain('/v1/admin/roles/synthetic-role/tools/ha-axi/writes')
+    expect(beforeHtml).toContain('Tool writes: On (1 operation).')
+
     const listed = await run({ args: ['states', 'list', '--domain', 'light'] })
     expect(listed.statusCode, listed.body).toBe(200)
     expect(listed.json().exitCode, listed.json().stdout).toBe(0)
@@ -393,13 +443,29 @@ test('a read-granted role can list states but cannot execute an administrator-en
     expect(refused.json().error?.code, refused.body).toBe('FLAG_BLOCKED')
     expect(homeAssistantRequests(await evidence()).filter(request => request.method === 'POST')).toEqual([])
 
+    await setRoleWrites('synthetic-role', true)
+    const pause = pauseNextCredentialRead()
+    const waitingWrite = run({ args: [...setArgs, '--execute', '--confirm', confirm!], files })
+    await pause.entered
+    await setRoleWrites('synthetic-role', false)
+    pause.release()
+    const revokedWhileWaiting = await waitingWrite
+    expect(revokedWhileWaiting.json().error?.code, revokedWhileWaiting.body).toBe('FLAG_BLOCKED')
+    expect(homeAssistantRequests(await evidence()).filter(request => request.method === 'POST')).toEqual([])
+
     const credential = store.readCredential(store.findInstance('ha-axi', 'default')!)
     const secondary = store.createInstance('ha-axi', { name: 'secondary', description: '' }, credential, actor, Date.now())
     db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(secondary.id)
     db.exec(`INSERT INTO roles (id, name) VALUES ('secondary-writer', 'Secondary Writer');
       INSERT INTO user_roles (user_id, role_id) VALUES ('${actor}', 'secondary-writer');
-      INSERT INTO role_tools (role_id, tool, writes, all_instances) VALUES ('secondary-writer', 'ha-axi', 1, 0)`)
+      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('secondary-writer', 'ha-axi', 0)`)
     db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('secondary-writer', 'ha-axi', ?)").run(secondary.id)
+    await setRoleWrites('secondary-writer', true)
+
+    const missingInstance = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files })
+    expect(missingInstance.json().error?.code, missingInstance.body).toBe('INSTANCE_REQUIRED')
+    expect(missingInstance.body).toContain('default')
+    expect(missingInstance.body).toContain('secondary')
 
     const refusedDefault = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files, instance: 'default' })
     expect(refusedDefault.json().error?.code, refusedDefault.body).toBe('FLAG_BLOCKED')
@@ -409,5 +475,20 @@ test('a read-granted role can list states but cannot execute an administrator-en
     expect(allowedSecondary.statusCode, allowedSecondary.body).toBe(200)
     expect(allowedSecondary.json().exitCode, allowedSecondary.json().stdout).toBe(0)
     expect(decode(allowedSecondary.json().stdout)).toMatchObject({ outcome: 'executed_verified' })
+
+    const delegated = (commands: string[]) => {
+      const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly: false, reusable: true, expiresAt: Date.now() + 600_000,
+        scope: { tools: [{ tool: 'ha-axi', commands }] } }, [adapter])
+      return { authorization: `Bearer ${exchangeDelegation(db, minted.token).accessToken}` }
+    }
+    const readOnlyList = await app.inject({ url: '/v1/tools', headers: delegated(['states list']) })
+    expect(readOnlyList.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: true,
+      instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: true }] }])
+    const disabledWrite = await app.inject({ url: '/v1/tools', headers: delegated(['states list', 'events fire']) })
+    expect(disabledWrite.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: true,
+      instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: true }] }])
+    const enabledWrite = await app.inject({ url: '/v1/tools', headers: delegated(['states set']) })
+    expect(enabledWrite.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: false,
+      instances: [{ name: 'default', readOnly: true }, { name: 'secondary', readOnly: false }] }])
   })
 })

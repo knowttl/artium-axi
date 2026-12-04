@@ -417,7 +417,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     db, hosts: options.sshHosts, runner, audit, environment, authorizeAdmin })
   registerOverviewPage(app, db)
   registerUsersPage(app, db)
-  registerRolesPages(app, db)
+  registerRolesPages(app, db, adapters)
   registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates, adapters)
   registerAuditPage(app, db, audit)
   registerTokenPage(app, db)

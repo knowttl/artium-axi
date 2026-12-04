@@ -239,11 +239,12 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     const row = db.prepare('SELECT native_settings, raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(adapter.name) as
       { native_settings: string, raw_api_mode: string, raw_api_routes: string | null }
     const nativeWriteRoutes = adapter.name === 'kubernetes-axi' ? rawApiRouteList(row.raw_api_routes, 'write') : []
-    const namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, JSON.parse(row.native_settings))
-    const canNamedWrite = (id?: string) => namedWrites && (!adapter.requiresRoleWriteGrant || roleWriteGranted(db, userId, adapter.name, id))
+    const nativeSettings = JSON.parse(row.native_settings) as Record<string, unknown>
+    const namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, nativeSettings)
     const apiInstances = new Map<string, { writes: ReadonlySet<string | undefined>, visible?: ReadonlySet<string | undefined> }>()
     const visibleInstances = new Set<string | undefined>()
     const passthroughWriteInstances = new Set<string | undefined>()
+    const managedWriteInstances = new Set<string | undefined>()
     const candidates = (command: string) => adapter.name === 'ssh-axi' || !resolver ? [undefined]
       : resolver.usableInstances(userId, adapter.name, delegation, command)
         .filter(instance => instanceGranted(db, userId, adapter.name, instance.id))
@@ -275,6 +276,23 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
         return true
       }) : []
       if (!readable && !eligible.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+      if (adapter.requiresRoleWriteGrant && effect === 'write' && !open && !raw && namedWrites) {
+        let enabled = true
+        if (adapter.authorizeOperation) {
+          try { adapter.authorizeOperation(command, nativeSettings) }
+          catch { enabled = false }
+        }
+        if (enabled) {
+          for (const instance of usable) {
+            const id = instance?.id
+            if (instanceId !== undefined && id !== instanceId || instance?.readOnly || !roleWriteGranted(db, userId, adapter.name, id)) continue
+            try {
+              authorizeDelegatedOperation(db, userId, delegation, adapter, { ...classification, effect: 'write' }, id)
+              managedWriteInstances.add(id)
+            } catch {}
+          }
+        }
+      }
       const visible = new Set((readable ? usable : eligible).map(instance => instance?.id))
       for (const id of visible) visibleInstances.add(id)
       if (resolver && (raw || writeOnly || open)) apiInstances.set(invocation, { writes: new Set(eligible.map(instance => instance?.id)),
@@ -293,9 +311,11 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
       }
       commands.sort()
     }
-    const hasNamedWrite = visibleInstances.size ? [...visibleInstances].some(id => canNamedWrite(id)) : canNamedWrite()
-    return commands.length ? [{ adapter, readOnly: !hasNamedWrite && !passthroughWriteInstances.size,
-      instanceReadOnly: (id: string) => !canNamedWrite(id) && !passthroughWriteInstances.has(id), visibleInstances, commands, apiInstances }] : []
+    const writeInstances = new Set([...passthroughWriteInstances, ...managedWriteInstances])
+    const toolReadOnly = adapter.requiresRoleWriteGrant ? !writeInstances.size : !namedWrites && !passthroughWriteInstances.size
+    return commands.length ? [{ adapter, readOnly: toolReadOnly,
+      instanceReadOnly: (id: string) => adapter.requiresRoleWriteGrant ? !writeInstances.has(id) : !namedWrites && !passthroughWriteInstances.has(id),
+      visibleInstances, commands, apiInstances }] : []
   })
 }
 

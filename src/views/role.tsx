@@ -18,6 +18,7 @@ export interface RoleProps {
   changed: { actor: string, at: string | null, revision: number }
   tools: { name: string, product: string, mark: string, granted: boolean, state: Status, note: string | null }[]
   rawApi: { name: string, product: string, mode: string, off: boolean, allowed: boolean }[]
+  writes?: { name: string, product: string, enabled: boolean, operations: number, allowed: boolean }[]
   members: { people: { href: string, name: string, initials: string, username: string, grants: Status[], state: Status }[], pager: { summary: string, first: string | null, next: string | null } }
   blocked: string | null
   rename: { open: boolean, closeHref: string }
@@ -88,6 +89,35 @@ function RawApi({ csrf, path, name, changed, rawApi }: Pick<RoleProps, 'csrf' | 
           ))}
         </VStack>
       ) : <Text as="p" type="supporting">Grant a tool with raw API routes to offer this.</Text>}
+    </Panel>
+  )
+}
+
+function Writes({ csrf, path, name, changed, writes = [] }: Pick<RoleProps, 'csrf' | 'path' | 'name' | 'changed' | 'writes'>) {
+  if (!writes.length) return null
+  return (
+    <Panel title="Dedicated write access" description="Lets members execute administrator-enabled dedicated writes on instances granted to this role.">
+      <VStack gap={3}>
+        {writes.map(tool => (
+          <HStack key={tool.name} gap={3} justify="between" vAlign="center" wrap="wrap">
+            <VStack gap={0.5}>
+              <Text type="label">{tool.product}</Text>
+              <Text type="supporting">{tool.enabled
+                ? `Tool writes: On (${tool.operations} ${tool.operations === 1 ? 'operation' : 'operations'}).`
+                : 'Tool writes: Off. Members cannot run dedicated writes until an administrator enables them.'}</Text>
+            </VStack>
+            <ActionForm className="row" action={`${path}/tools/${tool.name}/writes`} method="PUT" csrf={csrf}
+              confirmation={{ consequence: `Change ${name}’s dedicated write access to ${tool.product}? Changes apply to every member on the next call.`, action: 'Save access' }}>
+              <Revision value={changed.revision} />
+              <label className="switch-row">
+                <input type="checkbox" className="switch" role="switch" name="enabled" data-type="boolean" aria-label={`Allow writes for ${tool.product}`} defaultChecked={tool.allowed} />
+                <span>Allow</span>
+              </label>
+              <Button type="submit" label="Save" variant="secondary" size="sm" />
+            </ActionForm>
+          </HStack>
+        ))}
+      </VStack>
     </Panel>
   )
 }
@@ -163,6 +193,7 @@ export function Role(props: RoleProps) {
     <VStack gap={4}>
       <LastChange {...props.changed} />
       <Tools {...props} />
+      <Writes {...props} />
       <RawApi {...props} />
       <Members {...props} />
       <Delete {...props} />

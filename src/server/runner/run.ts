@@ -188,7 +188,7 @@ export async function runTool<Credential>(
         const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)
         const classification = adapter.classify(args, input)
         if (classification.effect === 'write' && !adapter.openPassthroughs?.includes(classification.command)) {
-          if (adapter.requiresRoleWriteGrant && (!reference || !roleWriteGranted(db, userId, adapter.name, reference.id))) {
+          if (adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) {
             throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
           }
           adapter.authorizeOperation(classification.command, settings, args, input)
@@ -311,6 +311,16 @@ export async function runTool<Credential>(
           const current = db.prepare('SELECT enabled, read_only, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number, read_only: number, revision: number } | undefined
           if (!current || current.enabled !== 1 || beforeSpawn && current.revision !== reference.revision) throw new ArtiumError('CREDENTIAL_INVALID')
           if (current.read_only === 1 && writes()) throw new ArtiumError('FLAG_BLOCKED')
+          if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
+            if (!roleWriteGranted(db, userId, adapter.name, reference.id)) {
+              throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
+            }
+            if (adapter.authorizeOperation) {
+              const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)
+              const classification = adapter.classify(args, input)
+              if (classification.effect === 'write') adapter.authorizeOperation(classification.command, settings, args, input)
+            }
+          }
         }
       }
       if (prepared.preview || prepared.invocation?.help || !protectedResult && prepared.effect === 'read') {
