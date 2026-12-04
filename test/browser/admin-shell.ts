@@ -2762,6 +2762,28 @@ test('LDAP saves the pasted CA PEM after an upload and delivers multi-line secre
   assert.equal(delivered.bindPassword, password)
 })
 
+test('LDAP keeps the saved CA when an empty replacement file is read during Save', async () => {
+  const caFile = readFileSync(fixture.caFile, 'utf8')
+  browser(`
+    await createInstance('ldap-axi', { url: 'ldaps://directory.example', auth: 'simple', bindDn: 'cn=reader,dc=example', bindPassword: 'CANARY-original', caFile: ${JSON.stringify(caFile)} });
+    await page.click('details:has([data-tls-file="caFile"]) > summary');
+    await page.fill('textarea[data-profile-field=bindPassword]', 'CANARY-replacement');
+    await page.click('[data-save-and-test]');
+    ${holdPemRead}
+    await page.eval(${pemSelection('[data-tls-file="caFile"]', '')});
+    await page.click('form[data-save-tool] button');
+    await page.wait('html[data-submit-pending]');
+    await page.eval(() => window.finishPemRead());
+    await page.wait('#confirmation[open], html:not([data-submit-pending])');
+    check(await page.eval(() => Boolean(document.querySelector('#confirmation[open]'))), 'An empty optional CA stopped the credential save');
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('form[data-save-tool] [name=expectedRevision][value="2"]');
+  `)
+  const { stored } = await (await fetch(fixture.clock.replace('/test/clock', '/test/tools/ldap-axi'))).json() as { stored: Record<string, unknown> }
+  assert.equal(stored.caFile, caFile)
+  assert.equal(stored.bindPassword, 'CANARY-replacement')
+})
+
 const overrideCases = {
   'none': ' endpoint changes omit untouched certificate overrides',
   'before-save': editedOverrides,
@@ -3141,13 +3163,15 @@ test('tools show capability and current write state including fixed read-only re
     await page.open(base + '/admin/tools');
     const tools = await page.eval(async () => (await (await fetch('/v1/admin/tools')).json()).tools);
     for (const tool of tools) {
-      const row = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").innerText');
-      check(row.includes(tool.writeAccess.capable ? 'Read-only' : 'Always read-only'), tool.name + ' write state missing');
+      const writeState = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").querySelector("[data-label=Writes]").innerText.trim()');
+      const expectedWriteState = !tool.readOnly ? 'Writes on' : tool.writeAccess.capable ? 'Read-only' : 'Always read-only';
+      check(writeState === expectedWriteState, tool.name + ' write state: expected ' + expectedWriteState + ', received ' + writeState);
       await page.open(base + '/admin/tools/' + tool.name + '?tab=writes');
       await page.wait('[data-write-access]');
       const state = await page.eval(() => document.querySelector('[data-write-access]').innerText);
       check(state.includes(tool.writeAccess.blocked), tool.name + ' blocked actions missing');
-      check(state.includes('currently granted.'), tool.name + ' current grant missing');
+      const expectedGrant = tool.writeAccess.capable && !tool.readOnly ? 'No operations are enabled by this switch.' : 'No write actions are currently granted.';
+      check(state.includes(expectedGrant), tool.name + ' current grant missing: ' + expectedGrant);
       check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))) === tool.writeAccess.capable, tool.name + ' incorrect switch availability');
       if (tool.writeAccess.reason) check(state.includes(tool.writeAccess.reason), tool.name + ' detail reason missing');
       await page.open(base + '/admin/tools');
@@ -3223,7 +3247,7 @@ test('Falcon offers exact lifecycle and RTR capabilities off by default', () => 
 test('write switch confirms identity, preserves native settings, refreshes JSON and audits on and off', async () => {
   browser(`
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
-    check(await page.eval(() => document.body.innerText.includes('Omitting write settings turns writes off.')), 'JSON replacement warning missing');
+    check(await page.eval(() => document.body.innerText.includes('Omitting write settings disables the permissions those settings control.')), 'JSON replacement warning missing');
     await page.fill('[name=nativeSettings]', JSON.stringify({ description: 'Synthetic scope', subscriptions: ['11111111-1111-4111-8111-111111111111'] }));
     await page.click('form:has([name=nativeSettings]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
@@ -3247,7 +3271,7 @@ test('write switch confirms identity, preserves native settings, refreshes JSON 
     await page.click('#reauth-dialog button:not([type=button])');
     await page.wait('form[action$="/write-access"] [name=expectedRevision][value="3"]');
     check(await page.eval(() => document.querySelector('[data-write-access] [role=switch]').checked), 'Switch not on');
-    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Reviewed Azure writes')), 'Grant summary missing');
+    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Current grant: Reviewed Azure named writes within configured subscriptions')), 'Grant summary missing');
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
     check(await page.eval(() => JSON.parse(document.querySelector('[name=nativeSettings]').value).allowWrites), 'JSON state stale');
     await page.open(base + '/admin/tools/az-axi?tab=writes');

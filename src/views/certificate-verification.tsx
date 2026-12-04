@@ -49,7 +49,7 @@ export async function completePemFields(fields: FormData) {
     const target = name.slice(pemPrefix.length)
     if (!file.name || !fields.has(target)) continue
     const content = await readPem(file)
-    if (!content.trim()) return 'The selected PEM file is empty. Choose a PEM file with certificate content.'
+    if (target === 'certificatePem' && !content.trim()) return 'The selected PEM file is empty. Choose a PEM file with certificate content.'
     fields.set(target, content)
   }
 }

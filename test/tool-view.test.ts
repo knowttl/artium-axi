@@ -20,7 +20,7 @@ const text = (element: Element): string => element.childNodes.map(child => 'valu
 const find = (html: string, match: (element: Element) => boolean) => nodes(parseFragment(html)).filter(match)
 const forms = (html: string) => find(html, element => element.tagName === 'form' && attribute(element, 'data-api') !== undefined)
 const controls = (form: Element) => nodes(form).filter(element => ['input', 'textarea'].includes(element.tagName)).map(element => [
-  attribute(element, 'data-certificate-pem') !== undefined ? 'combined PEM' : attribute(element, 'data-save-and-test') !== undefined ? 'test choice' : attribute(element, 'name'),
+  attribute(element, 'name'),
   attribute(element, 'type') ?? 'textarea', attribute(element, 'value'),
 ])
 
@@ -156,7 +156,7 @@ test('the Add instance sheet posts the new instance with the tool revision, a te
   expect(summary(form)).toEqual(['/v1/admin/tools/falcon-axi/instances', 'POST', 'Add this CrowdStrike Falcon instance? It starts read-only.', undefined])
   expect([attribute(form, 'data-confirm-title'), attribute(form, 'data-confirm-action'), attribute(form, 'data-save-tool')]).toEqual(['Add instance', 'Add instance', 'falcon-axi'])
   expect(controls(form).filter(([name, type]) => type !== 'file' && !String(name).startsWith('profile.'))).toEqual([['_csrf', 'hidden', 'synthetic-csrf'], ['expectedToolRevision', 'hidden', '7'],
-    ['name', 'text', ''], ['description', 'textarea', undefined], ['combined PEM', 'textarea', undefined], ['test choice', 'checkbox', undefined]])
+    ['name', 'text', ''], ['description', 'textarea', undefined], ['certificatePem', 'textarea', undefined], ['testAfterSave', 'checkbox', undefined]])
   const [name] = nodes(form).filter(element => attribute(element, 'name') === 'name')
   expect([attribute(name!, 'required'), attribute(name!, 'maxlength'), attribute(name!, 'pattern'), attribute(name!, 'autocomplete')]).toEqual(['', '32', '[a-z0-9][a-z0-9\\-]*', 'off'])
   expect(nodes(form).filter(element => attribute(element, 'data-certificate-pem') !== undefined).map(input => [input.tagName, text(input)])).toEqual([['textarea', '']])
