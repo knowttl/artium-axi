@@ -72,7 +72,7 @@ export interface ActionFormProps {
   successMessage?: string
   trackChanges?: boolean
   claimLink?: boolean
-  createdToken?: boolean
+  onSuccess?: (response: Response) => Promise<void>
   bodyFrom?: (fields: FormData) => Record<string, unknown>
   saveTool?: string
   retestUrl?: string
@@ -85,7 +85,7 @@ export interface ActionFormProps {
   children: ReactNode
 }
 
-export function ActionForm({ action, method, csrf, confirmation, successUrl, successMessage, trackChanges, claimLink, createdToken, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, onMessage, className, attributes, children }: ActionFormProps) {
+export function ActionForm({ action, method, csrf, confirmation, successUrl, successMessage, trackChanges, claimLink, onSuccess, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, onMessage, className, attributes, children }: ActionFormProps) {
   const tokens = useContext(ConfirmationTokenContext)
   const form = useRef<HTMLFormElement>(null)
   const [dirty, setDirty] = useState(false)
@@ -111,7 +111,7 @@ export function ActionForm({ action, method, csrf, confirmation, successUrl, suc
         event.preventDefault()
         event.stopPropagation()
         void submitForm({ form: event.currentTarget, submitter: (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null, action, method, confirmation,
-          token: token || undefined, successUrl, successMessage, claimLink, createdToken, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report })
+          token: token || undefined, successUrl, successMessage, claimLink, onSuccess, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report })
       }}
       onInput={trackChanges ? event => setDirty(differsFromDefaults(event.currentTarget)) : undefined} onReset={trackChanges ? () => setDirty(false) : undefined}>
       <input type="hidden" name="_csrf" value={csrf} />

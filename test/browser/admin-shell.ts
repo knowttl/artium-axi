@@ -803,8 +803,12 @@ for (const persisted of [true, false]) {
       await page.fill('form[action="/v1/account/tokens"] [name=label]', 'Pagehide token');
       await openFalconScope();
       await page.click('details[open] [name="tool:falcon-axi"]');
+      await page.eval(() => {
+        document.addEventListener('artium-created-token', () => { document.testCreatedTokenEvent = true; }, { once: true });
+      });
       await submitToken();
       await expectCreatedToken();
+      check(await page.eval(() => !document.testCreatedTokenEvent), 'Token creation broadcast a document event');
       check(await page.eval(() => !document.documentElement.outerHTML.includes(document.querySelector('#created-token input').value)), 'The token is in the page markup');
       check(await page.eval(() => !JSON.stringify([...Object.entries(sessionStorage), ...Object.entries(localStorage)]).includes('artd_') && !location.href.includes('artd_')), 'The token reached browser storage or the URL');
       await page.eval(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: ${persisted} })));
