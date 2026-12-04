@@ -5,6 +5,7 @@ import { decode, encode } from '@toon-format/toon'
 import { parseRunRequest, runInputSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
+import { isRestAdapter } from '../adapters/rest.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
@@ -253,6 +254,43 @@ export async function runTool<Credential>(
     }
     try {
       if (resolutionFailure) throw resolutionFailure.error
+      if (isRestAdapter(adapter)) {
+        let restMeta: { instance?: string, credentialId?: string } = {}
+        try {
+          const executed = await observe(() => runner.runManaged(identity.userId, context.signal, async admittedSignal => {
+            const outcome = await adapter.execute(args, userId, input, {
+              requestId: context.requestId,
+              clientAddress: context.clientAddress,
+              delegationId,
+              delegation: delegation ?? null,
+              delegationReadOnly: readOnly,
+              signal: admittedSignal,
+              audit,
+            })
+            restMeta = { instance: outcome.instance, credentialId: outcome.credentialId }
+            return outcome
+          }, !!delegationId))
+          recordTerminal({
+            ...identity,
+            credentialId: restMeta.credentialId ?? identity.credentialId,
+            instance: restMeta.instance ?? identity.instance,
+            event: 'run-terminal',
+            action: 'unknown',
+            outcome: 'completed',
+            exitCode: executed.exitCode,
+            errorCode: null,
+            durationMs: executed.durationMs,
+            outputBytes: executed.outputBytes,
+          })
+          return { ...executed, instance: restMeta.instance }
+        } catch (error) {
+          if (error && typeof error === 'object') {
+            if ('instance' in error && typeof error.instance === 'string') identity.instance = error.instance
+            if ('credentialId' in error && typeof error.credentialId === 'string') identity.credentialId = error.credentialId
+          }
+          throw error
+        }
+      }
       const prepared = adapter.prepareForCaller ? await adapter.prepareForCaller(args, userId, input)
         : await adapter.prepare(args, reference!, input, { rawReadWrites })
       const awxRequiresPreview = adapter.name === 'awx-axi' && !prepared.invocation?.help

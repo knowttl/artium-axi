@@ -10,6 +10,7 @@ import type { RunInput } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, hasHaHelpOption, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
 import { technitiumToolInput } from './technitium-input.js'
+import { scanRestCallCliInput } from '../shared/rest-axi.js'
 
 async function readBounded(stream: Readable, limit: number, stdinAlternative?: string): Promise<Buffer> {
   const chunks: Buffer[] = []
@@ -38,6 +39,23 @@ export async function toolInput(tool: string, original: string[]) {
   if (tool === 'technitium-axi') {
     const prepared = await technitiumToolInput(original)
     if (prepared) return prepared
+  }
+  if (tool === 'rest-axi') {
+    const scanned = scanRestCallCliInput(original)
+    const restInput: RunInput = {}
+    if (scanned.useStdin) {
+      restInput.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin')).toString('utf8')
+    } else if (scanned.fileOption) {
+      const { index, inline, path } = scanned.fileOption
+      if (!path || path === '-') throw new ArtiumError('UNSUPPORTED_INPUT', 'A file flag requires a local file path.')
+      const name = basename(path)
+      const content = await readBounded(createReadStream(path), inputLimits.fileBytes)
+      restInput.files = [{ name, size: content.length, contentBase64: content.toString('base64') }]
+      scanned.args[index] = inline ? `--file=${name}` : name
+    }
+    const request = parseRunRequest({ args: scanned.args, ...restInput })
+    validateFileInput(tool, request.args, request)
+    return request
   }
   const args = tool === 'gitea-axi' ? normalizeGiteaFileArguments(original) : [...original]
   const input: RunInput = {}

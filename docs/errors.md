@@ -80,6 +80,10 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | UPSTREAM_NETWORK_FAILED | artium-axi | 503 | 1 | The upstream service could not be reached. | Ask an administrator to check DNS, routing, firewall rules and the diagnostic stage. |
 | UPSTREAM_TLS_FAILED | artium-axi | 503 | 1 | The upstream certificate could not be verified. | Ask an administrator to check the host, certificate chain and trusted CA configuration. |
 | UPSTREAM_RESPONSE_INVALID | artium-axi | 503 | 1 | The upstream service returned a response the tool could not accept. | Ask an administrator to check the diagnostic stage and reviewed code, service endpoint and API compatibility, then test again. |
+| ROUTE_BLOCKED | artium-axi | 403 | 1 | The request route is blocked by instance policy. | Use an allowed method and path, or ask an administrator to review the instance allowPatterns and denyPatterns. |
+| UPSTREAM_AUTH_ERROR | artium-axi | 503 | 1 | Upstream authentication failed. | Ask an administrator to check the instance authentication configuration. |
+| UPSTREAM_TIMEOUT | artium-axi | 504 | 1 | The upstream REST API did not respond within the timeout. | Retry with a lower payload or higher --timeout within the instance limit. |
+| UPSTREAM_UNREACHABLE | artium-axi | 503 | 1 | The upstream REST API could not be reached. | Check the instance baseUrl, network connectivity and TLS trust. |
 | TOOL_REJECTED_INPUT | artium-axi | 503 | 1 | The tool rejected its configuration or arguments. | Ask an administrator to correct the field or combination named by the tool and test again. |
 | TOOL_FAILED | artium-axi | 503 | 1 | The tool exited unsuccessfully. | Ask an administrator to inspect the diagnostic stage and reviewed code from Test connection. |
 | INVALID_INPUT | artium-axi | 400 | 2 | The request input is invalid. | Check the request fields and content type. |

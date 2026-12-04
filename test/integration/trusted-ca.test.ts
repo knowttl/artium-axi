@@ -38,7 +38,7 @@ afterEach(() => { Object.assign(toolPaths, { 'shodan-axi': previousShodanPath })
 const profile = (tool: 'mg-axi' | 'vectra-axi') => loadCredentialProfile(tool,
   join(process.cwd(), `tools/node_modules/@knowttl/${tool}/axi-credential.schema.json`))!
 
-test.each(toolSchema.options.filter(tool => tool !== 'ssh-axi').flatMap(tool => (['server', 'credential'] as const).map(source => ({ tool, source }))))('$tool inherits $source child trust and retains credential-specific CAs', async ({ tool, source: trustSource }) => {
+test.each(toolSchema.options.filter(tool => tool !== 'ssh-axi' && tool !== 'rest-axi').flatMap(tool => (['server', 'credential'] as const).map(source => ({ tool, source }))))('$tool inherits $source child trust and retains credential-specific CAs', async ({ tool, source: trustSource }) => {
   await withFakeService(async ({ directory }) => {
     const pem = readFileSync(join(directory, 'ca.crt'), 'utf8')
     const credentials = {
