@@ -12,9 +12,10 @@ import { acceptsCliVersion, cliVersion, hasCliUpdateCommand } from '../shared/ve
 import type { Audit } from './audit/audit.js'
 import { AuthAttempts, AuthRateLimits } from './auth/attempts.js'
 import { createAuthorizeAdmin, type AuthorizeAdmin } from './auth/authorize-admin.js'
-import { browserCookie, readBrowserSession, requireBrowserAdmin, type BrowserSession } from './auth/sessions.js'
+import { browserCookie, recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { checkAuthSettings } from './auth/settings.js'
 import { hashToken, verifyAccessToken, verifyPrincipal } from './auth/tokens.js'
+import { browserDefaults } from './config.js'
 import { errorDiagnostic } from './error-diagnostic.js'
 import { log } from './log.js'
 import { RunnerError } from './runner/runner.js'
@@ -111,6 +112,26 @@ export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mou
   readonly app: ServerApp
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
+}
+
+function readBrowserSession(db: Database.Database, id: string, now = Date.now()): BrowserSession {
+  const session = db.prepare(`SELECT sessions.*, users.username, users.display_name, users.administrator, users.break_glass, users.must_change, users.source,
+    session_families.delegation_id
+    FROM sessions JOIN users ON users.id = sessions.user_id JOIN session_families ON session_families.id = sessions.family_id
+    WHERE sessions.id = ? AND sessions.revoked_at IS NULL AND session_families.revoked_at IS NULL AND users.disabled = 0
+      AND session_families.expires_at > ?`).get(hashToken(id), now) as (BrowserSession & { delegation_id: string | null }) | undefined
+  if (!session) throw new ArtiumError('TOKEN_INVALID')
+  if (session.expires_at <= now || session.last_seen_at + browserDefaults.idleMs <= now) throw new ArtiumError('TOKEN_EXPIRED')
+  if (session.delegation_id !== null) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+  return session
+}
+
+function requireBrowserAdmin(db: Database.Database, id: string, mutation: boolean): string {
+  const session = readBrowserSession(db, id)
+  if (session.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
+  if (!session.administrator) throw new ArtiumError('ADMIN_REQUIRED')
+  if (mutation && !recentBrowserAuth(session)) throw new ArtiumError('REAUTH_REQUIRED')
+  return session.user_id
 }
 
 export function readBrowserMutationProof(db: Database.Database, proof: BrowserSessionProof): BrowserSession {
