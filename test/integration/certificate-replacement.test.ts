@@ -653,6 +653,43 @@ test.each(['edit', 'remove'] as const)('clearing a confirmed leaf through %s doe
   })
 })
 
+test('UniFi recovers a cleared leaf using the paired inputs shown in Trusted certificates', async () => {
+  const toolName = 'unifi-axi'
+  store.createInstance(toolName, { name: 'rotation', description: '' }, { origin: endpoint, apiKey: 'CANARY-key' }, 'synthetic-development-user', Date.now())
+  const base = `/v1/admin/tools/${toolName}/instances/rotation`
+  const inspect = async () => (await app.inject({ method: 'POST', url: base + '/certificates/inspect', headers, payload: {} })).json()
+  const edit = async (tls: Record<string, unknown> | null) => {
+    const instance = store.findInstance(toolName, 'rotation')!
+    const tool = (await app.inject({ method: 'GET', url: `/v1/admin/tools/${toolName}`, headers })).json()
+    const value = store.readCredential(instance) as Record<string, unknown>
+    return app.inject({ method: 'PATCH', url: base + '/credential', headers, payload: { expectedId: instance.id, expectedRevision: instance.revision,
+      expectedToolRevision: tool.revision, value: { ...value, tls } } })
+  }
+  const initial = await inspect()
+  expect((await app.inject({ method: 'POST', url: base + '/certificates/trust', headers, payload: { inspectionId: initial.inspectionId,
+    confirmedFingerprint: initial.chain[0].fingerprint, mode: 'ca', fillFields: true } })).statusCode).toBe(200)
+  serve('rotated')
+  expect((await edit(null)).statusCode).toBe(200)
+  const listed = async () => (await app.inject({ method: 'GET', url: base + '/certificates', headers })).json().certificates[0]
+  expect(await listed()).toMatchObject({ leaf: null, leafFingerprint: null })
+  const fingerprintOnly = await edit({ peerFingerprintSha256: fingerprint('rotated') })
+  expect(fingerprintOnly.json().error.message).toContain('Enter the trusted certificate and SHA-256 fingerprint together.')
+  const loginPage = await app.inject({ method: 'GET', url: '/login', headers: { host: 'localhost' } })
+  const csrf = /name="_csrf" value="([^"]+)"/.exec(loginPage.body)![1]!
+  const login = await app.inject({ method: 'POST', url: '/login', headers: { host: 'localhost', origin: 'http://localhost',
+    cookie: loginPage.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; '), 'content-type': 'application/x-www-form-urlencoded' },
+  payload: new URLSearchParams({ _csrf: csrf, username: 'synthetic-user', password: 'CANARY-local-password' }).toString() })
+  const page = await app.inject({ method: 'GET', url: '/admin/tools/unifi-axi/instances/rotation', headers: { cookie: login.cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ') } })
+  expect(page.statusCode).toBe(200)
+  expect(page.body.match(/No confirmed leaf\. Save[^<]+/)?.[0]).toBe('No confirmed leaf. Save the trusted certificate PEM and SHA-256 fingerprint together in Certificate verification, then inspect the certificate.')
+  const restored = await edit({ trustedCertificatePem: pem('intermediate'), peerFingerprintSha256: fingerprint('rotated') })
+  expect(restored.statusCode, restored.body).toBe(200)
+  const restoredFingerprint = new X509Certificate(pem('rotated')).fingerprint256
+  expect(await listed()).toMatchObject({ leaf: null, leafFingerprint: restoredFingerprint })
+  expect(await inspect()).toMatchObject({ previousFingerprints: [], rotation: false, verificationError: null })
+  expect(await listed()).toMatchObject({ leaf: { fingerprint: restoredFingerprint }, leafFingerprint: restoredFingerprint })
+})
+
 test.each(['leaf', 'empty-subject'] as const)('removing a CA uses saved fingerprint %s instead of the old display', async savedLeaf => {
   store.createInstance('unifi-axi', { name: 'rotation', description: '' }, { origin: endpoint, apiKey: 'CANARY-key' }, 'synthetic-development-user', Date.now())
   const base = '/v1/admin/tools/unifi-axi/instances/rotation/certificates'

@@ -123,6 +123,7 @@ export function registerInstancePages(shell: BrowserShell, db: Database.Database
     const soon = Date.now() + 30 * 86400000
     const unifi = tool.name === 'unifi-axi'
     const proxmox = tool.name === 'proxmox-axi'
+    const leafRecoveryInputs = unifi ? 'the trusted certificate PEM and SHA-256 fingerprint together' : 'a SHA-256 fingerprint'
 
     const props = { csrf, tool: tool.name, product, mark: toolProducts[tool.name].mark, api, path, toolRevision: tool.revision, id: instance.id, name: instance.name,
       revision: instance.revision, enabled: instance.enabled, state: setupStatus(state), outcomes: { ok: setupStatus('healthy'), error: setupStatus('failing') },
@@ -147,7 +148,7 @@ export function registerInstancePages(shell: BrowserShell, db: Database.Database
           endpointFingerprint: pin.leafFingerprint && pin.leafFingerprint !== pin.certificate.fingerprint ? pin.leafFingerprint : null,
           note: pin.leaf ? null : pin.leafFingerprint ? 'Inspect the certificate to show details for the saved fingerprint.'
             : (unifi || proxmox) && endpoints.some(endpoint => certificateEndpoint(endpoint).href === pin.endpoint)
-              ? 'No confirmed leaf. Save a SHA-256 fingerprint in Certificate verification, then inspect the certificate.' : 'No confirmed leaf.',
+              ? `No confirmed leaf. Save ${leafRecoveryInputs} in Certificate verification, then inspect the certificate.` : 'No confirmed leaf.',
           subject: pin.certificate.subject, expires: pin.certificate.expiresAt, endpointExpires: pin.leaf && pin.leaf.expiresAt !== pin.certificate.expiresAt ? pin.leaf.expiresAt : null })),
         alwaysOfferInspection: awx || tool.name === 'kubernetes-axi' && Boolean(instance.metadata.tlsServerName) || pins.length > 0,
         endpoints: endpoints.map(endpoint => endpoint.host),
