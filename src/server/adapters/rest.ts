@@ -266,6 +266,13 @@ function isJsonContentType(contentType: string | null): boolean {
   return mime === 'application/json' || mime.endsWith('+json')
 }
 
+function looksLikeJsonBody(text: string): boolean {
+  const trimmed = text.replace(/^\uFEFF/, '').trimStart()
+  if (trimmed.length === 0) return false
+  const first = trimmed[0]
+  return first === '{' || first === '[' || first === '"'
+}
+
 function scrubValue(value: unknown, secrets: readonly string[]): unknown {
   if (typeof value === 'string') return scrubRestSecrets(value, secrets)
   if (typeof value === 'number' && secrets.length > 0) {
@@ -336,6 +343,26 @@ export async function executeRestRequest(
         if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')
         try { body = scrubValue(JSON.parse(decoded), secrets) }
         catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+      } else if (looksLikeJsonBody(decoded)) {
+        if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')
+        let parsed: unknown
+        try { parsed = JSON.parse(decoded) }
+        catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+        const scrubbed = scrubRestSecrets(decoded, secrets)
+        const parsedStrings: string[] = []
+        collectStrings(parsed, parsedStrings)
+        if (new SecretScanner(secrets).scan('stdout', Buffer.from(parsedStrings.join('\n'), 'utf8'))) {
+          try {
+            const scrubbedParsedStrings: string[] = []
+            collectStrings(JSON.parse(scrubbed), scrubbedParsedStrings)
+            if (new SecretScanner(secrets).scan('stdout', Buffer.from(scrubbedParsedStrings.join('\n'), 'utf8'))) {
+              throw new ArtiumError('SECRET_IN_OUTPUT')
+            }
+          } catch {
+            throw new ArtiumError('SECRET_IN_OUTPUT')
+          }
+        }
+        body = scrubbed
       } else {
         body = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
       }

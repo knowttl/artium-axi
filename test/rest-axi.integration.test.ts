@@ -139,6 +139,27 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
     return
   }
+  if (method === 'GET' && url === '/v1/truncated-escaped-json-text') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/truncated-escaped-json-no-ct') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200)
+    reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/escaped-json-text') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`{"token":"${escaped}"}`)
+    return
+  }
   if (method === 'GET' && url === '/v1/invalid-utf8-tail') {
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
     reply.end(Buffer.concat([Buffer.alloc(70, 0x78), Buffer.from([0xe2, 0x80])]))
@@ -508,6 +529,21 @@ test('truncated JSON response with Unicode-escaped bearer canary fails closed wi
   expect(result.stdout).not.toContain(bearerSecret.slice(1))
   expect(result.stdout).not.toContain('\\u0043')
   expect(result.stderr).not.toContain(bearerSecret.slice(1))
+})
+
+test('JSON-shaped authenticated responses with Unicode-escaped bearer canary fail closed even with text/plain or missing Content-Type', async () => {
+  for (const [instance, route] of [
+    ['bounded-auth-api', '/truncated-escaped-json-text'],
+    ['bounded-auth-api', '/truncated-escaped-json-no-ct'],
+    ['api-a', '/escaped-json-text'],
+  ] as const) {
+    const result = await runArtiumCli(['rest-axi', 'call', instance, 'GET', route])
+    expect(result.exitCode).toBe(1)
+    expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+    expect(result.stdout).not.toContain(bearerSecret.slice(1))
+    expect(result.stdout).not.toContain('\\u0043')
+    expect(result.stderr).not.toContain(bearerSecret.slice(1))
+  }
 })
 
 test('completed authenticated text response exceeding maxResponseBytes with an invalid UTF-8 tail fails closed', async () => {
