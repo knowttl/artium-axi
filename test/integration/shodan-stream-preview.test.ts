@@ -47,7 +47,7 @@ test('granted stream preview validates the native plan without starting a sessio
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3600000, familyExpiresAt: Date.now() + 3600000 })
       const result = await runInProcessCli(['shodan-axi', 'stream', 'session', 'preview', '--operation', 'OP-047',
         '--selector', '--asn', '--value', 'AS64496', '--limit', '10', '--max-bytes', '4096', '--timeout', '10000', '--idle-timeout', '5000',
-        '--accept-unknown-cost', '--json'], { env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory,
+        '--accept-unknown-cost', '--json'], { timeout: 10_000, env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory,
         ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
       expect(result.code, result.stdout + result.stderr).toBe(0)
       expect(JSON.parse(result.stdout)).toMatchObject({ status: 'preview', operation: 'OP-047', selector: payload.selector })

@@ -690,7 +690,7 @@ test('a known-secret child output returns only the safe failure envelope', async
 })
 
 test('bundled CLI runs through the real API and withholds environment-mode canary output', async () => {
-  const settings = { cwd: directory,
+  const settings = { cwd: directory, timeout: 10_000,
     env: { PATH: process.env.PATH, ...environment, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }
   const result = await runInProcessCli(['falcon-axi', 'print', 'synthetic output'], settings)
   expect({ code: result.code, stdout: result.stdout, stderr: result.stderr }).toEqual({ code: 0, stdout: 'synthetic output', stderr: '' })
@@ -705,7 +705,7 @@ test.each(['stdout', 'stderr'])('security: bundled CLI withholds every encoded c
   const canary = 'CANARY-☃ÿ?/+='
   for (const form of ['raw', 'base64', 'base64url', 'url']) {
     getCredential.mockResolvedValueOnce({ clientId: 'CANARY-client', clientSecret: canary, region: 'us-2' })
-    const result = await runInProcessCli(['falcon-axi', 'leak', form, stream], { cwd: directory,
+    const result = await runInProcessCli(['falcon-axi', 'leak', form, stream], { cwd: directory, timeout: 10_000,
       env: { PATH: process.env.PATH, ...environment, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
     expect({ code: result.code, stdout: result.stdout, stderr: result.stderr })
       .toMatchObject({ code: 1, stdout: expect.stringContaining('SECRET_IN_OUTPUT'), stderr: '' })

@@ -8,6 +8,7 @@ export interface InProcessCliOptions {
   cwd?: string
   input?: string
   executable?: string
+  timeout?: number
 }
 
 export interface InProcessCliResult {
@@ -17,7 +18,7 @@ export interface InProcessCliResult {
   argv: string[]
 }
 
-type RunCli = (args?: string[]) => Promise<void>
+type RunCli = (args?: string[], signal?: AbortSignal) => Promise<void>
 
 const ioStorage = new AsyncLocalStorage<{ stdout: string, stderr: string }>()
 let loadedRunCli: Promise<RunCli> | undefined
@@ -49,7 +50,11 @@ export function runInProcessCli(args: string[], options: InProcessCliOptions): P
     const savedStdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')
     const captured = { stdout: '', stderr: '' }
     const stdin = Object.assign(new PassThrough(), { isTTY: false })
+    stdin.on('error', () => {})
     if (options.input !== undefined) stdin.end(options.input)
+    const controller = new AbortController()
+    let timeoutError: Error | undefined
+    let timer: NodeJS.Timeout | undefined
     const capture = (target: 'stdout' | 'stderr', original: typeof process.stdout.write) =>
       ((chunk: string | Uint8Array, encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void), callback?: (error?: Error | null) => void) => {
         const active = ioStorage.getStore()
@@ -82,9 +87,27 @@ export function runInProcessCli(args: string[], options: InProcessCliOptions): P
       Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
       Object.defineProperty(process.stderr, 'isTTY', { value: false, configurable: true })
       Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
-      await ioStorage.run(captured, () => runCli(args))
+      if (options.timeout !== undefined) {
+        const command = ['artium-axi', ...args].join(' ')
+        timer = setTimeout(() => {
+          timeoutError = Object.assign(
+            new Error(`CLI invocation timed out after ${options.timeout}ms: ${command}`),
+            { code: 'ETIMEDOUT', killed: true, signal: 'SIGTERM', stdout: captured.stdout, stderr: captured.stderr },
+          )
+          controller.abort(timeoutError)
+          stdin.destroy(timeoutError)
+        }, options.timeout)
+      }
+      try {
+        await ioStorage.run(captured, () => runCli(args, controller.signal))
+      } catch (error) {
+        if (timeoutError) throw timeoutError
+        throw error
+      }
+      if (timeoutError) throw timeoutError
       return { stdout: captured.stdout, stderr: captured.stderr, code: Number(process.exitCode ?? 0), argv }
     } finally {
+      clearTimeout(timer)
       stdin.destroy()
       if (savedStdinDescriptor) Object.defineProperty(process, 'stdin', savedStdinDescriptor)
       if (savedStdoutIsTty) Object.defineProperty(process.stdout, 'isTTY', savedStdoutIsTty)

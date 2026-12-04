@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'node:fs'
 import { request as httpsRequest } from 'node:https'
 import { rootCertificates } from 'node:tls'
@@ -15,9 +16,20 @@ import type { ManagedSession } from './managed-session.js'
 const { request: httpRequest } = process.getBuiltinModule('node:http')
 const ACCESS_EXPIRY_SKEW_MS = 30_000
 export const DEFAULT_REQUEST_DEADLINE_MS = 90_000
+const invocationCancellation = new AsyncLocalStorage<AbortSignal>()
+
+export function withClientCancellation<T>(signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+  return signal ? invocationCancellation.run(signal, work) : work()
+}
 
 export class Client {
   private readonly cancellation = new AbortController()
+  private readonly inheritedCancellation = invocationCancellation.getStore()
+  get signal(): AbortSignal {
+    return this.inheritedCancellation
+      ? AbortSignal.any([this.cancellation.signal, this.inheritedCancellation])
+      : this.cancellation.signal
+  }
   cancel() { this.cancellation.abort() }
   readonly serverUrl: string
   readonly serverUrlSource: 'ARTIUM_AXI_URL' | 'config.json'
@@ -65,7 +77,7 @@ export class Client {
     const url = new URL(`${this.serverUrl}${path}`)
     const result = await new Promise<{ status: number, body: unknown, serverVersion?: string }>((resolve, reject) => {
       const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
-        method, ca, rejectUnauthorized: true, signal: AbortSignal.any([controller.signal, this.cancellation.signal]),
+        method, ca, rejectUnauthorized: true, signal: AbortSignal.any([controller.signal, this.signal]),
         headers: { ...headers, 'x-artium-cli-version': cliVersion, ...(token ? { authorization: `Bearer ${token}` } : {}),
           ...(body !== undefined ? { 'content-type': Buffer.isBuffer(body) ? 'application/octet-stream' : 'application/json', 'content-length': Buffer.byteLength(body) } : {}) },
       }, response => {
@@ -121,7 +133,7 @@ export class Client {
     try { result = await this.request(path, method, input, session.accessToken) }
     catch (error) {
       if (!(error instanceof ArtiumError) || error.code !== 'TOKEN_EXPIRED' || error.recovery) throw error
-      const fresh = await this.sessions.locked(() => this.refresh(session), this.cancellation.signal)
+      const fresh = await this.sessions.locked(() => this.refresh(session), this.signal)
       result = await this.request(path, method, input, fresh.accessToken)
     }
     if (previous) this.reload(previous)
@@ -134,7 +146,7 @@ export class Client {
     if (session.status === 'password-change-required') throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
     if (session.accessExpiresAt <= Date.now() + ACCESS_EXPIRY_SKEW_MS) {
       const expiring = session
-      session = await this.sessions.locked(() => this.refresh(expiring), this.cancellation.signal)
+      session = await this.sessions.locked(() => this.refresh(expiring), this.signal)
     }
     return session
   }
@@ -156,7 +168,7 @@ export class Client {
     catch { throw new ArtiumError('CLIENT_CONFIG_INVALID') }
     const url = new URL(`${this.serverUrl}${path}`)
     const controller = new AbortController()
-    const signal = AbortSignal.any([controller.signal, this.cancellation.signal])
+    const signal = AbortSignal.any([controller.signal, this.signal])
     const deadline = setTimeout(() => controller.abort(), Math.max(0, expiresAt - Date.now()))
     try {
       await new Promise<void>((resolve, reject) => {
@@ -226,6 +238,6 @@ export class Client {
         await this.request('/v1/auth/password', 'POST', input, fresh.accessToken)
       }
       this.sessions.remove()
-    }, this.cancellation.signal)
+    }, this.signal)
   }
 }

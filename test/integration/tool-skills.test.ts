@@ -108,7 +108,7 @@ test('the standalone CLI adds a new role grant using the same signed-in session'
   new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
     accessToken: headers.authorization.slice('Bearer '.length), refreshToken: 'CANARY-refresh',
     accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
-  const options = { executable: bundle, env: { PATH: process.env.PATH, HOME: directory, USERPROFILE: directory, XDG_CONFIG_HOME: directory,
+  const options = { executable: bundle, timeout: 10_000, env: { PATH: process.env.PATH, HOME: directory, USERPROFILE: directory, XDG_CONFIG_HOME: directory,
     ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }
   db.exec("DELETE FROM role_tools WHERE tool = 'ldap-axi'")
   const first = await runInProcessCli(['setup', '--host', 'codex'], options)

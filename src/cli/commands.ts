@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { encode } from '@toon-format/toon'
 import { instanceNameSchema, loginResponseSchema, meResponseSchema, runSuccessSchema, toolsResponseSchema, toolSchema, transferSelectionSchema, transferTool, transferWarningFor } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
-import { Client } from './http.js'
+import { Client, withClientCancellation } from './http.js'
 import { readPassword } from './password.js'
 import { doctor } from './doctor.js'
 import { commandHelp, delegatedDownloadHelp, helpCommand, validateArguments } from './help.js'
@@ -227,7 +227,7 @@ async function main(args: string[]) {
         if (managed) await managed.emit(client.serverUrl, result.data)
         else { client.sessions.write(result.data, undefined, true); client.sessions.writeClientConfig(client.caFile) }
       }
-      if (managed) await signIn(); else await client.sessions.locked(signIn)
+      if (managed) await signIn(); else await client.sessions.locked(signIn, client.signal)
       output('stdout', 'status: authenticated\nnext: artium-axi tools\n')
       return
     }
@@ -270,7 +270,7 @@ async function main(args: string[]) {
         }
         return parsed.data
       }
-      const session = await (managed ? signIn() : client.sessions.locked(signIn))
+      const session = await (managed ? signIn() : client.sessions.locked(signIn, client.signal))
       if (session.status === 'password-change-required') throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
       output('stdout', 'status: authenticated\nnext: artium-axi tools\n')
     } else {
@@ -295,7 +295,7 @@ async function main(args: string[]) {
       if (session.status === 'password-change-required') return false
       try { await client.request('/v1/auth/logout', 'POST', undefined, session.refreshToken); return true }
       catch { return false }
-    })
+    }, client.signal)
     output('stdout', `status: logged-out\nremoteRevocation: ${verified ? 'verified' : 'unverified'}\n`)
     if (!verified) output('stdout', 'next: Remote revocation is unverified. The local tokens were removed.\n')
     return
@@ -393,10 +393,10 @@ function printError(error: unknown, args: string[]) {
   process.exitCode = errors[response.error.code].exitCode
 }
 
-export async function runCli(args = process.argv.slice(2)): Promise<void> {
+export async function runCli(args = process.argv.slice(2), signal?: AbortSignal): Promise<void> {
   try {
     try {
-      await main(args)
+      await withClientCancellation(signal, () => main(args))
     } catch (error) {
       printError(error, args)
     }

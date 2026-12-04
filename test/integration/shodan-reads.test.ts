@@ -304,6 +304,7 @@ syncBuiltinESMExports()
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
       const cli = async (args: string[], json = true) => {
         const result = await runInProcessCli(['shodan-axi', ...args, ...(json ? ['--json'] : [])], {
+          timeout: 10_000,
           env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url,
             ARTIUM_AXI_TEST_HTTP: '1', SHODAN_AXI_API_KEY: 'CANARY-conflicting-key' },
         })

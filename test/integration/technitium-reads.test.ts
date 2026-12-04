@@ -83,6 +83,7 @@ async function withTechnitium(check: (fixture: {
       await check({ app, db, store, directory, failures, journalCloseFailure, headers: { authorization: `Bearer ${token}` },
         cli: async args => {
           const result = await runInProcessCli(args, {
+            timeout: 10_000,
             env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
           })
           if (result.code !== 0) throw result

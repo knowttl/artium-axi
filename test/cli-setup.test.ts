@@ -106,6 +106,7 @@ async function cli(home: string, args: string[], executable = bundle, claudeConf
   const result = await runInProcessCli(args, {
     cwd: directory,
     executable,
+    timeout: 10_000,
     env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: sessions.get(home), ARTIUM_AXI_URL: url,
       ARTIUM_AXI_TEST_HTTP: '1', CLAUDE_CONFIG_DIR: claudeConfigDir, PI_CODING_AGENT_DIR: piAgentDir,
       OPENCODE_CONFIG_DIR: join(home, '.config/opencode') },

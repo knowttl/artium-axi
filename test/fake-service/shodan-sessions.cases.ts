@@ -73,6 +73,7 @@ test('hosted stream preview, read and stop use the real packaged worker with pri
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
       const cli = async (...args: string[]) => {
         const result = await runInProcessCli(['shodan-axi', 'stream', 'session', ...args, '--json'], {
+          timeout: 30_000,
           env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
         })
         if (result.code !== 0) throw result

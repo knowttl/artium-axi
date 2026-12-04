@@ -22,7 +22,7 @@ export async function ssoLogin(client: Client, managed?: ManagedSession) {
         else await client.sessions.locked(async () => {
           client.sessions.write(session)
           client.sessions.writeClientConfig(client.caFile)
-        })
+        }, client.signal)
         const message = `status: authenticated\nsession-ends: ${new Date(session.familyExpiresAt).toISOString()}\nnext: artium-axi tools\n`
         if (managed) managed.write('stdout', message)
         else process.stdout.write(message)
@@ -31,7 +31,7 @@ export async function ssoLogin(client: Client, managed?: ManagedSession) {
     } catch (error) {
       if (!(error instanceof ArtiumError) || error.code !== 'DEVICE_POLL_LIMITED') throw error
     }
-    await setTimeout(Math.min(device.intervalMs, Math.max(0, device.expiresAt - Date.now())))
+    await setTimeout(Math.min(device.intervalMs, Math.max(0, device.expiresAt - Date.now())), undefined, { signal: client.signal })
   }
   throw new ArtiumError('DEVICE_CODE_EXPIRED')
 }
