@@ -375,8 +375,11 @@ test('dedicated writes keep preview, execute, intent journal and refuse read-onl
 
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
       .run(JSON.stringify({ writes: { allowWrites: true, operations: allGrants } }))
-    const refusedNoRoleWrite = await run(headers, { args: [...samples[0].args, '--execute', '--confirm', '1.0'], files: samples[0].files })
-    expect(refusedNoRoleWrite.json().error?.code, refusedNoRoleWrite.body).toBe('FLAG_BLOCKED')
+    for (const sample of samples) {
+      const refusedNoRoleWrite = await run(headers, { args: [...sample.args, '--execute', '--confirm', '1.0'], files: sample.files })
+      expect(refusedNoRoleWrite.json().error?.code, `no-role-write ${sample.args.join(' ')}`).toBe('FLAG_BLOCKED')
+    }
+    expect(homeAssistantRequests(await evidence())).toEqual([])
     await setRoleWrites('synthetic-role', true)
     const delegated = (readOnly: boolean, commands: string[]) => {
       const minted = createDelegation(db, actor, { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000,
