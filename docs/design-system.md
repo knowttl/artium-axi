@@ -154,7 +154,7 @@ The search and view inputs belong to the `ops-filter` GET form through the `form
 The write permissions fieldset keeps the search, view and operation controls disabled until React hydrates, while the native `details` groups can be opened or closed during page load.
 The Instances tab (`src/views/tool-instances.tsx`) is an Astryx table with the Test, Edit, Enable or Disable, and Delete actions, and the Edit sheet on the shared `Sheet`; the actions menu stays a native `details` with the `more-menu` class, and the page's `Card` allows overflow so the menu is not clipped.
 The table sits in an `instances-list` container, with the instance name and description wrapping in their column.
-The rows become stacked cards at the container width listed in [Layout breakpoints](#layout-breakpoints), so every action stays inside its card.
+The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every action stays inside its card.
 Its row props carry the displayed instance details and status, action paths, identity and revision, but no credential values or raw metadata.
 The Access tab (`src/views/tool-access.tsx`) is a "Roles that grant" panel with an Astryx `List` row and an instance access `Sheet` per role, and for Kubernetes and Shodan one panel per grant policy with a row and an edit `Sheet` per person.
 When the policy can be created and an eligible person has no grant, an add `Sheet` offers a native `select` of people without a grant; the sheets keep their `instances-<role>` and `grants-<policy>-<person or add>` names and `?sheet=` open state.
@@ -235,7 +235,7 @@ The Access tokens page (`Tokens` in `src/views/tokens.tsx`, route `/admin/tokens
 Settings is an `ActionForm` that patches `/v1/admin/token-settings` under a tier 2 confirmation; its checkbox and two number inputs stay native and uncontrolled, and its `bodyFrom` converts the hours and days to milliseconds before `submitForm` sends them.
 All tokens is an Astryx table with a Revoke `ActionForm` on each token that is not revoked (a tier 2 confirmation, `POST /v1/admin/tokens/<id>/revoke`) and Revoke all is one `ActionForm` that posts to `/v1/admin/tokens/revoke-all`; there is no row menu, so nothing can clip.
 The table sits in a `tokens-list` container and gives the Creator column a minimum width in the table layout.
-The rows become stacked cards at the container width listed in [Layout breakpoints](#layout-breakpoints).
+The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
 The status word and tone of a token come from the `token` entry of the status vocabulary in `status.ts`, which the Account token list also uses.
 The props carry a token's id, label, creator, access, scope, expiry and status, never its value or hash.
 
@@ -293,7 +293,7 @@ The header actions link to Hosts, bindings and grants and to the metadata-only e
 Each retained execution is an article with its outcome and Sudo badges, its facts (host, account, start, finish, remote exit, termination, request ID and output sample state), the command, the diagnostic, the retained standard output and error as text blocks with byte counts, and a native `details` disclosure with the rest of the stored record.
 Output is untrusted: it is rendered as text only and its markup characters are escaped in the page and in the hydration data.
 Connection events and denials, and the bindings and grants tables of the SSH hosts page, use the `ssh-events` container and set column minimums to keep short values on one line in the table layout.
-The rows become stacked cards at the container width listed in [Layout breakpoints](#layout-breakpoints).
+The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
 Identifiers wrap at their separators and break mid-word only when no other room remains.
 The page keeps the SSH help topic Tools, which `renderPage` takes as its last argument.
 
@@ -321,7 +321,7 @@ The create form's `bodyFrom` builds the scope from the named tool, instance and 
 The token value reaches the browser only in the response to the create request.
 `submitForm` emits it with the `artium-created-token` event and the dialog writes it directly into its read-only field, keeping the value out of the markup, hydration data and React state.
 The dismissal handler clears the field before reloading the Account page, and the `pagehide` handler clears it on navigation away.
-The Sessions table sits in a `session-list` container and turns into stacked cards at the container width listed in [Layout breakpoints](#layout-breakpoints), so every column and the Revoke action stay visible beside the sidebar.
+The Sessions table sits in a `session-list` container and turns into stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every column and the Revoke action stay visible beside the sidebar.
 
 ## Constraints
 
