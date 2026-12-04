@@ -537,5 +537,13 @@ test('a read-granted role can list states but cannot execute an administrator-en
     const fullSessionRawWrites = await app.inject({ url: '/v1/tools', headers })
     expect(fullSessionRawWrites.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: false,
       instances: [{ name: 'default', readOnly: false }, { name: 'secondary', readOnly: false }] }])
+
+    db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'ha-axi'").run()
+    await setRoleWrites('secondary-writer', true)
+    db.prepare("UPDATE credentials SET enabled = 0 WHERE tool = 'ha-axi'").run()
+    const fullSessionDisabled = await app.inject({ url: '/v1/tools', headers })
+    expect(fullSessionDisabled.json().tools).toMatchObject([{ name: 'ha-axi', readOnly: true, instances: [] }])
+    const disabledRun = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files, instance: 'secondary' })
+    expect(disabledRun.json().error?.code, disabledRun.body).toBe('INSTANCE_DISABLED')
   })
 })

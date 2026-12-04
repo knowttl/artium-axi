@@ -178,9 +178,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       const usableInstances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
         .filter(instance => !visibleInstances || visibleInstances.has(instance.id))
       const readOnlyByPolicy = readOnly ?? (roleScopedFullSession
-        ? (usableInstances.length
-          ? usableInstances.every(instance => instance.readOnly || effectiveInstanceReadOnly!(instance.id))
-          : !(dedicatedWrites && roleWriteGranted(db, userId, adapter.name) || rawWrites && rawApiGranted(db, userId, adapter.name)))
+        ? usableInstances.every(instance => instance.readOnly || effectiveInstanceReadOnly!(instance.id))
         : toolReadOnly(adapter, dedicatedWrites))
       const instances = usableInstances.map(instance => {
         const stored = healthSchema.safeParse(db.prepare(`SELECT status, checked_at AS checkedAt, credential_revision AS credentialRevision,
