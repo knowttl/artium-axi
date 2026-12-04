@@ -269,3 +269,53 @@ export function parseRestArgs(args: readonly string[], input?: RunInput): Parsed
   }
   return { command: 'call', instance: parsedInstance.data, method, rawPath, query, headers, body, timeoutMs, maxResponseBytes, includeHeaders }
 }
+
+const restValueFlags = new Set(['-q', '--query', '-H', '--header', '-d', '--body', '--json', '-f', '--file', '--timeout', '--max-bytes'])
+
+export function scanRestCallCliInput(original: readonly string[]): {
+  args: string[]
+  fileOption?: { index: number, inline: boolean, path: string }
+  useStdin: boolean
+} {
+  const args = [...original]
+  if (args[0] !== 'call' || args.length < 4) return { args, useStdin: false }
+  let fileOption: { index: number, inline: boolean, path: string } | undefined
+  let useStdin = false
+  let bodyCount = 0
+  for (let index = 4; index < args.length; index++) {
+    const token = args[index]
+    if (token === '--help' || token === '-h') return { args: [...original], useStdin: false }
+    if (token === '--stdin') { useStdin = true; bodyCount++; continue }
+    if (token === '--include-headers') continue
+    if (token === '-f' || token === '--file') {
+      args[index] = '--file'
+      if (index + 1 < args.length) {
+        fileOption = { index: index + 1, inline: false, path: args[index + 1] }
+        index++
+      }
+      bodyCount++
+      continue
+    }
+    if (token.startsWith('-f=')) {
+      const path = token.slice(3)
+      args[index] = `--file=${path}`
+      fileOption = { index, inline: true, path }
+      bodyCount++
+      continue
+    }
+    if (token.startsWith('--file=')) {
+      fileOption = { index, inline: true, path: token.slice(7) }
+      bodyCount++
+      continue
+    }
+    if (token === '-d' || token === '--body' || token === '--json') {
+      bodyCount++
+      if (index + 1 < args.length) index++
+      continue
+    }
+    if (token.startsWith('--body=') || token.startsWith('--json=')) { bodyCount++; continue }
+    if (restValueFlags.has(token)) { if (index + 1 < args.length) index++; continue }
+  }
+  if (bodyCount > 1) return { args, useStdin: false }
+  return { args, fileOption, useStdin }
+}

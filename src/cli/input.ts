@@ -10,6 +10,7 @@ import type { RunInput } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, hasHaHelpOption, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
 import { technitiumToolInput } from './technitium-input.js'
+import { scanRestCallCliInput } from '../shared/rest-axi.js'
 
 async function readBounded(stream: Readable, limit: number, stdinAlternative?: string): Promise<Buffer> {
   const chunks: Buffer[] = []
@@ -39,17 +40,25 @@ export async function toolInput(tool: string, original: string[]) {
     const prepared = await technitiumToolInput(original)
     if (prepared) return prepared
   }
+  if (tool === 'rest-axi') {
+    const scanned = scanRestCallCliInput(original)
+    const restInput: RunInput = {}
+    if (scanned.useStdin) {
+      restInput.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin')).toString('utf8')
+    } else if (scanned.fileOption) {
+      const { index, inline, path } = scanned.fileOption
+      if (!path || path === '-') throw new ArtiumError('UNSUPPORTED_INPUT', 'A file flag requires a local file path.')
+      const name = basename(path)
+      const content = await readBounded(createReadStream(path), inputLimits.fileBytes)
+      restInput.files = [{ name, size: content.length, contentBase64: content.toString('base64') }]
+      scanned.args[index] = inline ? `--file=${name}` : name
+    }
+    const request = parseRunRequest({ args: scanned.args, ...restInput })
+    validateFileInput(tool, request.args, request)
+    return request
+  }
   const args = tool === 'gitea-axi' ? normalizeGiteaFileArguments(original) : [...original]
   const input: RunInput = {}
-  if (tool === 'rest-axi' && args[0] === 'call' && !args.some(arg => ['--help', '-h'].includes(arg))) {
-    for (let index = 4; index < args.length; index++) {
-      if (args[index] === '-f') args[index] = '--file'
-      else if (args[index].startsWith('-f=')) args[index] = `--file=${args[index].slice(3)}`
-    }
-    if (args.includes('--stdin')) {
-      input.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin')).toString('utf8')
-    }
-  }
   if (tool === 'proxmox-axi' && args.includes('--protected-input') && !args.includes('--help')) {
     if (process.stdin.isTTY) throw new ArtiumError('UNSUPPORTED_INPUT', 'Pipe a private JSON object with api and secrets fields on stdin.')
     input.stdin = (await readBounded(process.stdin, 65536, '--protected-input with closed stdin')).toString('utf8')

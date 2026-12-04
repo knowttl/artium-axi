@@ -261,6 +261,8 @@ export async function runTool<Credential>(
             requestId: context.requestId,
             clientAddress: context.clientAddress,
             delegationId,
+            delegation: delegation ?? null,
+            delegationReadOnly: readOnly,
             signal: context.signal,
             audit,
           })

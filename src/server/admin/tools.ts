@@ -29,7 +29,7 @@ import { kubernetesProfile, kubernetesWritePolicy } from '../adapters/kubernetes
 import { sshWritePolicy } from '../adapters/ssh.js'
 import { haProfile, haWritePolicy } from '../adapters/ha.js'
 import { restWritePolicy } from '../adapters/rest.js'
-import { restInstanceConfigSchema } from '../../shared/rest-axi.js'
+import { createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema } from '../../shared/rest-axi.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
@@ -106,14 +106,16 @@ const legacySecretFields = {
   'az-axi': ['clientSecret', 'privateKey'],
   'mg-axi': ['clientSecret', 'privateKey'],
   'ha-axi': ['token'],
-  'rest-axi': ['token'],
+  'rest-axi': ['auth'],
 }
 
 export function registerToolAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string, options: ToolAdminOptions): void {
   const { adapters, store, health, credentialProfiles } = options
   registerCertificateAdmin(app, db, audit, authorize, store, health)
-  const schemaFor = (tool: ToolName) => credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
+  const schemaFor = (tool: ToolName) => tool === 'rest-axi'
+    ? (adapters.find(adapter => adapter.name === tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() }))
+    : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
   function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
     const result = schema.safeParse(value)
     if (!result.success) {

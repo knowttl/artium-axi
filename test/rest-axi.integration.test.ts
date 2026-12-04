@@ -12,6 +12,9 @@ import { decode } from '@toon-format/toon'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createApp } from '../src/server/app.js'
 import { createRestAdapter, executeRestRequest, validateAndBuildRestTarget } from '../src/server/adapters/rest.js'
+import { credentialEditor, editorProfile } from '../src/server/admin/credential-form.js'
+import { createDelegation } from '../src/server/auth/delegations.js'
+import { issueRecentAuthTicket } from '../src/server/auth/tokens.js'
 import { createRestInstanceConfigSchema, type RestAuth, type RestInstanceConfig, type ValidatedRestTarget } from '../src/shared/rest-axi.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
@@ -46,14 +49,17 @@ let runner: Awaited<ReturnType<typeof Runner.create>>
 let httpsServer: ReturnType<typeof createHttpsServer>
 let upstreamServer: ReturnType<typeof createHttpServer>
 let upstreamOrigin: string
+let artiumUrl: string
+let caFile: string
 let cliEnv: NodeJS.ProcessEnv
+let adapterInstance: ReturnType<typeof createRestAdapter>
 let upstreamHits: UpstreamRecord[] = []
 let createdItems = new Map<string, { id: string, name: string }>()
 let nextItemId = 1
 
-function runArtiumCli(args: string[], stdinText?: string): Promise<CliOutput> {
+function runArtiumCli(args: string[], stdinText?: string, envOverride: NodeJS.ProcessEnv = cliEnv): Promise<CliOutput> {
   return new Promise(resolve => {
-    const child = execFile(process.execPath, [bundle, ...args], { env: cliEnv, timeout: 15_000, maxBuffer: 5 * 1024 * 1024 },
+    const child = execFile(process.execPath, [bundle, ...args], { env: envOverride, timeout: 15_000, maxBuffer: 5 * 1024 * 1024 },
       (error, stdout, stderr) => {
         const code = error && 'code' in error && typeof error.code === 'number' ? error.code : error ? 1 : 0
         resolve({ exitCode: code, stdout, stderr })
@@ -74,7 +80,7 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end(JSON.stringify({ items: [{ id: '1', name: 'alpha' }, { id: '2', name: 'beta' }], limit: 2 }))
     return
   }
-  if (method === 'GET' && url === '/v1/items?limit=5') {
+  if (method === 'GET' && url.startsWith('/v1/items?limit=5')) {
     reply.writeHead(200, { 'content-type': 'application/json' }); reply.end(JSON.stringify({ items: [], limit: 5 })); return
   }
   if (method === 'POST' && url === '/v1/items') {
@@ -140,25 +146,32 @@ beforeAll(async () => {
     allowPatterns: [], denyPatterns: ['^DELETE /admin/.*$'], docsUrls: ['https://docs.example.test/api-a'],
     openApiUrl: 'https://api.example.test/openapi.json', skill: 'Use /items?limit=2 to list items.', timeoutMs: 10_000, maxResponseBytes: 65_536,
   }, actor, now)
+  store.setInstanceFlags('rest-axi', 'api-a', { readOnly: false }, apiA.id, apiA.revision, actor, now + 1)
   store.createInstance('rest-axi', { name: 'api-b', description: 'Ungranted synthetic API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'CANARY-ungranted' } }, actor, now)
   const noneApi = store.createInstance('rest-axi', { name: 'none-api', description: 'Unauthenticated API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
+  store.setInstanceFlags('rest-axi', 'none-api', { readOnly: false }, noneApi.id, noneApi.revision, actor, now + 1)
   const filteredApi = store.createInstance('rest-axi', { name: 'filtered-api', description: 'Regex filtered API' }, {
     baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' }, allowPatterns: ['^GET /items(/.*)?$'], denyPatterns: ['^GET /items/secret$'],
   }, actor, now)
+  store.setInstanceFlags('rest-axi', 'filtered-api', { readOnly: false }, filteredApi.id, filteredApi.revision, actor, now + 1)
   const boundedApi = store.createInstance('rest-axi', { name: 'bounded-api', description: 'Bounded response API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' }, maxResponseBytes: 1024 }, actor, now)
+  const readonlyApi = store.createInstance('rest-axi', { name: 'readonly-api', description: 'Read-only API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
+  const numericTokenApi = store.createInstance('rest-axi', { name: 'numeric-token-api', description: 'Numeric bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '200' } }, actor, now)
   const disabledApi = store.createInstance('rest-axi', { name: 'disabled-api', description: 'Disabled API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
   store.setInstanceFlags('rest-axi', 'disabled-api', { enabled: false }, disabledApi.id, disabledApi.revision, actor, now + 1)
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, boundedApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, boundedApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
-  app = createApp({ db, audit: new Audit(db), runner, credentialStore: store, resolver: new SharedIdentityResolver(store, db), adapters: [createRestAdapter(db, store, serverEnv)], environment: serverEnv })
+  adapterInstance = createRestAdapter(db, store, serverEnv)
+  app = createApp({ db, audit: new Audit(db), runner, credentialStore: store, resolver: new SharedIdentityResolver(store, db), adapters: [adapterInstance], environment: serverEnv })
   await app.ready()
 
   createTestCertificates(directory, ['localhost'])
+  caFile = join(directory, 'ca.crt')
   httpsServer = createHttpsServer({ key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) }, async (request, reply) => {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(Buffer.from(chunk))
@@ -168,9 +181,10 @@ beforeAll(async () => {
   })
   httpsServer.listen(0, '127.0.0.1')
   await once(httpsServer, 'listening')
+  artiumUrl = `https://localhost:${(httpsServer.address() as AddressInfo).port}`
   cliEnv = {
     PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: join(directory, 'config'),
-    ARTIUM_AXI_URL: `https://localhost:${(httpsServer.address() as AddressInfo).port}`, ARTIUM_AXI_CA_FILE: join(directory, 'ca.crt'),
+    ARTIUM_AXI_URL: artiumUrl, ARTIUM_AXI_CA_FILE: caFile,
   }
   expect((await runArtiumCli(['login', '--username', 'synthetic-user', '--password-stdin'], 'CANARY-local-password')).exitCode).toBe(0)
 })
@@ -282,13 +296,13 @@ test('AC-007: call enforces allowPatterns and denyPatterns against canonicalized
   expect(upstreamHits).toHaveLength(0)
 })
 
-test('AC-008: call bounds large multi-byte UTF-8 JSON responses at maxResponseBytes with truncated true', async () => {
+test('AC-008: call bounds large multi-byte UTF-8 JSON responses at maxResponseBytes without replacement characters', async () => {
   const result = await runArtiumCli(['rest-axi', 'call', 'bounded-api', 'GET', '/large'])
   expect(result.exitCode).toBe(0)
   const parsed = JSON.parse(result.stdout) as { status: number, ok: boolean, truncated: boolean, bytesRead: number, body: unknown }
   expect(parsed).toMatchObject({ status: 200, ok: true, truncated: true, bytesRead: 1024 })
-  expect(typeof parsed.body).toBe('string')
-  expect((parsed.body as string).startsWith('{"payload":"')).toBe(true)
+  expect(parsed.body).toBe(`{"payload":"${'\u2603'.repeat(337)}`)
+  expect(parsed.body as string).not.toContain('\uFFFD')
 })
 
 test('AC-011: call handles 200 malformed JSON, 204 No Content, 404 error payload and Set-Cookie redaction', async () => {
@@ -331,4 +345,101 @@ test('CC-004: call never follows upstream 302 redirects and returns status 302 o
   expect(result.exitCode).toBe(0)
   expect(JSON.parse(result.stdout)).toMatchObject({ status: 302, ok: false })
   expect(upstreamHits.map(hit => hit.url)).toEqual(['/v1/redirect'])
+})
+
+test('delegation scoped to one instance restricts list, describe and call to that instance only', async () => {
+  const created = createDelegation(db, 'synthetic-development-user', {
+    label: 'single-rest-instance',
+    readOnly: true,
+    reusable: true,
+    expiresAt: Date.now() + 60_000,
+    scope: { tools: [{ tool: 'rest-axi', commands: ['list', 'describe', 'call'], instances: ['api-a'] }] },
+  }, [adapterInstance], 'delegation-rest-single')
+  const delegatedEnv: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: join(directory, 'delegated-config'),
+    ARTIUM_AXI_URL: artiumUrl, ARTIUM_AXI_CA_FILE: caFile,
+  }
+  expect((await runArtiumCli(['login', '--token-stdin'], created.token, delegatedEnv)).exitCode).toBe(0)
+
+  const listed = await runArtiumCli(['rest-axi', 'list'], undefined, delegatedEnv)
+  expect(listed.exitCode).toBe(0)
+  expect((JSON.parse(listed.stdout) as { instances: Array<{ name: string }> }).instances.map(item => item.name)).toEqual(['api-a'])
+
+  const deniedDescribe = await runArtiumCli(['rest-axi', 'describe', 'none-api'], undefined, delegatedEnv)
+  expect(deniedDescribe.exitCode).toBe(1)
+  expect((decode(deniedDescribe.stdout) as { error: { code: string } }).error.code).toBe('INSTANCE_NOT_FOUND')
+
+  const deniedCall = await runArtiumCli(['rest-axi', 'call', 'none-api', 'GET', '/public'], undefined, delegatedEnv)
+  expect(deniedCall.exitCode).toBe(1)
+  expect((decode(deniedCall.stdout) as { error: { code: string } }).error.code).toBe('INSTANCE_NOT_FOUND')
+  expect(upstreamHits).toHaveLength(0)
+
+  const allowedCall = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/items', '-q', 'limit=2'], undefined, delegatedEnv)
+  expect(allowedCall.exitCode).toBe(0)
+  expect(upstreamHits).toHaveLength(1)
+})
+
+test('readOnly instance blocks writes before dispatch while allowing reads', async () => {
+  const blockedWrite = await runArtiumCli(['rest-axi', 'call', 'readonly-api', 'POST', '/items', '--json', '{"name":"blocked"}'])
+  expect(blockedWrite.exitCode).toBe(2)
+  expect((decode(blockedWrite.stdout) as { error: { code: string } }).error.code).toBe('FLAG_BLOCKED')
+  expect(upstreamHits).toHaveLength(0)
+
+  const allowedRead = await runArtiumCli(['rest-axi', 'call', 'readonly-api', 'GET', '/public'])
+  expect(allowedRead.exitCode).toBe(0)
+  expect(upstreamHits).toHaveLength(1)
+})
+
+test('inline query values are redacted across all audit rows', async () => {
+  const inlineSecret = 'CANARY-inline-query-val-42'
+  const result = await runArtiumCli(['rest-axi', 'call', 'filtered-api', 'GET', `/items?limit=5&secret=${inlineSecret}`])
+  expect(result.exitCode).toBe(0)
+  const allAudit = JSON.stringify(db.prepare('SELECT * FROM audit').all())
+  expect(allAudit).not.toContain(inlineSecret)
+})
+
+test('flag-shaped body values are passed verbatim without rewriting, file staging or stdin capture', async () => {
+  for (const literal of ['-f', '--stdin', '--file']) {
+    const result = await runArtiumCli(['rest-axi', 'call', 'none-api', 'POST', '/raw-echo', '--body', literal], 'UNEXPECTED-STDIN')
+    expect(result.exitCode).toBe(0)
+    expect((JSON.parse(result.stdout) as { body: string }).body).toBe(`echo:${literal}`)
+  }
+})
+
+test('numeric bearer token matching HTTP status is redacted from upstream data without corrupting JSON envelope', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'numeric-token-api', 'GET', '/echo'])
+  expect(result.exitCode).toBe(0)
+  const parsed = JSON.parse(result.stdout) as { status: number, ok: boolean, body: { raw: string } }
+  expect(parsed.status).toBe(200)
+  expect(parsed.ok).toBe(true)
+  expect(parsed.body.raw).toContain('[redacted]')
+})
+
+test('admin credential editor shape and environment-aware save route accept http:// none and bearer instances', async () => {
+  const editor = credentialEditor('rest-axi', editorProfile('rest-axi'), {}, false)
+  expect(editor.controls.map(control => ({ name: control.name, dataType: control.dataType, secret: control.secret }))).toEqual([
+    { name: 'auth', dataType: 'json', secret: true },
+    { name: 'baseUrl', dataType: 'string', secret: false },
+  ])
+  db.exec("UPDATE users SET administrator = 1 WHERE id = 'synthetic-development-user'")
+  const session = JSON.parse(readFileSync(join(directory, 'config', 'artium-axi', 'session.json'), 'utf8')) as { accessToken: string }
+  const ticket = issueRecentAuthTicket(db, session.accessToken)
+  const toolRow = db.prepare("SELECT revision FROM tools WHERE name = 'rest-axi'").get() as { revision: number }
+  const created = await app.inject({
+    method: 'POST',
+    url: '/v1/admin/tools/rest-axi/instances',
+    headers: { authorization: `Bearer ${session.accessToken}`, 'x-artium-reauth-ticket': ticket.ticket, 'content-type': 'application/json' },
+    payload: {
+      name: 'admin-http-api',
+      description: 'Created via admin API',
+      expectedToolRevision: toolRow.revision,
+      value: { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } },
+    },
+  })
+  expect(created.statusCode).toBe(200)
+  const saved = created.json() as { id: string }
+  db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('synthetic-role', 'rest-axi', ?)").run(saved.id)
+  const callResult = await runArtiumCli(['rest-axi', 'call', 'admin-http-api', 'GET', '/public'])
+  expect(callResult.exitCode).toBe(0)
+  expect((JSON.parse(callResult.stdout) as { body: { public: boolean } }).body.public).toBe(true)
 })

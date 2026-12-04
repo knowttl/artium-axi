@@ -8,6 +8,7 @@ import {
   type RestListEntry, type RestMethod, type ValidatedRestTarget,
 } from '../../shared/rest-axi.js'
 import type { Audit } from '../audit/audit.js'
+import { authorizeDelegatedCall, delegatedInstanceIds, passthroughReadOnly } from '../auth/delegations.js'
 import { instanceGranted } from '../policy/policy.js'
 import { canonicalizePath } from '../policy/raw-api.js'
 import { SecretScanner } from '../runner/scan.js'
@@ -158,6 +159,23 @@ function isJsonContentType(contentType: string | null): boolean {
   return mime === 'application/json' || mime.endsWith('+json')
 }
 
+function scrubValue(value: unknown, secrets: readonly string[]): unknown {
+  if (typeof value === 'string') return scrubRestSecrets(value, secrets)
+  if (Array.isArray(value)) return value.map(item => scrubValue(item, secrets))
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrubRestSecrets(k, secrets), scrubValue(v, secrets)]))
+  }
+  return value
+}
+
+function collectStrings(value: unknown, out: string[]): void {
+  if (typeof value === 'string') { out.push(value); return }
+  if (Array.isArray(value)) { for (const item of value) collectStrings(item, out); return }
+  if (value !== null && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) { out.push(k); collectStrings(v, out) }
+  }
+}
+
 export async function executeRestRequest(
   target: ValidatedRestTarget,
   options: {
@@ -185,28 +203,46 @@ export async function executeRestRequest(
   const fetched = await boundedFetch(new URL(target.url.href), {
     method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes, signal: options.signal,
   })
-  const contentType = fetched.headers.get('content-type')
+  const secrets = collectRestSecrets(config.auth)
+  const rawContentType = fetched.headers.get('content-type')
+  const contentType = rawContentType === null ? null : scrubRestSecrets(rawContentType, secrets)
   let body: unknown = null
   if (fetched.status !== 204 && target.method !== 'HEAD' && fetched.bytesRead > 0) {
-    const decoded = new TextDecoder('utf-8', { fatal: false }).decode(fetched.rawBytes)
-    if (!fetched.truncated && isJsonContentType(contentType)) {
-      try { body = JSON.parse(decoded) } catch { body = decoded }
-    } else body = decoded
+    const decoder = new TextDecoder('utf-8', { fatal: false })
+    const decoded = fetched.truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+    if (!fetched.truncated && isJsonContentType(rawContentType)) {
+      try { body = scrubValue(JSON.parse(decoded), secrets) }
+      catch { body = scrubRestSecrets(decoded, secrets) }
+    } else {
+      body = scrubRestSecrets(decoded, secrets)
+    }
   }
-  const responseHeaders = options.includeHeaders ? Object.fromEntries([...fetched.headers.entries()].map(([k, v]) => [k, k.toLowerCase() === 'set-cookie' ? '[redacted]' : v])) : undefined
+  const responseHeaders = options.includeHeaders
+    ? Object.fromEntries([...fetched.headers.entries()].map(([k, v]) => [k, k.toLowerCase() === 'set-cookie' ? '[redacted]' : scrubRestSecrets(v, secrets)]))
+    : undefined
+  if (secrets.length > 0) {
+    const strings: string[] = []
+    if (contentType !== null) strings.push(contentType)
+    if (responseHeaders) collectStrings(responseHeaders, strings)
+    collectStrings(body, strings)
+    if (new SecretScanner(secrets).scan('stdout', Buffer.from(strings.join('\n'), 'utf8'))) throw new ArtiumError('SECRET_IN_OUTPUT')
+  }
   const envelope: RestCallResponse = {
     status: fetched.status, ok: fetched.status >= 200 && fetched.status < 300, contentType,
     ...(responseHeaders ? { headers: responseHeaders } : {}),
     truncated: fetched.truncated, bytesRead: fetched.bytesRead, body,
   }
-  const secrets = collectRestSecrets(config.auth)
-  const scrubbed = scrubRestSecrets(JSON.stringify(envelope), secrets)
-  if (new SecretScanner(secrets).scan('stdout', Buffer.from(scrubbed, 'utf8'))) throw new ArtiumError('SECRET_IN_OUTPUT')
-  return { response: JSON.parse(scrubbed) as RestCallResponse, serialized: `${scrubbed}\n` }
+  return { response: envelope, serialized: `${JSON.stringify(envelope)}\n` }
 }
 
 export interface RestExecutionContext {
-  requestId: string; clientAddress: string | null; delegationId: string | null; signal?: AbortSignal; audit: Audit
+  requestId: string
+  clientAddress: string | null
+  delegationId: string | null
+  delegation?: { id: string, scopeJson: string, readOnly: boolean, expiresAt: number } | null
+  delegationReadOnly?: boolean
+  signal?: AbortSignal
+  audit: Audit
 }
 
 export interface RestAdapter extends Adapter<RestInstanceConfig> {
@@ -236,24 +272,36 @@ export function createRestAdapter(
     if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
     return parsed.data
   }
-  const grantedEnabled = (userId: string): CredentialInstance[] =>
-    store.listInstances('rest-axi').filter(instance => instance.enabled && instanceGranted(db, userId, 'rest-axi', instance.id))
-  const requireInstance = (userId: string, name: string): CredentialInstance => {
-    const found = grantedEnabled(userId).find(instance => instance.name === name)
+  const grantedEnabled = (userId: string, delegation?: { scopeJson: string } | null, command?: string): CredentialInstance[] => {
+    const scoped = delegatedInstanceIds(delegation, 'rest-axi', command)
+    return store.listInstances('rest-axi').filter(instance =>
+      (!scoped || scoped.has(instance.id)) && instance.enabled && instanceGranted(db, userId, 'rest-axi', instance.id))
+  }
+  const requireInstance = (userId: string, name: string, delegation?: { scopeJson: string } | null, command?: string): CredentialInstance => {
+    const found = grantedEnabled(userId, delegation, command).find(instance => instance.name === name)
     if (!found) throw new ArtiumError('INSTANCE_NOT_FOUND')
     return found
   }
 
-  return {
+  const adapter: RestAdapter = {
     name: 'rest-axi', executable: 'rest-axi', credentialSchema, timeoutMs: restAxiDefaults.timeoutMs,
     blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['call'],
-    sensitiveArguments: () => ({ flags: ['-H', '--header', '-q', '--query', '-d', '--body', '--json'], positions: [] }),
+    sensitiveArguments: args => ({
+      flags: ['-H', '--header', '-q', '--query', '-d', '--body', '--json'],
+      positions: args[0] === 'call' && args[3]?.includes('?') ? [3] : [],
+    }),
     validateArgs(args, input) {
       const parsed = parseRestArgs(args, input)
       if (parsed.command === 'call') canonicalizeRestPath(parsed.rawPath)
       if (parsed.command === 'help') return { help: true }
     },
     classify(args, input) {
+      if (args[0] === 'list') return { command: 'list', effect: 'read' }
+      if (args[0] === 'describe') return { command: 'describe', effect: 'read' }
+      if (args[0] === 'call') {
+        const method = (args[2] ?? '').toUpperCase()
+        return { command: 'call', effect: !method || ['GET', 'HEAD', 'OPTIONS', '--HELP', '-H'].includes(method) ? 'read' : 'write' }
+      }
       const parsed = parseRestArgs(args, input)
       return parsed.command === 'call'
         ? { command: 'call', effect: ['GET', 'HEAD', 'OPTIONS'].includes(parsed.method) ? 'read' : 'write' }
@@ -268,7 +316,7 @@ export function createRestAdapter(
         return jsonResult('Usage: artium-axi rest-axi list | describe <instance> | call <instance> <METHOD> <path> [flags]\n', started)
       }
       if (parsed.command === 'list') {
-        const instances: RestListEntry[] = grantedEnabled(userId).map(instance => {
+        const instances: RestListEntry[] = grantedEnabled(userId, context.delegation, 'list').map(instance => {
           const config = parseConfig(store.readCredential(instance))
           return {
             name: instance.name, description: instance.description, baseUrl: config.baseUrl, authType: config.auth.type,
@@ -279,7 +327,8 @@ export function createRestAdapter(
         return jsonResult(`${JSON.stringify({ instances })}\n`, started)
       }
       if (parsed.command === 'describe') {
-        const instance = requireInstance(userId, parsed.instance)
+        const instance = requireInstance(userId, parsed.instance, context.delegation, 'describe')
+        if (context.delegation) authorizeDelegatedCall(db, userId, context.delegation, adapter, args, input, undefined, instance.id)
         const config = parseConfig(store.readCredential(instance))
         const output: RestDescribeOutput = {
           name: instance.name, description: instance.description, baseUrl: config.baseUrl,
@@ -292,7 +341,15 @@ export function createRestAdapter(
         return jsonResult(`${JSON.stringify(output)}\n`, started, { instance: instance.name, credentialId: instance.id })
       }
       canonicalizeRestPath(parsed.rawPath)
-      const instance = requireInstance(userId, parsed.instance)
+      const instance = requireInstance(userId, parsed.instance, context.delegation, 'call')
+      const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(parsed.method)
+      if (context.delegation) {
+        authorizeDelegatedCall(db, userId, context.delegation, adapter, args, input, undefined, instance.id)
+        if (isWrite && (context.delegationReadOnly || passthroughReadOnly(context.delegation.scopeJson, adapter, 'call', instance.id))) {
+          throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+        }
+      }
+      if (instance.readOnly && isWrite) throw new ArtiumError('FLAG_BLOCKED', 'This REST instance is read-only.')
       const config = parseConfig(store.readCredential(instance))
       validateCallerHeaders(parsed.headers, config.auth)
       const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query })
@@ -316,4 +373,5 @@ export function createRestAdapter(
       return jsonResult(serialized, started, { instance: instance.name, credentialId: instance.id })
     },
   }
+  return adapter
 }
