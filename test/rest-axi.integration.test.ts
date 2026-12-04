@@ -160,6 +160,13 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end(`{"token":"${escaped}"}`)
     return
   }
+  if (method === 'GET' && url === '/v1/duplicate-escaped-json-text') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`{"token":"${escaped}","token":"safe"}`)
+    return
+  }
   if (method === 'GET' && url === '/v1/invalid-utf8-tail') {
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
     reply.end(Buffer.concat([Buffer.alloc(70, 0x78), Buffer.from([0xe2, 0x80])]))
@@ -531,19 +538,27 @@ test('truncated JSON response with Unicode-escaped bearer canary fails closed wi
   expect(result.stderr).not.toContain(bearerSecret.slice(1))
 })
 
-test('JSON-shaped authenticated responses with Unicode-escaped bearer canary fail closed even with text/plain or missing Content-Type', async () => {
-  for (const [instance, route] of [
-    ['bounded-auth-api', '/truncated-escaped-json-text'],
-    ['bounded-auth-api', '/truncated-escaped-json-no-ct'],
-    ['api-a', '/escaped-json-text'],
-  ] as const) {
-    const result = await runArtiumCli(['rest-axi', 'call', instance, 'GET', route])
+test('JSON-shaped authenticated responses with Unicode-escaped bearer canary never leak even with text/plain, missing Content-Type, or duplicate JSON members', async () => {
+  for (const route of ['/truncated-escaped-json-text', '/truncated-escaped-json-no-ct'] as const) {
+    const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', route])
     expect(result.exitCode).toBe(1)
     expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
     expect(result.stdout).not.toContain(bearerSecret.slice(1))
     expect(result.stdout).not.toContain('\\u0043')
     expect(result.stderr).not.toContain(bearerSecret.slice(1))
   }
+  const duplicateMember = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/duplicate-escaped-json-text'])
+  expect(duplicateMember.exitCode).toBe(0)
+  expect((JSON.parse(duplicateMember.stdout) as { body: string }).body).toBe('{"token":"safe"}')
+  expect(duplicateMember.stdout).not.toContain(bearerSecret.slice(1))
+  expect(duplicateMember.stdout).not.toContain('\\u0043')
+  expect(duplicateMember.stderr).not.toContain(bearerSecret.slice(1))
+  const escapedText = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/escaped-json-text'])
+  expect(escapedText.exitCode).toBe(0)
+  expect((JSON.parse(escapedText.stdout) as { body: string }).body).toBe('{"token":"[redacted]"}')
+  expect(escapedText.stdout).not.toContain(bearerSecret.slice(1))
+  expect(escapedText.stdout).not.toContain('\\u0043')
+  expect(escapedText.stderr).not.toContain(bearerSecret.slice(1))
 })
 
 test('completed authenticated text response exceeding maxResponseBytes with an invalid UTF-8 tail fails closed', async () => {
