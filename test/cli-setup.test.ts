@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -17,12 +16,15 @@ import type { ToolName } from '../src/server/store/credential-store.js'
 
 vi.mock('../skill/artium-axi/SKILL.md', () => ({ default: readFileSync('skill/artium-axi/SKILL.md', 'utf8') }))
 
-const execute = promisify(execFile)
 const repoRoot = process.cwd()
 const directory = mkdtempSync(join(tmpdir(), "artium-setup-$&-$`-$'-$$-"))
 const bundle = join(directory, 'standalone.mjs')
+const subprocessMarker = { ARTIUM_TEST_FIXTURE: 'cli-setup' }
+const activeSubprocesses = new Set<ChildProcess>()
 let granted: ToolName[] = []
 let skillResponse: unknown
+let onSkillsServed: (() => void) | undefined
+let verifiedShellInvocation: string | undefined
 let url: string
 const sessions = new Map<string, string>()
 const server = createServer((request, reply) => {
@@ -32,7 +34,9 @@ const server = createServer((request, reply) => {
   }
   reply.setHeader('content-type', 'application/json')
   reply.end(JSON.stringify(skillResponse ?? { skills: granted.map(name => ({ name,
-    content: loadToolSkill(name, join(repoRoot, toolSkillPaths[name].replace(/^\/opt\//, ''))) })) }))
+    content: loadToolSkill(name, join(repoRoot, toolSkillPaths[name].replace(/^\/opt\//, ''))) })) }), () => {
+    onSkillsServed?.()
+  })
 })
 beforeAll(async () => {
   copyClientInput('bundle', bundle)
@@ -40,8 +44,10 @@ beforeAll(async () => {
   await once(server, 'listening')
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
 })
-beforeEach(() => { granted = []; skillResponse = undefined })
+beforeEach(() => { granted = []; skillResponse = undefined; onSkillsServed = undefined })
 afterAll(async () => {
+  for (const child of activeSubprocesses) killSubprocess(child, 'SIGKILL')
+  activeSubprocesses.clear()
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
   rmSync(directory, { recursive: true, force: true })
 })
@@ -96,22 +102,128 @@ test.skipIf(process.platform !== 'win32')('Windows setup installs labelled Power
     vi.unstubAllEnvs()
   }
 })
-async function cli(home: string, args: string[], executable = bundle, claudeConfigDir?: string, piAgentDir?: string) {
+function killSubprocess(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM') {
+  if (child.pid !== undefined && process.platform !== 'win32') {
+    try { process.kill(-child.pid, signal) } catch {}
+  }
+  if (child.exitCode === null && child.signalCode === null) {
+    try { child.kill(signal) } catch {}
+  }
+}
+
+function runSubprocess(
+  command: string,
+  args: string[],
+  options: { cwd?: string, env: NodeJS.ProcessEnv, timeout: number, startDeadlineAfter?: Promise<void> },
+): Promise<{ stdout: string, stderr: string, code: number }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      detached: process.platform !== 'win32',
+      env: { ...options.env, ...subprocessMarker },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    activeSubprocesses.add(child)
+    let stdout = ''
+    let stderr = ''
+    let settled = false
+    let timedOut = false
+    let deadlineTimer: NodeJS.Timeout | undefined
+    let safetyTimer: NodeJS.Timeout | undefined
+    let forceKillTimer: NodeJS.Timeout | undefined
+    const clearTimers = () => {
+      if (deadlineTimer !== undefined) clearTimeout(deadlineTimer)
+      if (safetyTimer !== undefined) clearTimeout(safetyTimer)
+      if (forceKillTimer !== undefined) clearTimeout(forceKillTimer)
+    }
+    const triggerTimeout = (elapsedMs: number) => {
+      if (settled || timedOut) return
+      timedOut = true
+      killSubprocess(child, 'SIGTERM')
+      forceKillTimer = setTimeout(() => killSubprocess(child, 'SIGKILL'), 1_000)
+      child.once('close', (_code, signal) => {
+        if (settled) return
+        settled = true
+        clearTimers()
+        activeSubprocesses.delete(child)
+        reject(Object.assign(
+          new Error(`Subprocess timed out after ${elapsedMs}ms: ${command}`),
+          { code: 'ETIMEDOUT', killed: true, signal: signal ?? 'SIGTERM', stdout, stderr },
+        ))
+      })
+    }
+    if (options.startDeadlineAfter) {
+      safetyTimer = setTimeout(() => triggerTimeout(10_000), 10_000)
+      options.startDeadlineAfter.then(() => {
+        if (settled || timedOut) return
+        deadlineTimer = setTimeout(() => triggerTimeout(options.timeout), options.timeout)
+      }, () => {})
+    } else {
+      deadlineTimer = setTimeout(() => triggerTimeout(options.timeout), options.timeout)
+    }
+    child.stdout.setEncoding('utf8')
+    child.stderr.setEncoding('utf8')
+    child.stdout.on('data', chunk => { stdout += chunk })
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.once('error', error => {
+      if (settled) return
+      settled = true
+      clearTimers()
+      activeSubprocesses.delete(child)
+      reject(error)
+    })
+    child.once('close', (code, signal) => {
+      if (settled || timedOut) return
+      settled = true
+      clearTimers()
+      activeSubprocesses.delete(child)
+      if (code === 0) {
+        resolve({ stdout, stderr, code: 0 })
+      } else {
+        reject(Object.assign(
+          new Error(`Subprocess exited with code ${code ?? 'null'}: ${command}`),
+          { code: code ?? 1, signal, stdout, stderr },
+        ))
+      }
+    })
+  })
+}
+
+function sessionEnv(home: string, claudeConfigDir?: string, piAgentDir?: string): NodeJS.ProcessEnv {
   if (!sessions.has(home)) {
     const config = mkdtempSync(join(directory, 'session-'))
     sessions.set(home, config)
     new SessionStore(url, join(config, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: 'CANARY-access',
       refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
   }
+  return {
+    PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: sessions.get(home), ARTIUM_AXI_URL: url,
+    ARTIUM_AXI_TEST_HTTP: '1', CLAUDE_CONFIG_DIR: claudeConfigDir, PI_CODING_AGENT_DIR: piAgentDir,
+    OPENCODE_CONFIG_DIR: join(home, '.config/opencode'),
+  }
+}
+
+async function cli(home: string, args: string[], executable = bundle, claudeConfigDir?: string, piAgentDir?: string) {
   const result = await runInProcessCli(args, {
     cwd: directory,
     executable,
     timeout: 10_000,
-    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: sessions.get(home), ARTIUM_AXI_URL: url,
-      ARTIUM_AXI_TEST_HTTP: '1', CLAUDE_CONFIG_DIR: claudeConfigDir, PI_CODING_AGENT_DIR: piAgentDir,
-      OPENCODE_CONFIG_DIR: join(home, '.config/opencode') },
+    env: sessionEnv(home, claudeConfigDir, piAgentDir),
   })
   return { stdout: result.stdout, stderr: result.stderr, code: result.code }
+}
+
+function cliSubprocess(
+  home: string,
+  args: string[],
+  options: { executable?: string, timeout?: number, startDeadlineAfter?: Promise<void> } = {},
+) {
+  return runSubprocess(process.execPath, [options.executable ?? bundle, ...args], {
+    cwd: directory,
+    timeout: options.timeout ?? 10_000,
+    startDeadlineAfter: options.startDeadlineAfter,
+    env: sessionEnv(home),
+  })
 }
 
 test.each([
@@ -146,12 +258,29 @@ test.each([
   for (const tool of ['artium-axi', ...toolSchema.options]) {
     const content = read(join(target, location, tool, 'SKILL.md'))
     expect(content).toContain('in place of `artium-axi` in every example')
-    const invocation = content.match(process.platform === 'win32' ? /```powershell\n([^\n]+)\n```/ : /```sh\n([^\n]+)\n```/)![1]
-    const result = await execute(process.platform === 'win32' ? 'powershell.exe' : 'sh',
-      process.platform === 'win32' ? ['-NoProfile', '-Command', `${invocation} --help`] : ['-c', `${invocation} --help`],
-      { cwd: directory, timeout: 10_000, env: { PATH: process.env.PATH, HOME: target, USERPROFILE: target } })
-    expect(result.stderr).toBe('')
-    expect(result.stdout).toContain('usage: artium-axi')
+    const match = content.match(process.platform === 'win32' ? /```powershell\n([^\n]+)\n```/ : /```sh\n([^\n]+)\n```/)
+    expect(match).not.toBeNull()
+    const invocation = match![1]
+    if (verifiedShellInvocation === undefined) {
+      const result = await runSubprocess(process.platform === 'win32' ? 'powershell.exe' : 'sh',
+        process.platform === 'win32' ? ['-NoProfile', '-Command', `${invocation} --help`] : ['-c', `${invocation} --help`],
+        { cwd: directory, timeout: 10_000, env: { PATH: process.env.PATH, HOME: target, USERPROFILE: target } })
+      expect(result.code).toBe(0)
+      expect(result.stderr).toBe('')
+      expect(result.stdout).toContain('usage: artium-axi')
+      verifiedShellInvocation = invocation
+    } else {
+      expect(invocation).toBe(verifiedShellInvocation)
+      const result = await runInProcessCli(['--help'], {
+        cwd: directory,
+        executable: bundle,
+        timeout: 10_000,
+        env: { PATH: process.env.PATH, HOME: target, USERPROFILE: target },
+      })
+      expect(result.code).toBe(0)
+      expect(result.stderr).toBe('')
+      expect(result.stdout).toContain('usage: artium-axi')
+    }
   }
 })
 
@@ -375,7 +504,7 @@ test.each(['edited', 'unmanaged'])('a later %s tool skill refuses the entire ins
 
 test('setup without a signed-in session writes no host files', async () => {
   const target = home()
-  await expect(execute(process.execPath, [bundle, 'setup', '--host', 'codex'], {
+  await expect(runSubprocess(process.execPath, [bundle, 'setup', '--host', 'codex'], {
     env: { PATH: process.env.PATH, HOME: target, USERPROFILE: target, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, timeout: 10_000,
   })).rejects.toMatchObject({ code: 1, stdout: expect.stringContaining('TOKEN_INVALID') })
   expect(readdirSync(target)).toEqual([])
@@ -391,9 +520,30 @@ test('invalid skill snapshots refuse installation before writing the base skill'
 test('setup installs every granted tool with one compact output row per skill', async () => {
   const target = home()
   granted = ['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi', 'ldap-axi']
-  const result = await cli(target, ['setup', '--host', 'codex'])
+  const result = await cliSubprocess(target, ['setup', '--host', 'codex'])
   expect(result).toMatchObject({ code: 0, stderr: '' })
   expect(result.stdout.trim().split('\n')).toEqual(['skills[6]{name,status}:',
     '  artium-axi,installed', '  falcon-axi,installed', '  vectra-axi,installed', '  az-axi,installed', '  mg-axi,installed', '  ldap-axi,installed'])
   expect(readdirSync(join(target, '.agents/skills')).sort()).toEqual(['artium-axi', ...granted].sort())
+  expect(activeSubprocesses.size).toBe(0)
+})
+
+test.skipIf(process.platform === 'win32')('authenticated setup subprocess stops within its parent deadline when a skill path blocks on a FIFO', async () => {
+  const target = home()
+  const skillPath = join(target, '.agents/skills/artium-axi/SKILL.md')
+  mkdirSync(dirname(skillPath), { recursive: true })
+  execFileSync('mkfifo', [skillPath])
+  let skillsObserved = false
+  const skillsServed = new Promise<void>(resolve => {
+    onSkillsServed = () => {
+      skillsObserved = true
+      resolve()
+    }
+  })
+  await expect(cliSubprocess(target, ['setup', '--host', 'codex'], {
+    timeout: 500,
+    startDeadlineAfter: skillsServed,
+  })).rejects.toMatchObject({ code: 'ETIMEDOUT', killed: true })
+  expect(skillsObserved).toBe(true)
+  expect(activeSubprocesses.size).toBe(0)
 })
