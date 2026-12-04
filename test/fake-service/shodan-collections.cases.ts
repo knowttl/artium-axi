@@ -80,7 +80,7 @@ test.each([
       expect(JSON.parse(collected.stdout)).toMatchObject(result)
       const collectionId = /collection: ([a-f0-9-]{36})/.exec(collected.stderr)?.[1]
       const rows = db.prepare("SELECT event, credential_id, instance FROM audit WHERE request_id = ? AND event IN ('run-start', 'run-terminal') ORDER BY id").all(collectionId)
-      const credentialId = store.findCredential('shodan-axi')!.id
+      const credentialId = credential.id
       expect(rows).toEqual([
         { event: 'run-start', credential_id: credentialId, instance: 'default' },
         { event: 'run-terminal', credential_id: credentialId, instance: 'default' },

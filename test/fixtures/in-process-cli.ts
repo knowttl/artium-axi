@@ -61,19 +61,23 @@ export function runInProcessCli(args: string[], options: InProcessCliOptions): P
         return true
       }) as typeof process.stdout.write
     const argv = [process.execPath, options.executable ?? inject('clientInputs').bundle, ...args]
-    for (const key of Object.keys(process.env)) delete process.env[key]
-    for (const [key, value] of Object.entries(options.env)) {
-      if (value !== undefined) process.env[key] = value
-    }
-    process.argv = argv
-    process.exitCode = undefined
-    if (options.cwd !== undefined) process.chdir(options.cwd)
-    process.stdout.write = capture('stdout', savedStdoutWrite)
-    process.stderr.write = capture('stderr', savedStderrWrite)
-    Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
-    Object.defineProperty(process.stderr, 'isTTY', { value: false, configurable: true })
-    Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
+    let changedCwd = false
     try {
+      for (const key of Object.keys(process.env)) delete process.env[key]
+      for (const [key, value] of Object.entries(options.env)) {
+        if (value !== undefined) process.env[key] = value
+      }
+      process.argv = argv
+      process.exitCode = undefined
+      if (options.cwd !== undefined) {
+        process.chdir(options.cwd)
+        changedCwd = true
+      }
+      process.stdout.write = capture('stdout', savedStdoutWrite)
+      process.stderr.write = capture('stderr', savedStderrWrite)
+      Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
+      Object.defineProperty(process.stderr, 'isTTY', { value: false, configurable: true })
+      Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
       await ioStorage.run(captured, () => runCli(args))
       return { stdout: captured.stdout, stderr: captured.stderr, code: Number(process.exitCode ?? 0), argv }
     } finally {
@@ -85,7 +89,7 @@ export function runInProcessCli(args: string[], options: InProcessCliOptions): P
       else delete (process.stderr as { isTTY?: boolean }).isTTY
       process.stdout.write = savedStdoutWrite
       process.stderr.write = savedStderrWrite
-      if (options.cwd !== undefined) process.chdir(savedCwd)
+      if (changedCwd) process.chdir(savedCwd)
       process.exitCode = savedExitCode
       process.argv = savedArgv
       for (const key of Object.keys(process.env)) delete process.env[key]

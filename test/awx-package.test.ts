@@ -61,6 +61,25 @@ test.each([
     const adapter = createAwxAdapter({ getCredential: async () => ({ origin: 'https://controller.example', token: 'CANARY-awx-token' }) })
     const call = await adapter.prepare([...command, 'synthetic', ...(attached ? [`--${flag}=${value}`] : [`--${flag}`, value]), '--confirm', '--help'],
       { id: 'synthetic', tool: 'awx-axi' })
+    const useRunner = command[0] === 'inventory' && command[1] === 'host-create' && value === '{}' && attached
+    if (useRunner) {
+      const bin = join(directory, 'opt/tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js')
+      const expected = spawnSync(process.execPath, [bin, ...command, '--help'], { encoding: 'utf8' })
+      const args = call.executable === process.execPath
+        ? call.args.map((arg, index) => index === 3 ? join(directory, 'opt/tools/node_modules/.bin/awx-axi') : arg)
+        : [bin, ...call.args]
+      const runner = await Runner.create(join(directory, 'opt/artium/calls'))
+      try {
+        const result = await runner.run('synthetic', process.execPath, args, call.environment, call.secrets, call.limits, {}, call.files)
+        expect(expected.status, expected.stderr).toBe(0)
+        expect(result.exitCode, result.stderr).toBe(0)
+        expect(result.stdout).toBe(expected.stdout)
+        expect(result.stdout).toContain(`awx-axi ${command.join(' ')}`)
+        expect(call.effect).toBe('read')
+        expect(call.args).toEqual([...command, '--help'])
+      } finally { await runner.shutdown() }
+      return
+    }
     const expected = await runAwxInProcess([...command, '--help'])
     const result = await runAwxInProcess(call.args, call.environment)
     expect(expected.exitCode, expected.stderr).toBe(0)
