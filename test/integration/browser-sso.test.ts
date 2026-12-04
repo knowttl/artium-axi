@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { createAppShell } from '../../src/server/app.js'
+import { ArtiumError } from '../../src/shared/errors.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
-import { readBrowserSession } from '../../src/server/auth/sessions.js'
 import { authDefaults, ssoDefaults, deviceDefaults, tokenDefaults } from '../../src/server/config.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -21,7 +21,8 @@ import { delegationPaused, exchangeDelegation, hashToken, requireRecentAuth, ver
 
 let directory: string
 let db: Database.Database
-let app: ReturnType<typeof createApp>
+let shell: ReturnType<typeof createAppShell>
+let app: ReturnType<typeof createAppShell>['app']
 let fake: Awaited<ReturnType<typeof seedBrowserSso>>
 let credentials: ProviderCredentials
 const headers = { host: 'localhost', 'x-forwarded-proto': 'https' }
@@ -33,10 +34,23 @@ beforeEach(async () => {
   await seedToolUser(db)
   credentials = new ProviderCredentials(db, key)
   fake = await seedBrowserSso(db, credentials, 'https://localhost/auth/sso/synthetic-entra/callback')
-  app = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
+  shell = createAppShell({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
     adapters: [], resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db), providerCredentials: credentials,
     ssoFetch: fake.fetch })
+  shell.mount({ name: 'test-session-probe', prefixes: ['/admin/test-session'], register(s) {
+    s.app.get('/admin/test-session', async (r, reply) => {
+      try { return s.services.readBrowserSession(r) }
+      catch (error) { if (error instanceof ArtiumError) return reply.code(401).send({ code: error.code }); throw error }
+    })
+  } })
+  app = shell.app
 })
+
+async function readSession(token: string) {
+  const res = await app.inject({ method: 'GET', url: '/admin/test-session', headers: { ...headers, cookie: `${browserCookie}=${token}` } })
+  if (res.statusCode !== 200) throw new ArtiumError(res.json().code)
+  return res.json()
+}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -82,8 +96,8 @@ test('SSO reauth requires a new provider login and updates only the initiating s
   expect(response.statusCode).toBe(200)
   expect(response.body).toContain('/reauth?complete=1')
   expect(response.cookies.some(cookie => cookie.name === browserCookie || cookie.name === '_csrf')).toBe(false)
-  expect(readBrowserSession(db, first).reauthenticated_at).not.toBeNull()
-  expect(readBrowserSession(db, second).reauthenticated_at).toBeNull()
+  expect((await readSession(first)).reauthenticated_at).not.toBeNull()
+  expect((await readSession(second)).reauthenticated_at).toBeNull()
   expect(db.prepare("SELECT authentication_method, provider_id, subject, user_id FROM audit WHERE event = 'reauth'").get())
     .toEqual({ authentication_method: 'sso', provider_id: 'synthetic-entra', subject: `${syntheticTenant}:${syntheticObject}`, user_id: 'synthetic-browser-sso' })
   expect((await finish(transaction)).body).toContain('SSO_STATE_INVALID')
@@ -109,7 +123,7 @@ test.each([
   fake.token.claims = { auth_time: value }
   const response = await finish(await start(ssoStart + '?reauth=1', sessionToken))
   expect(response.body).toContain('SSO_TOKEN_INVALID')
-  expect(readBrowserSession(db, sessionToken).reauthenticated_at).toBeNull()
+  expect((await readSession(sessionToken)).reauthenticated_at).toBeNull()
   expect(db.prepare("SELECT event, outcome FROM audit ORDER BY id DESC LIMIT 1").get()).toEqual({ event: 'reauth', outcome: 'SSO_TOKEN_INVALID' })
 })
 
@@ -117,7 +131,7 @@ test('SSO reauth refuses a different identity without changing the signed-in use
   const sessionToken = await signedIn()
   fake.token.claims = { oid: '44444444-4444-4444-8444-444444444444' }
   expect((await finish(await start(ssoStart + '?reauth=1', sessionToken))).body).toContain('SSO_TOKEN_INVALID')
-  expect(readBrowserSession(db, sessionToken)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
+  expect(await readSession(sessionToken)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
 })
 
 test.each(['revoked', 'expired', 'identity changed', 'user disabled', 'audit unavailable'])('SSO reauth cannot authorize a session after %s', async failure => {
@@ -138,7 +152,7 @@ test('SSO reauth cannot start without its session or use an invitation', async (
 })
 
 async function signOut(sessionToken: string, providerLogout = false) {
-  const cookie = `${browserCookie}=${sessionToken}; _csrf=${readBrowserSession(db, sessionToken).csrf_token}`
+  const cookie = `${browserCookie}=${sessionToken}; _csrf=${(await readSession(sessionToken)).csrf_token}`
   const page = await app.inject({ url: '/account', headers: { ...headers, cookie } })
   const csrf = /name="_csrf" value="([^"]+)"/.exec(page.body)![1]!
   return app.inject({ method: 'POST', url: '/logout', headers: { ...headers, origin: 'https://localhost',
@@ -156,7 +170,7 @@ test('optional provider sign-out revokes the local session before offering the d
   expect(destination.pathname).toBe(`/${syntheticTenant}/v2.0/logout`)
   expect(destination.searchParams.get('post_logout_redirect_uri')).toBe('https://localhost/login')
   expect(destination.searchParams.get('client_id')).toBe('33333333-3333-4333-8333-333333333333')
-  expect(() => readBrowserSession(db, sessionToken)).toThrow()
+  await expect(readSession(sessionToken)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
   expect(db.prepare('SELECT revoked_at FROM session_families').get()).toMatchObject({ revoked_at: expect.any(Number) })
   expect(db.prepare("SELECT event, outcome FROM audit ORDER BY id DESC LIMIT 1").get()).toEqual({ event: 'sign-out', outcome: 'success' })
 })
@@ -164,7 +178,7 @@ test('optional provider sign-out revokes the local session before offering the d
 test('ordinary sign-out stays in artium', async () => {
   const sessionToken = await signedIn()
   expect((await signOut(sessionToken)).headers.location).toBe('/login')
-  expect(() => readBrowserSession(db, sessionToken)).toThrow()
+  await expect(readSession(sessionToken)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
 })
 
 test('provider failure leaves artium signed out and explains the remaining provider session', async () => {
@@ -174,7 +188,7 @@ test('provider failure leaves artium signed out and explains the remaining provi
   expect(response.statusCode).toBe(200)
   expect(response.body).not.toContain('action="/theme"')
   expect(response.body).toContain('provider session may still be active')
-  expect(() => readBrowserSession(db, sessionToken)).toThrow()
+  await expect(readSession(sessionToken)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
 })
 
 async function finish(transaction: Awaited<ReturnType<typeof start>>) {
@@ -202,7 +216,7 @@ test('certificate-authenticated SSO issues an artium session without persisting 
   expect(response.statusCode).toBe(200)
   const cookie = response.cookies.find(cookie => cookie.name === browserCookie)!
   expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Strict' })
-  expect(readBrowserSession(db, cookie.value)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
+  expect(await readSession(cookie.value)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
   expect(db.prepare('SELECT count(*) AS count FROM tokens').get()).toEqual({ count: 0 })
   expect(db.prepare('SELECT authentication_method, provider_id, subject, user_id, outcome FROM audit').all()).toEqual([
     { authentication_method: 'sso', provider_id: 'synthetic-entra', subject: `${syntheticTenant}:${syntheticObject}`, user_id: 'synthetic-browser-sso', outcome: 'success' },
@@ -370,7 +384,7 @@ test('local link preserves user id, name, administrator and direct roles, remove
   expect((await finish(await start(invite.claimPath))).statusCode).toBe(200)
   expect(db.prepare('SELECT username, display_name, password_hash, source, must_change, break_glass FROM users WHERE id = ?').get(userId))
     .toEqual({ username: 'synthetic-user', display_name: 'Synthetic User', password_hash: null, source: 'sso', must_change: 0, break_glass: 0 })
-  expect(() => readBrowserSession(db, session.id)).toThrow()
+  await expect(readSession(session.id)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
   expect(() => verifyAccessToken(db, token)).toThrow()
   expect(db.prepare('SELECT user_id FROM identities WHERE subject = ?').get(`${syntheticTenant}:44444444-4444-4444-8444-444444444444`)).toEqual({ user_id: userId })
   expect(db.prepare("SELECT event FROM audit WHERE event = 'identity-link'").get()).toEqual({ event: 'identity-link' })
@@ -606,4 +620,28 @@ test('revoking the approving browser session prevents CLI collection', async () 
     payload: { _csrf: browser.csrf, code: device.userCode, decision: 'approve' } })
   db.prepare('UPDATE sessions SET revoked_at = ?').run(Date.now())
   expect((await app.inject({ method: 'POST', url: '/v1/auth/device/poll', payload: { deviceCode: device.deviceCode } })).json().error.code).toBe('TOKEN_INVALID')
+})
+
+test('replacing the session cookie after browser guards cannot satisfy device approval proof', async () => {
+  let swapTo: string | null = null
+  app.addHook('preHandler', async request => {
+    if (swapTo && request.url.startsWith('/device')) request.cookies[browserCookie] = swapTo
+  })
+  const device = await deviceRequest()
+  const fresh = await deviceBrowser(device.userCode)
+  const freshToken = fresh.headers.cookie.split('; ').find(part => part.startsWith(`${browserCookie}=`))!.slice(browserCookie.length + 1)
+  const otherToken = await signedIn()
+  const otherCsrfCookie = (await readSession(otherToken)).csrf_token
+  const otherCookie = `${browserCookie}=${otherToken}; _csrf=${otherCsrfCookie}`
+  const accountPage = await app.inject({ url: '/account', headers: { ...headers, cookie: otherCookie } })
+  const otherCsrf = /name="_csrf" value="([^"]+)"/.exec(accountPage.body)![1]!
+  swapTo = freshToken
+  const page = await app.inject({ url: '/device?code=' + device.userCode, headers: { ...headers, cookie: otherCookie } })
+  expect(page.body).toContain('Confirm your identity with a fresh provider sign-in')
+  expect(page.body).not.toContain('name="decision" value="approve"')
+  const approval = await app.inject({ method: 'POST', url: '/device', headers: { ...headers, origin: 'https://localhost', cookie: otherCookie },
+    payload: { _csrf: otherCsrf, code: device.userCode, decision: 'approve' } })
+  expect(approval.statusCode).toBe(400)
+  expect(approval.body).toContain('DEVICE_CODE_INVALID')
+  expect((await app.inject({ method: 'POST', url: '/v1/auth/device/poll', payload: { deviceCode: device.deviceCode } })).json()).toEqual({ status: 'pending' })
 })

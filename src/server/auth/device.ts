@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
-import type { BrowserShell } from '../shell.js'
+import type { BrowserSessionProof, BrowserShell } from '../shell.js'
 import { devicePollSchema, deviceUserCodeSchema, ssoReauthSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -10,18 +10,17 @@ import { deviceDefaults } from '../config.js'
 import { renderAuthPage } from '../admin/render-page.js'
 import type { AuthBlock } from '../../views/auth.js'
 import { AuthRateLimits } from './attempts.js'
-import { browserCookie } from './browser.js'
-import { browserIdentity, readBrowserSession } from './sessions.js'
+import { browserIdentity } from './sessions.js'
 import { hashToken, issueLoginTokens, issueRecentAuthTicket } from './tokens.js'
 
 type Request = { userCode: string, address: string, createdAt: number, expiresAt: number,
-  nextPollAt: number, proof?: string, approved?: string, denied?: boolean,
+  nextPollAt: number, proof?: string, approved?: BrowserSessionProof, denied?: boolean,
   reauth?: { tokenHash: string, userId: string } }
 
 // Bounded process-local approvals. Restart invalidates all outstanding requests.
 // Only hashes of device secrets are retained; browser proofs never leave the server.
 export function registerDevice(shell: BrowserShell, db: Database.Database, audit: Audit) {
-  const { app } = shell
+  const { app, services: { readBrowserSession, captureBrowserSession } } = shell
   const requests = new Map<string, Request>()
   const creationLimits = new AuthRateLimits()
   const entryLimits = new AuthRateLimits()
@@ -38,8 +37,8 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     return db.prepare('SELECT id, name FROM sso_providers WHERE enabled = 1 ORDER BY name, id')
       .all() as { id: string, name: string }[]
   }
-  function approver(token: string) {
-    const current = readBrowserSession(db, token)
+  function approver(proof: BrowserSessionProof) {
+    const current = proof.read()
     const identity = browserIdentity(db, current)
     if (!providers().some(provider => provider.id === identity.provider_id)) throw new ArtiumError('SSO_PROVIDER_ERROR')
     return current
@@ -68,8 +67,8 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     row.nextPollAt = Date.now() + deviceDefaults.intervalMs
     return row
   }
-  function confirm(row: Request, token: string) {
-    const current = approver(token)
+  function confirm(row: Request, proof: BrowserSessionProof) {
+    const current = approver(proof)
     if (row.reauth && row.reauth.userId !== current.user_id) throw new ArtiumError('SSO_TOKEN_INVALID')
     return current
   }
@@ -104,10 +103,8 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     const code = input.data.code
     const row = byUserCode(code)
     let current
-    if (request.cookies[browserCookie]) {
-      try { current = readBrowserSession(db, request.cookies[browserCookie]!) }
-      catch (error) { if (!(error instanceof ArtiumError)) throw error }
-    }
+    try { current = readBrowserSession(request) }
+    catch (error) { if (!(error instanceof ArtiumError)) throw error }
     const details: AuthBlock[] = [
       { kind: 'text', parts: ['Approve only if you just ', ...row.reauth ? ['requested identity confirmation'] : ['ran ', { code: 'artium-axi login --sso' }], ' on a device you control and the code matches your terminal.'] },
       { kind: 'code', value: code },
@@ -115,7 +112,7 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
         { label: 'Grants', value: row.reauth ? 'Identity confirmation for privileged CLI operations' : 'Your tools, for up to 8 hours' }] },
       { kind: 'text', hint: true, parts: ['Never approve a code someone sent you.'] },
     ]
-    const proved = current && row.proof === hashToken(request.cookies[browserCookie]!)
+    const proved = current && row.proof === current.id
     const csrf = reply.generateCsrf()
     let actions: AuthBlock[] = [{ kind: 'banner', status: 'success', text: 'This request is already approved. Return to your terminal.' }]
     if (!row.approved && proved) {
@@ -134,14 +131,14 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     const input = z.strictObject({ code: deviceUserCodeSchema, decision: z.enum(['approve', 'deny']) }).safeParse(request.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')
     const row = byUserCode(input.data.code)
-    const token = request.cookies[browserCookie] ?? ''
-    const current = confirm(row, token)
-    if (row.proof !== hashToken(token) || row.approved) throw new ArtiumError('DEVICE_CODE_INVALID')
+    const approved = captureBrowserSession(request)
+    const current = confirm(row, approved)
+    if (row.proof !== current.id || row.approved) throw new ArtiumError('DEVICE_CODE_INVALID')
     const denied = input.data.decision === 'deny'
     audit.record({ event: denied ? 'device-deny' : 'device-approve', userId: current.user_id, tool: null,
       outcome: 'success', requestId: request.id, clientAddress: request.ip, requestingAddress: row.address })
     if (denied) row.denied = true
-    else row.approved = token
+    else row.approved = approved
     return renderAuthPage(reply, { title: denied ? 'Request denied' : 'Request approved', helpTopic: 'CLI approval',
       description: denied ? 'No CLI access was granted.' : 'Return to your terminal.', mark: denied ? { icon: 'x', tone: 'neutral' } : { icon: 'check', tone: 'ok' },
       blocks: [{ kind: 'buttons', buttons: [{ label: 'Your account', tone: 'secondary', href: '/account' }] }] }, current)
@@ -169,10 +166,11 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
       const row = byUserCode(code)
       if (row.approved) throw new ArtiumError('DEVICE_CODE_INVALID')
     },
-    signedIn(code: string, sessionToken: string) {
+    signedIn(code: string, userId: string, providerId: string, sessionToken: string) {
       const row = byUserCode(code)
       if (row.approved) throw new ArtiumError('DEVICE_CODE_INVALID')
-      confirm(row, sessionToken)
+      if (!providers().some(provider => provider.id === providerId)) throw new ArtiumError('SSO_PROVIDER_ERROR')
+      if (row.reauth && row.reauth.userId !== userId) throw new ArtiumError('SSO_TOKEN_INVALID')
       row.proof = hashToken(sessionToken)
     },
   }

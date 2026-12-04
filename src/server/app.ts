@@ -17,7 +17,7 @@ import { registerProxmoxStreams } from './proxmox-streams.js'
 import type { ProxmoxAdapter } from './adapters/proxmox.js'
 import { loginSchema, reauthSchema, refreshSchema } from '../shared/api.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
-import { readBrowserSession, recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
+import { recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { registerAdmin } from './admin/api.js'
 import { registerConfirmationGate } from './admin/confirmation.js'
 import { registerOverviewPage } from './admin/overview.js'
@@ -94,7 +94,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       if (request.url.startsWith('/v1/')) return reply.send(errorResponse(failure, request.id))
       let current: BrowserSession | undefined
       if (request.cookies[browserCookie]) {
-        try { current = readBrowserSession(db, request.cookies[browserCookie]!) }
+        try { current = browserShell.services.readBrowserSession(request) }
         catch (error) { if (!(error instanceof ArtiumError)) throw error }
       }
       const [href, label] = !current ? ['/login', 'Sign in'] : current.must_change ? ['/password', 'Change password'] : current.administrator ? ['/admin', 'Overview'] : ['/account', 'Your account']
@@ -314,7 +314,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     let userId: string | null = null
     try {
       if (!request.headers.authorization && request.cookies[browserCookie]) {
-        const current = readBrowserSession(db, request.cookies[browserCookie]!)
+        const current = browserShell.services.readBrowserSession(request)
         if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
         if (!recentBrowserAuth(current)) throw new ArtiumError('REAUTH_REQUIRED')
         userId = current.user_id
@@ -355,7 +355,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
   function accountTokenUser(request: import('fastify').FastifyRequest): string {
     if (request.headers.authorization || !request.cookies[browserCookie]) return authenticate(db, bearer(request.headers.authorization))
-    const current = readBrowserSession(db, request.cookies[browserCookie]!)
+    const current = browserShell.services.readBrowserSession(request)
     if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
     return current.user_id
   }

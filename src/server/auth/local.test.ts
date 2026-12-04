@@ -2,8 +2,10 @@ import argon2 from 'argon2'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Audit } from '../audit/audit.js'
+import { createServerShell } from '../shell.js'
 import { migrate } from '../store/db.js'
 import { LocalAuthProvider, hashPassword } from './local.js'
+import { browserCookie, createBrowserSession } from './sessions.js'
 import { issueLoginTokens, verifyAccessToken } from './tokens.js'
 import { issueTestAccessToken } from '../../../test/fixtures/tokens.js'
 
@@ -180,4 +182,47 @@ test('audit failure rolls back the password and revocations', async () => {
     { requestId: 'synthetic-change', clientAddress: null })).rejects.toMatchObject({ code: 'AUDIT_UNAVAILABLE' })
   expect(db.prepare('SELECT password_hash FROM users WHERE id = ?').get('synthetic-user')).toEqual({ password_hash: hash })
   expect(verifyAccessToken(db, token)).toBe('synthetic-user')
+})
+
+test('browser password change rejects revoked, substituted-reader, and read-only proofs without changing the password', async () => {
+  const hash = await account(1)
+  const audit = new Audit(db, Date.now, () => {})
+  const shell = createServerShell({ db, audit, environment: {} }).installBrowserSecurity()
+  shell.mount({ name: 'password-proof-probe', prefixes: ['/admin/csrf', '/admin/get-proof', '/password'], register(s) {
+    s.app.get('/admin/csrf', async (_r, reply) => ({ csrf: reply.generateCsrf() }))
+    s.app.get('/admin/get-proof', async request => {
+      await provider.changePassword('synthetic-user', undefined, 'CANARY-new-password', audit,
+        { requestId: request.id, clientAddress: request.ip }, Date.now(), s.services.captureBrowserSession(request))
+      return { ok: true }
+    })
+    s.app.post('/password', async request => {
+      const proof = s.services.captureBrowserSession(request)
+      const mode = (request.body as { mode?: string } | undefined)?.mode
+      if (mode === 'substituted') {
+        const cached = proof.read()
+        await provider.changePassword('synthetic-user', undefined, 'CANARY-new-password', audit,
+          { requestId: request.id, clientAddress: request.ip }, Date.now(), { ...proof, read: () => cached })
+        return { ok: true }
+      }
+      const changing = provider.changePassword('synthetic-user', undefined, 'CANARY-new-password', audit,
+        { requestId: request.id, clientAddress: request.ip }, Date.now(), proof)
+      db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = 'synthetic-user'").run(Date.now())
+      await changing
+      return { ok: true }
+    })
+  } })
+  try {
+    const csrfRes = await shell.app.inject({ method: 'GET', url: '/admin/csrf' })
+    const csrfCookie = csrfRes.cookies.find(c => c.name === '_csrf')!.value
+    const csrfToken = csrfRes.json().csrf
+    const session = createBrowserSession(db, 'synthetic-user', csrfCookie)
+    const cookie = `${browserCookie}=${session.id}; _csrf=${csrfCookie}`
+    const getProofRes = await shell.app.inject({ method: 'GET', url: '/admin/get-proof', headers: { cookie } })
+    expect([getProofRes.statusCode, getProofRes.json().error.code]).toEqual([403, 'CSRF_INVALID'])
+    const substitutedRes = await shell.app.inject({ method: 'POST', url: '/password', headers: { cookie, origin: 'http://localhost:80' }, payload: { _csrf: csrfToken, mode: 'substituted' } })
+    expect([substitutedRes.statusCode, substitutedRes.json().error.code]).toEqual([403, 'CSRF_INVALID'])
+    const revokedRes = await shell.app.inject({ method: 'POST', url: '/password', headers: { cookie, origin: 'http://localhost:80' }, payload: { _csrf: csrfToken } })
+    expect([revokedRes.statusCode, revokedRes.json().error.code]).toEqual([401, 'TOKEN_INVALID'])
+    expect(db.prepare('SELECT password_hash, must_change FROM users WHERE id = ?').get('synthetic-user')).toEqual({ password_hash: hash, must_change: 1 })
+  } finally { await shell.app.close() }
 })

@@ -1,7 +1,7 @@
 import { createPrivateKey, randomBytes, randomUUID, webcrypto } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
-import type { BrowserShell } from '../shell.js'
+import type { BrowserSessionProof, BrowserShell } from '../shell.js'
 import * as oidc from 'openid-client'
 import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
@@ -13,7 +13,7 @@ import { AuthRateLimits } from './attempts.js'
 import { entraCredential } from './entra-credential.js'
 import { oidcCredential } from './oidc-credential.js'
 import { browserCookie, cookieOptions } from './browser.js'
-import { browserIdentity, createBrowserSession, readBrowserSession, type BrowserSession } from './sessions.js'
+import { browserIdentity, createBrowserSession, type BrowserSession } from './sessions.js'
 import { hashToken, revokeUserSessions } from './tokens.js'
 import { deviceUserCodeSchema } from '../../shared/api.js'
 import type { registerDevice } from './device.js'
@@ -26,14 +26,14 @@ type Provider = { id: string, kind: 'entra' | 'oidc', issuer: string, revision: 
 type Pending = { provider: Provider, credentialRevision: number, config: oidc.Configuration, state: string,
   nonce: string, verifier: string, redirectUri: string, expiresAt: number, invitationHash?: string,
   device?: { code: string, startedAt: number },
-  reauth?: { sessionToken: string, userId: string, identityId: string, subject: string, startedAt: number } }
+  reauth?: { session: BrowserSessionProof, userId: string, identityId: string, subject: string, startedAt: number } }
 type Invitation = { id: string, expected_username: string, display_name: string, user_id: string | null }
 
 // Transactions are process-local, bounded and consumed before any asynchronous exchange.
 // Restarting the server invalidates outstanding sign-ins; tokens never enter the store.
 export function registerSso(shell: BrowserShell, db: Database.Database, audit: Audit,
   credentials?: ProviderCredentials, transport?: SsoFetch, devices?: ReturnType<typeof registerDevice>) {
-  const { app } = shell
+  const { app, services: { captureBrowserSession } } = shell
   const pending = new Map<string, Pending>()
   const limits = new AuthRateLimits()
   const context = (request: FastifyRequest, providerId: string) => ({ event: 'sign-in' as 'sign-in' | 'reauth',
@@ -112,12 +112,12 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
       let reauth: Pending['reauth']
       if (query.data.reauth) {
         event.event = 'reauth'
-        const sessionToken = request.cookies[browserCookie] ?? ''
-        const session = readBrowserSession(db, sessionToken)
+        const proof = captureBrowserSession(request)
+        const session = proof.read()
         const identity = browserIdentity(db, session)
         if (identity.provider_id !== current.id || identity.issuer !== current.issuer) throw new ArtiumError('SSO_STATE_INVALID')
         event.userId = session.user_id
-        reauth = { sessionToken, userId: session.user_id, identityId: identity.id, subject: identity.subject, startedAt: Math.floor(Date.now() / 1000) }
+        reauth = { session: proof, userId: session.user_id, identityId: identity.id, subject: identity.subject, startedAt: Math.floor(Date.now() / 1000) }
       }
       const invitationHash = query.data.invitation ? hashToken(query.data.invitation) : undefined
       if (invitationHash) invitation(invitationHash, current.id)
@@ -200,7 +200,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
         if (!authTime.success || subject !== proof.subject) throw new ArtiumError('SSO_TOKEN_INVALID')
         audit.change({ ...event, event: 'reauth', userId, subject, outcome: 'success' }, () => {
           unchanged(transaction)
-          const session = readBrowserSession(db, proof.sessionToken)
+          const session = proof.session.read()
           const bound = browserIdentity(db, session)
           if (bound.id !== proof.identityId || bound.subject !== subject || bound.issuer !== transaction.provider.issuer ||
             bound.provider_id !== transaction.provider.id) throw new ArtiumError('SSO_STATE_INVALID')
@@ -271,7 +271,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
         return created
       }).value
       reply.setCookie(browserCookie, session.id, cookieOptions).setCookie('_csrf', csrfSecret, cookieOptions)
-      if (transaction.device) devices!.signedIn(transaction.device.code, session.id)
+      if (transaction.device) devices!.signedIn(transaction.device.code, userId!, transaction.provider.id, session.id)
       // A document and user navigation establish a same-site hop before Strict cookies are needed.
       const destination = transaction.device ? '/device?code=' + encodeURIComponent(transaction.device.code) : session.administrator ? '/admin' : '/account'
       return renderAuthPage(reply, { title: 'Sign-in complete', description: 'Your identity has been verified.', mark: { icon: 'check', tone: 'ok' },

@@ -12,15 +12,18 @@ import { acceptsCliVersion, cliVersion, hasCliUpdateCommand } from '../shared/ve
 import type { Audit } from './audit/audit.js'
 import { AuthAttempts, AuthRateLimits } from './auth/attempts.js'
 import { createAuthorizeAdmin, type AuthorizeAdmin } from './auth/authorize-admin.js'
-import { browserCookie, readBrowserSession } from './auth/sessions.js'
+import { browserCookie, recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { checkAuthSettings } from './auth/settings.js'
 import { hashToken, verifyAccessToken, verifyPrincipal } from './auth/tokens.js'
+import { browserDefaults } from './config.js'
 import { errorDiagnostic } from './error-diagnostic.js'
 import { log } from './log.js'
 import { RunnerError } from './runner/runner.js'
 
 const SHELL_BRAND: unique symbol = Symbol('ServerShell')
 const BROWSER_SHELL_BRAND: unique symbol = Symbol('BrowserShell')
+const BROWSER_SESSION_PROOF_BRAND: unique symbol = Symbol('BrowserSessionProof')
+const verifiedSessionProofs = new WeakMap<BrowserSessionProof, { readonly db: Database.Database, readonly token: string, readonly mutation: boolean }>()
 const browserCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 const browserPages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
 
@@ -75,7 +78,18 @@ export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName'
   after(afterListener: (err: Error | null) => void): PluginApp
 }
 
-export interface BrowserShellServices extends ShellServices { readonly authorizeAdmin: AuthorizeAdmin; readonly isBrowser: (request: FastifyRequest) => boolean }
+export interface BrowserSessionProof {
+  readonly [BROWSER_SESSION_PROOF_BRAND]: true
+  readonly read: () => BrowserSession
+}
+export interface BrowserShellServices extends ShellServices {
+  readonly authorizeAdmin: AuthorizeAdmin
+  readonly isBrowser: (request: FastifyRequest) => boolean
+  readonly hasBrowserSession: (request: FastifyRequest) => boolean
+  readonly readBrowserSession: (request: FastifyRequest, now?: number) => BrowserSession
+  readonly requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => string
+  readonly captureBrowserSession: (request: FastifyRequest) => BrowserSessionProof
+}
 export interface MountedShell { readonly [SHELL_BRAND]: true; readonly app: PluginApp; readonly services: ShellServices; registerUpgradePrefix(prefix: string): void }
 export interface BrowserShell extends MountedShell { readonly [BROWSER_SHELL_BRAND]: true; readonly services: BrowserShellServices }
 export interface RoutePlugin<TDeps = void, TShell extends MountedShell = MountedShell> {
@@ -98,6 +112,32 @@ export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mou
   readonly app: ServerApp
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
+}
+
+function readBrowserSession(db: Database.Database, id: string, now = Date.now()): BrowserSession {
+  const session = db.prepare(`SELECT sessions.*, users.username, users.display_name, users.administrator, users.break_glass, users.must_change, users.source,
+    session_families.delegation_id
+    FROM sessions JOIN users ON users.id = sessions.user_id JOIN session_families ON session_families.id = sessions.family_id
+    WHERE sessions.id = ? AND sessions.revoked_at IS NULL AND session_families.revoked_at IS NULL AND users.disabled = 0
+      AND session_families.expires_at > ?`).get(hashToken(id), now) as (BrowserSession & { delegation_id: string | null }) | undefined
+  if (!session) throw new ArtiumError('TOKEN_INVALID')
+  if (session.expires_at <= now || session.last_seen_at + browserDefaults.idleMs <= now) throw new ArtiumError('TOKEN_EXPIRED')
+  if (session.delegation_id !== null) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+  return session
+}
+
+function requireBrowserAdmin(db: Database.Database, id: string, mutation: boolean): string {
+  const session = readBrowserSession(db, id)
+  if (session.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
+  if (!session.administrator) throw new ArtiumError('ADMIN_REQUIRED')
+  if (mutation && !recentBrowserAuth(session)) throw new ArtiumError('REAUTH_REQUIRED')
+  return session.user_id
+}
+
+export function readBrowserMutationProof(db: Database.Database, proof: BrowserSessionProof): BrowserSession {
+  const entry = verifiedSessionProofs.get(proof)
+  if (!entry || entry.db !== db || !entry.mutation) throw new ArtiumError('CSRF_INVALID')
+  return readBrowserSession(db, entry.token)
 }
 
 export function matchesRoutePrefix(url: string, prefix: string): boolean {
@@ -211,10 +251,17 @@ export function createServerShell(options: ShellOptions): ServerShell {
         browserPages.includes(request.url.split('?')[0]!) ||
         Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
       browserIsBrowser = isBrowser
-      const readSession = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
+      const verifiedBrowserRequests = new WeakMap<FastifyRequest, string>(), verifiedBrowserMutations = new WeakMap<FastifyRequest, string>()
+      const capturedToken = (request: FastifyRequest, mutation = false) => (mutation || !['GET', 'HEAD'].includes(request.method) ? verifiedBrowserMutations : verifiedBrowserRequests).get(request)
+      const assertBrowserRequest = (request: FastifyRequest, mutation: boolean): string => {
+        const token = capturedToken(request, mutation)
+        if (token === undefined) throw new ArtiumError('CSRF_INVALID')
+        return token
+      }
       app.decorateReply('styleNonce', ''); app.register(cookie); app.register(formbody); app.register(csrf, { cookieOpts: browserCookieOptions })
       app.addHook('onRequest', async function browserCspHeaders(request, reply) {
         if (!isBrowser(request)) return
+        if (['GET', 'HEAD'].includes(request.method)) verifiedBrowserRequests.set(request, request.cookies?.[browserCookie] ?? '')
         reply.styleNonce = randomBytes(16).toString('base64')
         reply.header('cache-control', 'no-store').header('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${reply.styleNonce}'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`)
       })
@@ -222,15 +269,33 @@ export function createServerShell(options: ShellOptions): ServerShell {
         if (!isBrowser(request) || ['GET', 'HEAD'].includes(request.method)) return done()
         if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
         if (request.url.split('?')[0] === '/theme') return done()
-        if (request.cookies[browserCookie]) { try { if (readSession(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
-        app.csrfProtection(request, reply, () => { if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }; done() })
+        const token = request.cookies?.[browserCookie] ?? ''
+        if (token) { try { if (readBrowserSession(db, token).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
+        app.csrfProtection(request, reply, () => {
+          if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }
+          verifiedBrowserRequests.set(request, token); verifiedBrowserMutations.set(request, token); done()
+        })
       })
       app.addHook('onResponse', async function browserLastSeen(request, reply) {
-        if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
-        try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readSession(request).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
+        const token = capturedToken(request)
+        if (!token || reply.statusCode >= 400) return
+        try { db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(Date.now(), readBrowserSession(db, token).id) } catch (error) { if (!(error instanceof ArtiumError)) throw error }
       })
       ensureRequestGuard()
-      const browserServices = { ...services, isBrowser } as BrowserShellServices
+      const browserServices = {
+        ...services,
+        isBrowser,
+        hasBrowserSession: (request: FastifyRequest) => Boolean(capturedToken(request)),
+        readBrowserSession: (request: FastifyRequest, now?: number) => readBrowserSession(db, assertBrowserRequest(request, false), now),
+        requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => requireBrowserAdmin(db, assertBrowserRequest(request, mutation), mutation),
+        captureBrowserSession: (request: FastifyRequest): BrowserSessionProof => {
+          const token = assertBrowserRequest(request, false)
+          readBrowserSession(db, token)
+          const proof: BrowserSessionProof = Object.freeze({ [BROWSER_SESSION_PROOF_BRAND]: true as const, read: () => readBrowserSession(db, token) })
+          verifiedSessionProofs.set(proof, { db, token, mutation: verifiedBrowserMutations.has(request) })
+          return proof
+        },
+      } as BrowserShellServices
       const browserShell: BrowserServerShell = {
         [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,
         mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps?: TDeps) { mountWithHandle(scopedApp => ({ [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app: scopedApp, services: browserServices, registerUpgradePrefix }), plugin, deps as TDeps) },

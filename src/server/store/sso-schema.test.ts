@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { seedToolUser } from '../../../test/fixtures/tokens.js'
-import { createBrowserSession, readBrowserSession } from '../auth/sessions.js'
+import { browserCookie, createBrowserSession } from '../auth/sessions.js'
+import { Audit } from '../audit/audit.js'
+import { createServerShell } from '../shell.js'
 import { checkToolPolicy } from '../policy/policy.js'
 import { createCredentialStore, migrate, openStore, validateSchema } from './db.js'
 import { EnvironmentKeyProvider } from './key-provider.js'
@@ -85,15 +87,18 @@ test('upgrades a copy of a populated pre-SSO store atomically and safely reruns'
       .toEqual({ authentication_method: null, provider_id: null, subject: null })
     expect(db.prepare('SELECT user_id, role_id, origin FROM user_roles').all())
       .toEqual([{ user_id: 'synthetic-development-user', role_id: 'synthetic-role', origin: 'direct' }])
-    expect(readBrowserSession(db, session.id).user_id).toBe('synthetic-development-user')
     expect(() => checkToolPolicy(db, 'synthetic-development-user', 'falcon-axi')).not.toThrow()
     const migrated = createCredentialStore(db, provider)
     expect(migrated.readCredential(migrated.findCredential('falcon-axi')!)).toEqual({ clientSecret: 'CANARY-preserved' })
     expect(() => db.exec('UPDATE users SET disabled = 1')).toThrow('LAST_ADMINISTRATOR')
     expect(() => db.exec('DELETE FROM users')).toThrow('LAST_ADMINISTRATOR')
+    const shell = createServerShell({ db, audit: new Audit(db, Date.now, () => {}), environment: {} }).installBrowserSecurity()
+    shell.mount({ name: 'session-probe', prefixes: ['/admin/session'], register(s) { s.app.get('/admin/session', async r => s.services.readBrowserSession(r)) } })
+    try { expect((await shell.app.inject({ method: 'GET', url: '/admin/session', headers: { cookie: `${browserCookie}=${session.id}` } })).json().user_id).toBe('synthetic-development-user') } finally { await shell.app.close() }
+    const beforeRerun = snapshot(db)
     migrate(db)
     validateSchema(db)
-    expect(snapshot(db)).toMatchObject(previous)
+    expect(snapshot(db)).toEqual(beforeRerun)
     expect(db.pragma('foreign_key_check')).toEqual([])
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
     expect(snapshot(original)).toEqual(previous)

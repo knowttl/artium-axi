@@ -5,8 +5,6 @@ import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
 import type { SshExecutionRow } from '../ssh-executions.js'
 import { sshExecutionStatus } from '../../shared/ssh-execution.js'
-import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession } from '../auth/sessions.js'
 import { describe } from './design/status.js'
 import { renderPage } from './render-page.js'
 
@@ -28,7 +26,7 @@ export function registerSshAudit(shell: BrowserShell, db: Database.Database,
   authorize: (request: FastifyRequest) => string,
   recordRead: (request: FastifyRequest, user: string, action: string, target?: string) => unknown,
   prune: () => unknown, view: (row: SshExecutionRow, output: boolean) => unknown): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession } } = shell
   const read = (request: FastifyRequest, output: boolean, action: string) => {
     const user = authorize(request)
     const parsed = z.object({ before: z.coerce.number().int().positive().optional(), id: z.string().max(64).optional() }).strict().safeParse(request.query)
@@ -64,7 +62,7 @@ export function registerSshAudit(shell: BrowserShell, db: Database.Database,
       connections: page.connections.map(event => ({ id: event.id, time: iso(event.occurred_at), event: event.event, host: event.host_id, sudo: Boolean(event.sudo),
         user: event.user_id, connection: event.connection_id, family: event.family_id, binding: event.binding })),
       denials: page.denials.map(denial => ({ time: iso(denial.occurred_at), user: denial.user_id, requestId: denial.request_id, outcome: denial.outcome })) },
-    readBrowserSession(db, request.cookies[browserCookie] ?? ''), undefined, [
+    readBrowserSession(request), undefined, [
       { label: 'Hosts, bindings and grants', href: '/admin/ssh', variant: 'secondary', icon: 'terminal' },
       { label: 'Export this page (metadata only)', href: `/v1/admin/ssh/audit/export${query ? `?${query}` : ''}`, variant: 'secondary', icon: 'download' }],
     undefined, { href: '/admin/ssh', label: 'SSH' }, 'Tools')

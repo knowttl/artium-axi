@@ -47,26 +47,6 @@ export function createBrowserSession(db: Database.Database, userId: string, csrf
   }).immediate()
 }
 
-export function readBrowserSession(db: Database.Database, id: string, now = Date.now()): BrowserSession {
-  const session = db.prepare(`SELECT sessions.*, users.username, users.display_name, users.administrator, users.break_glass, users.must_change, users.source,
-    session_families.delegation_id
-    FROM sessions JOIN users ON users.id = sessions.user_id JOIN session_families ON session_families.id = sessions.family_id
-    WHERE sessions.id = ? AND sessions.revoked_at IS NULL AND session_families.revoked_at IS NULL AND users.disabled = 0
-      AND session_families.expires_at > ?`).get(hashToken(id), now) as (BrowserSession & { delegation_id: string | null }) | undefined
-  if (!session) throw new ArtiumError('TOKEN_INVALID')
-  if (session.expires_at <= now || session.last_seen_at + browserDefaults.idleMs <= now) throw new ArtiumError('TOKEN_EXPIRED')
-  if (session.delegation_id !== null) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-  return session
-}
-
-export function requireBrowserAdmin(db: Database.Database, id: string, mutation: boolean): string {
-  const session = readBrowserSession(db, id)
-  if (session.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
-  if (!session.administrator) throw new ArtiumError('ADMIN_REQUIRED')
-  if (mutation && !recentBrowserAuth(session)) throw new ArtiumError('REAUTH_REQUIRED')
-  return session.user_id
-}
-
 export function recentBrowserAuth(session: BrowserSession, now = Date.now()): boolean {
   return browserReauthRemainingMs(session, now) > 0
 }

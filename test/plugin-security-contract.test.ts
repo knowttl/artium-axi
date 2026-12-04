@@ -4,7 +4,7 @@ import inspector from 'node:inspector'
 import { tmpdir } from 'node:os'
 import { basename, join, relative, resolve } from 'node:path'
 import net from 'node:net'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import ts from 'typescript'
 import { afterEach, describe, expect, test } from 'vitest'
 import { createApp, createAppShell, productionPluginNames, productionRoutePrefixes } from '../src/server/app.js'
@@ -13,8 +13,8 @@ import { createProxmoxAdapter } from '../src/server/adapters/proxmox.js'
 import { createShodanAdapter } from '../src/server/adapters/shodan.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
-import { browserCookie, createBrowserSession, readBrowserSession } from '../src/server/auth/sessions.js'
-import { exchangeDelegation, issueLoginTokens } from '../src/server/auth/tokens.js'
+import { browserCookie, createBrowserSession } from '../src/server/auth/sessions.js'
+import { exchangeDelegation, hashToken, issueLoginTokens } from '../src/server/auth/tokens.js'
 import { mintConfirmation } from '../src/server/admin/confirmation-token.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
@@ -59,7 +59,8 @@ function typecheckVirtual(source: string) {
   return ts.getPreEmitDiagnostics(virtualProgram, virtualProgram.getSourceFile(virtualFile)).map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n'))
 }
 
-const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : /\.(?:[cm]?[jt]sx?)$/.test(e.name) ? [join(dir, e.name)] : [])
+const scriptExt = /\.(?:[cm]?[jt]sx?)$/
+const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : scriptExt.test(e.name) ? [join(dir, e.name)] : [])
 
 function findRestrictedImports(filePath: string, text = readFileSync(filePath, 'utf8')) {
   const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true), fastify: string[] = [], authorizeAdmin: string[] = [], fastifyInstance: string[] = []
@@ -79,6 +80,10 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
         if (ts.isNamespaceImport(b)) authorizeAdmin.push(`namespace import "* as ${b.name.text}" from "${mod}"`)
         else for (const el of b.elements) if (!el.isTypeOnly && (el.propertyName?.text ?? el.name.text) === 'createAuthorizeAdmin') authorizeAdmin.push(`value import "createAuthorizeAdmin" from "${mod}"`)
       }
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteralLike(node.moduleReference.expression)) {
+      const mod = node.moduleReference.expression.text
+      if (mod === 'fastify') { fastifyInstance.push(`import-equals "${node.name.text}" from "fastify"`); if (!node.isTypeOnly) fastify.push(`import-equals "${node.name.text}" from "fastify"`) }
+      else if (!node.isTypeOnly && mod.endsWith('authorize-admin.js')) authorizeAdmin.push(`import-equals "${node.name.text}" from "${mod}"`)
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === 'fastify') {
       const ec = node.exportClause
       if (!ec || ts.isNamespaceExport(ec)) {
@@ -101,7 +106,46 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
   visit(source); return { fastify, authorizeAdmin, fastifyInstance }
 }
 
-void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserShell, serverShell: ServerShell, browserServerShell: BrowserServerShell) {
+const browserSessionValidatorNames = new Set(['readBrowserSession', 'requireBrowserAdmin'])
+const expectedShellExports = ['createServerShell', 'matchesRoutePrefix', 'readBrowserMutationProof'] as const
+const allowedShellExports = new Set<string>(expectedShellExports)
+const sessionSelectPattern = /\bSELECT\b[^'`";]*\bFROM\s+sessions\b/i
+function findExportedSessionValidators(files: readonly string[], overrides?: ReadonlyMap<string, string>) {
+  const host = ts.createCompilerHost(virtualConfig.options), origGet = host.getSourceFile.bind(host), origExists = host.fileExists.bind(host)
+  const resolvedOverrides = new Map([...(overrides ?? [])].map(([k, v]) => [resolve(k), v]))
+  host.getSourceFile = (f, l, e, c) => {
+    const key = resolve(f), over = resolvedOverrides.get(key)
+    if (over !== undefined) return ts.createSourceFile(f, over, l)
+    return virtualCache.get(key) ?? origGet(f, l, e, c)
+  }
+  host.fileExists = f => resolvedOverrides.has(resolve(f)) || origExists(f)
+  const program = ts.createProgram([...files], virtualConfig.options, host)
+  const checker = program.getTypeChecker(), violations: string[] = []
+  for (const file of files) {
+    const sf = program.getSourceFile(file), rel = relative(virtualRoot, file).replaceAll('\\', '/')
+    if (!sf) continue
+    const modSym = checker.getSymbolAtLocation(sf)
+    if (!modSym) continue
+    for (const exp of checker.getExportsOfModule(modSym)) {
+      const target = (exp.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(exp) : exp
+      if ((target.flags & ts.SymbolFlags.Value) === 0) continue
+      const origName = target.getName()
+      const initSym = (target.declarations ?? []).map(d => ts.isVariableDeclaration(d) && d.initializer ? checker.getSymbolAtLocation(d.initializer) : undefined).find(Boolean)
+      const initTarget = initSym && (initSym.flags & ts.SymbolFlags.Alias) !== 0 ? checker.getAliasedSymbol(initSym) : initSym
+      if (browserSessionValidatorNames.has(exp.getName()) || browserSessionValidatorNames.has(origName) || (initTarget && browserSessionValidatorNames.has(initTarget.getName()))) {
+        violations.push(`${rel}: exports ${exp.getName()}`)
+      } else if (rel === 'src/server/shell.ts' && !allowedShellExports.has(exp.getName())) {
+        violations.push(`${rel}: unexpected export ${exp.getName()}`)
+      }
+    }
+    if (rel !== 'src/server/shell.ts' && sessionSelectPattern.test(sf.getText())) {
+      violations.push(`${rel}: queries sessions table outside shell.ts`)
+    }
+  }
+  return violations
+}
+
+void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserShell, serverShell: ServerShell, browserServerShell: BrowserServerShell, request: FastifyRequest) {
   const { app } = shell, sharedOpts = { schema: {}, errorHandler() {} }
   // @ts-expect-error
   app.addHook('onRoute', () => {})
@@ -158,6 +202,26 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   app.get('/h', { onRequest() { this.addHook('onRoute', () => {}) } }, async () => ({}))
   // @ts-expect-error
   app.get('/m', sharedOpts, async () => ({}))
+  // @ts-expect-error
+  shell.services.readBrowserSession(request)
+  // @ts-expect-error
+  shell.services.requireBrowserAdmin(request, true)
+  // @ts-expect-error
+  shell.services.captureBrowserSession(request)
+  // @ts-expect-error
+  serverShell.services.readBrowserSession(request)
+  // @ts-expect-error
+  serverShell.services.requireBrowserAdmin(request, false)
+  // @ts-expect-error
+  serverShell.services.captureBrowserSession(request)
+  // @ts-expect-error
+  browserShell.services.readBrowserSession('s')
+  // @ts-expect-error
+  browserShell.services.requireBrowserAdmin('s', true)
+  // @ts-expect-error
+  browserShell.services.captureBrowserSession('s')
+  void browserShell.services.readBrowserSession(request); void browserShell.services.requireBrowserAdmin(request, true); void browserShell.services.captureBrowserSession(request)
+  void browserServerShell.services.readBrowserSession(request); void browserServerShell.services.requireBrowserAdmin(request, false); void browserServerShell.services.captureBrowserSession(request)
   app.addHook('onRequest', async (request, reply) => { void request.id; void reply.statusCode }); app.addHook('preParsing', async (_req, _rep, payload) => payload)
   app.addHook('preValidation', (req, _rep, done) => { void req.url; done() }); app.addHook('preHandler', async () => {})
   app.addHook('preSerialization', async (_req, _rep, payload) => payload); app.addHook('onSend', async (_req, _rep, payload) => payload)
@@ -256,37 +320,100 @@ describe('plugin security contract', () => {
     for (const [name, valid, code] of [
       ['valid-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const s: ReturnType<typeof createServerShell>, deps: Deps; const p: RoutePlugin<Deps, MountedShell> = { name: 'p', prefixes: ['/v1/p'], register(m, d) { m.app.get('/v1/p', async () => ({ t: d.tag })) } }; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(p, deps); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(p, deps)`],
       ['browser-plugin-on-bearer-shell', false, `import { createServerShell, type BrowserShell, type RoutePlugin } from '../src/server/shell.js'; declare const s: ReturnType<typeof createServerShell>; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(bp)`],
-      ['raw-fastify-plugin-register', false, `import type { FastifyInstance } from 'fastify'; import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const raw: FastifyInstance, p: RoutePlugin<Deps, MountedShell>, deps: Deps; p.register(raw, deps)`],
+      ['raw-fastify-plugin-register', false, `import type { FastifyInstance, FastifyRequest } from 'fastify'; import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const raw: FastifyInstance, p: RoutePlugin<Deps, MountedShell>, deps: Deps; p.register(raw, deps)`],
       ['authorizeAdmin-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.authorizeAdmin(r)) } }`],
-      ['registerBrowser-raw-fastify', false, `${bDecl} import type { FastifyInstance } from 'fastify'; declare const raw: FastifyInstance; registerBrowser(raw, db, audit, attempts, async () => undefined, [])`],
+      ['registerBrowser-raw-fastify', false, `${bDecl} import type { FastifyInstance, FastifyRequest } from 'fastify'; declare const raw: FastifyInstance; registerBrowser(raw, db, audit, attempts, async () => undefined, [])`],
       ['registerBrowser-mounted-shell', false, `${bDecl} import type { MountedShell } from '../src/server/shell.js'; declare const s: MountedShell; registerBrowser(s, db, audit, attempts, async () => undefined, [])`],
       ['registerBrowser-browser-shell', true, `${bDecl} import type { BrowserShell } from '../src/server/shell.js'; declare const bs: BrowserShell; registerBrowser(bs, db, audit, attempts, async () => undefined, [])`],
-      ['registerAdmin-raw-fastify', false, `${aDecl} import type { FastifyInstance } from 'fastify'; declare const raw: FastifyInstance; registerAdmin(raw, db, audit, attempts, tools)`],
+      ['registerAdmin-raw-fastify', false, `${aDecl} import type { FastifyInstance, FastifyRequest } from 'fastify'; declare const raw: FastifyInstance; registerAdmin(raw, db, audit, attempts, tools)`],
       ['registerAdmin-mounted-shell', false, `${aDecl} import type { MountedShell } from '../src/server/shell.js'; declare const s: MountedShell; registerAdmin(s, db, audit, attempts, tools)`],
       ['registerAdmin-and-overview-browser-shell', true, `${aDecl} import type { BrowserShell } from '../src/server/shell.js'; import { registerOverviewPage } from '../src/server/admin/overview.js'; declare const bs: BrowserShell; registerAdmin(bs, db, audit, attempts, tools); registerOverviewPage(bs, db)`],
-      ['registerOverviewPage-raw-fastify', false, `import type { FastifyInstance } from 'fastify'; import type Database from 'better-sqlite3'; import { registerOverviewPage } from '../src/server/admin/overview.js'; declare const raw: FastifyInstance, db: Database.Database; registerOverviewPage(raw, db)`],
+      ['registerOverviewPage-raw-fastify', false, `import type { FastifyInstance, FastifyRequest } from 'fastify'; import type Database from 'better-sqlite3'; import { registerOverviewPage } from '../src/server/admin/overview.js'; declare const raw: FastifyInstance, db: Database.Database; registerOverviewPage(raw, db)`],
       ['createAuthorizeAdmin-raw-deps', false, `import type Database from 'better-sqlite3'; import type { Audit } from '../src/server/audit/audit.js'; import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'; declare const db: Database.Database, audit: Audit; createAuthorizeAdmin(db, audit)`],
       ['createAuthorizeAdmin-mounted-shell', false, `import type { MountedShell } from '../src/server/shell.js'; import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'; declare const s: MountedShell; createAuthorizeAdmin(s)`],
       ['createAuthorizeAdmin-browser-shell', true, `import type { BrowserShell } from '../src/server/shell.js'; import { createAuthorizeAdmin } from '../src/server/auth/authorize-admin.js'; declare const bs: BrowserShell; createAuthorizeAdmin(bs)`],
+      ['readBrowserSession-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.readBrowserSession(r)) } }`],
+      ['requireBrowserAdmin-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.post('/v1/bad', async r => s.services.requireBrowserAdmin(r, true)) } }`],
+      ['browser-session-auth-on-browser-shell', true, `import type { BrowserShell, RoutePlugin } from '../src/server/shell.js'; export const ok: RoutePlugin<void, BrowserShell> = { name: 'ok', prefixes: ['/v1/admin/ok'], register(s) { s.app.post('/v1/admin/ok', async r => ({ u: s.services.requireBrowserAdmin(r, true), id: s.services.readBrowserSession(r).id, cap: s.services.captureBrowserSession(r).read().id })) } }`],
+      ['changePassword-cached-callback-rejected', false, `import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { BrowserSession } from '../src/server/auth/sessions.js'; declare const p: LocalAuthProvider, a: Audit, s: BrowserSession; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, { read: () => s })`],
+      ['changePassword-mounted-shell-rejected', false, `import type { FastifyRequest } from 'fastify'; import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { MountedShell } from '../src/server/shell.js'; declare const p: LocalAuthProvider, a: Audit, s: MountedShell, r: FastifyRequest; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, { shell: s, request: r })`],
+      ['changePassword-browser-proof-accepted', true, `import type { FastifyRequest } from 'fastify'; import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { BrowserShell } from '../src/server/shell.js'; declare const p: LocalAuthProvider, a: Audit, s: BrowserShell, r: FastifyRequest; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, s.services.captureBrowserSession(r))`],
     ] as const) { const d = typecheckVirtual(code); if (valid) expect(d, name).toEqual([]); else expect(d.length, name).toBeGreaterThan(0) }
     const { db, audit } = await setupDb(), browserShell = createServerShell({ db, audit, environment: {} }).installBrowserSecurity()
-    browserShell.mount({ name: 'admin-probe', prefixes: ['/v1/admin/probe'], register(s) { s.app.post('/v1/admin/probe', async r => ({ actor: s.services.authorizeAdmin(r) })) } } satisfies RoutePlugin<void, BrowserShell>)
+    let replacementAdminCookie = ''
+    browserShell.mount({ name: 'admin-probe', prefixes: ['/admin/csrf', '/v1/admin/probe', '/v1/admin/session-probe', '/v1/admin/cookie-swap', '/custom'], register(s) {
+      s.app.get('/admin/csrf', async (_r, rep) => ({ csrf: rep.generateCsrf() }))
+      s.app.post('/v1/admin/probe', async r => ({ actor: s.services.authorizeAdmin(r) }))
+      s.app.post('/v1/admin/session-probe', async r => ({ actor: s.services.requireBrowserAdmin(r, true), id: s.services.readBrowserSession(r).id, cap: s.services.captureBrowserSession(r).read().id }))
+      s.app.post('/v1/admin/cookie-swap', { preHandler: async r => { r.cookies[browserCookie] = replacementAdminCookie } }, async r => ({ actor: s.services.requireBrowserAdmin(r, true) }))
+      s.app.post('/v1/admin/cookie-swap/read', { preHandler: async r => { r.cookies[browserCookie] = replacementAdminCookie } }, async r => ({ userId: s.services.readBrowserSession(r).user_id, capturedUserId: s.services.captureBrowserSession(r).read().user_id }))
+      s.app.post('/custom/read', async r => ({ id: s.services.readBrowserSession(r).id }))
+      s.app.post('/custom/admin', async r => ({ actor: s.services.requireBrowserAdmin(r, true) }))
+      s.app.post('/custom/capture', async r => ({ id: s.services.captureBrowserSession(r).read().id }))
+    } } satisfies RoutePlugin<void, BrowserShell>)
     await browserShell.app.ready()
     try {
-      const res = await browserShell.app.inject({ method: 'POST', url: '/v1/admin/probe', headers: { cookie: `${browserCookie}=${createBrowserSession(db, 'admin-1', 'csrf-secret').id}` }, payload: {} })
+      const csrfRes = await browserShell.app.inject({ method: 'GET', url: '/admin/csrf' }), csrfCookie = csrfRes.cookies.find(c => c.name === '_csrf')!.value, csrfToken = csrfRes.json().csrf
+      const validSession = createBrowserSession(db, 'admin-1', csrfCookie), fullCookie = `${browserCookie}=${validSession.id}; _csrf=${csrfCookie}`
+      const operatorSession = createBrowserSession(db, 'user-1', csrfCookie), operatorCookie = `${browserCookie}=${operatorSession.id}; _csrf=${csrfCookie}`
+      replacementAdminCookie = validSession.id
+      const res = await browserShell.app.inject({ method: 'POST', url: '/v1/admin/probe', headers: { cookie: `${browserCookie}=${validSession.id}` }, payload: {} })
       expect(res.statusCode).toBe(403); expect(res.json().error.code).toBe('CSRF_INVALID'); expect(res.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/)
+      for (const [name, url, headers, payload, status, code] of [
+        ['unclassified-read', '/custom/read', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
+        ['unclassified-admin', '/custom/admin', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
+        ['unclassified-capture', '/custom/capture', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
+        ['auth-header-bypass', '/v1/admin/session-probe', { cookie: fullCookie, authorization: 'Bearer synthetic-bypass' }, {}, 403, 'CSRF_INVALID'],
+        ['cookie-swap-admin', '/v1/admin/cookie-swap', { cookie: operatorCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'ADMIN_REQUIRED'],
+        ['guarded-browser-mutation', '/v1/admin/session-probe', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 200, undefined],
+      ] as const) {
+        const probe = await browserShell.app.inject({ method: 'POST', url, headers, payload })
+        expect(probe.statusCode, name).toBe(status)
+        if (code) expect(probe.json().error.code, name).toBe(code)
+      }
+      const staleSeenAt = Date.now() - 60_000
+      db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id IN (?, ?)').run(staleSeenAt, hashToken(operatorSession.id), hashToken(validSession.id))
+      const swapRead = await browserShell.app.inject({ method: 'POST', url: '/v1/admin/cookie-swap/read', headers: { cookie: operatorCookie, origin: 'http://localhost:80' }, payload: { _csrf: csrfToken } })
+      expect(swapRead.statusCode).toBe(200); expect(swapRead.json()).toEqual({ userId: 'user-1', capturedUserId: 'user-1' })
+      const seenAt = (token: string) => (db.prepare('SELECT last_seen_at FROM sessions WHERE id = ?').get(hashToken(token)) as { last_seen_at: number }).last_seen_at
+      expect(seenAt(operatorSession.id)).toBeGreaterThan(staleSeenAt)
+      expect(seenAt(validSession.id)).toBe(staleSeenAt)
     } finally { await browserShell.app.close(); db.close() }
   }, 30000)
 
-  test('import check restricts Fastify factory, FastifyInstance, and createAuthorizeAdmin imports to shell.ts', () => {
+  test('import and export checks restrict Fastify factory, FastifyInstance, createAuthorizeAdmin, and browser session validators to shell.ts', async () => {
     const checks = (['fastify', 'authorizeAdmin', 'fastifyInstance'] as const).map(key => ({ key, violations: [] as string[], shellFound: false }))
-    for (const file of walkServerFiles(resolve('src/server'))) {
+    const serverFiles = walkServerFiles(resolve('src/server'))
+    for (const file of serverFiles) {
       const rel = relative(resolve('.'), file), result = findRestrictedImports(file)
       for (const c of checks) { if (rel === 'src/server/shell.ts') c.shellFound = result[c.key].length > 0; else if (result[c.key].length > 0) c.violations.push(`${rel}: ${result[c.key].join(', ')}`) }
     }
     for (const c of checks) { expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true); expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([]) }
-    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
-    for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-template', true, 'type T = import(`fastify`).FastifyInstance'], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\ntype RT = import(\`fastify\`).FastifyRequest\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
+    const serverModules = serverFiles.filter(f => !/\.test\.[cm]?[jt]sx?$/.test(f))
+    expect(findExportedSessionValidators(serverModules), 'no module under src/server/ may export browser session validators').toEqual([])
+    const lazyLoadSessions = async () => {
+      const load = () => import(sessionsUrl)
+      const sessionsUrl = new URL('../src/server/auth/sessions.js', import.meta.url).href
+      return load()
+    }
+    const sessionsMod = await lazyLoadSessions()
+    expect(Object.keys(sessionsMod).sort()).toEqual(['browserCookie', 'browserIdentity', 'browserReauthRemainingMs', 'createBrowserSession', 'recentBrowserAuth'])
+    expect('readBrowserSession' in sessionsMod).toBe(false)
+    expect('requireBrowserAdmin' in sessionsMod).toBe(false)
+    const shellMod = await import('../src/server/shell.js')
+    expect(Object.keys(shellMod).sort()).toEqual([...expectedShellExports])
+    const seededSessions = resolve('src/server/auth/sessions.ts'), seededShell = resolve('src/server/shell.ts'), seededExtra = resolve('src/server/auth/seeded-validator.ts')
+    for (const [name, files, overrides, expected] of [
+      ['seeded-reexport-read', [seededSessions], new Map([[seededSessions, 'export function readBrowserSession() { return null }\n']]), ['src/server/auth/sessions.ts: exports readBrowserSession']],
+      ['seeded-reexport-admin', [seededSessions], new Map([[seededSessions, 'export function requireBrowserAdmin() { return "" }\n']]), ['src/server/auth/sessions.ts: exports requireBrowserAdmin']],
+      ['seeded-alias-reexport', [seededSessions, seededExtra], new Map([[seededSessions, 'export function readBrowserSession() { return null }\n'], [seededExtra, "export { readBrowserSession as check } from './sessions.js'\n"]]), ['src/server/auth/sessions.ts: exports readBrowserSession', 'src/server/auth/seeded-validator.ts: exports check']],
+      ['seeded-star-reexport', [seededSessions, seededExtra], new Map([[seededSessions, 'export function requireBrowserAdmin() { return "" }\n'], [seededExtra, "export * from './sessions.js'\n"]]), ['src/server/auth/sessions.ts: exports requireBrowserAdmin', 'src/server/auth/seeded-validator.ts: exports requireBrowserAdmin']],
+      ['seeded-shell-alias-var', [seededShell], new Map([[seededShell, 'function readBrowserSession() { return null }\nexport const leak = readBrowserSession\n']]), ['src/server/shell.ts: exports leak']],
+      ['seeded-shell-unexpected-export', [seededShell], new Map([[seededShell, 'export function unexpectedHelper() { return null }\n']]), ['src/server/shell.ts: unexpected export unexpectedHelper']],
+      ['seeded-session-query-export', [seededExtra], new Map([[seededExtra, "function load(db: { prepare: (q: string) => { get: (id: string) => unknown } }, id: string) { return db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) }\nexport const checkCookie = load\n"]]), ['src/server/auth/seeded-validator.ts: queries sessions table outside shell.ts']],
+    ] as const) expect(findExportedSessionValidators(files, overrides), name).toEqual(expected)
+    for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['import-equals', true, `import f = require('fastify')`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance, FastifyRequest } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-equals-type', true, `import type f = require('fastify')`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-template', true, 'type T = import(`fastify`).FastifyInstance'], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\ntype RT = import(\`fastify\`).FastifyRequest\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
@@ -330,7 +457,7 @@ describe('plugin security contract', () => {
 
   test('Fastify hook lists across all hook types on booted createApp with all conditional adapters match main exactly', async () => {
     const { db, resolver, audit, runner, adapter, fullAdapters, sshHosts, sshExecution } = await setupDb()
-    const app = createApp({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {} })
+    const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {} }), { app } = shell
     try {
       await app.ready()
       const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[Object.getOwnPropertySymbols(app).find(s => s.description === 'fastify.hooks')!]!
@@ -343,7 +470,7 @@ describe('plugin security contract', () => {
         { name: 'pre-validation-csrf', req: async () => ({ method: 'POST' as const, url: '/v1/account/sessions/revoke', headers: { cookie: cookieHeader }, payload: {} }), status: 403, code: 'CSRF_INVALID' },
         { name: 'native-confirmation', req: async () => {
           const loginPage = await app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!, csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), tokenValue = csrfMatch?.[1] ?? csrfMatch?.[2]
-          expect(tokenValue).toBeTruthy(); const formSession = createBrowserSession(db, 'admin-1', csrfCookie.value), confirmToken = mintConfirmation(readBrowserSession(db, formSession.id).id, 'POST', '/v1/account/sessions/revoke', '')
+          expect(tokenValue).toBeTruthy(); const formSession = createBrowserSession(db, 'admin-1', csrfCookie.value), sessionId = (await app.inject({ method: 'GET', url: '/reauth?status=1', headers: { cookie: `${browserCookie}=${formSession.id}` } })).json().sessionId, confirmToken = mintConfirmation(sessionId, 'POST', '/v1/account/sessions/revoke', '')
           return { method: 'POST' as const, url: '/v1/account/sessions/revoke', headers: { cookie: `${browserCookie}=${formSession.id}; _csrf=${csrfCookie.value}`, origin: 'http://localhost:80', 'content-type': 'application/x-www-form-urlencoded' }, payload: `_csrf=${encodeURIComponent(tokenValue!)}&_confirm=${encodeURIComponent(confirmToken)}` }
         }, status: 303, check: (res: Awaited<ReturnType<typeof app.inject>>) => { expect(res.headers.location).toBe('/account') } },
       ]) { const res = await app.inject(await row.req()); expect(res.statusCode, row.name).toBe(row.status); if (row.code) expect(res.json().error.code, row.name).toBe(row.code); row.check?.(res) }

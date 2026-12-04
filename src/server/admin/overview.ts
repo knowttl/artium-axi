@@ -2,8 +2,6 @@ import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
 import { adminToolRoutes } from '../../shared/api.js'
 import type { OverviewProps } from '../../views/overview.js'
-import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
 import { credentialCertificates } from '../store/trusted-certificates.js'
 import { describe, toolProducts, toolState, toolWrites } from './design/status.js'
 import { initials } from './chrome.js'
@@ -27,13 +25,13 @@ const changeWords: Record<string, string> = {
 }
 
 export function registerOverviewPage(shell: BrowserShell, db: Database.Database): void {
-  const { app } = shell
+  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin', async (request, reply) => {
     // The users list lived here before Overview; keep its filtered and paged bookmarks working.
     const query = request.url.indexOf('?')
     if (query !== -1) return reply.redirect('/admin/users' + request.url.slice(query), 301)
-    requireBrowserAdmin(db, request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(db, request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const now = Date.now()
     const { tools } = await adminRead(app, request, '/v1/admin/tools', adminToolRoutes.list.response)
     const credentials = db.prepare('SELECT id, tool FROM credentials').all() as { id: string, tool: string }[]

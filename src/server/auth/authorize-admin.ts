@@ -1,20 +1,20 @@
 import type { FastifyRequest } from 'fastify'
 import { ArtiumError } from '../../shared/errors.js'
 import type { BrowserShell } from '../shell.js'
-import { browserCookie, readBrowserSession, requireBrowserAdmin } from './sessions.js'
+import { browserCookie } from './sessions.js'
 import { requireRecentAuth, verifyAccessToken } from './tokens.js'
 
 export type AuthorizeAdmin = (request: FastifyRequest) => string
 
 export function createAuthorizeAdmin(shell: BrowserShell): AuthorizeAdmin {
-  const { db, audit } = shell.services
+  const { db, audit, readBrowserSession, requireBrowserAdmin } = shell.services
   return function authorizeAdmin(request: FastifyRequest): string {
     const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
     let userId: string | null = null
     try {
       if (!request.headers.authorization && request.cookies?.[browserCookie]) {
-        userId = readBrowserSession(db, request.cookies[browserCookie]!).user_id
-        return requireBrowserAdmin(db, request.cookies[browserCookie]!, !['GET', 'HEAD'].includes(request.method))
+        userId = readBrowserSession(request).user_id
+        return requireBrowserAdmin(request, !['GET', 'HEAD'].includes(request.method))
       }
       userId = verifyAccessToken(db, token)
       const user = db.prepare('SELECT administrator FROM users WHERE id = ?').get(userId) as { administrator: number }
