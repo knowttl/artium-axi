@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import type { z } from 'zod'
 import { adminToolRoutes, nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -70,8 +70,9 @@ function operationGroups(tool: ToolName, supported: readonly string[], family: u
 
 const tabNames = ['instances', 'writes', 'raw-api', 'access', 'advanced'] as const
 type Tab = typeof tabNames[number]
-export function registerAdminPages(app: FastifyInstance, db: Database.Database,
+export function registerAdminPages(shell: BrowserShell, db: Database.Database,
   credentialProfiles: Partial<Record<ToolName, CredentialProfile>>, trustedCertificates: readonly TrustedCertificate[], adapters: readonly Adapter<unknown>[]): void {
+  const { app } = shell
   const roleCounts = () => new Map((db.prepare('SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[])
     .map(row => [row.tool, row.count]))
   app.get('/admin/credentials', async (request, reply) => {
@@ -238,5 +239,5 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
             delete: operation.risk.includes('delete'), bulk: operation.risk.includes('bulk'), checked: selected.has(operation.name) })) })) }
     }
   })
-  registerInstancePages(app, db, credentialProfiles)
+  registerInstancePages(shell, db, credentialProfiles)
 }

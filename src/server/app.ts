@@ -61,6 +61,14 @@ export interface AppOptions {
   ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
 }
 
+export const productionPluginNames: readonly string[] = []
+
+export const productionRoutePrefixes = [
+  '/v1/tools/:tool/run', '/v1/results/', '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me',
+  '/v1/auth/', '/v1/account/', '/v1/admin/', '/v1/ssh/', '/v1/transfers/', '/auth/sso/',
+  '/admin', '/', '/login', '/logout', '/account', '/password', '/reauth', '/theme', '/device',
+] as const
+
 export function createAppShell(options: AppOptions): BrowserServerShell {
   const { db, audit, runner, resolver, adapters, environment = process.env } = options
   const credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = Object.fromEntries(toolSchema.options.flatMap(tool => {
@@ -98,9 +106,9 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
   const { app } = browserShell
   const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
-  registerConfirmationGate(app, db, browserShell.services.isBrowser)
-  const device = registerDevice(app, db, audit)
-  sso = registerSso(app, db, audit, options.providerCredentials, options.ssoFetch, device)
+  registerConfirmationGate(browserShell, db)
+  const device = registerDevice(browserShell, db, audit)
+  sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
   const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
   const reconcileProxmox = async () => { await proxmox.reconcile() }
   const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
@@ -379,7 +387,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       { requestId: request.id, clientAddress: request.ip }, Date.now(), token)
     return reply.code(204).send()
   })
-  const authorizeAdmin = registerAdmin(app, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
   app.patch('/v1/admin/token-settings', async request => {
     const userId = authorizeAdmin(request)
     const input = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -413,14 +421,14 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     () => { for (const row of rows) revokeDelegation(db, row.id, userId, true) })
     return reply.code(204).send()
   })
-  if (options.sshHosts && options.sshExecution) registerSshExecutions(app, { ...options.sshExecution,
-    db, hosts: options.sshHosts, runner, audit, environment, authorizeAdmin })
-  registerOverviewPage(app, db)
-  registerUsersPage(app, db)
-  registerRolesPages(app, db)
-  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates, adapters)
-  registerAuditPage(app, db, audit)
-  registerTokenPage(app, db)
+  if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution,
+    db, hosts: options.sshHosts, runner, audit, environment })
+  registerOverviewPage(browserShell, db)
+  registerUsersPage(browserShell, db)
+  registerRolesPages(browserShell, db)
+  registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters)
+  registerAuditPage(browserShell, db, audit)
+  registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
   type ResultTake = { tool: 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi', targetId: string,
     userId: string | null, delegationId: string | null, credentialId?: string, instance?: string }

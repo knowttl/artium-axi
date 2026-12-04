@@ -3,7 +3,8 @@ import { open } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { PluginApp } from './shell.js'
 import { transferExecuteSchema, transferPrepareRequestSchema, transferReceiptSchema, transferRetrieveSchema,
   transferRoutesFor, transferStatusSchema, transferWarningFor, transferTool } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -34,7 +35,7 @@ interface Entry {
   timer: ReturnType<typeof setTimeout>
 }
 
-export function registerTransfers(app: FastifyInstance, db: Database.Database, audit: Audit, runner: Runner,
+export function registerTransfers(app: PluginApp, db: Database.Database, audit: Audit, runner: Runner,
   resolver: IdentityResolver, adapters: readonly Adapter<unknown>[], providedStore?: ArtifactStore) {
   const entries = new Map<string, Entry>()
   const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance: string }>()

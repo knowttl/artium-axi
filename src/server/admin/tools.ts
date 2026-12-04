@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3'
 import { certificateFields } from './certificate.js'
 import { registerCertificateAdmin } from './certificates.js'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
 import { adminCredentialSchema, adminInstanceRoutes, adminInstanceSchema, adminToolParamsSchema, adminToolRoutes, adminToolSchema,
   healthSchema, instanceNameSchema, nativeSettingsSchemas, toolSchema, githubDeviceRoutes } from '../../shared/api.js'
@@ -109,10 +110,11 @@ const legacySecretFields = {
   'rest-axi': ['auth'],
 }
 
-export function registerToolAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
+export function registerToolAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string, options: ToolAdminOptions): void {
+  const { app } = shell
   const { adapters, store, health, credentialProfiles } = options
-  registerCertificateAdmin(app, db, audit, authorize, store, health)
+  registerCertificateAdmin(shell, db, audit, authorize, store, health)
   const schemaFor = (tool: ToolName) => tool === 'rest-axi'
     ? (adapters.find(adapter => adapter.name === tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() }))
     : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
 import { adminInvitationRoutes, adminInvitationSchema, adminUserParamsSchema, type toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -14,8 +15,9 @@ import { initials } from './chrome.js'
 import { renderPage } from './render-page.js'
 import { roleTools } from './users.js'
 
-export function registerInvitationAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
+export function registerInvitationAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string): void {
+  const { app } = shell
   function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const result = schema.safeParse(value)
     if (!result.success) throw new ArtiumError('INVALID_INPUT')

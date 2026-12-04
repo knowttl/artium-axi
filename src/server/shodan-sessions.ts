@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events'
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { PluginApp } from './shell.js'
 import { z } from 'zod'
 import { shodanStreamConfirm, shodanStreamExtendPreview, shodanStreamRead, shodanStreamStart } from '../shared/shodan-stream.js'
 import { instanceNameSchema } from '../shared/api.js'
@@ -37,7 +38,7 @@ interface Session extends Omit<Plan, 'nativeToken' | 'timer'> {
   worker?: ShodanWorker, cleaned: boolean, extending?: boolean, extension?: { confirm: string, deadline: number, previous: number, expiresAt: number },
 }
 
-export function registerShodanSessions(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerShodanSessions(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, denials: ReturnType<typeof auditShodanDenials>) {
   const root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'sessions')
   const plans = new Map<string, Plan>(), sessions = new Map<string, Session>(), pending = new Map<string, Pending>(), capacity = new ShodanCapacity()
