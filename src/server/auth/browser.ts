@@ -166,7 +166,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
     const input = passwordChangeSchema.safeParse(request.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')
     await provider.changePassword(current.user_id, input.data.currentPassword, input.data.newPassword, audit,
-      context(request), Date.now(), { shell, request })
+      context(request), Date.now(), shell.services.captureBrowserSession(request))
     return reply.clearCookie(browserCookie, cookieOptions).clearCookie('_csrf', cookieOptions).redirect('/login', 303)
   })
   app.get('/reauth', async (request, reply) => {

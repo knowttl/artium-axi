@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createAppShell } from '../../src/server/app.js'
+import { ArtiumError } from '../../src/shared/errors.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
 import { authDefaults, ssoDefaults, deviceDefaults, tokenDefaults } from '../../src/server/config.js'
@@ -36,13 +37,18 @@ beforeEach(async () => {
   shell = createAppShell({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
     adapters: [], resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db), providerCredentials: credentials,
     ssoFetch: fake.fetch })
-  shell.mount({ name: 'test-session-probe', prefixes: ['/admin/test-session'], register(s) { s.app.get('/admin/test-session', async r => s.services.readBrowserSession(r)) } })
+  shell.mount({ name: 'test-session-probe', prefixes: ['/admin/test-session'], register(s) {
+    s.app.get('/admin/test-session', async (r, reply) => {
+      try { return s.services.readBrowserSession(r) }
+      catch (error) { if (error instanceof ArtiumError) return reply.code(401).send({ code: error.code }); throw error }
+    })
+  } })
   app = shell.app
 })
 
 async function readSession(token: string) {
   const res = await app.inject({ method: 'GET', url: '/admin/test-session', headers: { ...headers, cookie: `${browserCookie}=${token}` } })
-  if (res.statusCode !== 200) throw new Error(res.body)
+  if (res.statusCode !== 200) throw new ArtiumError(res.json().code)
   return res.json()
 }
 
@@ -164,7 +170,7 @@ test('optional provider sign-out revokes the local session before offering the d
   expect(destination.pathname).toBe(`/${syntheticTenant}/v2.0/logout`)
   expect(destination.searchParams.get('post_logout_redirect_uri')).toBe('https://localhost/login')
   expect(destination.searchParams.get('client_id')).toBe('33333333-3333-4333-8333-333333333333')
-  await expect(readSession(sessionToken)).rejects.toThrow()
+  await expect(readSession(sessionToken)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
   expect(db.prepare('SELECT revoked_at FROM session_families').get()).toMatchObject({ revoked_at: expect.any(Number) })
   expect(db.prepare("SELECT event, outcome FROM audit ORDER BY id DESC LIMIT 1").get()).toEqual({ event: 'sign-out', outcome: 'success' })
 })
@@ -172,7 +178,7 @@ test('optional provider sign-out revokes the local session before offering the d
 test('ordinary sign-out stays in artium', async () => {
   const sessionToken = await signedIn()
   expect((await signOut(sessionToken)).headers.location).toBe('/login')
-  await expect(readSession(sessionToken)).rejects.toThrow()
+  await expect(readSession(sessionToken)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
 })
 
 test('provider failure leaves artium signed out and explains the remaining provider session', async () => {
@@ -182,7 +188,7 @@ test('provider failure leaves artium signed out and explains the remaining provi
   expect(response.statusCode).toBe(200)
   expect(response.body).not.toContain('action="/theme"')
   expect(response.body).toContain('provider session may still be active')
-  await expect(readSession(sessionToken)).rejects.toThrow()
+  await expect(readSession(sessionToken)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
 })
 
 async function finish(transaction: Awaited<ReturnType<typeof start>>) {
@@ -378,7 +384,7 @@ test('local link preserves user id, name, administrator and direct roles, remove
   expect((await finish(await start(invite.claimPath))).statusCode).toBe(200)
   expect(db.prepare('SELECT username, display_name, password_hash, source, must_change, break_glass FROM users WHERE id = ?').get(userId))
     .toEqual({ username: 'synthetic-user', display_name: 'Synthetic User', password_hash: null, source: 'sso', must_change: 0, break_glass: 0 })
-  await expect(readSession(session.id)).rejects.toThrow()
+  await expect(readSession(session.id)).rejects.toMatchObject({ code: 'TOKEN_INVALID' })
   expect(() => verifyAccessToken(db, token)).toThrow()
   expect(db.prepare('SELECT user_id FROM identities WHERE subject = ?').get(`${syntheticTenant}:44444444-4444-4444-8444-444444444444`)).toEqual({ user_id: userId })
   expect(db.prepare("SELECT event FROM audit WHERE event = 'identity-link'").get()).toEqual({ event: 'identity-link' })

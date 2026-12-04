@@ -328,15 +328,18 @@ describe('plugin security contract', () => {
       ['readBrowserSession-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.readBrowserSession(r)) } }`],
       ['requireBrowserAdmin-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.post('/v1/bad', async r => s.services.requireBrowserAdmin(r, true)) } }`],
       ['browser-session-auth-on-browser-shell', true, `import type { BrowserShell, RoutePlugin } from '../src/server/shell.js'; export const ok: RoutePlugin<void, BrowserShell> = { name: 'ok', prefixes: ['/v1/admin/ok'], register(s) { s.app.post('/v1/admin/ok', async r => ({ u: s.services.requireBrowserAdmin(r, true), id: s.services.readBrowserSession(r).id, cap: s.services.captureBrowserSession(r).read().id })) } }`],
-      ['changePassword-cached-callback-rejected', false, `import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { BrowserSession } from '../src/server/auth/sessions.js'; declare const p: LocalAuthProvider, a: Audit, s: BrowserSession; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, { readSession: () => s })`],
+      ['changePassword-cached-callback-rejected', false, `import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { BrowserSession } from '../src/server/auth/sessions.js'; declare const p: LocalAuthProvider, a: Audit, s: BrowserSession; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, { read: () => s })`],
       ['changePassword-mounted-shell-rejected', false, `import type { FastifyRequest } from 'fastify'; import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { MountedShell } from '../src/server/shell.js'; declare const p: LocalAuthProvider, a: Audit, s: MountedShell, r: FastifyRequest; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, { shell: s, request: r })`],
-      ['changePassword-browser-shell-accepted', true, `import type { FastifyRequest } from 'fastify'; import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { BrowserShell } from '../src/server/shell.js'; declare const p: LocalAuthProvider, a: Audit, s: BrowserShell, r: FastifyRequest; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, { shell: s, request: r })`],
+      ['changePassword-browser-proof-accepted', true, `import type { FastifyRequest } from 'fastify'; import type { Audit } from '../src/server/audit/audit.js'; import type { LocalAuthProvider } from '../src/server/auth/local.js'; import type { BrowserShell } from '../src/server/shell.js'; declare const p: LocalAuthProvider, a: Audit, s: BrowserShell, r: FastifyRequest; p.changePassword('u', undefined, 'pw', a, { requestId: 'r', clientAddress: null }, 0, s.services.captureBrowserSession(r))`],
     ] as const) { const d = typecheckVirtual(code); if (valid) expect(d, name).toEqual([]); else expect(d.length, name).toBeGreaterThan(0) }
     const { db, audit } = await setupDb(), browserShell = createServerShell({ db, audit, environment: {} }).installBrowserSecurity()
-    browserShell.mount({ name: 'admin-probe', prefixes: ['/admin/csrf', '/v1/admin/probe', '/v1/admin/session-probe', '/custom'], register(s) {
+    let replacementAdminCookie = ''
+    browserShell.mount({ name: 'admin-probe', prefixes: ['/admin/csrf', '/v1/admin/probe', '/v1/admin/session-probe', '/v1/admin/cookie-swap', '/custom'], register(s) {
       s.app.get('/admin/csrf', async (_r, rep) => ({ csrf: rep.generateCsrf() }))
       s.app.post('/v1/admin/probe', async r => ({ actor: s.services.authorizeAdmin(r) }))
       s.app.post('/v1/admin/session-probe', async r => ({ actor: s.services.requireBrowserAdmin(r, true), id: s.services.readBrowserSession(r).id, cap: s.services.captureBrowserSession(r).read().id }))
+      s.app.post('/v1/admin/cookie-swap', { preHandler: async r => { r.cookies[browserCookie] = replacementAdminCookie } }, async r => ({ actor: s.services.requireBrowserAdmin(r, true) }))
+      s.app.post('/v1/admin/cookie-swap/read', { preHandler: async r => { r.cookies[browserCookie] = replacementAdminCookie } }, async r => ({ userId: s.services.readBrowserSession(r).user_id, capturedUserId: s.services.captureBrowserSession(r).read().user_id }))
       s.app.post('/custom/read', async r => ({ id: s.services.readBrowserSession(r).id }))
       s.app.post('/custom/admin', async r => ({ actor: s.services.requireBrowserAdmin(r, true) }))
       s.app.post('/custom/capture', async r => ({ id: s.services.captureBrowserSession(r).read().id }))
@@ -345,6 +348,8 @@ describe('plugin security contract', () => {
     try {
       const csrfRes = await browserShell.app.inject({ method: 'GET', url: '/admin/csrf' }), csrfCookie = csrfRes.cookies.find(c => c.name === '_csrf')!.value, csrfToken = csrfRes.json().csrf
       const validSession = createBrowserSession(db, 'admin-1', csrfCookie), fullCookie = `${browserCookie}=${validSession.id}; _csrf=${csrfCookie}`
+      const operatorSession = createBrowserSession(db, 'user-1', csrfCookie), operatorCookie = `${browserCookie}=${operatorSession.id}; _csrf=${csrfCookie}`
+      replacementAdminCookie = validSession.id
       const res = await browserShell.app.inject({ method: 'POST', url: '/v1/admin/probe', headers: { cookie: `${browserCookie}=${validSession.id}` }, payload: {} })
       expect(res.statusCode).toBe(403); expect(res.json().error.code).toBe('CSRF_INVALID'); expect(res.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/)
       for (const [name, url, headers, payload, status, code] of [
@@ -352,12 +357,15 @@ describe('plugin security contract', () => {
         ['unclassified-admin', '/custom/admin', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
         ['unclassified-capture', '/custom/capture', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
         ['auth-header-bypass', '/v1/admin/session-probe', { cookie: fullCookie, authorization: 'Bearer synthetic-bypass' }, {}, 403, 'CSRF_INVALID'],
+        ['cookie-swap-admin', '/v1/admin/cookie-swap', { cookie: operatorCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'ADMIN_REQUIRED'],
         ['guarded-browser-mutation', '/v1/admin/session-probe', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 200, undefined],
       ] as const) {
         const probe = await browserShell.app.inject({ method: 'POST', url, headers, payload })
         expect(probe.statusCode, name).toBe(status)
         if (code) expect(probe.json().error.code, name).toBe(code)
       }
+      const swapRead = await browserShell.app.inject({ method: 'POST', url: '/v1/admin/cookie-swap/read', headers: { cookie: operatorCookie, origin: 'http://localhost:80' }, payload: { _csrf: csrfToken } })
+      expect(swapRead.statusCode).toBe(200); expect(swapRead.json()).toEqual({ userId: 'user-1', capturedUserId: 'user-1' })
     } finally { await browserShell.app.close(); db.close() }
   }, 30000)
 

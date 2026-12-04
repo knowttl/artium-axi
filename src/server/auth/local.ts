@@ -1,11 +1,10 @@
 import argon2 from 'argon2'
 import type Database from 'better-sqlite3'
-import type { FastifyRequest } from 'fastify'
 import { passwordSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { passwordDefaults } from '../config.js'
-import type { BrowserShell } from '../shell.js'
+import { readBrowserMutationProof, type BrowserSessionProof } from '../shell.js'
 import type { AuthProvider } from './auth-provider.js'
 import { revokeUserSessions, verifyPasswordToken } from './tokens.js'
 import { recentBrowserAuth } from './sessions.js'
@@ -68,7 +67,7 @@ export class LocalAuthProvider implements AuthProvider {
   }
 
   async changePassword(userId: string, currentPassword: string | undefined, newPassword: string, audit: Audit,
-    context: { requestId: string, clientAddress: string | null }, now = Date.now(), proof?: string | { shell: BrowserShell, request: FastifyRequest }): Promise<void> {
+    context: { requestId: string, clientAddress: string | null }, now = Date.now(), proof?: string | BrowserSessionProof): Promise<void> {
     const user = this.readUser(userId)
     localAuthenticationMethod(this.db, userId)
     const verifyProof = () => {
@@ -78,8 +77,7 @@ export class LocalAuthProvider implements AuthProvider {
         return { restricted: token.type === 'password-change', recent: false }
       }
       if (proof) {
-        if (proof.shell.services.db !== this.db) throw new ArtiumError('TOKEN_INVALID')
-        const session = proof.shell.services.readBrowserSession(proof.request)
+        const session = readBrowserMutationProof(this.db, proof)
         if (session.user_id !== userId) throw new ArtiumError('TOKEN_INVALID')
         return { restricted: Boolean(session.must_change), recent: recentBrowserAuth(session) }
       }

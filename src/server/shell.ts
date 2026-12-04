@@ -22,6 +22,7 @@ import { RunnerError } from './runner/runner.js'
 const SHELL_BRAND: unique symbol = Symbol('ServerShell')
 const BROWSER_SHELL_BRAND: unique symbol = Symbol('BrowserShell')
 const BROWSER_SESSION_PROOF_BRAND: unique symbol = Symbol('BrowserSessionProof')
+const verifiedSessionProofs = new WeakMap<BrowserSessionProof, { readonly db: Database.Database, readonly token: string, readonly mutation: boolean }>()
 const browserCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 const browserPages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
 
@@ -109,6 +110,12 @@ export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mou
   readonly app: ServerApp
   mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void
   mount(plugin: RoutePlugin<void, BrowserShell>): void
+}
+
+export function readBrowserMutationProof(db: Database.Database, proof: BrowserSessionProof): BrowserSession {
+  const entry = verifiedSessionProofs.get(proof)
+  if (!entry || entry.db !== db || !entry.mutation) throw new ArtiumError('CSRF_INVALID')
+  return readBrowserSession(db, entry.token)
 }
 
 export function matchesRoutePrefix(url: string, prefix: string): boolean {
@@ -223,19 +230,18 @@ export function createServerShell(options: ShellOptions): ServerShell {
         Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
       browserIsBrowser = isBrowser
       const readSession = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
-      const verifiedBrowserRequests = new WeakSet<FastifyRequest>(), verifiedBrowserMutations = new WeakSet<FastifyRequest>()
-      const assertBrowserRequest = (request: FastifyRequest, mutation: boolean) => {
+      const verifiedBrowserRequests = new WeakMap<FastifyRequest, string>(), verifiedBrowserMutations = new WeakMap<FastifyRequest, string>()
+      const assertBrowserRequest = (request: FastifyRequest, mutation: boolean): string => {
         if (!isBrowser(request)) throw new ArtiumError('CSRF_INVALID')
-        if (mutation || !['GET', 'HEAD'].includes(request.method)) {
-          if (!verifiedBrowserMutations.has(request)) throw new ArtiumError('CSRF_INVALID')
-          return
-        }
-        if (!verifiedBrowserRequests.has(request)) throw new ArtiumError('CSRF_INVALID')
+        const map = mutation || !['GET', 'HEAD'].includes(request.method) ? verifiedBrowserMutations : verifiedBrowserRequests
+        const token = map.get(request)
+        if (token === undefined) throw new ArtiumError('CSRF_INVALID')
+        return token
       }
       app.decorateReply('styleNonce', ''); app.register(cookie); app.register(formbody); app.register(csrf, { cookieOpts: browserCookieOptions })
       app.addHook('onRequest', async function browserCspHeaders(request, reply) {
         if (!isBrowser(request)) return
-        if (['GET', 'HEAD'].includes(request.method)) verifiedBrowserRequests.add(request)
+        if (['GET', 'HEAD'].includes(request.method)) verifiedBrowserRequests.set(request, request.cookies?.[browserCookie] ?? '')
         reply.styleNonce = randomBytes(16).toString('base64')
         reply.header('cache-control', 'no-store').header('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${reply.styleNonce}'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`)
       })
@@ -243,10 +249,11 @@ export function createServerShell(options: ShellOptions): ServerShell {
         if (!isBrowser(request) || ['GET', 'HEAD'].includes(request.method)) return done()
         if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
         if (request.url.split('?')[0] === '/theme') return done()
-        if (request.cookies[browserCookie]) { try { if (readSession(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
+        const token = request.cookies?.[browserCookie] ?? ''
+        if (token) { try { if (readBrowserSession(db, token).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
         app.csrfProtection(request, reply, () => {
           if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }
-          verifiedBrowserRequests.add(request); verifiedBrowserMutations.add(request); done()
+          verifiedBrowserRequests.set(request, token); verifiedBrowserMutations.set(request, token); done()
         })
       })
       app.addHook('onResponse', async function browserLastSeen(request, reply) {
@@ -257,19 +264,14 @@ export function createServerShell(options: ShellOptions): ServerShell {
       const browserServices = {
         ...services,
         isBrowser,
-        readBrowserSession: (request: FastifyRequest, now?: number) => {
-          assertBrowserRequest(request, false)
-          return readBrowserSession(db, request.cookies?.[browserCookie] ?? '', now)
-        },
-        requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => {
-          assertBrowserRequest(request, mutation)
-          return requireBrowserAdmin(db, request.cookies?.[browserCookie] ?? '', mutation)
-        },
+        readBrowserSession: (request: FastifyRequest, now?: number) => readBrowserSession(db, assertBrowserRequest(request, false), now),
+        requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => requireBrowserAdmin(db, assertBrowserRequest(request, mutation), mutation),
         captureBrowserSession: (request: FastifyRequest): BrowserSessionProof => {
-          assertBrowserRequest(request, false)
-          const token = request.cookies?.[browserCookie] ?? ''
+          const token = assertBrowserRequest(request, false)
           readBrowserSession(db, token)
-          return Object.freeze({ [BROWSER_SESSION_PROOF_BRAND]: true as const, read: () => readBrowserSession(db, token) })
+          const proof: BrowserSessionProof = Object.freeze({ [BROWSER_SESSION_PROOF_BRAND]: true as const, read: () => readBrowserSession(db, token) })
+          verifiedSessionProofs.set(proof, { db, token, mutation: verifiedBrowserMutations.has(request) })
+          return proof
         },
       } as BrowserShellServices
       const browserShell: BrowserServerShell = {
