@@ -467,6 +467,22 @@ test('a read-granted role can list states but cannot execute an administrator-en
     expect(missingInstance.body).toContain('default')
     expect(missingInstance.body).toContain('secondary')
 
+    const missingInstanceDisabledOp = await run({
+      args: ['events', 'fire', 'synthetic_event', '--payload-file', 'payload.json', '--execute', '--confirm', '0000000000000000'],
+      files: [jsonUpload({ source: 'synthetic' })],
+    })
+    expect(missingInstanceDisabledOp.json().error?.code, missingInstanceDisabledOp.body).toBe('INSTANCE_REQUIRED')
+    expect(missingInstanceDisabledOp.body).toContain('default')
+    expect(missingInstanceDisabledOp.body).toContain('secondary')
+
+    db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'ha-axi'").run()
+    const missingInstanceDefaultPolicy = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files })
+    expect(missingInstanceDefaultPolicy.json().error?.code, missingInstanceDefaultPolicy.body).toBe('INSTANCE_REQUIRED')
+    expect(missingInstanceDefaultPolicy.body).toContain('default')
+    expect(missingInstanceDefaultPolicy.body).toContain('secondary')
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'")
+      .run(JSON.stringify({ writes: { allowWrites: true, operations: ['states.set'] } }))
+
     const refusedDefault = await run({ args: [...setArgs, '--execute', '--confirm', confirm!], files, instance: 'default' })
     expect(refusedDefault.json().error?.code, refusedDefault.body).toBe('FLAG_BLOCKED')
     expect(homeAssistantRequests(await evidence()).filter(request => request.method === 'POST')).toEqual([])

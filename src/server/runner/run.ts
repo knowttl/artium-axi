@@ -181,20 +181,22 @@ export async function runTool<Credential>(
         rawReadWrites = raw.readWrites
         apiRoute = raw.route
       }
-      const executesWrite = (instanceReadOnly || adapter.authorizeOperation) && writeRequested() && (adapter.executesWrite?.(args, input)
-        ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(arg => /^--(?:confirm|execute)(?:=|$)/.test(arg))))
-      if (instanceReadOnly && executesWrite) throw new ArtiumError('FLAG_BLOCKED')
-      if (executesWrite && adapter.authorizeOperation) {
-        const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)
-        const classification = adapter.classify(args, input)
-        if (classification.effect === 'write' && !adapter.openPassthroughs?.includes(classification.command)) {
-          if (adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) {
-            throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
+      if (!resolutionFailure) {
+        const executesWrite = (instanceReadOnly || adapter.authorizeOperation) && writeRequested() && (adapter.executesWrite?.(args, input)
+          ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(arg => /^--(?:confirm|execute)(?:=|$)/.test(arg))))
+        if (instanceReadOnly && executesWrite) throw new ArtiumError('FLAG_BLOCKED')
+        if (executesWrite && adapter.authorizeOperation) {
+          const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)
+          const classification = adapter.classify(args, input)
+          if (classification.effect === 'write' && !adapter.openPassthroughs?.includes(classification.command)) {
+            if (adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) {
+              throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
+            }
+            adapter.authorizeOperation(classification.command, settings, args, input)
           }
-          adapter.authorizeOperation(classification.command, settings, args, input)
-        }
-        for (const operation of adapter.nestedOperations?.(args, input) ?? []) {
-          if (operation.effect === 'write' && !adapter.openPassthroughs?.includes(operation.command)) adapter.authorizeOperation(operation.command, settings)
+          for (const operation of adapter.nestedOperations?.(args, input) ?? []) {
+            if (operation.effect === 'write' && !adapter.openPassthroughs?.includes(operation.command)) adapter.authorizeOperation(operation.command, settings)
+          }
         }
       }
       if (principal?.delegation && reference) {
