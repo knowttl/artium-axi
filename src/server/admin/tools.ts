@@ -84,7 +84,7 @@ const publicFields = {
   'az-axi': ['tenantId', 'clientId', 'auth', 'thumbprintSha256'],
   'mg-axi': ['tenantId', 'clientId', 'auth', 'thumbprint'],
   'ha-axi': ['origin'],
-  'rest-axi': ['baseUrl'],
+  'rest-axi': ['baseUrl', 'defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill', 'timeoutMs', 'maxResponseBytes'],
 }
 const legacySecretFields = {
   'ssh-axi': [],
@@ -118,9 +118,17 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   const schemaFor = (tool: ToolName) => tool === 'rest-axi'
     ? (adapters.find(adapter => adapter.name === tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() }))
     : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
-  function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  function parse<S extends z.ZodType>(schema: S, value: unknown, rest = false): z.output<S> {
     const result = schema.safeParse(value)
     if (!result.success) {
+      if (rest) {
+        const issues = result.error.issues.map(issue => {
+          const path = issue.path[0] === 'defaultHeaders' ? 'defaultHeaders' : issue.path.join('.')
+          const message = issue.code === 'unrecognized_keys' ? 'Unknown field.' : issue.message
+          return `${path || 'REST configuration'}: ${message}`
+        })
+        throw new ArtiumError('INVALID_INPUT', issues.join(' '))
+      }
       const issues = result.error.issues.filter(issue => issue.code === 'custom')
       throw new ArtiumError('INVALID_INPUT', issues.length ? issues.map(issue => issue.message).join(' ') : undefined)
     }
@@ -557,7 +565,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const normalized = profile ? (saving || awx ? profile.normalizeInput(value) : profile.parseInput(value)) : undefined
     const normalizations = [...normalized?.normalizations ?? []]
     if (normalized) value = normalized.value
-    else if (!saving) value = parse(schemaFor(tool), value) as Record<string, unknown>
+    else if (!saving) value = parse(schemaFor(tool), value, tool === 'rest-axi') as Record<string, unknown>
     if (awx) {
       const reference = find(tool, name)
       if (awxPasswordRequested(value)) {
@@ -602,7 +610,13 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
         const preserved = tool === 'rest-axi'
           ? Object.fromEntries(Object.entries(stored).filter(([key]) => !['baseUrl', 'auth'].includes(key)))
           : {}
-        next = parse(schemaFor(tool), { ...preserved, ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }) as Record<string, unknown>
+        const input = { ...preserved, ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }
+        if (tool === 'rest-axi') {
+          for (const key of ['defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill', 'timeoutMs', 'maxResponseBytes']) {
+            if (input[key] === null) delete input[key]
+          }
+        }
+        next = parse(schemaFor(tool), input, tool === 'rest-axi') as Record<string, unknown>
       }
       const { credential, settings: suppliedSettings } = splitSettings(tool, next)
       const settings = name === undefined ? suppliedSettings : current.nativeSettings

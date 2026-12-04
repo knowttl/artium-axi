@@ -14,6 +14,8 @@ import { createApp } from '../src/server/app.js'
 import { createRestAdapter, executeRestRequest, validateAndBuildRestTarget } from '../src/server/adapters/rest.js'
 import { credentialEditor, editorProfile } from '../src/server/admin/credential-form.js'
 import { evaluateCredentialSchema } from '../src/views/credential-schema.js'
+import { browserCookie } from '../src/server/auth/browser.js'
+import { createBrowserSession } from '../src/server/auth/sessions.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
 import { issueRecentAuthTicket } from '../src/server/auth/tokens.js'
 import { createRestInstanceConfigSchema, type RestAuth, type RestInstanceConfig, type ValidatedRestTarget } from '../src/shared/rest-axi.js'
@@ -39,9 +41,17 @@ export const acType02RejectRawPath = () =>
 // @ts-expect-error AC-TYPE-02: api-key auth requires header/query placement (in)
 export const acType02RejectMissingApiKeyIn: RestAuth = { type: 'api-key', name: 'X-Api-Key', value: 'CANARY-api-key' }
 
-interface UpstreamRecord { method: string; url: string; authorization: string | undefined; body: string }
+interface UpstreamRecord { method: string; url: string; authorization: string | undefined; key: string | undefined; body: string }
 interface CliOutput { exitCode: number; stdout: string; stderr: string }
 
+const apiKey = 'CANARY-static-key /+=~'
+const basicPassword = 'CANARY-basic-password /+='
+const basicPair = Buffer.from(`synthetic-user:${basicPassword}`).toString('base64')
+const staticAuth = {
+  'header-key': { type: 'api-key', in: 'header', name: 'X-Service-Key', prefix: 'ApiKey ', value: apiKey },
+  'query-key': { type: 'api-key', in: 'query', name: 'access_key', value: apiKey },
+  'basic-api': { type: 'basic', username: 'synthetic-user', password: basicPassword },
+} satisfies Record<string, RestAuth>
 const bearerSecret = 'CANARY-rest-bearer-token-98765/+=special'
 const longBearerSecret = `CANARY-long-bearer-${'a'.repeat(5000)}`
 const overlapBearerSecret = '%CANARY-overlap-secret%'
@@ -93,7 +103,7 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
   const bodyText = Buffer.concat(chunks).toString('utf8')
   const url = request.url ?? '/'
   const method = request.method ?? 'GET'
-  upstreamHits.push({ method, url, authorization: request.headers.authorization, body: bodyText })
+  upstreamHits.push({ method, url, authorization: request.headers.authorization, key: request.headers['x-service-key']?.toString(), body: bodyText })
   if (method === 'GET' && url === '/v1/items?limit=2') {
     reply.writeHead(200, { 'content-type': 'application/json' })
     reply.end(JSON.stringify({ items: [{ id: '1', name: 'alpha' }, { id: '2', name: 'beta' }], limit: 2 }))
@@ -130,6 +140,19 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
   if (method === 'GET' && url === '/v1/missing') {
     reply.writeHead(404, { 'content-type': 'application/json', 'set-cookie': 'session=CANARY-cookie-value; HttpOnly', 'x-trace': 'trace-404' })
     reply.end(JSON.stringify({ code: 'NOT_FOUND', detail: 'resource missing' })); return
+  }
+  if (url.startsWith('/v1/static-echo')) {
+    const query = new URL(url, upstreamOrigin).searchParams
+    const header = request.headers['x-service-key']?.toString() ?? request.headers.authorization ?? ''
+    const secret = header.startsWith('Basic ') ? Buffer.from(header.slice(6), 'base64').toString().split(':')[1] ?? ''
+      : header.startsWith('ApiKey ') ? header.slice(7) : query.get('access_key') ?? ''
+    reply.writeHead(200, { 'content-type': 'application/json', 'x-echo': header || url })
+    reply.end(JSON.stringify({ header, url, secret, encoded: encodeURIComponent(secret), base64: Buffer.from(secret).toString('base64') }))
+    return
+  }
+  if (url.startsWith('/v1/disconnect?')) {
+    request.socket.destroy()
+    return
   }
   if (method === 'GET' && url === '/v1/echo') {
     const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
@@ -287,6 +310,11 @@ beforeAll(async () => {
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
   for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, hexOverlapTokenApi, whitespaceTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+
+  for (const [name, auth] of Object.entries(staticAuth)) {
+    const ref = store.createInstance('rest-axi', { name, description: 'Synthetic REST API' }, { baseUrl: `${upstreamOrigin}/v1`, auth }, actor, now)
+    grantStmt.run('synthetic-role', 'rest-axi', ref.id)
+  }
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -462,6 +490,53 @@ test('CC-002: call scrubs bearer token in raw, base64 and URL-encoded forms from
   expect(parsed.body.urlEncoded).toContain('[redacted]')
   const allAudit = JSON.stringify(db.prepare('SELECT * FROM audit').all())
   for (const form of forms) expect(allAudit).not.toContain(form)
+})
+
+test.each([
+  { instance: 'header-key', secret: apiKey, wire: { key: `ApiKey ${apiKey}` }, path: '/static-echo', flags: ['-H', 'x-service-key: override'] },
+  { instance: 'query-key', secret: apiKey, wire: {}, path: '/static-echo?access_key=override', flags: [] },
+  { instance: 'query-key', secret: apiKey, wire: {}, path: '/static-echo', flags: ['-q', 'access_key=override'] },
+  { instance: 'basic-api', secret: basicPassword, wire: { authorization: `Basic ${basicPair}` }, path: '/static-echo', flags: ['-H', 'Authorization: override'] },
+])('AC-012 / CC-002 / CC-003: $instance rejects overrides and scrubs echoed credentials ($path $flags)', async ({ instance, secret, wire, path, flags }) => {
+  const denied = await runArtiumCli(['rest-axi', 'call', instance, 'GET', path, ...flags])
+  expect(denied.exitCode).toBe(2)
+  expect(decode(denied.stdout)).toMatchObject({ error: { code: 'INVALID_INPUT' } })
+  expect(upstreamHits).toEqual([])
+  const result = await runArtiumCli(['rest-axi', 'call', instance, 'GET', '/static-echo?limit=2', '--include-headers'])
+  expect(result.exitCode, result.stdout).toBe(0)
+  expect(upstreamHits).toMatchObject([{ method: 'GET', ...wire }])
+  expect([...new URL(upstreamHits[0]!.url, upstreamOrigin).searchParams]).toEqual([
+    ['limit', '2'], ...instance === 'query-key' ? [['access_key', apiKey]] : [],
+  ])
+  expect(JSON.parse(result.stdout)).toMatchObject({ status: 200, ok: true,
+    headers: { 'x-echo': expect.stringContaining('[redacted]') },
+    body: { secret: '[redacted]', encoded: '[redacted]', base64: '[redacted]' } })
+  const audit = db.prepare("SELECT event, instance, outcome, arguments FROM audit WHERE tool = 'rest-axi'").all()
+  expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ event: 'raw-api-result', instance, outcome: 'success' })]))
+  const forms = [secret, Buffer.from(secret).toString('base64'), encodeURIComponent(secret)]
+  if (instance === 'query-key') forms.push(new URLSearchParams({ access_key: secret }).toString().slice('access_key='.length))
+  if (instance === 'basic-api') forms.push(basicPair)
+  for (const form of forms) expect(result.stdout + result.stderr + JSON.stringify(audit)).not.toContain(form)
+})
+
+test('AC-012 / CC-002: query-key transport failure omits credentials', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'query-key', 'GET', '/disconnect'])
+  expect(result.exitCode).toBe(1)
+  expect(decode(result.stdout)).toMatchObject({ error: { code: 'UPSTREAM_UNREACHABLE' } })
+  expect(upstreamHits).toHaveLength(1)
+  expect(new URL(upstreamHits[0]!.url, upstreamOrigin).searchParams.get('access_key')).toBe(apiKey)
+  const audit = db.prepare("SELECT * FROM audit WHERE tool = 'rest-axi'").all()
+  expect(audit).toEqual(expect.arrayContaining([expect.objectContaining({ event: 'raw-api-result', instance: 'query-key', outcome: 'failure' })]))
+  for (const form of [apiKey, Buffer.from(apiKey).toString('base64'), encodeURIComponent(apiKey), new URLSearchParams({ access_key: apiKey }).toString().slice('access_key='.length)]) {
+    expect(result.stdout + result.stderr + JSON.stringify(audit)).not.toContain(form)
+  }
+})
+
+test('AC-012: malformed authenticated JSON fails closed', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'basic-api', 'GET', '/malformed-json'])
+  expect(result.exitCode).toBe(1)
+  expect(decode(result.stdout)).toMatchObject({ error: { code: 'SECRET_IN_OUTPUT' } })
+  expect(upstreamHits[0]?.authorization).toBe(`Basic ${basicPair}`)
 })
 
 test('CC-004: call never follows upstream 302 redirects and returns status 302 ok false', async () => {
@@ -733,9 +808,92 @@ test('write timeout after upstream mutation returns UNKNOWN_OUTCOME without repl
   expect(rows.some(row => row.event === 'run-terminal' && row.instance === 'api-a' && row.outcome === 'UNKNOWN_OUTCOME')).toBe(true)
 })
 
+function restAdmin() {
+  const user = 'synthetic-development-user'
+  db.prepare('UPDATE users SET administrator = 1 WHERE id = ?').run(user)
+  const session = JSON.parse(readFileSync(join(directory, 'config', 'artium-axi', 'session.json'), 'utf8')) as { accessToken: string }
+  const ticket = issueRecentAuthTicket(db, session.accessToken)
+  const headers = { authorization: `Bearer ${session.accessToken}`, 'x-artium-reauth-ticket': ticket.ticket }
+  const { revision: expectedToolRevision } = db.prepare("SELECT revision FROM tools WHERE name = 'rest-axi'").get() as { revision: number }
+  return { user, headers, expectedToolRevision, url: '/v1/admin/tools/rest-axi/instances' }
+}
+
+test('AC-013: admin creates and edits REST metadata while a blank secret keeps authenticating', async () => {
+  const { user, headers, expectedToolRevision, url } = restAdmin()
+  const csrf = 'CANARY-admin-csrf'
+  const browser = createBrowserSession(db, user, csrf)
+  const browserHeaders = { host: 'localhost', cookie: `${browserCookie}=${browser.id}; _csrf=${csrf}` }
+  const add = await app.inject({ url: '/admin/tools/rest-axi?tab=instances&sheet=add-instance', headers: browserHeaders })
+  expect(add.statusCode).toBe(200)
+  expect(add.body.includes('name="testAfterSave"')).toBe(false)
+  const fields = [...add.body.matchAll(/data-profile-field="([^"]+)"/g)].map(match => match[1])
+  expect(fields).toEqual(expect.arrayContaining(['auth', 'baseUrl', 'defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill']))
+  const name = 'admin-rest-api'
+  const baseUrl = `${upstreamOrigin}/v1`
+  const value = { baseUrl, auth: { type: 'bearer', token: bearerSecret }, skill: '# Items',
+    defaultHeaders: { Accept: 'application/json' }, docsUrls: ['https://docs.example.test/items'],
+    openApiUrl: 'https://docs.example.test/openapi.json', allowPatterns: ['^GET /items'] }
+  const created = await app.inject({ method: 'POST', url, headers, payload: { name, expectedToolRevision, value } })
+  expect(created.statusCode, created.body).toBe(200)
+  const { id: expectedId, revision: expectedRevision } = created.json() as { id: string; revision: number }
+  db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)').run('synthetic-role', 'rest-axi', expectedId)
+  const edit = await app.inject({ url: `/admin/tools/rest-axi/instances/${name}`, headers: browserHeaders })
+  expect(edit.statusCode).toBe(200)
+  expect(edit.body.includes('name="testAfterSave"')).toBe(false)
+  expect(edit.body).toMatch(/<textarea[^>]*name="profile\.auth"[^>]*><\/textarea>/)
+  expect(edit.body).toContain('# Items')
+  expect(edit.body).not.toContain(bearerSecret)
+  const changed = { skill: '# Updated items', denyPatterns: ['^GET /items/blocked$'] }
+  const saved = await app.inject({ method: 'PATCH', url: `${url}/${name}/credential`, headers,
+    payload: { expectedId, expectedRevision, expectedToolRevision, value: { baseUrl, ...changed, openApiUrl: null } } })
+  expect(saved.statusCode, saved.body).toBe(200)
+  const described = await runArtiumCli(['rest-axi', 'describe', name])
+  expect(described.exitCode).toBe(0)
+  expect(JSON.parse(described.stdout)).toMatchObject({ ...changed, auth: { type: 'bearer' }, docsUrls: value.docsUrls, defaultHeaders: value.defaultHeaders })
+  expect(described.stdout).not.toContain('openApiUrl')
+  expect(described.stdout).not.toContain(bearerSecret)
+  expect((await runArtiumCli(['rest-axi', 'call', name, 'GET', '/items?limit=2'])).exitCode).toBe(0)
+  expect(upstreamHits[0]?.authorization).toBe(`Bearer ${bearerSecret}`)
+  expect(decode((await runArtiumCli(['rest-axi', 'call', name, 'GET', '/items/blocked'])).stdout)).toMatchObject({ error: { code: 'ROUTE_BLOCKED' } })
+  expect(upstreamHits).toHaveLength(1)
+})
+
+test('AC-009 / CC-008: invalid REST input is rejected without persisting or repeating submitted values', async () => {
+  const { headers, expectedToolRevision, url } = restAdmin()
+  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
+  const store = createCredentialStore(db, provider)
+  const strictApp = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'strict-calls')),
+    credentialStore: store, resolver: new SharedIdentityResolver(store, db), adapters: [createRestAdapter(db, store, {})], environment: {} })
+  try {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ auth: { type: 'basic', username: 'synthetic-user' } }, 'auth.password'],
+      [{ denyPatterns: ['[CANARY-invalid'] }, 'denyPatterns.0'],
+      [{ defaultHeaders: { Authorization: 'CANARY-forbidden-header' } }, 'defaultHeaders'],
+      [{ auth: { ...staticAuth['query-key'], prefix: 'ApiKey ' } }, 'auth.prefix'],
+      [{ auth: { ...staticAuth['header-key'], value: 'CANARY-unsupported-\u2603' } }, 'auth.value'],
+      [{ auth: { ...staticAuth['query-key'], value: 'CANARY-unsupported-\ud800' } }, 'auth.value'],
+      [{ baseUrl: 'https://synthetic-user:CANARY-embedded@upstream.example.test' }, 'baseUrl'],
+      [{ baseUrl: 'http://api.example.test' }, 'baseUrl'],
+    ]
+    for (const [index, [invalid, field]] of cases.entries()) {
+      const name = `invalid-rest-${index}`
+      const value = { baseUrl: 'https://api.example.test', auth: { type: 'none' }, ...invalid }
+      const response = await strictApp.inject({ method: 'POST', url, headers, payload: { name, expectedToolRevision, value } })
+      expect.soft(response.statusCode, field).toBe(400)
+      expect.soft(response.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: expect.stringContaining(field) } })
+      expect.soft(response.body).not.toContain('CANARY-')
+    }
+    const list = await strictApp.inject({ url, headers })
+    expect(list.statusCode).toBe(200)
+    expect(list.json().instances.filter((instance: { name: string }) => instance.name.startsWith('invalid-rest-'))).toEqual([])
+  } finally {
+    await strictApp.close()
+  }
+})
+
 test('admin credential save includes baseUrl in editor identity, preserves bearer token and route restrictions for same baseUrl, and rejects changed baseUrl without auth', async () => {
   const editor = credentialEditor('rest-axi', editorProfile('rest-axi'), { baseUrl: `${upstreamOrigin}/v1` }, true)
-  expect(editor.controls.map(control => ({ name: control.name, dataType: control.dataType, secret: control.secret }))).toEqual([
+  expect(editor.controls.filter(control => control.secret || control.name === 'baseUrl').map(control => ({ name: control.name, dataType: control.dataType, secret: control.secret }))).toEqual([
     { name: 'auth', dataType: 'json', secret: true },
     { name: 'baseUrl', dataType: 'string', secret: false },
   ])

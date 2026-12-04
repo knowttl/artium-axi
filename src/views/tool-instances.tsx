@@ -59,7 +59,7 @@ function AddInstanceSheet({ csrf, page, add }: { csrf: string, page: string, add
     <Sheet name="add-instance" open={add.open} closeHref={page} title="Add instance" description={`Connect another ${product} endpoint under its own name.`}
       submit="Add instance" confirmTitle="Add instance" confirmAction="Add instance" action={awx ? `${api}/origin` : `${api}/instances`} method={awx ? 'PUT' : 'POST'} csrf={csrf}
       consequence={`Add this ${product} instance? It starts read-only.`} saveTool={awx ? undefined : tool}
-      footLead={awx ? undefined : <label className="check"><input type="checkbox" name="testAfterSave" data-save-and-test="" defaultChecked /> Test after saving</label>}>
+      footLead={awx || tool === 'rest-axi' ? undefined : <label className="check"><input type="checkbox" name="testAfterSave" data-save-and-test="" defaultChecked /> Test after saving</label>}>
       <VStack gap={3}>
         <input type="hidden" name="expectedToolRevision" data-type="number" value={add.toolRevision} />
         {awx && <Revision value={0} />}
@@ -73,7 +73,7 @@ function AddInstanceSheet({ csrf, page, add }: { csrf: string, page: string, add
         {add.hasInstances && <Banner status="warning" icon={<Icon name="alert" />} title="Scripts may need to name an instance"
           description="Calls that omit --instance fail with INSTANCE_REQUIRED when more than one enabled, configured instance is granted to the caller." />}
         {editor && <CredentialEditor {...editor} />}
-        <Text as="p" type="supporting">New instances start read-only. Change this on the instance after it passes its test.</Text>
+        <Text as="p" type="supporting">New instances start read-only.{tool !== 'rest-axi' && ' Change this on the instance after it passes its test.'}</Text>
       </VStack>
     </Sheet>
   )
@@ -102,16 +102,16 @@ function EditSheet({ csrf, page, row }: { csrf: string, page: string, row: Edita
   )
 }
 
-function Actions({ csrf, page, ssh, row }: { csrf: string, page: string, ssh: boolean, row: Row }) {
+function Actions({ csrf, page, ssh, row, testable }: { csrf: string, page: string, ssh: boolean, row: Row, testable: boolean }) {
   const { instance } = row
   if (!instance) return <Button href={row.href} label={ssh ? 'Manage' : 'Open'} variant="ghost" size="sm" />
   const sheet = `edit-${row.name}`
   const versions = <><input type="hidden" name="expectedId" value={instance.id} /><Revision value={instance.revision} /></>
   return (
     <HStack gap={1} justify="end" vAlign="center">
-      <ActionForm action={`${instance.path}/test`} method="POST" csrf={csrf} successMessage="Test passed.">
+      {testable && <ActionForm action={`${instance.path}/test`} method="POST" csrf={csrf} successMessage="Test passed.">
         <Button type="submit" label="Test" variant="secondary" size="sm" icon={<Icon name="test" />} />
-      </ActionForm>
+      </ActionForm>}
       <Button href={`${page}?sheet=${sheet}`} label="Edit" variant="ghost" size="sm" icon={<Icon name="pen" />} {...sheetTrigger(`sheet-${sheet}`)} />
       <details className="more-menu">
         <summary className="btn btn-ghost btn-icon btn-sm" aria-label={`More actions for ${row.name}`}><Icon name="more" /></summary>
@@ -164,7 +164,7 @@ function InstanceTable({ csrf, product, panel }: { csrf: string, product: string
             <TableCell data-label="Status"><Badge label={row.status.word} variant={badgeVariants[row.status.tone]} /></TableCell>
             <TableCell data-label="Writes">{row.writes.tone === 'warn' ? <Badge label={row.writes.word} variant="warning" /> : row.writes.word}</TableCell>
             <TableCell data-label="Last checked"><Text type="supporting"><Time iso={row.checkedAt} empty="Never" /></Text></TableCell>
-            <TableCell className="actions-cell"><Actions csrf={csrf} page={page} ssh={ssh} row={row} /></TableCell>
+            <TableCell className="actions-cell"><Actions csrf={csrf} page={page} ssh={ssh} row={row} testable={panel.addInstance?.tool !== 'rest-axi'} /></TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -188,11 +188,11 @@ function Notes({ name, ssh, testGuide }: { name: string, ssh: boolean, testGuide
   }
   return (
     <>
-      <Panel title="What the test does">
+      {name !== 'rest-axi' && <Panel title="What the test does">
         <Text as="p">Runs one harmless read per instance: <code>{testGuide}</code>. It does not enable the tool or grant access.</Text>
-      </Panel>
+      </Panel>}
       <Panel title="Choosing an instance">
-        <Text as="p">Agents name an instance with <code>{`artium-axi --instance <name> ${name}`}</code>. With one usable instance the flag is optional.</Text>
+        <Text as="p">Agents name an instance with <code>{name === 'rest-axi' ? 'artium-axi rest-axi describe <name>' : `artium-axi --instance <name> ${name}`}</code>.{name !== 'rest-axi' && ' With one usable instance the flag is optional.'}</Text>
       </Panel>
     </>
   )

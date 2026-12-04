@@ -2837,6 +2837,57 @@ for (const field of ['certificate', 'fingerprint']) test('UniFi ' + field + ' re
   assert.deepEqual(stored.tls, tls)
 })
 
+test('REST admin validates API-key input and preserves a blank secret on edit', async () => {
+  browser(`
+    await addInstance('rest-axi');
+    const sheet = '#sheet-add-instance';
+    const field = name => sheet + ' [data-profile-field=' + name + ']';
+    const confirm = async submit => {
+      await page.click(submit);
+      await page.wait('#confirmation[open]');
+      await page.click('#confirmation button[value=confirmed]');
+    };
+    const key = 'CANARY-browser-rest-key';
+    const auth = value => JSON.stringify({ type: 'api-key', in: 'header', name: 'X-Service-Key', value });
+    check(await page.eval(() => !document.querySelector('#sheet-add-instance [data-save-and-test]')), 'REST create offers a connection test');
+    await page.fill(field('baseUrl'), 'https://service.example.test/v1');
+    await page.fill(field('auth'), auth(key + String.fromCharCode(10)));
+    await page.fill(field('skill'), '# Getting started');
+    await page.fill(field('docsUrls'), 'https://service.example.test/docs');
+    await page.fill(field('timeoutMs'), '1500');
+    await confirm(sheet + ' button[type=submit]');
+    await page.wait(sheet + ' [data-sheet-message]:focus');
+    check(await page.eval(() => document.activeElement.textContent.includes('auth.value') && !document.activeElement.textContent.includes('CANARY')), 'API-key error did not identify the field safely');
+    await page.fill(field('auth'), auth(key));
+    await confirm(sheet + ' button[type=submit]');
+    await page.wait('a[href="/admin/tools/rest-axi/instances/default"]');
+    check(await page.eval(() => !document.querySelector('form[action$="/instances/default/test"]')), 'REST list offers a connection test');
+    await openInstance('rest-axi');
+    const editor = 'form[data-save-tool]';
+    await page.wait(editor + ' [data-profile-field=skill]');
+    check(await page.eval(() => {
+      const form = document.querySelector('form[data-save-tool]');
+      return form.querySelector('[data-profile-field=auth]').value === ''
+        && form.querySelector('[data-profile-field=docsUrls]').value === 'https://service.example.test/docs'
+        && form.querySelector('[data-profile-field=timeoutMs]').value === '1500'
+        && !document.querySelector('form[action$="/instances/default/test"], [data-save-and-test]')
+        && !form.outerHTML.includes('CANARY-browser-rest-key');
+    }), 'REST detail exposed a credential, lost saved metadata, or offers a connection test');
+    await page.fill(editor + ' [data-profile-field=skill]', '# Updated skill');
+    await page.fill(editor + ' [data-profile-field=docsUrls]', '');
+    await confirm(editor + ' button[type=submit]');
+    await page.wait(editor + ' [name=expectedRevision][value="2"]');
+    check(await page.eval(() => {
+      const form = document.querySelector('form[data-save-tool]');
+      return form.querySelector('[data-profile-field=auth]').value === ''
+        && form.querySelector('[data-profile-field=skill]').value === '# Updated skill'
+        && form.querySelector('[data-profile-field=docsUrls]').value === '';
+    }), 'REST edit did not persist the metadata changes with a blank secret field');
+  `)
+  const { stored } = await (await fetch(fixture.clock.replace('/test/clock', '/test/tools/rest-axi'))).json()
+  assert.deepEqual(stored.auth, { type: 'api-key', in: 'header', name: 'X-Service-Key', value: 'CANARY-browser-rest-key' })
+})
+
 test('UniFi Add instance accepts a typed URL and saves the new instance', async () => {
   browser(`
     await page.open(base + '/admin/tools/unifi-axi');
