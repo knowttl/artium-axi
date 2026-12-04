@@ -86,6 +86,7 @@ export async function boundedFetch(
   url: URL,
   init: { method: string, headers: Record<string, string>, body?: string | Uint8Array, timeoutMs: number, maxResponseBytes: number, signal?: AbortSignal },
 ): Promise<BoundedFetchResult> {
+  if (init.signal?.aborted) throw new ArtiumError('CANCELLED')
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; controller.abort() }, init.timeoutMs)
@@ -145,17 +146,113 @@ export function restSecretForms(secrets: readonly string[]): string[] {
 
 export function scrubRestSecrets(text: string, secrets: readonly string[]): string {
   if (secrets.length === 0) return text
-  let output = text
-  for (const form of restSecretForms(secrets)) {
-    if (output.includes(form)) output = output.replaceAll(form, '[redacted]')
-  }
-  return output
+  const forms = restSecretForms(secrets)
+  if (forms.length === 0) return text
+  return scrubMergedText(text, text.length, forms)
 }
 
 function truncateUtf8Safe(text: string, maxBytes: number): string {
   const bytes = Buffer.from(text, 'utf8')
   if (bytes.length <= maxBytes) return text
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, maxBytes), { stream: true })
+}
+
+function kmpPrefixLengths(pattern: string): Uint32Array {
+  const lengths = new Uint32Array(pattern.length)
+  let length = 0
+  for (let index = 1; index < pattern.length; index++) {
+    while (length > 0 && pattern.charCodeAt(index) !== pattern.charCodeAt(length)) length = lengths[length - 1]!
+    if (pattern.charCodeAt(index) === pattern.charCodeAt(length)) length++
+    lengths[index] = length
+  }
+  return lengths
+}
+
+function findMergedFormSpans(decoded: string, cutIndex: number, pattern: string): number[] {
+  const spans: number[] = []
+  const patternLength = pattern.length
+  if (patternLength === 0 || cutIndex <= 0) return spans
+  const scanEnd = Math.min(decoded.length, cutIndex + patternLength - 1)
+  if (scanEnd < patternLength) return spans
+  const prefixes = kmpPrefixLengths(pattern)
+  let matched = 0
+  for (let index = 0; index < scanEnd; index++) {
+    const code = decoded.charCodeAt(index)
+    while (matched > 0 && code !== pattern.charCodeAt(matched)) matched = prefixes[matched - 1]!
+    if (code === pattern.charCodeAt(matched)) matched++
+    if (matched === patternLength) {
+      const start = index - patternLength + 1
+      const end = index + 1
+      if (spans.length > 0 && start < spans[spans.length - 1]!) {
+        if (end > spans[spans.length - 1]!) spans[spans.length - 1] = end
+      } else {
+        spans.push(start, end)
+      }
+      matched = prefixes[matched - 1]!
+    }
+  }
+  return spans
+}
+
+function scrubMergedText(decoded: string, cutIndex: number, forms: readonly string[], maxBytes?: number): string {
+  const formSpans = forms.map(form => findMergedFormSpans(decoded, cutIndex, form))
+  const cursors = new Int32Array(forms.length)
+  const parts: string[] = []
+  let outputBytes = 0
+  let position = 0
+  while (position < cutIndex && (maxBytes === undefined || outputBytes < maxBytes)) {
+    let spanStart = -1
+    let spanEnd = -1
+    for (let index = 0; index < formSpans.length; index++) {
+      const spans = formSpans[index]!
+      let cursor = cursors[index]!
+      while (cursor < spans.length && spans[cursor]! < position) cursor += 2
+      cursors[index] = cursor
+      if (cursor >= spans.length) continue
+      const start = spans[cursor]!
+      if (spanStart === -1 || start < spanStart) {
+        spanStart = start
+        spanEnd = spans[cursor + 1]!
+      }
+    }
+    if (spanStart === -1) {
+      const tail = decoded.slice(position, cutIndex)
+      parts.push(tail)
+      outputBytes += Buffer.byteLength(tail, 'utf8')
+      break
+    }
+    let extended = true
+    while (extended) {
+      extended = false
+      const limit = Math.min(spanEnd, cutIndex)
+      for (let index = 0; index < formSpans.length; index++) {
+        const spans = formSpans[index]!
+        let cursor = cursors[index]!
+        while (cursor < spans.length && spans[cursor]! < limit) {
+          const end = spans[cursor + 1]!
+          if (end > spanEnd) {
+            spanEnd = end
+            extended = true
+          }
+          cursor += 2
+        }
+        cursors[index] = cursor
+      }
+    }
+    const prefix = decoded.slice(position, spanStart)
+    parts.push(prefix, '[redacted]')
+    outputBytes += Buffer.byteLength(prefix, 'utf8') + 10
+    position = spanEnd
+  }
+  const combined = parts.join('')
+  return maxBytes === undefined ? combined : truncateUtf8Safe(combined, maxBytes)
+}
+
+function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number, forms: readonly string[]): string {
+  let cutText: string
+  try { cutText = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes.subarray(0, maxBytes), { stream: true }) }
+  catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+  return scrubMergedText(decoded, cutText.length, forms, maxBytes)
 }
 
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
@@ -167,6 +264,100 @@ function setHeader(headers: Record<string, string>, name: string, value: string)
 function isJsonContentType(contentType: string | null): boolean {
   const mime = contentType?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
   return mime === 'application/json' || mime.endsWith('+json')
+}
+
+function parseHex4(text: string, start: number): number {
+  if (start + 4 > text.length) return -1
+  let value = 0
+  for (let offset = 0; offset < 4; offset++) {
+    const code = text.charCodeAt(start + offset)
+    let digit: number
+    if (code >= 48 && code <= 57) digit = code - 48
+    else if (code >= 65 && code <= 70) digit = code - 55
+    else if (code >= 97 && code <= 102) digit = code - 87
+    else return -1
+    value = (value << 4) | digit
+  }
+  return value
+}
+
+function decodeJsonEscapesWithMask(text: string): { decoded: string, escapedPrefix: Int32Array } | null {
+  if (!text.includes('\\')) return null
+  const parts: string[] = []
+  const escapedRuns: number[] = []
+  let segmentStart = 0
+  let decodedLength = 0
+  let index = 0
+  while (index < text.length) {
+    if (text.charCodeAt(index) !== 92 || index + 1 >= text.length) {
+      index++
+      continue
+    }
+    const next = text.charCodeAt(index + 1)
+    let replacement: string | null = null
+    let advance = 2
+    if (next === 34) replacement = '"'
+    else if (next === 92) replacement = '\\'
+    else if (next === 47) replacement = '/'
+    else if (next === 98) replacement = '\b'
+    else if (next === 102) replacement = '\f'
+    else if (next === 110) replacement = '\n'
+    else if (next === 114) replacement = '\r'
+    else if (next === 116) replacement = '\t'
+    else if (next === 117) {
+      const unit = parseHex4(text, index + 2)
+      if (unit >= 0) {
+        if (unit >= 0xd800 && unit <= 0xdbff && index + 7 < text.length && text.charCodeAt(index + 6) === 92 && text.charCodeAt(index + 7) === 117) {
+          const low = parseHex4(text, index + 8)
+          if (low >= 0xdc00 && low <= 0xdfff) {
+            replacement = String.fromCharCode(unit, low)
+            advance = 12
+          }
+        }
+        if (replacement === null) {
+          replacement = String.fromCharCode(unit)
+          advance = 6
+        }
+      }
+    }
+    if (replacement !== null) {
+      if (index > segmentStart) {
+        parts.push(text.slice(segmentStart, index))
+        decodedLength += index - segmentStart
+      }
+      parts.push(replacement)
+      escapedRuns.push(decodedLength, decodedLength + replacement.length)
+      decodedLength += replacement.length
+      index += advance
+      segmentStart = index
+    } else {
+      index++
+    }
+  }
+  if (escapedRuns.length === 0) return null
+  if (segmentStart < text.length) {
+    parts.push(text.slice(segmentStart))
+    decodedLength += text.length - segmentStart
+  }
+  const escapedPrefix = new Int32Array(decodedLength + 1)
+  for (let run = 0; run < escapedRuns.length; run += 2) {
+    for (let pos = escapedRuns[run]!; pos < escapedRuns[run + 1]!; pos++) escapedPrefix[pos + 1] = 1
+  }
+  for (let pos = 1; pos <= decodedLength; pos++) escapedPrefix[pos] = escapedPrefix[pos]! + escapedPrefix[pos - 1]!
+  return { decoded: parts.join(''), escapedPrefix }
+}
+
+function containsEscapedSecretForm(text: string, forms: readonly string[]): boolean {
+  const decodedWithMask = decodeJsonEscapesWithMask(text)
+  if (!decodedWithMask) return false
+  const { decoded, escapedPrefix } = decodedWithMask
+  for (const form of forms) {
+    const spans = findMergedFormSpans(decoded, decoded.length, form)
+    for (let index = 0; index < spans.length; index += 2) {
+      if (escapedPrefix[spans[index + 1]!]! > escapedPrefix[spans[index]!]!) return true
+    }
+  }
+  return false
 }
 
 function scrubValue(value: unknown, secrets: readonly string[]): unknown {
@@ -189,6 +380,17 @@ function collectStrings(value: unknown, out: string[]): void {
   if (value !== null && typeof value === 'object') {
     for (const [k, v] of Object.entries(value)) { out.push(k); collectStrings(v, out) }
   }
+}
+
+function collectEffectiveRestSecrets(auth: RestAuth): string[] {
+  const values = new Set<string>(collectRestSecrets(auth))
+  if (auth.type === 'bearer') {
+    const trailingTrimmed = auth.token.replace(/[ \t\r\n]+$/g, '')
+    if (trailingTrimmed.length > 0) values.add(trailingTrimmed)
+    const trimmed = trailingTrimmed.replace(/^[ \t\r\n]+/g, '')
+    if (trimmed.length > 0) values.add(trimmed)
+  }
+  return [...values]
 }
 
 export async function executeRestRequest(
@@ -215,8 +417,10 @@ export async function executeRestRequest(
     case 'oauth2-client-credentials': throw new ArtiumError('UPSTREAM_AUTH_ERROR', `Auth type ${config.auth.type} is not enabled in this slice.`)
     default: assertNever(config.auth)
   }
-  const secrets = collectRestSecrets(config.auth)
-  const overlapBytes = secrets.length > 0 ? Math.min(4096, Math.max(0, ...restSecretForms(secrets).map(form => Buffer.byteLength(form, 'utf8')))) : 0
+  const secrets = collectEffectiveRestSecrets(config.auth)
+  const secretForms = secrets.length > 0 ? restSecretForms(secrets) : []
+  const maxSecretFormBytes = secretForms.reduce((max, form) => Math.max(max, Buffer.byteLength(form, 'utf8'), form.length * 6), 0)
+  const overlapBytes = Math.min(restAxiDefaults.maxConfiguredResponseBytes, maxSecretFormBytes)
   const fetched = await boundedFetch(new URL(target.url.href), {
     method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes: maxResponseBytes + overlapBytes, signal: options.signal,
   })
@@ -226,14 +430,30 @@ export async function executeRestRequest(
   const contentType = rawContentType === null ? null : scrubRestSecrets(rawContentType, secrets)
   let body: unknown = null
   if (fetched.status !== 204 && target.method !== 'HEAD' && fetched.bytesRead > 0) {
-    const decoder = new TextDecoder('utf-8', { fatal: false })
-    const decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
-    if (!truncated && isJsonContentType(rawContentType)) {
-      try { body = scrubValue(JSON.parse(decoded), secrets) }
-      catch { body = scrubRestSecrets(decoded, secrets) }
+    if (secrets.length > 0) {
+      if (truncated && overlapBytes < maxSecretFormBytes) throw new ArtiumError('SECRET_IN_OUTPUT')
+      let decoded: string
+      try {
+        const decoder = new TextDecoder('utf-8', { fatal: true })
+        decoded = fetched.truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+      } catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+      if (isJsonContentType(rawContentType)) {
+        if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')
+        try { body = scrubValue(JSON.parse(decoded), secrets) }
+        catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+      } else {
+        if (containsEscapedSecretForm(decoded, secretForms)) throw new ArtiumError('SECRET_IN_OUTPUT')
+        body = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
+      }
     } else {
-      const scrubbed = scrubRestSecrets(decoded, secrets)
-      body = truncated ? truncateUtf8Safe(scrubbed, maxResponseBytes) : scrubbed
+      const decoder = new TextDecoder('utf-8', { fatal: false })
+      const decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+      if (!truncated && isJsonContentType(rawContentType)) {
+        try { body = JSON.parse(decoded) }
+        catch { body = decoded }
+      } else {
+        body = truncated ? truncateUtf8Safe(decoded, maxResponseBytes) : decoded
+      }
     }
   }
   const responseHeaders = options.includeHeaders
@@ -372,6 +592,9 @@ export function createRestAdapter(
       const config = parseConfig(store.readCredential(instance))
       validateCallerHeaders(parsed.headers, config.auth)
       const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query })
+      if (context.signal?.aborted) {
+        throw Object.assign(new ArtiumError('CANCELLED'), { instance: instance.name, credentialId: instance.id })
+      }
       const bodyContent = parsed.body?.content ?? ''
       const auditIdentity = {
         userId, delegationId: context.delegationId, tool: 'rest-axi' as const,

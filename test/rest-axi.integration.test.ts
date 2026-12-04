@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createApp } from '../src/server/app.js'
 import { createRestAdapter, executeRestRequest, validateAndBuildRestTarget } from '../src/server/adapters/rest.js'
 import { credentialEditor, editorProfile } from '../src/server/admin/credential-form.js'
+import { evaluateCredentialSchema } from '../src/views/credential-schema.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
 import { issueRecentAuthTicket } from '../src/server/auth/tokens.js'
 import { createRestInstanceConfigSchema, type RestAuth, type RestInstanceConfig, type ValidatedRestTarget } from '../src/shared/rest-axi.js'
@@ -41,6 +42,8 @@ interface UpstreamRecord { method: string; url: string; authorization: string | 
 interface CliOutput { exitCode: number; stdout: string; stderr: string }
 
 const bearerSecret = 'CANARY-rest-bearer-token-98765/+=special'
+const longBearerSecret = `CANARY-long-bearer-${'a'.repeat(5000)}`
+const overlapBearerSecret = '%CANARY-overlap-secret%'
 let directory: string
 let bundle: string
 let db: Database.Database
@@ -129,6 +132,85 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.end(`${'x'.repeat(55)}${token}${'y'.repeat(40)}`)
     return
   }
+  if (method === 'GET' && url === '/v1/truncated-escaped-json') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
+    reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/truncated-escaped-json-text') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/truncated-escaped-json-no-ct') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200)
+    reply.end(`{"token":"${escaped}","pad":"${'z'.repeat(120)}"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/escaped-json-text') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`{"token":"${escaped}"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/duplicate-escaped-json-text') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escaped = `\\u00${token.charCodeAt(0).toString(16).padStart(2, '0')}${token.slice(1)}`
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`{"token":"${escaped}","token":"safe"}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/bracketed-plain-text') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end('[INFO] updated')
+    return
+  }
+  if (method === 'GET' && url === '/v1/large-int-json-text') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end('{"id":9007199254740993}')
+    return
+  }
+  if (method === 'GET' && (url === '/v1/split-escaped-secret-text' || url === '/v1/split-escaped-secret-no-ct')) {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    const escapedTail = [...token.slice(8)].map(ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')
+    if (url === '/v1/split-escaped-secret-text') reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    else reply.writeHead(200)
+    reply.end(`${'x'.repeat(55)}${token.slice(0, 8)}${escapedTail}${'y'.repeat(40)}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/escaped-raw-lookahead-collision') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`${'x'.repeat(62)}00\\u0033\\u0030${'y'.repeat(40)}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/invalid-utf8-tail') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(Buffer.concat([Buffer.alloc(70, 0x78), Buffer.from([0xe2, 0x80])]))
+    return
+  }
+  if (method === 'GET' && url === '/v1/repeated-single-char') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end('q'.repeat(1_000_001))
+    return
+  }
+  if (method === 'GET' && url === '/v1/repeated-self-overlap') {
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`x${'a'.repeat(1_000_000)}`)
+    return
+  }
+  if (method === 'GET' && url === '/v1/overlapping-secret') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`${'x'.repeat(30)}${token.slice(0, -1)}${encodeURIComponent(token)}${'y'.repeat(40)}`)
+    return
+  }
   if (method === 'POST' && url === '/v1/slow-write') {
     slowWriteCount++
     reply.once('close', () => { reply.destroy() })
@@ -180,12 +262,20 @@ beforeAll(async () => {
   const readonlyApi = store.createInstance('rest-axi', { name: 'readonly-api', description: 'Read-only API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
   const numericTokenApi = store.createInstance('rest-axi', { name: 'numeric-token-api', description: 'Numeric bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '200' } }, actor, now)
   const boundedAuthApi = store.createInstance('rest-axi', { name: 'bounded-auth-api', description: 'Bounded bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, maxResponseBytes: 64 }, actor, now)
+  const longTokenApi = store.createInstance('rest-axi', { name: 'long-token-api', description: 'Long bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: longBearerSecret }, maxResponseBytes: 64 }, actor, now)
+  const singleCharTokenApi = store.createInstance('rest-axi', { name: 'single-char-token-api', description: 'Single-char bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'q' }, maxResponseBytes: 65_536 }, actor, now)
+  const overlapTokenApi = store.createInstance('rest-axi', { name: 'overlap-token-api', description: 'Overlapping bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: overlapBearerSecret }, maxResponseBytes: 64 }, actor, now)
+  const hexOverlapTokenApi = store.createInstance('rest-axi', { name: 'hex-overlap-token-api', description: 'Hex escape overlap bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '0030' }, maxResponseBytes: 64 }, actor, now)
+  const whitespaceTokenApi = store.createInstance('rest-axi', { name: 'whitespace-token-api', description: 'Whitespace-padded bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: 'CANARY-wire-token ' } }, actor, now)
+  const filteredBearerApi = store.createInstance('rest-axi', { name: 'filtered-bearer-api', description: 'Filtered bearer API' }, {
+    baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, allowPatterns: ['^GET /items(/.*)?$'], denyPatterns: ['^GET /items/secret$'],
+  }, actor, now)
   const disabledApi = store.createInstance('rest-axi', { name: 'disabled-api', description: 'Disabled API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
   store.setInstanceFlags('rest-axi', 'disabled-api', { enabled: false }, disabledApi.id, disabledApi.revision, actor, now + 1)
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, boundedApi, boundedAuthApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, filteredBearerApi, boundedApi, boundedAuthApi, longTokenApi, singleCharTokenApi, overlapTokenApi, hexOverlapTokenApi, whitespaceTokenApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -451,6 +541,175 @@ test('truncated response never leaks a split bearer secret prefix across maxResp
   expect(result.stdout).not.toContain(bearerSecret.slice(0, 8))
 })
 
+test('truncated response never leaks a long bearer secret exceeding 4 KiB across maxResponseBytes', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'long-token-api', 'GET', '/split-secret'])
+  expect(result.exitCode).toBe(0)
+  const parsed = JSON.parse(result.stdout) as { truncated: boolean, bytesRead: number, body: string }
+  expect(parsed.truncated).toBe(true)
+  expect(parsed.bytesRead).toBe(64)
+  expect(result.stdout).not.toContain(longBearerSecret.slice(0, 8))
+  expect(result.stderr).not.toContain(longBearerSecret.slice(0, 8))
+})
+
+test('truncated JSON response with Unicode-escaped bearer canary fails closed without leaking the canary', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', '/truncated-escaped-json'])
+  expect(result.exitCode).toBe(1)
+  expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+  expect(result.stdout).not.toContain(bearerSecret.slice(1))
+  expect(result.stdout).not.toContain('\\u0043')
+  expect(result.stderr).not.toContain(bearerSecret.slice(1))
+})
+
+test('non-JSON authenticated responses with Unicode-escaped bearer canary fail closed for truncated, text/plain, missing Content-Type, and duplicate JSON members', async () => {
+  const cases: readonly [string, string][] = [
+    ['bounded-auth-api', '/truncated-escaped-json-text'],
+    ['bounded-auth-api', '/truncated-escaped-json-no-ct'],
+    ['api-a', '/duplicate-escaped-json-text'],
+    ['api-a', '/escaped-json-text'],
+  ]
+  for (const [instance, route] of cases) {
+    const result = await runArtiumCli(['rest-axi', 'call', instance, 'GET', route])
+    expect(result.exitCode).toBe(1)
+    expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+    expect(result.stdout).not.toContain(bearerSecret.slice(1))
+    expect(result.stdout).not.toContain('\\u0043')
+    expect(result.stderr).not.toContain(bearerSecret.slice(1))
+  }
+})
+
+test('authenticated text/plain response starting with bracket returns unchanged', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/bracketed-plain-text'])
+  expect(result.exitCode).toBe(0)
+  expect((JSON.parse(result.stdout) as { body: string }).body).toBe('[INFO] updated')
+})
+
+test('authenticated text/plain response with large JSON integer returns unchanged byte for byte', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'GET', '/large-int-json-text'])
+  expect(result.exitCode).toBe(0)
+  expect((JSON.parse(result.stdout) as { body: string }).body).toBe('{"id":9007199254740993}')
+})
+
+test('truncated non-JSON response whose Unicode-escaped bearer canary extends beyond canonical overlap fails closed without leaking prefix', async () => {
+  for (const route of ['/split-escaped-secret-text', '/split-escaped-secret-no-ct'] as const) {
+    const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', route])
+    expect(result.exitCode).toBe(1)
+    expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+    expect(result.stdout).not.toContain(bearerSecret.slice(0, 8))
+    expect(result.stderr).not.toContain(bearerSecret.slice(0, 8))
+  }
+})
+
+test('truncated non-JSON response with a raw credential match inside a look-ahead Unicode escape fails closed without leaking prefix', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'hex-overlap-token-api', 'GET', '/escaped-raw-lookahead-collision'])
+  expect(result.exitCode).toBe(1)
+  expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+  expect(result.stdout).not.toContain('xx00')
+  expect(result.stderr).not.toContain('xx00')
+})
+
+test('completed authenticated text response exceeding maxResponseBytes with an invalid UTF-8 tail fails closed', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', '/invalid-utf8-tail'])
+  expect(result.exitCode).toBe(1)
+  expect((decode(result.stdout) as { error: { code: string } }).error.code).toBe('SECRET_IN_OUTPUT')
+})
+
+test('truncated scrubbing of a repeated one-character bearer token completes linearly without stalling the event loop', async () => {
+  const config = createRestInstanceConfigSchema({ allowInsecureHttp: true }).parse({
+    baseUrl: `${upstreamOrigin}/v1`,
+    auth: { type: 'bearer', token: 'q' },
+    maxResponseBytes: 1_000_000,
+  })
+  const target = validateAndBuildRestTarget(config, { method: 'GET', rawPath: '/repeated-single-char', query: [] })
+  const started = performance.now()
+  const { response } = await executeRestRequest(target, { config, callerHeaders: [] })
+  const elapsedMs = performance.now() - started
+  expect(response.truncated).toBe(true)
+  expect(response.bytesRead).toBe(1_000_000)
+  expect(String(response.body)).not.toContain('q')
+  expect(String(response.body).startsWith('[redacted]')).toBe(true)
+  expect(elapsedMs).toBeLessThan(1_000)
+})
+
+test('truncated scrubbing of a long self-overlapping bearer token completes linearly without superlinear overlap rescanning', async () => {
+  const token = 'a'.repeat(12_000)
+  const config = createRestInstanceConfigSchema({ allowInsecureHttp: true }).parse({
+    baseUrl: `${upstreamOrigin}/v1`,
+    auth: { type: 'bearer', token },
+    maxResponseBytes: 1_000_000,
+  })
+  const target = validateAndBuildRestTarget(config, { method: 'GET', rawPath: '/repeated-self-overlap', query: [] })
+  const started = performance.now()
+  const { response } = await executeRestRequest(target, { config, callerHeaders: [] })
+  const elapsedMs = performance.now() - started
+  expect(response.truncated).toBe(true)
+  expect(response.bytesRead).toBe(1_000_000)
+  expect(response.body).toBe('x[redacted]')
+  expect(elapsedMs).toBeLessThan(1_000)
+})
+
+test('overlapping raw and URL-encoded secret forms crossing maxResponseBytes are merged and never leak a fragment', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'overlap-token-api', 'GET', '/overlapping-secret'])
+  expect(result.exitCode).toBe(0)
+  const parsed = JSON.parse(result.stdout) as { truncated: boolean, bytesRead: number, body: string }
+  expect(parsed.truncated).toBe(true)
+  expect(parsed.bytesRead).toBe(64)
+  expect(result.stdout).not.toContain('25CANARY')
+  expect(result.stdout).not.toContain('CANARY')
+  expect(result.stderr).not.toContain('CANARY')
+})
+
+test('whitespace-normalized bearer token is redacted in complete and truncated responses', async () => {
+  const effectiveToken = 'CANARY-wire-token'
+  const echoed = await runArtiumCli(['rest-axi', 'call', 'whitespace-token-api', 'GET', '/echo'])
+  expect(echoed.exitCode).toBe(0)
+  expect(echoed.stdout).not.toContain(effectiveToken)
+  expect(echoed.stdout).not.toContain(Buffer.from(effectiveToken, 'utf8').toString('base64'))
+  expect(echoed.stderr).not.toContain(effectiveToken)
+  const truncated = await runArtiumCli(['rest-axi', 'call', 'whitespace-token-api', 'GET', '/split-secret', '--max-bytes', '64'])
+  expect(truncated.exitCode).toBe(0)
+  const parsed = JSON.parse(truncated.stdout) as { truncated: boolean, bytesRead: number, body: string }
+  expect(parsed.truncated).toBe(true)
+  expect(parsed.bytesRead).toBe(64)
+  expect(truncated.stdout).not.toContain(effectiveToken.slice(0, 8))
+  expect(truncated.stderr).not.toContain(effectiveToken.slice(0, 8))
+})
+
+test('pre-aborted signal prevents upstream dispatch including writes', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  const config = createRestInstanceConfigSchema({ allowInsecureHttp: true }).parse({
+    baseUrl: `${upstreamOrigin}/v1`,
+    auth: { type: 'bearer', token: bearerSecret },
+  })
+  const target = validateAndBuildRestTarget(config, { method: 'POST', rawPath: '/items', query: [] })
+  await expect(executeRestRequest(target, {
+    config,
+    callerHeaders: [],
+    body: { content: '{"name":"should-not-dispatch"}', isJson: true },
+    signal: controller.signal,
+  })).rejects.toMatchObject({ code: 'CANCELLED' })
+  await expect(adapterInstance.execute(
+    ['call', 'api-a', 'POST', '/items', '--json', '{"name":"should-not-dispatch"}'],
+    'synthetic-development-user',
+    {},
+    { requestId: '00000000-0000-4000-8000-000000000099', clientAddress: '127.0.0.1', delegationId: null, signal: controller.signal, audit: new Audit(db) },
+  )).rejects.toMatchObject({ code: 'CANCELLED' })
+  expect(upstreamHits).toHaveLength(0)
+  expect(createdItems.size).toBe(0)
+})
+
+test('staged file upload whose basename looks like --help reaches the fake upstream', async () => {
+  const helpNamedFile = join(directory, '--help')
+  writeFileSync(helpNamedFile, 'flag-basename-file-bytes', 'utf8')
+  const separateFlag = await runArtiumCli(['rest-axi', 'call', 'none-api', 'POST', '/raw-echo', '-f', helpNamedFile])
+  expect(separateFlag.exitCode).toBe(0)
+  expect((JSON.parse(separateFlag.stdout) as { body: string }).body).toBe('echo:flag-basename-file-bytes')
+  const inlineFlag = await runArtiumCli(['rest-axi', 'call', 'none-api', 'POST', '/raw-echo', `--file=${helpNamedFile}`])
+  expect(inlineFlag.exitCode).toBe(0)
+  expect((JSON.parse(inlineFlag.stdout) as { body: string }).body).toBe('echo:flag-basename-file-bytes')
+  expect(upstreamHits.map(hit => hit.body)).toEqual(['flag-basename-file-bytes', 'flag-basename-file-bytes'])
+})
+
 test('write timeout after upstream mutation returns UNKNOWN_OUTCOME without replay advice and records raw-api-result failure', async () => {
   const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'POST', '/slow-write', '--json', '{"a":1}', '--timeout', '100'])
   expect(result.exitCode).toBe(1)
@@ -463,29 +722,38 @@ test('write timeout after upstream mutation returns UNKNOWN_OUTCOME without repl
   expect(rows.some(row => row.event === 'run-terminal' && row.instance === 'api-a' && row.outcome === 'UNKNOWN_OUTCOME')).toBe(true)
 })
 
-test('admin credential save preserves route restrictions and retains auth only for same baseUrl', async () => {
-  const editor = credentialEditor('rest-axi', editorProfile('rest-axi'), {}, false)
+test('admin credential save includes baseUrl in editor identity, preserves bearer token and route restrictions for same baseUrl, and rejects changed baseUrl without auth', async () => {
+  const editor = credentialEditor('rest-axi', editorProfile('rest-axi'), { baseUrl: `${upstreamOrigin}/v1` }, true)
   expect(editor.controls.map(control => ({ name: control.name, dataType: control.dataType, secret: control.secret }))).toEqual([
     { name: 'auth', dataType: 'json', secret: true },
     { name: 'baseUrl', dataType: 'string', secret: false },
   ])
+  expect(editor.identity.baseUrl).toBe(`${upstreamOrigin}/v1`)
+  expect(evaluateCredentialSchema(editor.schema, editor.identity, true, { baseUrl: `${upstreamOrigin}/v1` }).sameIdentity).toBe(true)
+  expect(evaluateCredentialSchema(editor.schema, editor.identity, true, { baseUrl: `${upstreamOrigin}/v2` }).sameIdentity).toBe(false)
   db.exec("UPDATE users SET administrator = 1 WHERE id = 'synthetic-development-user'")
   const session = JSON.parse(readFileSync(join(directory, 'config', 'artium-axi', 'session.json'), 'utf8')) as { accessToken: string }
   const ticket = issueRecentAuthTicket(db, session.accessToken)
   const toolRow = db.prepare("SELECT revision FROM tools WHERE name = 'rest-axi'").get() as { revision: number }
-  const filteredRow = db.prepare("SELECT id, revision FROM credentials WHERE tool = 'rest-axi' AND name = 'filtered-api'").get() as { id: string, revision: number }
+  const filteredRow = db.prepare("SELECT id, revision FROM credentials WHERE tool = 'rest-axi' AND name = 'filtered-bearer-api'").get() as { id: string, revision: number }
   const headers = { authorization: `Bearer ${session.accessToken}`, 'x-artium-reauth-ticket': ticket.ticket, 'content-type': 'application/json' }
   const savedSame = await app.inject({
-    method: 'PATCH', url: '/v1/admin/tools/rest-axi/instances/filtered-api/credential', headers,
+    method: 'PATCH', url: '/v1/admin/tools/rest-axi/instances/filtered-bearer-api/credential', headers,
     payload: { expectedId: filteredRow.id, expectedRevision: filteredRow.revision, expectedToolRevision: toolRow.revision, value: { baseUrl: `${upstreamOrigin}/v1` } },
   })
   expect(savedSame.statusCode).toBe(200)
-  const stillBlocked = await runArtiumCli(['rest-axi', 'call', 'filtered-api', 'GET', '/items/secret'])
+  const permitted = await runArtiumCli(['rest-axi', 'call', 'filtered-bearer-api', 'GET', '/items?limit=5'])
+  expect(permitted.exitCode).toBe(0)
+  expect(upstreamHits).toHaveLength(1)
+  expect(upstreamHits[0]?.authorization).toBe(`Bearer ${bearerSecret}`)
+  upstreamHits = []
+  const stillBlocked = await runArtiumCli(['rest-axi', 'call', 'filtered-bearer-api', 'GET', '/items/secret'])
   expect(stillBlocked.exitCode).toBe(1)
   expect((decode(stillBlocked.stdout) as { error: { code: string } }).error.code).toBe('ROUTE_BLOCKED')
-  const updatedRow = db.prepare("SELECT id, revision FROM credentials WHERE tool = 'rest-axi' AND name = 'filtered-api'").get() as { id: string, revision: number }
+  expect(upstreamHits).toHaveLength(0)
+  const updatedRow = db.prepare("SELECT id, revision FROM credentials WHERE tool = 'rest-axi' AND name = 'filtered-bearer-api'").get() as { id: string, revision: number }
   const changedUrl = await app.inject({
-    method: 'PATCH', url: '/v1/admin/tools/rest-axi/instances/filtered-api/credential', headers,
+    method: 'PATCH', url: '/v1/admin/tools/rest-axi/instances/filtered-bearer-api/credential', headers,
     payload: { expectedId: updatedRow.id, expectedRevision: updatedRow.revision, expectedToolRevision: toolRow.revision, value: { baseUrl: `${upstreamOrigin}/v2` } },
   })
   expect(changedUrl.statusCode).toBe(400)

@@ -3,6 +3,7 @@ import { toolManifests } from './tool-manifests.js'
 import { ArtiumError } from './errors.js'
 import type { RunInput } from './api.js'
 import { technitiumInput } from './technitium-input.js'
+import { scanRestCallCliInput } from './rest-axi.js'
 
 export function beforeOptionTerminator(args: readonly string[]): readonly string[] {
   const end = args.indexOf('--')
@@ -80,6 +81,13 @@ export function ghReleaseUploadFileIndexes(args: readonly string[]): number[] {
 
 export function validateFileInput(tool: string, args: readonly string[], input: RunInput): void {
   if (!input.files?.length) return
+  if (tool === 'rest-axi') {
+    const scanned = scanRestCallCliInput(args)
+    if (!scanned.fileOption || input.files.length !== 1 || input.files[0]!.name !== scanned.fileOption.path) {
+      throw new ArtiumError('UNSUPPORTED_INPUT')
+    }
+    return
+  }
   if (tool === 'gitea-axi') args = normalizeGiteaFileArguments(args)
   const flags = inputFileFlags(tool, args)
   const names = new Set<string>()
