@@ -106,6 +106,7 @@ server.post('/login/oauth/access_token', async request => {
   const input = new URLSearchParams(request.body)
   const code = input.get('device_code')
   if (!githubDeviceLogins.has(code)) throw new Error('Unexpected device code')
+  if (process.env.ARTIUM_TEST_GITHUB_DEVICE_DENIED === '1') return { error: 'access_denied' }
   if (githubDevicePending) {
     githubDevicePending = false
     return { error: 'authorization_pending' }
