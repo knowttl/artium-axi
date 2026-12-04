@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { expect, test } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { toolInput } from '../../src/cli/input.js'
+import { SessionStore } from '../../src/cli/session.js'
 import { createApp } from '../../src/server/app.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { Audit } from '../../src/server/audit/audit.js'
@@ -177,9 +179,13 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
         ...transfer, transferId: '77066c24-bcb0-4a39-9304-551a617ac080', execute: true, confirm: 'synthetic-confirm',
       } })).statusCode).toBe(401)
       const url = await app.listen({ host: '127.0.0.1', port: 0 })
-      const cli = async (args: string[]) => {
+      new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated',
+        accessToken: session.accessToken, refreshToken: 'CANARY-unused-refresh',
+        accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
+      const managedCli = async (args: string[]) => {
         const child = spawn(process.execPath, [bundle, '--managed-session', 'download', ...args],
-          { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
+          { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ARTIUM_TEST_FIXTURE: 'hybrid-integration' },
+            stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
         let stdout = ''
         let stderr = ''
         child.stdout!.on('data', chunk => { stdout += chunk })
@@ -192,13 +198,22 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
         expect(stdout).not.toContain('CANARY-')
         return stdout
       }
+      const inProcessCli = async (args: string[]) => {
+        const result = await runInProcessCli(['download', ...args], {
+          env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
+          input: '',
+        })
+        expect(result).toMatchObject({ code: 0, stderr: '' })
+        expect(result.stdout).not.toContain('CANARY-')
+        return result.stdout
+      }
       const selections = [
         { operation: 'hash-download-bin', selector: 'a'.repeat(64), type: 'bin' },
         { operation: 'report-download-bin', selector: 'synthetic-job', type: 'bin' },
         { operation: 'report-download-dropped-files', selector: 'synthetic-job', type: 'dropped-files' },
         { operation: 'report-download-memory', selector: 'synthetic-job', type: 'memory' },
       ]
-      for (const selection of selections) {
+      for (const [index, selection] of selections.entries()) {
         headers['x-artium-reauth-ticket'] = (await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers,
           payload: { password: 'CANARY-local-password' } })).json().ticket
         const selected = await app.inject({ method: 'PATCH', url: '/v1/admin/tools/hybrid-axi/write-access', headers,
@@ -208,9 +223,10 @@ test('managed Hybrid Analysis reads and native guarded writes use the published 
         const destination = join(directory, 'downloads', selection.operation)
         const args = ['--operation', selection.operation, '--selector', selection.selector, '--type', selection.type, '--destination', destination]
         const before = JSON.parse(await send('/__evidence')).mutations
-        const plan = decode(await cli(args)) as { transferId: string, confirm: string }
+        const plan = decode(await inProcessCli(args)) as { transferId: string, confirm: string }
         expect(JSON.parse(await send('/__evidence')).mutations).toBe(before)
-        expect(await cli([...args, '--transfer', plan.transferId, '--execute', '--confirm', plan.confirm])).toContain('saveOutcome: verified-save')
+        const executeCli = index === 0 ? managedCli : inProcessCli
+        expect(await executeCli([...args, '--transfer', plan.transferId, '--execute', '--confirm', plan.confirm])).toContain('saveOutcome: verified-save')
         expect(JSON.parse(await send('/__evidence')).mutations).toBe(before + 1)
         expect(readFileSync(destination)).toEqual(Buffer.alloc(257, 0xa5))
         expect(readdirSync(root)).toEqual([])
