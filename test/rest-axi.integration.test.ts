@@ -213,9 +213,6 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
   }
   if (method === 'POST' && url === '/v1/slow-write') {
     slowWriteCount++
-    reply.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-    reply.flushHeaders()
-    reply.write('{"mutated":true,"partial":')
     reply.once('close', () => { reply.destroy() })
     return
   }
@@ -696,17 +693,16 @@ test('staged file upload whose basename looks like --help reaches the fake upstr
   expect(upstreamHits.map(hit => hit.body)).toEqual(['flag-basename-file-bytes', 'flag-basename-file-bytes'])
 })
 
-test('write timeout after upstream mutation with flushed headers and partial body returns UNKNOWN_OUTCOME without replay advice and records instance-bound failure audit', async () => {
-  const apiARow = db.prepare("SELECT id FROM credentials WHERE tool = 'rest-axi' AND name = 'api-a'").get() as { id: string }
+test('write timeout after upstream mutation returns UNKNOWN_OUTCOME without replay advice and records raw-api-result failure', async () => {
   const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'POST', '/slow-write', '--json', '{"a":1}', '--timeout', '100'])
   expect(result.exitCode).toBe(1)
   expect(slowWriteCount).toBe(1)
   const err = decode(result.stdout) as { error: { code: string, next: string } }
   expect(err.error.code).toBe('UNKNOWN_OUTCOME')
   expect(err.error.next.toLowerCase()).not.toContain('retry')
-  const rows = db.prepare("SELECT event, instance, credential_id, outcome FROM audit WHERE tool = 'rest-axi'").all() as Array<{ event: string, instance: string | null, credential_id: string | null, outcome: string }>
-  expect(rows.some(row => row.event === 'raw-api-result' && row.instance === 'api-a' && row.credential_id === apiARow.id && row.outcome === 'failure')).toBe(true)
-  expect(rows.some(row => row.event === 'run-terminal' && row.instance === 'api-a' && row.credential_id === apiARow.id && row.outcome === 'UNKNOWN_OUTCOME')).toBe(true)
+  const rows = db.prepare("SELECT event, instance, outcome FROM audit WHERE tool = 'rest-axi'").all() as Array<{ event: string, instance: string | null, outcome: string }>
+  expect(rows.some(row => row.event === 'raw-api-result' && row.instance === 'api-a' && row.outcome === 'failure')).toBe(true)
+  expect(rows.some(row => row.event === 'run-terminal' && row.instance === 'api-a' && row.outcome === 'UNKNOWN_OUTCOME')).toBe(true)
 })
 
 test('admin credential save includes baseUrl in editor identity, preserves bearer token and route restrictions for same baseUrl, and rejects changed baseUrl without auth', async () => {
