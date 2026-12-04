@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import inspector from 'node:inspector'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import net from 'node:net'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import ts from 'typescript'
@@ -62,14 +63,46 @@ function typecheckVirtual(source: string) {
 const scriptExt = /\.(?:[cm]?[jt]sx?)$/
 const walkServerFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walkServerFiles(join(dir, e.name)) : scriptExt.test(e.name) ? [join(dir, e.name)] : [])
 
-const isSessionsMod = (filePath: string, mod: string) => mod.startsWith('.')
-  ? /(?:^|\/)(?:dist\/)?src\/server\/auth\/sessions(?:\.[cm]?[jt]s)?$/.test(resolve(dirname(filePath), mod).replaceAll('\\', '/'))
-  : /(?:^|\/)sessions(?:\.[cm]?[jt]s)?$/.test(mod)
+const isSessionsMod = (filePath: string, mod: string) => mod.startsWith('file:')
+  ? /(?:^|\/)(?:dist\/)?src\/server\/auth\/sessions(?:\.[cm]?[jt]s)?$/.test(fileURLToPath(mod).replaceAll('\\', '/'))
+  : mod.startsWith('.')
+    ? /(?:^|\/)(?:dist\/)?src\/server\/auth\/sessions(?:\.[cm]?[jt]s)?$/.test(resolve(dirname(filePath), mod).replaceAll('\\', '/'))
+    : /(?:^|\/)sessions(?:\.[cm]?[jt]s)?$/.test(mod)
 const browserSessionFns = new Set(['readBrowserSession', 'requireBrowserAdmin'])
 
 function findRestrictedImports(filePath: string, text = readFileSync(filePath, 'utf8')) {
   const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true), fastify: string[] = [], authorizeAdmin: string[] = [], fastifyInstance: string[] = [], browserSessionAuth: string[] = []
-  const visit = (node: ts.Node) => {
+  const fileUrl = pathToFileURL(resolve(filePath)).href
+  const unwrap = (n: ts.Expression): ts.Expression => ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n
+  const isMetaUrl = (n: ts.Expression) => ts.isPropertyAccessExpression(n) && n.name.text === 'url' && ts.isMetaProperty(unwrap(n.expression))
+  const resolveUrl = (spec: string, base?: string) => { try { return base ? new URL(spec, base).href : new URL(spec).href } catch { return undefined } }
+  const extractSpec = (expr: ts.Expression, env: Map<string, string>): string | undefined => {
+    const n = unwrap(expr)
+    if (ts.isStringLiteralLike(n)) return n.text
+    if (isMetaUrl(n)) return fileUrl
+    if (ts.isIdentifier(n)) return env.get(n.text)
+    if (ts.isPropertyAccessExpression(n) && n.name.text === 'href') return extractSpec(n.expression, env)
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'toString' && n.arguments.length === 0) return extractSpec(n.expression.expression, env)
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'resolve' && ts.isMetaProperty(unwrap(n.expression.expression)) && n.arguments[0]) {
+      const arg = extractSpec(n.arguments[0], env)
+      return arg ? (arg.startsWith('.') ? resolveUrl(arg, fileUrl) : arg) : undefined
+    }
+    if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'URL' && n.arguments?.[0]) {
+      const first = extractSpec(n.arguments[0], env), base = n.arguments[1] ? extractSpec(n.arguments[1], env) : undefined
+      return first && (n.arguments.length === 1 || base) ? resolveUrl(first, base) : undefined
+    }
+    return undefined
+  }
+  const bindConst = (decl: ts.VariableDeclaration, env: Map<string, string>) => {
+    if (ts.isIdentifier(decl.name) && decl.initializer && ts.isVariableDeclarationList(decl.parent) && (decl.parent.flags & ts.NodeFlags.Const) !== 0) {
+      const spec = extractSpec(decl.initializer, env)
+      if (spec) env.set(decl.name.text, spec)
+    }
+  }
+  const rootEnv = new Map<string, string>()
+  for (const stmt of source.statements) if (ts.isVariableStatement(stmt)) for (const decl of stmt.declarationList.declarations) bindConst(decl, rootEnv)
+  const visit = (node: ts.Node, env: Map<string, string>) => {
+    if (ts.isVariableDeclaration(node)) bindConst(node, env)
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const mod = node.moduleSpecifier.text, ic = node.importClause, b = ic?.namedBindings
       if (mod === 'fastify' && b) {
@@ -110,15 +143,8 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal) && node.argument.literal.text === 'fastify') {
       if (!node.qualifier || (ts.isIdentifier(node.qualifier) && node.qualifier.text === 'FastifyInstance')) fastifyInstance.push('import("fastify") type reference')
     } else if (ts.isCallExpression(node) && node.arguments[0]) {
-      const unwrap = (n: ts.Expression): ts.Expression => ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n, arg = unwrap(node.arguments[0]), callee = unwrap(node.expression), inner = ts.isCallExpression(callee) ? unwrap(callee.expression) : undefined
-      const isMetaUrl = (n: ts.Expression) => ts.isPropertyAccessExpression(n) && n.name.text === 'url' && ts.isMetaProperty(unwrap(n.expression))
-      const urlSpec = (n: ts.Expression): string | undefined => ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'URL' && n.arguments?.[0] && ts.isStringLiteralLike(unwrap(n.arguments[0])) && (n.arguments.length === 1 || (n.arguments.length === 2 && isMetaUrl(unwrap(n.arguments[1]!)))) ? (unwrap(n.arguments[0]) as ts.StringLiteralLike).text : undefined
-      const extractSpec = (n: ts.Expression): string | undefined => ts.isStringLiteralLike(n) ? n.text
-        : ts.isPropertyAccessExpression(n) && n.name.text === 'href' ? urlSpec(unwrap(n.expression))
-        : ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'toString' && n.arguments.length === 0 ? urlSpec(unwrap(n.expression.expression))
-        : ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'resolve' && ts.isMetaProperty(unwrap(n.expression.expression)) && n.arguments[0] && ts.isStringLiteralLike(unwrap(n.arguments[0])) ? (unwrap(n.arguments[0]) as ts.StringLiteralLike).text
-        : urlSpec(n)
-      const spec = extractSpec(arg), isReq = (ts.isIdentifier(callee) && callee.text === 'require') || (inner !== undefined && ((ts.isIdentifier(inner) && inner.text === 'createRequire') || (ts.isPropertyAccessExpression(inner) && inner.name.text === 'createRequire')))
+      const arg = unwrap(node.arguments[0]), callee = unwrap(node.expression), inner = ts.isCallExpression(callee) ? unwrap(callee.expression) : undefined
+      const spec = extractSpec(arg, env), isReq = (ts.isIdentifier(callee) && callee.text === 'require') || (inner !== undefined && ((ts.isIdentifier(inner) && inner.text === 'createRequire') || (ts.isPropertyAccessExpression(inner) && inner.name.text === 'createRequire')))
       if (callee.kind === ts.SyntaxKind.ImportKeyword) {
         if (spec === 'fastify') fastify.push('dynamic import("fastify")')
         else if (spec?.endsWith('authorize-admin.js')) authorizeAdmin.push(`dynamic import("${spec}")`)
@@ -128,9 +154,10 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
         else if (isSessionsMod(filePath, spec)) browserSessionAuth.push(`require("${spec}")`)
       }
     }
-    ts.forEachChild(node, visit)
+    const nextEnv = ts.isBlock(node) || ts.isFunctionLike(node) ? new Map(env) : env
+    ts.forEachChild(node, child => visit(child, nextEnv))
   }
-  visit(source); return { fastify, authorizeAdmin, fastifyInstance, browserSessionAuth }
+  visit(source, rootEnv); return { fastify, authorizeAdmin, fastifyInstance, browserSessionAuth }
 }
 
 function scanBrowserSessionAuth(baseDir = resolve('.')) {
@@ -393,15 +420,19 @@ describe('plugin security contract', () => {
     expect(sessionScan.violations, 'forbidden browserSessionAuth outside shell.ts').toEqual([])
     const seededTree = mkdtempSync(join(tmpdir(), 'artium-import-scan-'))
     tempDirs.push(seededTree)
-    mkdirSync(join(seededTree, 'src/server'), { recursive: true }); mkdirSync(join(seededTree, 'src/shared'), { recursive: true })
+    mkdirSync(join(seededTree, 'src/server'), { recursive: true }); mkdirSync(join(seededTree, 'src/shared'), { recursive: true }); mkdirSync(join(seededTree, 'scripts'), { recursive: true })
     writeFileSync(join(seededTree, 'src/server/shell.ts'), `import { readBrowserSession, requireBrowserAdmin } from './auth/sessions.js'\n`)
     writeFileSync(join(seededTree, 'src/shared/reexport.ts'), `export { readBrowserSession } from '../server/auth/sessions.js'\n`)
     writeFileSync(join(seededTree, 'vitest.config.ts'), `import { requireBrowserAdmin } from './src/server/auth/sessions.js'\n`)
-    expect(scanBrowserSessionAuth(seededTree)).toEqual({ shellFound: true, violations: ['vitest.config.ts: value import "requireBrowserAdmin" from "./src/server/auth/sessions.js"', 'src/shared/reexport.ts: re-export "readBrowserSession" from "../server/auth/sessions.js"'] })
+    writeFileSync(join(seededTree, 'scripts/const-url-import.mjs'), `const root = new URL('../', import.meta.url)\nconst sessionsUrl = new URL('dist/src/server/auth/sessions.js', root).href\nexport const load = async () => import(sessionsUrl)\n`)
+    const seededScan = scanBrowserSessionAuth(seededTree)
+    expect(seededScan.shellFound).toBe(true)
+    expect(seededScan.violations.slice(0, 2)).toEqual(['vitest.config.ts: value import "requireBrowserAdmin" from "./src/server/auth/sessions.js"', 'src/shared/reexport.ts: re-export "readBrowserSession" from "../server/auth/sessions.js"'])
+    expect(seededScan.violations.slice(2)).toEqual([expect.stringMatching(/^scripts\/const-url-import\.mjs: dynamic import\(".*\/dist\/src\/server\/auth\/sessions\.js"\)$/)])
     for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['import-equals', true, `import f = require('fastify')`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
     for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance, FastifyRequest } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-equals-type', true, `import type f = require('fastify')`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-template', true, 'type T = import(`fastify`).FastifyInstance'], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\ntype RT = import(\`fastify\`).FastifyRequest\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
     for (const [name, bad, src] of [['named-read', true, `import { readBrowserSession } from './sessions.js'`], ['named-admin', true, `import { requireBrowserAdmin } from './sessions.js'`], ['named-alias', true, `import { readBrowserSession as r } from './sessions.js'`], ['namespace', true, `import * as s from './sessions.js'`], ['import-equals', true, `import s = require('./sessions.js')`], ['reexport-named', true, `export { requireBrowserAdmin } from './sessions.js'`], ['reexport-star', true, `export * from './sessions.js'`], ['reexport-ns', true, `export * as s from './sessions.js'`], ['dyn-import', true, `import('./sessions.js')`], ['require', true, `require('./sessions.js')`], ['create-require', true, `createRequire(import.meta.url)('./sessions.js')`], ['import-equals-type-only', false, `import type s = require('./sessions.js')`], ['allowed-other', false, `import { browserCookie, createBrowserSession, recentBrowserAuth, type BrowserSession } from './sessions.js'\nimport type { readBrowserSession, requireBrowserAdmin } from './sessions.js'`]] as const) expect(findRestrictedImports('src/server/auth/seeded.ts', src).browserSessionAuth.length > 0, name).toBe(bad)
-    for (const [name, bad, src] of [['url-dist-href', true, `import(new URL('../dist/src/server/auth/sessions.js', import.meta.url).href)`], ['url-src-obj', true, `import(new URL('../src/server/auth/sessions.js', import.meta.url))`], ['url-dist-tostring', true, `import(new URL('../dist/src/server/auth/sessions.js', import.meta.url).toString())`], ['url-other-dist', false, `import(new URL('../dist/src/server/app.js', import.meta.url).href)`]] as const) expect(findRestrictedImports('scripts/seeded.ts', src).browserSessionAuth.length > 0, name).toBe(bad)
+    for (const [name, bad, src] of [['url-dist-href', true, `import(new URL('../dist/src/server/auth/sessions.js', import.meta.url).href)`], ['url-src-obj', true, `import(new URL('../src/server/auth/sessions.js', import.meta.url))`], ['url-dist-tostring', true, `import(new URL('../dist/src/server/auth/sessions.js', import.meta.url).toString())`], ['url-const-chain', true, `const root = new URL('../', import.meta.url); const target = new URL('dist/src/server/auth/sessions.js', root).href; import(target)`], ['url-const-href', true, `const target = new URL('../dist/src/server/auth/sessions.js', import.meta.url); import(target.href)`], ['url-other-dist', false, `import(new URL('../dist/src/server/app.js', import.meta.url).href)`], ['url-other-const', false, `const root = new URL('../', import.meta.url); const target = new URL('dist/src/views/sessions.js', root).href; import(target)`]] as const) expect(findRestrictedImports('scripts/seeded.ts', src).browserSessionAuth.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {
