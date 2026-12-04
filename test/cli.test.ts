@@ -227,7 +227,7 @@ test.each([
   const configuration = mkdtempSync(join(directory, 'token-sso-'))
   new SessionStore(url, join(configuration, 'artium-axi', 'session.json')).write({
     status: 'authenticated', accessToken: 'CANARY-old', refreshToken: 'CANARY-refresh',
-    accessExpiresAt: Date.now() - 1, familyExpiresAt: Date.now() + 43200_000,
+    accessExpiresAt: Date.now() - 60_000, familyExpiresAt: Date.now() + 43200_000,
   })
   responseSequence = [
     { status: 200, body: { status: 'authenticated', accessToken: 'CANARY-new', refreshToken: 'CANARY-new-refresh',
