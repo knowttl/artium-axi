@@ -621,3 +621,27 @@ test('revoking the approving browser session prevents CLI collection', async () 
   db.prepare('UPDATE sessions SET revoked_at = ?').run(Date.now())
   expect((await app.inject({ method: 'POST', url: '/v1/auth/device/poll', payload: { deviceCode: device.deviceCode } })).json().error.code).toBe('TOKEN_INVALID')
 })
+
+test('replacing the session cookie after browser guards cannot satisfy device approval proof', async () => {
+  let swapTo: string | null = null
+  app.addHook('preHandler', async request => {
+    if (swapTo && request.url.startsWith('/device')) request.cookies[browserCookie] = swapTo
+  })
+  const device = await deviceRequest()
+  const fresh = await deviceBrowser(device.userCode)
+  const freshToken = fresh.headers.cookie.split('; ').find(part => part.startsWith(`${browserCookie}=`))!.slice(browserCookie.length + 1)
+  const otherToken = await signedIn()
+  const otherCsrfCookie = (await readSession(otherToken)).csrf_token
+  const otherCookie = `${browserCookie}=${otherToken}; _csrf=${otherCsrfCookie}`
+  const accountPage = await app.inject({ url: '/account', headers: { ...headers, cookie: otherCookie } })
+  const otherCsrf = /name="_csrf" value="([^"]+)"/.exec(accountPage.body)![1]!
+  swapTo = freshToken
+  const page = await app.inject({ url: '/device?code=' + device.userCode, headers: { ...headers, cookie: otherCookie } })
+  expect(page.body).toContain('Confirm your identity with a fresh provider sign-in')
+  expect(page.body).not.toContain('name="decision" value="approve"')
+  const approval = await app.inject({ method: 'POST', url: '/device', headers: { ...headers, origin: 'https://localhost', cookie: otherCookie },
+    payload: { _csrf: otherCsrf, code: device.userCode, decision: 'approve' } })
+  expect(approval.statusCode).toBe(400)
+  expect(approval.body).toContain('DEVICE_CODE_INVALID')
+  expect((await app.inject({ method: 'POST', url: '/v1/auth/device/poll', payload: { deviceCode: device.deviceCode } })).json()).toEqual({ status: 'pending' })
+})

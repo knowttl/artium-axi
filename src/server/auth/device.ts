@@ -10,7 +10,6 @@ import { deviceDefaults } from '../config.js'
 import { renderAuthPage } from '../admin/render-page.js'
 import type { AuthBlock } from '../../views/auth.js'
 import { AuthRateLimits } from './attempts.js'
-import { browserCookie } from './browser.js'
 import { browserIdentity } from './sessions.js'
 import { hashToken, issueLoginTokens, issueRecentAuthTicket } from './tokens.js'
 
@@ -104,10 +103,8 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     const code = input.data.code
     const row = byUserCode(code)
     let current
-    if (request.cookies[browserCookie]) {
-      try { current = readBrowserSession(request) }
-      catch (error) { if (!(error instanceof ArtiumError)) throw error }
-    }
+    try { current = readBrowserSession(request) }
+    catch (error) { if (!(error instanceof ArtiumError)) throw error }
     const details: AuthBlock[] = [
       { kind: 'text', parts: ['Approve only if you just ', ...row.reauth ? ['requested identity confirmation'] : ['ran ', { code: 'artium-axi login --sso' }], ' on a device you control and the code matches your terminal.'] },
       { kind: 'code', value: code },
@@ -115,7 +112,7 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
         { label: 'Grants', value: row.reauth ? 'Identity confirmation for privileged CLI operations' : 'Your tools, for up to 8 hours' }] },
       { kind: 'text', hint: true, parts: ['Never approve a code someone sent you.'] },
     ]
-    const proved = current && row.proof === hashToken(request.cookies[browserCookie]!)
+    const proved = current && row.proof === current.id
     const csrf = reply.generateCsrf()
     let actions: AuthBlock[] = [{ kind: 'banner', status: 'success', text: 'This request is already approved. Return to your terminal.' }]
     if (!row.approved && proved) {
@@ -134,10 +131,9 @@ export function registerDevice(shell: BrowserShell, db: Database.Database, audit
     const input = z.strictObject({ code: deviceUserCodeSchema, decision: z.enum(['approve', 'deny']) }).safeParse(request.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')
     const row = byUserCode(input.data.code)
-    const token = request.cookies[browserCookie] ?? ''
     const approved = captureBrowserSession(request)
     const current = confirm(row, approved)
-    if (row.proof !== hashToken(token) || row.approved) throw new ArtiumError('DEVICE_CODE_INVALID')
+    if (row.proof !== current.id || row.approved) throw new ArtiumError('DEVICE_CODE_INVALID')
     const denied = input.data.decision === 'deny'
     audit.record({ event: denied ? 'device-deny' : 'device-approve', userId: current.user_id, tool: null,
       outcome: 'success', requestId: request.id, clientAddress: request.ip, requestingAddress: row.address })

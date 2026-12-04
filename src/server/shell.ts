@@ -84,6 +84,7 @@ export interface BrowserSessionProof {
 export interface BrowserShellServices extends ShellServices {
   readonly authorizeAdmin: AuthorizeAdmin
   readonly isBrowser: (request: FastifyRequest) => boolean
+  readonly hasBrowserSession: (request: FastifyRequest) => boolean
   readonly readBrowserSession: (request: FastifyRequest, now?: number) => BrowserSession
   readonly requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => string
   readonly captureBrowserSession: (request: FastifyRequest) => BrowserSessionProof
@@ -264,6 +265,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
       const browserServices = {
         ...services,
         isBrowser,
+        hasBrowserSession: (request: FastifyRequest) => Boolean((['GET', 'HEAD'].includes(request.method) ? verifiedBrowserRequests : verifiedBrowserMutations).get(request)),
         readBrowserSession: (request: FastifyRequest, now?: number) => readBrowserSession(db, assertBrowserRequest(request, false), now),
         requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => requireBrowserAdmin(db, assertBrowserRequest(request, mutation), mutation),
         captureBrowserSession: (request: FastifyRequest): BrowserSessionProof => {
