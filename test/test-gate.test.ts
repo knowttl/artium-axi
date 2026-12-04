@@ -419,15 +419,26 @@ test('--fresh runs the checks despite a recorded pass', () => {
 test.each([
   { name: 'the Node options', change: { NODE_OPTIONS: '--no-warnings' } },
   { name: 'the CI flag', change: { CI: 'true' } },
+  { name: 'the pnpm user agent', change: { npm_config_user_agent: 'pnpm/99.0.0 node/v24.11.0 linux x64' } },
 ])('$name are part of the recorded pass identity', ({ change }) => {
   write('docs/guide.md', '# Guide changed\n')
   const recordFor = (environment: NodeJS.ProcessEnv) => {
-    const result = runGatePlan(['--plan'], directory, { ...process.env, CI: '', NODE_OPTIONS: '', ...environment })
+    const result = runGatePlan(['--plan'], directory, { ...process.env, CI: '', NODE_OPTIONS: '', npm_config_user_agent: 'pnpm/10.22.0 node/v24.11.0 linux x64', ...environment })
     expect(result.status, result.stdout).toBe(0)
     return (decode(result.stdout) as { record: string }).record
   }
   expect(recordFor({})).toBe(recordFor({}))
   expect(recordFor(change)).not.toBe(recordFor({}))
+})
+
+test('runGatePlan matches the subprocess --plan record for an explicit environment', () => {
+  write('docs/guide.md', '# Guide changed\n')
+  const explicitEnv = { ...process.env, CI: 'true', NODE_OPTIONS: '--no-warnings', npm_config_user_agent: 'pnpm/99.0.0 node/v24.11.0 linux x64' }
+  const inProcess = runGatePlan(['--plan'], directory, explicitEnv)
+  expect(inProcess.status, inProcess.stdout).toBe(0)
+  const subprocess = spawnSync(process.execPath, ['scripts/test-gate.ts', '--plan'], { cwd: directory, encoding: 'utf8', env: explicitEnv })
+  expect(subprocess.status, subprocess.stdout + subprocess.stderr).toBe(0)
+  expect((decode(inProcess.stdout) as { record: string }).record).toBe((decode(subprocess.stdout) as { record: string }).record)
 })
 
 test('a failing gate leaves no recorded pass', () => {

@@ -17,8 +17,8 @@ const recordedEnvironment = /^(?:CI|TZ|LANG|LC_ALL|NODE_ENV|NODE_OPTIONS|NODE_EX
 const unrecordedEnvironment = new Set(['ARTIUM_AXI_GATE_RECORDS'])
 const recordRetentionMs = 30 * 24 * 60 * 60 * 1000
 
-function git(root: string, args: string[]) {
-  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })
+function git(root: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
+  const result = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env })
   return result.status === 0 ? result.stdout.trimEnd() : null
 }
 
@@ -53,18 +53,18 @@ const containerInputRules: ContainerRule[] = [
   { match: /^test\/fake-tool\//, reason: 'fake tool fixtures packaged in runner container image' },
 ]
 
-export function selectGate(root: string, { base }: { base?: string } = {}) {
-  const tracked = git(root, ['ls-files', '-z'])
-  const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
+export function selectGate(root: string, { base }: { base?: string } = {}, env: NodeJS.ProcessEnv = process.env) {
+  const tracked = git(root, ['ls-files', '-z'], env)
+  const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'], env)
   if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
   const files = [...new Set((tracked + '\0' + untracked).split('\0').filter(Boolean))].sort()
-  const head = git(root, ['rev-parse', '--verify', 'HEAD'])
+  const head = git(root, ['rev-parse', '--verify', 'HEAD'], env)
   const bases = base === undefined
-    ? git(root, ['merge-base', '--all', 'HEAD', 'refs/remotes/origin/main'])?.split('\n')
-    : git(root, ['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`])?.split('\n')
-  const selectedBase = bases?.length === 1 && git(root, ['merge-base', '--is-ancestor', bases[0], 'HEAD']) !== null
+    ? git(root, ['merge-base', '--all', 'HEAD', 'refs/remotes/origin/main'], env)?.split('\n')
+    : git(root, ['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`], env)?.split('\n')
+  const selectedBase = bases?.length === 1 && git(root, ['merge-base', '--is-ancestor', bases[0], 'HEAD'], env) !== null
     ? bases[0] : null
-  const diff = selectedBase === null ? null : git(root, ['diff', '--name-only', '--no-renames', '-z', selectedBase, '--'])
+  const diff = selectedBase === null ? null : git(root, ['diff', '--name-only', '--no-renames', '-z', selectedBase, '--'], env)
   const changed = [...new Set(((diff ?? '') + '\0' + untracked).split('\0').filter(Boolean))].sort()
   const hash = createHash('sha256').update(process.version)
   for (const file of files) {
@@ -111,16 +111,16 @@ function recordDirectory() {
   return process.env.ARTIUM_AXI_GATE_RECORDS ?? join(process.env.XDG_STATE_HOME ?? join(homedir(), '.local/state'), 'artium-axi/test-gate')
 }
 
-function installedIdentity(root: string) {
+function installedIdentity(root: string, env: NodeJS.ProcessEnv = process.env) {
   const digest = (path: string) => existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex') : null
-  return { pnpm: process.env.npm_config_user_agent?.match(/^pnpm\/(\S+)/)?.[1] ?? null, platform: `${process.platform}-${process.arch}`,
+  return { pnpm: env.npm_config_user_agent?.match(/^pnpm\/(\S+)/)?.[1] ?? null, platform: `${process.platform}-${process.arch}`,
     root: digest(resolve(root, 'node_modules/.pnpm/lock.yaml')), tools: digest(resolve(root, 'tools/node_modules/.pnpm/lock.yaml')) }
 }
 
 export function recordKey(root: string, plan: ReturnType<typeof selectGate>, env: NodeJS.ProcessEnv = process.env) {
   const environment = Object.entries(env).filter(([name]) => recordedEnvironment.test(name) && !unrecordedEnvironment.has(name))
     .sort(([left], [right]) => left < right ? -1 : 1)
-  return createHash('sha256').update(JSON.stringify([plan.inputSha256, plan.base, plan.checks, installedIdentity(root), environment])).digest('hex')
+  return createHash('sha256').update(JSON.stringify([plan.inputSha256, plan.base, plan.checks, installedIdentity(root, env), environment])).digest('hex')
 }
 
 function recordPass(key: string, plan: ReturnType<typeof selectGate>) {
@@ -235,7 +235,7 @@ export function runGatePlan(args: string[], root = process.cwd(), env: NodeJS.Pr
     return { status: 2, stdout: `${encode({ error: (error as Error).message, help: [help] })}\n` }
   }
   if (values.help) return { status: 0, stdout: `${help}\n` }
-  const plan = selectGate(root, values)
+  const plan = selectGate(root, values, env)
   const key = recordKey(root, plan, env)
   return { status: 0, stdout: `${encode({ ...plan, record: key })}\n`, values, plan, key }
 }

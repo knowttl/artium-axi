@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { SessionStore } from '../src/cli/session.js'
 import { preloadInProcessCli, runInProcessCli } from './fixtures/in-process-cli.js'
 
@@ -39,17 +39,23 @@ test('runInProcessCli restores process state when cwd setup fails', async () => 
   }
 })
 
-async function waitWithBound(promise: Promise<void>, ms: number, label: string) {
-  let timer: NodeJS.Timeout | undefined
+async function waitWithBound<T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string,
+  schedule: typeof globalThis.setTimeout = globalThis.setTimeout,
+  cancel: typeof globalThis.clearTimeout = globalThis.clearTimeout,
+): Promise<T> {
+  let timer: ReturnType<typeof globalThis.setTimeout> | undefined
   try {
-    await Promise.race([
+    return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms waiting for ${label}`)), ms)
+        timer = schedule(() => reject(new Error(`Timed out after ${ms}ms waiting for ${label}`)), ms)
       }),
     ])
   } finally {
-    clearTimeout(timer)
+    if (timer !== undefined) cancel(timer)
   }
 }
 
@@ -78,6 +84,8 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
   const savedStdoutWrite = process.stdout.write
   const savedStderrWrite = process.stderr.write
   const savedStdin = process.stdin
+  const realSetTimeout = globalThis.setTimeout
+  const realClearTimeout = globalThis.clearTimeout
   try {
     new SessionStore(url, join(directory, 'artium-axi/session.json')).write({
       status: 'authenticated',
@@ -87,20 +95,40 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
       familyExpiresAt: Date.now() + 43_200_000,
     })
     await preloadInProcessCli()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const invocation = runInProcessCli(['whoami'], {
       timeout: 500,
       env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' },
     })
     invocation.catch(() => {})
-    await Promise.race([
-      requestObserved,
-      invocation.then(
-        () => { throw new Error('CLI invocation resolved before server observed request') },
-        error => { throw new Error(`CLI invocation failed before server observed request: ${(error as Error).message}`) },
+    await waitWithBound(
+      Promise.race([
+        requestObserved,
+        invocation.then(
+          () => { throw new Error('CLI invocation resolved before server observed request') },
+          error => { throw new Error(`CLI invocation failed before server observed request: ${(error as Error).message}`) },
+        ),
+      ]),
+      5_000,
+      'loopback server to observe request',
+      realSetTimeout,
+      realClearTimeout,
+    )
+    vi.advanceTimersByTime(500)
+    const [outcome] = await Promise.all([
+      waitWithBound(
+        invocation.then(
+          () => { throw new Error('Expected CLI invocation to reject on deadline') },
+          error => error as Error,
+        ),
+        1_000,
+        'timed out invocation to settle',
+        realSetTimeout,
+        realClearTimeout,
       ),
+      waitWithBound(requestClosed, 1_000, 'cancelled request to close', realSetTimeout, realClearTimeout),
     ])
-    await expect(invocation).rejects.toThrow(/timed out after 500ms: artium-axi whoami/)
-    await waitWithBound(requestClosed, 1_000, 'cancelled request to close')
+    expect(outcome.message).toMatch(/timed out after 500ms: artium-axi whoami/)
     expect(observed).toBe(true)
     expect(closed).toBe(true)
     expect(process.argv).toEqual(savedArgv)
@@ -109,6 +137,7 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
     expect(process.stderr.write).toBe(savedStderrWrite)
     expect(process.stdin).toBe(savedStdin)
   } finally {
+    vi.useRealTimers()
     server.closeAllConnections()
     await new Promise<void>(resolve => server.close(() => resolve()))
     rmSync(directory, { recursive: true, force: true })
