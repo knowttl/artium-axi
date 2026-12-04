@@ -468,11 +468,13 @@ describe('plugin security contract', () => {
     const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {} }), { app } = shell
     try {
       await app.ready()
-      const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[Object.getOwnPropertySymbols(app).find(s => s.description === 'fastify.hooks')!]!
-      const onCloseHooks = (app as unknown as Record<symbol, ((...args: unknown[]) => unknown)[]>)[Symbol.for('artium.onCloseHooks')] ?? []
-      expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? hookSourceNames(hooksObj.onReady ?? []) : (p === 'onClose' ? onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))]))).toEqual(expectedMainHooks)
       const cookieHeader = `${browserCookie}=${createBrowserSession(db, 'admin-1', 'csrf-secret-value').id}`, delegationId = randomUUID(), exchanged = exchangeDelegation(db, createDelegation(db, 'user-1', { label: 'contract-delegation', scope: { tools: [{ tool: 'falcon-axi', commands: ['detection list'] }] }, readOnly: true, reusable: true, expiresAt: Date.now() + 60_000 }, [adapter], delegationId).token)
       for (const row of [
+        { name: 'hook-snapshot', run: async () => {
+          const hooksObj = (app as unknown as Record<symbol, Record<string, ((...args: unknown[]) => unknown)[]>>)[Object.getOwnPropertySymbols(app).find(s => s.description === 'fastify.hooks')!]!
+          const onCloseHooks = (app as unknown as Record<symbol, ((...args: unknown[]) => unknown)[]>)[Symbol.for('artium.onCloseHooks')] ?? []
+          expect(Object.fromEntries(allHookTypes.map(p => [p, p === 'onReady' ? hookSourceNames(hooksObj.onReady ?? []) : (p === 'onClose' ? onCloseHooks : hooksObj[p] ?? []).map(fn => classifyHook(p, fn))])), 'hook-snapshot').toEqual(expectedMainHooks)
+        } },
         { name: 'proxy-browser', req: async () => ({ method: 'POST' as const, url: '/v1/tools/falcon-axi/run', headers: { cookie: cookieHeader, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['--help'] } }), status: 400, code: 'PROXY_HEADERS_UNTRUSTED', check: (res: Awaited<ReturnType<typeof app.inject>>) => { expect(res.headers['x-artium-request-id']).toBeTruthy(); expect(res.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/); expect(res.headers['cache-control']).toBe('no-store') } },
         { name: 'proxy-delegated', req: async () => ({ method: 'POST' as const, url: '/v1/tools/falcon-axi/run', headers: { authorization: `Bearer ${exchanged.accessToken}`, 'x-forwarded-for': '203.0.113.9' }, payload: { args: ['detection', 'list'] } }), status: 400, code: 'PROXY_HEADERS_UNTRUSTED', check: () => { expect(audit.query({ event: 'delegation-access', delegationId, limit: 10 }).records.some(r => r.outcome === 'success')).toBe(true) } },
         { name: 'pre-validation-csrf', req: async () => ({ method: 'POST' as const, url: '/v1/account/sessions/revoke', headers: { cookie: cookieHeader }, payload: {} }), status: 403, code: 'CSRF_INVALID' },
@@ -481,7 +483,10 @@ describe('plugin security contract', () => {
           expect(tokenValue).toBeTruthy(); const formSession = createBrowserSession(db, 'admin-1', csrfCookie.value), sessionId = (await app.inject({ method: 'GET', url: '/reauth?status=1', headers: { cookie: `${browserCookie}=${formSession.id}` } })).json().sessionId, confirmToken = mintConfirmation(sessionId, 'POST', '/v1/account/sessions/revoke', '')
           return { method: 'POST' as const, url: '/v1/account/sessions/revoke', headers: { cookie: `${browserCookie}=${formSession.id}; _csrf=${csrfCookie.value}`, origin: 'http://localhost:80', 'content-type': 'application/x-www-form-urlencoded' }, payload: `_csrf=${encodeURIComponent(tokenValue!)}&_confirm=${encodeURIComponent(confirmToken)}` }
         }, status: 303, check: (res: Awaited<ReturnType<typeof app.inject>>) => { expect(res.headers.location).toBe('/account') } },
-      ]) { const res = await app.inject(await row.req()); expect(res.statusCode, row.name).toBe(row.status); if (row.code) expect(res.json().error.code, row.name).toBe(row.code); row.check?.(res) }
+      ]) {
+        if ('run' in row && row.run) { await row.run(); continue }
+        const res = await app.inject(await row.req!()); expect(res.statusCode, row.name).toBe(row.status); if (row.code) expect(res.json().error.code, row.name).toBe(row.code); row.check?.(res)
+      }
     } finally { await app.close(); db.close() }
   })
 
@@ -491,6 +496,20 @@ describe('plugin security contract', () => {
     if (login.status !== 'authenticated') throw new Error('expected authenticated login')
     const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }) } })
     try {
+      const upgradeCases = [
+        { name: 'no-upgrade-listener', create: () => app, close: false, expectedListeners: 0, probePath: undefined as string | undefined },
+        { name: 'registered-upgrade-prefix', create: () => createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } }), close: true, expectedListeners: 1, probePath: '/v1/tools/proxmox-axi/streams/1' },
+      ]
+      for (const c of upgradeCases) {
+        const target = c.create()
+        try {
+          expect(target.server.listenerCount('upgrade'), c.name).toBe(c.expectedListeners)
+          if (c.probePath) {
+            await target.listen({ port: 0, host: '127.0.0.1' })
+            expect(await new Promise<string>((res, rej) => { const socket = net.connect((target.server.address() as net.AddressInfo).port, '127.0.0.1', () => socket.write(`GET ${c.probePath} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)); let data = ''; socket.on('data', chunk => { data += chunk.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) }), c.name).toContain('403 Forbidden')
+          }
+        } finally { if (c.close) await target.close() }
+      }
       for (const [name, req, status, code, checkRequestId, checkProtectedResultAudit] of [
         ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true, false],
         ['untrusted-proxy', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: { args: ['--help'] } }, 400, 'PROXY_HEADERS_UNTRUSTED', false, false],
@@ -503,19 +522,6 @@ describe('plugin security contract', () => {
         if (code) expect(res.json().error.code, name).toBe(code)
         if (checkProtectedResultAudit) expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND'), name).toBe(true)
       }
-      const upgradeCases = [
-        { name: 'no-upgrade-listener', target: app, close: false, expectedListeners: 0, probePath: undefined as string | undefined },
-        { name: 'registered-upgrade-prefix', target: createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } }), close: true, expectedListeners: 1, probePath: '/v1/tools/proxmox-axi/streams/1' },
-      ]
-      for (const c of upgradeCases) {
-        try {
-          expect(c.target.server.listenerCount('upgrade'), c.name).toBe(c.expectedListeners)
-          if (c.probePath) {
-            await c.target.listen({ port: 0, host: '127.0.0.1' })
-            expect(await new Promise<string>((res, rej) => { const socket = net.connect((c.target.server.address() as net.AddressInfo).port, '127.0.0.1', () => socket.write(`GET ${c.probePath} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)); let data = ''; socket.on('data', chunk => { data += chunk.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) }), c.name).toContain('403 Forbidden')
-          }
-        } finally { if (c.close) await c.target.close() }
-      }
     } finally { await app.close() }
     const fullApp = createApp({ db, audit, runner, resolver, adapters: [adapter], environment: {} })
     try { const missing = await fullApp.inject({ method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }), requestId = String(missing.headers['x-artium-request-id'] ?? ''); expect(missing.statusCode).toBe(404); expect(requestId).toBeTruthy(); expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND')).toBe(true) } finally { await fullApp.close(); db.close() }
@@ -526,9 +532,13 @@ describe('plugin security contract', () => {
     const shell = createAppShell({ db, audit, runner, resolver, adapters: fullAdapters, sshHosts, sshExecution, environment: {}, onRoute(method, url) { for (const m of Array.isArray(method) ? method : [method]) routes.push({ method: m, url }) } })
     try {
       await shell.app.ready()
-      expect([...shell.mountedPlugins].sort()).toEqual([...productionPluginNames].sort())
-      expect(routes.filter(r => !productionRoutePrefixes.some(p => matchesRoutePrefix(r.url, p)))).toEqual([])
-      expect(routes.map(r => `${r.method} ${r.url}`).sort()).toEqual(expectedProductionRoutes)
+      for (const [name, run] of [
+        ['production-route-inventory', (label: string) => {
+          expect([...shell.mountedPlugins].sort(), `${label} mountedPlugins`).toEqual([...productionPluginNames].sort())
+          expect(routes.filter(r => !productionRoutePrefixes.some(p => matchesRoutePrefix(r.url, p))), `${label} declaredPrefixes`).toEqual([])
+          expect(routes.map(r => `${r.method} ${r.url}`).sort(), `${label} exactRoutes`).toEqual(expectedProductionRoutes)
+        }],
+      ] as const) run(name)
       const loginPage = await shell.app.inject({ method: 'GET', url: '/login' }), csrfCookie = loginPage.cookies.find(c => c.name === '_csrf')!
       const csrfMatch = /name="_csrf"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="_csrf"/.exec(loginPage.body), validCsrfToken = csrfMatch?.[1] ?? csrfMatch?.[2]
       expect(validCsrfToken).toBeTruthy()
