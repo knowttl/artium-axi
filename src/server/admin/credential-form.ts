@@ -36,6 +36,14 @@ export function editorProfile(tool: ToolName, profile?: CredentialProfile): Cred
   if (tool === 'tenable-axi') return tenableProfile
   if (tool === 'hybrid-axi') return hybridProfile
   if (tool === 'ha-axi') return haProfile
+  if (tool === 'rest-axi') return new CredentialProfile({
+    type: 'object',
+    required: ['baseUrl', 'auth'],
+    properties: {
+      baseUrl: { type: 'string', title: 'Base URL', description: 'Upstream HTTPS base URL without query string, fragment or embedded credentials.' },
+      auth: { type: 'object', 'x-secret': true, title: 'Authentication (JSON)', description: 'JSON auth object: {"type":"none"} or {"type":"bearer","token":"..."}.' },
+    },
+  }, 'rest-axi')
   if (profile && tool !== 'az-axi') return profile
   const text = { type: 'string' }
   const secret = { ...text, 'x-secret': true }
@@ -192,7 +200,7 @@ export function credentialEditor(tool: ToolName | undefined, profile: Credential
     const defaultHelp = Object.hasOwn(schema, 'default')
       ? ` Default: ${typeof schema.default === 'string' ? schema.default : JSON.stringify(schema.default)}.` : ''
     const common = { name, id, label, help: help + defaultHelp, secret, ephemeral, required: required && !secret, stored: secret && configured && !ephemeral }
-    if (secret) return { ...common, kind: 'textarea', dataType: 'string', value: '' }
+    if (secret) return { ...common, kind: 'textarea', dataType: tool === 'rest-axi' && name === 'auth' ? 'json' : 'string', value: '' }
     if (schema.enum) {
       const choices = tool === 'gh-axi' && name === 'auth' ? schema.enum.filter((choice: unknown) => choice !== 'device') : schema.enum
       return { ...common, kind: 'select', dataType: 'json', value: '', emptyLabel: 'Choose a value',
@@ -211,7 +219,8 @@ export function credentialEditor(tool: ToolName | undefined, profile: Credential
     }
     return { ...common, kind: 'input', dataType: schema.type === 'string' ? 'string' : 'json', value: String(value ?? ''), ...schema.type === 'string' ? {} : { numeric: schema.type === 'number' ? 'decimal' : 'integer' } }
   })
+  const secretNames = new Set(controls.filter(control => control.secret).map(control => control.name))
   return { schema: profile.inputSchema, configured, controls, tls: tool ? tlsSection(tool, metadata) : null,
-    identity: Object.fromEntries(['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].map(key => [key, metadata[key] ?? null])),
+    identity: Object.fromEntries(['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].map(key => [key, secretNames.has(key) ? null : metadata[key] ?? null])),
     intro: `Non-secret values are pre-filled. Secrets are never displayed. Leave a secret blank to keep it, or enter a replacement. Changing authentication, mode, kind, tenant, client, origin, organization, App ID, installation ID, token identity, user identity, token kind or client certificate requires new secrets.${tool ? ' Saving keeps native settings and clears cached health.' : ' Saving keeps SSO sign-in disabled.'}` }
 }

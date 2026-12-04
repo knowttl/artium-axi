@@ -194,7 +194,7 @@ export const ssoReauthSchema = z.union([z.strictObject({}), devicePollSchema])
 export const ssoReauthResponseSchema = z.union([deviceStartResponseSchema,
   z.strictObject({ status: z.literal('pending') }), reauthResponseSchema])
 const accountId = z.string().min(1)
-export const toolSchema = z.enum(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi', 'ldap-axi', 'ado-axi', 'awx-axi', 'tenable-axi', 'hybrid-axi', 'checkpoint-axi', 'beyondtrust-axi', 'gh-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'kubernetes-axi', 'ssh-axi', 'ha-axi'])
+export const toolSchema = z.enum(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi', 'ldap-axi', 'ado-axi', 'awx-axi', 'tenable-axi', 'hybrid-axi', 'checkpoint-axi', 'beyondtrust-axi', 'gh-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'kubernetes-axi', 'ssh-axi', 'ha-axi', 'rest-axi'])
 export const delegationScopeSchema = z.strictObject({
   tools: z.array(z.strictObject({ tool: toolSchema, commands: z.array(z.string().min(1).max(200)).min(1).max(100).optional(),
     instances: z.array(z.string().min(1).max(64)).min(1).max(20).optional(), apiWrites: z.literal(true).optional() })).min(1).max(36),
@@ -382,6 +382,7 @@ export const nativeSettingsSchemas = {
   'ldap-axi': z.strictObject({}),
   'ha-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
     operations: z.array(z.enum(haWriteOperations)).min(1).max(haWriteOperations.length) }).optional() }),
+  'rest-axi': z.strictObject({}),
   'technitium-axi': z.strictObject({
     writes: z.strictObject({ allowWrites: z.boolean(), operations: z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length) }).optional(),
     hostWrites: z.strictObject({ allowWrites: z.boolean(),
@@ -422,7 +423,7 @@ export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Rec
   if (tool === 'gitea-axi' || tool === 'unifi-axi' || tool === 'ha-axi') return (settings.writes as { allowWrites?: unknown } | undefined)?.allowWrites === true
   if (tool === 'ssh-axi') return settings.allowWrites === true
   if (tool === 'proxmox-axi' || tool === 'technitium-axi') return (settings.hostWrites as { allowWrites?: unknown } | undefined)?.allowWrites === true
-  if (tool === 'ldap-axi') return false
+  if (tool === 'ldap-axi' || tool === 'rest-axi') return false
   if (tool === 'falcon-axi') return settings.writes === undefined ? settings.allowWrites === true
     : (settings.writes as { allowWrites?: unknown }).allowWrites === true
   if (tool === 'gh-axi' || tool === 'mg-axi' || tool === 'vectra-axi' || tool === 'tenable-axi' || tool === 'hybrid-axi' || tool === 'checkpoint-axi' || tool === 'beyondtrust-axi') {

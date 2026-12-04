@@ -29,6 +29,8 @@ import { giteaProfile, giteaWritePolicy } from '../adapters/gitea.js'
 import { kubernetesProfile, kubernetesWritePolicy } from '../adapters/kubernetes.js'
 import { sshWritePolicy } from '../adapters/ssh.js'
 import { haProfile, haWritePolicy } from '../adapters/ha.js'
+import { restWritePolicy } from '../adapters/rest.js'
+import { createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema } from '../../shared/rest-axi.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
@@ -58,9 +60,9 @@ export interface ToolAdminOptions {
   sshHosts?: SshHosts
 }
 
-const credentialSchemas = { 'shodan-axi': shodanProfile.credentialSchema, 'ssh-axi': z.never(), 'kubernetes-axi': kubernetesProfile.credentialSchema, 'gitea-axi': giteaProfile.credentialSchema, 'technitium-axi': technitiumProfile.credentialSchema, 'unifi-axi': unifiProfile.credentialSchema, 'proxmox-axi': proxmoxProfile.credentialSchema, 'beyondtrust-axi': beyondtrustCredentialSchema, 'gh-axi': ghCredentialSchema, 'checkpoint-axi': checkpointCredentialSchema, 'hybrid-axi': hybridCredentialSchema, 'falcon-axi': falconCredentialSchema, 'vectra-axi': vectraCredentialSchema, 'az-axi': azCredentialSchema, 'mg-axi': mgCredentialSchema, 'ldap-axi': ldapCredentialSchema, 'ado-axi': adoCredentialSchema, 'awx-axi': awxCredentialSchema, 'tenable-axi': tenableCredentialSchema, 'ha-axi': haProfile.credentialSchema }
+const credentialSchemas = { 'shodan-axi': shodanProfile.credentialSchema, 'ssh-axi': z.never(), 'kubernetes-axi': kubernetesProfile.credentialSchema, 'gitea-axi': giteaProfile.credentialSchema, 'technitium-axi': technitiumProfile.credentialSchema, 'unifi-axi': unifiProfile.credentialSchema, 'proxmox-axi': proxmoxProfile.credentialSchema, 'beyondtrust-axi': beyondtrustCredentialSchema, 'gh-axi': ghCredentialSchema, 'checkpoint-axi': checkpointCredentialSchema, 'hybrid-axi': hybridCredentialSchema, 'falcon-axi': falconCredentialSchema, 'vectra-axi': vectraCredentialSchema, 'az-axi': azCredentialSchema, 'mg-axi': mgCredentialSchema, 'ldap-axi': ldapCredentialSchema, 'ado-axi': adoCredentialSchema, 'awx-axi': awxCredentialSchema, 'tenable-axi': tenableCredentialSchema, 'ha-axi': haProfile.credentialSchema, 'rest-axi': restInstanceConfigSchema }
 const writePolicies = { 'ssh-axi': sshWritePolicy, 'kubernetes-axi': kubernetesWritePolicy, 'gitea-axi': giteaWritePolicy, 'unifi-axi': unifiWritePolicy, 'proxmox-axi': proxmoxWritePolicy, 'beyondtrust-axi': beyondtrustWritePolicy, 'gh-axi': ghWritePolicy, 'checkpoint-axi': checkpointWritePolicy, 'falcon-axi': falconWritePolicy, 'vectra-axi': vectraWritePolicy, 'az-axi': azWritePolicy,
-  'mg-axi': mgWritePolicy, 'ldap-axi': ldapWritePolicy, 'ado-axi': adoWritePolicy, 'awx-axi': awxWritePolicy, 'tenable-axi': tenableWritePolicy, 'hybrid-axi': hybridWritePolicy, 'technitium-axi': technitiumWritePolicy, 'shodan-axi': shodanWritePolicy, 'ha-axi': haWritePolicy }
+  'mg-axi': mgWritePolicy, 'ldap-axi': ldapWritePolicy, 'ado-axi': adoWritePolicy, 'awx-axi': awxWritePolicy, 'tenable-axi': tenableWritePolicy, 'hybrid-axi': hybridWritePolicy, 'technitium-axi': technitiumWritePolicy, 'shodan-axi': shodanWritePolicy, 'ha-axi': haWritePolicy, 'rest-axi': restWritePolicy }
 const publicFields = {
   'ssh-axi': [],
   'kubernetes-axi': ['origin', 'auth', 'namespace', 'certificateAuthority', 'clientCertificate', 'tlsServerName'],
@@ -82,6 +84,7 @@ const publicFields = {
   'az-axi': ['tenantId', 'clientId', 'auth', 'thumbprintSha256'],
   'mg-axi': ['tenantId', 'clientId', 'auth', 'thumbprint'],
   'ha-axi': ['origin'],
+  'rest-axi': ['baseUrl'],
 }
 const legacySecretFields = {
   'ssh-axi': [],
@@ -104,6 +107,7 @@ const legacySecretFields = {
   'az-axi': ['clientSecret', 'privateKey'],
   'mg-axi': ['clientSecret', 'privateKey'],
   'ha-axi': ['token'],
+  'rest-axi': ['auth'],
 }
 
 export function registerToolAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
@@ -111,7 +115,9 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   const { app } = shell
   const { adapters, store, health, credentialProfiles } = options
   registerCertificateAdmin(shell, db, audit, authorize, store, health)
-  const schemaFor = (tool: ToolName) => credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
+  const schemaFor = (tool: ToolName) => tool === 'rest-axi'
+    ? (adapters.find(adapter => adapter.name === tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() }))
+    : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
   function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
     const result = schema.safeParse(value)
     if (!result.success) {
@@ -587,11 +593,16 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       let next = value
       const stored = reference ? credentialStore().readCredential(reference) as Record<string, unknown> : {}
       if (saving) {
-        const sameIdentity = ['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].every(key => stored[key] === value[key])
+        const sameIdentity = tool === 'rest-axi'
+          ? stored.baseUrl === value.baseUrl
+          : ['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].every(key => stored[key] === value[key])
         const secrets = credentialProfiles[tool]?.fields().filter(field => field.schema['x-secret'] && field.schema['x-ephemeral'] !== true)
           .map(field => field.name) ?? legacySecretFields[tool]
         const retained = sameIdentity ? Object.fromEntries(secrets.filter(key => Object.hasOwn(stored, key)).map(key => [key, stored[key]])) : {}
-        next = parse(schemaFor(tool), { ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }) as Record<string, unknown>
+        const preserved = tool === 'rest-axi'
+          ? Object.fromEntries(Object.entries(stored).filter(([key]) => !['baseUrl', 'auth'].includes(key)))
+          : {}
+        next = parse(schemaFor(tool), { ...preserved, ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }) as Record<string, unknown>
       }
       const { credential, settings: suppliedSettings } = splitSettings(tool, next)
       const settings = name === undefined ? suppliedSettings : current.nativeSettings

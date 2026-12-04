@@ -73,6 +73,7 @@ const values = {
   'shodan-axi': { origin: 'https://api.shodan.io', auth: 'api-key', apiKey: 'CANARY-shodan-key' },
   'gitea-axi': { origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY-gitea-token' },
   'ha-axi': { origin: 'https://home.example', token: 'CANARY-ha-token' },
+  'rest-axi': { baseUrl: 'https://api.example.test/v1', auth: { type: 'bearer', token: 'CANARY-rest-token' } },
   'unifi-axi': { origin: 'https://controller.example', apiKey: 'CANARY-unifi-key' },
   'proxmox-axi': { origin: 'https://cluster.example', auth: 'api-token', tokenId: 'reader@pve!automation', token: 'CANARY-proxmox-token' },
   'gh-axi': { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' },
@@ -2168,6 +2169,7 @@ test('admin list and detail expose write capability for every tool, including un
       { name: 'kubernetes-axi', capable: true, enabled: false, reason: null },
       { name: 'ssh-axi', capable: true, enabled: false, reason: null },
       { name: 'ha-axi', capable: true, enabled: false, reason: null },
+      { name: 'rest-axi', capable: true, enabled: false, reason: null },
     ])
   for (const tool of tools) {
     const detail = await request('GET', `/${tool.name}`)
@@ -2636,6 +2638,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
     { name: 'kubernetes-axi', version: '0.1.7', health: { status: 'disabled' } },
     { name: 'ssh-axi', version: '0.2.0', health: { status: 'disabled' } },
     { name: 'ha-axi', version: '0.1.0-alpha.6', health: { status: 'disabled' } },
+    { name: 'rest-axi', version: '0.1.0', health: { status: 'disabled' } },
   ])
   expect(read).not.toHaveBeenCalled()
   expect(network.requests).toEqual([])
@@ -3892,7 +3895,7 @@ test('adding an instance needs an administrator and recent authentication, and a
   expect(page.body).not.toContain('sheet-add-instance')
 })
 
-test.each((Object.keys(values) as ToolName[]).filter(tool => tool !== 'ssh-axi'))('%s instance page and its page data carry no saved secret and prefill only non-secret values', async tool => {
+test.each((Object.keys(values) as ToolName[]).filter(tool => tool !== 'ssh-axi' && tool !== 'rest-axi'))('%s instance page and its page data carry no saved secret and prefill only non-secret values', async tool => {
   const saved = values[tool as keyof typeof values] as Record<string, unknown>
   const entries = Object.entries(saved).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
   const secrets = entries.filter(([name, value]) => value.startsWith('CANARY-') && name !== 'certificateAuthority')

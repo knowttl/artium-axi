@@ -47,6 +47,12 @@ test.each(toolSchema.options)('%s overlay preserves tool guidance with managed c
     expect(skill).toContain('plain HTTP origins are unavailable')
     return
   }
+  if (tool === 'rest-axi') {
+    expect(skill).toContain('artium-axi rest-axi list')
+    expect(skill).toContain('artium-axi rest-axi describe <instance>')
+    expect(skill).toContain('artium-axi rest-axi call <instance> <METHOD> <path>')
+    return
+  }
   if (tool === 'unifi-axi') {
     expect(skill).toContain('--execute --confirm <digest> --request-id <stable-id>')
     expect(skill).toContain('createNetwork and createNetwork:UNMANAGED')

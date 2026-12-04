@@ -15,6 +15,7 @@ import { createBeyondtrustAdapter } from './adapters/beyondtrust.js'
 import { createCheckpointAdapter } from './adapters/checkpoint.js'
 import { createTechnitiumAdapter } from './adapters/technitium.js'
 import { createHaAdapter } from './adapters/ha.js'
+import { createRestAdapter } from './adapters/rest.js'
 import { createShodanAdapter } from './adapters/shodan.js'
 import { createProxmoxAdapter } from './adapters/proxmox.js'
 import { createUnifiAdapter } from './adapters/unifi.js'
@@ -83,6 +84,7 @@ async function main() {
         createLdapAdapter(source), createAdoAdapter(source, azureTokens), createGhAdapter(source),
         createTechnitiumAdapter(source, join(dirname(database), 'tool-logs', 'technitium-axi', 'writes.log')),
         createHaAdapter(source, join(dirname(database), 'tool-logs', 'ha-axi', 'writes.log')),
+        createRestAdapter(db, store, process.env),
         createShodanAdapter(source),
         createAwxAdapter(source), createTenableAdapter(source, join(dirname(database), 'tool-logs', 'tenable-axi', 'writes.log')),
         createHybridAdapter(source, join(dirname(database), 'tool-logs', 'hybrid-axi', 'writes.log')),
