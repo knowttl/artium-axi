@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { confirmationRouteFor, confirmationRoutes } from '../../shared/confirmation-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { browserCookie } from '../auth/browser.js'
@@ -20,9 +20,11 @@ export const confirmationNames: Readonly<Record<string, (db: Database.Database, 
   'DELETE /v1/admin/tools/:tool/instances/:name': (_db, { name }) => typeof name === 'string' ? name : undefined,
 }
 
-export function registerConfirmationGate(app: FastifyInstance, db: Database.Database, isBrowser: (request: FastifyRequest) => boolean) {
+export function registerConfirmationGate(shell: BrowserShell, db: Database.Database) {
+  const { app } = shell
+  const { isBrowser } = shell.services
   const nativeConfirmations = new WeakMap<object, string>()
-  app.addHook('preValidation', async (request, reply) => {
+  app.addHook('preValidation', async function confirmationGatePreValidation(request, reply) {
     const key = `${request.method} ${request.routeOptions.url}`
     const path = request.url.split('?')[0]!
     const native = Boolean(request.headers['content-type']?.startsWith('application/x-www-form-urlencoded'))
@@ -64,7 +66,7 @@ export function registerConfirmationGate(app: FastifyInstance, db: Database.Data
       { kind: 'form', action: path, fields: [], post: { csrf: reply.generateCsrf(), hidden: { ...carried, _confirm: mintConfirmation(session.id, request.method, path, '') } }, blocks: [
         { kind: 'buttons', row: true, buttons: [{ label: 'Cancel', tone: 'ghost', href: back }, { label: text('_confirmAction') || 'Confirm', tone: 'primary' }] }] }] }, session)
   })
-  app.addHook('onSend', async (request, reply, payload) => {
+  app.addHook('onSend', async function confirmationGateOnSend(request, reply, payload) {
     const destination = nativeConfirmations.get(request)
     if (!destination || reply.statusCode < 200 || reply.statusCode >= 300) return payload
     reply.code(303).header('location', destination)

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { PluginApp } from '../shell.js'
 import { nativeSettingsSchemas } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -18,7 +19,7 @@ export function shodanOwner(db: Database.Database, request: Pick<FastifyRequest,
   return { user, family: verifyAccessFamily(db, token) }
 }
 
-export function auditShodanDenials(app: FastifyInstance, db: Database.Database, audit: Audit) {
+export function auditShodanDenials(app: PluginApp, db: Database.Database, audit: Audit) {
   const prefixes = ['/v1/tools/shodan-axi/sessions', '/v1/tools/shodan-axi/scan-collections', '/v1/tools/shodan-axi/exports']
   type Identity = { credentialId: string, instance: string }
   const identities = new WeakMap<FastifyRequest, Identity>()

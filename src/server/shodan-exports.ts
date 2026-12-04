@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Readable } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { PluginApp } from './shell.js'
 import { z } from 'zod'
 import { instanceNameSchema } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -50,7 +50,7 @@ async function exportBoundsAreSufficient(input: Input) {
   } catch { return false }
 }
 
-export function registerShodanExports(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerShodanExports(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, sessions: Sessions, denials: ReturnType<typeof auditShodanDenials>) {
   const prefix = '/v1/tools/shodan-axi/exports', root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'exports')
   const plans = new Map<string, Plan>(), jobs = new Map<string, Export>()
