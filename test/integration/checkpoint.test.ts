@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { expect, test } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { createApp } from '../../src/server/app.js'
 import { createCheckpointAdapter } from '../../src/server/adapters/checkpoint.js'
 import type { PreparedCall } from '../../src/server/adapters/types.js'
@@ -66,8 +67,13 @@ async function withCheckpoint(check: (fixture: {
     const post = (path: string, body: unknown = {}) => fetch(url + path, { method: 'POST', headers, body: JSON.stringify(body) })
     const settings = async () => (await fetch(url + '/v1/admin/tools/checkpoint-axi', { headers })).json()
     const cli = async (args: string[]) => {
-      const child = spawn(process.execPath, [bundle, 'download', ...args],
-        { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }, stdio: ['pipe', 'pipe', 'pipe'] })
+      const env = { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }
+      if (!args.includes('--execute')) {
+        const { code, stdout, stderr } = await runInProcessCli(['download', ...args], { env })
+        expect(stdout + stderr).not.toContain('CANARY-')
+        return { code, stdout, stderr }
+      }
+      const child = spawn(process.execPath, [bundle, 'download', ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
       let stdout = ''
       let stderr = ''
       child.stdout.on('data', chunk => { stdout += chunk })

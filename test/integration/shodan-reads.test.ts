@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process'
 import { cpSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
@@ -15,7 +13,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SessionStore } from '../../src/cli/session.js'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { withFakeService } from '../fake-service/fixture.js'
 
@@ -302,12 +300,12 @@ syncBuiltinESMExports()
       }
       expect(credentialReads).toBe(0)
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([])
-      const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: token,
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
-      const cli = (args: string[], json = true) => promisify(execFile)(process.execPath, [bundle, 'shodan-axi', ...args, ...(json ? ['--json'] : [])], { timeout: 10_000,
+      const cli = (args: string[], json = true) => execInProcessCli(['shodan-axi', ...args, ...(json ? ['--json'] : [])], {
         env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url,
-          ARTIUM_AXI_TEST_HTTP: '1', SHODAN_AXI_API_KEY: 'CANARY-conflicting-key' } })
+          ARTIUM_AXI_TEST_HTTP: '1', SHODAN_AXI_API_KEY: 'CANARY-conflicting-key' },
+      })
       const info = await cli(['info'])
       const account = await cli(['account', 'profile'])
       expect((await cli(['version'], false)).stdout.trim()).toBe('0.1.2')

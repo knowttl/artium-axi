@@ -7,6 +7,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from './fixtures/client-inputs.js'
+import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { setup } from '../src/cli/setup.js'
 import { SessionStore } from '../src/cli/session.js'
 import { loadToolSkill } from '../src/server/tool-skills.js'
@@ -17,6 +18,7 @@ import type { ToolName } from '../src/server/store/credential-store.js'
 vi.mock('../skill/artium-axi/SKILL.md', () => ({ default: readFileSync('skill/artium-axi/SKILL.md', 'utf8') }))
 
 const execute = promisify(execFile)
+const repoRoot = process.cwd()
 const directory = mkdtempSync(join(tmpdir(), "artium-setup-$&-$`-$'-$$-"))
 const bundle = join(directory, 'standalone.mjs')
 let granted: ToolName[] = []
@@ -30,7 +32,7 @@ const server = createServer((request, reply) => {
   }
   reply.setHeader('content-type', 'application/json')
   reply.end(JSON.stringify(skillResponse ?? { skills: granted.map(name => ({ name,
-    content: loadToolSkill(name, toolSkillPaths[name].replace(/^\/opt\//, '')) })) }))
+    content: loadToolSkill(name, join(repoRoot, toolSkillPaths[name].replace(/^\/opt\//, ''))) })) }))
 })
 beforeAll(async () => {
   copyClientInput('bundle', bundle)
@@ -101,12 +103,14 @@ async function cli(home: string, args: string[], executable = bundle, claudeConf
     new SessionStore(url, join(config, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: 'CANARY-access',
       refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
   }
-  try {
-    return { ...await execute(process.execPath, [executable, ...args], { cwd: directory, timeout: 10_000,
-      env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: sessions.get(home), ARTIUM_AXI_URL: url,
-        ARTIUM_AXI_TEST_HTTP: '1', CLAUDE_CONFIG_DIR: claudeConfigDir, PI_CODING_AGENT_DIR: piAgentDir,
-        OPENCODE_CONFIG_DIR: join(home, '.config/opencode') } }), code: 0 }
-  } catch (error) { return error as { stdout: string, stderr: string, code: number } }
+  const { stdout, stderr, code } = await runInProcessCli(args, {
+    cwd: directory,
+    executable,
+    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: sessions.get(home), ARTIUM_AXI_URL: url,
+      ARTIUM_AXI_TEST_HTTP: '1', CLAUDE_CONFIG_DIR: claudeConfigDir, PI_CODING_AGENT_DIR: piAgentDir,
+      OPENCODE_CONFIG_DIR: join(home, '.config/opencode') },
+  })
+  return { stdout, stderr, code }
 }
 
 test.each([

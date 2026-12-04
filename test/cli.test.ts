@@ -1,6 +1,5 @@
 import { execFile, fork, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { EventEmitter, once } from 'node:events'
@@ -8,7 +7,6 @@ import { createServer } from 'node:https'
 import { createServer as createHttpServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, statSync } from 'node:fs'
-import { PassThrough } from 'node:stream'
 import type { Writable } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +15,7 @@ import { build } from 'esbuild'
 import { decode, encode } from '@toon-format/toon'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { copyClientInput } from './fixtures/client-inputs.js'
+import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { createTestCertificates } from './fake-service/certificates.js'
 import { createKubernetesAdapter } from '../src/server/adapters/kubernetes.js'
 import { hostedStatus } from '../src/server/adapters/hosted-status.js'
@@ -35,8 +34,6 @@ const clockBundle = join(directory, 'artium-axi-clock.mjs')
 const expiryBundle = join(directory, 'artium-axi-expiry.mjs')
 const windowsBundle = join(directory, 'artium-axi-windows.mjs')
 const localFailureBundle = join(directory, 'artium-axi-local-failure.mjs')
-const commandsBundle = join(directory, 'artium-axi-commands.mjs')
-let runCli: (args?: string[]) => Promise<void>
 const stalls = new EventEmitter()
 let url: string
 let response: { status: number, body: unknown, location?: string, stall?: boolean, serverVersion?: string, requestId?: string, raw?: string }
@@ -70,9 +67,6 @@ beforeAll(async () => {
       syncBuiltinESMExports();` } })
   await build({ entryPoints: ['src/cli/main.ts'], outfile: clockBundle, bundle: true,
     platform: 'node', format: 'esm', target: 'node24.11', loader: { '.md': 'text' }, inject: ['test/cli-clock.ts'] })
-  await build({ entryPoints: ['src/cli/commands.ts'], outfile: commandsBundle, bundle: true,
-    platform: 'node', format: 'esm', target: 'node24.11', loader: { '.md': 'text' } })
-  ;({ runCli } = await import(pathToFileURL(commandsBundle).href))
   createTestCertificates(directory, ['localhost'])
   server.setSecureContext({ key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) })
   server.on('request', async (request, reply) => {
@@ -113,69 +107,6 @@ afterAll(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-let inProcessQueue = Promise.resolve()
-
-async function inProcessCli(args: string[], env: NodeJS.ProcessEnv, input?: string, executable = bundle) {
-  const run = async () => {
-    const savedEnv = { ...process.env }
-    const savedArgv = process.argv
-    const savedExitCode = process.exitCode
-    const savedCwd = process.cwd()
-    const savedStdoutWrite = process.stdout.write
-    const savedStderrWrite = process.stderr.write
-    const savedStdoutIsTty = Object.getOwnPropertyDescriptor(process.stdout, 'isTTY')
-    const savedStderrIsTty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY')
-    const savedStdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')
-    let stdout = ''
-    let stderr = ''
-    const stdin = Object.assign(new PassThrough(), { isTTY: false })
-    if (input !== undefined) stdin.end(input)
-    const capture = (target: 'stdout' | 'stderr') =>
-      ((chunk: string | Uint8Array, encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void), callback?: (error?: Error | null) => void) => {
-        const encoding = typeof encodingOrCallback === 'string' ? encodingOrCallback : 'utf8'
-        const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(encoding)
-        if (target === 'stdout') stdout += text
-        else stderr += text
-        const done = typeof encodingOrCallback === 'function' ? encodingOrCallback : callback
-        done?.(null)
-        return true
-      }) as typeof process.stdout.write
-    for (const key of Object.keys(process.env)) delete process.env[key]
-    for (const [key, value] of Object.entries(env)) {
-      if (value !== undefined) process.env[key] = value
-    }
-    process.argv = [process.execPath, executable, ...args]
-    process.exitCode = undefined
-    process.chdir(directory)
-    process.stdout.write = capture('stdout')
-    process.stderr.write = capture('stderr')
-    Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
-    Object.defineProperty(process.stderr, 'isTTY', { value: false, configurable: true })
-    Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
-    try {
-      await runCli(args)
-      return { stdout, stderr, code: Number(process.exitCode ?? 0) }
-    } finally {
-      stdin.destroy()
-      if (savedStdinDescriptor) Object.defineProperty(process, 'stdin', savedStdinDescriptor)
-      if (savedStdoutIsTty) Object.defineProperty(process.stdout, 'isTTY', savedStdoutIsTty)
-      else delete (process.stdout as { isTTY?: boolean }).isTTY
-      if (savedStderrIsTty) Object.defineProperty(process.stderr, 'isTTY', savedStderrIsTty)
-      else delete (process.stderr as { isTTY?: boolean }).isTTY
-      process.stdout.write = savedStdoutWrite
-      process.stderr.write = savedStderrWrite
-      process.chdir(savedCwd)
-      process.exitCode = savedExitCode
-      process.argv = savedArgv
-      for (const key of Object.keys(process.env)) delete process.env[key]
-      Object.assign(process.env, savedEnv)
-    }
-  }
-  const result = inProcessQueue.then(run, run)
-  inProcessQueue = result.then(() => {}, () => {})
-  return result
-}
-
 async function cli(args: string[], environment: NodeJS.ProcessEnv = {}, controlled = false, input?: string, executable = bundle, delegated = false) {
   const configuration = environment.XDG_CONFIG_HOME ?? mkdtempSync(join(directory, 'config-'))
   new SessionStore((environment.ARTIUM_AXI_URL || url).replace(/\/$/, ''), join(configuration, 'artium-axi', 'session.json')).write({
@@ -186,8 +117,13 @@ async function cli(args: string[], environment: NodeJS.ProcessEnv = {}, controll
     ARTIUM_AXI_CA_FILE: join(directory, 'ca.crt'), ...environment }
   if (controlled) return controlledCli(args, env)
   const standaloneVersion = args.length === 1 && ['--version', '-v', '-V'].includes(args[0])
-  if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined && !standaloneVersion) {
-    return inProcessCli(args, env, input, executable)
+  const usesInputBoundary = input !== undefined
+    || args.includes('--managed-session')
+    || args.some(arg => /^--(?:body-file|file|filter-file|payload-file)(?:=|$)/.test(arg) || arg === '--password-stdin' || arg === '--token-stdin')
+    || (args.includes('shodan-axi') && args.includes('alert') && args.includes('import') && !args.includes('--help'))
+    || (args[0] === 'az-axi' && !args.includes('--help'))
+  if (executable === bundle && environment.NODE_TLS_REJECT_UNAUTHORIZED === undefined && !standaloneVersion && !usesInputBoundary) {
+    return runInProcessCli(args, { cwd: directory, env, executable })
   }
   try {
     const pending = execute(process.execPath, [executable, ...args], { cwd: directory, timeout: 20_000, env })

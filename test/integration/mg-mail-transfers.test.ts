@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import type Database from 'better-sqlite3'
 import { createApp } from '../../src/server/app.js'
 import { ArtifactStore, artifactDefaults } from '../../src/server/artifacts.js'
@@ -112,8 +113,14 @@ test('bundled CLI saves and receipts Graph MIME bytes in a new private file', as
   await mkdir(join(directory, 'downloads'), { mode: 0o700 })
   const destination = join(directory, 'downloads', 'message.eml')
   const cli = async (args: string[]) => {
-    const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), 'download', ...args],
-      { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }, stdio: ['pipe', 'pipe', 'pipe'] })
+    const env = { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory }
+    if (!args.includes('--execute')) {
+      const { code, stdout, stderr } = await runInProcessCli(['download', ...args], { env })
+      expect(code, stdout + stderr).toBe(0)
+      expect(stderr).toBe('')
+      return stdout
+    }
+    const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), 'download', ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
     let stdout = '', stderr = ''
     child.stdout.on('data', chunk => { stdout += chunk })
     child.stderr.on('data', chunk => { stderr += chunk })

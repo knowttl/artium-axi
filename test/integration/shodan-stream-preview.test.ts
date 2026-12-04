@@ -1,6 +1,4 @@
 import { join } from 'node:path'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
@@ -14,7 +12,7 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
-import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 
 test('granted stream preview validates the native plan without starting a session', async () => {
   await withFakeService(async ({ directory, send }) => {
@@ -45,12 +43,11 @@ test('granted stream preview validates the native plan without starting a sessio
       expect(denied.json().error.code).toBe('TOOL_NOT_GRANTED')
       expect((await app.inject({ method: 'POST', url: '/v1/tools/shodan-axi/sessions/start', headers, payload })).statusCode).toBe(404)
       const url = await app.listen({ host: '127.0.0.1', port: 0 })
-      const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: token,
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3600000, familyExpiresAt: Date.now() + 3600000 })
-      const result = await promisify(execFile)(process.execPath, [bundle, 'shodan-axi', 'stream', 'session', 'preview', '--operation', 'OP-047',
+      const result = await execInProcessCli(['shodan-axi', 'stream', 'session', 'preview', '--operation', 'OP-047',
         '--selector', '--asn', '--value', 'AS64496', '--limit', '10', '--max-bytes', '4096', '--timeout', '10000', '--idle-timeout', '5000',
-        '--accept-unknown-cost', '--json'], { timeout: 10000, env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory,
+        '--accept-unknown-cost', '--json'], { env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory,
         ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })
       expect(JSON.parse(result.stdout)).toMatchObject({ status: 'preview', operation: 'OP-047', selector: payload.selector })
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([])
