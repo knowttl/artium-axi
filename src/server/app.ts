@@ -1,7 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import { createDelegationSchema, delegatedExchangeSchema, delegationScopeSchema, healthSchema, passwordChangeSchema, runRequestSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
+import { createDelegationSchema, delegatedExchangeSchema, delegationScopeSchema, healthSchema, passwordChangeSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
 import type { Adapter } from './adapters/types.js'
 import { loadCredentialProfile } from './adapters/credential-profile.js'
@@ -10,9 +10,8 @@ import type { ToolName } from './store/credential-store.js'
 import type { Audit } from './audit/audit.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
 import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyPasswordToken, verifyPrincipal } from './auth/tokens.js'
-import { authorizeDelegatedOperation, createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationIncludesTool, delegationScopeWithInstanceNames, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
-import { kubernetesBinding } from './policy/kubernetes.js'
-import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
+import { createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationScopeWithInstanceNames, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
+import { ProxmoxAccess } from './runner/proxmox.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
 import type { ProxmoxAdapter } from './adapters/proxmox.js'
 import { loginSchema, reauthSchema, refreshSchema } from '../shared/api.js'
@@ -29,7 +28,6 @@ import { registerTokenPage } from './admin/delegated-tokens.js'
 import { renderAuthPage } from './admin/render-page.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
 import { checkToolPolicy, rawApiGranted, rawApiModeAllows, roleWriteGranted, toolReadOnly } from './policy/policy.js'
-import { runTool } from './runner/run.js'
 import type { Runner } from './runner/runner.js'
 import type { MutableCredentialStore } from './store/credential-store.js'
 import { isAwxOriginOnly } from './store/credential-store.js'
@@ -53,6 +51,7 @@ import { registerShodanCollections } from './shodan-collections.js'
 import { registerShodanWrites } from './shodan-writes.js'
 import { registerShodanExports } from './shodan-exports.js'
 import { createServerShell, type BrowserServerShell } from './shell.js'
+import { createToolRunHooks, toolRunPlugin } from './routes/tool-run.js'
 
 export interface AppOptions {
   db: Database.Database; audit: Audit; runner: Runner; resolver: IdentityResolver
@@ -61,10 +60,10 @@ export interface AppOptions {
   ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
 }
 
-export const productionPluginNames: readonly string[] = []
+export const productionPluginNames = [toolRunPlugin.name] as const
 
 export const productionRoutePrefixes = [
-  '/v1/tools/:tool/run', '/v1/results/', '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me',
+  ...toolRunPlugin.prefixes, '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me',
   '/v1/auth/', '/v1/account/', '/v1/admin/', '/v1/ssh/', '/v1/transfers/', '/auth/sso/',
   '/admin', '/', '/login', '/logout', '/account', '/password', '/reauth', '/theme', '/device',
 ] as const
@@ -79,7 +78,6 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   const shell = createServerShell({ db, audit, environment, onRoute: options.onRoute, allowRootRoutes: true })
   const { proxies, authAttempts, delegatedAttempts, bearer, authenticate } = shell.services
   const protectedResults = new ProtectedResults()
-  const delegatedReads = new Map<AbortController, string>()
   const proxmox = new ProxmoxAccess(db, resolver, runner, protectedResults)
   const localAuth = new LocalAuthProvider(db)
   let sso: ReturnType<typeof registerSso>
@@ -114,10 +112,11 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
   proxmoxMonitor.unref()
   app.addHook('onSend', reconcileProxmox)
-  app.addHook('onSend', async () => {
-    for (const [controller, token] of delegatedReads) {
-      try { verifyPrincipal(db, token) } catch { controller.abort() }
-    }
+  const toolRunHooks = createToolRunHooks(db, audit)
+  app.addHook('onSend', toolRunHooks.onSend)
+  browserShell.mount(toolRunPlugin, {
+    runner, resolver, adapters, protectedResults, proxmox, shutdownRunner: false,
+    hooks: toolRunHooks,
   })
   const proxmoxAdapter = adapters.find(adapter => adapter.name === 'proxmox-axi')
   if (proxmoxAdapter && 'prepareStream' in proxmoxAdapter && 'inspectStream' in proxmoxAdapter) {
@@ -440,102 +439,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   registerAuditPage(browserShell, db, audit)
   registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
-  type ResultTake = { tool: 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi', targetId: string,
-    userId: string | null, delegationId: string | null, credentialId?: string, instance?: string }
-  const resultTakes = new WeakMap<object, ResultTake>()
-  app.addHook('onError', async (request, _reply, error) => {
-    const attempt = resultTakes.get(request)
-    if (attempt) audit.record({ ...attempt, event: 'protected-result-take', requestId: request.id, clientAddress: request.ip,
-      outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
-  })
-  for (const tool of ['technitium-axi', 'awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi'] as const) app.get<{ Params: { operation: string, id: string } }>(`/v1/results/${tool}/:operation/:id`, { exposeHeadRoute: false }, async (request, reply) => {
-    const attempt: ResultTake = { tool, targetId: request.params.id, userId: null, delegationId: null }
-    resultTakes.set(request, attempt)
-    if (tool === 'awx-axi' && !['token-create', 'stdout-download'].includes(request.params.operation)) throw new ArtiumError('NOT_FOUND')
-    if (tool === 'ado-axi' && request.params.operation !== 'artifact-download') throw new ArtiumError('NOT_FOUND')
-    if (tool === 'kubernetes-axi' && request.params.operation !== 'token-create') throw new ArtiumError('NOT_FOUND')
-    const token = bearer(request.headers.authorization)
-    const principal = verifyPrincipal(db, token)
-    const { userId, delegation, familyId } = principal
-    Object.assign(attempt, { userId, delegationId: delegation?.id ?? null })
-    const resultOwner = { userId, tool, operation: request.params.operation,
-      ...(delegation || ['kubernetes-axi', 'proxmox-axi'].includes(tool) ? { familyId, familyOnly: !!delegation } : {}) }
-    try {
-      const bound = protectedResults.credential(request.params.id, resultOwner)
-      const instance = db.prepare('SELECT name FROM credentials WHERE tool = ? AND id = ?').get(tool, bound.id) as { name: string } | undefined
-      Object.assign(attempt, { credentialId: bound.id, instance: instance?.name })
-    } catch (error) { if (!(error instanceof ArtiumError && error.code === 'NOT_FOUND')) throw error }
-    if (delegation && !delegationIncludesTool(delegation.scopeJson, tool)) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-    checkToolPolicy(db, userId, tool)
-    if (delegation && tool === 'proxmox-axi') {
-      const adapter = adapters.find(adapter => adapter.name === tool)
-      if (!adapter) throw new ArtiumError('TOOL_DISABLED')
-      authorizeDelegatedOperation(db, userId, delegation, adapter, { command: 'result take', effect: 'write' })
-    }
-    const bound = protectedResults.credential(request.params.id, resultOwner)
-    const instance = db.prepare('SELECT name FROM credentials WHERE tool = ? AND id = ?').get(tool, bound.id) as { name: string } | undefined
-    if (!instance) throw new ArtiumError('NOT_FOUND')
-    Object.assign(attempt, { credentialId: bound.id, instance: instance.name })
-    const credential = await resolver.resolve(userId, tool, instance.name, delegation)
-    if (delegation && tool === 'proxmox-axi') {
-      const adapter = adapters.find(adapter => adapter.name === tool)!
-      authorizeDelegatedOperation(db, userId, delegation, adapter, { command: 'result take', effect: 'write' }, credential.id)
-    }
-    verifyPrincipal(db, token)
-    checkToolPolicy(db, userId, tool, credential.id)
-    if (tool === 'kubernetes-axi') {
-      const { settings } = kubernetesBinding(db, { user: userId, family: familyId }, credential.id)
-      if (settings.allowWrites !== true || settings.acquireCredential !== true) throw new ArtiumError('FLAG_BLOCKED')
-    }
-    const bytes = protectedResults.take(request.params.id, { ...resultOwner, credential,
-      ...(tool === 'proxmox-axi' ? { trustRevision: proxmoxTrust(db, credential) } : {}) }, () =>
-      audit.record({ ...attempt, event: 'protected-result-take', requestId: request.id, clientAddress: request.ip, outcome: 'success' }))
-    return reply.header('cache-control', 'no-store').header('content-disposition', 'attachment; filename="result.bin"')
-      .header('x-content-type-options', 'nosniff').header('x-artium-content-sha256', createHash('sha256').update(bytes).digest('hex'))
-      .type('application/octet-stream').send(bytes)
-  })
-  app.post<{ Params: { tool: string } }>('/v1/tools/:tool/run', async (request, reply) => {
-    const name = toolSchema.safeParse(request.params.tool)
-    if (!name.success) throw new ArtiumError('INVALID_INPUT')
-    const adapter = adapters.find(adapter => adapter.name === name.data)
-    if (!adapter) {
-      let userId: string | null = null
-      try {
-        userId = authenticate(db, bearer(request.headers.authorization))
-        checkToolPolicy(db, userId, name.data)
-        throw new ArtiumError('TOOL_DISABLED')
-      } catch (error) {
-        const requested = request.body && typeof request.body === 'object' && 'instance' in request.body && typeof request.body.instance === 'string' ? request.body.instance : undefined
-        const hasInstance = !!request.body && typeof request.body === 'object' && 'instance' in request.body && request.body.instance !== undefined
-        const candidates = userId ? (requested !== undefined ? db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND name = ?').all(name.data, requested)
-          : hasInstance ? [] : db.prepare('SELECT id, name FROM credentials WHERE tool = ? AND enabled = 1 LIMIT 2').all(name.data)) as { id: string, name: string }[] : []
-        const credential = candidates.length === 1 ? candidates[0] : undefined
-        audit.record({ event: 'denial', userId, tool: name.data, requestId: request.id,
-          clientAddress: request.ip, credentialId: credential?.id, instance: credential?.name, outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
-        throw error
-      }
-    }
-    const controller = new AbortController()
-    const disconnect = () => { if (!reply.raw.writableFinished) controller.abort() }
-    reply.raw.once('close', disconnect)
-    let expiry: NodeJS.Timeout | undefined
-    try {
-      const token = bearer(request.headers.authorization)
-      const principal = verifyPrincipal(db, token)
-      const input = runRequestSchema.safeParse(request.body)
-      if (principal.delegation && input.success && adapter.classify(input.data.args, input.data).effect === 'read') {
-        delegatedReads.set(controller, token)
-        expiry = setTimeout(() => controller.abort(), Math.min(2_147_483_647, Math.max(0, principal.delegation.expiresAt - Date.now())))
-        expiry.unref()
-      }
-    } catch { /* The run path records authentication and validation failures. */ }
-    try {
-      const result = await runTool(db, audit, runner, bearer(request.headers.authorization), request.body,
-        adapter, resolver, { requestId: request.id, clientAddress: request.ip, signal: controller.signal, protectedResults, proxmox }, authenticate)
-      const { instance, stdout, stderr, exitCode, durationMs, outputBytes, truncated } = result
-      return { source: adapter.name, instance, stdout, stderr, exitCode, durationMs, outputBytes, truncated }
-    } finally { reply.raw.off('close', disconnect); delegatedReads.delete(controller); clearTimeout(expiry) }
-  })
+  app.addHook('onError', toolRunHooks.onError)
   app.addHook('preClose', async () => {
     clearInterval(proxmoxMonitor)
     await proxmox.close(); await runner.shutdown(); await health.stop(); protectedResults.clear()

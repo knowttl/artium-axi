@@ -17,6 +17,7 @@ import { browserCookie, createBrowserSession } from '../src/server/auth/sessions
 import { exchangeDelegation, hashToken, issueLoginTokens } from '../src/server/auth/tokens.js'
 import { mintConfirmation } from '../src/server/admin/confirmation-token.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
+import { toolRunPlugin } from '../src/server/routes/tool-run.js'
 import { Runner } from '../src/server/runner/runner.js'
 import { createServerShell, matchesRoutePrefix, type BrowserServerShell, type BrowserShell, type MountedShell, type RoutePlugin, type ServerShell } from '../src/server/shell.js'
 import { openStore } from '../src/server/store/db.js'
@@ -237,7 +238,7 @@ const hookClassifiers: Record<string, readonly [string, (s: string) => boolean][
   onSend: [['confirmationGateOnSend', s => s.includes('nativeConfirmations')], ['reconcileProxmox', s => s.includes('proxmox.reconcile')], ['abortRevokedDelegatedReads', s => s.includes('delegatedReads')], ['proxmoxStreamsReconcile', s => s.includes('leases.values')], ['shodanSessionsReconcile', s => s.includes('pending.values') && s.includes('sessions.values')], ['shodanExportsReconcile', s => s.includes('pending.values') && s.includes('jobs.values')], ['shodanCollectionsReconcile', s => s.includes('plans.values') && s.includes('clearTimeout')], ['shodanWritesReconcile', s => s.includes('plans.values') && s.includes('discard')], ['kubernetesWorkspacesReconcile', s => s.includes('await reconcile()') && s.includes('return payload')], ['kubernetesSessionsReconcile', s => s.includes('sessions.values') && s.includes('access(session)')], ['sshExecutionsReconcile', s => s.includes('connections.reconcile')], ['transferRoutesOnSend', s => s.includes('active.get(request)') || s.includes('claimed')]],
   onResponse: [['browserLastSeen', s => s.includes('last_seen_at')]],
   onError: [['proxmoxStreamsOnError', s => s.includes('startsWith(prefix)')], ['shodanDenialsOnError', s => s.includes('prefixes.some')], ['kubernetesSessionsOnError', s => s.includes('/v1/tools/kubernetes-axi')], ['sshExecutionsOnError', s => s.includes('/v1/ssh/')], ['protectedResultTakeAudit', s => s.includes('protected-result-take')]],
-  preClose: [['proxmoxStreamsPreClose', s => s.includes('leases.values')], ['shodanSessionsPreClose', s => s.includes('shutdown.map')], ['kubernetesWorkspacesPreClose', s => s.includes('workspaces.values')], ['kubernetesSessionsPreClose', s => s.includes('sessions.values') && s.includes('session.timer')], ['sshExecutionsPreClose', s => s.includes('connections.shutdown')], ['transferRoutesPreClose', s => s.includes('entries.values')], ['appPreClose', s => s.includes('proxmoxMonitor')]],
+  preClose: [['proxmoxStreamsPreClose', s => s.includes('leases.values')], ['shodanSessionsPreClose', s => s.includes('shutdown.map')], ['kubernetesWorkspacesPreClose', s => s.includes('workspaces.values')], ['kubernetesSessionsPreClose', s => s.includes('sessions.values') && s.includes('session.timer')], ['sshExecutionsPreClose', s => s.includes('connections.shutdown')], ['transferRoutesPreClose', s => s.includes('entries.values')], ['appPreClose', s => s.includes('proxmoxMonitor')], ['toolRunPreClose', s => s.includes('ownsProtectedResults')]],
   onClose: [['deviceOnClose', s => s.includes('requests.clear')], ['ssoOnClose', s => s.includes('pending.clear')]],
 }
 function hookSourceNames(fns: readonly ((...args: unknown[]) => unknown)[]) {
@@ -319,8 +320,10 @@ describe('plugin security contract', () => {
     const aDecl = `import type Database from 'better-sqlite3'; import type { Audit } from '../src/server/audit/audit.js'; import type { AuthAttempts } from '../src/server/auth/attempts.js'; import type { ToolAdminOptions } from '../src/server/admin/tools.js'; import { registerAdmin } from '../src/server/admin/api.js'; declare const db: Database.Database, audit: Audit, attempts: AuthAttempts, tools: ToolAdminOptions;`
     for (const [name, valid, code] of [
       ['valid-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type MountedShell, type RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const s: ReturnType<typeof createServerShell>, deps: Deps; const p: RoutePlugin<Deps, MountedShell> = { name: 'p', prefixes: ['/v1/p'], register(m, d) { m.app.get('/v1/p', async () => ({ t: d.tag })) } }; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(p, deps); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(p, deps)`],
+      ['toolRunPlugin-shell-and-browser-mount', true, `import { createServerShell, type BrowserShell, type RoutePlugin } from '../src/server/shell.js'; import { toolRunPlugin, type ToolRunDeps } from '../src/server/routes/tool-run.js'; declare const s: ReturnType<typeof createServerShell>, deps: ToolRunDeps; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(toolRunPlugin, deps); const bs = s.installBrowserSecurity(); bs.mount(bp); bs.mount(toolRunPlugin, deps)`],
       ['browser-plugin-on-bearer-shell', false, `import { createServerShell, type BrowserShell, type RoutePlugin } from '../src/server/shell.js'; declare const s: ReturnType<typeof createServerShell>; const bp: RoutePlugin<void, BrowserShell> = { name: 'b', prefixes: ['/v1/admin/x'], register(b) { b.app.get('/v1/admin/x', async r => ({ u: b.services.authorizeAdmin(r) })) } }; s.mount(bp)`],
       ['raw-fastify-plugin-register', false, `import type { FastifyInstance, FastifyRequest } from 'fastify'; import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; type Deps = { readonly tag: string }; declare const raw: FastifyInstance, p: RoutePlugin<Deps, MountedShell>, deps: Deps; p.register(raw, deps)`],
+      ['toolRunPlugin-raw-fastify-register', false, `import type { FastifyInstance } from 'fastify'; import { toolRunPlugin, type ToolRunDeps } from '../src/server/routes/tool-run.js'; declare const raw: FastifyInstance, deps: ToolRunDeps; toolRunPlugin.register(raw, deps)`],
       ['authorizeAdmin-on-mounted-shell', false, `import type { MountedShell, RoutePlugin } from '../src/server/shell.js'; export const bad: RoutePlugin<void, MountedShell> = { name: 'bad', prefixes: ['/v1/bad'], register(s) { s.app.get('/v1/bad', async r => s.services.authorizeAdmin(r)) } }`],
       ['registerBrowser-raw-fastify', false, `${bDecl} import type { FastifyInstance, FastifyRequest } from 'fastify'; declare const raw: FastifyInstance; registerBrowser(raw, db, audit, attempts, async () => undefined, [])`],
       ['registerBrowser-mounted-shell', false, `${bDecl} import type { MountedShell } from '../src/server/shell.js'; declare const s: MountedShell; registerBrowser(s, db, audit, attempts, async () => undefined, [])`],
@@ -478,18 +481,22 @@ describe('plugin security contract', () => {
   })
 
   test('createPluginApp enforces global shell security invariants and installs upgrade listener only when an upgrade prefix is registered', async () => {
-    const { db, resolver, audit, runner, adapter } = await setupDb(), probePlugin: RoutePlugin = { name: 'probe', prefixes: ['/v1/probe'], register(s) { s.app.post('/v1/probe', async () => ({ ok: true })) } }
-    const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin) } })
+    const { db, resolver, audit, runner, adapter } = await setupDb()
+    const login = issueLoginTokens(db, 'user-1')
+    if (login.status !== 'authenticated') throw new Error('expected authenticated login')
+    const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }) } })
     try {
       expect(app.server.listenerCount('upgrade')).toBe(0)
       for (const [name, req, status, code, checkRequestId] of [
-        ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true], ['untrusted-proxy', { method: 'POST', url: '/v1/probe', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: {} }, 400, 'PROXY_HEADERS_UNTRUSTED', false], ['outdated-cli', { method: 'POST', url: '/v1/probe', headers: { 'x-artium-cli-version': '0.0.1' }, payload: {} }, 426, 'CLI_OUTDATED', false],
+        ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true],
+        ['untrusted-proxy', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: { args: ['--help'] } }, 400, 'PROXY_HEADERS_UNTRUSTED', false],
+        ['outdated-cli', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-artium-cli-version': '0.0.1' }, payload: { args: ['--help'] } }, 426, 'CLI_OUTDATED', false],
+        ['missing-result', { method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }, 404, undefined, false],
       ] as const) { const res = await app.inject(req); expect(res.statusCode, name).toBe(status); if (checkRequestId) expect(res.headers['x-artium-request-id'], name).toBeTruthy(); if (code) expect(res.json().error.code, name).toBe(code) }
     } finally { await app.close() }
-    const fullApp = createApp({ db, audit, runner, resolver, adapters: [adapter], environment: {} }), login = issueLoginTokens(db, 'user-1')
-    if (login.status !== 'authenticated') throw new Error('expected authenticated login')
+    const fullApp = createApp({ db, audit, runner, resolver, adapters: [adapter], environment: {} })
     try { const missing = await fullApp.inject({ method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }); expect(missing.statusCode).toBe(404); expect(audit.query({ event: 'protected-result-take', limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND')).toBe(true) } finally { await fullApp.close() }
-    const upgradeApp = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(probePlugin); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } })
+    const upgradeApp = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter] }); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } })
     try { expect(upgradeApp.server.listenerCount('upgrade')).toBe(1); await upgradeApp.listen({ port: 0, host: '127.0.0.1' }); expect(await new Promise<string>((res, rej) => { const socket = net.connect((upgradeApp.server.address() as net.AddressInfo).port, '127.0.0.1', () => socket.write('GET /v1/tools/proxmox-axi/streams/1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')); let data = ''; socket.on('data', c => { data += c.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) })).toContain('403 Forbidden') } finally { await upgradeApp.close(); db.close() }
   })
 
