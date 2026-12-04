@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { expect, test } from 'vitest'
-import { createApp } from '../../src/server/app.js'
+import { createToolRunApp } from '../fixtures/plugin-app.js'
 import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { protectedResultLimits } from '../../src/server/config.js'
 import { Audit } from '../../src/server/audit/audit.js'
@@ -17,9 +17,9 @@ import { createDelegation } from '../../src/server/auth/delegations.js'
 import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 
 async function withReadService(check: (context: {
-  app: ReturnType<typeof createApp>, db: ReturnType<typeof openStore>, headers: { authorization: string }, adapter: ReturnType<typeof createAwxAdapter>,
+  app: ReturnType<typeof createToolRunApp>, db: ReturnType<typeof openStore>, headers: { authorization: string }, adapter: ReturnType<typeof createAwxAdapter>,
   send: (path: string, method?: string) => Promise<string>,
-  run: (args: string[], files?: { name: string, contentBase64: string }[]) => Promise<Awaited<ReturnType<ReturnType<typeof createApp>['inject']>>>, lines: string[], directory: string,
+  run: (args: string[], files?: { name: string, contentBase64: string }[]) => Promise<Awaited<ReturnType<ReturnType<typeof createToolRunApp>['inject']>>>, lines: string[], directory: string,
 }) => Promise<void>) {
   await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
@@ -41,8 +41,8 @@ async function withReadService(check: (context: {
     }
     const runner = await Runner.create(join(directory, 'calls'), { pem: readFileSync(join(directory, 'ca.crt'), 'utf8'), certificates: [] })
     const lines: string[] = []
-    const app = createApp({ db, runner, audit: new Audit(db, Date.now, line => lines.push(line)), adapters: [adapter],
-      resolver: new SharedIdentityResolver(store, db), credentialStore: store, environment: {} })
+    const app = createToolRunApp({ db, runner, audit: new Audit(db, Date.now, line => lines.push(line)), adapters: [adapter],
+      resolver: new SharedIdentityResolver(store, db), environment: {} })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (args: string[], files?: { name: string, contentBase64: string }[]) => app.inject({ method: 'POST', url: '/v1/tools/awx-axi/run', headers, payload: { args, files } })
     try { await check({ app, db, headers, adapter, send, run, lines, directory }) }

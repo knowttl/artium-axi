@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { decode } from '@toon-format/toon'
-import { createApp } from '../../src/server/app.js'
+import { createToolRunApp } from '../fixtures/plugin-app.js'
 import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
@@ -34,7 +34,7 @@ test.each(['module-args', 'args'].flatMap(flag => ['inline', 'upload'].map(chann
       }
       const runner = await Runner.create(join(directory, 'calls'), { pem: readFileSync(join(directory, 'ca.crt'), 'utf8'), certificates: [] })
       const lines: string[] = []
-      const app = createApp({ db, runner, audit: new Audit(db, Date.now, line => lines.push(line)), adapters: [adapter], environment: {},
+      const app = createToolRunApp({ db, runner, audit: new Audit(db, Date.now, line => lines.push(line)), adapters: [adapter], environment: {},
         resolver: new SharedIdentityResolver(new FakeCredentialStore([{ reference, value: {} }]).seed(db), db) })
       const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
       const content = 'url=https://synthetic.invalid url_password=CANARY-module-password'
@@ -82,7 +82,7 @@ test('AWX protocol metadata survives structured values through completion and un
       return { ...call, executable: process.execPath, args: [join(process.cwd(), 'tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js'), ...call.args] }
     }
     const runner = await Runner.create(join(directory, 'calls'), { pem: readFileSync(join(directory, 'ca.crt'), 'utf8'), certificates: [] })
-    const app = createApp({ db, runner, audit: new Audit(db, Date.now, () => {}), adapters: [adapter], environment: {},
+    const app = createToolRunApp({ db, runner, audit: new Audit(db, Date.now, () => {}), adapters: [adapter], environment: {},
       resolver: new SharedIdentityResolver(new FakeCredentialStore([{ reference, value: {} }]).seed(db), db) })
     const headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
     const run = (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/awx-axi/run', headers, payload: { args } })
@@ -136,7 +136,7 @@ test.each([
         const runner = await Runner.create(join(controller.directory, 'calls'), {
           pem: [controller, receiver].map(service => readFileSync(join(service.directory, 'ca.crt'), 'utf8')).join('\n'), certificates: [],
         })
-        const app = createApp({ db, runner, audit: new Audit(db, Date.now, () => {}), adapters: [adapter], environment: {},
+        const app = createToolRunApp({ db, runner, audit: new Audit(db, Date.now, () => {}), adapters: [adapter], environment: {},
           resolver: new SharedIdentityResolver(new FakeCredentialStore([{ reference, value: {} }]).seed(db), db) })
         try {
           const value = `--origin=https://localhost:${receiver.port}`
