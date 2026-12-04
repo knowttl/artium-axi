@@ -475,7 +475,7 @@ Device approval and refusal emit `device-approve` and `device-deny` events, with
 | LDAP | `read` from its inventory's read-only declaration. |
 | Falcon | Passive calls and write previews report `read`. Write executions with valid native journal activity report `write`, including traffic exclusion removals. Missing or invalid journal evidence leaves the action `unknown`. Search and MalQuery submissions have no native journal, so their audit action remains `unknown` even when a job or request ID is returned. |
 | ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. |
-| Home Assistant | Reads report `read`. Writes follow the open passthrough classification below. |
+| Home Assistant | Reads and previews report `read`. Dedicated writes report `write` when completed and `unknown` otherwise. Raw `api` and `ws` writes follow the open passthrough classification below. |
 | Technitium | Previews and reconciliation are read-classified; retained completed-mutation metadata and native audit IDs follow the [recovery guidance](runbook.md#retention-and-export). |
 | UniFi | Previews, receipt inspection and reconciliation are classified as reads; see its [native write boundary](safety.md#network-appliance-reads). |
 | Gitea | Previews and reconciliation calls are classified as reads; see its [native write boundary](safety.md#gitea-reads). |

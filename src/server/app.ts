@@ -28,7 +28,7 @@ import { registerAuditPage } from './admin/audit.js'
 import { registerTokenPage } from './admin/delegated-tokens.js'
 import { renderAuthPage } from './admin/render-page.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { checkToolPolicy, toolReadOnly } from './policy/policy.js'
+import { checkToolPolicy, rawApiGranted, rawApiModeAllows, roleWriteGranted, toolReadOnly } from './policy/policy.js'
 import { runTool } from './runner/run.js'
 import type { Runner } from './runner/runner.js'
 import type { MutableCredentialStore } from './store/credential-store.js'
@@ -60,6 +60,14 @@ export interface AppOptions {
   providerCredentials?: ProviderCredentials; sshHosts?: SshHosts; sshExecution?: SshExecutionOptions
   ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
 }
+
+export const productionPluginNames: readonly string[] = []
+
+export const productionRoutePrefixes = [
+  '/v1/tools/:tool/run', '/v1/results/', '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me',
+  '/v1/auth/', '/v1/account/', '/v1/admin/', '/v1/ssh/', '/v1/transfers/', '/auth/sso/',
+  '/admin', '/', '/login', '/logout', '/account', '/password', '/reauth', '/theme', '/device',
+] as const
 
 export function createAppShell(options: AppOptions): BrowserServerShell {
   const { db, audit, runner, resolver, adapters, environment = process.env } = options
@@ -98,9 +106,9 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
   const { app } = browserShell
   const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
-  registerConfirmationGate(app, db, browserShell.services.isBrowser)
-  const device = registerDevice(app, db, audit)
-  sso = registerSso(app, db, audit, options.providerCredentials, options.ssoFetch, device)
+  registerConfirmationGate(browserShell, db)
+  const device = registerDevice(browserShell, db, audit)
+  sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
   const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
   const reconcileProxmox = async () => { await proxmox.reconcile() }
   const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
@@ -153,20 +161,30 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     const discovery = delegation ? delegatedDiscovery(db, userId, delegation, adapters, resolver)
       : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined, instanceReadOnly: undefined, visibleInstances: undefined }))
     const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly, visibleInstances }) => {
-      const row = db.prepare(`SELECT native_settings AS nativeSettings, credentials.revision AS configured
+      const row = db.prepare(`SELECT native_settings AS nativeSettings, raw_api_mode AS rawApiMode, credentials.revision AS configured
         FROM tools LEFT JOIN credentials ON credentials.tool = tools.name
-        WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, configured: number | null }
+        WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, rawApiMode: string, configured: number | null }
       const configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
         : adapter.name === 'awx-axi' && options.credentialStore
           ? options.credentialStore.listInstances(adapter.name).some(instance => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(instance)))
           : Boolean(row.configured)
-      const readOnlyByPolicy = readOnly ?? toolReadOnly(adapter, toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings)))
-      const instances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
-        .filter(instance => !visibleInstances || visibleInstances.has(instance.id)).map(instance => {
+      const dedicatedWrites = toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings))
+      const rawWrites = rawApiModeAllows(adapter, row.rawApiMode, 'write')
+      const roleScopedFullSession = !delegation && Boolean(adapter.requiresRoleWriteGrant)
+      const effectiveInstanceReadOnly = roleScopedFullSession
+        ? (instanceId: string) => !(dedicatedWrites && roleWriteGranted(db, userId, adapter.name, instanceId)
+            || rawWrites && rawApiGranted(db, userId, adapter.name, instanceId))
+        : instanceReadOnly
+      const usableInstances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
+        .filter(instance => !visibleInstances || visibleInstances.has(instance.id))
+      const readOnlyByPolicy = readOnly ?? (roleScopedFullSession
+        ? usableInstances.every(instance => instance.readOnly || effectiveInstanceReadOnly!(instance.id))
+        : toolReadOnly(adapter, dedicatedWrites))
+      const instances = usableInstances.map(instance => {
         const stored = healthSchema.safeParse(db.prepare(`SELECT status, checked_at AS checkedAt, credential_revision AS credentialRevision,
           error_code AS errorCode FROM tool_health WHERE credential_id = ? AND credential_revision = ?`).get(instance.id, instance.revision))
         const state = stored.success ? stored.data : undefined
-        return { name: instance.name, description: instance.description, readOnly: (instanceReadOnly?.(instance.id) ?? readOnlyByPolicy) || instance.readOnly,
+        return { name: instance.name, description: instance.description, readOnly: (effectiveInstanceReadOnly?.(instance.id) ?? readOnlyByPolicy) || instance.readOnly,
           status: state?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'),
           ...(state?.status === 'error' && state.errorCode ? { errorCode: state.errorCode } : {}) }
       })
@@ -379,7 +397,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       { requestId: request.id, clientAddress: request.ip }, Date.now(), token)
     return reply.code(204).send()
   })
-  const authorizeAdmin = registerAdmin(app, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
   app.patch('/v1/admin/token-settings', async request => {
     const userId = authorizeAdmin(request)
     const input = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -413,14 +431,14 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     () => { for (const row of rows) revokeDelegation(db, row.id, userId, true) })
     return reply.code(204).send()
   })
-  if (options.sshHosts && options.sshExecution) registerSshExecutions(app, { ...options.sshExecution,
-    db, hosts: options.sshHosts, runner, audit, environment, authorizeAdmin })
-  registerOverviewPage(app, db)
-  registerUsersPage(app, db)
-  registerRolesPages(app, db)
-  registerAdminPages(app, db, credentialProfiles, runner.trustedCertificates, adapters)
-  registerAuditPage(app, db, audit)
-  registerTokenPage(app, db)
+  if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution,
+    db, hosts: options.sshHosts, runner, audit, environment })
+  registerOverviewPage(browserShell, db)
+  registerUsersPage(browserShell, db)
+  registerRolesPages(browserShell, db, adapters)
+  registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters)
+  registerAuditPage(browserShell, db, audit)
+  registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
   type ResultTake = { tool: 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi', targetId: string,
     userId: string | null, delegationId: string | null, credentialId?: string, instance?: string }

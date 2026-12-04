@@ -28,6 +28,7 @@ import { sshExecution } from './ssh.js'
 import { kubernetesHosted } from './kubernetes.js'
 import { kubernetesHostedRoutes, resolveKubernetesHostedCommand } from '../shared/kubernetes.js'
 import { tokenCommand } from './token.js'
+import { hasRestHelpFlag } from '../shared/rest-axi.js'
 import { readStoredSession } from './session.js'
 
 let managed: ManagedSession | undefined
@@ -108,8 +109,11 @@ async function main(args: string[]) {
   if (command === 'shodan-axi' && args.some(arg => ['--help', '-h'].includes(arg))
     && await shodanWrite(args.slice(1), () => new Client(process.env, managed), output)) return
   const toolWords = args.slice(1).filter(arg => !['--json', '--full', '--help', '-h'].includes(arg))
+  const toolHasHelp = command === 'rest-axi'
+    ? hasRestHelpFlag(args.slice(1))
+    : args.slice(1).some(arg => ['--help', '-h'].includes(arg))
   const toolDiscovery = toolSchema.safeParse(command).success && (prefixHelp || toolWords.length === 0
-    || args.slice(1).some(arg => ['--help', '-h'].includes(arg)) || toolWords[0] === 'help'
+    || toolHasHelp || toolWords[0] === 'help'
     || toolWords.length === 1 && ['commands', 'home'].includes(toolWords[0]))
   const scopedHelp = toolDiscovery || help && ['home', 'tools', 'tools show', 'download'].includes(help)
   if (help && !scopedHelp) { output('stdout', commandHelp(help)); return }

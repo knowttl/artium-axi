@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminRoleToolParamsSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -9,9 +9,10 @@ import type { Audit } from '../audit/audit.js'
 import type { AuthAttempts } from '../auth/attempts.js'
 import { readUsername } from '../auth/bootstrap.js'
 import { hashPassword } from '../auth/local.js'
-import { requireRecentAuth, revokeUserSessions, verifyAccessToken } from '../auth/tokens.js'
+import { revokeUserSessions } from '../auth/tokens.js'
 import { browserCookie } from '../auth/browser.js'
-import { readBrowserSession, requireBrowserAdmin } from '../auth/sessions.js'
+import { readBrowserSession } from '../auth/sessions.js'
+import type { BrowserShell } from '../shell.js'
 import { registerToolAdmin, type ToolAdminOptions } from './tools.js'
 import { registerProviderAdmin } from './providers.js'
 import { registerRoleRuleAdmin } from './role-rules.js'
@@ -24,28 +25,10 @@ import { listUserSessions, revokeUserSession } from '../auth/user-sessions.js'
 
 type PublicUser = z.infer<typeof adminUserSchema>
 
-export function registerAdmin(app: FastifyInstance, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
+export function registerAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
+  const { app } = shell
   db.function('unicode_lower', { deterministic: true }, (value: string | null) => value === null ? null : value.toLowerCase())
-  function authorize(request: FastifyRequest): string {
-    const token = /^Bearer ([^\s]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? ''
-    let userId: string | null = null
-    try {
-      if (!request.headers.authorization && request.cookies[browserCookie]) {
-        userId = readBrowserSession(db, request.cookies[browserCookie]!).user_id
-        return requireBrowserAdmin(db, request.cookies[browserCookie]!, !['GET', 'HEAD'].includes(request.method))
-      }
-      userId = verifyAccessToken(db, token)
-      const user = db.prepare('SELECT administrator FROM users WHERE id = ?').get(userId) as { administrator: number }
-      if (!user.administrator) throw new ArtiumError('ADMIN_REQUIRED')
-      const ticket = request.headers['x-artium-reauth-ticket']
-      return requireRecentAuth(db, token, typeof ticket === 'string' ? ticket : '')
-    } catch (error) {
-      if (!db.inTransaction && error instanceof ArtiumError) {
-        audit.record({ event: 'denial', userId, tool: null, outcome: error.code, requestId: request.id, clientAddress: request.ip })
-      }
-      throw error
-    }
-  }
+  const authorize = shell.services.authorizeAdmin
 
   function readUser(id: string): PublicUser {
     const row = db.prepare(`SELECT id, username, display_name AS displayName, source, disabled, administrator, break_glass AS breakGlass,
@@ -62,11 +45,11 @@ export function registerAdmin(app: FastifyInstance, db: Database.Database, audit
       breakGlass: Boolean(row.breakGlass), mustChange: Boolean(row.mustChange), roleIds, roleGrants })
   }
 
-  registerToolAdmin(app, db, audit, authorize, tools)
-  registerSshAdmin(app, db, audit, authorize, tools.sshHosts)
-  registerProviderAdmin(app, db, audit, authorize, providerCredentials)
-  registerRoleRuleAdmin(app, db, audit, authorize)
-  registerInvitationAdmin(app, db, audit, authorize)
+  registerToolAdmin(shell, db, audit, authorize, tools)
+  registerSshAdmin(shell, db, audit, authorize, tools.sshHosts)
+  registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
+  registerRoleRuleAdmin(shell, db, audit, authorize)
+  registerInvitationAdmin(shell, db, audit, authorize)
 
   app.route({ method: adminAuditRoute.method, url: adminAuditRoute.path, handler: async request => {
     authorize(request)
@@ -283,7 +266,8 @@ export function registerAdmin(app: FastifyInstance, db: Database.Database, audit
     const instanceGrants = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND all_instances = 0 ORDER BY tool').all(id) as { tool: string }[])
       .map(({ tool }) => ({ tool, instances: (instanceNames.all(id, tool) as { name: string }[]).map(instance => instance.name) }))
     const rawApiTools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND raw_api = 1 ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
-    return adminRoleSchema.parse({ ...row, tools, instanceGrants, rawApiTools })
+    const writeTools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND writes = 1 ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
+    return adminRoleSchema.parse({ ...row, tools, instanceGrants, rawApiTools, writeTools })
   }
 
   app.route({ method: adminRoleRoutes.get.method, url: adminRoleRoutes.get.path, handler: async request => {
@@ -396,6 +380,24 @@ export function registerAdmin(app: FastifyInstance, db: Database.Database, audit
     if (role.rawApiTools.includes(tool) === input.enabled) return role
     return change(request, `${input.enabled ? 'grant' : 'revoke'}-role-raw-api`, id, readRole, (actor, now) => {
       db.prepare('UPDATE role_tools SET raw_api = ? WHERE role_id = ? AND tool = ?').run(Number(input.enabled), id, tool)
+      db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
+    }, tool)
+  } })
+  app.route({ method: adminRoleRoutes.writes.method, url: adminRoleRoutes.writes.path, handler: async request => {
+    authorize(request)
+    const { id, tool } = parse(adminRoleToolParamsSchema, request.params)
+    const input = parse(adminRoleRoutes.writes.input, request.body)
+    const role = readRole(id)
+    if (role.revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
+    if (!tools.adapters.find(adapter => adapter.name === tool)?.requiresRoleWriteGrant) {
+      throw new ArtiumError('INVALID_INPUT', 'This tool does not use a role write grant.', 'Role write grants apply only to tools that require per-role write authorization.')
+    }
+    if (!role.tools.includes(tool)) {
+      throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', 'Grant the tool to the role before choosing its write access.')
+    }
+    if (role.writeTools.includes(tool) === input.enabled) return role
+    return change(request, `${input.enabled ? 'grant' : 'revoke'}-role-writes`, id, readRole, (actor, now) => {
+      db.prepare('UPDATE role_tools SET writes = ? WHERE role_id = ? AND tool = ?').run(Number(input.enabled), id, tool)
       db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
     }, tool)
   } })

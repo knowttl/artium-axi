@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import type { z } from 'zod'
 import { sshBindingInput, sshCredentialInput, sshDeleteInput, sshGrantInput, sshHostInput, type SshAdminHost } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -7,8 +8,9 @@ import type { Audit } from '../audit/audit.js'
 import { nextSshRevision, type SshHosts } from '../store/ssh-hosts.js'
 import { registerSshPages } from './ssh-pages.js'
 
-export function registerSshAdmin(app: FastifyInstance, db: Database.Database, audit: Audit,
+export function registerSshAdmin(shell: BrowserShell, db: Database.Database, audit: Audit,
   authorize: (request: FastifyRequest) => string, credentials?: SshHosts): void {
+  const { app } = shell
   function parse<T>(schema: z.ZodType<T>, value: unknown): T {
     const result = schema.safeParse(value)
     if (!result.success) throw new ArtiumError('INVALID_INPUT')
@@ -108,5 +110,5 @@ export function registerSshAdmin(app: FastifyInstance, db: Database.Database, au
       return { deleted: true }
     })
   })
-  registerSshPages(app, db, authorize, readHosts, readCredentials)
+  registerSshPages(shell, db, authorize, readHosts, readCredentials)
 }

@@ -30,8 +30,8 @@ importers:
         specifier: 0.1.5
         version: 0.1.5
       '@knowttl/ha-axi':
-        specifier: 0.1.0-alpha.0
-        version: 0.1.0-alpha.0
+        specifier: 0.1.0-alpha.6
+        version: 0.1.0-alpha.6
       '@knowttl/hybrid-axi':
         specifier: 0.1.6
         version: 0.1.6
@@ -137,8 +137,8 @@ packages:
     engines: {node: '>=24.11.0 <25'}
     hasBin: true
 
-  '@knowttl/ha-axi@0.1.0-alpha.0':
-    resolution: {integrity: sha512-xSkP3GrINu3iNe6g3YPKdz6SAAJrgRoOMNMmU4YVHCF5G+JQcLRi7CVOs5dFFbLmIVcHA1zTRKG/y9uReEcjAw==}
+  '@knowttl/ha-axi@0.1.0-alpha.6':
+    resolution: {integrity: sha512-CC9ex5v06NKlLUwL9pUz+e37PcBDqwuawZa02zS7zrzh4YfNwNSbxCm2t6h2RMI2GfnFUYxmngGda6vv6PD0tQ==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1301,7 +1301,7 @@ snapshots:
       '@toon-format/toon': 2.3.1
       ajv: 8.20.0
 
-  '@knowttl/ha-axi@0.1.0-alpha.0':
+  '@knowttl/ha-axi@0.1.0-alpha.6':
     dependencies:
       '@toon-format/toon': 4.4.0
       ws: 8.23.0

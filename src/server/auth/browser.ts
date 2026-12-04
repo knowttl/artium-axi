@@ -55,7 +55,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   const home = (current: BrowserSession) => current.must_change ? '/password' : current.administrator ? '/admin' : '/account'
   const cancel = (current: BrowserSession): AuthButton => ({ label: 'Cancel', tone: 'ghost', href: home(current) })
 
-  registerThemeRoute(app)
+  registerThemeRoute(shell)
   app.get('/admin/assets/reauth-complete.js', async (_request, reply) => reply.type('application/javascript').send(`window.opener?.postMessage('${reauthCompleteMessage}', location.origin);`))
   app.get('/', async (_request, reply) => reply.redirect('/admin'))
   app.get('/login', async (request, reply) => {

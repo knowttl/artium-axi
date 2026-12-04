@@ -1,17 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { hostLockPath, runGatePlan } from '../scripts/test-gate.js'
+import { checkStrayMarkedProcesses, findMarkedProcesses, hostLockPath, killMarkedProcesses, runGatePlan, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
 let records: string
 let lockName: string
+let markerPrefix: string
 let base: string
 const selector = resolve('scripts/test-gate.ts')
 
@@ -20,10 +21,12 @@ function write(path: string, text: string) {
   writeFileSync(join(directory, path), text)
 }
 
-function installFixtureGate(targetDir: string, fixtureLockName: string) {
+function installFixtureGate(targetDir: string, fixtureLockName: string, fixtureMarkerPrefix = `${testWorkerMarkerPrefix}fixture-${randomUUID()}:`) {
   const source = readFileSync(selector, 'utf8')
-  const updated = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
-  if (updated === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
+  const withLock = source.replace("const lockName = 'test-gate.lock'", `const lockName = ${JSON.stringify(fixtureLockName)}`)
+  if (withLock === source) throw new Error('Expected fixed lockName literal in scripts/test-gate.ts')
+  const updated = withLock.replace("export const testWorkerMarkerPrefix = 'artium-test-worker:'", `export const testWorkerMarkerPrefix = ${JSON.stringify(fixtureMarkerPrefix)}`)
+  if (updated === withLock) throw new Error('Expected fixed testWorkerMarkerPrefix literal in scripts/test-gate.ts')
   mkdirSync(join(targetDir, 'scripts'), { recursive: true })
   writeFileSync(join(targetDir, 'scripts/test-gate.ts'), updated)
 }
@@ -46,11 +49,12 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'artium-gate-'))
   records = mkdtempSync(join(tmpdir(), 'artium-gate-records-'))
   lockName = `test-gate-${randomUUID()}.lock`
+  markerPrefix = `${testWorkerMarkerPrefix}fixture-${randomUUID()}:`
   process.env.ARTIUM_AXI_GATE_RECORDS = records
   write('.gitignore', 'node_modules\n')
   write('package.json', '{"scripts":{"test:packages":"node -e \\"\\""}}\n')
   write('scripts/errors-reference.ts', "import { writeFileSync } from 'node:fs'; writeFileSync('checked', 'reference current')\n")
-  installFixtureGate(directory, lockName)
+  installFixtureGate(directory, lockName, markerPrefix)
   symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'dir')
   write('docs/guide.md', '# Guide\n')
   write('docs/errors.md', '# Synthetic error reference\n')
@@ -454,48 +458,95 @@ test('a failing gate leaves no recorded pass', () => {
   expect(runGate().status).toBe(17)
 })
 
-const handshake = `import { existsSync, writeFileSync } from 'node:fs'
-const [self, other] = process.argv.slice(2)
-writeFileSync(self, '')
-const deadline = Date.now() + 20_000
-while (!existsSync(other) && Date.now() < deadline) await new Promise(done => setImmediate(done))
-process.exit(existsSync(other) ? 0 : 9)
-`
-
-function concurrentFixture() {
-  write('scripts/handshake.mjs', handshake)
-  write('package.json', '{"scripts":{"lint":"node scripts/handshake.mjs lint-started vitest-started","test:packages":"node -e \\"\\"","test:containers":"node -e \\"\\""}}\n')
+function sequentialStageFixture() {
+  write('bin/pnpm', `#!${process.execPath}
+import { existsSync, writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+if (args[0] === 'lint') {
+  writeFileSync('lint-launched', '')
+  if (existsSync('fail-lint')) process.exit(23)
+}
+if (args[0] === 'exec' && args[1] === 'vitest') {
+  writeFileSync('vitest-launched', '')
+}
+process.exit(0)
+`)
+  chmodSync(join(directory, 'bin/pnpm'), 0o755)
+  write('package.json', '{"type":"module","scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\"","test:containers":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
-  write('vitest.config.mjs', "export default { test: { include: ['src/server/handshake.test.ts'] } }\n")
+  write('src/server/stage-order.test.ts', 'export {}\n')
 }
 
-test('lint and the vitest suite run at the same time', () => {
-  concurrentFixture()
-  write('src/server/handshake.test.ts', `import { spawnSync } from 'node:child_process'
-import { expect, test } from 'vitest'
-test('sees lint running', () => {
-  expect(spawnSync(process.execPath, ['scripts/handshake.mjs', 'vitest-started', 'lint-started']).status).toBe(0)
-})
-`)
-  const result = runGate()
+test('lint finishes before the vitest stage is launched', () => {
+  sequentialStageFixture()
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
   expect(result.status, result.stdout + result.stderr).toBe(0)
+  const events: string[] = []
+  let inStage = false
+  for (const line of result.stdout.split('\n')) {
+    if (line.startsWith('stage[')) {
+      inStage = true
+      continue
+    }
+    if (inStage) {
+      if (line.startsWith('  - ')) {
+        events.push(`stage:${line.slice(line.indexOf(': ') + 2)}`)
+        continue
+      }
+      inStage = false
+    }
+    if (line.startsWith('check[')) {
+      events.push(`done:${line.slice(line.indexOf(': ') + 2)}`)
+    }
+  }
+  const lintLaunched = events.indexOf('stage:pnpm,lint')
+  const lintFinished = events.indexOf('done:pnpm,lint')
+  const vitestLaunched = events.indexOf('stage:pnpm,exec,vitest,run')
+  const vitestFinished = events.indexOf('done:pnpm,exec,vitest,run')
+  expect(lintLaunched).toBeGreaterThan(-1)
+  expect(lintFinished).toBeGreaterThan(lintLaunched)
+  expect(vitestLaunched).toBeGreaterThan(lintFinished)
+  expect(vitestFinished).toBeGreaterThan(vitestLaunched)
 })
 
 test('a failing check stops the other running checks and returns its status', () => {
-  concurrentFixture()
-  write('scripts/refuse.mjs', 'process.exit(23)\n')
-  write('package.json', '{"scripts":{"lint":"node scripts/refuse.mjs"}}\n')
-  write('src/server/handshake.test.ts', `import { writeFileSync } from 'node:fs'
-import { test } from 'vitest'
-test('outlives the failing lint', async () => {
-  await new Promise(done => setTimeout(done, 25_000))
-  writeFileSync('suite-finished', '')
-}, 30_000)
+  sequentialStageFixture()
+  write('scripts/upstream-inventory.mjs', `import { existsSync } from 'node:fs'
+const deadline = Date.now() + 20_000
+while (!existsSync('sibling-started') && Date.now() < deadline) await new Promise(done => setImmediate(done))
+process.exit(23)
 `)
-  const result = runGate()
+  write('scripts/mg-headless-schema.ts', `import { writeFileSync } from 'node:fs'
+writeFileSync('sibling-started', '')
+await new Promise(done => setTimeout(done, 25_000))
+writeFileSync('sibling-finished', '')
+`)
+  const result = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
-  expect(existsSync(join(directory, 'suite-finished'))).toBe(false)
+  expect(existsSync(join(directory, 'sibling-started'))).toBe(true)
+  expect(existsSync(join(directory, 'sibling-finished'))).toBe(false)
+  expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
+
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('fail-lint', '')
+  const lintFailure = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
+    cwd: directory,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(directory, 'bin')}:${process.env.PATH ?? ''}` },
+  })
+  expect(lintFailure.status, lintFailure.stdout.slice(-1500) + lintFailure.stderr.slice(-1500)).toBe(23)
+  expect(existsSync(join(directory, 'lint-launched'))).toBe(true)
+  expect(existsSync(join(directory, 'vitest-launched'))).toBe(false)
 })
 
 test.each(['docs/guide.md', 'docs/cards-css-parity.zip', 'docs/acceptance-results.json'])(
@@ -964,4 +1015,91 @@ test('running test:gate with an unusable lock path exits non-zero and names the 
   expect(result.error).toBeUndefined()
   expect(result.status).not.toBe(0)
   expect(result.stdout + result.stderr).toContain(unusableLockPath)
+})
+
+test('findMarkedProcesses ignores kernel threads and zombies, and non-Linux stray checks report skipped', () => {
+  const procRoot = mkdtempSync(join(tmpdir(), 'artium-proc-'))
+  try {
+    const addProc = (pid: number, comm: string, procState: string, flags: number, argv: string[]) => {
+      mkdirSync(join(procRoot, String(pid)))
+      writeFileSync(join(procRoot, String(pid), 'stat'), `${pid} (${comm}) ${procState} 1 1 1 0 -1 ${flags} 0\n`)
+      writeFileSync(join(procRoot, String(pid), 'cmdline'), `${argv.join('\0')}\0`)
+    }
+    const marker = `${testWorkerMarkerPrefix}case-1`
+    addProc(101, 'kworker/0:1', 'S', 0x00200000, ['node', '--', marker])
+    addProc(102, 'node', 'Z', 0x00400000, ['node', '--', marker])
+    addProc(103, 'node (worker)', 'S', 0x00400000, ['node', '-e', 'hold', '--', marker])
+    expect(findMarkedProcesses(testWorkerMarkerPrefix, { platform: 'linux', procRoot })).toEqual([{ pid: 103, cmdline: `node -e hold -- ${marker}` }])
+    expect(() => findMarkedProcesses(testWorkerMarkerPrefix, { platform: 'linux', procRoot: join(procRoot, 'missing') })).toThrow()
+    expect(checkStrayMarkedProcesses({ platform: 'linux', procRoot: join(procRoot, 'missing') })).toMatchObject({ status: 'error' })
+    expect(checkStrayMarkedProcesses({ platform: 'darwin', procRoot })).toMatchObject({ status: 'skipped' })
+  } finally { rmSync(procRoot, { recursive: true, force: true }) }
+})
+
+test('killMarkedProcesses fails with stray PIDs and cmdlines when processes survive the deadline', async () => {
+  const procRoot = mkdtempSync(join(tmpdir(), 'artium-proc-deadline-'))
+  try {
+    const marker = `${testWorkerMarkerPrefix}deadline-1`
+    mkdirSync(join(procRoot, '204'))
+    writeFileSync(join(procRoot, '204', 'stat'), '204 (node) S 1 1 1 0 -1 4194304 0\n')
+    writeFileSync(join(procRoot, '204', 'cmdline'), `node\0-e\0hold\0--\0${marker}\0`)
+    await expect(killMarkedProcesses(marker, { deadlineMs: 30, pollIntervalMs: 10, platform: 'linux', procRoot, signalProcess: () => {} }))
+      .rejects.toThrow(`pid=204 cmdline="node -e hold -- ${marker}"`)
+    await expect(killMarkedProcesses(marker, {
+      deadlineMs: 200, pollIntervalMs: 10, platform: 'linux', procRoot,
+      signalProcess: () => { throw Object.assign(new Error('Operation not permitted'), { code: 'EPERM' }) },
+    })).rejects.toMatchObject({
+      message: `Failed to signal stray process pid=204 cmdline="node -e hold -- ${marker}": Operation not permitted`,
+      cause: { code: 'EPERM' },
+    })
+    await expect(killMarkedProcesses(marker, {
+      deadlineMs: 200, pollIntervalMs: 10, platform: 'linux', procRoot,
+      signalProcess: () => { rmSync(procRoot, { recursive: true, force: true }) },
+    })).rejects.toThrow(/ENOENT/)
+  } finally { rmSync(procRoot, { recursive: true, force: true }) }
+})
+
+test.each([
+  { name: 'passing', body: 'expect(2).toBe(2)', vitestExit: 0 },
+  { name: 'failing', body: 'expect(2).toBe(1)', vitestExit: 1 },
+])('test:gate reports stray marked processes after a $name Vitest stage', async ({ body, vitestExit }) => {
+  write('package.json', '{"scripts":{"lint":"node -e \\"\\"","test:packages":"node -e \\"\\""}}\n')
+  write('scripts/upstream-inventory.mjs', '')
+  write('scripts/mg-headless-schema.ts', '')
+  write('vitest.config.mjs', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
+  write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
+  git('add', '.')
+  git('-c', 'user.name=Synthetic Developer', '-c', 'user.email=developer@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Stray process gate fixture')
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  write('test/release-workflow.test.ts', `import { expect, test } from 'vitest'; test('ok', () => ${body})\n`)
+
+  const leakedMarker = `${markerPrefix}seeded-leak`
+  const stray = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)', '--', leakedMarker], { stdio: 'ignore' })
+  try {
+    const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
+      cwd: directory, encoding: 'utf8', timeout: 15_000, killSignal: 'SIGKILL',
+    })
+    expect(result.error).toBeUndefined()
+    const output = result.stdout + result.stderr
+    expect(output).toMatch(new RegExp(`check\\[\\d+\\]: pnpm,exec,vitest,run[^\\n]*\\nexit: ${vitestExit}\\n`))
+    if (process.platform === 'linux') {
+      expect(result.status).toBe(1)
+      expect(output).toMatch(/check\[1\]: stray-processes\nexit: 1\n/)
+      expect(output).toContain(`pid=${stray.pid}`)
+      expect(output).toContain(leakedMarker)
+      const outerCheck = checkStrayMarkedProcesses()
+      expect(outerCheck.status).toBe('fail')
+      expect(outerCheck.processes).toEqual(expect.arrayContaining([
+        expect.objectContaining({ pid: stray.pid, cmdline: expect.stringContaining(leakedMarker) }),
+      ]))
+    } else {
+      expect(result.status).toBe(vitestExit)
+      expect(output).toContain('stray-processes')
+      expect(output).toContain('skipped: true')
+    }
+  } finally {
+    if (stray.pid) try { process.kill(stray.pid, 'SIGKILL') } catch {}
+    await killMarkedProcesses(leakedMarker)
+  }
 })

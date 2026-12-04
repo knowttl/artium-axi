@@ -3,7 +3,8 @@ import { mkdir, open, readdir, rm, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { PluginApp } from './shell.js'
 import { decode } from '@toon-format/toon'
 import { z } from 'zod'
 import { ArtiumError } from '../shared/errors.js'
@@ -39,7 +40,7 @@ interface Lease {
   validateNative?: () => void,
 }
 
-export function registerProxmoxStreams(app: FastifyInstance, db: Database.Database, resolver: IdentityResolver,
+export function registerProxmoxStreams(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: ProxmoxAdapter, runner: Runner, access: ProxmoxAccess, results: ProtectedResults, audit: Audit,
   environment: NodeJS.ProcessEnv, proxies: readonly string[]) {
   const positive = (name: string, fallback: number, maximum: number) => {

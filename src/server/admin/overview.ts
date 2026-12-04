@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { adminToolRoutes } from '../../shared/api.js'
 import type { OverviewProps } from '../../views/overview.js'
 import { browserCookie } from '../auth/browser.js'
@@ -16,6 +16,7 @@ const changeWords: Record<string, string> = {
   'unlock-user': 'Unlocked a person', 'reset-user-password': 'Reset a password', 'revoke-user-session': 'Revoked a session', 'revoke-user-sessions': 'Signed a person out everywhere',
   'create-role': 'Created a role', 'rename-role': 'Renamed a role', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access',
   'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role',
+  'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role',
   'set-tool-raw-api-off': 'Turned Raw API off for a tool', 'set-tool-raw-api-read': 'Set a tool’s Raw API to read', 'set-tool-raw-api-read-writes': 'Set a tool’s Raw API to read and writes',
 'delete-role': 'Deleted a role',
   'update-tool': 'Updated a tool', 'replace-credential': 'Saved a tool credential', 'save-awx-origin': 'Saved the AWX address', 'connect-github-device': 'Connected GitHub',
@@ -25,7 +26,8 @@ const changeWords: Record<string, string> = {
   'invite-create': 'Created an invitation', 'invite-resend': 'Resent an invitation', 'invite-revoke': 'Revoked an invitation',
 }
 
-export function registerOverviewPage(app: FastifyInstance, db: Database.Database): void {
+export function registerOverviewPage(shell: BrowserShell, db: Database.Database): void {
+  const { app } = shell
   app.get('/admin', async (request, reply) => {
     // The users list lived here before Overview; keep its filtered and paged bookmarks working.
     const query = request.url.indexOf('?')

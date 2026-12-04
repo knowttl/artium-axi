@@ -1,7 +1,8 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { devicePollSchema, deviceUserCodeSchema, ssoReauthSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
@@ -19,7 +20,8 @@ type Request = { userCode: string, address: string, createdAt: number, expiresAt
 
 // Bounded process-local approvals. Restart invalidates all outstanding requests.
 // Only hashes of device secrets are retained; browser proofs never leave the server.
-export function registerDevice(app: FastifyInstance, db: Database.Database, audit: Audit) {
+export function registerDevice(shell: BrowserShell, db: Database.Database, audit: Audit) {
+  const { app } = shell
   const requests = new Map<string, Request>()
   const creationLimits = new AuthRateLimits()
   const entryLimits = new AuthRateLimits()

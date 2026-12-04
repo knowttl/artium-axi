@@ -2,7 +2,8 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyRequest } from 'fastify'
+import type { BrowserShell } from './shell.js'
 import { z } from 'zod'
 import { sshExecutionInput, sshExecutionStatus, type SshExecutionInput } from '../shared/ssh-execution.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -35,10 +36,11 @@ const nativeResult = sshExecutionStatus.omit({ id: true, host: true }).extend({ 
   stdout: streamSchema, stderr: streamSchema, durationMs: z.number().nonnegative(), diagnostic: z.string().optional() })
 
 export interface SshExecutionOptions { provider: KeyProvider, writeLog: string, executable?: string }
-export function registerSshExecutions(app: FastifyInstance, options: SshExecutionOptions & {
+export function registerSshExecutions(shell: BrowserShell, options: SshExecutionOptions & {
   db: Database.Database, hosts: SshHosts, runner: Runner, audit: Audit, environment: NodeJS.ProcessEnv,
-  authorizeAdmin: (request: FastifyRequest) => string,
 }): void {
+  const { app } = shell
+  const { authorizeAdmin } = shell.services
   const { db, hosts, runner, audit, provider, writeLog, environment, executable = toolPaths['ssh-axi'] } = options
   const connections = new SshConnections(db, hosts, writeLog, executable)
   const adapter = createSshAdapter(hosts, writeLog, executable)
@@ -318,7 +320,7 @@ export function registerSshExecutions(app: FastifyInstance, options: SshExecutio
     recordRead(request, owner.user, 'ssh-connection-close', body.id)
     return result
   })
-  registerSshAudit(app, db, options.authorizeAdmin, recordRead, prune, view)
+  registerSshAudit(shell, db, authorizeAdmin, recordRead, prune, view)
   const reconcile = async () => {
     await connections.reconcile()
     for (const job of active.values()) {

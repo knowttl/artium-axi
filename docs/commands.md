@@ -29,7 +29,7 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi proxmox-axi stream limits` | Inspect authenticated host byte, staging, deadline and concurrency limits. |
 | `artium-axi proxmox-axi stream -- transfer\|duplex <native arguments>` | Use [private managed byte channels](client-reference.md#proxmox-managed-streams) for reviewed transfers and console/migration operations. |
 | `artium-axi technitium-axi [<args>]` | Read Technitium DNS data and use native confirmed writes with managed credentials and private result retrieval. |
-| `artium-axi ha-axi [<args>]` | Read Home Assistant diagnostics and send `api` and `ws` passthrough requests under [Raw API access](safety.md#raw-api-access); see [usage](#home-assistant). |
+| `artium-axi ha-axi [<args>]` | Read and administer Home Assistant (diagnostics, states, actions, events, automations, scripts, scenes, registries, helpers, dashboards) and send `api` and `ws` passthrough requests under [Raw API access](safety.md#raw-api-access); see [usage](#home-assistant). |
 | `artium-axi shodan-axi [<args>]` | Read Shodan data, run a bounded stream session or perform confirmed writes with managed credentials; see [usage](#shodan). |
 | `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform administrator-enabled native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
 | `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources, send [native passthrough writes](safety.md#kubernetes-reads) or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
@@ -300,6 +300,8 @@ Run `artium-axi ha-axi status` or `artium-axi ha-axi doctor` for a bounded check
 With a full session, `artium-axi ha-axi help` shows native help with effects for commands admitted by the hosted inventory.
 With a delegated session, the CLI's global help lists the effective commands across the token's usable instances, including when `--instance` is supplied.
 Run `artium-axi ha-axi <command> --help` from an admitted command to see native global help, filtered to the effective commands for the selected instance in a delegated session.
+Managed reads cover diagnostics (`config check`, `logs list`, `repairs list`, `integrations list`, `template render`, `history get`, `logbook list`), states, actions, automations, scripts, scenes, registries, helpers and dashboards.
+Dedicated writes (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) preview without `--execute`, then run with `--execute --confirm <digest>` and an optional `--request-id <id>` under the selected administrator write grants and native intent journal.
 Send a REST request with `artium-axi ha-axi api GET states` or `artium-axi ha-axi api POST services/light/turn_on --body-file ./body.json`.
 Use a separate `--query 'name=value'` flag for each REST query parameter.
 Send one WebSocket command with `artium-axi ha-axi ws get_states` or `artium-axi ha-axi ws call_service --payload-file ./payload.json`.

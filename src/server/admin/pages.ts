@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import type { z } from 'zod'
 import { adminToolRoutes, nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -37,7 +37,8 @@ const settingsGuide = {
   'awx-axi': 'Optional allowWrites (boolean), off by default, gates all named writes and previews. Optional allowDeletes (boolean), off by default, additionally gates destructive deletes and bulk host operations. Optional allowSecurityAdministration (boolean), off by default, additionally gates security administration. Raw api writes need none of these settings; allowWrites only lets them send launch credential passwords. Preview with --dry-run, then repeat with --confirm; AWX resource permission is required. File flags upload local bytes privately; structured flags accept inline text or @local-file. Credential inputs-file and password-file accept stdin (-). Legacy allowConfigurationWrites is ignored. Use {} to turn writes off.',
   'ado-axi': 'Optional allowWrites (boolean), off by default. Permits reviewed work-item delete/destroy, link removal, pipeline, repository, policy, PR and ref writes. Release creation may deploy. Raw api writes follow Raw API access instead of this switch. Artium classifies and journals every command. Use {} to turn writes off.',
   'ldap-axi': 'LDAP is read-only and has no editable native settings. Use {}.',
-  'ha-axi': 'Home Assistant has no editable native settings and no dedicated write command in the pinned release. Raw api and ws writes need Raw API read-writes mode, a role raw grant and a match to any configured write route. Artium refuses writes on a read-only instance or token, or under a delegated pick without API writes. Reads run with HA_AXI_READ_ONLY=true, so the native CLI refuses any request it classifies as a write. Configured route lists match API paths only, so they refuse ws commands for the corresponding effect. Use {}.',
+  'ha-axi': 'Dedicated writes default off. Select exact write grant IDs in writes.operations with writes.allowWrites: true (states, actions, events, automations, scripts, scenes, registries, helpers and dashboards). Dedicated writes preview without --execute and require --execute --confirm <digest> with the native intent journal. Raw api and ws writes are open passthroughs governed by Raw API read-writes mode, a role raw grant and any configured write route. Artium refuses writes on a read-only instance or token, or under a read grant. Reads and previews run with HA_AXI_READ_ONLY=true. Configured route lists match API paths only, so they refuse ws commands for the corresponding effect. Use {} to turn dedicated writes off.',
+  'rest-axi': 'REST API instances are configured per instance with baseUrl, auth, optional regex allow/deny patterns, docs and inline Markdown skill. Use {}.',
   'mg-axi': 'Optional enabledPacks: ["entra", "security"] enables read-only hunting; default ["entra"]. Optional preview (boolean) and writes: {"allowWrites": true, "operations": ["mg.entra.group.member.add"]}. Use {} to clear settings.',
   'falcon-axi': 'Select exact search start/stop, host usb, identity activity, identity rule create or delete, identity traffic-exclusion remove, malquery search or rtr run operations in the audited write switch, all off by default. Search and MalQuery dispatch immediately. RTR also requires rtr: {"enabled": true, "commands": ["ps"]}, native preview, --execute and exact --confirm. History reads remain available while execution is off.',
   'vectra-axi': 'Optional writes: {"allowWrites": true, "operations": ["notes.set"]}. Use {} to clear settings.',
@@ -69,8 +70,9 @@ function operationGroups(tool: ToolName, supported: readonly string[], family: u
 
 const tabNames = ['instances', 'writes', 'raw-api', 'access', 'advanced'] as const
 type Tab = typeof tabNames[number]
-export function registerAdminPages(app: FastifyInstance, db: Database.Database,
+export function registerAdminPages(shell: BrowserShell, db: Database.Database,
   credentialProfiles: Partial<Record<ToolName, CredentialProfile>>, trustedCertificates: readonly TrustedCertificate[], adapters: readonly Adapter<unknown>[]): void {
+  const { app } = shell
   const roleCounts = () => new Map((db.prepare('SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[])
     .map(row => [row.tool, row.count]))
   app.get('/admin/credentials', async (request, reply) => {
@@ -237,5 +239,5 @@ export function registerAdminPages(app: FastifyInstance, db: Database.Database,
             delete: operation.risk.includes('delete'), bulk: operation.risk.includes('bulk'), checked: selected.has(operation.name) })) })) }
     }
   })
-  registerInstancePages(app, db, credentialProfiles)
+  registerInstancePages(shell, db, credentialProfiles)
 }
