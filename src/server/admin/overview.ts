@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { FastifyInstance } from 'fastify'
+import type { BrowserShell } from '../shell.js'
 import { adminToolRoutes } from '../../shared/api.js'
 import type { OverviewProps } from '../../views/overview.js'
 import { browserCookie } from '../auth/browser.js'
@@ -26,7 +26,8 @@ const changeWords: Record<string, string> = {
   'invite-create': 'Created an invitation', 'invite-resend': 'Resent an invitation', 'invite-revoke': 'Revoked an invitation',
 }
 
-export function registerOverviewPage(app: FastifyInstance, db: Database.Database): void {
+export function registerOverviewPage(shell: BrowserShell, db: Database.Database): void {
+  const { app } = shell
   app.get('/admin', async (request, reply) => {
     // The users list lived here before Overview; keep its filtered and paged bookmarks working.
     const query = request.url.indexOf('?')

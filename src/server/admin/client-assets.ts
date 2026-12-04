@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { FastifyInstance } from 'fastify'
+import type { PluginApp } from '../shell.js'
 
 const figtree = [400, 500, 600, 700].map(weight => ({ name: `fonts/figtree-${weight}.woff2`, type: 'font/woff2' }))
 const assets = [
@@ -9,7 +9,7 @@ const assets = [
   { name: 'fonts/figtree-OFL.txt', type: 'text/plain; charset=utf-8' },
 ]
 
-export function registerAdminClientAssets(app: FastifyInstance): void {
+export function registerAdminClientAssets(app: PluginApp): void {
   for (const { name, type } of assets) {
     const body = readFileSync(new URL(`./client/${name}`, import.meta.url))
     app.get(`/admin/assets/${name}`, async (_request, reply) => reply.type(type).send(body))

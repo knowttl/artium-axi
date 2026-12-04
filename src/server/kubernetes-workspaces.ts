@@ -5,7 +5,8 @@ import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import type Database from 'better-sqlite3'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import type { PluginApp } from './shell.js'
 import { z } from 'zod'
 import { ArtiumError } from '../shared/errors.js'
 import { authorizeKubernetesOwner, kubernetesBinding, kubernetesOwner, type KubernetesOwner } from './policy/kubernetes.js'
@@ -45,7 +46,7 @@ export function sendKubernetesBytes(reply: FastifyReply, owner: { controller: Ab
     'content-disposition': 'attachment; filename="artifact.bin"', 'x-content-type-options': 'nosniff' }).send(bytes)
 }
 
-export function registerKubernetesWorkspaces(app: FastifyInstance, db: Database.Database,
+export function registerKubernetesWorkspaces(app: PluginApp, db: Database.Database,
   resolver: IdentityResolver, adapter: Adapter<unknown>, audit: Audit) {
   const workspaces = new Map<string, Workspace>()
   const admitted = new WeakMap<FastifyRequest, { credentialId: string, instance?: string }>()
