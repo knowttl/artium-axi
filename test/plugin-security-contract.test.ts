@@ -66,8 +66,9 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const mod = node.moduleSpecifier.text, ic = node.importClause, b = ic?.namedBindings
-      if (mod === 'fastify' && b && ts.isNamedImports(b)) {
-        for (const el of b.elements) if ((el.propertyName?.text ?? el.name.text) === 'FastifyInstance') fastifyInstance.push('import "FastifyInstance" from "fastify"')
+      if (mod === 'fastify' && b) {
+        if (ts.isNamespaceImport(b)) fastifyInstance.push(`namespace import "* as ${b.name.text}" from "fastify"`)
+        else for (const el of b.elements) if ((el.propertyName?.text ?? el.name.text) === 'FastifyInstance') fastifyInstance.push('import "FastifyInstance" from "fastify"')
       }
       if (mod === 'fastify' && !ic) fastify.push('side-effect import "fastify"')
       else if (mod === 'fastify' && ic && !ic.isTypeOnly) {
@@ -78,10 +79,17 @@ function findRestrictedImports(filePath: string, text = readFileSync(filePath, '
         if (ts.isNamespaceImport(b)) authorizeAdmin.push(`namespace import "* as ${b.name.text}" from "${mod}"`)
         else for (const el of b.elements) if (!el.isTypeOnly && (el.propertyName?.text ?? el.name.text) === 'createAuthorizeAdmin') authorizeAdmin.push(`value import "createAuthorizeAdmin" from "${mod}"`)
       }
-    } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === 'fastify') {
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === 'fastify') {
       const ec = node.exportClause
-      if (!ec || ts.isNamespaceExport(ec)) fastify.push(ec ? `namespace re-export "* as ${ec.name.text}" from "fastify"` : 'star re-export from "fastify"')
-      else { if (!ec.elements.length) fastify.push('empty re-export from "fastify"'); else for (const el of ec.elements) if (!el.isTypeOnly) fastify.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "fastify"`) }
+      if (!ec || ts.isNamespaceExport(ec)) {
+        fastifyInstance.push(ec ? `namespace re-export "* as ${ec.name.text}" from "fastify"` : 'star re-export from "fastify"')
+        if (!node.isTypeOnly) fastify.push(ec ? `namespace re-export "* as ${ec.name.text}" from "fastify"` : 'star re-export from "fastify"')
+      } else {
+        for (const el of ec.elements) if ((el.propertyName?.text ?? el.name.text) === 'FastifyInstance') fastifyInstance.push('re-export "FastifyInstance" from "fastify"')
+        if (!node.isTypeOnly) { if (!ec.elements.length) fastify.push('empty re-export from "fastify"'); else for (const el of ec.elements) if (!el.isTypeOnly) fastify.push(`re-export "${el.propertyName?.text ?? el.name.text}" from "fastify"`) }
+      }
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal) && node.argument.literal.text === 'fastify') {
+      if (!node.qualifier || (ts.isIdentifier(node.qualifier) && node.qualifier.text === 'FastifyInstance')) fastifyInstance.push('import("fastify") type reference')
     } else if (ts.isCallExpression(node) && node.arguments[0]) {
       const unwrap = (n: ts.Expression): ts.Expression => ts.isParenthesizedExpression(n) ? unwrap(n.expression) : n, arg = unwrap(node.arguments[0]), callee = unwrap(node.expression), inner = ts.isCallExpression(callee) ? unwrap(callee.expression) : undefined
       const spec = ts.isStringLiteralLike(arg) ? arg.text : undefined, isReq = (ts.isIdentifier(callee) && callee.text === 'require') || (inner !== undefined && ((ts.isIdentifier(inner) && inner.text === 'createRequire') || (ts.isPropertyAccessExpression(inner) && inner.name.text === 'createRequire')))
@@ -117,6 +125,15 @@ void function _pluginAppTypeContract(shell: MountedShell, browserShell: BrowserS
   const rawServer: FastifyInstance = serverShell.app; void rawServer
   // @ts-expect-error
   const rawBrowserServer: FastifyInstance = browserServerShell.app; void rawBrowserServer
+  // @ts-expect-error
+  serverShell.app.ready().setNotFoundHandler(() => {})
+  // @ts-expect-error
+  browserServerShell.app.ready().setNotFoundHandler(() => {})
+  // @ts-expect-error
+  serverShell.app.ready(() => {}).addHook('onRoute', () => {})
+  // @ts-expect-error
+  browserServerShell.app.ready(() => {}).addHook('onRoute', () => {})
+  void serverShell.app.ready(); serverShell.app.ready(err => { void err })
   // @ts-expect-error
   app.get('/a', async () => ({})).addHook('onRoute', () => {})
   // @ts-expect-error
@@ -269,7 +286,7 @@ describe('plugin security contract', () => {
     }
     for (const c of checks) { expect(c.shellFound, `shell.ts must contain ${c.key}`).toBe(true); expect(c.violations, `forbidden ${c.key} outside shell.ts`).toEqual([]) }
     for (const [name, bad, src] of [['barrel', true, `export { default as Fastify } from 'fastify'`], ['star', true, `export * from 'fastify'`], ['ns', true, `export * as f from 'fastify'`], ['dyn-opts', true, `import('fastify', { with: {} })`], ['paren-dyn', true, `import(('fastify'))`], ['paren-req', true, `require(('fastify'))`], ['create-require', true, `createRequire(import.meta.url)('fastify')`], ['empty-import', true, `import {} from 'fastify'`], ['empty-export', true, `export {} from 'fastify'`], ['type-only', false, `import type {} from 'fastify'\nimport { type FastifyRequest } from 'fastify'\nexport type { FastifyInstance } from 'fastify'\nexport { type FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastify.length > 0, name).toBe(bad)
-    expect(findRestrictedImports('src/server/seeded.ts', `import type { FastifyInstance } from 'fastify'`).fastifyInstance.length).toBeGreaterThan(0)
+    for (const [name, bad, src] of [['named-type', true, `import type { FastifyInstance } from 'fastify'`], ['named-alias', true, `import { type FastifyInstance as FI } from 'fastify'`], ['type-namespace', true, `import type * as F from 'fastify'`], ['import-type-ref', true, `type A = import('fastify').FastifyInstance`], ['import-type-module', true, `type M = import('fastify')`], ['type-reexport', true, `export type { FastifyInstance } from 'fastify'`], ['type-reexport-star', true, `export type * from 'fastify'`], ['type-reexport-ns', true, `export type * as F from 'fastify'`], ['allowed-req-rep', false, `import type { FastifyRequest, FastifyReply } from 'fastify'\ntype R = import('fastify').FastifyRequest\ntype P = import('fastify').FastifyReply\nexport type { FastifyReply } from 'fastify'`]] as const) expect(findRestrictedImports('src/server/seeded.ts', src).fastifyInstance.length > 0, name).toBe(bad)
   })
 
   test('shell.mount rejects routes outside declared prefixes, refuses root-app routes outside plugins, and preserves native after and register overloads', async () => {

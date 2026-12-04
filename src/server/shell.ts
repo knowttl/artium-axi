@@ -82,7 +82,10 @@ export interface RoutePlugin<TDeps = void, TShell extends MountedShell = Mounted
   readonly name: string; readonly prefixes: readonly string[]; readonly register: (shell: TShell, deps: TDeps) => void | Promise<void>
 }
 export interface BrowserSecurityOptions { readonly renderError?: (failure: ArtiumError, request: FastifyRequest, reply: FastifyReply) => unknown }
-export type ServerApp = PluginApp & Pick<FastifyInstance, 'ready' | 'listen' | 'close'>
+export interface ServerApp extends PluginApp, Pick<FastifyInstance, 'listen' | 'close'> {
+  ready(): ServerApp & SafePromiseLike<undefined>
+  ready(readyListener: (err: Error | null) => void | Promise<void>): ServerApp
+}
 export interface ServerShell {
   readonly app: ServerApp; readonly services: ShellServices
   readonly mountedPlugins: ReadonlySet<string>; readonly declaredPrefixes: readonly string[]; readonly onCloseHooks: readonly ((...args: unknown[]) => unknown)[]
