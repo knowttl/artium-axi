@@ -19,7 +19,10 @@ const attribute = (element: Element, name: string) => element.attrs.find(item =>
 const text = (element: Element): string => element.childNodes.map(child => 'value' in child ? child.value : 'tagName' in child ? text(child) : '').join('')
 const find = (html: string, match: (element: Element) => boolean) => nodes(parseFragment(html)).filter(match)
 const forms = (html: string) => find(html, element => element.tagName === 'form' && attribute(element, 'data-api') !== undefined)
-const controls = (form: Element) => nodes(form).filter(element => ['input', 'textarea'].includes(element.tagName)).map(element => [attribute(element, 'name'), attribute(element, 'type') ?? 'textarea', attribute(element, 'value')])
+const controls = (form: Element) => nodes(form).filter(element => ['input', 'textarea'].includes(element.tagName)).map(element => [
+  attribute(element, 'data-certificate-pem') !== undefined ? 'combined PEM' : attribute(element, 'data-save-and-test') !== undefined ? 'test choice' : attribute(element, 'name'),
+  attribute(element, 'type') ?? 'textarea', attribute(element, 'value'),
+])
 
 const tabs: ToolProps['tabs'] = [
   { label: 'Instances', href: '/admin/tools/falcon-axi?tab=instances', icon: 'globe', note: '2', current: false },
@@ -153,10 +156,11 @@ test('the Add instance sheet posts the new instance with the tool revision, a te
   expect(summary(form)).toEqual(['/v1/admin/tools/falcon-axi/instances', 'POST', 'Add this CrowdStrike Falcon instance? It starts read-only.', undefined])
   expect([attribute(form, 'data-confirm-title'), attribute(form, 'data-confirm-action'), attribute(form, 'data-save-tool')]).toEqual(['Add instance', 'Add instance', 'falcon-axi'])
   expect(controls(form).filter(([name, type]) => type !== 'file' && !String(name).startsWith('profile.'))).toEqual([['_csrf', 'hidden', 'synthetic-csrf'], ['expectedToolRevision', 'hidden', '7'],
-    ['name', 'text', ''], ['description', 'textarea', undefined], ['certificatePem', 'textarea', undefined], ['testAfterSave', 'checkbox', undefined]])
+    ['name', 'text', ''], ['description', 'textarea', undefined], ['combined PEM', 'textarea', undefined], ['test choice', 'checkbox', undefined]])
   const [name] = nodes(form).filter(element => attribute(element, 'name') === 'name')
   expect([attribute(name!, 'required'), attribute(name!, 'maxlength'), attribute(name!, 'pattern'), attribute(name!, 'autocomplete')]).toEqual(['', '32', '[a-z0-9][a-z0-9\\-]*', 'off'])
-  expect(nodes(form).filter(element => attribute(element, 'data-save-and-test') !== undefined).map(input => attribute(input, 'checked'))).toEqual([''])
+  expect(nodes(form).filter(element => attribute(element, 'data-certificate-pem') !== undefined).map(input => [input.tagName, text(input)])).toEqual([['textarea', '']])
+  expect(nodes(form).filter(element => attribute(element, 'data-save-and-test') !== undefined).map(input => [attribute(input, 'type'), attribute(input, 'checked')])).toEqual([['checkbox', '']])
   expect(nodes(form).filter(element => element.tagName === 'button').map(text)).toEqual(['Add instance'])
 })
 
@@ -426,5 +430,5 @@ test('the SSH TLS configuration offers no certificate verification controls', ()
   expect(nodes(form).filter(element =>
     ['data-tls-input', 'data-tls-file', 'data-tls-remove'].some(name => attribute(element, name) !== undefined)
     || element.tagName === 'input' && attribute(element, 'type') === 'file' && attribute(element, 'accept') === '.pem'
-      && attribute(element, 'name') !== 'pem.certificatePem')).toEqual([])
+      && attribute(element, 'data-certificate-file') === undefined)).toEqual([])
 })

@@ -15,7 +15,10 @@ const text = (element: Element): string => element.childNodes.map(child => 'valu
 const find = (html: string, match: (element: Element) => boolean) => nodes(parseFragment(html)).filter(match)
 const forms = (html: string) => find(html, element => element.tagName === 'form' && attribute(element, 'data-api') !== undefined)
 const formFor = (html: string, action: string, method?: string) => forms(html).find(form => attribute(form, 'action') === action && (!method || attribute(form, 'data-method') === method))!
-const controls = (form: Element) => nodes(form).filter(element => ['input', 'textarea'].includes(element.tagName)).map(element => [attribute(element, 'name'), attribute(element, 'type') ?? 'textarea', attribute(element, 'value')])
+const controls = (form: Element) => nodes(form).filter(element => ['input', 'textarea'].includes(element.tagName)).map(element => [
+  attribute(element, 'data-certificate-pem') !== undefined ? 'combined PEM' : attribute(element, 'data-save-and-test') !== undefined ? 'test choice' : attribute(element, 'name'),
+  attribute(element, 'type') ?? 'textarea', attribute(element, 'value'),
+])
 
 const path = '/v1/admin/tools/falcon-axi/instances/lab'
 const control = (overrides: Partial<CredentialControl>): CredentialControl => ({ name: 'region', id: 'profile-falcon-axi-region', label: 'Region', help: 'Falcon API region.', secret: false,
@@ -55,8 +58,9 @@ test('the Connection card patches the credential with identity, both revisions, 
   expect([attribute(form, 'data-method'), attribute(form, 'data-save-tool'), attribute(form, 'data-save-instance'),
     attribute(form, 'data-confirm')]).toEqual(['PATCH', 'falcon-axi', 'lab', 'Save this credential, retaining unchanged stored secrets for the same identity and keeping native settings?'])
   expect(controls(form).filter(([name, type]) => type !== 'file' && !String(name).startsWith('profile.'))).toEqual([['_csrf', 'hidden', 'synthetic-csrf'], ['expectedId', 'hidden', 'synthetic-lab-id'],
-    ['expectedRevision', 'hidden', '3'], ['expectedToolRevision', 'hidden', '7'], ['certificatePem', 'textarea', undefined], ['testAfterSave', 'checkbox', undefined]])
-  expect(nodes(form).filter(element => attribute(element, 'data-save-and-test') !== undefined).map(input => attribute(input, 'checked'))).toEqual([''])
+    ['expectedRevision', 'hidden', '3'], ['expectedToolRevision', 'hidden', '7'], ['combined PEM', 'textarea', undefined], ['test choice', 'checkbox', undefined]])
+  expect(nodes(form).filter(element => attribute(element, 'data-certificate-pem') !== undefined).map(input => [input.tagName, text(input)])).toEqual([['textarea', '']])
+  expect(nodes(form).filter(element => attribute(element, 'data-save-and-test') !== undefined).map(input => [attribute(input, 'type'), attribute(input, 'checked')])).toEqual([['checkbox', '']])
   expect(nodes(form).filter(element => element.tagName === 'button').map(text)).toEqual(['Save connection'])
 })
 

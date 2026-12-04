@@ -146,7 +146,7 @@ function pageForm(body: string, action: string, method = '') {
   const inputs = [...(content ?? '').matchAll(/<(?:input|select|textarea)([^>]*)>/g)].map(match => attributes(match[1]!)).filter(input => input.name && input.type !== 'file')
   const payload = Object.fromEntries(inputs.filter(input => input.name !== '_csrf' && !input.name!.startsWith('_confirm')).map(input =>
     [input.name!, input['data-type'] === 'number' ? Number(input.value) : input['data-type'] === 'boolean' ? input.value === 'true' : input.value]))
-  return { attributes: tag ? attributes(tag) : undefined, names: inputs.map(input => input.name), csrf: inputs.find(input => input.name === '_csrf')?.value, payload }
+  return { attributes: tag ? attributes(tag) : undefined, inputs, names: inputs.map(input => input.name), csrf: inputs.find(input => input.name === '_csrf')?.value, payload }
 }
 const enabledPolicy = () => db.prepare('SELECT enabled, revision FROM sso_providers').all()
 
@@ -282,13 +282,13 @@ test('the credential form renders revision checks and empty certificate and secr
   const form = pageForm(page.body, `${base}/${provider.id}/credential`, 'PATCH')
   expect(form.attributes).toMatchObject({ 'data-api': '', 'data-method': 'PATCH', 'data-confirm': credentialConfirmation, method: 'post' })
   expect(form.attributes!['data-confirm-name']).toBeUndefined()
-  expect(form.names).toEqual(['_csrf', 'expectedRevision', 'expectedProviderRevision', 'profile.auth', 'profile.tenantId', 'profile.clientId', 'profile.privateKey',
-    'profile.thumbprintSha256', 'profile.clientSecret', 'certificatePem'])
+  expect(form.inputs.map(input => input['data-certificate-pem'] === undefined ? input.name : 'combined PEM')).toEqual(['_csrf', 'expectedRevision', 'expectedProviderRevision', 'profile.auth', 'profile.tenantId', 'profile.clientId', 'profile.privateKey',
+    'profile.thumbprintSha256', 'profile.clientSecret', 'combined PEM'])
   expect(form.payload).toMatchObject({ expectedRevision: 0, expectedProviderRevision: 1, 'profile.tenantId': tenantId, 'profile.clientId': '' })
   expect(page.body).toMatch(/<option(?=[^>]*value="&quot;certificate&quot;")(?=[^>]*selected)[^>]*>/)
   expect(page.body).toMatch(/<textarea(?=[^>]*required)[^>]*name="profile.privateKey"[^>]*><\/textarea>/)
   expect(page.body).toMatch(/<textarea(?=[^>]*disabled)(?![^>]*required)[^>]*name="profile.clientSecret"[^>]*><\/textarea>/)
-  expect(page.body).toMatch(/<textarea[^>]*name="certificatePem"[^>]*><\/textarea>/)
+  expect(page.body).toMatch(/<textarea[^>]*data-certificate-pem=""[^>]*><\/textarea>/)
   expect(page.body).toMatch(/<div data-credential-field="clientSecret"[^>]*hidden=""/)
   expect(page.body).toContain('Needs credential')
   expect(page.body).toMatch(/<nav aria-label="Sections">/)

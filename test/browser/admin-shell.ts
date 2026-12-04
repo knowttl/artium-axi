@@ -64,6 +64,12 @@ function pemSelection(selector: string, content: string) {
   })()`)
 }
 
+const holdPemRead = `await page.eval(() => {
+  const pending = new Promise(resolve => { window.finishPemRead = resolve; });
+  const read = File.prototype.text;
+  File.prototype.text = async function () { await pending; return read.call(this); };
+});`
+
 function browser(script: string) {
   return chrome(['run'], `const base = ${JSON.stringify(fixture.url)};
     const check = (value, message) => { if (!value) throw new Error(message); };
@@ -2756,7 +2762,15 @@ test('LDAP saves the pasted CA PEM after an upload and delivers multi-line secre
   assert.equal(delivered.bindPassword, password)
 })
 
-for (const tool of ['technitium-axi', 'unifi-axi', 'kubernetes-axi']) for (const edited of [false, true]) test(tool + (edited ? editedOverrides : ' endpoint changes omit untouched certificate overrides'), async () => {
+const overrideCases = {
+  'none': ' endpoint changes omit untouched certificate overrides',
+  'before-save': editedOverrides,
+  'after-save': ' ignores override edits made while Save waits for a PEM',
+}
+for (const tool of ['technitium-axi', 'unifi-axi', 'kubernetes-axi']) for (const edit of tool === 'unifi-axi'
+  ? ['none', 'before-save', 'after-save'] as const : ['none', 'before-save'] as const) test(tool + overrideCases[edit], async () => {
+  const edited = edit === 'before-save'
+  const pendingPem = tool === 'unifi-axi' && edit !== 'none'
   const certificate = fixture.certificatePem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/)![0]
   const tls = { trustedCertificatePem: certificate, peerFingerprintSha256: new X509Certificate(certificate).fingerprint256.replaceAll(':', ''), connectAddress: '127.0.0.1' }
   const value = tool === 'unifi-axi'
@@ -2786,19 +2800,17 @@ for (const tool of ['technitium-axi', 'unifi-axi', 'kubernetes-axi']) for (const
     await page.fill('[data-profile-field=origin]', 'https://replacement.example');
     await page.fill('[data-profile-field=${tool === 'unifi-axi' ? 'apiKey' : 'token'}]', 'CANARY-new-secret');
     ${tool === 'kubernetes-axi' ? `await page.click('details:has([data-profile-field="certificateAuthority"]) summary'); await page.fill('[data-profile-field="certificateAuthority"]', ${JSON.stringify(certificate)});` : ''}
-    ${tool === 'unifi-axi' && edited ? `
+    ${pendingPem ? `
       await page.click('details:has([data-profile-field="tls.trustedCertificatePem"]) summary');
       await page.fill('[data-profile-field="tls.peerFingerprintSha256"]', ${JSON.stringify(tls.peerFingerprintSha256)});
-      await page.eval(() => {
-        const pending = new Promise(resolve => { window.finishPemRead = resolve; });
-        const read = File.prototype.text;
-        File.prototype.text = async function () { await pending; return read.call(this); };
-      });
+      ${holdPemRead}
       await page.eval(${pemSelection('[data-tls-file="tls.trustedCertificatePem"]', certificate)});
     ` : ''}
     await page.click('[data-save-and-test]');
     await page.click('form[data-save-tool] button');
-    ${tool === 'unifi-axi' && edited ? `await page.wait('html[data-submit-pending]'); await page.eval(() => window.finishPemRead());` : ''}
+    ${pendingPem ? `await page.wait('html[data-submit-pending]');
+      ${edit === 'after-save' ? `await page.fill('[data-profile-field="${field}"]', '127.0.0.2');` : ''}
+      await page.eval(() => window.finishPemRead());` : ''}
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
     await page.wait('form[data-save-tool] [name=expectedRevision][value="3"]');
     check(await page.eval(() => document.querySelector('[data-profile-field="${field}"]').value === ${JSON.stringify(edited ? savedOverride : '')}), 'Endpoint override was incorrect');
@@ -2807,7 +2819,10 @@ for (const tool of ['technitium-axi', 'unifi-axi', 'kubernetes-axi']) for (const
     stored: { origin: string; tls?: unknown; tlsServerName?: string }
   }
   assert.equal(stored.origin, 'https://replacement.example')
-  if (tool === 'unifi-axi') assert.deepEqual(stored.tls, edited ? tls : undefined)
+  if (tool === 'unifi-axi') {
+    const { connectAddress, ...certificateOverride } = tls
+    assert.deepEqual(stored.tls, edited ? tls : pendingPem ? certificateOverride : undefined)
+  }
   else assert.equal(stored.tlsServerName, edited ? savedOverride : undefined)
 })
 
@@ -2905,10 +2920,15 @@ for (const tool of ['az-axi', 'mg-axi']) test(tool + ' certificate PEM calculate
     check(await page.eval(() => document.querySelector('[data-profile-field=clientSecret]').disabled), 'Client secret remained active');
     await page.fill('[data-profile-field=tenantId]', '11111111-1111-4111-8111-111111111111');
     await page.fill('[data-profile-field=clientId]', '22222222-2222-4222-8222-222222222222');
+    ${tool === 'az-axi' ? holdPemRead : ''}
     await page.eval('(() => { const transfer = new DataTransfer(); transfer.items.add(new File([' + ${JSON.stringify(JSON.stringify(fixture.certificatePem))} + '], "synthetic-identity.pem", { type: "application/x-pem-file" })); const input = document.querySelector("[data-certificate-file]"); input.files = transfer.files; input.dispatchEvent(new Event("change", { bubbles: true })); })()');
-    await page.wait('[data-profile-field=privateKey]:not([required])');
+    ${tool === 'mg-axi' ? `await page.wait('[data-profile-field=privateKey]:not([required])');` : ''}
     await page.click('[data-save-and-test]');
     await page.click('form[data-save-tool] button');
+    ${tool === 'az-axi' ? `
+      check(await page.eval(() => document.documentElement.hasAttribute('data-submit-pending')), 'Native validation blocked Save while the selected PEM was loading');
+      await page.eval(() => window.finishPemRead());
+      await page.wait('[data-profile-field=privateKey]:not([required])');` : ''}
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
     await page.wait('[data-test-result]:not(:empty)');
     await openInstance('${tool}');
