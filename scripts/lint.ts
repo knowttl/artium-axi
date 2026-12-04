@@ -1,13 +1,14 @@
 import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const tsc = fileURLToPath(import.meta.resolve('typescript/bin/tsc'))
 const typeChecks: string[][] = [
-  [tsc, '--noEmit'],
-  [tsc, '-p', 'tsconfig.scripts.json'],
-  [tsc, '-p', 'tsconfig.axi-check.json'],
-  [tsc, '-p', 'tsconfig.client.json'],
+  [tsc, '--noEmit', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.tsbuildinfo'],
+  [tsc, '-p', 'tsconfig.scripts.json', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.scripts.tsbuildinfo'],
+  [tsc, '-p', 'tsconfig.axi-check.json', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.axi-check.tsbuildinfo'],
+  [tsc, '-p', 'tsconfig.client.json', '--incremental', '--tsBuildInfoFile', '.tmp-lint/tsconfig.client.tsbuildinfo'],
 ]
 const scriptChecks: string[][] = [
   ['--check', 'scripts/axi-check.ts'],
@@ -58,6 +59,7 @@ async function runWithConcurrency(items: string[][], limit: number) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  mkdirSync('.tmp-lint', { recursive: true })
   const results = [
     ...(await runWithConcurrency(typeChecks, 1)),
     ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),

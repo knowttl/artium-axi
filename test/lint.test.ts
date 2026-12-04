@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -132,4 +132,19 @@ ${peer ? `writeFileSync('done/${id}', '')\nawait waitFor('done', '${peer}')\n` :
   const counts = readFileSync(join(directory, 'concurrency.log'), 'utf8').trim().split('\n').map(Number)
   expect(counts).toHaveLength(3)
   expect(Math.max(...counts)).toBe(2)
+})
+
+test('incremental build info persists per project and reports a seeded type error after a warm run', () => {
+  const warm = lint()
+  expect(warm.status, warm.stderr).toBe(0)
+  for (const name of ['tsconfig', 'tsconfig.scripts', 'tsconfig.axi-check', 'tsconfig.client']) {
+    expect(existsSync(join(directory, `.tmp-lint/${name}.tsbuildinfo`))).toBe(true)
+  }
+  write('src/value.ts', "export const value: number = 'broken'\n")
+  const failed = lint()
+  expect(failed.status).toBe(1)
+  expect(failed.stderr).toContain("src/value.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'")
+  write('src/value.ts', 'export const value: number = 1\n')
+  const recovered = lint()
+  expect(recovered.status, recovered.stderr).toBe(0)
 })
