@@ -364,19 +364,19 @@ describe('plugin security contract', () => {
       const validSession = createBrowserSession(db, 'admin-1', csrfCookie), fullCookie = `${browserCookie}=${validSession.id}; _csrf=${csrfCookie}`
       const operatorSession = createBrowserSession(db, 'user-1', csrfCookie), operatorCookie = `${browserCookie}=${operatorSession.id}; _csrf=${csrfCookie}`
       replacementAdminCookie = validSession.id
-      const res = await browserShell.app.inject({ method: 'POST', url: '/v1/admin/probe', headers: { cookie: `${browserCookie}=${validSession.id}` }, payload: {} })
-      expect(res.statusCode).toBe(403); expect(res.json().error.code).toBe('CSRF_INVALID'); expect(res.headers['content-security-policy']).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/)
-      for (const [name, url, headers, payload, status, code] of [
-        ['unclassified-read', '/custom/read', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
-        ['unclassified-admin', '/custom/admin', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
-        ['unclassified-capture', '/custom/capture', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID'],
-        ['auth-header-bypass', '/v1/admin/session-probe', { cookie: fullCookie, authorization: 'Bearer synthetic-bypass' }, {}, 403, 'CSRF_INVALID'],
-        ['cookie-swap-admin', '/v1/admin/cookie-swap', { cookie: operatorCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'ADMIN_REQUIRED'],
-        ['guarded-browser-mutation', '/v1/admin/session-probe', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 200, undefined],
+      for (const [name, url, headers, payload, status, code, checkCsp] of [
+        ['admin-probe-csrf', '/v1/admin/probe', { cookie: `${browserCookie}=${validSession.id}` }, {}, 403, 'CSRF_INVALID', true],
+        ['unclassified-read', '/custom/read', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID', false],
+        ['unclassified-admin', '/custom/admin', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID', false],
+        ['unclassified-capture', '/custom/capture', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'CSRF_INVALID', false],
+        ['auth-header-bypass', '/v1/admin/session-probe', { cookie: fullCookie, authorization: 'Bearer synthetic-bypass' }, {}, 403, 'CSRF_INVALID', false],
+        ['cookie-swap-admin', '/v1/admin/cookie-swap', { cookie: operatorCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 403, 'ADMIN_REQUIRED', false],
+        ['guarded-browser-mutation', '/v1/admin/session-probe', { cookie: fullCookie, origin: 'http://localhost:80' }, { _csrf: csrfToken }, 200, undefined, false],
       ] as const) {
         const probe = await browserShell.app.inject({ method: 'POST', url, headers, payload })
         expect(probe.statusCode, name).toBe(status)
         if (code) expect(probe.json().error.code, name).toBe(code)
+        if (checkCsp) expect(probe.headers['content-security-policy'], name).toMatch(/style-src 'self' 'nonce-[A-Za-z0-9+/=]+'/)
       }
       const staleSeenAt = Date.now() - 60_000
       db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id IN (?, ?)').run(staleSeenAt, hashToken(operatorSession.id), hashToken(validSession.id))
@@ -491,7 +491,6 @@ describe('plugin security contract', () => {
     if (login.status !== 'authenticated') throw new Error('expected authenticated login')
     const app = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }) } })
     try {
-      expect(app.server.listenerCount('upgrade')).toBe(0)
       for (const [name, req, status, code, checkRequestId, checkProtectedResultAudit] of [
         ['not-found', { method: 'GET', url: '/v1/does-not-exist' }, 404, 'NOT_FOUND', true, false],
         ['untrusted-proxy', { method: 'POST', url: '/v1/tools/awx-axi/run', headers: { 'x-forwarded-for': '203.0.113.5' }, payload: { args: ['--help'] } }, 400, 'PROXY_HEADERS_UNTRUSTED', false, false],
@@ -504,11 +503,22 @@ describe('plugin security contract', () => {
         if (code) expect(res.json().error.code, name).toBe(code)
         if (checkProtectedResultAudit) expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND'), name).toBe(true)
       }
+      const upgradeCases = [
+        { name: 'no-upgrade-listener', target: app, close: false, expectedListeners: 0, probePath: undefined as string | undefined },
+        { name: 'registered-upgrade-prefix', target: createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter], shutdownRunner: false }); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } }), close: true, expectedListeners: 1, probePath: '/v1/tools/proxmox-axi/streams/1' },
+      ]
+      for (const c of upgradeCases) {
+        try {
+          expect(c.target.server.listenerCount('upgrade'), c.name).toBe(c.expectedListeners)
+          if (c.probePath) {
+            await c.target.listen({ port: 0, host: '127.0.0.1' })
+            expect(await new Promise<string>((res, rej) => { const socket = net.connect((c.target.server.address() as net.AddressInfo).port, '127.0.0.1', () => socket.write(`GET ${c.probePath} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)); let data = ''; socket.on('data', chunk => { data += chunk.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) }), c.name).toContain('403 Forbidden')
+          }
+        } finally { if (c.close) await c.target.close() }
+      }
     } finally { await app.close() }
     const fullApp = createApp({ db, audit, runner, resolver, adapters: [adapter], environment: {} })
-    try { const missing = await fullApp.inject({ method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }), requestId = String(missing.headers['x-artium-request-id'] ?? ''); expect(missing.statusCode).toBe(404); expect(requestId).toBeTruthy(); expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND')).toBe(true) } finally { await fullApp.close() }
-    const upgradeApp = createPluginApp({ db, audit, environment: {}, mount(shell) { shell.mount(toolRunPlugin, { runner, resolver, adapters: [adapter] }); shell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/') } })
-    try { expect(upgradeApp.server.listenerCount('upgrade')).toBe(1); await upgradeApp.listen({ port: 0, host: '127.0.0.1' }); expect(await new Promise<string>((res, rej) => { const socket = net.connect((upgradeApp.server.address() as net.AddressInfo).port, '127.0.0.1', () => socket.write('GET /v1/tools/proxmox-axi/streams/1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')); let data = ''; socket.on('data', c => { data += c.toString() }); socket.on('end', () => res(data)); socket.on('error', rej) })).toContain('403 Forbidden') } finally { await upgradeApp.close(); db.close() }
+    try { const missing = await fullApp.inject({ method: 'GET', url: '/v1/results/awx-axi/token-create/missing-id', headers: { authorization: `Bearer ${login.accessToken}` } }), requestId = String(missing.headers['x-artium-request-id'] ?? ''); expect(missing.statusCode).toBe(404); expect(requestId).toBeTruthy(); expect(audit.query({ event: 'protected-result-take', requestId, limit: 10 }).records.some(r => r.target_id === 'missing-id' && r.outcome === 'NOT_FOUND')).toBe(true) } finally { await fullApp.close(); db.close() }
   })
 
   test('createAppShell registers the exact production route inventory and every browser-reachable route runs CSP, Origin, session-cookie, and CSRF hooks', async () => {
