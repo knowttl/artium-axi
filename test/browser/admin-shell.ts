@@ -3133,13 +3133,17 @@ test('tools show capability and current write state including fixed read-only re
     await page.open(base + '/admin/tools');
     const tools = await page.eval(async () => (await (await fetch('/v1/admin/tools')).json()).tools);
     for (const tool of tools) {
-      const row = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").innerText');
-      check(row.includes(tool.writeAccess.capable ? 'Read-only' : 'Always read-only'), tool.name + ' write state missing');
+      const listState = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").querySelector("[data-label=Writes]").innerText');
+      const readOnlyLabel = tool.writeAccess.capable ? 'Read-only' : 'Always read-only';
+      const expected = tool.name === 'falcon-axi' || !tool.readOnly ? 'Writes on' : readOnlyLabel;
+      check(listState === expected, tool.name + ' write state: expected ' + expected + ', saw ' + listState);
       await page.open(base + '/admin/tools/' + tool.name + '?tab=writes');
       await page.wait('[data-write-access]');
       const state = await page.eval(() => document.querySelector('[data-write-access]').innerText);
       check(state.includes(tool.writeAccess.blocked), tool.name + ' blocked actions missing');
-      check(state.includes('currently granted.'), tool.name + ' current grant missing');
+      const noGrant = tool.writeAccess.capable && expected === 'Writes on'
+        ? 'No operations are enabled by this switch.' : 'No write actions are currently granted.';
+      check(state.includes(noGrant), tool.name + ' current grant missing: expected ' + noGrant);
       check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))) === tool.writeAccess.capable, tool.name + ' incorrect switch availability');
       if (tool.writeAccess.reason) check(state.includes(tool.writeAccess.reason), tool.name + ' detail reason missing');
       await page.open(base + '/admin/tools');
@@ -3215,7 +3219,7 @@ test('Falcon offers exact lifecycle and RTR capabilities off by default', () => 
 test('write switch confirms identity, preserves native settings, refreshes JSON and audits on and off', async () => {
   browser(`
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
-    check(await page.eval(() => document.body.innerText.includes('Omitting write settings turns writes off.')), 'JSON replacement warning missing');
+    check(await page.eval(() => document.body.innerText.includes('Omitting write settings disables the permissions those settings control.')), 'JSON replacement warning missing');
     await page.fill('[name=nativeSettings]', JSON.stringify({ description: 'Synthetic scope', subscriptions: ['11111111-1111-4111-8111-111111111111'] }));
     await page.click('form:has([name=nativeSettings]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
@@ -3239,7 +3243,7 @@ test('write switch confirms identity, preserves native settings, refreshes JSON 
     await page.click('#reauth-dialog button:not([type=button])');
     await page.wait('form[action$="/write-access"] [name=expectedRevision][value="3"]');
     check(await page.eval(() => document.querySelector('[data-write-access] [role=switch]').checked), 'Switch not on');
-    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Reviewed Azure writes')), 'Grant summary missing');
+    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Current grant: Reviewed Azure named writes within configured subscriptions')), 'Grant summary missing');
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
     check(await page.eval(() => JSON.parse(document.querySelector('[name=nativeSettings]').value).allowWrites), 'JSON state stale');
     await page.open(base + '/admin/tools/az-axi?tab=writes');
