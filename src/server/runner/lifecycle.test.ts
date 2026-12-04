@@ -3,7 +3,7 @@ import { watch } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { findMarkedProcesses, killMarkedProcesses, testWorkerMarkerPrefix } from '../../../scripts/test-gate.js'
 import { runnerLimits } from '../config.js'
 import { fakeTool } from '../../../test/fake-tool/tool.js'
@@ -19,18 +19,15 @@ beforeEach(async () => {
   runner = await Runner.create(root)
   marker = `${testWorkerMarkerPrefix}${randomUUID()}`
 })
-async function teardownFixture() {
+afterEach(async () => {
   vi.useRealTimers()
   try {
-    await runner.shutdown()
-    expect(await readdir(root)).toEqual([])
-  } finally {
-    await killMarkedProcesses(marker)
-  }
-}
-afterEach(async () => {
-  try {
-    await teardownFixture()
+    try {
+      await runner.shutdown()
+      expect(await readdir(root)).toEqual([])
+    } finally {
+      await killMarkedProcesses(marker)
+    }
   } finally {
     await rm(fixture, { recursive: true, force: true })
   }
@@ -132,9 +129,10 @@ test.each(['ignore', 'pipes'])('escaped sessions remain outside containment with
 })
 
 test('teardown kills a detached child spawned before readiness is written', async () => {
+  const readyPath = join(fixture, 'ready.json')
   const controller = new AbortController()
   const pending = runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, 'descendant', 'no-ready'], {
-    ARTIUM_TEST_READY_FILE: join(fixture, 'ready.json'),
+    ARTIUM_TEST_READY_FILE: readyPath,
     ARTIUM_TEST_WORKER_MARKER: marker,
   }, [], { signal: controller.signal }).catch(error => error)
   const strays = await new Promise<ReturnType<typeof findMarkedProcesses>>((resolve, reject) => {
@@ -147,12 +145,15 @@ test('teardown kills a detached child spawned before readiness is written', asyn
     const timer = setTimeout(() => { clearInterval(poll); reject(new Error('Detached child did not appear')) }, 10_000)
     check()
   })
+  const expectedMarker = marker
+  onTestFinished(async () => {
+    expect(findMarkedProcesses(expectedMarker, { exact: true })).toEqual([])
+    await expect.poll(async () => [undefined, 'Z'].includes(await state(strays[0].pid)), { timeout: 5_000, interval: 20 }).toBe(true)
+  })
   controller.abort()
   expect((await pending).code).toBe('CANCELLED')
+  await expect(readFile(readyPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   expect(strays).toHaveLength(1)
-  await teardownFixture()
-  expect(findMarkedProcesses(marker, { exact: true })).toEqual([])
-  await expect.poll(async () => [undefined, 'Z'].includes(await state(strays[0].pid)), { timeout: 5_000, interval: 20 }).toBe(true)
 })
 
 test('startup removes abandoned call directories and symlinks without following them', async () => {
