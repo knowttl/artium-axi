@@ -2978,6 +2978,18 @@ test('role tool grants enable Save and show Discard only while the selection dif
     await page.open(base + '/admin/roles/synthetic-role');
     await page.wait('form[action$="/tools"] button[type=submit][aria-disabled=true]');
     await expectState(false, false, 'Untouched form');
+    await page.wait('form[action$="/tools"] [name=tools][type=checkbox]:enabled');
+    const { submitted, confirmationOpen } = await page.eval(async () => {
+      const form = document.querySelector('form[action$="/tools"]');
+      let submitted = false;
+      const recordSubmit = () => { submitted = true; };
+      form.addEventListener('submit', recordSubmit);
+      form.querySelector('button[type=submit]').click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      form.removeEventListener('submit', recordSubmit);
+      return { submitted, confirmationOpen: document.querySelector('#confirmation').open };
+    });
+    check(!submitted && !confirmationOpen, 'Clean Save: form submitted ' + submitted + ', confirmation opened ' + confirmationOpen);
     await page.click(tile);
     await expectState(true, true, 'Edited form');
     await page.click(tile);
