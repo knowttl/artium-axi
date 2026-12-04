@@ -393,10 +393,11 @@ test('closing the SSO popup from the callback success page resumes the pending f
   await configure({ administrator: true, holdReauthStatus: true })
   browser(prepareChange)
   openReauthPopup()
+  let callbackCopy: string
   try {
-    browser(`await page.click('[data-oidc-approve]');
+    callbackCopy = browser(`await page.click('[data-oidc-approve]');
       await page.wait('a[href="/reauth?complete=1"]');
-      check(await page.eval(() => document.querySelector('main').textContent.includes('You can close this window and return to your pending action.')), 'The provider callback did not explain that the popup could be closed');
+      console.log(await page.eval(() => document.querySelector('main').textContent));
       await page.eval(() => window.close());`)
   } finally {
     await configure({ holdReauthStatus: false })
@@ -411,6 +412,7 @@ test('closing the SSO popup from the callback success page resumes the pending f
   browser(`await page.wait('form[action$="/tools"], #reauth-dialog [data-reauth-error]');
     check(await page.eval(() => document.querySelector('h1').innerText === 'Synthetic resumed role'), 'Pending role was not saved after the callback: ' + await page.eval(() => document.querySelector('[data-reauth-error]')?.innerText));
     check(await page.eval(() => document.querySelector('.unlock').innerText.includes('Changes unlocked')), 'Recent-auth window was not updated');`)
+  assert.match(callbackCopy, /You can close this window and return to your pending action\./)
 })
 
 test('SSO popup confirmation refreshes both pills on the original document', async () => {
