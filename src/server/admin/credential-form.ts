@@ -221,6 +221,6 @@ export function credentialEditor(tool: ToolName | undefined, profile: Credential
   })
   const secretNames = new Set(controls.filter(control => control.secret).map(control => control.name))
   return { schema: profile.inputSchema, configured, controls, tls: tool ? tlsSection(tool, metadata) : null,
-    identity: Object.fromEntries(['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].map(key => [key, secretNames.has(key) ? null : metadata[key] ?? null])),
-    intro: `Non-secret values are pre-filled. Secrets are never displayed. Leave a secret blank to keep it, or enter a replacement. Changing authentication, mode, kind, tenant, client, origin, organization, App ID, installation ID, token identity, user identity, token kind or client certificate requires new secrets.${tool ? ' Saving keeps native settings and clears cached health.' : ' Saving keeps SSO sign-in disabled.'}` }
+    identity: Object.fromEntries(['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'baseUrl', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].map(key => [key, secretNames.has(key) ? null : metadata[key] ?? null])),
+    intro: `Non-secret values are pre-filled. Secrets are never displayed. Leave a secret blank to keep it, or enter a replacement. Changing authentication, mode, kind, tenant, client, origin, base URL, organization, App ID, installation ID, token identity, user identity, token kind or client certificate requires new secrets.${tool ? ' Saving keeps native settings and clears cached health.' : ' Saving keeps SSO sign-in disabled.'}` }
 }

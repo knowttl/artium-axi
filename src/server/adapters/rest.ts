@@ -86,6 +86,7 @@ export async function boundedFetch(
   url: URL,
   init: { method: string, headers: Record<string, string>, body?: string | Uint8Array, timeoutMs: number, maxResponseBytes: number, signal?: AbortSignal },
 ): Promise<BoundedFetchResult> {
+  if (init.signal?.aborted) throw new ArtiumError('CANCELLED')
   const controller = new AbortController()
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; controller.abort() }, init.timeoutMs)
@@ -158,6 +159,34 @@ function truncateUtf8Safe(text: string, maxBytes: number): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, maxBytes), { stream: true })
 }
 
+function scrubTruncatedText(rawBytes: Buffer, decoded: string, maxBytes: number, forms: readonly string[]): string {
+  let cutText: string
+  try { cutText = new TextDecoder('utf-8', { fatal: true }).decode(rawBytes.subarray(0, maxBytes), { stream: true }) }
+  catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+  const cutIndex = cutText.length
+  let output = ''
+  let position = 0
+  while (position < cutIndex) {
+    let bestIndex = -1
+    let bestLength = 0
+    for (const form of forms) {
+      const found = decoded.indexOf(form, position)
+      if (found === -1 || found >= cutIndex) continue
+      if (bestIndex === -1 || found < bestIndex || (found === bestIndex && form.length > bestLength)) {
+        bestIndex = found
+        bestLength = form.length
+      }
+    }
+    if (bestIndex === -1) {
+      output += decoded.slice(position, cutIndex)
+      break
+    }
+    output += decoded.slice(position, bestIndex) + '[redacted]'
+    position = bestIndex + bestLength
+  }
+  return truncateUtf8Safe(output, maxBytes)
+}
+
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
   const lower = name.toLowerCase()
   for (const existing of Object.keys(headers)) if (existing.toLowerCase() === lower) delete headers[existing]
@@ -216,7 +245,9 @@ export async function executeRestRequest(
     default: assertNever(config.auth)
   }
   const secrets = collectRestSecrets(config.auth)
-  const overlapBytes = secrets.length > 0 ? Math.min(4096, Math.max(0, ...restSecretForms(secrets).map(form => Buffer.byteLength(form, 'utf8')))) : 0
+  const secretForms = secrets.length > 0 ? restSecretForms(secrets) : []
+  const maxSecretFormBytes = secretForms.reduce((max, form) => Math.max(max, Buffer.byteLength(form, 'utf8')), 0)
+  const overlapBytes = Math.min(restAxiDefaults.maxConfiguredResponseBytes, maxSecretFormBytes)
   const fetched = await boundedFetch(new URL(target.url.href), {
     method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes: maxResponseBytes + overlapBytes, signal: options.signal,
   })
@@ -226,14 +257,29 @@ export async function executeRestRequest(
   const contentType = rawContentType === null ? null : scrubRestSecrets(rawContentType, secrets)
   let body: unknown = null
   if (fetched.status !== 204 && target.method !== 'HEAD' && fetched.bytesRead > 0) {
-    const decoder = new TextDecoder('utf-8', { fatal: false })
-    const decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
-    if (!truncated && isJsonContentType(rawContentType)) {
-      try { body = scrubValue(JSON.parse(decoded), secrets) }
-      catch { body = scrubRestSecrets(decoded, secrets) }
+    if (secrets.length > 0) {
+      if (truncated && overlapBytes < maxSecretFormBytes) throw new ArtiumError('SECRET_IN_OUTPUT')
+      let decoded: string
+      try {
+        const decoder = new TextDecoder('utf-8', { fatal: true })
+        decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+      } catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+      if (isJsonContentType(rawContentType)) {
+        if (truncated) throw new ArtiumError('SECRET_IN_OUTPUT')
+        try { body = scrubValue(JSON.parse(decoded), secrets) }
+        catch { throw new ArtiumError('SECRET_IN_OUTPUT') }
+      } else {
+        body = truncated ? scrubTruncatedText(fetched.rawBytes, decoded, maxResponseBytes, secretForms) : scrubRestSecrets(decoded, secrets)
+      }
     } else {
-      const scrubbed = scrubRestSecrets(decoded, secrets)
-      body = truncated ? truncateUtf8Safe(scrubbed, maxResponseBytes) : scrubbed
+      const decoder = new TextDecoder('utf-8', { fatal: false })
+      const decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+      if (!truncated && isJsonContentType(rawContentType)) {
+        try { body = JSON.parse(decoded) }
+        catch { body = decoded }
+      } else {
+        body = truncated ? truncateUtf8Safe(decoded, maxResponseBytes) : decoded
+      }
     }
   }
   const responseHeaders = options.includeHeaders
@@ -372,6 +418,9 @@ export function createRestAdapter(
       const config = parseConfig(store.readCredential(instance))
       validateCallerHeaders(parsed.headers, config.auth)
       const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query })
+      if (context.signal?.aborted) {
+        throw Object.assign(new ArtiumError('CANCELLED'), { instance: instance.name, credentialId: instance.id })
+      }
       const bodyContent = parsed.body?.content ?? ''
       const auditIdentity = {
         userId, delegationId: context.delegationId, tool: 'rest-axi' as const,
