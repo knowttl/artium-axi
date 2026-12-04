@@ -133,19 +133,29 @@ export async function boundedFetch(
   }
 }
 
-export function scrubRestSecrets(text: string, secrets: readonly string[]): string {
-  if (secrets.length === 0) return text
+export function restSecretForms(secrets: readonly string[]): string[] {
   const forms = new Set<string>()
   for (const secret of secrets) {
     const bytes = Buffer.from(secret, 'utf8')
     forms.add(secret); forms.add(bytes.toString('base64')); forms.add(bytes.toString('base64url'))
     forms.add(encodeURIComponent(secret)); forms.add(JSON.stringify(secret).slice(1, -1))
   }
+  return [...forms].filter(form => form.length > 0).sort((a, b) => b.length - a.length)
+}
+
+export function scrubRestSecrets(text: string, secrets: readonly string[]): string {
+  if (secrets.length === 0) return text
   let output = text
-  for (const form of [...forms].sort((a, b) => b.length - a.length)) {
-    if (form.length > 0 && output.includes(form)) output = output.replaceAll(form, '[redacted]')
+  for (const form of restSecretForms(secrets)) {
+    if (output.includes(form)) output = output.replaceAll(form, '[redacted]')
   }
   return output
+}
+
+function truncateUtf8Safe(text: string, maxBytes: number): string {
+  const bytes = Buffer.from(text, 'utf8')
+  if (bytes.length <= maxBytes) return text
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, maxBytes), { stream: true })
 }
 
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
@@ -161,6 +171,10 @@ function isJsonContentType(contentType: string | null): boolean {
 
 function scrubValue(value: unknown, secrets: readonly string[]): unknown {
   if (typeof value === 'string') return scrubRestSecrets(value, secrets)
+  if (typeof value === 'number' && secrets.length > 0) {
+    const asText = String(value)
+    return scrubRestSecrets(asText, secrets) !== asText ? '[redacted]' : value
+  }
   if (Array.isArray(value)) return value.map(item => scrubValue(item, secrets))
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [scrubRestSecrets(k, secrets), scrubValue(v, secrets)]))
@@ -170,6 +184,7 @@ function scrubValue(value: unknown, secrets: readonly string[]): unknown {
 
 function collectStrings(value: unknown, out: string[]): void {
   if (typeof value === 'string') { out.push(value); return }
+  if (typeof value === 'number') { out.push(String(value)); return }
   if (Array.isArray(value)) { for (const item of value) collectStrings(item, out); return }
   if (value !== null && typeof value === 'object') {
     for (const [k, v] of Object.entries(value)) { out.push(k); collectStrings(v, out) }
@@ -200,21 +215,25 @@ export async function executeRestRequest(
     case 'oauth2-client-credentials': throw new ArtiumError('UPSTREAM_AUTH_ERROR', `Auth type ${config.auth.type} is not enabled in this slice.`)
     default: assertNever(config.auth)
   }
-  const fetched = await boundedFetch(new URL(target.url.href), {
-    method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes, signal: options.signal,
-  })
   const secrets = collectRestSecrets(config.auth)
+  const overlapBytes = secrets.length > 0 ? Math.min(4096, Math.max(0, ...restSecretForms(secrets).map(form => Buffer.byteLength(form, 'utf8')))) : 0
+  const fetched = await boundedFetch(new URL(target.url.href), {
+    method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes: maxResponseBytes + overlapBytes, signal: options.signal,
+  })
+  const truncated = fetched.truncated || fetched.bytesRead > maxResponseBytes
+  const reportedBytesRead = Math.min(fetched.bytesRead, maxResponseBytes)
   const rawContentType = fetched.headers.get('content-type')
   const contentType = rawContentType === null ? null : scrubRestSecrets(rawContentType, secrets)
   let body: unknown = null
   if (fetched.status !== 204 && target.method !== 'HEAD' && fetched.bytesRead > 0) {
     const decoder = new TextDecoder('utf-8', { fatal: false })
-    const decoded = fetched.truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
-    if (!fetched.truncated && isJsonContentType(rawContentType)) {
+    const decoded = truncated ? decoder.decode(fetched.rawBytes, { stream: true }) : decoder.decode(fetched.rawBytes)
+    if (!truncated && isJsonContentType(rawContentType)) {
       try { body = scrubValue(JSON.parse(decoded), secrets) }
       catch { body = scrubRestSecrets(decoded, secrets) }
     } else {
-      body = scrubRestSecrets(decoded, secrets)
+      const scrubbed = scrubRestSecrets(decoded, secrets)
+      body = truncated ? truncateUtf8Safe(scrubbed, maxResponseBytes) : scrubbed
     }
   }
   const responseHeaders = options.includeHeaders
@@ -230,7 +249,7 @@ export async function executeRestRequest(
   const envelope: RestCallResponse = {
     status: fetched.status, ok: fetched.status >= 200 && fetched.status < 300, contentType,
     ...(responseHeaders ? { headers: responseHeaders } : {}),
-    truncated: fetched.truncated, bytesRead: fetched.bytesRead, body,
+    truncated, bytesRead: reportedBytesRead, body,
   }
   return { response: envelope, serialized: `${JSON.stringify(envelope)}\n` }
 }
@@ -364,13 +383,26 @@ export function createRestAdapter(
         query: target.query.map(([name, value]) => ({ name, sha256: sha256(value) })),
         bodySha256: sha256(bodyContent), bodyBytes: Buffer.byteLength(bodyContent),
       })
-      const { response, serialized } = await executeRestRequest(target, {
-        config, callerHeaders: parsed.headers,
-        body: parsed.body ? { content: parsed.body.content, isJson: parsed.body.kind === 'json' } : undefined,
-        timeoutMs: parsed.timeoutMs, maxResponseBytes: parsed.maxResponseBytes, includeHeaders: parsed.includeHeaders, signal: context.signal,
-      })
-      context.audit.record({ ...auditIdentity, event: 'raw-api-result', outcome: 'success', upstreamStatus: response.status, exitCode: 0 })
-      return jsonResult(serialized, started, { instance: instance.name, credentialId: instance.id })
+      let executed: { response: RestCallResponse, serialized: string }
+      try {
+        executed = await executeRestRequest(target, {
+          config, callerHeaders: parsed.headers,
+          body: parsed.body ? { content: parsed.body.content, isJson: parsed.body.kind === 'json' } : undefined,
+          timeoutMs: parsed.timeoutMs, maxResponseBytes: parsed.maxResponseBytes, includeHeaders: parsed.includeHeaders, signal: context.signal,
+        })
+      } catch (error) {
+        context.audit.record({ ...auditIdentity, event: 'raw-api-result', outcome: 'failure', upstreamStatus: null, exitCode: 1 })
+        if (isWrite && error instanceof ArtiumError && (error.code === 'UPSTREAM_TIMEOUT' || error.code === 'CANCELLED')) {
+          throw Object.assign(
+            new ArtiumError('UNKNOWN_OUTCOME', 'The REST write timed out or was cancelled after dispatch; upstream state may have changed.',
+              'Check current upstream state with a read before deciding whether to send the write again. Do not blindly replay.'),
+            { instance: instance.name, credentialId: instance.id },
+          )
+        }
+        throw error instanceof Error ? Object.assign(error, { instance: instance.name, credentialId: instance.id }) : error
+      }
+      context.audit.record({ ...auditIdentity, event: 'raw-api-result', outcome: 'success', upstreamStatus: executed.response.status, exitCode: 0 })
+      return jsonResult(executed.serialized, started, { instance: instance.name, credentialId: instance.id })
     },
   }
   return adapter

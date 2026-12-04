@@ -56,6 +56,11 @@ let adapterInstance: ReturnType<typeof createRestAdapter>
 let upstreamHits: UpstreamRecord[] = []
 let createdItems = new Map<string, { id: string, name: string }>()
 let nextItemId = 1
+let slowWriteCount = 0
+let holdArrived: ServerResponse[] = []
+let holdClosed = 0
+let onHoldArrived: (() => void) | undefined
+let onHoldClosed: (() => void) | undefined
 
 function runArtiumCli(args: string[], stdinText?: string, envOverride: NodeJS.ProcessEnv = cliEnv): Promise<CliOutput> {
   return new Promise(resolve => {
@@ -93,7 +98,7 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
     reply.writeHead(item ? 200 : 404, { 'content-type': 'application/json' })
     reply.end(JSON.stringify(item ?? { error: 'item_not_found' })); return
   }
-  if (method === 'POST' && url === '/v1/raw-echo') {
+  if (method === 'POST' && url.startsWith('/v1/raw-echo')) {
     reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); reply.end(`echo:${bodyText}`); return
   }
   if (method === 'GET' && url === '/v1/public') {
@@ -115,7 +120,24 @@ async function handleUpstream(request: IncomingMessage, reply: ServerResponse): 
   if (method === 'GET' && url === '/v1/echo') {
     const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
     reply.writeHead(200, { 'content-type': 'application/json' })
-    reply.end(JSON.stringify({ raw: request.headers.authorization ?? '', base64: Buffer.from(token, 'utf8').toString('base64'), urlEncoded: encodeURIComponent(token) }))
+    reply.end(JSON.stringify({ raw: request.headers.authorization ?? '', statusNumber: 200, base64: Buffer.from(token, 'utf8').toString('base64'), urlEncoded: encodeURIComponent(token) }))
+    return
+  }
+  if (method === 'GET' && url === '/v1/split-secret') {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer\s+/i, '')
+    reply.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+    reply.end(`${'x'.repeat(55)}${token}${'y'.repeat(40)}`)
+    return
+  }
+  if (method === 'POST' && url === '/v1/slow-write') {
+    slowWriteCount++
+    reply.once('close', () => { reply.destroy() })
+    return
+  }
+  if (method === 'GET' && url === '/v1/hold') {
+    holdArrived.push(reply)
+    onHoldArrived?.()
+    reply.once('close', () => { if (!reply.writableEnded) { holdClosed++; onHoldClosed?.() } })
     return
   }
   if (method === 'GET' && url === '/v1/redirect') {
@@ -157,12 +179,13 @@ beforeAll(async () => {
   const boundedApi = store.createInstance('rest-axi', { name: 'bounded-api', description: 'Bounded response API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' }, maxResponseBytes: 1024 }, actor, now)
   const readonlyApi = store.createInstance('rest-axi', { name: 'readonly-api', description: 'Read-only API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
   const numericTokenApi = store.createInstance('rest-axi', { name: 'numeric-token-api', description: 'Numeric bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: '200' } }, actor, now)
+  const boundedAuthApi = store.createInstance('rest-axi', { name: 'bounded-auth-api', description: 'Bounded bearer API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'bearer', token: bearerSecret }, maxResponseBytes: 64 }, actor, now)
   const disabledApi = store.createInstance('rest-axi', { name: 'disabled-api', description: 'Disabled API' }, { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } }, actor, now)
   store.setInstanceFlags('rest-axi', 'disabled-api', { enabled: false }, disabledApi.id, disabledApi.revision, actor, now + 1)
 
   db.exec("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'rest-axi'")
   const grantStmt = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-  for (const granted of [apiA, noneApi, filteredApi, boundedApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
+  for (const granted of [apiA, noneApi, filteredApi, boundedApi, boundedAuthApi, readonlyApi, numericTokenApi, disabledApi]) grantStmt.run('synthetic-role', 'rest-axi', granted.id)
 
   runner = await Runner.create(join(directory, 'calls'))
   const serverEnv: NodeJS.ProcessEnv = { ARTIUM_ALLOW_INSECURE_HTTP: '1' }
@@ -189,7 +212,7 @@ beforeAll(async () => {
   expect((await runArtiumCli(['login', '--username', 'synthetic-user', '--password-stdin'], 'CANARY-local-password')).exitCode).toBe(0)
 })
 
-beforeEach(() => { upstreamHits = []; createdItems = new Map(); nextItemId = 1; db.exec('DELETE FROM audit') })
+beforeEach(() => { upstreamHits = []; createdItems = new Map(); nextItemId = 1; slowWriteCount = 0; holdArrived = []; holdClosed = 0; onHoldArrived = undefined; onHoldClosed = undefined; db.exec('DELETE FROM audit') })
 afterAll(async () => { await app?.close(); httpsServer?.close(); upstreamServer?.close(); if (db?.open) db.close(); rmSync(directory, { recursive: true, force: true }) })
 
 test('AC-001 / CC-007: list returns only enabled granted instances and omits ungranted or disabled instances', async () => {
@@ -390,32 +413,57 @@ test('readOnly instance blocks writes before dispatch while allowing reads', asy
   expect(upstreamHits).toHaveLength(1)
 })
 
-test('inline query values are redacted across all audit rows', async () => {
+test('inline query values are redacted across all audit rows including upload records', async () => {
   const inlineSecret = 'CANARY-inline-query-val-42'
-  const result = await runArtiumCli(['rest-axi', 'call', 'filtered-api', 'GET', `/items?limit=5&secret=${inlineSecret}`])
+  const uploadFile = join(directory, 'inline-upload.txt')
+  writeFileSync(uploadFile, 'upload-body', 'utf8')
+  const result = await runArtiumCli(['rest-axi', 'call', 'none-api', 'POST', `/raw-echo?secret=${inlineSecret}`, '-f', uploadFile])
   expect(result.exitCode).toBe(0)
-  const allAudit = JSON.stringify(db.prepare('SELECT * FROM audit').all())
-  expect(allAudit).not.toContain(inlineSecret)
+  const rows = db.prepare('SELECT event, arguments FROM audit').all() as Array<{ event: string, arguments: string | null }>
+  expect(rows.some(row => row.event === 'upload')).toBe(true)
+  expect(JSON.stringify(rows)).not.toContain(inlineSecret)
 })
 
-test('flag-shaped body values are passed verbatim without rewriting, file staging or stdin capture', async () => {
-  for (const literal of ['-f', '--stdin', '--file']) {
+test('flag-shaped body values including --help and -h are passed verbatim without rewriting, help, file staging or stdin capture', async () => {
+  for (const literal of ['-f', '--stdin', '--file', '--help', '-h']) {
     const result = await runArtiumCli(['rest-axi', 'call', 'none-api', 'POST', '/raw-echo', '--body', literal], 'UNEXPECTED-STDIN')
     expect(result.exitCode).toBe(0)
     expect((JSON.parse(result.stdout) as { body: string }).body).toBe(`echo:${literal}`)
   }
 })
 
-test('numeric bearer token matching HTTP status is redacted from upstream data without corrupting JSON envelope', async () => {
+test('numeric bearer token matching HTTP status is redacted from string and numeric JSON body values without corrupting envelope', async () => {
   const result = await runArtiumCli(['rest-axi', 'call', 'numeric-token-api', 'GET', '/echo'])
   expect(result.exitCode).toBe(0)
-  const parsed = JSON.parse(result.stdout) as { status: number, ok: boolean, body: { raw: string } }
+  const parsed = JSON.parse(result.stdout) as { status: number, ok: boolean, body: { raw: string, statusNumber: unknown } }
   expect(parsed.status).toBe(200)
   expect(parsed.ok).toBe(true)
   expect(parsed.body.raw).toContain('[redacted]')
+  expect(parsed.body.statusNumber).toBe('[redacted]')
 })
 
-test('admin credential editor shape and environment-aware save route accept http:// none and bearer instances', async () => {
+test('truncated response never leaks a split bearer secret prefix across maxResponseBytes', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'bounded-auth-api', 'GET', '/split-secret'])
+  expect(result.exitCode).toBe(0)
+  const parsed = JSON.parse(result.stdout) as { truncated: boolean, bytesRead: number, body: string }
+  expect(parsed.truncated).toBe(true)
+  expect(parsed.bytesRead).toBe(64)
+  expect(result.stdout).not.toContain(bearerSecret.slice(0, 8))
+})
+
+test('write timeout after upstream mutation returns UNKNOWN_OUTCOME without replay advice and records raw-api-result failure', async () => {
+  const result = await runArtiumCli(['rest-axi', 'call', 'api-a', 'POST', '/slow-write', '--json', '{"a":1}', '--timeout', '100'])
+  expect(result.exitCode).toBe(1)
+  expect(slowWriteCount).toBe(1)
+  const err = decode(result.stdout) as { error: { code: string, next: string } }
+  expect(err.error.code).toBe('UNKNOWN_OUTCOME')
+  expect(err.error.next.toLowerCase()).not.toContain('retry')
+  const rows = db.prepare("SELECT event, instance, outcome FROM audit WHERE tool = 'rest-axi'").all() as Array<{ event: string, instance: string | null, outcome: string }>
+  expect(rows.some(row => row.event === 'raw-api-result' && row.instance === 'api-a' && row.outcome === 'failure')).toBe(true)
+  expect(rows.some(row => row.event === 'run-terminal' && row.instance === 'api-a' && row.outcome === 'UNKNOWN_OUTCOME')).toBe(true)
+})
+
+test('admin credential save preserves route restrictions and retains auth only for same baseUrl', async () => {
   const editor = credentialEditor('rest-axi', editorProfile('rest-axi'), {}, false)
   expect(editor.controls.map(control => ({ name: control.name, dataType: control.dataType, secret: control.secret }))).toEqual([
     { name: 'auth', dataType: 'json', secret: true },
@@ -425,21 +473,52 @@ test('admin credential editor shape and environment-aware save route accept http
   const session = JSON.parse(readFileSync(join(directory, 'config', 'artium-axi', 'session.json'), 'utf8')) as { accessToken: string }
   const ticket = issueRecentAuthTicket(db, session.accessToken)
   const toolRow = db.prepare("SELECT revision FROM tools WHERE name = 'rest-axi'").get() as { revision: number }
-  const created = await app.inject({
-    method: 'POST',
-    url: '/v1/admin/tools/rest-axi/instances',
-    headers: { authorization: `Bearer ${session.accessToken}`, 'x-artium-reauth-ticket': ticket.ticket, 'content-type': 'application/json' },
-    payload: {
-      name: 'admin-http-api',
-      description: 'Created via admin API',
-      expectedToolRevision: toolRow.revision,
-      value: { baseUrl: `${upstreamOrigin}/v1`, auth: { type: 'none' } },
-    },
+  const filteredRow = db.prepare("SELECT id, revision FROM credentials WHERE tool = 'rest-axi' AND name = 'filtered-api'").get() as { id: string, revision: number }
+  const headers = { authorization: `Bearer ${session.accessToken}`, 'x-artium-reauth-ticket': ticket.ticket, 'content-type': 'application/json' }
+  const savedSame = await app.inject({
+    method: 'PATCH', url: '/v1/admin/tools/rest-axi/instances/filtered-api/credential', headers,
+    payload: { expectedId: filteredRow.id, expectedRevision: filteredRow.revision, expectedToolRevision: toolRow.revision, value: { baseUrl: `${upstreamOrigin}/v1` } },
   })
-  expect(created.statusCode).toBe(200)
-  const saved = created.json() as { id: string }
-  db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('synthetic-role', 'rest-axi', ?)").run(saved.id)
-  const callResult = await runArtiumCli(['rest-axi', 'call', 'admin-http-api', 'GET', '/public'])
-  expect(callResult.exitCode).toBe(0)
-  expect((JSON.parse(callResult.stdout) as { body: { public: boolean } }).body.public).toBe(true)
+  expect(savedSame.statusCode).toBe(200)
+  const stillBlocked = await runArtiumCli(['rest-axi', 'call', 'filtered-api', 'GET', '/items/secret'])
+  expect(stillBlocked.exitCode).toBe(1)
+  expect((decode(stillBlocked.stdout) as { error: { code: string } }).error.code).toBe('ROUTE_BLOCKED')
+  const updatedRow = db.prepare("SELECT id, revision FROM credentials WHERE tool = 'rest-axi' AND name = 'filtered-api'").get() as { id: string, revision: number }
+  const changedUrl = await app.inject({
+    method: 'PATCH', url: '/v1/admin/tools/rest-axi/instances/filtered-api/credential', headers,
+    payload: { expectedId: updatedRow.id, expectedRevision: updatedRow.revision, expectedToolRevision: toolRow.revision, value: { baseUrl: `${upstreamOrigin}/v2` } },
+  })
+  expect(changedUrl.statusCode).toBe(400)
+})
+
+test('REST calls use Runner.runManaged for concurrency limits and shutdown cancellation', async () => {
+  holdArrived = []
+  holdClosed = 0
+  const localRunner = await Runner.create(join(directory, 'managed-calls'))
+  const localStore = createCredentialStore(db, new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }))
+  const localApp = createApp({ db, audit: new Audit(db), runner: localRunner, credentialStore: localStore, resolver: new SharedIdentityResolver(localStore, db), adapters: [createRestAdapter(db, localStore, { ARTIUM_ALLOW_INSECURE_HTTP: '1' })], environment: { ARTIUM_ALLOW_INSECURE_HTTP: '1' } })
+  await localApp.ready()
+  try {
+    const session = JSON.parse(readFileSync(join(directory, 'config', 'artium-axi', 'session.json'), 'utf8')) as { accessToken: string }
+    const headers = { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json' }
+    const arrivedAll = new Promise<void>(resolve => { onHoldArrived = () => { if (holdArrived.length === 4) resolve() } })
+    const closedAll = new Promise<void>(resolve => { onHoldClosed = () => { if (holdClosed >= 4) resolve() } })
+    const pending = Array.from({ length: 4 }, () => localApp.inject({
+      method: 'POST', url: '/v1/tools/rest-axi/run', headers,
+      payload: { args: ['call', 'none-api', 'GET', '/hold'] },
+    }))
+    await arrivedAll
+    const overflow = await localApp.inject({
+      method: 'POST', url: '/v1/tools/rest-axi/run', headers,
+      payload: { args: ['call', 'none-api', 'GET', '/hold'] },
+    })
+    expect(overflow.statusCode).toBe(429)
+    expect((overflow.json() as { error: { code: string } }).error.code).toBe('TOO_MANY_CALLS')
+    await localRunner.shutdown()
+    await closedAll
+    const responses = await Promise.all(pending)
+    for (const response of responses) expect((response.json() as { error: { code: string } }).error.code).toBe('CANCELLED')
+  } finally {
+    await localApp.close()
+  }
 })

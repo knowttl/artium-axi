@@ -256,35 +256,40 @@ export async function runTool<Credential>(
       if (resolutionFailure) throw resolutionFailure.error
       if (isRestAdapter(adapter)) {
         let restMeta: { instance?: string, credentialId?: string } = {}
-        const executed = await observe(async () => {
-          const outcome = await adapter.execute(args, userId, input, {
-            requestId: context.requestId,
-            clientAddress: context.clientAddress,
-            delegationId,
-            delegation: delegation ?? null,
-            delegationReadOnly: readOnly,
-            signal: context.signal,
-            audit,
+        try {
+          const executed = await observe(() => runner.runManaged(identity.userId, context.signal, async admittedSignal => {
+            const outcome = await adapter.execute(args, userId, input, {
+              requestId: context.requestId,
+              clientAddress: context.clientAddress,
+              delegationId,
+              delegation: delegation ?? null,
+              delegationReadOnly: readOnly,
+              signal: admittedSignal,
+              audit,
+            })
+            restMeta = { instance: outcome.instance, credentialId: outcome.credentialId }
+            return outcome
+          }, !!delegationId))
+          recordTerminal({
+            ...identity,
+            credentialId: restMeta.credentialId ?? identity.credentialId,
+            instance: restMeta.instance ?? identity.instance,
+            event: 'run-terminal',
+            action: 'unknown',
+            outcome: 'completed',
+            exitCode: executed.exitCode,
+            errorCode: null,
+            durationMs: executed.durationMs,
+            outputBytes: executed.outputBytes,
           })
-          restMeta = { instance: outcome.instance, credentialId: outcome.credentialId }
-          return outcome
-        })
-        const restIdentity = {
-          ...identity,
-          credentialId: restMeta.credentialId ?? identity.credentialId,
-          instance: restMeta.instance ?? identity.instance,
+          return { ...executed, instance: restMeta.instance }
+        } catch (error) {
+          if (error && typeof error === 'object') {
+            if ('instance' in error && typeof error.instance === 'string') identity.instance = error.instance
+            if ('credentialId' in error && typeof error.credentialId === 'string') identity.credentialId = error.credentialId
+          }
+          throw error
         }
-        recordTerminal({
-          ...restIdentity,
-          event: 'run-terminal',
-          action: 'unknown',
-          outcome: 'completed',
-          exitCode: executed.exitCode,
-          errorCode: null,
-          durationMs: executed.durationMs,
-          outputBytes: executed.outputBytes,
-        })
-        return { ...executed, instance: restMeta.instance }
       }
       const prepared = adapter.prepareForCaller ? await adapter.prepareForCaller(args, userId, input)
         : await adapter.prepare(args, reference!, input, { rawReadWrites })

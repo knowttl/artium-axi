@@ -195,19 +195,23 @@ function parseHeaderFlag(raw: string): [string, string] {
 }
 
 export function parseRestArgs(args: readonly string[], input?: RunInput): ParsedRestCommand {
-  if (args.length === 0 || args[0] === 'help' || args.includes('--help') || args.includes('-h')) return { command: 'help' }
+  if (args.length === 0 || args[0] === 'help' || args[0] === '--help' || args[0] === '-h') return { command: 'help' }
   const subcommand = args[0]
   if (subcommand === 'list') {
+    if (args.slice(1).some(arg => arg === '--help' || arg === '-h')) return { command: 'help' }
     if (args.length !== 1 || input?.stdin !== undefined || (input?.files?.length ?? 0) > 0) throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi list')
     return { command: 'list' }
   }
   if (subcommand === 'describe') {
+    if (args.slice(1).some(arg => arg === '--help' || arg === '-h')) return { command: 'help' }
     if (args.length !== 2 || input?.stdin !== undefined || (input?.files?.length ?? 0) > 0) throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi describe <instance>')
     const instance = instanceNameSchema.safeParse(args[1])
     if (!instance.success) throw new ArtiumError('INVALID_INPUT', 'Invalid instance name.')
     return { command: 'describe', instance: instance.data }
   }
-  if (subcommand !== 'call' || args.length < 4) throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi call <instance> <METHOD> <path> [flags]')
+  if (subcommand !== 'call') throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi call <instance> <METHOD> <path> [flags]')
+  if (args.slice(1, 4).some(arg => arg === '--help' || arg === '-h')) return { command: 'help' }
+  if (args.length < 4) throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi call <instance> <METHOD> <path> [flags]')
   const parsedInstance = instanceNameSchema.safeParse(args[1])
   if (!parsedInstance.success) throw new ArtiumError('INVALID_INPUT', 'Invalid instance name.')
   const upperMethod = args[2].toUpperCase()
@@ -227,6 +231,7 @@ export function parseRestArgs(args: readonly string[], input?: RunInput): Parsed
       if (index + 1 >= args.length) throw new ArtiumError('INVALID_INPUT', `Missing value for ${flag}.`)
       return args[++index]
     }
+    if (token === '--help' || token === '-h') return { command: 'help' }
     if (token === '-q' || token === '--query') query.push(parseQueryFlag(nextValue(token)))
     else if (token.startsWith('--query=')) query.push(parseQueryFlag(token.slice(8)))
     else if (token === '-H' || token === '--header') headers.push(parseHeaderFlag(nextValue(token)))
@@ -271,6 +276,19 @@ export function parseRestArgs(args: readonly string[], input?: RunInput): Parsed
 }
 
 const restValueFlags = new Set(['-q', '--query', '-H', '--header', '-d', '--body', '--json', '-f', '--file', '--timeout', '--max-bytes'])
+
+export function hasRestHelpFlag(args: readonly string[]): boolean {
+  if (args.length === 0 || args[0] === 'help' || args[0] === '--help' || args[0] === '-h') return true
+  if (args[0] === 'list' || args[0] === 'describe') return args.slice(1).some(arg => arg === '--help' || arg === '-h')
+  if (args[0] !== 'call') return false
+  if (args.slice(1, 4).some(arg => arg === '--help' || arg === '-h')) return true
+  for (let index = 4; index < args.length; index++) {
+    const token = args[index]
+    if (token === '--help' || token === '-h') return true
+    if (restValueFlags.has(token)) index++
+  }
+  return false
+}
 
 export function scanRestCallCliInput(original: readonly string[]): {
   args: string[]

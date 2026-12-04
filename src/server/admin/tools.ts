@@ -591,11 +591,16 @@ export function registerToolAdmin(app: FastifyInstance, db: Database.Database, a
       let next = value
       const stored = reference ? credentialStore().readCredential(reference) as Record<string, unknown> : {}
       if (saving) {
-        const sameIdentity = ['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].every(key => stored[key] === value[key])
+        const sameIdentity = tool === 'rest-axi'
+          ? stored.baseUrl === value.baseUrl
+          : ['mode', 'kind', 'auth', 'tenantId', 'clientId', 'origin', 'org', 'appId', 'installationId', 'tokenId', 'userId', 'tokenKind', 'clientCertificate'].every(key => stored[key] === value[key])
         const secrets = credentialProfiles[tool]?.fields().filter(field => field.schema['x-secret'] && field.schema['x-ephemeral'] !== true)
           .map(field => field.name) ?? legacySecretFields[tool]
         const retained = sameIdentity ? Object.fromEntries(secrets.filter(key => Object.hasOwn(stored, key)).map(key => [key, stored[key]])) : {}
-        next = parse(schemaFor(tool), { ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }) as Record<string, unknown>
+        const preserved = tool === 'rest-axi'
+          ? Object.fromEntries(Object.entries(stored).filter(([key]) => !['baseUrl', 'auth'].includes(key)))
+          : {}
+        next = parse(schemaFor(tool), { ...preserved, ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }) as Record<string, unknown>
       }
       const { credential, settings: suppliedSettings } = splitSettings(tool, next)
       const settings = name === undefined ? suppliedSettings : current.nativeSettings
