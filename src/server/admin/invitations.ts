@@ -6,7 +6,6 @@ import { z } from 'zod'
 import { adminInvitationRoutes, adminInvitationSchema, adminUserParamsSchema, type toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
-import { browserCookie } from '../auth/browser.js'
 import { hashToken } from '../auth/tokens.js'
 import { adminRead } from './forms.js'
 import { describe } from './design/status.js'
@@ -99,8 +98,8 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
   })
 
   app.get('/admin/invitations', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const { userId, sheet: open, ...query } = parse(adminInvitationRoutes.list.input.extend({ userId: z.string().min(1).optional(),
       sheet: z.string().regex(/^(new-invitation|resend-.+)$/).optional() }), request.query)
     const user = userId ? localUser(userId) : null

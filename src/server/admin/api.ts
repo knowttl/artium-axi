@@ -123,7 +123,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     parse(adminUserRoutes.sessions.input, request.query)
     readUser(id)
     const currentFamily = !request.headers.authorization && request.cookies[browserCookie]
-      ? shell.services.readBrowserSession(request.cookies[browserCookie]!).family_id : null
+      ? shell.services.readBrowserSession(request).family_id : null
     return listUserSessions(db, id, currentFamily)
   } })
   app.route({ method: adminUserRoutes.revokeSession.method, url: adminUserRoutes.revokeSession.path, handler: async request => {

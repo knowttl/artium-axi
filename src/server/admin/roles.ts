@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
 import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { browserCookie } from '../auth/browser.js'
 import { describe, rawApiModeWords, toolProducts, toolState } from './design/status.js'
 import { initials } from './chrome.js'
 import { adminRead, lastChange } from './forms.js'
@@ -18,8 +17,8 @@ function roleCounts(db: Database.Database, table: 'user_roles' | 'role_rules' | 
 export function registerRolesPages(shell: BrowserShell, db: Database.Database): void {
   const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin/roles', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     // `sheet` is the no-JavaScript view of the New role sheet, rendered open; `dialog` is the link from before the sheet and redirects to it.
     const { dialog, sheet: open, ...filters } = request.query as Record<string, unknown>
     const query = adminRoleRoutes.list.input.safeParse(filters)
@@ -43,8 +42,8 @@ export function registerRolesPages(shell: BrowserShell, db: Database.Database): 
   })
 
   app.get('/admin/roles/:id', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     // `sheet` is the no-JavaScript view of the Rename role sheet, rendered open.
     const { sheet: open, ...filters } = request.query as Record<string, unknown>
     const params = adminUserParamsSchema.safeParse(request.params)

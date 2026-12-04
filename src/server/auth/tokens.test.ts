@@ -4,7 +4,7 @@ import { migrate } from '../store/db.js'
 import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, revokeUserSessions, verifyAccessFamily, verifyAccessToken, verifyPasswordToken, verifyPrincipal } from './tokens.js'
 import { Audit } from '../audit/audit.js'
 import { issueTestAccessToken } from '../../../test/fixtures/tokens.js'
-import { createBrowserSession } from './sessions.js'
+import { browserCookie, createBrowserSession } from './sessions.js'
 import { createServerShell } from '../shell.js'
 
 let db: Database.Database
@@ -91,8 +91,10 @@ test('browser sessions cannot use a delegated family', async () => {
     VALUES ('delegation', 'synthetic-user', 'synthetic-hash', 'Synthetic', '{}', 1, 1, ?, ?)`).run(now, now + 10000)
   db.exec("UPDATE session_families SET delegation_id = 'delegation'")
   const shell = createServerShell({ db, audit: new Audit(db, Date.now, () => {}), environment: {} }).installBrowserSecurity()
+  shell.mount({ name: 'session-probe', prefixes: ['/admin/session'], register(s) { s.app.get('/admin/session', async r => s.services.readBrowserSession(r, now)) } })
   try {
-    expect(() => shell.services.readBrowserSession(session.id, now)).toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
+    const res = await shell.app.inject({ method: 'GET', url: '/admin/session', headers: { cookie: `${browserCookie}=${session.id}` } })
+    expect(res.json().error.code).toBe('DELEGATED_SCOPE_DENIED')
   } finally { await shell.app.close() }
 })
 

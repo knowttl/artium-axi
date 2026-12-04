@@ -5,7 +5,6 @@ import { adminToolRoutes, nativeSettingsSchemas, toolSchema } from '../../shared
 import { ArtiumError } from '../../shared/errors.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
 import operationCatalogue from '../../../tools/inventories/write-operations.json' with { type: 'json' }
-import { browserCookie } from '../auth/browser.js'
 import { adminRead } from './forms.js'
 import { editorProfile } from './credential-form.js'
 import { instancesPanel, readInstanceRows, registerInstancePages } from './instances.js'
@@ -74,12 +73,12 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database,
   const roleCounts = () => new Map((db.prepare('SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[])
     .map(row => [row.tool, row.count]))
   app.get('/admin/credentials', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
+    requireBrowserAdmin(request, false)
     return reply.redirect('/admin/tools')
   })
   app.get('/admin/tools', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const { tools } = await adminRead(app, request, '/v1/admin/tools', adminToolRoutes.list.response)
     const instances = await Promise.all(tools.map(tool => readInstanceRows(app, request, db, tool)))
     const roles = roleCounts()
@@ -110,8 +109,8 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database,
     }, current, 'Each tool starts off. Connect it, test it, enable it, then grant it to a role.')
   })
   app.get('/admin/tools/:tool', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const parsed = toolSchema.safeParse((request.params as { tool: string }).tool)
     if (!parsed.success) throw new ArtiumError('NOT_FOUND')
     const query = request.query as { tab?: string, q?: unknown, show?: string, sheet?: string }

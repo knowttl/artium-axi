@@ -7,7 +7,6 @@ import { adminProviderRoutes, adminProviderSchema, adminRoleRuleRoutes, adminUse
 import { ArtiumError } from '../../shared/errors.js'
 import { CredentialProfile } from '../adapters/credential-profile.js'
 import type { Audit } from '../audit/audit.js'
-import { browserCookie } from '../auth/browser.js'
 import { entraCredential } from '../auth/entra-credential.js'
 import { oidcCredential } from '../auth/oidc-credential.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
@@ -166,8 +165,8 @@ export function registerProviderAdmin(shell: BrowserShell, db: Database.Database
   })
 
   for (const path of ['/admin/settings/sign-in', '/admin/settings/sign-in/:id', '/admin/settings/sign-in/:id/matches/:ruleId']) app.get(path, async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const { providers } = await adminRead(app, request, adminProviderRoutes.list.path, adminProviderRoutes.list.response)
     const id = (request.params as { id?: string }).id
     const csrf = reply.generateCsrf()

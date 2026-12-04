@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { seedToolUser } from '../../../test/fixtures/tokens.js'
-import { createBrowserSession } from '../auth/sessions.js'
+import { browserCookie, createBrowserSession } from '../auth/sessions.js'
 import { Audit } from '../audit/audit.js'
 import { createServerShell } from '../shell.js'
 import { checkToolPolicy } from '../policy/policy.js'
@@ -87,8 +87,6 @@ test('upgrades a copy of a populated pre-SSO store atomically and safely reruns'
       .toEqual({ authentication_method: null, provider_id: null, subject: null })
     expect(db.prepare('SELECT user_id, role_id, origin FROM user_roles').all())
       .toEqual([{ user_id: 'synthetic-development-user', role_id: 'synthetic-role', origin: 'direct' }])
-    const shell = createServerShell({ db, audit: new Audit(db, Date.now, () => {}), environment: {} }).installBrowserSecurity()
-    try { expect(shell.services.readBrowserSession(session.id).user_id).toBe('synthetic-development-user') } finally { await shell.app.close() }
     expect(() => checkToolPolicy(db, 'synthetic-development-user', 'falcon-axi')).not.toThrow()
     const migrated = createCredentialStore(db, provider)
     expect(migrated.readCredential(migrated.findCredential('falcon-axi')!)).toEqual({ clientSecret: 'CANARY-preserved' })
@@ -97,6 +95,9 @@ test('upgrades a copy of a populated pre-SSO store atomically and safely reruns'
     migrate(db)
     validateSchema(db)
     expect(snapshot(db)).toMatchObject(previous)
+    const shell = createServerShell({ db, audit: new Audit(db, Date.now, () => {}), environment: {} }).installBrowserSecurity()
+    shell.mount({ name: 'session-probe', prefixes: ['/admin/session'], register(s) { s.app.get('/admin/session', async r => s.services.readBrowserSession(r)) } })
+    try { expect((await shell.app.inject({ method: 'GET', url: '/admin/session', headers: { cookie: `${browserCookie}=${session.id}` } })).json().user_id).toBe('synthetic-development-user') } finally { await shell.app.close() }
     expect(db.pragma('foreign_key_check')).toEqual([])
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1)
     expect(snapshot(original)).toEqual(previous)

@@ -2,8 +2,10 @@ import argon2 from 'argon2'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Audit } from '../audit/audit.js'
+import { createServerShell } from '../shell.js'
 import { migrate } from '../store/db.js'
 import { LocalAuthProvider, hashPassword } from './local.js'
+import { browserCookie, createBrowserSession } from './sessions.js'
 import { issueLoginTokens, verifyAccessToken } from './tokens.js'
 import { issueTestAccessToken } from '../../../test/fixtures/tokens.js'
 
@@ -180,4 +182,29 @@ test('audit failure rolls back the password and revocations', async () => {
     { requestId: 'synthetic-change', clientAddress: null })).rejects.toMatchObject({ code: 'AUDIT_UNAVAILABLE' })
   expect(db.prepare('SELECT password_hash FROM users WHERE id = ?').get('synthetic-user')).toEqual({ password_hash: hash })
   expect(verifyAccessToken(db, token)).toBe('synthetic-user')
+})
+
+test('browser password change rejects when the session is revoked between the initial proof check and the write', async () => {
+  const hash = await account(1)
+  const audit = new Audit(db, Date.now, () => {})
+  const shell = createServerShell({ db, audit, environment: {} }).installBrowserSecurity()
+  shell.mount({ name: 'password-revocation-probe', prefixes: ['/admin/csrf', '/password'], register(s) {
+    s.app.get('/admin/csrf', async (_r, reply) => ({ csrf: reply.generateCsrf() }))
+    s.app.post('/password', async request => {
+      const changing = provider.changePassword('synthetic-user', undefined, 'CANARY-new-password', audit,
+        { requestId: request.id, clientAddress: request.ip }, Date.now(), { shell: s, request })
+      db.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = 'synthetic-user'").run(Date.now())
+      await changing
+      return { ok: true }
+    })
+  } })
+  try {
+    const csrfRes = await shell.app.inject({ method: 'GET', url: '/admin/csrf' })
+    const csrfCookie = csrfRes.cookies.find(c => c.name === '_csrf')!.value
+    const session = createBrowserSession(db, 'synthetic-user', csrfCookie)
+    const res = await shell.app.inject({ method: 'POST', url: '/password', headers: { cookie: `${browserCookie}=${session.id}; _csrf=${csrfCookie}`, origin: 'http://localhost:80' }, payload: { _csrf: csrfRes.json().csrf } })
+    expect(res.statusCode).toBe(401)
+    expect(res.json().error.code).toBe('TOKEN_INVALID')
+    expect(db.prepare('SELECT password_hash, must_change FROM users WHERE id = ?').get('synthetic-user')).toEqual({ password_hash: hash, must_change: 1 })
+  } finally { await shell.app.close() }
 })

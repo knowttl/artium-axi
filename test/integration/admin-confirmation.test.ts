@@ -283,7 +283,8 @@ test.each([
     INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag)
       VALUES ('instance-id', 'falcon-axi', 'instance-one', 1, 'synthetic', zeroblob(12), X'00', zeroblob(16))`)
   const session = headers.cookie!.split(`${browserCookie}=`)[1]!.split(';')[0]!
-  const confirmation = mintConfirmation(shell.services.readBrowserSession(session).id, method, url, name)
+  const sessionId = (await app.inject({ method: 'GET', url: '/reauth?status=1', headers: { cookie: `${browserCookie}=${session}` } })).json().sessionId
+  const confirmation = mintConfirmation(sessionId, method, url, name)
   const request = (typed: string) => app.inject({ method, url, headers, payload: { _csrf: csrf, ...payload, _confirm: confirmation, _confirmName: typed } })
   const wrong = await request('wrong-name')
   expect([wrong.statusCode, wrong.json().error.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])

@@ -1,12 +1,14 @@
 import argon2 from 'argon2'
 import type Database from 'better-sqlite3'
+import type { FastifyRequest } from 'fastify'
 import { passwordSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { passwordDefaults } from '../config.js'
+import type { BrowserShell } from '../shell.js'
 import type { AuthProvider } from './auth-provider.js'
 import { revokeUserSessions, verifyPasswordToken } from './tokens.js'
-import { recentBrowserAuth, type BrowserSession } from './sessions.js'
+import { recentBrowserAuth } from './sessions.js'
 
 const dummyHash = '$argon2id$v=19$m=65536,p=1,t=3$vNZ3Sa+H+g+67iTEmnJxbQ$4dkx0/sgcEmrkpSfYhnbOS9a/6SskDG33I0aMQmBdCI'
 let activeHashes = 0
@@ -66,7 +68,7 @@ export class LocalAuthProvider implements AuthProvider {
   }
 
   async changePassword(userId: string, currentPassword: string | undefined, newPassword: string, audit: Audit,
-    context: { requestId: string, clientAddress: string | null }, now = Date.now(), proof?: string | { readSession: () => BrowserSession }): Promise<void> {
+    context: { requestId: string, clientAddress: string | null }, now = Date.now(), proof?: string | { shell: BrowserShell, request: FastifyRequest }): Promise<void> {
     const user = this.readUser(userId)
     localAuthenticationMethod(this.db, userId)
     const verifyProof = () => {
@@ -76,7 +78,8 @@ export class LocalAuthProvider implements AuthProvider {
         return { restricted: token.type === 'password-change', recent: false }
       }
       if (proof) {
-        const session = proof.readSession()
+        if (proof.shell.services.db !== this.db) throw new ArtiumError('TOKEN_INVALID')
+        const session = proof.shell.services.readBrowserSession(proof.request)
         if (session.user_id !== userId) throw new ArtiumError('TOKEN_INVALID')
         return { restricted: Boolean(session.must_change), recent: recentBrowserAuth(session) }
       }

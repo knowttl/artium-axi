@@ -36,8 +36,15 @@ beforeEach(async () => {
   shell = createAppShell({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
     adapters: [], resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db), providerCredentials: credentials,
     ssoFetch: fake.fetch })
+  shell.mount({ name: 'test-session-probe', prefixes: ['/admin/test-session'], register(s) { s.app.get('/admin/test-session', async r => s.services.readBrowserSession(r)) } })
   app = shell.app
 })
+
+async function readSession(token: string) {
+  const res = await app.inject({ method: 'GET', url: '/admin/test-session', headers: { ...headers, cookie: `${browserCookie}=${token}` } })
+  if (res.statusCode !== 200) throw new Error(res.body)
+  return res.json()
+}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -83,8 +90,8 @@ test('SSO reauth requires a new provider login and updates only the initiating s
   expect(response.statusCode).toBe(200)
   expect(response.body).toContain('/reauth?complete=1')
   expect(response.cookies.some(cookie => cookie.name === browserCookie || cookie.name === '_csrf')).toBe(false)
-  expect(shell.services.readBrowserSession(first).reauthenticated_at).not.toBeNull()
-  expect(shell.services.readBrowserSession(second).reauthenticated_at).toBeNull()
+  expect((await readSession(first)).reauthenticated_at).not.toBeNull()
+  expect((await readSession(second)).reauthenticated_at).toBeNull()
   expect(db.prepare("SELECT authentication_method, provider_id, subject, user_id FROM audit WHERE event = 'reauth'").get())
     .toEqual({ authentication_method: 'sso', provider_id: 'synthetic-entra', subject: `${syntheticTenant}:${syntheticObject}`, user_id: 'synthetic-browser-sso' })
   expect((await finish(transaction)).body).toContain('SSO_STATE_INVALID')
@@ -110,7 +117,7 @@ test.each([
   fake.token.claims = { auth_time: value }
   const response = await finish(await start(ssoStart + '?reauth=1', sessionToken))
   expect(response.body).toContain('SSO_TOKEN_INVALID')
-  expect(shell.services.readBrowserSession(sessionToken).reauthenticated_at).toBeNull()
+  expect((await readSession(sessionToken)).reauthenticated_at).toBeNull()
   expect(db.prepare("SELECT event, outcome FROM audit ORDER BY id DESC LIMIT 1").get()).toEqual({ event: 'reauth', outcome: 'SSO_TOKEN_INVALID' })
 })
 
@@ -118,7 +125,7 @@ test('SSO reauth refuses a different identity without changing the signed-in use
   const sessionToken = await signedIn()
   fake.token.claims = { oid: '44444444-4444-4444-8444-444444444444' }
   expect((await finish(await start(ssoStart + '?reauth=1', sessionToken))).body).toContain('SSO_TOKEN_INVALID')
-  expect(shell.services.readBrowserSession(sessionToken)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
+  expect(await readSession(sessionToken)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
 })
 
 test.each(['revoked', 'expired', 'identity changed', 'user disabled', 'audit unavailable'])('SSO reauth cannot authorize a session after %s', async failure => {
@@ -139,7 +146,7 @@ test('SSO reauth cannot start without its session or use an invitation', async (
 })
 
 async function signOut(sessionToken: string, providerLogout = false) {
-  const cookie = `${browserCookie}=${sessionToken}; _csrf=${shell.services.readBrowserSession(sessionToken).csrf_token}`
+  const cookie = `${browserCookie}=${sessionToken}; _csrf=${(await readSession(sessionToken)).csrf_token}`
   const page = await app.inject({ url: '/account', headers: { ...headers, cookie } })
   const csrf = /name="_csrf" value="([^"]+)"/.exec(page.body)![1]!
   return app.inject({ method: 'POST', url: '/logout', headers: { ...headers, origin: 'https://localhost',
@@ -157,7 +164,7 @@ test('optional provider sign-out revokes the local session before offering the d
   expect(destination.pathname).toBe(`/${syntheticTenant}/v2.0/logout`)
   expect(destination.searchParams.get('post_logout_redirect_uri')).toBe('https://localhost/login')
   expect(destination.searchParams.get('client_id')).toBe('33333333-3333-4333-8333-333333333333')
-  expect(() => shell.services.readBrowserSession(sessionToken)).toThrow()
+  await expect(readSession(sessionToken)).rejects.toThrow()
   expect(db.prepare('SELECT revoked_at FROM session_families').get()).toMatchObject({ revoked_at: expect.any(Number) })
   expect(db.prepare("SELECT event, outcome FROM audit ORDER BY id DESC LIMIT 1").get()).toEqual({ event: 'sign-out', outcome: 'success' })
 })
@@ -165,7 +172,7 @@ test('optional provider sign-out revokes the local session before offering the d
 test('ordinary sign-out stays in artium', async () => {
   const sessionToken = await signedIn()
   expect((await signOut(sessionToken)).headers.location).toBe('/login')
-  expect(() => shell.services.readBrowserSession(sessionToken)).toThrow()
+  await expect(readSession(sessionToken)).rejects.toThrow()
 })
 
 test('provider failure leaves artium signed out and explains the remaining provider session', async () => {
@@ -175,7 +182,7 @@ test('provider failure leaves artium signed out and explains the remaining provi
   expect(response.statusCode).toBe(200)
   expect(response.body).not.toContain('action="/theme"')
   expect(response.body).toContain('provider session may still be active')
-  expect(() => shell.services.readBrowserSession(sessionToken)).toThrow()
+  await expect(readSession(sessionToken)).rejects.toThrow()
 })
 
 async function finish(transaction: Awaited<ReturnType<typeof start>>) {
@@ -203,7 +210,7 @@ test('certificate-authenticated SSO issues an artium session without persisting 
   expect(response.statusCode).toBe(200)
   const cookie = response.cookies.find(cookie => cookie.name === browserCookie)!
   expect(cookie).toMatchObject({ secure: true, httpOnly: true, sameSite: 'Strict' })
-  expect(shell.services.readBrowserSession(cookie.value)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
+  expect(await readSession(cookie.value)).toMatchObject({ user_id: 'synthetic-browser-sso', reauthenticated_at: null })
   expect(db.prepare('SELECT count(*) AS count FROM tokens').get()).toEqual({ count: 0 })
   expect(db.prepare('SELECT authentication_method, provider_id, subject, user_id, outcome FROM audit').all()).toEqual([
     { authentication_method: 'sso', provider_id: 'synthetic-entra', subject: `${syntheticTenant}:${syntheticObject}`, user_id: 'synthetic-browser-sso', outcome: 'success' },
@@ -371,7 +378,7 @@ test('local link preserves user id, name, administrator and direct roles, remove
   expect((await finish(await start(invite.claimPath))).statusCode).toBe(200)
   expect(db.prepare('SELECT username, display_name, password_hash, source, must_change, break_glass FROM users WHERE id = ?').get(userId))
     .toEqual({ username: 'synthetic-user', display_name: 'Synthetic User', password_hash: null, source: 'sso', must_change: 0, break_glass: 0 })
-  expect(() => shell.services.readBrowserSession(session.id)).toThrow()
+  await expect(readSession(session.id)).rejects.toThrow()
   expect(() => verifyAccessToken(db, token)).toThrow()
   expect(db.prepare('SELECT user_id FROM identities WHERE subject = ?').get(`${syntheticTenant}:44444444-4444-4444-8444-444444444444`)).toEqual({ user_id: userId })
   expect(db.prepare("SELECT event FROM audit WHERE event = 'identity-link'").get()).toEqual({ event: 'identity-link' })

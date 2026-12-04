@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
 import type { Adapter } from '../adapters/types.js'
 import type { BrowserSession } from '../auth/sessions.js'
-import { browserCookie } from '../auth/browser.js'
 import { delegatedCommands, delegationScopeWithInstanceNames, resolveDelegatedCommand } from '../auth/delegations.js'
 import { instanceGranted } from '../policy/policy.js'
 import { delegationPaused } from '../auth/tokens.js'
@@ -49,8 +48,8 @@ export function accountTokens(db: Database.Database, current: BrowserSession, ad
 export function registerTokenPage(shell: BrowserShell, db: Database.Database): void {
   const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin/tokens', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const csrf = reply.generateCsrf()
     const settings = db.prepare('SELECT minting_enabled, max_lifetime_ms, sso_window_ms FROM delegation_settings WHERE id = 1').get() as { minting_enabled: number, max_lifetime_ms: number, sso_window_ms: number }
     return renderPage(reply, 'Temporary access tokens', 'tokens', {

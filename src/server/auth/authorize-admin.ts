@@ -13,8 +13,8 @@ export function createAuthorizeAdmin(shell: BrowserShell): AuthorizeAdmin {
     let userId: string | null = null
     try {
       if (!request.headers.authorization && request.cookies?.[browserCookie]) {
-        userId = readBrowserSession(request.cookies[browserCookie]!).user_id
-        return requireBrowserAdmin(request.cookies[browserCookie]!, !['GET', 'HEAD'].includes(request.method))
+        userId = readBrowserSession(request).user_id
+        return requireBrowserAdmin(request, !['GET', 'HEAD'].includes(request.method))
       }
       userId = verifyAccessToken(db, token)
       const user = db.prepare('SELECT administrator FROM users WHERE id = ?').get(userId) as { administrator: number }

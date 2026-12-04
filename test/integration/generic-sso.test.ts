@@ -53,8 +53,15 @@ beforeEach(async () => {
       }
       return fakes[index].fetch(url, options)
     } })
+  shell.mount({ name: 'test-session-probe', prefixes: ['/admin/test-session'], register(s) { s.app.get('/admin/test-session', async r => s.services.readBrowserSession(r)) } })
   app = shell.app
 })
+
+async function readSession(token: string) {
+  const res = await app.inject({ method: 'GET', url: '/admin/test-session', headers: { ...headers, cookie: `${browserCookie}=${token}` } })
+  if (res.statusCode !== 200) throw new Error(res.body)
+  return res.json()
+}
 
 afterEach(async () => {
   await app.close()
@@ -85,7 +92,7 @@ test('two generic providers with the same subject sign in to separate accounts u
     const response = await finish(await start(index))
     expect(response.statusCode).toBe(200)
     const session = response.cookies.find(cookie => cookie.name === browserCookie)!.value
-    expect(shell.services.readBrowserSession(session).user_id).toBe(provider.id + '-user')
+    expect((await readSession(session)).user_id).toBe(provider.id + '-user')
   }
   expect(db.prepare("SELECT count(*) AS count FROM audit WHERE event = 'sign-in' AND outcome = 'success'").get()).toEqual({ count: 2 })
 })
@@ -137,7 +144,7 @@ test.each([0, 1])('generic provider %s confirms its bound browser identity with 
   const confirmation = await finish(await start(index, `/auth/sso/${providers[index].id}/start?reauth=1`, session))
   expect(confirmation.statusCode).toBe(200)
   expect(fakes[index].authorizations.at(-1)).toMatchObject({ prompt: 'login', max_age: '0' })
-  expect(shell.services.readBrowserSession(session).reauthenticated_at).not.toBeNull()
+  expect((await readSession(session)).reauthenticated_at).not.toBeNull()
 })
 
 test('a callback routed to another provider consumes state without exchanging the code', async () => {

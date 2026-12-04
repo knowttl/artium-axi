@@ -4,7 +4,6 @@ import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
 import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, adminUserRoutes, type toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { browserCookie } from '../auth/browser.js'
 import { registerAdminClientAssets } from './client-assets.js'
 import { adminRead, lastChange } from './forms.js'
 import { sessionsProps } from './session-card.js'
@@ -48,8 +47,8 @@ export function registerUsersPage(shell: BrowserShell, db: Database.Database): v
   const locked = (user: { lockedUntil: number | null }) => user.lockedUntil !== null && user.lockedUntil > Date.now()
 
   app.get('/admin/users', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     // Empty filter fields mean no filter, so the GET form works without JavaScript.
     const { sheet: open, ...filters } = Object.fromEntries(Object.entries(request.query as Record<string, unknown>).filter(([, value]) => value !== ''))
     const query = adminUserRoutes.list.input.safeParse(filters)
@@ -83,8 +82,8 @@ export function registerUsersPage(shell: BrowserShell, db: Database.Database): v
   })
 
   app.get('/admin/users/:id', async (request, reply) => {
-    requireBrowserAdmin(request.cookies[browserCookie] ?? '', false)
-    const current = readBrowserSession(request.cookies[browserCookie]!)
+    requireBrowserAdmin(request, false)
+    const current = readBrowserSession(request)
     const params = adminUserParamsSchema.safeParse(request.params)
     const open = z.strictObject({ sheet: z.enum(['reset-password']).optional() }).safeParse(request.query)
     if (!params.success || !open.success) throw new ArtiumError('INVALID_INPUT')

@@ -21,6 +21,7 @@ import { RunnerError } from './runner/runner.js'
 
 const SHELL_BRAND: unique symbol = Symbol('ServerShell')
 const BROWSER_SHELL_BRAND: unique symbol = Symbol('BrowserShell')
+const BROWSER_SESSION_PROOF_BRAND: unique symbol = Symbol('BrowserSessionProof')
 const browserCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 const browserPages = ['/login', '/logout', '/password', '/reauth', '/device', '/admin', '/account', '/theme']
 
@@ -75,11 +76,16 @@ export interface PluginApp extends Pick<FastifyInstance, 'server' | 'pluginName'
   after(afterListener: (err: Error | null) => void): PluginApp
 }
 
+export interface BrowserSessionProof {
+  readonly [BROWSER_SESSION_PROOF_BRAND]: true
+  readonly read: () => BrowserSession
+}
 export interface BrowserShellServices extends ShellServices {
   readonly authorizeAdmin: AuthorizeAdmin
   readonly isBrowser: (request: FastifyRequest) => boolean
-  readonly readBrowserSession: (id: string, now?: number) => BrowserSession
-  readonly requireBrowserAdmin: (id: string, mutation: boolean) => string
+  readonly readBrowserSession: (request: FastifyRequest, now?: number) => BrowserSession
+  readonly requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => string
+  readonly captureBrowserSession: (request: FastifyRequest) => BrowserSessionProof
 }
 export interface MountedShell { readonly [SHELL_BRAND]: true; readonly app: PluginApp; readonly services: ShellServices; registerUpgradePrefix(prefix: string): void }
 export interface BrowserShell extends MountedShell { readonly [BROWSER_SHELL_BRAND]: true; readonly services: BrowserShellServices }
@@ -217,9 +223,19 @@ export function createServerShell(options: ShellOptions): ServerShell {
         Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
       browserIsBrowser = isBrowser
       const readSession = (request: FastifyRequest) => readBrowserSession(db, request.cookies[browserCookie] ?? '')
+      const verifiedBrowserRequests = new WeakSet<FastifyRequest>(), verifiedBrowserMutations = new WeakSet<FastifyRequest>()
+      const assertBrowserRequest = (request: FastifyRequest, mutation: boolean) => {
+        if (!isBrowser(request)) throw new ArtiumError('CSRF_INVALID')
+        if (mutation || !['GET', 'HEAD'].includes(request.method)) {
+          if (!verifiedBrowserMutations.has(request)) throw new ArtiumError('CSRF_INVALID')
+          return
+        }
+        if (!verifiedBrowserRequests.has(request)) throw new ArtiumError('CSRF_INVALID')
+      }
       app.decorateReply('styleNonce', ''); app.register(cookie); app.register(formbody); app.register(csrf, { cookieOpts: browserCookieOptions })
       app.addHook('onRequest', async function browserCspHeaders(request, reply) {
         if (!isBrowser(request)) return
+        if (['GET', 'HEAD'].includes(request.method)) verifiedBrowserRequests.add(request)
         reply.styleNonce = randomBytes(16).toString('base64')
         reply.header('cache-control', 'no-store').header('content-security-policy', `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${reply.styleNonce}'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`)
       })
@@ -228,7 +244,10 @@ export function createServerShell(options: ShellOptions): ServerShell {
         if (request.headers.origin !== `${request.protocol}://${request.host}`) return done(new ArtiumError('CSRF_INVALID'))
         if (request.url.split('?')[0] === '/theme') return done()
         if (request.cookies[browserCookie]) { try { if (readSession(request).csrf_token !== request.cookies._csrf) return done(new ArtiumError('CSRF_INVALID')) } catch (error) { return done(error as Error) } }
-        app.csrfProtection(request, reply, () => { if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }; done() })
+        app.csrfProtection(request, reply, () => {
+          if (request.body && typeof request.body === 'object') { const { _csrf: _token, ...input } = request.body as Record<string, unknown>; request.body = input }
+          verifiedBrowserRequests.add(request); verifiedBrowserMutations.add(request); done()
+        })
       })
       app.addHook('onResponse', async function browserLastSeen(request, reply) {
         if (!isBrowser(request) || !request.cookies[browserCookie] || reply.statusCode >= 400) return
@@ -238,8 +257,20 @@ export function createServerShell(options: ShellOptions): ServerShell {
       const browserServices = {
         ...services,
         isBrowser,
-        readBrowserSession: (id: string, now?: number) => readBrowserSession(db, id, now),
-        requireBrowserAdmin: (id: string, mutation: boolean) => requireBrowserAdmin(db, id, mutation),
+        readBrowserSession: (request: FastifyRequest, now?: number) => {
+          assertBrowserRequest(request, false)
+          return readBrowserSession(db, request.cookies?.[browserCookie] ?? '', now)
+        },
+        requireBrowserAdmin: (request: FastifyRequest, mutation: boolean) => {
+          assertBrowserRequest(request, mutation)
+          return requireBrowserAdmin(db, request.cookies?.[browserCookie] ?? '', mutation)
+        },
+        captureBrowserSession: (request: FastifyRequest): BrowserSessionProof => {
+          assertBrowserRequest(request, false)
+          const token = request.cookies?.[browserCookie] ?? ''
+          readBrowserSession(db, token)
+          return Object.freeze({ [BROWSER_SESSION_PROOF_BRAND]: true as const, read: () => readBrowserSession(db, token) })
+        },
       } as BrowserShellServices
       const browserShell: BrowserServerShell = {
         [SHELL_BRAND]: true as const, [BROWSER_SHELL_BRAND]: true as const, app, services: browserServices, mountedPlugins, declaredPrefixes, onCloseHooks,

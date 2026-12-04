@@ -11,7 +11,7 @@ import { EnvironmentKeyProvider } from './key-provider.js'
 import { acquireMaintenanceLock } from './maintenance-lock.js'
 import { exchangeDelegation, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, verifyAccessToken, verifyPasswordToken } from '../auth/tokens.js'
 import { createDelegation } from '../auth/delegations.js'
-import { createBrowserSession } from '../auth/sessions.js'
+import { browserCookie, createBrowserSession } from '../auth/sessions.js'
 import { Audit } from '../audit/audit.js'
 import { createServerShell } from '../shell.js'
 import { build } from 'esbuild'
@@ -84,12 +84,13 @@ test('restore preserves credentials, roles and audit while invalidating every sa
   expect(restoreStore(output, restored, provider)).toEqual({ key_id: provider.getKey().id })
   const db = openStore(restored, provider)
   const shell = createServerShell({ db, audit: new Audit(db, Date.now, () => {}), environment: {} }).installBrowserSecurity()
+  shell.mount({ name: 'session-probe', prefixes: ['/admin/session'], register(s) { s.app.get('/admin/session', async r => s.services.readBrowserSession(r)) } })
   try {
     expect(() => verifyAccessToken(db, pair.accessToken)).toThrow(expect.objectContaining({ code: 'TOKEN_INVALID' }))
     expect(() => refreshTokens(db, pair.refreshToken, new Audit(db, Date.now, () => {}), { requestId: 'synthetic', clientAddress: '127.0.0.1' }))
       .toThrow(expect.objectContaining({ code: 'TOKEN_INVALID' }))
     expect(() => verifyPasswordToken(db, temporary.passwordChangeToken)).toThrow(expect.objectContaining({ code: 'TOKEN_INVALID' }))
-    expect(() => shell.services.readBrowserSession(browser.id)).toThrow(expect.objectContaining({ code: 'TOKEN_INVALID' }))
+    expect((await shell.app.inject({ method: 'GET', url: '/admin/session', headers: { cookie: `${browserCookie}=${browser.id}` } })).json().error.code).toBe('TOKEN_INVALID')
     expect(db.prepare('SELECT count(*) AS count FROM recent_auth_tickets').get()).toEqual({ count: 0 })
     expect(db.prepare('SELECT role_id, tool FROM role_tools').all()).toEqual([{ role_id: 'synthetic-role', tool: 'falcon-axi' }])
     const store = createCredentialStore(db, provider)

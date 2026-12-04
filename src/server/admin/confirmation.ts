@@ -30,7 +30,7 @@ export function registerConfirmationGate(shell: BrowserShell, db: Database.Datab
     const route = request.routeOptions.url ? confirmationRoutes[key] : undefined
     const unreachable = !request.routeOptions.url && native && request.method === 'POST' && ['PUT', 'PATCH', 'DELETE'].some(method => confirmationRouteFor(method, path))
     if (!route && !unreachable || !isBrowser(request) || !request.cookies[browserCookie]) return
-    const session = readBrowserSession(request.cookies[browserCookie]!)
+    const session = readBrowserSession(request)
     const referrer = (() => {
       try { return new URL(request.headers.referer ?? '') } catch { return undefined }
     })()

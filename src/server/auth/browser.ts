@@ -45,7 +45,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   const { app, services: { readBrowserSession } } = shell
   const provider = new LocalAuthProvider(db)
   const context = (request: FastifyRequest) => ({ requestId: request.id, clientAddress: request.ip })
-  const session = (request: FastifyRequest) => readBrowserSession(request.cookies[browserCookie] ?? '')
+  const session = (request: FastifyRequest) => readBrowserSession(request)
 
   const passwordForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[]): AuthBlock =>
     ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf() }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })
@@ -166,7 +166,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
     const input = passwordChangeSchema.safeParse(request.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')
     await provider.changePassword(current.user_id, input.data.currentPassword, input.data.newPassword, audit,
-      context(request), Date.now(), { readSession: () => readBrowserSession(request.cookies[browserCookie]!) })
+      context(request), Date.now(), { shell, request })
     return reply.clearCookie(browserCookie, cookieOptions).clearCookie('_csrf', cookieOptions).redirect('/login', 303)
   })
   app.get('/reauth', async (request, reply) => {
