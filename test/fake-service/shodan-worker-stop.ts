@@ -2,6 +2,26 @@ import { onTestFinished } from 'vitest'
 import { withFakeService } from './fixture.js'
 
 export type StoppableWorker = { stop: () => Promise<void> }
+export type StartableWorker = { start: () => Promise<void> }
+
+export async function startWorkerAndWait(
+  worker: StartableWorker,
+  ready: Promise<void>,
+  earlyExitMessage = 'Shodan worker exited before becoming ready',
+): Promise<{ running: Promise<void> }> {
+  let reached = false
+  const reachedReady = ready.then(() => { reached = true })
+  const running = worker.start()
+  const earlyExit = running.then(() => {
+    if (!reached) throw new Error(earlyExitMessage)
+  })
+  try {
+    await Promise.race([reachedReady, earlyExit])
+  } finally {
+    earlyExit.catch(() => {})
+  }
+  return { running }
+}
 
 export function createMemoizedWorkerStop<T extends StoppableWorker>() {
   let activeWorker: T | undefined

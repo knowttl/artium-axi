@@ -163,7 +163,7 @@ test('managed shodan worker keeps fake service up during real onTestFinished tea
   writeFileSync(specFile, `import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { onTestFinished, test } from 'vitest'
-import { withManagedShodanWorker } from ${JSON.stringify(helperUrl)}
+import { startWorkerAndWait, withManagedShodanWorker } from ${JSON.stringify(helperUrl)}
 import { ShodanWorker } from ${JSON.stringify(workerUrl)}
 import { shodanProfile } from ${JSON.stringify(profileUrl)}
 import { toolPaths } from ${JSON.stringify(configUrl)}
@@ -182,20 +182,26 @@ test('finish hooks run while stop is pending', async () => {
     const gate = new Promise<void>(r => { releaseStop = r })
     const gated = { stop: async () => { await gate; await worker.stop() } }
     setActiveWorker(gated)
-    const running = worker.start(); running.catch(() => {})
-    await started
-    const bodyStop = stopActiveWorker()
-    onTestFinished(() => {
-      setImmediate(() => {
-        void send('/__evidence').then(body => {
-          writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: Array.isArray(JSON.parse(body).requests), activeDuringStop: getActiveWorker() === gated, sameStop: stopActiveWorker() === bodyStop }))
-        }, () => {
-          writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: false, activeDuringStop: getActiveWorker() === gated, sameStop: false }))
-        }).finally(() => { releaseStop(); void bodyStop.then(() => { if (existsSync(privateDir)) writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: false })) }) })
+    let probeRegistered = false
+    try {
+      const { running } = await startWorkerAndWait(worker, started)
+      const bodyStop = stopActiveWorker()
+      onTestFinished(() => {
+        setImmediate(() => {
+          void send('/__evidence').then(body => {
+            writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: Array.isArray(JSON.parse(body).requests), activeDuringStop: getActiveWorker() === gated, sameStop: stopActiveWorker() === bodyStop }))
+          }, () => {
+            writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: false, activeDuringStop: getActiveWorker() === gated, sameStop: false }))
+          }).finally(() => { releaseStop(); void bodyStop.then(() => { if (existsSync(privateDir)) writeFileSync(${JSON.stringify(evidenceFile)}, JSON.stringify({ serviceUp: false })) }) })
+        })
       })
-    })
-    markStopEntered()
-    await bodyStop
+      probeRegistered = true
+      markStopEntered()
+      await bodyStop
+      await running
+    } finally {
+      if (!probeRegistered) releaseStop()
+    }
   }, { port: 0, hosts: ['localhost'] })
   managed.catch(failStopEntered)
   await stopEntered
@@ -203,6 +209,6 @@ test('finish hooks run while stop is pending', async () => {
 `)
   const run = spawnSync(process.execPath, [resolve('node_modules/vitest/vitest.mjs'), 'run', '--root', root, specFile], { encoding: 'utf8', timeout: 20_000 })
   expect(run.error).toBeUndefined()
-  expect(run.status).toBe(0)
+  expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0)
   expect(JSON.parse(readFileSync(evidenceFile, 'utf8'))).toEqual({ serviceUp: true, activeDuringStop: true, sameStop: true })
 })

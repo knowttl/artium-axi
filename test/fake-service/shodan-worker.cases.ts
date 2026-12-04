@@ -6,7 +6,7 @@ import { shodanProfile } from '../../src/server/adapters/shodan.js'
 import { toolPaths } from '../../src/server/config.js'
 import { shodanNativePreview } from '../../src/server/shodan-preview.js'
 import { ShodanWorker } from '../../src/server/shodan-worker.js'
-import { withManagedShodanWorker } from './shodan-worker-stop.js'
+import { startWorkerAndWait, withManagedShodanWorker } from './shodan-worker-stop.js'
 
 test('packaged stream worker receives fake vendor events and cleans its private profile on stop', async () => {
   const packageRoot = process.env.SHODAN_AXI_PACKAGE_DIR
@@ -28,11 +28,7 @@ test('packaged stream worker receives fake vendor events and cleans its private 
         configuredCaPem: ca, authorize: () => {}, onReady: () => {}, onLoss: () => {}, onClosed: summary => summaries.push(summary),
         onEvent: value => { events.push(value); received() } })
       setActiveWorker(worker)
-      const running = worker.start()
-      await Promise.race([
-        event,
-        running.then(() => { if (events.length === 0) throw new Error('Shodan worker exited before emitting an event') }),
-      ])
+      const { running } = await startWorkerAndWait(worker, event, 'Shodan worker exited before emitting an event')
       await stopActiveWorker()
       await running
       expect(events).toMatchObject([{ ip_str: '192.0.2.1', port: 443 }])
