@@ -87,24 +87,38 @@ export function runInProcessCli(args: string[], options: InProcessCliOptions): P
       Object.defineProperty(process.stdout, 'isTTY', { value: false, configurable: true })
       Object.defineProperty(process.stderr, 'isTTY', { value: false, configurable: true })
       Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
+      const command = ['artium-axi', ...args].join(' ')
+      const createTimeoutError = () => Object.assign(
+        new Error(`CLI invocation timed out after ${options.timeout}ms: ${command}`),
+        { code: 'ETIMEDOUT', killed: true, signal: 'SIGTERM', stdout: captured.stdout, stderr: captured.stderr },
+      )
+      const startedAt = options.timeout !== undefined ? performance.now() : undefined
       if (options.timeout !== undefined) {
-        const command = ['artium-axi', ...args].join(' ')
         timer = setTimeout(() => {
-          timeoutError = Object.assign(
-            new Error(`CLI invocation timed out after ${options.timeout}ms: ${command}`),
-            { code: 'ETIMEDOUT', killed: true, signal: 'SIGTERM', stdout: captured.stdout, stderr: captured.stderr },
-          )
+          timeoutError = createTimeoutError()
           controller.abort(timeoutError)
           stdin.destroy(timeoutError)
         }, options.timeout)
       }
+      const checkDeadline = () => {
+        if (timeoutError) return timeoutError
+        if (options.timeout !== undefined && startedAt !== undefined && performance.now() - startedAt >= options.timeout) {
+          timeoutError = createTimeoutError()
+          controller.abort(timeoutError)
+          stdin.destroy(timeoutError)
+          return timeoutError
+        }
+        return undefined
+      }
       try {
         await ioStorage.run(captured, () => runCli(args, controller.signal))
       } catch (error) {
-        if (timeoutError) throw timeoutError
+        const overdue = checkDeadline()
+        if (overdue) throw overdue
         throw error
       }
-      if (timeoutError) throw timeoutError
+      const overdue = checkDeadline()
+      if (overdue) throw overdue
       return { stdout: captured.stdout, stderr: captured.stderr, code: Number(process.exitCode ?? 0), argv }
     } finally {
       clearTimeout(timer)

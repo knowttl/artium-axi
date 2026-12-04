@@ -151,3 +151,38 @@ test('runInProcessCli cancels an in-flight call when its deadline expires and re
     Object.assign(process.env, savedEnv)
   }
 })
+
+test('runInProcessCli rejects an over-budget invocation when a synchronous phase delays the timer callback', async () => {
+  const savedEnv = { ...process.env }
+  const savedArgv = [...process.argv]
+  const savedExitCode = process.exitCode
+  const savedStdoutWrite = process.stdout.write
+  const savedStderrWrite = process.stderr.write
+  const savedStdin = process.stdin
+  try {
+    await preloadInProcessCli()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.spyOn(performance, 'now').mockReturnValueOnce(1_000).mockReturnValue(6_000)
+    await expect(runInProcessCli(['--help'], {
+      timeout: 5_000,
+      env: { PATH: process.env.PATH },
+    })).rejects.toMatchObject({
+      code: 'ETIMEDOUT',
+      killed: true,
+      signal: 'SIGTERM',
+      message: 'CLI invocation timed out after 5000ms: artium-axi --help',
+      stdout: expect.stringContaining('usage: artium-axi'),
+    })
+    expect(process.argv).toEqual(savedArgv)
+    expect(process.exitCode).toBe(savedExitCode)
+    expect(process.stdout.write).toBe(savedStdoutWrite)
+    expect(process.stderr.write).toBe(savedStderrWrite)
+    expect(process.stdin).toBe(savedStdin)
+  } finally {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    process.exitCode = savedExitCode
+    for (const key of Object.keys(process.env)) delete process.env[key]
+    Object.assign(process.env, savedEnv)
+  }
+})
