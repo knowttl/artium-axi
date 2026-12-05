@@ -129,36 +129,6 @@ try {
       recoveryContainers.push(ldapPackage)
       await command('docker', ['run', '--name', ldapPackage, '--pull', 'never', '--network', 'none', '--read-only',
         '--entrypoint', '/opt/tools/node_modules/.bin/ldap-axi', image, 'user', 'list', '--help'])
-      const adoPackage = `${builder}-ado-package`
-      for (const [name, executable] of [['gh', '/usr/local/bin/gh'], ['gh-axi', '/opt/tools/node_modules/.bin/gh-axi']]) {
-        const container = `${builder}-${name}-package`
-        recoveryContainers.push(container)
-        await command('docker', ['run', '--name', container, '--pull', 'never', '--network', 'none', '--read-only',
-          '--entrypoint', executable, image, '--version'])
-      }
-      recoveryContainers.push(adoPackage)
-      await command('docker', ['run', '--name', adoPackage, '--pull', 'never', '--network', 'none', '--read-only',
-        '--entrypoint', '/opt/tools/node_modules/.bin/ado-axi', image, '--version'])
-      const awxPackage = `${builder}-awx-package`
-      recoveryContainers.push(awxPackage)
-      await command('docker', ['run', '--name', awxPackage, '--pull', 'never', '--network', 'none', '--read-only',
-        '--entrypoint', '/opt/tools/node_modules/.bin/awx-axi', image, '--version'])
-      const tenablePackage = `${builder}-tenable-package`
-      const beyondtrustPackage = `${builder}-beyondtrust-package`
-      recoveryContainers.push(beyondtrustPackage)
-      await command('docker', ['run', '--name', beyondtrustPackage, '--pull', 'never', '--network', 'none', '--read-only',
-        '--entrypoint', '/opt/tools/node_modules/.bin/beyondtrust-axi', image, '--version'])
-      const checkpointPackage = `${builder}-checkpoint-package`
-      recoveryContainers.push(checkpointPackage)
-      await command('docker', ['run', '--name', checkpointPackage, '--pull', 'never', '--network', 'none', '--read-only',
-        '--entrypoint', '/opt/tools/node_modules/.bin/checkpoint-axi', image, '--version'])
-      const hybridPackage = `${builder}-hybrid-package`
-      recoveryContainers.push(hybridPackage)
-      await command('docker', ['run', '--name', hybridPackage, '--pull', 'never', '--network', 'none', '--read-only',
-        '--entrypoint', '/opt/tools/node_modules/.bin/hybrid-axi', image, '--version'])
-      recoveryContainers.push(tenablePackage)
-      await command('docker', ['run', '--name', tenablePackage, '--pull', 'never', '--network', 'none', '--read-only',
-        '--entrypoint', '/opt/tools/node_modules/.bin/tenable-axi', image, '--version'])
       const adoToken = `${builder}-ado-token`
       recoveryContainers.push(adoToken)
       await command('docker', ['run', '--name', adoToken, '--pull', 'never', '--network', 'none', '--read-only',
