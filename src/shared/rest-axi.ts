@@ -38,7 +38,7 @@ export function createRestUrlSchema(allowInsecureHttp = false) {
 }
 
 export const restPatternSchema = z.string().min(1).max(restAxiDefaults.maxPatternLength).superRefine((pattern, ctx) => {
-  try { new RegExp(pattern) } catch { ctx.addIssue({ code: 'custom', message: `Invalid regular expression: ${pattern}` }) }
+  try { new RegExp(pattern) } catch { ctx.addIssue({ code: 'custom', message: 'Invalid regular expression.' }) }
 })
 export const restPatternsSchema = z.array(restPatternSchema).max(restAxiDefaults.maxPatterns).default([])
 
@@ -63,8 +63,23 @@ export function createRestAuthSchema(allowInsecureHttp = false) {
     if (auth.type === 'api-key' && auth.in === 'query' && auth.prefix !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'API key prefix is allowed only when in is header.' })
     }
-    if (auth.type === 'api-key' && auth.in === 'header' && !headerNamePattern.test(auth.name)) {
-      ctx.addIssue({ code: 'custom', path: ['name'], message: 'API key header name is invalid.' })
+    if (auth.type === 'api-key' && auth.in === 'header') {
+      if (!headerNamePattern.test(auth.name)) {
+        ctx.addIssue({ code: 'custom', path: ['name'], message: 'API key header name is invalid.' })
+      }
+      if (controlCharPattern.test(auth.value) || /[^\x00-\xff]/.test(auth.value)) {
+        ctx.addIssue({ code: 'custom', path: ['value'], message: 'API key value must be valid in an HTTP header.' })
+      }
+      if (auth.prefix && /[^\x00-\xff]/.test(auth.prefix)) {
+        ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'API key prefix must be valid in an HTTP header.' })
+      }
+    }
+    if (auth.type === 'api-key' && auth.in === 'query') {
+      for (const field of ['name', 'value'] as const) {
+        if (/[\uD800-\uDFFF]/u.test(auth[field])) {
+          ctx.addIssue({ code: 'custom', path: [field], message: 'API key query fields must contain valid Unicode.' })
+        }
+      }
     }
   })
 }
@@ -87,15 +102,15 @@ export function createRestInstanceConfigSchema(options?: { allowInsecureHttp?: b
     timeoutMs: z.number().int().min(100).max(restAxiDefaults.maxTimeoutMs).default(restAxiDefaults.timeoutMs),
     maxResponseBytes: z.number().int().min(1).max(restAxiDefaults.maxConfiguredResponseBytes).default(restAxiDefaults.maxResponseBytes),
   }).superRefine((config, ctx) => {
-    const apiKeyHeader = config.auth.type === 'api-key' && config.auth.in === 'header' ? config.auth.name.toLowerCase() : undefined
+    const apiKeyHeader = config.auth.type === 'api-key' ? config.auth.name.toLowerCase() : undefined
     for (const [name, value] of Object.entries(config.defaultHeaders)) {
       if (!headerNamePattern.test(name) || controlCharPattern.test(value)) {
-        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: `Invalid default header: ${name}` })
+        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Invalid default header name or value.' })
         continue
       }
       const lower = name.toLowerCase()
       if (blockedDefaultHeaderNames.has(lower) || (apiKeyHeader !== undefined && lower === apiKeyHeader)) {
-        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: `Authentication or session header is forbidden in defaultHeaders: ${name}` })
+        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Authentication or session headers are forbidden in default headers.' })
       }
     }
   })
@@ -124,6 +139,10 @@ export function sanitizeAuthForDescribe(auth: RestAuth): SanitizedRestAuth {
   }
 }
 
+export function restBasicCredential(auth: Extract<RestAuth, { type: 'basic' }>): string {
+  return Buffer.from(`${auth.username}:${auth.password}`, 'utf8').toString('base64')
+}
+
 export function collectRestSecrets(auth: RestAuth, accessToken?: string): string[] {
   const values = new Set<string>()
   const add = (value: string | undefined) => { if (value) values.add(value) }
@@ -131,7 +150,7 @@ export function collectRestSecrets(auth: RestAuth, accessToken?: string): string
     case 'none': break
     case 'api-key': add(auth.value); break
     case 'bearer': add(auth.token); break
-    case 'basic': add(auth.password); add(Buffer.from(`${auth.username}:${auth.password}`, 'utf8').toString('base64')); break
+    case 'basic': add(auth.password); add(restBasicCredential(auth)); break
     case 'oauth2-client-credentials':
       add(auth.clientSecret); add(Buffer.from(`${auth.clientId}:${auth.clientSecret}`, 'utf8').toString('base64')); add(accessToken); break
     default: assertNever(auth)

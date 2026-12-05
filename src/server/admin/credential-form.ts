@@ -41,7 +41,16 @@ export function editorProfile(tool: ToolName, profile?: CredentialProfile): Cred
     required: ['baseUrl', 'auth'],
     properties: {
       baseUrl: { type: 'string', title: 'Base URL', description: 'Upstream HTTPS base URL without query string, fragment or embedded credentials.' },
-      auth: { type: 'object', 'x-secret': true, title: 'Authentication (JSON)', description: 'JSON auth object: {"type":"none"} or {"type":"bearer","token":"..."}.' },
+      auth: { type: 'object', 'x-secret': true, title: 'Authentication (JSON)',
+        description: 'Enter {"type":"none"}, {"type":"bearer","token":"..."}, {"type":"basic","username":"...","password":"..."}, or {"type":"api-key","in":"header","name":"X-Service-Key","value":"..."}. API keys can use "in":"query" or an optional "prefix" for header placement.' },
+      defaultHeaders: { type: 'object', title: 'Default headers', description: 'JSON object of non-secret headers.' },
+      allowPatterns: { type: 'array', title: 'Allow patterns', description: 'JSON array of regular expressions matched against METHOD /path. An empty list allows all routes except those denied.' },
+      denyPatterns: { type: 'array', title: 'Deny patterns', description: 'JSON array of regular expressions matched against METHOD /path. Deny takes precedence over allow.' },
+      docsUrls: { type: 'array', items: { type: 'string' }, title: 'Documentation URLs', description: 'Documentation links shown to callers.' },
+      openApiUrl: { type: 'string', title: 'OpenAPI URL', description: 'Link to the upstream OpenAPI description.' },
+      skill: { type: 'string', title: 'Skill', description: 'Markdown usage guidance shown to callers.' },
+      timeoutMs: { type: 'integer', title: 'Timeout (ms)', default: 30_000 },
+      maxResponseBytes: { type: 'integer', title: 'Maximum response bytes', default: 65_536 },
     },
   }, 'rest-axi')
   if (profile && tool !== 'az-axi') return profile
@@ -199,7 +208,8 @@ export function credentialEditor(tool: ToolName | undefined, profile: Credential
       ?? (secret ? 'Enter the secret itself. Leave blank to keep a stored secret for the same identity.' : 'Optional profile value.')
     const defaultHelp = Object.hasOwn(schema, 'default')
       ? ` Default: ${typeof schema.default === 'string' ? schema.default : JSON.stringify(schema.default)}.` : ''
-    const common = { name, id, label, help: help + defaultHelp, secret, ephemeral, required: required && !secret, stored: secret && configured && !ephemeral }
+    const common = { name, id, label, help: help + defaultHelp, secret, ephemeral, required: required && !secret, stored: secret && configured && !ephemeral,
+      ...(tool === 'rest-axi' && !required ? { clearable: true } : {}) }
     if (secret) return { ...common, kind: 'textarea', dataType: tool === 'rest-axi' && name === 'auth' ? 'json' : 'string', value: '' }
     if (schema.enum) {
       const choices = tool === 'gh-axi' && name === 'auth' ? schema.enum.filter((choice: unknown) => choice !== 'device') : schema.enum
@@ -213,7 +223,7 @@ export function credentialEditor(tool: ToolName | undefined, profile: Credential
     if (schema.type === 'array' && (schema.items?.type === 'string' || schema.items?.const)) {
       return { ...common, kind: 'list', dataType: 'list', value: Array.isArray(value) ? value.join('\n') : '' }
     }
-    if (name === 'clientCertificate' || !['string', 'number', 'integer'].includes(schema.type)) {
+    if (name === 'clientCertificate' || (tool === 'rest-axi' && name === 'skill') || !['string', 'number', 'integer'].includes(schema.type)) {
       const dataType = schema.type === 'string' ? 'string' : 'json'
       return { ...common, kind: 'textarea', dataType, value: value === undefined ? '' : dataType === 'json' ? JSON.stringify(value) : String(value) }
     }
