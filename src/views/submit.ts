@@ -148,7 +148,7 @@ async function retestConnection(url: string, csrf: unknown): Promise<TestOutcome
   }
   const code = result?.error?.code
   const errorCode = typeof code === 'string' && Object.hasOwn(errors, code) ? code as keyof typeof errors : undefined
-  const detail = structuredDiagnostic(result?.error?.diagnostic)
+  const detail = structuredDiagnostic(result?.error?.diagnostic, 'structured')
   const message = `Connection test:${status}` + (errorCode ? ` ${errors[errorCode].message} (${errorCode}).` : ' Server error code unavailable.') +
     (detail?.stage ? ` Failed step: ${detail.stage}.` : '') + (detail?.toolCode ? ` Code: ${detail.toolCode}.` : '') +
     (detail?.transportCode ? ` Transport: ${detail.transportCode}.` : '') + (detail?.providerCode ? ` Provider: ${detail.providerCode}.` : '') +

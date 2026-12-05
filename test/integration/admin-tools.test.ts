@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
 import type Database from 'better-sqlite3'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
@@ -380,6 +382,38 @@ test('preflight failure is redacted in the response and cached administrator hea
   const listing = await request('GET', '')
   expect(await listing.text()).not.toContain('CANARY-secret')
   expect(JSON.stringify(db.prepare('SELECT * FROM audit').all())).not.toContain('CANARY-secret')
+})
+
+test.each(['runtime TLS handshake', 'untrusted tool output'])('security #423: %s preserves only runtime TLS codes', async origin => {
+  const runtime = origin === 'runtime TLS handshake'
+  const code = 'ERR_SSL_WRONG_VERSION_NUMBER'
+  const alertWithInvalidRecordVersion = Buffer.from([0x15, 0x01, 0x03, 0x00, 0x02, 0x02, 0x46])
+  const listener = createServer(socket => {
+    socket.once('data', () => socket.end(alertWithInvalidRecordVersion))
+  })
+  listener.listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  try {
+    const { port } = listener.address() as { port: number }
+    store.replaceCredential('vectra-axi', { ...values['vectra-axi'],
+      origin: runtime ? `https://127.0.0.1:${port}` : values['vectra-axi'].origin }, 0, actor, Date.now())
+    if (!runtime) {
+      const original = await vi.importActual<typeof import('node:child_process')>('node:child_process')
+      const text = `code: ${code}\nmessage: TLS ERROR Synthetic response excerpt\nhint: ${code}`
+      vi.mocked(spawn).mockImplementationOnce((_executable, _args, options) =>
+        original.spawn(fakeTool.executable, [...fakeTool.args, 'failure', text], options))
+    }
+    const response = await request('POST', '/vectra-axi/test', {})
+    const { error } = errorResponseSchema.parse(await response.json())
+    expect(error.code).toBe(runtime ? 'UPSTREAM_NETWORK_FAILED' : 'UPSTREAM_TLS_FAILED')
+    const diagnostic = { stage: 'TLS', message: 'Details unavailable.', checkedAt: expect.any(Number), credentialRevision: 1,
+      ...(runtime ? { toolCode: code } : {}) }
+    const cached = adminToolSchema.parse(await (await request('GET', '/vectra-axi')).json())
+    const retained = new Audit(db).runDiagnostic(error.requestId)
+    expect([error.diagnostic, cached.health.diagnostic, retained]).toEqual([diagnostic, diagnostic, diagnostic])
+  } finally {
+    await new Promise<void>((resolve, reject) => listener.close(error => error ? reject(error) : resolve()))
+  }
 })
 
 test('Graph sign-in failure retains the token-acquisition stage without native text', async () => {

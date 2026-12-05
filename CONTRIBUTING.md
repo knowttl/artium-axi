@@ -39,8 +39,8 @@ Before opening or updating a pull request, run the single local gate:
 pnpm test:gate
 ```
 
-Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` and finishes it before Vitest starts.
-Run standalone `pnpm lint` only when checking types or lint rules directly during iteration.
+Run `pnpm lint` when checking types or lint rules directly during iteration.
+`pnpm test:full` includes lint and type checking.
 
 `pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects one at a time followed by the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
 `pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
@@ -71,32 +71,73 @@ Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already
 `scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
 Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
 `pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-Every `pnpm test:gate` run executes `scripts/errors-reference.ts`, `scripts/upstream-inventory.mjs` and `scripts/mg-headless-schema.ts`, then `pnpm lint`, then the full default Vitest suite, followed by `pnpm test:packages` as its own stage.
+`pnpm test:gate` runs the fast merge suite, including checks for errors, upstream inventories, the headless schema, TLS policy, flaky test patterns and scoped package pins.
 Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
-Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` add `pnpm test:browser` as a gate stage.
-Changes to `scripts/axi-check.ts` add `pnpm test:axi` as a gate stage.
-When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint, Vitest and `pnpm test:packages`; otherwise it skips the container stage with a printed reason.
-When the gate runs lint, it passes its selected baseline to the flaky-test checker.
-Lint finishes before the Vitest stage starts, and a failing check stops running siblings in its stage, prevents later stages from launching, and sets the exit status.
-Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
-A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
-The record key covers the input identity, base, checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
-An identical key reuses the pass for the other stages while still running `pnpm test:packages`; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
-Run `pnpm test:gate --fresh` before every release.
-`pnpm test` runs the default Vitest suite (excluding `test/npm-package.test.ts` and `test/client-package.test.ts`, which run through `pnpm test:packages` on every `pnpm test:gate` run and `pnpm check`).
-Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
-Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
-The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
-The GitHub certificate transport tests download and verify the pinned GitHub CLI on Linux amd64; native GitHub CLI checks are skipped on other platforms and architectures.
-CLI and package journeys use private writable copies, install prefixes, npm caches and session directories rather than rebuilding shared `dist/` inputs.
-Preparation always rebuilds from current source and package content; it does not reuse artifacts from previous invocations.
-The local gate does not waive the separate container acceptance or private hygiene requirements.
-Keep process evidence uncommitted.
+The gate passes its selected baseline to the flaky test checker.
+`pnpm test:selective` runs the same complete fast gate.
+The gate runs one stage at a time and caps Vitest at two workers, preserving capacity for other work on the host.
+Every invocation runs its checks with fresh results and proceeds without taking the host-wide lock.
+The fast Vitest config uses local test certificates and skips the packaged client, admin asset and server bundle build fixtures.
+
+### On-demand full suite
+
+Run `pnpm test:full` for the fast Vitest suite plus lint and type checking, package installation, the CLI distribution checklist, three real browser journeys and container readiness.
+The browser signs in with a local password, changes the token policy through confirmation and runs a synthetic tool through the connection check.
+The container smoke boots the compiled server in the pinned Node image without external network access and checks readiness against a new SQLite database.
+Install the browser driver used by `test/browser/harness.mjs` and cache the pinned Node base image from the Dockerfile before running the suite.
+Stages and browser tests run serially, and each Vitest invocation is capped at two workers.
+
+The full suite uses a per-user host lock and exits with status 1 if the lock wait reaches 300 seconds.
+Set `ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS` to a non-negative number of seconds to change the wait.
+The timeout diagnostic includes the holder PID and command when the holder is still visible.
+Time spent waiting for a busy host is additional to the measured suite runtime.
+`pnpm test:gate` remains lock-free.
+
+Run `pnpm test` for the remaining extended unit and integration coverage, or pass a file to `pnpm exec vitest run <file>` for a specific contract.
+The release image and native runtime probes still run through `pnpm test:containers`.
+The focused runtime trades early detection of regressions in those extended paths for a shorter feedback loop.
+The merge suite includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
+The private hygiene requirements still apply.
+
+### Runtime measurements
+
+One baseline and one candidate run of each command were measured on the same host with at most two Vitest workers and one browser test running at a time.
+
+| Command | Baseline wall time and exit | Candidate wall time and exit | Coverage |
+| --- | --- | --- | --- |
+| `pnpm test:gate` | 47.00 s, exit 0 | 96.65 s, exit 0 | 3,567 passed and 1 skipped before. 3,959 passed and 1 skipped after. |
+| `pnpm test:full` | 304.72 s, exit 124 at the measurement cutoff | 267.60 s, exit 0 | The baseline was still running default Vitest. The candidate passed 3,985 Vitest tests, 3 browser tests, 1 container test and 10 distribution checks. |
+
+The baseline inventory was 14,514 default Vitest cases, 24 package tests, 210 browser cases, 10 distribution checks and 37 container commands including setup and image builds.
+The baseline did not reach a final test count within the measurement window. [Baseline inventory in PR #686](https://github.com/knowttl/artium-axi/pull/686)
+
+The held-lock regression exceeded its two-second failure deadline before the fix.
+With the fix, a second run exits 1 after a 0.2-second lock wait and identifies the gate process or external `flock` holder.
+
+### Removed coverage and accepted risk
+
+- `test/browser/admin-shell.ts` keeps the sign-in, token-policy and tool-run journeys.
+  Removing the wider browser matrix drops live coverage of layout, keyboard navigation, late hydration, audit and permission presentation, certificate recovery, credential draft clearing and credential redaction in rendered errors.
+- `test/browser/confirmations.ts` is removed because the retained admin write covers the normal confirmation and API integration exercises authorization.
+  Browser cancellation, focus restoration, pre-hydration and expired-confirmation recovery can regress independently.
+- `test/browser/sso-protocol.ts` is removed because local sign-in and SSO HTTP integration cover the primary contracts without driving dozens of browser sign-ins.
+  The real browser popup, cookie hop, provider interactions and device approval can regress despite passing HTTP checks.
+- `test/browser/submit-pipeline.ts` and `test/browser/toasts.ts` are removed with the broader browser matrix.
+  Client-side coercion of form data, draft error handling and assistive-technology announcements can regress outside the retained write.
+- `test/browser/harness.mjs`, `test/browser/harness.d.mts` and `test/fake-service/browser-auth.mjs` drop helpers and routes used only by the removed browser journeys.
+- `test/awx-package.test.ts` drops the native-help subprocess matrix over unused inputs.
+  The packaged private-input and redaction cases remain, while help can regress for specific flag and attachment combinations.
+- `test/integration/tool-skills.test.ts` drops the repeated CLI setup journey.
+  The authenticated snapshot still follows changed grants, and CLI setup has its own tests.
+  The combination of an existing CLI session with a newly granted role has less end-to-end coverage.
+- `scripts/container-checks.mjs` drops the repeated installed-version probes for `gh`, `gh-axi`, `ado-axi`, `awx-axi`, `beyondtrust-axi`, `checkpoint-axi`, `hybrid-axi` and `tenable-axi`.
+  The Dockerfile already checks those binaries during build.
+  The probes no longer separately catch a missing binary or library after copying artifacts into the final image.
 
 ## Container acceptance
 
-`pnpm test:gate` automatically triggers `pnpm test:containers` as a gate stage when changed paths against the merge base touch container inputs (defined as data in `scripts/test-gate.ts`) and skips it with a printed reason for `src/server/`, `src/cli/`, docs, workflow or skill-only changes.
-`scripts/test-gate.ts` owns the triggering paths and exemptions.
+Run `pnpm test:containers` for image builds and the release runtime probes.
+`pnpm test:full` includes the isolated readiness smoke.
 After release-please creates a release, the release workflow's `containers` job runs acceptance against the release tag and must pass before npm and image publication.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.

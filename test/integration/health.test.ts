@@ -1,10 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { connect as connectTcp, Socket } from 'node:net'
 import { connect as connectTls, TLSSocket } from 'node:tls'
+import { PassThrough } from 'node:stream'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { decode } from '@toon-format/toon'
@@ -732,7 +733,24 @@ test('a credential deleted and recreated at the same revision during a check nev
 })
 
 test('a recreated credential does not inherit a disabled replacement check', async () => {
-  const ready = controlledHealthProcess()
+  const stdin = new PassThrough()
+  const stdout = new PassThrough()
+  const stderr = new PassThrough()
+  const ready = new Promise<() => void>(resolve => {
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      const child = Object.assign(new ChildProcess(), { stdin, stdout, stderr, stdio: [stdin, stdout, stderr] })
+      queueMicrotask(() => {
+        child.emit('spawn')
+        resolve(() => {
+          stdout.end(result.stdout)
+          stderr.end()
+          child.emit('exit', 0, null)
+          child.emit('close', 0, null)
+        })
+      })
+      return child
+    })
+  })
   const pending = health.checkReplacement('falcon-axi', 'synthetic-development-user', 'manual', null, () => {})
   const release = await ready
   const original = store.findCredential('falcon-axi')!
