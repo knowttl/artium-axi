@@ -283,6 +283,7 @@ The local password tests use production-cost Argon2 settings.
 <details>
 <summary>Container probe files deferred because they build images and start isolated runtime services</summary>
 
+- `test/fake-service/azure-probe.mjs` exercises Azure operations inside the fake-service image.
 - `test/fake-service/backup-probe.mjs`
 - `test/fake-service/falcon-probe.mjs`
 - `test/fake-service/falcon-writes-probe.ts`
@@ -297,6 +298,8 @@ The local password tests use production-cost Argon2 settings.
 - `test/fake-service/ssh-probe.ts`
 - `test/fake-service/technitium-writes-probe.ts`
 - `test/fake-service/unifi-probe.ts`
+- `test/fake-tool/mg-adapter.mjs` verifies the adapter in an isolated container.
+- `test/fake-tool/mg-headless.mjs` verifies the headless runtime in an isolated container.
 - `test/runner/artifact-probe.mjs`
 - `test/runner/probe.mjs`
 - `test/walking-skeleton/probe.mjs`
