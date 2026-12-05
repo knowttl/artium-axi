@@ -78,237 +78,66 @@ The gate passes its selected baseline to the flaky test checker.
 The gate runs one stage at a time and caps Vitest at two workers, preserving capacity for other work on the host.
 Every invocation runs its checks with fresh results and proceeds without taking the host-wide lock.
 The fast Vitest config uses local test certificates and skips the packaged client, admin asset and server bundle build fixtures.
-Tests that need those fixtures or forked workers belong in the full suite.
 
 ### On-demand full suite
 
-Run `pnpm test:full` before a release and to verify changes that need type checking, slow integration, browser, packaging or container coverage.
-It runs full lint and type checking, all default Vitest tests, the package tests, browser tests, distribution checks and container acceptance.
-It uses the existing host lock, runs one stage and one browser file at a time, and caps the two Vitest suites at two workers each.
-Install the browser driver used by `test/browser/harness.mjs` and make Docker available before running the full suite.
-Deferring these checks allows changes to merge with type errors, integration or browser regressions, and packaging or image failures that the full suite would detect.
-Run the full suite when those checks are relevant to the change.
+Run `pnpm test:full` for the fast Vitest suite plus lint and type checking, package installation, the CLI distribution checklist, three real browser journeys and container readiness.
+The browser signs in with a local password, changes the token policy through confirmation and runs a synthetic tool through the connection check.
+The container smoke boots the compiled server in the pinned Node image without external network access and checks readiness against a new SQLite database.
+Install the browser driver used by `test/browser/harness.mjs` and cache the pinned Node base image from the Dockerfile before running the suite.
+Stages and browser tests run serially, and each Vitest invocation is capped at two workers.
 
-`pnpm test` still runs the default Vitest suite.
-`test/npm-package.test.ts` and `test/client-package.test.ts` run through `pnpm test:packages`, also included in `pnpm test:full` and `pnpm check`.
-The default Vitest suite prepares the standalone CLI and package tarball once in a unique temporary directory and removes them after the run.
-Each Vitest invocation of the default suite or merge gate also prepares one set of `localhost` test certificates and a shared Node compile cache for spawned CLIs.
-The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
-The GitHub certificate transport tests download and verify the pinned GitHub CLI on Linux amd64; native GitHub CLI checks are skipped on other platforms and architectures.
-CLI and package journeys use private writable copies, install prefixes, npm caches and session directories rather than rebuilding shared `dist/` inputs.
-Preparation always rebuilds from current source and package content; it does not reuse artifacts from previous invocations.
-The local gate does not waive the separate container acceptance or private hygiene requirements.
-Keep process evidence uncommitted.
+The full suite uses a per-user host lock and exits with status 1 if the lock wait reaches 300 seconds.
+Set `ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS` to a non-negative number of seconds to change the wait.
+The timeout diagnostic includes the holder PID and command when the holder is still visible.
+Time spent waiting for a busy host is additional to the measured suite runtime.
+`pnpm test:gate` remains lock-free.
 
-#### Files deferred from the merge gate
+Run `pnpm test` for the remaining extended unit and integration coverage, or pass a file to `pnpm exec vitest run <file>` for a specific contract.
+The release image and native runtime probes still run through `pnpm test:containers`.
+The focused runtime trades early detection of regressions in those extended paths for a shorter feedback loop.
+The merge suite includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
+The private hygiene requirements still apply.
 
-Package installation and distribution tests live in `test/client-package.test.ts` and `test/npm-package.test.ts`.
-The standalone distribution harness is `scripts/axi-check.ts`.
-The image-build and runtime-probe stage is `scripts/container-checks.mjs` and includes the fake-service, runner, and walking-skeleton probes.
-Run every file listed here with `pnpm test:full`.
-The integration, browser and container groups defer checks of runtime authorization, credentials and side effects to that command.
-The plugin security contract compiles type proofs and boots the app with generated admin assets.
-The delegation tests check grants against each adapter's command inventory.
-The local password tests use production-cost Argon2 settings.
+### Runtime measurements
 
-<details>
-<summary>Default Vitest unit files deferred for measured runtime, package or bundle setup, subprocess lifecycle, or build and static-analysis work</summary>
+One baseline and one candidate run of each command were measured on the same host with at most two Vitest workers and one browser test running at a time.
 
-- `src/cli/network-help.test.ts`
-- `src/cli/shodan-export.test.ts`
-- `src/cli/shodan-radar.test.ts`
-- `src/server/adapters/ado.test.ts`
-- `src/server/adapters/awx.test.ts`
-- `src/server/adapters/az.test.ts`
-- `src/server/adapters/beyondtrust.test.ts`
-- `src/server/adapters/checkpoint.test.ts`
-- `src/server/adapters/classify.test.ts`
-- `src/server/adapters/credential-profile.test.ts`
-- `src/server/adapters/falcon.test.ts`
-- `src/server/adapters/gh-writes.test.ts`
-- `src/server/adapters/gh.test.ts`
-- `src/server/adapters/gitea.test.ts`
-- `src/server/adapters/hosted-status.test.ts`
-- `src/server/adapters/hybrid.test.ts`
-- `src/server/adapters/kubernetes.test.ts`
-- `src/server/adapters/ldap.test.ts`
-- `src/server/adapters/mg.test.ts`
-- `src/server/adapters/network-reads.test.ts`
-- `src/server/adapters/shodan.test.ts`
-- `src/server/adapters/tenable.test.ts`
-- `src/server/adapters/vectra.test.ts`
-- `src/server/artifacts.test.ts`
-- `src/server/auth/delegations.test.ts`
-- `src/server/auth/local.test.ts`
-- `src/server/health/preflight.test.ts`
-- `src/server/policy/policy.test.ts`
-- `src/server/policy/shodan-stream.test.ts`
-- `src/server/runner/lifecycle.test.ts`
-- `src/server/runner/mixed-trust.test.ts`
-- `src/server/runner/pinned-http.test.ts`
-- `src/server/runner/proxmox.test.ts`
-- `src/server/runner/runner.test.ts`
-- `src/server/runner/scan.test.ts`
-- `src/server/shodan-preview.test.ts`
-- `src/server/shodan-sessions.test.ts`
-- `src/server/shodan-worker.test.ts`
-- `src/server/store/backup.test.ts`
-- `src/server/store/db.test.ts`
-- `src/server/store/rotate-key.test.ts`
-- `src/server/transfer.test.ts`
-- `test/admin-client-assets.test.ts`
-- `test/awx-package.test.ts`
-- `test/awx-parity.test.ts`
-- `test/certificate-inspection-view.test.ts`
-- `test/cli-device.test.ts`
-- `test/cli-refresh.test.ts`
-- `test/cli-setup.test.ts`
-- `test/cli.test.ts`
-- `test/credential-form.test.ts`
-- `test/design-system.test.ts`
-- `test/fake-service-cleanup.test.ts`
-- `test/fake-service.test.ts`
-- `test/falcon-rtr-custody.test.ts`
-- `test/flaky-test-patterns.test.ts`
-- `test/frame.test.ts`
-- `test/host-limits.test.ts`
-- `test/hygiene.test.ts`
-- `test/in-process-cli.test.ts`
-- `test/instance-view.test.ts`
-- `test/invitations-view.test.ts`
-- `test/lint.test.ts`
-- `test/people-view.test.ts`
-- `test/person-view.test.ts`
-- `test/plugin-security-contract.test.ts`
-- `test/provider-view.test.ts`
-- `test/rest-axi.integration.test.ts`
-- `test/role-view.test.ts`
-- `test/roles-view.test.ts`
-- `test/scoped-pins.test.ts`
-- `test/sign-in-view.test.ts`
-- `test/test-gate.test.ts`
-- `test/tokens-view.test.ts`
-- `test/tool-view.test.ts`
-- `test/tools-view.test.ts`
+| Command | Baseline wall time and exit | Candidate wall time and exit | Coverage |
+| --- | --- | --- | --- |
+| `pnpm test:gate` | 47.00 s, exit 0 | 96.65 s, exit 0 | 3,567 passed and 1 skipped before. 3,959 passed and 1 skipped after. |
+| `pnpm test:full` | 304.72 s, exit 124 at the measurement cutoff | 267.60 s, exit 0 | The baseline was still running default Vitest. The candidate passed 3,985 Vitest tests, 3 browser tests, 1 container test and 10 distribution checks. |
 
-</details>
+The baseline inventory was 14,514 default Vitest cases, 24 package tests, 210 browser cases, 10 distribution checks and 37 container commands including setup and cleanup.
+The baseline did not reach a final test count within the measurement window. [Baseline inventory in PR #686](https://github.com/knowttl/artium-axi/pull/686)
 
-<details>
-<summary>Integration files deferred for the cost of local service, server or CLI journeys</summary>
+The held-lock regression exceeded its two-second failure deadline before the fix.
+With the fix, a second run exits 1 after a 0.2-second lock wait and identifies the gate process or external `flock` holder.
 
-- `test/integration/account-guide.test.ts`
-- `test/integration/admin-audit.test.ts`
-- `test/integration/admin-confirmation.test.ts`
-- `test/integration/admin-providers.test.ts`
-- `test/integration/admin-tokens.test.ts`
-- `test/integration/admin-tools.test.ts`
-- `test/integration/admin-users.test.ts`
-- `test/integration/ado-artifact.test.ts`
-- `test/integration/ado-write-gate.test.ts`
-- `test/integration/ado.test.ts`
-- `test/integration/api.test.ts`
-- `test/integration/audit.test.ts`
-- `test/integration/audited-run.test.ts`
-- `test/integration/awx-access.test.ts`
-- `test/integration/awx-configuration.test.ts`
-- `test/integration/awx-copy-delete.test.ts`
-- `test/integration/awx-credentials.test.ts`
-- `test/integration/awx-flags.test.ts`
-- `test/integration/awx-inventory.test.ts`
-- `test/integration/awx-orchestration.test.ts`
-- `test/integration/awx-private-input.test.ts`
-- `test/integration/awx-resources.test.ts`
-- `test/integration/awx-scm-logs.test.ts`
-- `test/integration/awx-tokens.test.ts`
-- `test/integration/azure-api-writes.test.ts`
-- `test/integration/azure-write-recovery.test.ts`
-- `test/integration/beyondtrust.test.ts`
-- `test/integration/bootstrap.test.ts`
-- `test/integration/browser-auth.test.ts`
-- `test/integration/browser-sso.test.ts`
-- `test/integration/certificate-replacement.test.ts`
-- `test/integration/certificate-trust.test.ts`
-- `test/integration/checkpoint.test.ts`
-- `test/integration/cli-auth.test.ts`
-- `test/integration/credential-instances.test.ts`
-- `test/integration/delegated-instances.test.ts`
-- `test/integration/delegated-proxmox-streams.test.ts`
-- `test/integration/delegated-routes.test.ts`
-- `test/integration/delegated-tokens.test.ts`
-- `test/integration/file-input.test.ts`
-- `test/integration/generic-sso.test.ts`
-- `test/integration/ha.test.ts`
-- `test/integration/health.test.ts`
-- `test/integration/hybrid.test.ts`
-- `test/integration/instance-discovery.test.ts`
-- `test/integration/kubernetes-workspaces.test.ts`
-- `test/integration/ldap.test.ts`
-- `test/integration/mg-mail-transfers.test.ts`
-- `test/integration/mg-mail-writes.test.ts`
-- `test/integration/mg-mail.test.ts`
-- `test/integration/mg-raw-writes.test.ts`
-- `test/integration/network-reads.test.ts`
-- `test/integration/proxmox-instances.test.ts`
-- `test/integration/published-credentials.test.ts`
-- `test/integration/shodan-exports.test.ts`
-- `test/integration/shodan-reads.test.ts`
-- `test/integration/shodan-stream-preview.test.ts`
-- `test/integration/shodan-writes.test.ts`
-- `test/integration/ssh-admin.test.ts`
-- `test/integration/ssh-credentials-page.test.ts`
-- `test/integration/ssh-execution.test.ts`
-- `test/integration/ssh-pages.test.ts`
-- `test/integration/ssh-sudo.test.ts`
-- `test/integration/technitium-reads.test.ts`
-- `test/integration/tenable.test.ts`
-- `test/integration/tool-skills.test.ts`
-- `test/integration/transfers.test.ts`
-- `test/integration/trusted-ca.test.ts`
-- `test/integration/vectra.test.ts`
+### Removed coverage and accepted risk
 
-</details>
-
-<details>
-<summary>Browser files deferred because they build the app and run a real browser</summary>
-
-- `test/browser/admin-shell.ts`
-- `test/browser/confirmations.ts`
-- `test/browser/harness.mjs`
-- `test/browser/sso-protocol.ts`
-- `test/browser/submit-pipeline.ts`
-- `test/browser/toasts.ts`
-
-</details>
-
-<details>
-<summary>Container probe files deferred because they build images and start isolated runtime services</summary>
-
-- `test/fake-service/azure-probe.mjs` exercises Azure operations inside the fake-service image.
-- `test/fake-service/backup-probe.mjs`
-- `test/fake-service/falcon-probe.mjs`
-- `test/fake-service/falcon-writes-probe.ts`
-- `test/fake-service/gitea-probe.ts`
-- `test/fake-service/kubernetes-probe.ts`
-- `test/fake-service/kubernetes-sessions-probe.ts`
-- `test/fake-service/kubernetes-writes-probe.ts`
-- `test/fake-service/probe.mjs`
-- `test/fake-service/proxmox-custody-probe.ts`
-- `test/fake-service/proxmox-probe.ts`
-- `test/fake-service/proxmox-stream-probe.ts`
-- `test/fake-service/ssh-probe.ts`
-- `test/fake-service/technitium-writes-probe.ts`
-- `test/fake-service/unifi-probe.ts`
-- `test/fake-tool/mg-adapter.mjs` verifies the adapter in an isolated container.
-- `test/fake-tool/mg-headless.mjs` verifies the headless runtime in an isolated container.
-- `test/runner/artifact-probe.mjs`
-- `test/runner/probe.mjs`
-- `test/walking-skeleton/probe.mjs`
-
-</details>
+- `test/browser/admin-shell.ts` keeps the sign-in, token-policy and tool-run journeys.
+  Removing the wider browser matrix drops live coverage of layout, keyboard navigation, late hydration, audit and permission presentation, certificate recovery, credential draft clearing and credential redaction in rendered errors.
+- `test/browser/confirmations.ts` is removed because the retained admin write covers the normal confirmation and API integration exercises authorization.
+  Browser cancellation, focus restoration, pre-hydration and expired-confirmation recovery can regress independently.
+- `test/browser/sso-protocol.ts` is removed because local sign-in and SSO HTTP integration cover the primary contracts without driving dozens of browser sign-ins.
+  The real browser popup, cookie hop, provider interactions and device approval can regress despite passing HTTP checks.
+- `test/browser/submit-pipeline.ts` and `test/browser/toasts.ts` are removed with the broader browser matrix.
+  Client-side coercion of form data, draft error handling and assistive-technology announcements can regress outside the retained write.
+- `test/browser/harness.mjs`, `test/browser/harness.d.mts` and `test/fake-service/browser-auth.mjs` drop helpers and routes used only by the removed browser journeys.
+- `test/awx-package.test.ts` drops the native-help subprocess matrix over unused inputs.
+  The packaged private-input and redaction cases remain, while help can regress for specific flag and attachment combinations.
+- `test/integration/tool-skills.test.ts` drops the repeated CLI setup journey.
+  The authenticated snapshot still follows changed grants, and CLI setup has its own tests.
+  The combination of an existing CLI session with a newly granted role has less end-to-end coverage.
+- `scripts/container-checks.mjs` drops the repeated installed-version probes for `gh`, `gh-axi`, `ado-axi`, `awx-axi`, `beyondtrust-axi`, `checkpoint-axi`, `hybrid-axi` and `tenable-axi`.
+  The Dockerfile already checks those binaries during build.
+  The probes no longer separately catch a missing binary or library after copying artifacts into the final image.
 
 ## Container acceptance
 
-Run `pnpm test:containers` for standalone container acceptance or `pnpm test:full` for container acceptance alongside the other suites.
+Run `pnpm test:containers` for image builds and the release runtime probes.
+`pnpm test:full` includes the isolated readiness smoke.
 After release-please creates a release, the release workflow's `containers` job runs acceptance against the release tag and must pass before npm and image publication.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.

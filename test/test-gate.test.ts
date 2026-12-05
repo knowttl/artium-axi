@@ -192,14 +192,17 @@ test('the fast plan retains quick security checks when acceptance inputs change'
   ])
 })
 
-test('the full plan includes all acceptance suites on a clean tree', () => {
+test('the full plan keeps broad acceptance within the smoke suite', () => {
   expect(plan('--full').checks).toEqual([
     fullChecks[0],
     ['node', 'scripts/awx-parity.mjs'],
-    ...fullChecks.slice(1),
+    ...fullChecks.slice(1, 4),
+    ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+    ['pnpm', 'exec', 'vitest', 'run', 'test/test-gate.test.ts', '-t', 'full acceptance times out'],
+    ['pnpm', 'test:packages'],
     ['pnpm', 'test:browser'],
     ['pnpm', 'test:axi'],
-    ['pnpm', 'test:containers'],
+    ['node', 'scripts/container-smoke.mjs'],
   ])
 })
 
@@ -1011,6 +1014,40 @@ test('a second lock acquirer blocks, prints one waiting message, and proceeds on
     expect(second.getStderr().match(/waiting for another test:gate run to finish/g)).toHaveLength(1)
   } finally {
     await teardownLockWorkers(workers, lockRoot)
+  }
+})
+
+test.each(['gate process', 'flock command'])('full acceptance times out on a held lock and reports its %s', async kind => {
+  const lockPath = join(dirname(hostLockPath()), lockName)
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
+  const hold = [
+    "process.stdout.write('LOCKED\\n')",
+    "process.stdin.resume()",
+  ].join('\n')
+  const holder = kind === 'gate process'
+    ? spawnLockWorker(`const { acquireHostLock } = await import(process.argv[1]); await acquireHostLock(process.argv[2]); ${hold}`,
+      lockPath, ['synthetic-lock-holder'])
+    : spawnTrackedProcess('flock', ['-x', lockPath, process.execPath, '-e', hold, 'synthetic-lock-holder'])
+  let contender: ReturnType<typeof spawnTrackedProcess> | undefined
+  try {
+    await holder.waitForStdout('LOCKED\n', 5_000)
+    runnableFixture({ 'test:full': 'node scripts/test-gate.ts --full' })
+    write('scripts/awx-parity.mjs', '')
+    contender = spawnTrackedProcess('pnpm', ['--dir', directory, 'test:full'], {
+      ...process.env, ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS: '0.2',
+    })
+    await contender.waitForStderr('waiting for another', 5_000)
+    const waitingSince = performance.now()
+    expect(await contender.waitForExit(2_000)).toEqual({ code: 1, signal: null })
+    expect(performance.now() - waitingSince).toBeGreaterThanOrEqual(100)
+    expect(contender.getStdout()).toContain('timed out after 0.2s')
+    expect(contender.getStdout()).toContain(`pid=${holder.child.pid}`)
+    expect(contender.getStdout()).toContain('synthetic-lock-holder')
+  } finally {
+    contender?.killGroup()
+    holder.killGroup()
+    await Promise.all([holder.waitForExit(5_000), contender?.waitForExit(5_000)])
+    rmSync(lockPath, { force: true })
   }
 })
 
