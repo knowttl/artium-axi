@@ -183,6 +183,59 @@ test('a changed Kubernetes CA requires manual update', async () => {
   expect(store.readCredential(reference)).toMatchObject({ certificateAuthority: pem('other-ca') })
 })
 
+test.each([false, true])('Kubernetes managed pins retain an existing endpoint CA (legacy pin: %s) (#437)', async legacyPin => {
+  const value = { origin: endpoint, auth: 'token', token: 'CANARY-token' }
+  store.createInstance('kubernetes-axi', { name: 'rotation', description: '' }, value, 'synthetic-development-user', Date.now())
+  const base = '/v1/admin/tools/kubernetes-axi/instances/rotation/certificates'
+  const inspect = async () => {
+    const response = await app.inject({ method: 'POST', url: base + '/inspect', headers, payload: {} })
+    expect(response.statusCode, response.body).toBe(200)
+    return response.json()
+  }
+  const trust = async (inspection: Awaited<ReturnType<typeof inspect>>, mode: 'ca' | 'pin', replace = false) =>
+    app.inject({ method: 'POST', url: base + '/trust', headers, payload: {
+      inspectionId: inspection.inspectionId, confirmedFingerprint: inspection.chain[0].fingerprint, mode, replace,
+    } })
+  const initial = await inspect()
+  const ca = await trust(initial, 'ca')
+  expect(ca.statusCode, ca.body).toBe(200)
+  const reference = store.findInstance('kubernetes-axi', 'rotation')!
+  const managed = { ...value, tlsServerName: 'localhost', certificateAuthority: pem('ca') }
+  store.replaceInstance('kubernetes-axi', 'rotation', managed, reference.id, reference.revision!, 'synthetic-development-user', Date.now())
+  if (legacyPin) {
+    const oldLeaf = new X509Certificate(pem('rotated')).fingerprint256
+    db.prepare(`INSERT INTO trusted_certificates
+      SELECT 'synthetic-legacy-pin', credential_id, endpoint, ?, ?, ?, ?, 'pin', created_at, created_by
+      FROM trusted_certificates WHERE credential_id = ?`).run(oldLeaf, oldLeaf, pem('rotated'), pem('rotated'), reference.id)
+  }
+  const inspection = await inspect()
+  expect(inspection).toMatchObject(legacyPin
+    ? { pinRequired: false, rotation: true, trustMode: 'pin', verificationError: 'CERTIFICATE_PIN_MISMATCH' }
+    : { pinRequired: true, rotation: false, trustMode: 'ca' })
+  const result = await trust(inspection, 'pin', legacyPin)
+  expect(result.statusCode, result.body).toBe(200)
+  const listing = await app.inject({ method: 'GET', url: base, headers })
+  expect(listing.statusCode, listing.body).toBe(200)
+  expect(listing.json().certificates).toHaveLength(2)
+  expect(listing.json().certificates).toEqual(expect.arrayContaining([
+    expect.objectContaining({ mode: 'ca', certificate: expect.objectContaining({ fingerprint: initial.anchor.fingerprint }) }),
+    expect.objectContaining({ mode: 'pin', leafFingerprint: initial.chain[0].fingerprint }),
+  ]))
+  const current = store.findInstance('kubernetes-axi', 'rotation')!
+  expect(store.readCredential(current)).toEqual(managed)
+  const runtimeTrust = readCredentialTrust(db, current)
+  await expect(preflight('kubernetes-axi', managed, runtimeTrust)).resolves.toBeUndefined()
+  serve('rotated')
+  await expect(preflight('kubernetes-axi', managed, runtimeTrust)).rejects.toMatchObject({
+    code: 'UPSTREAM_TLS_FAILED', diagnostic: { toolCode: 'CERTIFICATE_PIN_MISMATCH' },
+  })
+  const renewal = await inspect()
+  expect(renewal).toMatchObject({ rotation: true, trustMode: 'pin' })
+  const renewed = await trust(renewal, 'pin', true)
+  expect(renewed.statusCode, renewed.body).toBe(200)
+  expect(await inspect()).toMatchObject({ pinRequired: false, rotation: false, trustMode: 'pin' })
+})
+
 test.each([
   ['unifi-axi', () => ({ origin: endpoint, apiKey: 'CANARY-key', tls: { trustedCertificatePem: pem('ca'), peerFingerprintSha256: fingerprint('leaf') } })],
   ['proxmox-axi', () => ({ origin: endpoint, auth: 'api-token', tokenId: 'reader@pve!test', token: 'CANARY-token', caBundle: pem('ca'), certificatePin: { origin: endpoint, sha256: fingerprint('leaf'), replaceHostname: true } })],
