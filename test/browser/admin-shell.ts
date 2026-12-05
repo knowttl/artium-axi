@@ -373,11 +373,15 @@ test('request-failed page go back button appears with history and returns to the
   `)
 })
 
-test('request-failed page keeps Go back hidden without history', () => {
-  chrome(['newpage', 'about:blank', '--no-snapshot'])
-  const id = /^\s*(\d+),about:blank,true$/m.exec(chrome(['pages']))?.[1]
+test('request-failed page keeps Go back hidden without history', async () => {
+  const blankTabs = () => [...chrome(['pages']).matchAll(/^\s*(\d+),about:blank,(?:true|false)$/gm)].map(match => match[1])
+  const existing = new Set(blankTabs())
+  const created = await fetch(`http://127.0.0.1:${chromeDebugPort}/json/new?about:blank`, { method: 'PUT' })
+  assert.equal(created.status, 200)
+  const id = blankTabs().find(pageId => !existing.has(pageId))
   assert.ok(id)
   try {
+    chrome(['selectpage', id])
     browser(`
       await page.eval('() => location.replace(' + JSON.stringify(base + '/admin/missing') + ')');
       await page.wait('html[data-astryx-theme]');
@@ -3121,13 +3125,15 @@ test('tools show capability and current write state including fixed read-only re
     await page.open(base + '/admin/tools');
     const tools = await page.eval(async () => (await (await fetch('/v1/admin/tools')).json()).tools);
     for (const tool of tools) {
-      const row = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").innerText');
-      check(row.includes(tool.writeAccess.capable ? 'Read-only' : 'Always read-only'), tool.name + ' write state missing');
+      const writes = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").querySelector("[data-label=Writes]").innerText.trim()');
+      const expected = tool.readOnly ? (tool.writeAccess.capable ? 'Read-only' : 'Always read-only') : 'Writes on';
+      check(writes === expected, tool.name + ' write state should be ' + expected + ', got ' + writes);
       await page.open(base + '/admin/tools/' + tool.name + '?tab=writes');
       await page.wait('[data-write-access]');
       const state = await page.eval(() => document.querySelector('[data-write-access]').innerText);
       check(state.includes(tool.writeAccess.blocked), tool.name + ' blocked actions missing');
-      check(state.includes('currently granted.'), tool.name + ' current grant missing');
+      const grant = tool.readOnly ? 'No write actions are currently granted.' : 'No operations are enabled by this switch.';
+      check(state.includes(grant), tool.name + ' current grant missing');
       check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))) === tool.writeAccess.capable, tool.name + ' incorrect switch availability');
       if (tool.writeAccess.reason) check(state.includes(tool.writeAccess.reason), tool.name + ' detail reason missing');
       await page.open(base + '/admin/tools');
@@ -3203,7 +3209,7 @@ test('Falcon offers exact lifecycle and RTR capabilities off by default', () => 
 test('write switch confirms identity, preserves native settings, refreshes JSON and audits on and off', async () => {
   browser(`
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
-    check(await page.eval(() => document.body.innerText.includes('Omitting write settings turns writes off.')), 'JSON replacement warning missing');
+    check(await page.eval(() => document.body.innerText.includes('Omitting write settings disables the permissions those settings control.')), 'JSON replacement warning missing');
     await page.fill('[name=nativeSettings]', JSON.stringify({ description: 'Synthetic scope', subscriptions: ['11111111-1111-4111-8111-111111111111'] }));
     await page.click('form:has([name=nativeSettings]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
@@ -3227,7 +3233,7 @@ test('write switch confirms identity, preserves native settings, refreshes JSON 
     await page.click('#reauth-dialog button:not([type=button])');
     await page.wait('form[action$="/write-access"] [name=expectedRevision][value="3"]');
     check(await page.eval(() => document.querySelector('[data-write-access] [role=switch]').checked), 'Switch not on');
-    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Reviewed Azure writes')), 'Grant summary missing');
+    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Current grant: Reviewed Azure named writes')), 'Grant summary missing');
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
     check(await page.eval(() => JSON.parse(document.querySelector('[name=nativeSettings]').value).allowWrites), 'JSON state stale');
     await page.open(base + '/admin/tools/az-axi?tab=writes');
@@ -3311,9 +3317,17 @@ test(pickerWithLateHydration, () => {
       await page.click('#confirmation button[value=confirmed]');
       await page.wait('form[action$="/write-access"] [name=expectedRevision][value="' + revision + '"]');
     };
-    const inert = async () => check(await page.eval(() => [
-      '[name=operations]', '[name=q]', '[name=show]', 'button[form=ops-filter]', '[role=switch]', 'button[type=submit]:not([form])',
-    ].every(selector => document.querySelector('form[action$="/write-access"]').querySelector(selector).matches(':disabled'))), 'The picker accepted edits before hydration');
+    const inert = async () => {
+      const invalid = await page.eval(() => {
+        const form = document.querySelector('form[action$="/write-access"]');
+        return ['[name=operations]', '[name=q]', '[name=show]', 'button[form=ops-filter]', '[role=switch]', 'button[type=submit]:not([form])']
+          .filter(selector => {
+            const controls = [...form.querySelectorAll(selector)];
+            return !controls.length || controls.some(control => !control.matches(':disabled'));
+          });
+      });
+      check(invalid.length === 0, 'Missing or enabled picker controls before hydration: ' + invalid.join(', '));
+    };
     await inert();
     await hydrate();
     await page.click(mail + ' > summary');
@@ -3337,6 +3351,14 @@ test(pickerWithLateHydration, () => {
     }));
     check(picker.query === 'mail.' && picker.view === 'selected', 'The picker did not apply the edited filter');
     check(JSON.stringify(picker.shown) === JSON.stringify(['mail.folder.delete', 'mail.message.mark']), 'The picker did not show the saved selection');
+    await page.fill('[name=q]', 'mail.message.mark');
+    const matches = await page.eval(() => [...document.querySelectorAll('[data-op]:not([hidden]) [name=operations]')].map(input => input.value));
+    check(JSON.stringify(matches) === JSON.stringify(['mail.message.mark']), 'Selected search showed the wrong operations: ' + matches.join(', '));
+    check(await page.eval(() => {
+      const row = document.querySelector('[data-op]:has([name=operations][value="mail.message.mark"])');
+      return row.closest('[data-ops-group]').open && row.checkVisibility({ visibilityProperty: true });
+    }), 'Selected search result is not visible: mail.message.mark');
+    await page.fill('[name=q]', '');
     await page.click('label:has([name=show][value=all])');
     await page.click(folderDelete);
     await page.click(ruleDelete);
