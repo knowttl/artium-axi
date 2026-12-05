@@ -9,6 +9,7 @@ export function useAdminBrowser(name) {
   const environment = { ...process.env, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
   let server
   let base = ''
+  let debugPort
 
   const chrome = (args, input) => {
     const result = spawnSync('chrome-devtools-axi', args, { env: environment, input, encoding: 'utf8', timeout: 90_000 })
@@ -35,6 +36,11 @@ export function useAdminBrowser(name) {
     await once(reservation, 'listening')
     environment.CHROME_DEVTOOLS_AXI_PORT = String(reservation.address().port)
     await new Promise((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
+    reservation.listen(0, '127.0.0.1')
+    await once(reservation, 'listening')
+    debugPort = reservation.address().port
+    await new Promise((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
+    environment.CHROME_DEVTOOLS_AXI_CHROME_ARGS += ` --remote-debugging-port=${debugPort}`
 
     server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] })
     const lines = createInterface({ input: server.stdout })
@@ -68,5 +74,13 @@ export function useAdminBrowser(name) {
     } finally { chrome(['stop']) }
   })
 
-  return { browser }
+  const browserTarget = async path => {
+    const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`)
+    const targets = await response.json()
+    const target = targets.find(page => page.url === base + path)
+    assert.ok(target, `Expected an open browser tab at ${path}`)
+    return target.webSocketDebuggerUrl
+  }
+
+  return { browser, browserTarget }
 }
