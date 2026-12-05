@@ -108,7 +108,7 @@ One baseline and one candidate run of each command were measured on the same hos
 | `pnpm test:gate` | 47.00 s, exit 0 | 96.65 s, exit 0 | 3,567 passed and 1 skipped before. 3,959 passed and 1 skipped after. |
 | `pnpm test:full` | 304.72 s, exit 124 at the measurement cutoff | 267.60 s, exit 0 | The baseline was still running default Vitest. The candidate passed 3,985 Vitest tests, 3 browser tests, 1 container test and 10 distribution checks. |
 
-The baseline inventory was 14,514 default Vitest cases, 24 package tests, 210 browser cases, 10 distribution checks and 37 container commands including setup and cleanup.
+The baseline inventory was 14,514 default Vitest cases, 24 package tests, 210 browser cases, 10 distribution checks and 37 container commands including setup and image builds.
 The baseline did not reach a final test count within the measurement window. [Baseline inventory in PR #686](https://github.com/knowttl/artium-axi/pull/686)
 
 The held-lock regression exceeded its two-second failure deadline before the fix.

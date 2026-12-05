@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { ArtiumError } from '../../shared/errors.js'
 import {
   assertNever, blockedCallerHeaderNames, collectRestSecrets, createRestInstanceConfigSchema,
-  isInsecureHttpAllowed, parseRestArgs, restAxiDefaults, sanitizeAuthForDescribe,
+  isInsecureHttpAllowed, parseRestArgs, restAxiDefaults, restBasicCredential, sanitizeAuthForDescribe,
   type RestAuth, type RestCallResponse, type RestDescribeOutput, type RestInstanceConfig,
   type RestListEntry, type RestMethod, type ValidatedRestTarget,
 } from '../../shared/rest-axi.js'
@@ -384,11 +384,15 @@ function collectStrings(value: unknown, out: string[]): void {
 
 function collectEffectiveRestSecrets(auth: RestAuth): string[] {
   const values = new Set<string>(collectRestSecrets(auth))
-  if (auth.type === 'bearer') {
-    const trailingTrimmed = auth.token.replace(/[ \t\r\n]+$/g, '')
+  const headerSecret = auth.type === 'bearer' ? auth.token : auth.type === 'api-key' && auth.in === 'header' ? auth.value : undefined
+  if (headerSecret !== undefined) {
+    const trailingTrimmed = headerSecret.replace(/[ \t\r\n]+$/g, '')
     if (trailingTrimmed.length > 0) values.add(trailingTrimmed)
     const trimmed = trailingTrimmed.replace(/^[ \t\r\n]+/g, '')
     if (trimmed.length > 0) values.add(trimmed)
+  }
+  if (auth.type === 'api-key' && auth.in === 'query') {
+    values.add(new URLSearchParams([['', auth.value]]).toString().slice(1))
   }
   return [...values]
 }
@@ -406,22 +410,27 @@ export async function executeRestRequest(
   if (timeoutMs > config.timeoutMs) throw new ArtiumError('INVALID_INPUT', `Requested timeout exceeds instance limit (${config.timeoutMs} ms).`)
   const maxResponseBytes = options.maxResponseBytes ?? config.maxResponseBytes
   if (maxResponseBytes > config.maxResponseBytes) throw new ArtiumError('INVALID_INPUT', `Requested max-bytes exceeds instance limit (${config.maxResponseBytes} bytes).`)
-  const headers: Record<string, string> = { ...config.defaultHeaders }
+  const headers: Record<string, string> = Object.setPrototypeOf({ ...config.defaultHeaders }, null)
   for (const [name, value] of options.callerHeaders) setHeader(headers, name, value)
   if (options.body?.isJson && !Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json'
-  switch (config.auth.type) {
+  const url = new URL(target.url)
+  const { auth } = config
+  switch (auth.type) {
     case 'none': break
-    case 'bearer': setHeader(headers, 'Authorization', `Bearer ${config.auth.token}`); break
+    case 'bearer': setHeader(headers, 'Authorization', `Bearer ${auth.token}`); break
     case 'api-key':
-    case 'basic':
-    case 'oauth2-client-credentials': throw new ArtiumError('UPSTREAM_AUTH_ERROR', `Auth type ${config.auth.type} is not enabled in this slice.`)
-    default: assertNever(config.auth)
+      if (auth.in === 'header') setHeader(headers, auth.name, `${auth.prefix ?? ''}${auth.value}`)
+      else url.searchParams.set(auth.name, auth.value)
+      break
+    case 'basic': setHeader(headers, 'Authorization', `Basic ${restBasicCredential(auth)}`); break
+    case 'oauth2-client-credentials': throw new ArtiumError('UPSTREAM_AUTH_ERROR', `Auth type ${auth.type} is not enabled in this slice.`)
+    default: assertNever(auth)
   }
-  const secrets = collectEffectiveRestSecrets(config.auth)
+  const secrets = collectEffectiveRestSecrets(auth)
   const secretForms = secrets.length > 0 ? restSecretForms(secrets) : []
   const maxSecretFormBytes = secretForms.reduce((max, form) => Math.max(max, Buffer.byteLength(form, 'utf8'), form.length * 6), 0)
   const overlapBytes = Math.min(restAxiDefaults.maxConfiguredResponseBytes, maxSecretFormBytes)
-  const fetched = await boundedFetch(new URL(target.url.href), {
+  const fetched = await boundedFetch(url, {
     method: target.method, headers, body: options.body?.content, timeoutMs, maxResponseBytes: maxResponseBytes + overlapBytes, signal: options.signal,
   })
   const truncated = fetched.truncated || fetched.bytesRead > maxResponseBytes
@@ -457,7 +466,7 @@ export async function executeRestRequest(
     }
   }
   const responseHeaders = options.includeHeaders
-    ? Object.fromEntries([...fetched.headers.entries()].map(([k, v]) => [k, k.toLowerCase() === 'set-cookie' ? '[redacted]' : scrubRestSecrets(v, secrets)]))
+    ? Object.fromEntries([...fetched.headers.entries()].map(([k, v]) => [scrubRestSecrets(k, secrets), k === 'set-cookie' ? '[redacted]' : scrubRestSecrets(v, secrets)]))
     : undefined
   if (secrets.length > 0) {
     const strings: string[] = []
