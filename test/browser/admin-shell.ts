@@ -7,6 +7,25 @@ test('local password sign-in opens the administration overview', () => {
   browser(`
     check(await page.eval(() => location.pathname === '/admin'), 'Expected the signed-in overview');
   `)
+  for (const [theme, expected] of [
+    ['light', ['rgb(255, 255, 255)', 'rgb(142, 142, 151)', '1px']],
+    ['dark', ['rgb(38, 38, 38)', 'rgb(119, 119, 127)', '1px']],
+  ] as const) {
+    browser(`
+      await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+      await page.wait('html[data-theme="${theme}"]');
+      await page.open(base + '/admin/users');
+      await page.wait('html[data-theme="${theme}"][data-astryx-theme]');
+      const actual = await page.eval(() => {
+        const input = document.querySelector('form[action="/admin/users"] input[name=q]');
+        const style = getComputedStyle(input.closest('.astryx-text-input'));
+        return [style.backgroundColor, style.borderTopColor, style.borderTopWidth];
+      });
+      const expected = ${JSON.stringify(expected)};
+      check(JSON.stringify(actual) === JSON.stringify(expected),
+        'Wrong People search surface or border in ${theme} mode: ' + actual + '; expected ' + expected);
+    `)
+  }
 })
 
 test('administrators can disable and re-enable token creation', () => {

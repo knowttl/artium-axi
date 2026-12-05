@@ -123,19 +123,14 @@ Open each archive's `README.txt` for the revisions, stylesheet checksums, captur
 - [Cards CSS parity archive](cards-css-parity.zip)
 - [Dialogs CSS parity archive](dialogs-css-parity.zip)
 
-## Open follow-up
+## Browser support
 
-[Issue 591](https://github.com/knowttl/artium-axi/issues/591) tracks what the final extraction review left open.
-The decision that affects the stylesheets is the `light-dark()` browser floor.
-The palette pairs in `tokens.css` require `light-dark()` support in addition to `color-scheme`.
-The fixed values `--danger-fg` and `--transparent` work without `light-dark()`.
-In a browser without `light-dark()` support, untyped custom properties such as `--bg` retain the function tokens, so a `var()` fallback value is never selected for those properties.
-Declarations that consume those tokens, such as `background: var(--bg)` in `base.css`, become invalid at computed-value time.
-Affected declarations include the page background and focus outline in `base.css`, the header surface in `frame.css`, input borders in `forms.css`, row focus in `tables.css`, the card surface in `cards.css`, and the scrim, dialog, backdrop and sign-in surface in `dialogs.css`.
-The repository states no browser floor.
-The issue asks whether to revert to plain colours per theme, with two palette definitions, or to keep `light-dark()` and document the minimum browser versions.
-The issue also asks to tighten the bundle tests.
-The current link checks cover the presence of `astryx.css` and the absence of `style.css` in sampled responses, with stylesheet counts and bundle order outside that coverage.
+The minimum browser versions for the admin palette are Chrome 123, Edge 123, Firefox 120 and Safari 17.5.
+These are the first versions of those browsers to support CSS `light-dark()` for colours.
+See the [browser compatibility table for `light-dark()`](https://web-platform-dx.github.io/web-features-explorer/features/light-dark/).
+In older browsers, declarations that consume unsupported palette values, such as `background: var(--bg)`, become invalid at computed-value time.
+Those declarations use the property's inherited or initial value.
+The fixed values `--danger-fg` and `--transparent` still apply.
 
 ## Render seam
 
