@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.66](https://github.com/knowttl/artium-axi/compare/v0.0.65...v0.0.66) (2026-12-05)
+
+
+### Bug Fixes
+
+* **auth:** notify the opener from the SSO confirmation callback ([#678](https://github.com/knowttl/artium-axi/issues/678)) ([9ecdfa8](https://github.com/knowttl/artium-axi/commit/9ecdfa86be4295c80963be73179ea23d1f0dbe9c))
+* **health:** preserve runtime TLS diagnostic codes ([#682](https://github.com/knowttl/artium-axi/issues/682)) ([d679691](https://github.com/knowttl/artium-axi/commit/d679691e8f17d3c61d00ee203203f1794e3845a2))
+
 ## [0.0.65](https://github.com/knowttl/artium-axi/compare/v0.0.64...v0.0.65) (2026-12-04)
 
 
