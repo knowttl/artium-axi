@@ -42,7 +42,7 @@ export function editorProfile(tool: ToolName, profile?: CredentialProfile): Cred
     properties: {
       baseUrl: { type: 'string', title: 'Base URL', description: 'Upstream HTTPS base URL without query string, fragment or embedded credentials.' },
       auth: { type: 'object', 'x-secret': true, title: 'Authentication (JSON)',
-        description: 'Enter {"type":"none"}, {"type":"bearer","token":"..."}, {"type":"basic","username":"...","password":"..."}, or {"type":"api-key","in":"header","name":"X-Service-Key","value":"..."}. API keys can use "in":"query" or an optional "prefix" for header placement.' },
+        description: 'Enter {"type":"none"}, {"type":"bearer","token":"..."}, {"type":"basic","username":"...","password":"..."}, or {"type":"api-key","in":"header","name":"X-Service-Key","value":"..."}. API keys can use "in":"query" or an optional "prefix" for header placement. For OAuth2 enter {"type":"oauth2-client-credentials","tokenUrl":"https://auth.example.test/token","clientId":"...","clientSecret":"..."}. Optional fields are "scope", "audience", and "clientAuth" ("body" by default, or "basic"). Leave authentication blank to keep it when the base URL is unchanged.' },
       defaultHeaders: { type: 'object', title: 'Default headers', description: 'JSON object of non-secret headers.' },
       allowPatterns: { type: 'array', title: 'Allow patterns', description: 'JSON array of regular expressions matched against METHOD /path. An empty list allows all routes except those denied.' },
       denyPatterns: { type: 'array', title: 'Deny patterns', description: 'JSON array of regular expressions matched against METHOD /path. Deny takes precedence over allow.' },
