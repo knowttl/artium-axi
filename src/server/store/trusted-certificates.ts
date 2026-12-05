@@ -12,7 +12,7 @@ export interface CredentialTrust {
   mode: 'ca' | 'pin'
 }
 
-export interface ConfirmedLeaf {
+interface ConfirmedLeaf {
   fingerprint: string
   pem: string | null
 }
@@ -58,27 +58,25 @@ export function endpointRevision(db: Database.Database, credentialId: string, en
     .get(credentialId, certificateEndpoint(endpoint).href) as { revision: number } | undefined)?.revision ?? 0
 }
 
-export function writeConfirmedLeaf(db: Database.Database, credentialId: string, endpoint: string, leaf: ConfirmedLeaf | null | undefined) {
+function writeConfirmedLeaf(db: Database.Database, credentialId: string, endpoint: string, leaf: ConfirmedLeaf | null | undefined, revisionChange: number) {
   db.prepare(`INSERT INTO certificate_endpoint_state (credential_id, endpoint, revision, confirmed_leaf_pem, confirmed_leaf_fingerprint) VALUES (?, ?, 1, ?, ?)
-    ON CONFLICT(credential_id, endpoint) DO UPDATE SET revision = revision + 1,
+    ON CONFLICT(credential_id, endpoint) DO UPDATE SET revision = revision + ?,
     confirmed_leaf_pem = excluded.confirmed_leaf_pem, confirmed_leaf_fingerprint = excluded.confirmed_leaf_fingerprint`)
-    .run(credentialId, certificateEndpoint(endpoint).href, leaf?.pem ?? null, leaf === null ? '' : leaf?.fingerprint ?? null)
+    .run(credentialId, endpoint, leaf?.pem ?? null, leaf === null ? '' : leaf?.fingerprint ?? null, revisionChange)
 }
 
-export function syncConfirmedLeaves(db: Database.Database, credentialId: string, savedFingerprint: string | undefined, endpoints: string[]) {
+export function syncConfirmedLeaf(db: Database.Database, credentialId: string, endpoint: string, savedFingerprint: string | null | undefined,
+  options: { candidates?: (string | null | undefined)[], inspectionOnly?: boolean } = {}) {
+  const href = certificateEndpoint(endpoint).href
   const records = db.prepare('SELECT endpoint, leaf_pem FROM trusted_certificates WHERE credential_id = ? AND mode = ?')
     .all(credentialId, 'ca') as { endpoint: string, leaf_pem: string }[]
   const normalized = savedFingerprint?.replaceAll(':', '').toLowerCase()
-  for (const endpoint of endpoints) {
-    const href = certificateEndpoint(endpoint).href
-    const endpointRecords = records.filter(record => certificateEndpoint(record.endpoint).href === href)
-    if (!endpointRecords.length || !normalized) {
-      writeConfirmedLeaf(db, credentialId, href, null)
-      continue
-    }
-    const known = [readConfirmedLeaf(db, credentialId, href)?.pem, ...endpointRecords.map(record => record.leaf_pem)]
-      .filter((pem): pem is string => pem !== null && pem !== undefined)
-    const pem = known.find(candidate => new X509Certificate(candidate).fingerprint256.replaceAll(':', '').toLowerCase() === normalized)
-    writeConfirmedLeaf(db, credentialId, href, { fingerprint: normalized.replace(/(..)(?=.)/g, '$1:').toUpperCase(), pem: pem ?? null })
+  const endpointRecords = records.filter(record => certificateEndpoint(record.endpoint).href === href)
+  if (!endpointRecords.length || !normalized) {
+    writeConfirmedLeaf(db, credentialId, href, savedFingerprint === undefined ? undefined : null, 1)
+    return
   }
+  const known = [...options.candidates ?? [], readConfirmedLeaf(db, credentialId, href)?.pem, ...endpointRecords.map(record => record.leaf_pem)]
+  const pem = known.find(candidate => candidate && new X509Certificate(candidate).fingerprint256.replaceAll(':', '').toLowerCase() === normalized)
+  writeConfirmedLeaf(db, credentialId, href, { fingerprint: normalized.replace(/(..)(?=.)/g, '$1:').toUpperCase(), pem: pem ?? null }, options.inspectionOnly ? 0 : 1)
 }

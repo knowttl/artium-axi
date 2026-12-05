@@ -30,7 +30,7 @@ import { kubernetesProfile, kubernetesWritePolicy } from '../adapters/kubernetes
 import { sshWritePolicy } from '../adapters/ssh.js'
 import { haProfile, haWritePolicy } from '../adapters/ha.js'
 import { restWritePolicy } from '../adapters/rest.js'
-import { createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema } from '../../shared/rest-axi.js'
+import { createRestAuthSchema, createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema, sanitizeAuthForDescribe } from '../../shared/rest-axi.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
@@ -43,7 +43,7 @@ import { diffSettings } from '../audit/settings-diff.js'
 import type { Runner } from '../runner/runner.js'
 import type { ToolHealth } from '../health/health.js'
 import type { CredentialReference, MutableCredentialStore, ToolName } from '../store/credential-store.js'
-import { readCredentialTrust, syncConfirmedLeaves } from '../store/trusted-certificates.js'
+import { readCredentialTrust, syncConfirmedLeaf } from '../store/trusted-certificates.js'
 import { credentialTlsSettings, retainCredentialTls, savedCertificateTrust, tlsCredentialRoots } from '../credential-tls-settings.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { certificateEndpoint } from '../certificate-endpoint.js'
@@ -84,7 +84,7 @@ const publicFields = {
   'az-axi': ['tenantId', 'clientId', 'auth', 'thumbprintSha256'],
   'mg-axi': ['tenantId', 'clientId', 'auth', 'thumbprint'],
   'ha-axi': ['origin'],
-  'rest-axi': ['baseUrl'],
+  'rest-axi': ['baseUrl', 'defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill', 'timeoutMs', 'maxResponseBytes'],
 }
 const legacySecretFields = {
   'ssh-axi': [],
@@ -118,9 +118,17 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   const schemaFor = (tool: ToolName) => tool === 'rest-axi'
     ? (adapters.find(adapter => adapter.name === tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() }))
     : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
-  function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  function parse<S extends z.ZodType>(schema: S, value: unknown, rest = false): z.output<S> {
     const result = schema.safeParse(value)
     if (!result.success) {
+      if (rest) {
+        const issues = result.error.issues.map(issue => {
+          const path = issue.path[0] === 'defaultHeaders' ? 'defaultHeaders' : issue.path.join('.')
+          const message = issue.code === 'unrecognized_keys' ? 'Unknown field.' : issue.message
+          return `${path || 'REST configuration'}: ${message}`
+        })
+        throw new ArtiumError('INVALID_INPUT', issues.join(' '))
+      }
       const issues = result.error.issues.filter(issue => issue.code === 'custom')
       throw new ArtiumError('INVALID_INPUT', issues.length ? issues.map(issue => issue.message).join(' ') : undefined)
     }
@@ -206,7 +214,10 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   function credentialMetadata(tool: ToolName, value: Record<string, unknown>, stored: boolean) {
     const metadata = stored && credentialProfiles[tool] && !isAwxOriginOnly(tool, value) ? credentialProfiles[tool].metadata(value)
       : Object.fromEntries(publicFields[tool].filter(field => value[field] !== undefined).map(field => [field, value[field]]))
-    return { ...metadata, ...Object.fromEntries(tlsCredentialRoots(tool).filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]])) }
+    const restAuth = tool === 'rest-axi' ? createRestAuthSchema(true).safeParse(value.auth) : undefined
+    const auth = restAuth?.success && restAuth.data.type === 'oauth2-client-credentials'
+      ? { auth: sanitizeAuthForDescribe(restAuth.data) } : {}
+    return { ...metadata, ...auth, ...Object.fromEntries(tlsCredentialRoots(tool).filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]])) }
   }
   function readInstance(tool: ToolName, name: string): z.infer<typeof adminInstanceSchema> {
     const instance = requireInstance(tool, name)
@@ -557,7 +568,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const normalized = profile ? (saving || awx ? profile.normalizeInput(value) : profile.parseInput(value)) : undefined
     const normalizations = [...normalized?.normalizations ?? []]
     if (normalized) value = normalized.value
-    else if (!saving) value = parse(schemaFor(tool), value) as Record<string, unknown>
+    else if (!saving) value = parse(schemaFor(tool), value, tool === 'rest-axi') as Record<string, unknown>
     if (awx) {
       const reference = find(tool, name)
       if (awxPasswordRequested(value)) {
@@ -602,7 +613,13 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
         const preserved = tool === 'rest-axi'
           ? Object.fromEntries(Object.entries(stored).filter(([key]) => !['baseUrl', 'auth'].includes(key)))
           : {}
-        next = parse(schemaFor(tool), { ...preserved, ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }) as Record<string, unknown>
+        const input = { ...preserved, ...retained, ...retainCredentialTls(tool, stored, value), ...current.nativeSettings }
+        if (tool === 'rest-axi') {
+          for (const key of ['defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill', 'timeoutMs', 'maxResponseBytes']) {
+            if (input[key] === null) delete input[key]
+          }
+        }
+        next = parse(schemaFor(tool), input, tool === 'rest-axi') as Record<string, unknown>
       }
       const { credential, settings: suppliedSettings } = splitSettings(tool, next)
       const settings = name === undefined ? suppliedSettings : current.nativeSettings
@@ -618,7 +635,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
         const fingerprint = savedCertificateTrust(tool, credential).fingerprint
         const previous = endpoint === previousEndpoint ? savedCertificateTrust(tool, stored).fingerprint : undefined
         if (endpoint !== previousEndpoint || fingerprint?.replaceAll(':', '').toLowerCase() !== previous?.replaceAll(':', '').toLowerCase()) {
-          syncConfirmedLeaves(db, replacement.id, fingerprint, [endpoint])
+          syncConfirmedLeaf(db, replacement.id, endpoint, fingerprint ?? null)
         }
       }
       events[0]!.credentialId = replacement.id

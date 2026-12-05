@@ -61,6 +61,8 @@ export function ReauthDialog({ sso }: { sso: boolean }) {
     const { signal } = current.controller
     const completed = async (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== current.popup || event.data !== reauthCompleteMessage || signal.aborted) return
+      clearInterval(current.popupWatch)
+      setError('')
       try {
         const response = await fetch('/reauth?status=1', { headers: { Accept: 'application/json' }, signal })
         if (!response.ok || response.redirected) throw new Error()
@@ -70,7 +72,10 @@ export function ReauthDialog({ sso }: { sso: boolean }) {
         announceReauth(status.remainingMs)
         replaceRequest(null, true)
       } catch {
-        if (!signal.aborted) setError('Identity confirmation did not complete for this session. Try again or cancel to keep your draft.')
+        if (!signal.aborted) {
+          setBusy(false)
+          setError('Identity confirmation did not complete for this session. Try again or cancel to keep your draft.')
+        }
       }
     }
     window.addEventListener('message', completed)

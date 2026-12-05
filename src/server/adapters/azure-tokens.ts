@@ -1,6 +1,7 @@
 import { ClientAssertion, ConfidentialClientApplication, CryptoProvider } from '@azure/msal-node'
 import type { INetworkModule, NodeAuthOptions } from '@azure/msal-node'
 import { z } from 'zod'
+import { isRuntimeTlsCode } from '../../shared/diagnostic.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { azureAdvice, certificateErrorCodePattern, diagnosticError, retestFields, safeDiagnostic } from '../health/diagnostic.js'
 import type { CredentialTrust } from '../store/trusted-certificates.js'
@@ -126,15 +127,17 @@ function azureTokenFailure(error: unknown, transport: boolean, status?: number):
     stage: 'token acquisition', host, message: 'The identity provider service could not complete token acquisition.',
     ...(toolCode ? { toolCode } : {}), ...structured, hint: 'Try again later and check identity provider service availability.' })
   const verificationCode = certificateErrorCodePattern.exec(text)?.[0]
+  const runtimeCode = transport ? fields?.cause?.code ?? fields?.code : undefined
   if (verificationCode === 'CERTIFICATE_PIN_MISMATCH') return diagnosticError('UPSTREAM_TLS_FAILED', {
     stage: 'TLS', host, message: certificatePinMismatchMessage, toolCode: verificationCode, ...structured })
   if (verificationCode || /certificate verification|ERR_TLS/i.test(text)) return diagnosticError('UPSTREAM_TLS_FAILED', {
     stage: 'TLS', host, message: `TLS certificate verification failed contacting ${host}.`,
-    ...(verificationCode ? { toolCode: verificationCode } : {}), ...structured, hint: 'Check the certificate chain and upstream trusted-CA configuration.' })
+    ...(verificationCode ? { toolCode: verificationCode } : retestFields({ toolCode: isRuntimeTlsCode(runtimeCode) ? runtimeCode : undefined }, 'runtime')),
+    ...structured, hint: 'Check the certificate chain and upstream trusted-CA configuration.' })
   if (transport && fields?.status === undefined || /network|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|timeout|aborted/i.test(text)) return diagnosticError('UPSTREAM_NETWORK_FAILED', {
     stage: /ENOTFOUND|EAI_AGAIN|DNS/i.test(text) ? 'DNS' : 'token acquisition', host,
     message: `Token acquisition could not reach ${host}.`, ...structured,
-    ...(transport ? retestFields({ toolCode: fields?.cause?.code ?? fields?.code }) : {}), hint: 'Check DNS, routing, firewall rules and timeouts.' })
+    ...retestFields({ toolCode: runtimeCode }, 'runtime'), hint: 'Check DNS, routing, firewall rules and timeouts.' })
   if (/key|PEM|DECODER|crypto/i.test(text) && !providerCode) return diagnosticError('CREDENTIAL_INVALID', {
     stage: 'configuration', message: 'Invalid credential field: privateKey.' })
   return diagnosticError('UPSTREAM_AUTH_FAILED', { stage: 'token acquisition', host,

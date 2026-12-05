@@ -183,7 +183,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
       const identity = browserIdentity(db, current)
       if (query.data.complete) {
         if (!recentBrowserAuth(current)) throw new ArtiumError('REAUTH_REQUIRED')
-        return renderAuthPage(reply, { title: 'Identity confirmed', mark: signedOut, notifiesOpener: true, blocks: [
+        return renderAuthPage(reply, { title: 'Identity confirmed', mark: signedOut, blocks: [
           { kind: 'text', parts: ['Confirmation complete. You can close this window and return to your pending action.'] },
           { kind: 'buttons', buttons: [{ label: 'Continue to Artium', tone: 'secondary', href: home(current) }] }] }, current)
       }
