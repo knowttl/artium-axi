@@ -430,5 +430,5 @@ test('the SSH TLS configuration offers no certificate verification controls', ()
   expect(nodes(form).filter(element =>
     ['data-tls-input', 'data-tls-file', 'data-tls-remove'].some(name => attribute(element, name) !== undefined)
     || element.tagName === 'input' && attribute(element, 'type') === 'file' && attribute(element, 'accept') === '.pem'
-      && attribute(element, 'data-certificate-file') === undefined)).toEqual([])
+      && (attribute(element, 'data-certificate-file') === undefined || attribute(element, 'name') !== 'pem.certificatePem'))).toEqual([])
 })
