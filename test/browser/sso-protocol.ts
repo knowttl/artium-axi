@@ -91,6 +91,7 @@ async function configure(value: {
   localBreakGlass?: boolean
   administrator?: boolean
   grantFalcon?: boolean
+  holdReauthStatus?: boolean
   tamperSignature?: boolean
   claims?: Record<string, string | string[] | number>
 }) {
@@ -388,24 +389,30 @@ test('bundled CLI reports device creation rate limits without storing a session'
   assert.equal(existsSync(join(fixture.clientHome, 'artium-axi', 'session.json')), false)
 })
 
-test('SSO identity confirmation resumes the pending form through the real popup and Strict-cookie hop', async () => {
-  await configure({ administrator: true })
+test('closing the SSO popup from the callback success page resumes the pending form', async () => {
+  await configure({ administrator: true, holdReauthStatus: true })
   browser(prepareChange)
   openReauthPopup()
-  browser(`await page.click('[data-oidc-approve]');
-    await page.wait('a[href="/reauth?complete=1"]');
-    check(await page.eval(() => document.querySelector('main').textContent.includes('Continue to Artium to finish confirming your identity.')), 'The provider callback did not explain the required Continue step');
-    await page.click('a[href="/reauth?complete=1"]');`)
-  selectPage('/admin/roles')
-  browser(`await page.wait('form[action$="/tools"]');
-    check(await page.eval(() => document.querySelector('h1').innerText === 'Synthetic resumed role'), 'Pending role was not saved');
-    check(await page.eval(() => document.querySelector('.unlock').innerText.includes('Changes unlocked')), 'Recent-auth window was not updated');`)
+  let callbackCopy: string
+  try {
+    callbackCopy = browser(`await page.click('[data-oidc-approve]');
+      await page.wait('a[href="/reauth?complete=1"]');
+      console.log(await page.eval(() => document.querySelector('main').textContent));
+      await page.eval(() => window.close());`)
+  } finally {
+    await configure({ holdReauthStatus: false })
+  }
   const evidence: SsoEvidence = await (await fetch(fixture.ssoEvidence)).json()
   assert.deepEqual(evidence.callbackCookies, { session: false, preauth: true, csrf: false })
   assert.equal(evidence.authorizations.at(-1)!.prompt, 'login')
   assert.equal(evidence.sessions.length, 1)
   assert.ok(evidence.sessions[0].reauthenticated_at)
   assert.equal(evidence.events.filter(event => event.event === 'reauth').length, 1)
+  selectPage('/admin/roles')
+  browser(`await page.wait('form[action$="/tools"], #reauth-dialog [data-reauth-error]');
+    check(await page.eval(() => document.querySelector('h1').innerText === 'Synthetic resumed role'), 'Pending role was not saved after the callback: ' + await page.eval(() => document.querySelector('[data-reauth-error]')?.innerText));
+    check(await page.eval(() => document.querySelector('.unlock').innerText.includes('Changes unlocked')), 'Recent-auth window was not updated');`)
+  assert.match(callbackCopy, /You can close this window and return to your pending action\./)
 })
 
 test('SSO popup confirmation refreshes both pills on the original document', async () => {
@@ -430,19 +437,17 @@ test('SSO popup confirmation refreshes both pills on the original document', asy
     await submitToken();
     await page.wait('#reauth-dialog[open]');`)
   openReauthPopup()
-  browser(`await page.click('[data-oidc-approve]');
-    await page.wait('a[href="/reauth?complete=1"]');
-    await page.click('a[href="/reauth?complete=1"]');`)
+  browser(`await page.click('[data-oidc-approve]');`)
   selectPage('/account')
-  const evidence: SsoEvidence = await (await fetch(fixture.ssoEvidence)).json()
-  const confirmedAt = evidence.sessions[0]?.reauthenticated_at
-  assert.ok(confirmedAt)
   browser(`${waitForReauthPills}
     ${tokenCreation}
     await expectCreatedToken();
     check(await page.eval(() => window.sameDocument === true), 'SSO confirmation replaced the opener document');
-    await waitForReauthPills('Changes unlocked · 15 min', 'on');
-    const until = await page.eval(async () => (await (await fetch('/reauth?status=1')).json()).until);
+    await waitForReauthPills('Changes unlocked · 15 min', 'on');`)
+  const evidence: SsoEvidence = await (await fetch(fixture.ssoEvidence)).json()
+  const confirmedAt = evidence.sessions[0]?.reauthenticated_at
+  assert.ok(confirmedAt)
+  browser(`const until = await page.eval(async () => (await (await fetch('/reauth?status=1')).json()).until);
     check(until === ${confirmedAt + 900_000}, 'SSO status must retain the original 15-minute deadline');`)
 })
 
@@ -689,9 +694,7 @@ test('who matches previews new rules from last validated claims and refreshes af
     await page.click('#confirmation button[value=confirmed]');
     await page.wait('#reauth-dialog[open]');`)
   openReauthPopup()
-  browser(`await page.click('[data-oidc-approve]');
-    await page.wait('a[href="/reauth?complete=1"]');
-    await page.click('a[href="/reauth?complete=1"]');`)
+  browser(`await page.click('[data-oidc-approve]');`)
   selectPage('/admin/settings/sign-in/')
   browser(`await page.wait('body:not(:has(dialog.sheet[open])) [data-rule]');
     check(await page.eval(() => [...document.querySelectorAll('[data-rule]')].some(node => node.innerText.includes('Artium.Extra') && node.querySelector('[data-who-matches]').textContent === '1 match')), 'New rule preview depended on existing grants');`)
