@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { X509Certificate, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -9,7 +10,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import type { InjectOptions } from 'fastify'
 import { decode } from '@toon-format/toon'
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../src/server/app.js'
 import { createRestAdapter, executeRestRequest, validateAndBuildRestTarget } from '../src/server/adapters/rest.js'
 import { credentialEditor, editorProfile } from '../src/server/admin/credential-form.js'
@@ -26,6 +27,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { createTestCertificates } from './fake-service/certificates.js'
 import { copyClientInput } from './fixtures/client-inputs.js'
+import oauthTokenFixture from './fixtures/oauth2-token-200.json' with { type: 'json' }
 import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -958,4 +960,240 @@ test('REST calls use Runner.runManaged for concurrency limits and shutdown cance
   } finally {
     await localApp.close()
   }
+})
+
+const oauthSecret = 'CANARY-client-secret /+='
+const oauthClientId = 'synthetic-client +:'
+const oauthPair = Buffer.from(`${oauthClientId}:${oauthSecret}`).toString('base64')
+const oauthWirePair = Buffer.from('synthetic-client+%2B%3A:CANARY-client-secret+%2F%2B%3D').toString('base64')
+
+async function oauthFixture(name: string, clientAuth?: 'basic') {
+  const tokenRequests: UpstreamRecord[] = []
+  const resourceRequests: UpstreamRecord[] = []
+  const tokenReply: { status?: number, body?: string, expiresIn?: number, redirect?: boolean } = { expiresIn: oauthTokenFixture.expires_in }
+  let resourceStatus = (_hit: UpstreamRecord) => 200
+  const tls = { key: readFileSync(join(directory, 'server.key')),
+    cert: readFileSync(join(directory, 'server.crt'), 'utf8') + readFileSync(caFile, 'utf8') }
+  const listen = async (handle: (hit: UpstreamRecord, reply: ServerResponse) => void) => {
+    const server = createHttpsServer(tls, async (request, reply) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(Buffer.from(chunk))
+      handle({ method: request.method!, url: request.url!, authorization: request.headers.authorization,
+        key: undefined, body: Buffer.concat(chunks).toString() }, reply)
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    oauthServers.push(server)
+    return `https://localhost:${(server.address() as AddressInfo).port}`
+  }
+  const baseUrl = await listen((hit, reply) => {
+    resourceRequests.push(hit)
+    const token = hit.authorization?.slice('Bearer '.length) ?? ''
+    const status = resourceStatus(hit)
+    if (status === 101) { reply.writeHead(status, { connection: 'upgrade', upgrade: 'synthetic' }).end(); return }
+    reply.writeHead(status, { 'content-type': 'application/json' })
+    reply.end(JSON.stringify({ token, composed: oauthPair, wire: oauthWirePair, secret: oauthSecret,
+      encoded: encodeURIComponent(oauthSecret), encodedClient: 'synthetic-client+%2B%3A', base64: Buffer.from(oauthSecret).toString('base64') }))
+  })
+  const tokenOrigin = await listen((hit, reply) => {
+    tokenRequests.push(hit)
+    if (tokenReply.redirect) {
+      reply.writeHead(302, { location: `${baseUrl}/redirected` }).end()
+      return
+    }
+    reply.writeHead(tokenReply.status ?? 200, { 'content-type': 'application/json' })
+    reply.end(tokenReply.body ?? JSON.stringify({ ...oauthTokenFixture, access_token: oauthToken(tokenRequests.length), expires_in: tokenReply.expiresIn }))
+  })
+  const { user, headers, expectedToolRevision, url } = restAdmin()
+  const auth = { type: 'oauth2-client-credentials', tokenUrl: `${tokenOrigin}/oauth/token`, clientId: oauthClientId,
+    clientSecret: oauthSecret, scope: 'items.read', audience: 'synthetic-api', ...(clientAuth ? { clientAuth } : {}) }
+  const created = await app.inject({ method: 'POST', url, headers,
+    payload: { name, expectedToolRevision, value: { baseUrl, auth } } })
+  expect(created.statusCode, created.body).toBe(200)
+  const { id: expectedId, revision: expectedRevision } = created.json<{ id: string, revision: number }>()
+  db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)').run('synthetic-role', 'rest-axi', expectedId)
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(expectedId)
+  const instanceUrl = `${url}/${name}`
+  const invoke = (...args: string[]) => runArtiumCli(['rest-axi', args[0], name, ...args.slice(1)])
+  return {
+    tokenRequests, resourceRequests, tokenReply, auth, baseUrl, tokenOrigin, user, invoke,
+    setResourceStatus: (status: typeof resourceStatus) => { resourceStatus = status },
+    seedTrust() {
+      const pem = readFileSync(caFile, 'utf8')
+      const leafPem = readFileSync(join(directory, 'server.crt'), 'utf8')
+      const insert = db.prepare(`INSERT INTO trusted_certificates (id, credential_id, endpoint, fingerprint, leaf_fingerprint, pem, leaf_pem, mode, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'ca', ?, ?)`)
+      for (const endpoint of [baseUrl, tokenOrigin]) {
+        insert.run(randomUUID(), expectedId, endpoint, new X509Certificate(pem).fingerprint256,
+          new X509Certificate(leafPem).fingerprint256, pem, leafPem, Date.now(), user)
+      }
+    },
+    async trust(endpointIndex: number) {
+      const inspection = await app.inject({ method: 'POST', url: `${instanceUrl}/certificates/inspect`, headers, payload: { endpointIndex } })
+      expect(inspection.statusCode, inspection.body).toBe(200)
+      const { inspectionId, chain } = inspection.json<{ inspectionId: string, chain: [{ fingerprint: string }] }>()
+      const trusted = await app.inject({ method: 'POST', url: `${instanceUrl}/certificates/trust`, headers,
+        payload: { inspectionId, mode: 'ca', confirmedFingerprint: chain[0].fingerprint } })
+      expect(trusted.statusCode, trusted.body).toBe(200)
+    },
+    save: (value: Record<string, unknown>) => app.inject({ method: 'PATCH', url: `${instanceUrl}/credential`, headers,
+      payload: { expectedId, expectedRevision, expectedToolRevision, value: { baseUrl, ...value } } }),
+    concurrent: (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/rest-axi/run', headers,
+      payload: { args: [args[0], name, ...args.slice(1)] } }),
+  }
+}
+
+const oauthToken = (index: number) => `${oauthTokenFixture.access_token}_${index}`
+const oauthServers: ReturnType<typeof createHttpsServer>[] = []
+afterEach(async () => {
+  await Promise.all(oauthServers.splice(0).map(server => new Promise<void>(resolve => server.close(() => resolve()))))
+})
+
+test('AC-005 / CC-005: coalesces cold requests and refreshes after expiry and credential rotation', async () => {
+  const fake = await oauthFixture('oauth-cache')
+  fake.tokenReply.expiresIn = 2
+  fake.seedTrust()
+  let now = Date.now()
+  const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+  try {
+    const results = await Promise.all([fake.concurrent(['call', 'GET', '/items']), fake.concurrent(['call', 'GET', '/items'])])
+    expect(results.map(result => result.statusCode)).toEqual([200, 200])
+    expect(fake.tokenRequests.map(hit => ({ method: hit.method, url: hit.url, authorization: hit.authorization, body: Object.fromEntries(new URLSearchParams(hit.body)) }))).toEqual([
+      { method: 'POST', url: '/oauth/token', authorization: undefined, body: { grant_type: 'client_credentials',
+        client_id: oauthClientId, client_secret: oauthSecret, scope: 'items.read', audience: 'synthetic-api' } },
+    ])
+    expect(fake.resourceRequests.map(hit => hit.authorization)).toEqual([`Bearer ${oauthToken(1)}`, `Bearer ${oauthToken(1)}`])
+    now += 1001
+    expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+    expect(fake.resourceRequests.at(-1)?.authorization).toBe(`Bearer ${oauthToken(2)}`)
+    const rotation = await fake.save({ auth: { ...fake.auth, clientSecret: 'CANARY-rotated-client-secret' } })
+    expect(rotation.statusCode, rotation.body).toBe(200)
+    expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+    expect(new URLSearchParams(fake.tokenRequests[2]?.body).get('client_secret')).toBe('CANARY-rotated-client-secret')
+    expect(fake.resourceRequests.at(-1)?.authorization).toBe(`Bearer ${oauthToken(3)}`)
+    fake.setResourceStatus(hit => hit.authorization === `Bearer ${oauthToken(3)}` ? 401 : 200)
+    const retries = await Promise.all([fake.concurrent(['call', 'GET', '/items']), fake.concurrent(['call', 'GET', '/items'])])
+    expect(retries.map(result => result.statusCode)).toEqual([200, 200])
+    expect(fake.resourceRequests.slice(-4).map(hit => hit.authorization)).toEqual([
+      `Bearer ${oauthToken(3)}`, `Bearer ${oauthToken(3)}`, `Bearer ${oauthToken(4)}`, `Bearer ${oauthToken(4)}`,
+    ])
+    now += 1001
+    fake.tokenReply.expiresIn = undefined
+    expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+    expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+    expect(fake.resourceRequests.slice(-2).map(hit => hit.authorization)).toEqual([`Bearer ${oauthToken(5)}`, `Bearer ${oauthToken(6)}`])
+    fake.setResourceStatus(() => 401)
+    const beforeUncached = fake.resourceRequests.length
+    const uncached = await fake.invoke('call', 'POST', '/items', '--json', '{"item":"sample"}')
+    expect(uncached.exitCode).toBe(0)
+    expect(JSON.parse(uncached.stdout)).toMatchObject({ status: 401, ok: false })
+    expect(fake.resourceRequests.slice(beforeUncached).map(hit => [hit.method, hit.authorization])).toEqual([['POST', `Bearer ${oauthToken(7)}`]])
+    fake.tokenReply.expiresIn = -0.5
+    expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+    expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+    expect(fake.resourceRequests.slice(-2).map(hit => hit.authorization)).toEqual([`Bearer ${oauthToken(8)}`, `Bearer ${oauthToken(9)}`])
+  } finally { clock.mockRestore() }
+})
+
+test.each([false, true])('AC-005 / CC-006: replays a buffered POST once (persistent 401 = %s)', async persistent => {
+  const fake = await oauthFixture(`oauth-replay-${persistent}`)
+  fake.seedTrust()
+  expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+  fake.setResourceStatus(hit => persistent || hit.authorization === `Bearer ${oauthToken(1)}` ? 401 : 201)
+  const body = '{"item":"sample"}'
+  const result = await fake.invoke('call', 'POST', '/items', '--json', body)
+  expect(result.exitCode).toBe(0)
+  expect(JSON.parse(result.stdout)).toMatchObject({ status: persistent ? 401 : 201, ok: !persistent })
+  expect(fake.tokenRequests).toHaveLength(2)
+  expect(fake.resourceRequests.slice(1).map(hit => [hit.method, hit.body, hit.authorization])).toEqual([
+    ['POST', body, `Bearer ${oauthToken(1)}`], ['POST', body, `Bearer ${oauthToken(2)}`],
+  ])
+  if (!persistent) {
+    fake.setResourceStatus(() => 101)
+    const upgraded = await fake.invoke('call', 'GET', '/items', '--timeout', '1000')
+    expect(decode(upgraded.stdout)).toMatchObject({ error: { code: 'UPSTREAM_UNREACHABLE' } })
+  }
+})
+
+test('AC-012 / CC-002: uses Basic at the IdP and scrubs composed, encoded and acquired secrets', async () => {
+  const fake = await oauthFixture('oauth-basic', 'basic')
+  fake.seedTrust()
+  const result = await fake.invoke('call', 'GET', '/echo')
+  expect(fake.tokenRequests[0]?.authorization).toBe(`Basic ${oauthWirePair}`)
+  expect(Object.fromEntries(new URLSearchParams(fake.tokenRequests[0]?.body))).toEqual({
+    grant_type: 'client_credentials', scope: 'items.read', audience: 'synthetic-api',
+  })
+  expect(fake.resourceRequests[0]?.authorization).toBe(`Bearer ${oauthToken(1)}`)
+  expect(JSON.parse(result.stdout)).toMatchObject({ body: { composed: '[redacted]', wire: '[redacted]', encoded: '[redacted]', encodedClient: '[redacted]', base64: '[redacted]', secret: '[redacted]', token: '[redacted]' } })
+  const audit = JSON.stringify(db.prepare("SELECT * FROM audit WHERE tool = 'rest-axi'").all())
+  for (const secret of [oauthPair, oauthWirePair, oauthSecret, encodeURIComponent(oauthSecret), Buffer.from(oauthSecret).toString('base64'), oauthToken(1)]) {
+    expect(result.stdout + result.stderr + audit).not.toContain(secret)
+  }
+})
+
+test.each([
+  { name: 'invalid-json', body: oauthSecret },
+  { name: 'missing-token', body: JSON.stringify({ clientSecret: oauthSecret }) },
+  { name: 'over-limit', body: JSON.stringify({ access_token: oauthToken(1), padding: 'a'.repeat(65_536) }) },
+  { name: 'redirect', redirect: true },
+])('AC-TYPE-03 / CC-004: token endpoint rejects $name before any business request', async ({ name, body, redirect }) => {
+  const fake = await oauthFixture(`oauth-${name}`, 'basic')
+  fake.seedTrust()
+  Object.assign(fake.tokenReply, { body, redirect })
+  const result = await fake.invoke('call', 'GET', '/items')
+  expect(result.exitCode).toBe(1)
+  expect(decode(result.stdout)).toMatchObject({ error: { code: 'UPSTREAM_AUTH_ERROR' } })
+  expect(fake.tokenRequests.map(hit => hit.url)).toEqual(['/oauth/token'])
+  expect(fake.resourceRequests).toEqual([])
+  expect(result.stdout + result.stderr).not.toContain(oauthSecret)
+  expect(result.stdout + result.stderr).not.toContain(oauthPair)
+})
+
+test('AC-010: doctor checks both registered CA destinations and sends no business request', async () => {
+  const fake = await oauthFixture('oauth-doctor')
+  const check = () => fake.invoke('doctor')
+  expect(decode((await check()).stdout)).toMatchObject({ error: { code: 'UPSTREAM_UNREACHABLE' } })
+  await fake.trust(0)
+  expect(decode((await check()).stdout)).toMatchObject({ error: { code: 'UPSTREAM_UNREACHABLE' } })
+  expect(fake.tokenRequests).toEqual([])
+  await fake.trust(1)
+  const healthy = await check()
+  expect(healthy.exitCode).toBe(0)
+  expect(JSON.parse(healthy.stdout)).toMatchObject({ ok: true })
+  expect(fake.tokenRequests.map(hit => hit.url)).toEqual(['/oauth/token'])
+  expect(fake.resourceRequests).toEqual([])
+  const tcp = await runArtiumCli(['rest-axi', 'doctor', 'none-api'])
+  expect(tcp.exitCode).toBe(0)
+  expect(JSON.parse(tcp.stdout)).toMatchObject({ ok: true })
+  expect(upstreamHits).toEqual([])
+  const denied = await runArtiumCli(['rest-axi', 'doctor', 'api-b'])
+  const missing = await runArtiumCli(['rest-axi', 'doctor', 'missing'])
+  expect(decode(denied.stdout)).toMatchObject({ error: { code: 'INSTANCE_NOT_FOUND' } })
+  expect(decode(missing.stdout)).toMatchObject({ error: { code: 'INSTANCE_NOT_FOUND' } })
+})
+
+test('AC-013: admin editor documents OAuth2, masks the secret and preserves it on a metadata edit', async () => {
+  const fake = await oauthFixture('oauth-edit')
+  const csrf = 'CANARY-admin-csrf'
+  const browser = createBrowserSession(db, fake.user, csrf)
+  const edit = await app.inject({ url: '/admin/tools/rest-axi/instances/oauth-edit',
+    headers: { host: 'localhost', cookie: `${browserCookie}=${browser.id}; _csrf=${csrf}` } })
+  expect(edit.statusCode).toBe(200)
+  expect(edit.body).toMatch(/<textarea[^>]*name="profile\.auth"[^>]*><\/textarea>/)
+  for (const field of ['oauth2-client-credentials', 'tokenUrl', 'clientId', 'clientSecret', 'clientAuth', 'scope', 'audience']) {
+    expect(edit.body.includes(field), field).toBe(true)
+  }
+  expect(edit.body).not.toContain(oauthSecret)
+  expect(edit.body).toContain(new URL(fake.tokenOrigin).host)
+  const inspectionForm = edit.body.match(/<form[^>]*data-inspect-certificate[^>]*>/)?.[0] ?? ''
+  expect(inspectionForm.includes(' hidden')).toBe(false)
+  expect(inspectionForm).toContain('/certificates/inspect')
+  const saved = await fake.save({ skill: '# Revised usage' })
+  expect(saved.statusCode, saved.body).toBe(200)
+  fake.seedTrust()
+  const described = await fake.invoke('describe')
+  expect(JSON.parse(described.stdout)).toMatchObject({ skill: '# Revised usage', auth: { type: 'oauth2-client-credentials' } })
+  expect(described.stdout).not.toContain(oauthSecret)
+  expect((await fake.invoke('call', 'GET', '/items')).exitCode).toBe(0)
+  expect(new URLSearchParams(fake.tokenRequests[0]?.body).get('client_secret')).toBe(oauthSecret)
 })

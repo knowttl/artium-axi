@@ -30,7 +30,7 @@ import { kubernetesProfile, kubernetesWritePolicy } from '../adapters/kubernetes
 import { sshWritePolicy } from '../adapters/ssh.js'
 import { haProfile, haWritePolicy } from '../adapters/ha.js'
 import { restWritePolicy } from '../adapters/rest.js'
-import { createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema } from '../../shared/rest-axi.js'
+import { createRestAuthSchema, createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema, sanitizeAuthForDescribe } from '../../shared/rest-axi.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
@@ -214,7 +214,10 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   function credentialMetadata(tool: ToolName, value: Record<string, unknown>, stored: boolean) {
     const metadata = stored && credentialProfiles[tool] && !isAwxOriginOnly(tool, value) ? credentialProfiles[tool].metadata(value)
       : Object.fromEntries(publicFields[tool].filter(field => value[field] !== undefined).map(field => [field, value[field]]))
-    return { ...metadata, ...Object.fromEntries(tlsCredentialRoots(tool).filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]])) }
+    const restAuth = tool === 'rest-axi' ? createRestAuthSchema(true).safeParse(value.auth) : undefined
+    const auth = restAuth?.success && restAuth.data.type === 'oauth2-client-credentials'
+      ? { auth: sanitizeAuthForDescribe(restAuth.data) } : {}
+    return { ...metadata, ...auth, ...Object.fromEntries(tlsCredentialRoots(tool).filter(key => Object.hasOwn(value, key)).map(key => [key, value[key]])) }
   }
   function readInstance(tool: ToolName, name: string): z.infer<typeof adminInstanceSchema> {
     const instance = requireInstance(tool, name)

@@ -150,7 +150,7 @@ export function registerInstancePages(shell: BrowserShell, db: Database.Database
             : (unifi || proxmox) && endpoints.some(endpoint => certificateEndpoint(endpoint).href === pin.endpoint)
               ? `No confirmed leaf. Save ${leafRecoveryInputs} in Certificate verification, then inspect the certificate.` : 'No confirmed leaf.',
           subject: pin.certificate.subject, expires: pin.certificate.expiresAt, endpointExpires: pin.leaf && pin.leaf.expiresAt !== pin.certificate.expiresAt ? pin.leaf.expiresAt : null })),
-        alwaysOfferInspection: awx || tool.name === 'kubernetes-axi' && Boolean(instance.metadata.tlsServerName) || pins.length > 0,
+        alwaysOfferInspection: awx || tool.name === 'rest-axi' || tool.name === 'kubernetes-axi' && Boolean(instance.metadata.tlsServerName) || pins.length > 0,
         endpoints: endpoints.map(endpoint => endpoint.host),
         trust: { fills: Boolean(credentialTlsSettings[tool.name].certificate),
           caOption: `Trust the issuing CA${unifi ? ' (confirm a new leaf fingerprint after renewal)' : proxmox ? ' (a separately saved fingerprint still applies)' : ' (recommended, renewed certificates keep working)'}` },
