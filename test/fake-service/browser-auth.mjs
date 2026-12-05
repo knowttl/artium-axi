@@ -13,6 +13,7 @@ import { createCredentialStore, openStore } from '../../dist/src/server/store/db
 import { EnvironmentKeyProvider } from '../../dist/src/server/store/key-provider.js'
 import { seedToolUser } from '../../dist/test/fixtures/tokens.js'
 import { EmbeddedSecretSource } from '../../dist/src/server/store/secret-source.js'
+import { createMgAdapter } from '../../dist/src/server/adapters/mg.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
 import { loadCredentialProfile } from '../../dist/src/server/adapters/credential-profile.js'
 import { createTestCertificates } from './certificates.ts'
@@ -24,15 +25,18 @@ const db = openStore(join(directory, 'artium.db'), key)
 await seedToolUser(db)
 db.exec('UPDATE users SET administrator = 1, must_change = 1')
 const store = createCredentialStore(db, key)
+const source = new EmbeddedSecretSource(store)
 const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))
-const adapter = createVectraAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
+const adapter = createVectraAdapter(source, join(directory, 'writes.log'), profile)
+const graphProfile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))
+const graph = createMgAdapter(source, join(directory, 'mg-writes.log'), graphProfile)
 const prepare = adapter.prepare.bind(adapter)
 adapter.prepare = async (...args) => ({
   ...await prepare(...args), executable: process.execPath,
   args: [fileURLToPath(new URL('../fake-tool/fake-axi.mjs', import.meta.url)), 'exit', '0'],
   limits: { timeoutMs: 5000 },
 })
-const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters: [adapter],
+const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters: [adapter, graph],
   credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' } })
 server.post('/test/trust-ca', async () => {
   setDefaultCACertificates([...getCACertificates('default'), readFileSync(join(directory, 'ca.crt'), 'utf8')])
