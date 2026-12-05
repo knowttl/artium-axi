@@ -1,9 +1,26 @@
+import { z } from 'zod'
 import { nativeSettingsSchemas } from '../shared/api.js'
+import { createRestUrlSchema } from '../shared/rest-axi.js'
 import type { ToolName } from './store/credential-store.js'
 import checkpoint from '../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
 import { diagnosticError } from './health/diagnostic.js'
 
+const restEndpointUrl = createRestUrlSchema(true)
+const restEndpoints = z.object({
+  baseUrl: restEndpointUrl,
+  auth: z.object({ type: z.string(), tokenUrl: restEndpointUrl.optional() }).optional(),
+})
+
 export function toolEndpoints(tool: ToolName, credential: Record<string, unknown>): URL[] {
+  if (tool === 'rest-axi') {
+    const { baseUrl, auth } = restEndpoints.parse(credential)
+    const endpoints = [new URL(baseUrl)]
+    if (auth?.type === 'oauth2-client-credentials' && auth.tokenUrl) {
+      const tokenUrl = new URL(auth.tokenUrl)
+      if (tokenUrl.origin !== endpoints[0].origin) endpoints.push(tokenUrl)
+    }
+    return endpoints.filter(endpoint => endpoint.protocol === 'https:')
+  }
   if (tool === 'kubernetes-axi') return [new URL(String(credential.origin))]
   if (tool === 'gh-axi') {
     const origin = new URL(String(credential.origin))

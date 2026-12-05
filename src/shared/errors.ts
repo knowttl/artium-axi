@@ -117,6 +117,8 @@ export class ArtiumError extends Error {
 }
 
 // Only administrator credential-test and cached-health responses may serialize this detail.
+export const runtimeTlsDiagnostic = Symbol('runtimeTlsDiagnostic')
+
 export interface Diagnostic {
   stage: 'configuration' | 'token acquisition' | 'DNS' | 'TCP' | 'TLS' | 'authentication' | 'response' | 'tool run'
   message: string
@@ -130,6 +132,7 @@ export interface Diagnostic {
   trust?: 'self-signed' | 'untrusted'
   checkedAt?: number
   credentialRevision?: number | null
+  [runtimeTlsDiagnostic]?: true
 }
 
 export function errorResponse(error: ArtiumError, requestId: string) {

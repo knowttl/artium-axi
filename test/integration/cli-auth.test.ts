@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { hashToken } from '../../src/server/auth/tokens.js'
@@ -45,10 +46,13 @@ beforeEach(async () => {
 })
 afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
+function cliOptions(environment: NodeJS.ProcessEnv) {
+  return { cwd: directory,
+    env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment } }
+}
+
 async function cli(args: string[], input?: string, environment: NodeJS.ProcessEnv = {}) {
-  const child = spawn(process.execPath, [bundle, ...args], { cwd: directory,
-    env: { PATH: process.env.PATH, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', ...environment },
-    stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(process.execPath, [bundle, ...args], { ...cliOptions(environment), stdio: ['pipe', 'pipe', 'pipe'] })
   // The actual process argv carries only the command and non-secret options.
   expect(child.spawnargs).not.toContain(startingPassword)
   expect(child.spawnargs).not.toContain(newPassword)
@@ -58,6 +62,17 @@ async function cli(args: string[], input?: string, environment: NodeJS.ProcessEn
   child.stderr.on('data', chunk => { stderr += chunk })
   child.stdin.end(input)
   const [code] = await once(child, 'close')
+  return checkedOutput({ stdout, stderr, code })
+}
+
+async function sessionCli(args: string[], environment: NodeJS.ProcessEnv = {}) {
+  const { stdout, stderr, code, argv } = await runInProcessCli(args, { ...cliOptions(environment), executable: bundle })
+  expect(argv).not.toContain(startingPassword)
+  expect(argv).not.toContain(newPassword)
+  return checkedOutput({ stdout, stderr, code })
+}
+
+function checkedOutput({ stdout, stderr, code }: { stdout: string, stderr: string, code: number | null }) {
   expect(stdout + stderr).not.toContain(startingPassword)
   expect(stdout + stderr).not.toContain(newPassword)
   if (existsSync(store.file)) {
@@ -103,7 +118,7 @@ test.each(['session', 'all', 'archive'])('administrator %s revocation ends a bun
   const response = await app.inject({ method: 'POST', url: '/v1/admin/users/synthetic-development-user' + path,
     headers: authorization, payload: action === 'archive' ? { expectedRevision: 1 } : {} })
   expect(response.statusCode).toBe(200)
-  expect(await cli(['whoami'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOKEN_INVALID') })
+  expect(await sessionCli(['whoami'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOKEN_INVALID') })
 })
 
 test('first call discovers tools and preserves fake output, then no access explains the empty state', async () => {
@@ -126,25 +141,25 @@ test('first call discovers tools and preserves fake output, then no access expla
   url = await app.listen({ host: '127.0.0.1', port: 0 })
   store = new SessionStore(url, join(directory, 'artium-axi', 'session.json'))
   expect(await login()).toMatchObject({ code: 0 })
-  const home = await cli([])
+  const home = await sessionCli([])
   expect(home).toMatchObject({ code: 0, stderr: '' })
   expect(home.stdout).toContain('user: "synthetic-user"')
   expect(home.stdout).toContain('roles[1]: "Synthetic Role"')
   expect(home.stdout).toContain('falcon-axi,unknown,"1.4.0"')
   expect(home.stdout).toContain('artium-axi tools show falcon-axi')
   expect(home.stdout).toContain('artium-axi falcon-axi detection list')
-  expect(await cli(['tools', 'show', 'falcon-axi'])).toMatchObject({ code: 0 })
+  expect(await sessionCli(['tools', 'show', 'falcon-axi'])).toMatchObject({ code: 0 })
   expect(getCredential).not.toHaveBeenCalled()
   const local = await promisify(execFile)(fakeTool.executable, [...fakeTool.args, 'print', 'synthetic detection'])
-  expect(await cli(['falcon-axi', 'detection', 'list'])).toEqual({ ...local, code: 0 })
+  expect(await sessionCli(['falcon-axi', 'detection', 'list'])).toEqual({ ...local, code: 0 })
   db.exec('DELETE FROM user_roles')
-  const empty = await cli([])
+  const empty = await sessionCli([])
   expect(empty).toMatchObject({ code: 0, stderr: '' })
   expect(empty.stdout).toContain('roles[0]:')
   expect(empty.stdout).toContain('tools: 0 available\nreason:')
   expect(empty.stdout).toContain('Ask an administrator')
-  expect(await cli(['tools', 'show', 'falcon-axi'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOOL_NOT_GRANTED') })
-  expect(await cli(['falcon-axi', 'detection', 'list'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOOL_NOT_GRANTED') })
+  expect(await sessionCli(['tools', 'show', 'falcon-axi'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOOL_NOT_GRANTED') })
+  expect(await sessionCli(['falcon-axi', 'detection', 'list'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOOL_NOT_GRANTED') })
 })
 
 test('doctor shows a failed tool after a manual test of a wrong fake credential', async () => {
@@ -174,7 +189,7 @@ test('doctor shows a failed tool after a manual test of a wrong fake credential'
     headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: {} })
   expect(response.statusCode).toBe(503)
   expect(response.json()).toMatchObject({ error: { code: 'TOOL_FAILED' } })
-  expect(await cli(['doctor'])).toMatchObject({ code: 2, stdout: expect.stringMatching(
+  expect(await sessionCli(['doctor'])).toMatchObject({ code: 2, stdout: expect.stringMatching(
     /^pass: server address \(ARTIUM_AXI_URL\)\nfail: certificate \(test HTTP\)\npass: token \(session expires [^\n]+\npass: CLI version\nfail: falcon-axi \(error: TOOL_FAILED\)\nerror:\n  code: "CLIENT_CONFIG_INVALID"\n/) })
 })
 
@@ -185,19 +200,19 @@ test('bundled first login stores only a restricted token and blocks tools until 
   expect(restricted.status).toBe('password-change-required')
   expect(restricted).not.toHaveProperty('accessToken')
   expect(statSync(store.file).mode & 0o777).toBe(0o600)
-  expect(await cli(['tools'])).toMatchObject({ code: 1, stdout: expect.stringContaining('PASSWORD_CHANGE_REQUIRED') })
+  expect(await sessionCli(['tools'])).toMatchObject({ code: 1, stdout: expect.stringContaining('PASSWORD_CHANGE_REQUIRED') })
   expect(await cli(['passwd', '--password-stdin'], `${newPassword}\n`)).toMatchObject({ code: 0, stdout: expect.stringContaining('password-changed'), stderr: '' })
   expect(existsSync(store.file)).toBe(false)
   expect(await login(newPassword)).toMatchObject({ code: 0, stdout: expect.stringContaining('authenticated'), stderr: '' })
-  expect(await cli(['tools'])).toMatchObject({ code: 0, stdout: expect.stringContaining('tools: 0 available\n') })
-  const identity = await cli(['whoami'])
+  expect(await sessionCli(['tools'])).toMatchObject({ code: 0, stdout: expect.stringContaining('tools: 0 available\n') })
+  const identity = await sessionCli(['whoami'])
   expect(identity).toMatchObject({ code: 0, stdout: expect.stringContaining('synthetic-user'), stderr: '' })
   expect(identity.stdout).toContain('Synthetic Role')
   expect(identity.stdout).toContain(url)
   const tokens = store.read()!
   expect(identity.stdout).not.toContain((tokens as { accessToken: string }).accessToken)
   db.exec('DELETE FROM user_roles')
-  expect((await cli(['whoami'])).stdout).toContain('roles[0]:')
+  expect((await sessionCli(['whoami'])).stdout).toContain('roles[0]:')
 })
 
 test.each([false, true])('ordinary password change verifies the current password and handles expired access=%s', async expired => {
@@ -221,7 +236,7 @@ test('stdin takes precedence over the password environment and environment sign-
 test.each(['-synthetic-user', '--username', '--password-stdin'])('login accepts the username value %s', async username => {
   db.prepare('UPDATE users SET username = ?').run(username)
   expect(await cli(['login', '--username', username, '--password-stdin'], startingPassword)).toMatchObject({ code: 0, stderr: '' })
-  expect(await cli(['whoami'])).toMatchObject({ code: 0, stdout: expect.stringContaining(JSON.stringify(username)) })
+  expect(await sessionCli(['whoami'])).toMatchObject({ code: 0, stdout: expect.stringContaining(JSON.stringify(username)) })
 })
 
 test('password stdin preserves surrounding spaces and Unicode while removing one line ending', async () => {
@@ -234,7 +249,7 @@ test('password stdin preserves surrounding spaces and Unicode while removing one
 
 test('logout removes local tokens when the configured CA file is unreadable', async () => {
   await login()
-  expect(await cli(['logout'], undefined, { ARTIUM_AXI_CA_FILE: join(directory, 'missing-ca') }))
+  expect(await sessionCli(['logout'], { ARTIUM_AXI_CA_FILE: join(directory, 'missing-ca') }))
     .toMatchObject({ code: 0, stdout: expect.stringContaining('remoteRevocation: unverified') })
   expect(existsSync(store.file)).toBe(false)
 })
@@ -324,7 +339,7 @@ test('concurrent bundled processes rotate an expired access token only once', as
 test('logout revokes the family even after access expiry and deletes the local session', async () => {
   await login()
   db.prepare("UPDATE tokens SET expires_at = ? WHERE type = 'access'").run(Date.now() - 60_000)
-  expect(await cli(['logout'])).toMatchObject({ code: 0, stdout: expect.stringContaining('remoteRevocation: verified') })
+  expect(await sessionCli(['logout'])).toMatchObject({ code: 0, stdout: expect.stringContaining('remoteRevocation: verified') })
   expect(existsSync(store.file)).toBe(false)
   expect(db.prepare('SELECT COUNT(*) AS count FROM session_families WHERE revoked_at IS NOT NULL').get()).toEqual({ count: 1 })
 })
@@ -332,14 +347,14 @@ test('logout revokes the family even after access expiry and deletes the local s
 test('offline logout deletes local tokens and reports unverified remote revocation', async () => {
   await login()
   await app.close()
-  expect(await cli(['logout'])).toMatchObject({ code: 0, stdout: expect.stringContaining('remoteRevocation: unverified') })
+  expect(await sessionCli(['logout'])).toMatchObject({ code: 0, stdout: expect.stringContaining('remoteRevocation: unverified') })
   expect(existsSync(store.file)).toBe(false)
 })
 
 test('changed server URL never receives stored tokens and logout still removes them', async () => {
   await login()
   const environment = { ARTIUM_AXI_URL: `${url}/another` }
-  expect(await cli(['whoami'], undefined, environment)).toMatchObject({ code: 1, stdout: expect.stringContaining('SESSION_SERVER_MISMATCH') })
-  expect(await cli(['logout'], undefined, environment)).toMatchObject({ code: 0, stdout: expect.stringContaining('unverified') })
+  expect(await sessionCli(['whoami'], environment)).toMatchObject({ code: 1, stdout: expect.stringContaining('SESSION_SERVER_MISMATCH') })
+  expect(await sessionCli(['logout'], environment)).toMatchObject({ code: 0, stdout: expect.stringContaining('unverified') })
   expect(existsSync(store.file)).toBe(false)
 })

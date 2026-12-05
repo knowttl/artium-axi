@@ -15,6 +15,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
 
@@ -74,20 +75,22 @@ test('hosted stream preview, read and stop use the real packaged worker with pri
       const bundle = copyClientInput('bundle', join(directory, 'client.mjs'))
       new SessionStore(url, join(directory, 'artium-axi/session.json')).write({ status: 'authenticated', accessToken: token,
         refreshToken: 'CANARY-refresh', accessExpiresAt: Date.now() + 3_600_000, familyExpiresAt: Date.now() + 43_200_000 })
+      const env = { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }
       const cli = async (...args: string[]) => JSON.parse((await promisify(execFile)(process.execPath,
-        [bundle, 'shodan-axi', 'stream', 'session', ...args, '--json'],
-        { timeout: 30000, env: { PATH: process.env.PATH, HOME: directory, XDG_CONFIG_HOME: directory, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } })).stdout)
+        [bundle, 'shodan-axi', 'stream', 'session', ...args, '--json'], { timeout: 30000, env })).stdout)
+      const sessionCli = async (...args: string[]) =>
+        JSON.parse((await execInProcessCli(['shodan-axi', 'stream', 'session', ...args, '--json'], { env })).stdout)
       const startedAt = performance.now()
       const started = await cli('start', '--operation', 'OP-046', '--limit', '10', '--max-bytes', '4096',
         '--timeout', '8000', '--idle-timeout', '10000', '--accept-unknown-cost', '--confirm', confirm)
       const id = started.id
-      expect(await cli('status', id)).toMatchObject({ id, operation: 'OP-046' })
+      expect(await sessionCli('status', id)).toMatchObject({ id, operation: 'OP-046' })
       const forbidden = await app.inject({ method: 'GET', url: `${prefix}/${id}`, headers: { authorization: `Bearer ${other}` } })
       expect(forbidden.statusCode).toBe(404)
       const result = await cli('read', id, '--limit', '10', '--wait')
       expect(result.items).toMatchObject([{ sequence: 1, value: { ip_str: '192.0.2.1', port: 443 } }])
       expect(JSON.stringify(result)).not.toContain('CANARY-')
-      const extension = await cli('extend', id, '--seconds', '10')
+      const extension = await sessionCli('extend', id, '--seconds', '10')
       const extended = await cli('extend', id, '--confirm', extension.confirm)
       expect(extended).toMatchObject({ state: 'running', expiresAt: started.expiresAt + 10000 })
       const continued = await cli('read', id, '--continuation', result.continuation, '--limit', '1', '--wait')
@@ -101,7 +104,7 @@ test('hosted stream preview, read and stop use the real packaged worker with pri
       expect(performance.now() - startedAt).toBeLessThan(input.bounds.timeout + 12000)
       const forged = await app.inject({ method: 'POST', url: `${prefix}/${id}/read`, headers, payload: { continuation: 'forged' } })
       expect(forged.statusCode).toBe(400)
-      expect(await cli('stop', id)).toMatchObject({ cleaned: true })
+      expect(await sessionCli('stop', id)).toMatchObject({ cleaned: true })
       expect(db.prepare("SELECT event, credential_id, instance FROM audit WHERE request_id = ? AND event IN ('run-start', 'run-terminal') ORDER BY id").all(id))
         .toEqual([{ event: 'run-start', credential_id: store.findCredential('shodan-axi')!.id, instance: 'default' },
           { event: 'run-terminal', credential_id: store.findCredential('shodan-axi')!.id, instance: 'default' }])
