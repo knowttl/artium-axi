@@ -213,6 +213,17 @@ const proxy = createServer({ key: readFileSync(join(directory, 'server.key')),
   request.pipe(upstream)
 })
 proxy.listen(0, '127.0.0.1', async () => {
+  const browserOrigin = `https://localhost:${proxy.address().port}`
+  if (process.env.ARTIUM_TEST_SEED_DELAYED_HYDRATION === '1') {
+    const instance = { name: 'default', description: '' }
+    const actor = 'synthetic-development-user'
+    const now = Date.now()
+    store.createInstance('vectra-axi', instance,
+      { kind: 'qux', apiVersion: '2.5', origin: browserOrigin, auth: 'token', token: 'CANARY-cached-test' }, actor, now)
+    store.createInstance('az-axi', instance,
+      { tenantId: '11111111-1111-4111-8111-111111111111', clientId: '22222222-2222-4222-8222-222222222222',
+        auth: 'certificate', thumbprintSha256: 'a'.repeat(64), privateKey: 'CANARY-original-key' }, actor, now)
+  }
   if (process.env.ARTIUM_TEST_SSO === '1') sso = await seedBrowserSso(db, new ProviderCredentials(db, key),
     `https://localhost:${proxy.address().port}/auth/sso/synthetic-entra/callback`, {
       authorizationEndpoint: `https://127.0.0.1:${proxy.address().port}/test/oidc/authorize`, browserApproval: true,
@@ -244,7 +255,7 @@ proxy.listen(0, '127.0.0.1', async () => {
   syncBuiltinESMExports()
   const cert = new X509Certificate(readFileSync(join(directory, 'server.crt')))
   const spki = createHash('sha256').update(cert.publicKey.export({ type: 'spki', format: 'der' })).digest('base64')
-  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}`, spki, clock: `${address.origin}/test/clock`,
+  console.log(JSON.stringify({ url: browserOrigin, spki, clock: `${address.origin}/test/clock`,
     caFile: join(directory, 'ca.crt'), clientHome: join(directory, 'cli-client'),
     ...(sso ? { ssoControl: `${address.origin}/test/sso-protocol`, ssoEvidence: `${address.origin}/test/sso-evidence` } : {}),
     certificatePem: readFileSync(join(directory, 'server.crt'), 'utf8') + readFileSync(join(directory, 'server.key'), 'utf8') }))

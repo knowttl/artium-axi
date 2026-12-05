@@ -127,6 +127,7 @@ function browser(script: string) {
 beforeEach(async context => {
   server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], {
     env: { ...process.env, ARTIUM_TEST_GRAPH_CERTIFICATES: context.name === graphCertificateRotation ? '1' : '0',
+      ARTIUM_TEST_SEED_DELAYED_HYDRATION: context.name === actionsWithLateHydration ? '1' : '0',
       ARTIUM_TEST_SKIP_HYDRATION: [pickerWithLateHydration, trackChangesWithLateHydration,
       actionsWithLateHydration, filtersWithLateHydration, instanceSheetWithLateHydration, credentialEditorWithLateHydration, connectionDraftWithLateHydration,
       resizeCadence].includes(context.name) || context.name.endsWith(editedOverrides) ? '1' : '0' },
@@ -803,8 +804,12 @@ for (const persisted of [true, false]) {
       await page.fill('form[action="/v1/account/tokens"] [name=label]', 'Pagehide token');
       await openFalconScope();
       await page.click('details[open] [name="tool:falcon-axi"]');
+      await page.eval(() => {
+        document.addEventListener('artium-created-token', () => { document.testCreatedTokenEvent = true; }, { once: true });
+      });
       await submitToken();
       await expectCreatedToken();
+      check(await page.eval(() => !document.testCreatedTokenEvent), 'Token creation broadcast a document event');
       check(await page.eval(() => !document.documentElement.outerHTML.includes(document.querySelector('#created-token input').value)), 'The token is in the page markup');
       check(await page.eval(() => !JSON.stringify([...Object.entries(sessionStorage), ...Object.entries(localStorage)]).includes('artd_') && !location.href.includes('artd_')), 'The token reached browser storage or the URL');
       await page.eval(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: ${persisted} })));
@@ -3013,7 +3018,7 @@ test(actionsWithLateHydration, () => {
     };
 
     const testButton = 'form[data-test-tool] button[type=submit]';
-    await createInstance('vectra-axi', { kind: 'qux', apiVersion: '2.5', origin: base, auth: 'token', token: 'CANARY-cached-test' });
+    await openInstance('vectra-axi');
     check(await page.eval(() => document.querySelector('form[data-test-tool] button[type=submit]').matches(':disabled')), 'The connection test could submit before hydration');
     await resumeHydration();
     await page.wait(testButton + ':enabled');
@@ -3072,8 +3077,7 @@ test(actionsWithLateHydration, () => {
     await page.wait(rename + ' [name=expectedRevision][value="' + (roleRevision + 1) + '"]');
     check(await page.eval(() => document.querySelector('h1').textContent) === 'Synthetic reviewers', 'Role rename did not save the staged name');
 
-    await createInstance('az-axi', { tenantId: '11111111-1111-4111-8111-111111111111', clientId: '22222222-2222-4222-8222-222222222222',
-      auth: 'certificate', thumbprintSha256: 'a'.repeat(64), privateKey: 'CANARY-original-key' });
+    await openInstance('az-axi');
     check(await page.eval(() => document.querySelector('[data-certificate-file]').matches(':disabled')
       && document.querySelector('[data-save-and-test]').matches(':disabled')
       && document.querySelector('form[data-save-tool] button[type=submit]').matches(':disabled')), 'The connection form was enabled before hydration');
@@ -3121,13 +3125,17 @@ test('tools show capability and current write state including fixed read-only re
     await page.open(base + '/admin/tools');
     const tools = await page.eval(async () => (await (await fetch('/v1/admin/tools')).json()).tools);
     for (const tool of tools) {
-      const row = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").innerText');
-      check(row.includes(tool.writeAccess.capable ? 'Read-only' : 'Always read-only'), tool.name + ' write state missing');
+      const selector = 'tr:has(a[href="/admin/tools/' + tool.name + '"]) [data-label="Writes"]';
+      const writes = await page.eval('document.querySelector(' + JSON.stringify(selector) + ').innerText');
+      const passthrough = !tool.readOnly;
+      check(!tool.writeAccess.enabled, tool.name + ' named writes did not default off');
+      check(writes === (passthrough ? 'Writes on' : tool.writeAccess.capable ? 'Read-only' : 'Always read-only'), tool.name + ' write state missing');
       await page.open(base + '/admin/tools/' + tool.name + '?tab=writes');
       await page.wait('[data-write-access]');
       const state = await page.eval(() => document.querySelector('[data-write-access]').innerText);
       check(state.includes(tool.writeAccess.blocked), tool.name + ' blocked actions missing');
-      check(state.includes('currently granted.'), tool.name + ' current grant missing');
+      const grant = passthrough && tool.writeAccess.capable ? 'No operations are enabled by this switch.' : 'No write actions are currently granted.';
+      check(state.includes(grant), tool.name + ' current grant missing');
       check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))) === tool.writeAccess.capable, tool.name + ' incorrect switch availability');
       if (tool.writeAccess.reason) check(state.includes(tool.writeAccess.reason), tool.name + ' detail reason missing');
       await page.open(base + '/admin/tools');
@@ -3203,7 +3211,7 @@ test('Falcon offers exact lifecycle and RTR capabilities off by default', () => 
 test('write switch confirms identity, preserves native settings, refreshes JSON and audits on and off', async () => {
   browser(`
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
-    check(await page.eval(() => document.body.innerText.includes('Omitting write settings turns writes off.')), 'JSON replacement warning missing');
+    check(await page.eval(() => document.body.innerText.includes('Omitting write settings disables the permissions those settings control.')), 'JSON replacement warning missing');
     await page.fill('[name=nativeSettings]', JSON.stringify({ description: 'Synthetic scope', subscriptions: ['11111111-1111-4111-8111-111111111111'] }));
     await page.click('form:has([name=nativeSettings]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
@@ -3227,7 +3235,7 @@ test('write switch confirms identity, preserves native settings, refreshes JSON 
     await page.click('#reauth-dialog button:not([type=button])');
     await page.wait('form[action$="/write-access"] [name=expectedRevision][value="3"]');
     check(await page.eval(() => document.querySelector('[data-write-access] [role=switch]').checked), 'Switch not on');
-    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Reviewed Azure writes')), 'Grant summary missing');
+    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Current grant: Reviewed Azure named writes within configured subscriptions')), 'Grant summary missing');
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
     check(await page.eval(() => JSON.parse(document.querySelector('[name=nativeSettings]').value).allowWrites), 'JSON state stale');
     await page.open(base + '/admin/tools/az-axi?tab=writes');
