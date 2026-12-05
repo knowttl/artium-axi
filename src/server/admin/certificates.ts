@@ -11,7 +11,7 @@ import { certificateEndpoint } from '../certificate-endpoint.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import type { CredentialReference, MutableCredentialStore } from '../store/credential-store.js'
 import type { ToolHealth } from '../health/health.js'
-import { credentialCertificates, endpointRevision, readConfirmedLeaf, readCredentialTrust, syncConfirmedLeaves, writeConfirmedLeaf } from '../store/trusted-certificates.js'
+import { credentialCertificates, endpointRevision, readConfirmedLeaf, readCredentialTrust, syncConfirmedLeaf } from '../store/trusted-certificates.js'
 import { certificateNameChange, certificateTrustFields, savedCertificateTrust, useCertificateName } from '../credential-tls-settings.js'
 import { certificatePinError } from '../credential-tls.js'
 
@@ -60,6 +60,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
       if (!replace && !pinRequired && (existing.length || saved.pem || saved.fingerprint)) throw new ArtiumError('INVALID_INPUT', 'Existing trust must be replaced explicitly.')
       if (replace && existingMode !== mode) throw new ArtiumError('INVALID_INPUT', 'Certificate trust must retain the existing trust mode.')
       if (replace && mode === 'ca' && (!caVerified || !saved.fingerprint)) throw new ArtiumError('INVALID_INPUT', 'The issuing CA changed; update the CA manually.')
+      let fingerprint = saved.fingerprint
       if (!(reference.tool === 'kubernetes-axi' && mode === 'pin' && saved.isCa)
         && (!replace && fillFields || replace && (mode === 'ca' ? saved.fingerprint : saved.pem || saved.fingerprint))) {
         const next = certificateTrustFields(reference.tool, value, mode === 'pin' ? inspection.leafPem : inspection.pem,
@@ -67,6 +68,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
         const credentialValue = Object.fromEntries(Object.entries(next).filter(([key]) => !Object.hasOwn(nativeSettingsSchemas[reference.tool].shape, key)))
         const instance = observed(reference)!
         store!.replaceInstance(reference.tool, instance.name, credentialValue, reference.id, instance.revision, actor, Date.now())
+        fingerprint = savedCertificateTrust(reference.tool, next).fingerprint
       }
       if (!replace || mode === 'pin') {
         for (const certificate of existing) db.prepare('DELETE FROM trusted_certificates WHERE id = ?').run(certificate.id)
@@ -77,7 +79,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
         .run(randomUUID(), reference.id, inspection.endpoint, inspection.anchor.fingerprint, inspection.chain[0].fingerprint,
           inspection.pem, inspection.leafPem, mode, Date.now(), actor)
       }
-      writeConfirmedLeaf(db, reference.id, inspection.endpoint, mode === 'ca' ? { fingerprint: inspection.chain[0].fingerprint, pem: inspection.leafPem } : null)
+      syncConfirmedLeaf(db, reference.id, inspection.endpoint, fingerprint, { candidates: [inspection.leafPem] })
       db.prepare('DELETE FROM tool_health WHERE credential_id = ?').run(reference.id)
     })
   }
@@ -114,8 +116,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
     const presentedFingerprint = inspection.chain[0].fingerprint.replaceAll(':', '').toLowerCase()
     if (confirmed && confirmed.pem === null && confirmed.fingerprint.replaceAll(':', '').toLowerCase() === presentedFingerprint
       && saved.fingerprint?.replaceAll(':', '').toLowerCase() === presentedFingerprint) {
-      db.prepare('UPDATE certificate_endpoint_state SET confirmed_leaf_pem = ? WHERE credential_id = ? AND endpoint = ?')
-        .run(inspection.leafPem, reference.id, certificateEndpoint(inspection.endpoint).href)
+      syncConfirmedLeaf(db, reference.id, inspection.endpoint, saved.fingerprint, { candidates: [inspection.leafPem], inspectionOnly: true })
     }
     const chainError = inspection.verificationError
     const caVerified = !chainError && !savedInspection.verificationError && inspection.chain[0].fingerprint === savedInspection.chain[0].fingerprint
@@ -172,9 +173,10 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
         for (const certificate of existing) {
           db.prepare('UPDATE trusted_certificates SET endpoint = ? WHERE id = ?').run(newEndpoint, certificate.id)
         }
-        const leaf = readConfirmedLeaf(db, reference.id, oldEndpoint)
-        writeConfirmedLeaf(db, reference.id, oldEndpoint, null)
-        writeConfirmedLeaf(db, reference.id, newEndpoint, leaf)
+        const previousPem = readConfirmedLeaf(db, reference.id, oldEndpoint)?.pem
+        syncConfirmedLeaf(db, reference.id, oldEndpoint, null)
+        syncConfirmedLeaf(db, reference.id, newEndpoint, savedCertificateTrust(reference.tool, next).fingerprint,
+          { candidates: [item.inspection.leafPem, previousPem] })
       }
       const instance = observed(item.reference)!
       store!.replaceInstance(reference.tool, instance.name, credentialValue, reference.id, instance.revision, actor, Date.now())
@@ -222,7 +224,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
       try { endpoint = certificateEndpoint(toolEndpoints(reference.tool, value)[0]!).href }
       catch { request.log.warn('Credential endpoint is invalid; clearing certificate display state.') }
       const fingerprint = endpoint === pin.endpoint ? savedCertificateTrust(reference.tool, value).fingerprint : undefined
-      syncConfirmedLeaves(db, reference.id, fingerprint, [pin.endpoint])
+      syncConfirmedLeaf(db, reference.id, pin.endpoint, fingerprint ?? null)
       db.prepare('DELETE FROM tool_health WHERE credential_id = ?').run(reference.id)
     })
     await health?.refresh(reference.tool, true, reference.id)
