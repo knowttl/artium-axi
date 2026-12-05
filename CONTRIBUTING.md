@@ -71,12 +71,12 @@ Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already
 `scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
 Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
 `pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-The gate always checks errors, upstream inventories, the headless schema, TLS policy, flaky test patterns and scoped package pins.
+`pnpm test:gate` runs the fast merge suite, including checks for errors, upstream inventories, the headless schema, TLS policy, flaky test patterns and scoped package pins.
 Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
 The gate passes its selected baseline to the flaky test checker.
 `pnpm test:selective` runs the same complete fast gate.
 The gate runs one stage at a time and caps Vitest at two workers, preserving capacity for other work on the host.
-Every invocation runs its checks with fresh results and can run alongside a gate in another checkout.
+Every invocation runs its checks with fresh results and proceeds without taking the host-wide lock.
 The fast Vitest config uses local test certificates and skips the packaged client, admin asset and server bundle build fixtures.
 Tests that need those fixtures or forked workers belong in the full suite.
 

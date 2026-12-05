@@ -9,8 +9,8 @@ import { encode } from '@toon-format/toon'
 
 const help = 'node scripts/test-gate.ts [--fast | --full] [--base <commit>] [--plan] [--fresh]\n' +
   'Run local checks against the unique merge base with origin/main.\n' +
-  '--fast           Run the merge gate without the host lock.\n' +
-  '--full           Run all local test suites, including browser and container acceptance.\n' +
+  '--fast           Run the fast merge suite (pnpm test:gate) without the host lock.\n' +
+  '--full           Run all local test suites on demand (pnpm test:full).\n' +
   '--base <commit>  Use an explicit ancestor instead.\n' +
   '--plan           Print the gate plan and input identity without running checks.\n' +
   '--fresh          Run the checks even when an identical pass is recorded.\n' +

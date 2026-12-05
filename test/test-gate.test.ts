@@ -1039,6 +1039,27 @@ test('running test:gate with an unusable lock path exits non-zero and names the 
   expect(result.stdout + result.stderr).toContain(unusableLockPath)
 })
 
+test('the fast merge gate finishes while the host lock is held', async () => {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
+  write('package.json', JSON.stringify({ scripts: { 'test:gate': scripts['test:gate'] } }))
+  for (const file of ['upstream-inventory.mjs', 'mg-headless-schema.ts', 'tls-policy.ts', 'flaky-test-patterns.ts', 'scoped-pins.ts']) {
+    write(`scripts/${file}`, 'export {}\n')
+  }
+  write('vitest.gate.config.ts', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
+  write('test/release-workflow.test.ts', "import { test } from 'vitest'; import { writeFileSync } from 'node:fs'; test('runs', () => writeFileSync('fast-result', 'ran'))\n")
+  const lockPath = join(dirname(hostLockPath()), lockName)
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
+  const gate = spawnTrackedProcess('flock', ['-x', lockPath, 'pnpm', '--dir', directory, 'test:gate'])
+  try {
+    const result = await gate.waitForExit(15_000)
+    expect(result.code, gate.getStdout() + gate.getStderr()).toBe(0)
+    expect(readFileSync(join(directory, 'fast-result'), 'utf8')).toBe('ran')
+  } finally {
+    gate.killGroup()
+    await Promise.allSettled([gate.waitForExit(3_000)])
+  }
+}, 20_000)
+
 test('findMarkedProcesses ignores kernel threads and zombies, and non-Linux stray checks report skipped', () => {
   const procRoot = mkdtempSync(join(tmpdir(), 'artium-proc-'))
   try {
