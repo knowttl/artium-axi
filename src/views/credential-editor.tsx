@@ -19,6 +19,7 @@ export interface CredentialControl {
   kind: 'select' | 'list' | 'textarea' | 'input'
   dataType: 'json' | 'list' | 'string'
   value: string
+  clearable?: boolean
   emptyLabel?: string
   options?: { value: string, label: string, selected: boolean }[]
   numeric?: 'decimal' | 'integer'
@@ -70,7 +71,7 @@ const readSnapshot = (editor: HTMLElement): Snapshot => ({
 function Control({ control, value, required, disabled, onChange }: { control: CredentialControl, value: string, required: boolean, disabled: boolean, onChange: (value: string) => void }) {
   const { name, id, label, help, dataType } = control
   const hint = `${id}-hint`
-  const profile = { 'data-profile-field': name, 'data-profile-type': dataType }
+  const profile = { 'data-profile-field': name, 'data-profile-type': dataType, 'data-profile-clearable': control.clearable ? '' : undefined }
   if (control.secret) {
     return (
       <Field label={label} description={help} inputID={id} descriptionID={hint}>

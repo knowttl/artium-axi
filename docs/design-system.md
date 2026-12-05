@@ -10,12 +10,12 @@ This document describes the stylesheets, their token policy, the render seam, th
 | File | Owns |
 | --- | --- |
 | [tokens.css](../src/server/admin/design/tokens.css) | Palette custom properties, including `light-dark()` pairs and the fixed `--danger-fg` and `--transparent` values, plus typography, radius, control-size, layout and gutter tokens. The only hand-written stylesheet that defines colour values. |
-| [base.css](../src/server/admin/design/base.css) | Global box sizing, page background, body text, focus rings, link colour outside the Astryx root, `code`, `pre` and `kbd` fonts, `[hidden]`, 120ms colour transitions and their reduced-motion override, `svg.i`, `.sr-only` and `.skip`. The plain `h2`, link, label, select, textarea and button fallbacks in `.content`, `.auth-card` and `dialog` exclude descendants of `[data-astryx-root]`. The same exclusion applies to disabled field styles and to default input styles, which cover input types other than checkbox, radio, hidden and file. The `h3`, `details`, `summary`, `label small` and `pre` rules in `.content` and `dialog` can also match inside the Astryx root. The `.more-menu`, `.menu` and `.inline-edit` disclosure menus, `.popover-note`, the `.btn-ghost.danger` and `.astryx-button.revoke` variants, `.status` modifiers, form margin resets and the `.modal-foot` and `.dialog-actions` rules. |
+| [base.css](../src/server/admin/design/base.css) | Global box sizing, page background, body text, focus rings, link colour outside the Astryx root, `code`, `pre` and `kbd` fonts, `[hidden]`, 120ms colour transitions and their reduced-motion override, `svg.i`, `.sr-only` and `.skip`. The plain `h2`, link, label, select, textarea and button fallbacks in `.content`, `.auth-card` and `dialog` exclude descendants of `[data-astryx-root]`. The same exclusion applies to disabled field styles and to default input styles, which cover input types other than checkbox, radio, hidden and file. The `h3`, `details`, `summary`, `label small` and `pre` rules in `.content` and `dialog` can also match inside the Astryx root. The cursor, font size and weight for `.auth-help summary` come from here. The `.more-menu`, `.menu` and `.inline-edit` disclosure menus, `.popover-note`, the `.btn-ghost.danger` and `.astryx-button.revoke` variants, `.status` modifiers, form margin resets and the `.modal-foot` and `.dialog-actions` rules. |
 | [frame.css](../src/server/admin/design/frame.css) | The top bar, breadcrumbs, side navigation footer, mobile navigation drawer, header controls, account menu, Learn panel, recent-authentication pill (`.unlock`), the `.popover` surface with its button overrides shared with page action menus, and the `.logo` brand mark shared with the auth view. |
 | [forms.css](../src/server/admin/design/forms.css) | Shared `.btn` controls and `.link`, `.field`, `.input` and `.select`, `.check`, `.option` cards and `.tile` tiles, `.switch`, `.switch-row` and `.toggle`, the `.seg` segmented control, `.filters` and `.filter` chips, `.copyfield`, the CLI setup host picker (`.host-command`), the credential editor (`[data-credential-editor]`) and the operation picker (`.ops`, `.ops-group`, `label.op`). Base form, fieldset, legend, checkbox, radio and file input styles in `.content` and `dialog`, `fieldset[data-hydration-gate]` as `display: contents`, and the `.astryx-text-input` border override shared with sign-in. |
 | [tables.css](../src/server/admin/design/tables.css) | `.table-wrap`, the `.link-rows` row links, and the people, roles, tools, instances, invitations, providers, rules, tokens, audit, SSH events and session tables with their stacked narrow layouts. In `.content` and `dialog`, the base table, cell, column header and last-row border rules exclude Astryx descendants. Caption styles and body header cell font weights can also apply inside the Astryx root. |
 | [cards.css](../src/server/admin/design/cards.css) | `.note` and `.hint`, the `.muted`, `.faint` and `.mono` utilities, `.card-body`, `.card-foot` and `.card-note`, `.list-row`, `.avatar`, `.tool-ico`, `.dot` and `.status`, page grids, the `.split` layout with docked record sheets, shared `.sheet-head` and `.sheet-body` layout for docked and modal sheets, `.kv` lists, `.code` and `.copyblock`, `.vsteps` and `.steps`, `.disclosure` and `.all-fields`, `.tool-grid`, `.audit-toolbar` and `.execution`. Also the Advanced tool tab's JSON validation note colours inside the Astryx root (`.note[data-valid]`). |
-| [dialogs.css](../src/server/admin/design/dialogs.css) | The `.message` form error box, modal side sheets (`dialog.sheet`, `.scrim`, `.sheet-foot`) including header and body padding overrides and a flexing, scrollable body, native `dialog` and its `::backdrop`, the certificate inspection dialog text and name-change button, and the auth view (`.auth`, `.auth-wrap`, `.auth-foot`, `.auth-help`, `.theme-row`, `.ico-circle`). |
+| [dialogs.css](../src/server/admin/design/dialogs.css) | The `.message` form error box, modal side sheets (`dialog.sheet`, `.scrim`, `.sheet-foot`) including header and body padding overrides and a flexing, scrollable body, native `dialog` and its `::backdrop`, the certificate inspection dialog text and name-change button, and the auth view (`.auth`, `.auth-wrap`, `.auth-foot`, `.auth-help` container and paragraphs, `.theme-row`, `.ico-circle`). |
 | `src/server/admin/chrome.ts` | Builds the typed breadcrumb, brand, navigation, account menu and help panel data for the frame. |
 | `src/views/frame.tsx` | Renders the frame, including its account menu and Learn disclosure. |
 | `src/views/theme-switch.tsx` | Renders the theme switch shared by the frame and auth views. |
@@ -82,7 +82,7 @@ Every value is a `light-dark()` pair except `--danger-fg` (white) and `--transpa
 Sizes are `--fs-xs` (12px), `--fs-sm` (13px), `--fs-base` (14px), `--fs-md` (16px), `--fs-lg` (20px) and `--fs-xl` (24px).
 Radii are `--r-sm` (6px), `--r-md` (8px), `--r-lg` (12px) and `--r-full`.
 Control heights are `--ctl-h` (34px) and `--ctl-h-sm` (28px).
-Layout tokens are `--side-w`, `--content-max`, `--content-narrow`, `--aside-w`, `--topbar-h` and `--gutter`, which is 32px and 16px at 760px viewport width and narrower.
+Layout tokens are `--side-w`, `--content-max`, `--content-narrow`, `--aside-w`, `--topbar-h` and `--gutter`, which halves from 32px to 16px at the viewport width listed in [Layout breakpoints](#layout-breakpoints).
 
 **Themes.**
 The System, Light and Dark switch appears on GET pages, including sign-in and error pages, except under `/auth/sso/`.
@@ -153,7 +153,8 @@ The operation picker in `src/views/tool-writes.tsx` derives filtered rows and se
 The search and view inputs belong to the `ops-filter` GET form through the `form` attribute, and the operation checkboxes belong to the write permissions form.
 The write permissions fieldset keeps the search, view and operation controls disabled until React hydrates, while the native `details` groups can be opened or closed during page load.
 The Instances tab (`src/views/tool-instances.tsx`) is an Astryx table with the Test, Edit, Enable or Disable, and Delete actions, and the Edit sheet on the shared `Sheet`; the actions menu stays a native `details` with the `more-menu` class, and the page's `Card` allows overflow so the menu is not clipped.
-The table sits in an `instances-list` container: a table from 900 px of container width, with the instance name and description wrapping in their column, and stacked cards below it, so every action stays inside the card.
+The table sits in an `instances-list` container, with the instance name and description wrapping in their column.
+The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every action stays inside its card.
 Its row props carry the displayed instance details and status, action paths, identity and revision, but no credential values or raw metadata.
 The Access tab (`src/views/tool-access.tsx`) is a "Roles that grant" panel with an Astryx `List` row and an instance access `Sheet` per role, and for Kubernetes and Shodan one panel per grant policy with a row and an edit `Sheet` per person.
 When the policy can be created and an eligible person has no grant, an add `Sheet` offers a native `select` of people without a grant; the sheets keep their `instances-<role>` and `grants-<policy>-<person or add>` names and `?sheet=` open state.
@@ -233,7 +234,8 @@ It shows non-secret values (the client ID, tenant, authentication method and thu
 The Access tokens page (`Tokens` in `src/views/tokens.tsx`, route `/admin/tokens`) is the thirteenth page on the seam, with a Settings, an All tokens and a Revoke all panel.
 Settings is an `ActionForm` that patches `/v1/admin/token-settings` under a tier 2 confirmation; its checkbox and two number inputs stay native and uncontrolled, and its `bodyFrom` converts the hours and days to milliseconds before `submitForm` sends them.
 All tokens is an Astryx table with a Revoke `ActionForm` on each token that is not revoked (a tier 2 confirmation, `POST /v1/admin/tokens/<id>/revoke`) and Revoke all is one `ActionForm` that posts to `/v1/admin/tokens/revoke-all`; there is no row menu, so nothing can clip.
-The table sits in a `tokens-list` container: a table from 900 px of container width, with the Creator column held to a minimum width, and stacked cards below it.
+The table sits in a `tokens-list` container and gives the Creator column a minimum width in the table layout.
+The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
 The status word and tone of a token come from the `token` entry of the status vocabulary in `status.ts`, which the Account token list also uses.
 The props carry a token's id, label, creator, access, scope, expiry and status, never its value or hash.
 
@@ -283,13 +285,15 @@ Its props carry what a row displays (time, event, break-glass flag, actor name, 
 The record detail panel (`AuditDetail` in `src/views/audit-detail.tsx`, opened by `?record=<id>`) is a docked `aside` beside the list with a Close details link, the facts (actor, tool, instance, outcome, a read-only Request ID with a copy button, client address, sign-in method, action and error code), the Settings changes of an admin change, the Failure diagnostic of a run, and a native `details` disclosure listing every stored field.
 Its props are exactly what the panel displays: the heading, time, record number, facts, settings changes as text, the diagnostic as text, and each stored field as text (or an ISO time) with `null` for a field that has no value, so no markup string reaches the page or the hydration data.
 A record that is gone shows "Record not found" with the same Close link.
-The records table is a container (`container-type: inline-size` on `.audit-list`): when the list is 880px wide or more it is a table, and below that, as with the open panel beside it at 1440px and narrower or on a narrow screen, each row becomes a stacked card that wraps its values, so no column is clipped or scrolled.
+The records table uses an inline-size container on `.audit-list`.
+Below the container threshold in [Layout breakpoints](#layout-breakpoints), each row becomes a stacked card that wraps its values, so no column is clipped or scrolled.
 
 The SSH audit (`SshAudit` in `src/views/ssh-audit.tsx`, route `/admin/ssh/audit`) is the fifteenth page on the seam.
 The header actions link to Hosts, bindings and grants and to the metadata-only export, which keeps the page's query.
 Each retained execution is an article with its outcome and Sudo badges, its facts (host, account, start, finish, remote exit, termination, request ID and output sample state), the command, the diagnostic, the retained standard output and error as text blocks with byte counts, and a native `details` disclosure with the rest of the stored record.
 Output is untrusted: it is rendered as text only and its markup characters are escaped in the page and in the hydration data.
-Connection events and denials, and the bindings and grants tables of the SSH hosts page, use the `ssh-events` container: a table from 760 px of container width with column minimums that keep short values on one line, and stacked cards below it.
+Connection events and denials, and the bindings and grants tables of the SSH hosts page, use the `ssh-events` container and set column minimums to keep short values on one line in the table layout.
+The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
 Identifiers wrap at their separators and break mid-word only when no other room remains.
 The page keeps the SSH help topic Tools, which `renderPage` takes as its last argument.
 
@@ -317,7 +321,7 @@ The create form's `bodyFrom` builds the scope from the named tool, instance and 
 The token value reaches the browser only in the response to the create request.
 `submitForm` emits it with the `artium-created-token` event and the dialog writes it directly into its read-only field, keeping the value out of the markup, hydration data and React state.
 The dismissal handler clears the field before reloading the Account page, and the `pagehide` handler clears it on navigation away.
-The Sessions table sits in a `session-list` container and turns into stacked cards below 760px of container width, so every column and the Revoke action stay visible beside the sidebar.
+The Sessions table sits in a `session-list` container and turns into stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every column and the Revoke action stay visible beside the sidebar.
 
 ## Constraints
 
@@ -337,6 +341,7 @@ The Sessions table sits in a `session-list` container and turns into stacked car
 Use colour tokens for hand-written styles and rendered colour presentation attributes, following the [token policy](#tokens).
 `currentColor` uses the element's text colour, and `none` means no paint.
 Link the single CSS bundle described in [Stylesheet bundle](#stylesheet-bundle), keep resources same-origin, and follow the [style and CSP constraints](#constraints).
+Do not use CSS `@import`, even for same-origin stylesheets.
 Render icons through `Icon` in `src/views/icon.tsx`, which uses `svg.i` with inline shapes on a 24px grid.
 Use one `h1` per page.
 
@@ -411,14 +416,13 @@ See [sheet behavior](#patterns) for server-rendered add and edit views and [brow
 
 The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Access tokens, Audit log).
 The current section is derived from the request path.
-In the render-seam page frame the sidebar is an Astryx `SideNav`; at 767px and narrower it is replaced by a navigation disclosure in the header.
+In the render-seam page frame, the sidebar is an Astryx `SideNav` that gives way to a navigation disclosure in the header at the viewport width listed in [Layout breakpoints](#layout-breakpoints).
 The header stays one row there, and the recent-auth pill and the colour theme switch move into that disclosure.
 
 ## Changing the UI
 
 - Build render-seam views from Astryx components, subject to the constraints above.
 - Put each rule in the stylesheet that owns its component family (see [Files](#files)).
-  A new stylesheet joins the bundle by being added to the `designStylesheets` list in `scripts/build-admin-client.mjs`, and to the colour-literal test in `test/design-system.test.ts`.
+  To add a stylesheet, follow the [stylesheet rules](#rules), add it to `designStylesheets` in `scripts/build-admin-client.mjs`, and include it in the colour-literal test in `test/design-system.test.ts`.
 - Define new palette colours as `light-dark()` tokens in `tokens.css` and reference them with `var()`.
-- Use Astryx tokens when they resolve to the values they replace.
-  For native `.input` and `.select` controls in the credential editor's Astryx fields, use the Astryx surface colour, text colour and element radius from the [token policy](#tokens).
+- Follow the [token policy](#tokens).

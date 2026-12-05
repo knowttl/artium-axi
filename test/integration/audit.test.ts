@@ -193,6 +193,13 @@ test.each(['message', 'hint', 'issuer', 'host', 'providerCode', 'toolCode'])(
     expect(db.prepare('SELECT diagnostic FROM run_diagnostics').get()).toEqual({ diagnostic: legacy })
   })
 
+test('security #423: legacy audit code fields cannot claim runtime TLS provenance', () => {
+  const legacy = JSON.stringify({ stage: 'TLS', message: 'Details unavailable.',
+    toolCode: 'ERR_SSL_WRONG_VERSION_NUMBER', transportCode: 'ERR_TLS_SYNTHETIC_CANARY' })
+  db.prepare('INSERT INTO run_diagnostics VALUES (?, ?, ?)').run(context.requestId, now, legacy)
+  expect(audit.runDiagnostic(context.requestId)).toEqual({ stage: 'TLS', message: 'Details unavailable.' })
+})
+
 test.each([
   [501, [500, 1]],
   [1000, [500, 500, 0]],

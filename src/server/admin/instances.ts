@@ -7,6 +7,7 @@ import { ArtiumError, errors } from '../../shared/errors.js'
 import { diagnosticText } from '../../shared/diagnostic.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import { credentialCertificates } from '../store/trusted-certificates.js'
+import { certificateEndpoint } from '../certificate-endpoint.js'
 import type { ToolName } from '../store/credential-store.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import type { GithubConnectionProps } from '../../views/github-connection.js'
@@ -122,6 +123,7 @@ export function registerInstancePages(shell: BrowserShell, db: Database.Database
     const soon = Date.now() + 30 * 86400000
     const unifi = tool.name === 'unifi-axi'
     const proxmox = tool.name === 'proxmox-axi'
+    const leafRecoveryInputs = unifi ? 'the trusted certificate PEM and SHA-256 fingerprint together' : 'a SHA-256 fingerprint'
 
     const props = { csrf, tool: tool.name, product, mark: toolProducts[tool.name].mark, api, path, toolRevision: tool.revision, id: instance.id, name: instance.name,
       revision: instance.revision, enabled: instance.enabled, state: setupStatus(state), outcomes: { ok: setupStatus('healthy'), error: setupStatus('failing') },
@@ -144,9 +146,11 @@ export function registerInstancePages(shell: BrowserShell, db: Database.Database
         expiring: pins.some(pin => (pin.leaf !== null && Date.parse(pin.leaf.expiresAt) <= soon) || Date.parse(pin.certificate.expiresAt) <= soon),
         pins: pins.map(pin => ({ id: pin.id, endpoint: pin.endpoint, trust: pin.mode === 'pin' ? 'Pinned certificate' : 'Issuing CA', fingerprint: pin.certificate.fingerprint,
           endpointFingerprint: pin.leafFingerprint && pin.leafFingerprint !== pin.certificate.fingerprint ? pin.leafFingerprint : null,
-          note: pin.leaf ? null : pin.leafFingerprint ? 'Certificate details not yet inspected.' : 'No confirmed leaf; use Trust or Renew to confirm one',
+          note: pin.leaf ? null : pin.leafFingerprint ? 'Inspect the certificate to show details for the saved fingerprint.'
+            : (unifi || proxmox) && endpoints.some(endpoint => certificateEndpoint(endpoint).href === pin.endpoint)
+              ? `No confirmed leaf. Save ${leafRecoveryInputs} in Certificate verification, then inspect the certificate.` : 'No confirmed leaf.',
           subject: pin.certificate.subject, expires: pin.certificate.expiresAt, endpointExpires: pin.leaf && pin.leaf.expiresAt !== pin.certificate.expiresAt ? pin.leaf.expiresAt : null })),
-        alwaysOfferInspection: awx || tool.name === 'kubernetes-axi' && Boolean(instance.metadata.tlsServerName) || pins.length > 0,
+        alwaysOfferInspection: awx || tool.name === 'rest-axi' || tool.name === 'kubernetes-axi' && Boolean(instance.metadata.tlsServerName) || pins.length > 0,
         endpoints: endpoints.map(endpoint => endpoint.host),
         trust: { fills: Boolean(credentialTlsSettings[tool.name].certificate),
           caOption: `Trust the issuing CA${unifi ? ' (confirm a new leaf fingerprint after renewal)' : proxmox ? ' (a separately saved fingerprint still applies)' : ' (recommended, renewed certificates keep working)'}` },
