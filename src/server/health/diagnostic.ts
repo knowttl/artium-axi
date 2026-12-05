@@ -1,15 +1,18 @@
-import { ArtiumError, type Diagnostic, type ErrorCode } from '../../shared/errors.js'
+import { ArtiumError, runtimeTlsDiagnostic, type Diagnostic, type ErrorCode } from '../../shared/errors.js'
 import { SecretScanner } from '../runner/scan.js'
 import type { ToolName } from '../store/credential-store.js'
 import { constants } from 'node:os'
-import { structuredDiagnostic, validDiagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
+import { structuredDiagnostic, validDiagnosticCode, validStructuredDiagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
 export { retestCodes } from '../../shared/diagnostic.js'
 
-export function retestFields(detail: { toolCode?: unknown, transportCode?: unknown, providerCode?: unknown, upstreamStatus?: unknown } | undefined) {
+export function retestFields(detail: { toolCode?: unknown, transportCode?: unknown, providerCode?: unknown, upstreamStatus?: unknown } | undefined,
+  source?: 'runtime') {
   const status = detail?.upstreamStatus
+  const validCode = source === 'runtime' ? validStructuredDiagnosticCode : validDiagnosticCode
   return {
-    ...(validDiagnosticCode(detail?.toolCode) ? { toolCode: detail.toolCode } : {}),
-    ...(validDiagnosticCode(detail?.transportCode) ? { transportCode: detail.transportCode } : {}),
+    ...(validCode(detail?.toolCode) ? { toolCode: detail.toolCode } : {}),
+    ...(validCode(detail?.transportCode) ? { transportCode: detail.transportCode } : {}),
+    ...(source === 'runtime' ? { [runtimeTlsDiagnostic]: true as const } : {}),
     ...(typeof detail?.providerCode === 'string' && /^AADSTS\d{4,8}$/.test(detail.providerCode) ? { providerCode: detail.providerCode } : {}),
     ...(typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? { upstreamStatus: status } : {}),
   }
@@ -35,9 +38,12 @@ export const azureAdvice: Record<string, string> = {
   AADSTS700027: 'The client certificate signature was rejected. Check the registered certificate and matching private key.',
 }
 
-export function safeDiagnostic(detail: Diagnostic | undefined, secrets: readonly string[]): StructuredDiagnostic | undefined {
+export function safeDiagnostic(detail: Diagnostic | undefined, secrets: readonly string[]):
+  (StructuredDiagnostic & Pick<Diagnostic, typeof runtimeTlsDiagnostic>) | undefined {
   if (!detail || new SecretScanner(secrets.filter(Boolean)).scan('stderr', Buffer.from(JSON.stringify(detail)))) return
-  return structuredDiagnostic(detail)
+  const safe = structuredDiagnostic(detail)
+  return safe && detail[runtimeTlsDiagnostic] && [safe.toolCode, safe.transportCode].some(code => code && !validDiagnosticCode(code))
+    ? { ...safe, [runtimeTlsDiagnostic]: true } : safe
 }
 
 export function diagnosticError(code: ErrorCode, detail: Diagnostic): ArtiumError {

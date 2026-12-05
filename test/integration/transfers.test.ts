@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { runInProcessCli } from '../fixtures/in-process-cli.js'
 import type Database from 'better-sqlite3'
 import { createApp } from '../../src/server/app.js'
 import { ArtifactStore, artifactDefaults } from '../../src/server/artifacts.js'
@@ -112,10 +113,17 @@ async function ready(input: Pick<TransferScope, 'selection' | 'targetDigest'> = 
 }
 function events() { return db.prepare("SELECT outcome, client_save_outcome, archive_bytes FROM audit WHERE event = 'transfer' ORDER BY id").all() as
   { outcome: string, client_save_outcome: string, archive_bytes: number | null }[] }
+const cliEnv = () => ({ PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory })
+
+async function previewCli(args: string[]) {
+  const { code, stdout, stderr } = await runInProcessCli(['download', ...args], { env: cliEnv() })
+  expect(stdout + stderr).not.toContain(password)
+  return { code, stdout, stderr }
+}
+
 async function cli(args: string[], started?: (child: ChildProcess) => void, managed = false, _delegated = false, command = 'download') {
   const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), ...(managed ? ['--managed-session'] : []), command, ...args],
-    { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
-      stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
+    { env: cliEnv(), stdio: ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] })
   let stdout = ''
   let stderr = ''
   child.stdout!.on('data', chunk => { stdout += chunk })
@@ -303,7 +311,7 @@ test('real HTTP retrieval is opaque, one-shot and records delivery separately fr
 
 test.each([false, true])('bundled CLI privately verifies and publishes inert bytes with a separate receipt (managed=%s)', async managed => {
   const args = ['--operation', selection.operation, '--selector', selection.selector, '--type', 'bin', '--destination', destination]
-  const first = await cli(args, undefined, managed)
+  const first = managed ? await cli(args, undefined, managed) : await previewCli(args)
   expect(first).toMatchObject({ code: 0, stderr: '' })
   expect(first.stdout).toContain(transferWarning)
   const prepared = decode(first.stdout) as { transferId: string, confirm: string }
@@ -580,7 +588,7 @@ test.each(['existing-file', 'leaf-symlink', 'parent-symlink'])('CLI refuses %s b
   if (kind === 'existing-file') await writeFile(destination, 'sentinel')
   if (kind === 'leaf-symlink') await symlink(join(directory, 'sentinel'), destination)
   if (kind === 'parent-symlink') { await symlink(join(directory, 'downloads'), join(directory, 'alias')); destination = join(directory, 'alias', 'new.bin') }
-  const result = await cli(['--operation', selection.operation, '--selector', selection.selector, '--type', 'bin', '--destination', destination])
+  const result = await previewCli(['--operation', selection.operation, '--selector', selection.selector, '--type', 'bin', '--destination', destination])
   expect(result.code).not.toBe(0)
   expect(result.stdout).toContain('ARTIFACT_SAVE_FAILED')
   expect(events()).toEqual([])

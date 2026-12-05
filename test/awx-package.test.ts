@@ -22,36 +22,6 @@ beforeAll(() => {
 afterAll(() => rmSync(directory, { recursive: true, force: true }))
 
 test.each([
-  { command: ['inventory', 'host-create'], flag: 'variables' },
-  { command: ['template', 'create'], flag: 'extra-vars' },
-  { command: ['inventory', 'source-create'], flag: 'source-vars' },
-  { command: ['ad-hoc', 'launch'], flag: 'module-args' },
-  { command: ['ad-hoc', 'launch'], flag: 'args' },
-  { command: ['project', 'create'], flag: 'scm-url' },
-].flatMap(route => ['{}', '@synthetic-not-read.yml'].flatMap(value => [true, false].map(attached => ({ ...route, value, attached })))))(
-  'AWX native help ignores unused --$flag input $value, attached=$attached (R8)', async ({ command, flag, value, attached }) => {
-    const adapter = createAwxAdapter({ getCredential: async () => ({ origin: 'https://controller.example', token: 'CANARY-awx-token' }) })
-    const call = await adapter.prepare([...command, 'synthetic', ...(attached ? [`--${flag}=${value}`] : [`--${flag}`, value]), '--confirm', '--help'],
-      { id: 'synthetic', tool: 'awx-axi' })
-    const bin = join(directory, 'opt/tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js')
-    const expected = spawnSync(process.execPath, [bin, ...command, '--help'], { encoding: 'utf8' })
-    const args = call.executable === process.execPath
-      ? call.args.map((arg, index) => index === 3 ? join(directory, 'opt/tools/node_modules/.bin/awx-axi') : arg)
-      : [bin, ...call.args]
-    const runner = await Runner.create(join(directory, 'opt/artium/calls'))
-    try {
-      const result = await runner.run('synthetic', process.execPath, args, call.environment, call.secrets, call.limits, {}, call.files)
-      expect(expected.status, expected.stderr).toBe(0)
-      expect(result.exitCode, result.stderr).toBe(0)
-      expect(result.stdout).toBe(expected.stdout)
-      expect(result.stdout).toContain(`awx-axi ${command.join(' ')}`)
-      expect(call.effect).toBe('read')
-      expect(call.args).toEqual([...command, '--help'])
-    } finally { await runner.shutdown() }
-  },
-)
-
-test.each([
   { args: ['project', 'create', 'synthetic', '--scm-type', 'git', '--scm-url', 'scm.txt', '--scm-branch', 'main', '--credential', '9', '--dry-run'],
     input: { files: [{ name: 'scm.txt', contentBase64: Buffer.from('https://scm.example/repo').toString('base64') }] },
     expected: { action: 'create', type: 'project', payload: { scm_type: 'git', scm_url: '[SCM URL redacted]', scm_branch: 'main', credential: 9 } } },

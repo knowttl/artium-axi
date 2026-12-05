@@ -28,13 +28,14 @@ const rest = {
     unsafeOverrides: [] as string[],
   },
   discovery: {
-    commands: ['list', 'describe', 'call'],
+    commands: ['list', 'describe', 'doctor', 'call'],
     example: ['list'],
-    help: 'Built-in multi-instance REST client. Run artium-axi rest-axi list, describe <instance> or call <instance> <METHOD> <path>.',
+    help: 'Built-in multi-instance REST client. Run artium-axi rest-axi list, describe <instance>, doctor <instance> or call <instance> <METHOD> <path>.',
   },
   commands: [
     { command: 'list', effect: 'read', flags: {} },
     { command: 'describe', effect: 'read', flags: {} },
+    { command: 'doctor', effect: 'read', flags: {} },
     { command: 'call', effect: 'write', flags: { query: 'value', header: 'value', body: 'value', json: 'value', file: 'value', stdin: 'boolean', timeout: 'value', 'max-bytes': 'value', 'include-headers': 'boolean' } },
   ],
 }
