@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
 import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createApp } from '../../src/server/app.js'
@@ -14,6 +13,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { copyClientInput } from '../fixtures/client-inputs.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { SessionStore } from '../../src/cli/session.js'
 
@@ -70,7 +70,7 @@ test.each([
         const scanArgs = ['shodan-axi', 'scan', 'submit', '192.0.2.1', '--wait', waitSeconds, '--limit', limit, '--max-bytes', '4096',
           '--idle-timeout', idleTimeout, '--scan-credit-budget', '1', '--max-requests', '1',
           '--allow-operation', 'OP-009,OP-046', '--accept-unknown-cost', '--json']
-        const preview = await promisify(execFile)(process.execPath, [bundle, ...scanArgs], { timeout: 10000, env: scanEnv })
+        const preview = await execInProcessCli(scanArgs, { env: scanEnv })
         if (expandGrant) db.exec("UPDATE role_tools SET all_instances=1 WHERE role_id='synthetic-role' AND tool='shodan-axi'")
         return await new Promise<{ code: number | string | null, stdout: string, stderr: string }>(resolve => {
           execFile(process.execPath, [bundle, ...scanArgs, '--execute', '--confirm', JSON.parse(preview.stdout).confirm],
@@ -84,7 +84,7 @@ test.each([
       expect(JSON.parse(collected.stdout)).toMatchObject(result)
       const collectionId = /collection: ([a-f0-9-]{36})/.exec(collected.stderr)?.[1]
       const rows = db.prepare("SELECT event, credential_id, instance FROM audit WHERE request_id = ? AND event IN ('run-start', 'run-terminal') ORDER BY id").all(collectionId)
-      const credentialId = store.findCredential('shodan-axi')!.id
+      const credentialId = credential.id
       expect(rows).toEqual([
         { event: 'run-start', credential_id: credentialId, instance: 'default' },
         { event: 'run-terminal', credential_id: credentialId, instance: 'default' },

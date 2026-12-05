@@ -1,4 +1,4 @@
-import { errors, type Diagnostic } from './errors.js'
+import { errors, runtimeTlsDiagnostic, type Diagnostic } from './errors.js'
 import { transportCodes } from './transport-codes.js'
 
 export const diagnosticStages = ['configuration', 'token acquisition', 'DNS', 'TCP', 'TLS', 'authentication', 'response', 'tool run'] as const
@@ -31,6 +31,14 @@ export function validDiagnosticCode(value: unknown): value is ValidatedDiagnosti
   return typeof value === 'string' && ((diagnosticCodes as readonly string[]).includes(value) || transportCodes.includes(value))
 }
 
+export function isRuntimeTlsCode(value: unknown): value is `ERR_${'SSL' | 'TLS'}_${string}` {
+  return typeof value === 'string' && /^ERR_(?:SSL|TLS)_[A-Z0-9_]{1,72}$/.test(value)
+}
+
+export function validStructuredDiagnosticCode(value: unknown): value is ValidatedDiagnosticCode {
+  return validDiagnosticCode(value) || isRuntimeTlsCode(value)
+}
+
 export interface StructuredDiagnostic {
   stage: Diagnostic['stage']
   message: 'Details unavailable.'
@@ -47,16 +55,17 @@ export function diagnosticCode(value: unknown): string | null {
   return validDiagnosticCode(value) || typeof value === 'string' && Object.hasOwn(errors, value) ? value : null
 }
 
-export function structuredDiagnostic(input: unknown): StructuredDiagnostic | undefined {
+export function structuredDiagnostic(input: unknown, source?: 'structured'): StructuredDiagnostic | undefined {
   if (!input || typeof input !== 'object') return
-  const detail = input as Record<string, unknown>
+  const detail = input as Record<PropertyKey, unknown>
   if (!diagnosticStages.includes(detail.stage as Diagnostic['stage'])) return
+  const validCode = source === 'structured' || detail[runtimeTlsDiagnostic] === true ? validStructuredDiagnosticCode : validDiagnosticCode
   return {
     stage: detail.stage as Diagnostic['stage'], message: 'Details unavailable.',
-    ...(validDiagnosticCode(detail.toolCode) ? { toolCode: detail.toolCode } : {}),
+    ...(validCode(detail.toolCode) ? { toolCode: detail.toolCode } : {}),
     ...(typeof detail.providerCode === 'string' && /^AADSTS\d{4,8}$/.test(detail.providerCode)
       ? { providerCode: detail.providerCode as `AADSTS${number}` } : {}),
-    ...(validDiagnosticCode(detail.transportCode) ? { transportCode: detail.transportCode } : {}),
+    ...(validCode(detail.transportCode) ? { transportCode: detail.transportCode } : {}),
     ...(typeof detail.upstreamStatus === 'number' && Number.isInteger(detail.upstreamStatus) && detail.upstreamStatus >= 100 && detail.upstreamStatus <= 599
       ? { upstreamStatus: detail.upstreamStatus } : {}),
     ...(detail.trust === 'self-signed' || detail.trust === 'untrusted' ? { trust: detail.trust } : {}),
@@ -67,7 +76,7 @@ export function structuredDiagnostic(input: unknown): StructuredDiagnostic | und
 }
 
 export function diagnosticText(detail: unknown): string {
-  const safe = structuredDiagnostic(detail)
+  const safe = structuredDiagnostic(detail, 'structured')
   return safe ? [safe.stage, safe.toolCode, safe.transportCode, safe.providerCode, safe.upstreamStatus, safe.trust].filter(value => value !== undefined).join('\n') : 'Details unavailable.'
 }
 
@@ -89,7 +98,7 @@ export async function readTestResponse(response: Response) {
     const { message, next } = errors[code]
     const error = { code, message, next }
     if (code === 'CSRF_INVALID') return { error }
-    const diagnostic = structuredDiagnostic(result?.error?.diagnostic)
+    const diagnostic = structuredDiagnostic(result?.error?.diagnostic, 'structured')
     return { error, health: { status: 'error', checkedAt: diagnostic?.checkedAt ?? null, errorCode: code, diagnostic } }
   }
   const health = readSuccessfulTestHealth(result)

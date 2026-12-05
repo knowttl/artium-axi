@@ -38,7 +38,7 @@ export function createRestUrlSchema(allowInsecureHttp = false) {
 }
 
 export const restPatternSchema = z.string().min(1).max(restAxiDefaults.maxPatternLength).superRefine((pattern, ctx) => {
-  try { new RegExp(pattern) } catch { ctx.addIssue({ code: 'custom', message: `Invalid regular expression: ${pattern}` }) }
+  try { new RegExp(pattern) } catch { ctx.addIssue({ code: 'custom', message: 'Invalid regular expression.' }) }
 })
 export const restPatternsSchema = z.array(restPatternSchema).max(restAxiDefaults.maxPatterns).default([])
 
@@ -63,8 +63,23 @@ export function createRestAuthSchema(allowInsecureHttp = false) {
     if (auth.type === 'api-key' && auth.in === 'query' && auth.prefix !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'API key prefix is allowed only when in is header.' })
     }
-    if (auth.type === 'api-key' && auth.in === 'header' && !headerNamePattern.test(auth.name)) {
-      ctx.addIssue({ code: 'custom', path: ['name'], message: 'API key header name is invalid.' })
+    if (auth.type === 'api-key' && auth.in === 'header') {
+      if (!headerNamePattern.test(auth.name)) {
+        ctx.addIssue({ code: 'custom', path: ['name'], message: 'API key header name is invalid.' })
+      }
+      if (controlCharPattern.test(auth.value) || /[^\x00-\xff]/.test(auth.value)) {
+        ctx.addIssue({ code: 'custom', path: ['value'], message: 'API key value must be valid in an HTTP header.' })
+      }
+      if (auth.prefix && /[^\x00-\xff]/.test(auth.prefix)) {
+        ctx.addIssue({ code: 'custom', path: ['prefix'], message: 'API key prefix must be valid in an HTTP header.' })
+      }
+    }
+    if (auth.type === 'api-key' && auth.in === 'query') {
+      for (const field of ['name', 'value'] as const) {
+        if (/[\uD800-\uDFFF]/u.test(auth[field])) {
+          ctx.addIssue({ code: 'custom', path: [field], message: 'API key query fields must contain valid Unicode.' })
+        }
+      }
     }
   })
 }
@@ -87,15 +102,15 @@ export function createRestInstanceConfigSchema(options?: { allowInsecureHttp?: b
     timeoutMs: z.number().int().min(100).max(restAxiDefaults.maxTimeoutMs).default(restAxiDefaults.timeoutMs),
     maxResponseBytes: z.number().int().min(1).max(restAxiDefaults.maxConfiguredResponseBytes).default(restAxiDefaults.maxResponseBytes),
   }).superRefine((config, ctx) => {
-    const apiKeyHeader = config.auth.type === 'api-key' && config.auth.in === 'header' ? config.auth.name.toLowerCase() : undefined
+    const apiKeyHeader = config.auth.type === 'api-key' ? config.auth.name.toLowerCase() : undefined
     for (const [name, value] of Object.entries(config.defaultHeaders)) {
       if (!headerNamePattern.test(name) || controlCharPattern.test(value)) {
-        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: `Invalid default header: ${name}` })
+        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Invalid default header name or value.' })
         continue
       }
       const lower = name.toLowerCase()
       if (blockedDefaultHeaderNames.has(lower) || (apiKeyHeader !== undefined && lower === apiKeyHeader)) {
-        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: `Authentication or session header is forbidden in defaultHeaders: ${name}` })
+        ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Authentication or session headers are forbidden in default headers.' })
       }
     }
   })
@@ -124,6 +139,16 @@ export function sanitizeAuthForDescribe(auth: RestAuth): SanitizedRestAuth {
   }
 }
 
+export function restBasicCredential(auth: Extract<RestAuth, { type: 'basic' }>): string {
+  return Buffer.from(`${auth.username}:${auth.password}`, 'utf8').toString('base64')
+}
+
+const formEncoded = (value: string) => new URLSearchParams([['', value]]).toString().slice(1)
+
+export function oauthBasicCredential(auth: Extract<RestAuth, { type: 'oauth2-client-credentials' }>): string {
+  return Buffer.from(`${formEncoded(auth.clientId)}:${formEncoded(auth.clientSecret)}`, 'utf8').toString('base64')
+}
+
 export function collectRestSecrets(auth: RestAuth, accessToken?: string): string[] {
   const values = new Set<string>()
   const add = (value: string | undefined) => { if (value) values.add(value) }
@@ -131,9 +156,15 @@ export function collectRestSecrets(auth: RestAuth, accessToken?: string): string
     case 'none': break
     case 'api-key': add(auth.value); break
     case 'bearer': add(auth.token); break
-    case 'basic': add(auth.password); add(Buffer.from(`${auth.username}:${auth.password}`, 'utf8').toString('base64')); break
+    case 'basic': add(auth.password); add(restBasicCredential(auth)); break
     case 'oauth2-client-credentials':
-      add(auth.clientSecret); add(Buffer.from(`${auth.clientId}:${auth.clientSecret}`, 'utf8').toString('base64')); add(accessToken); break
+      add(auth.clientId); add(auth.clientSecret); add(accessToken)
+      add(formEncoded(auth.clientId)); add(formEncoded(auth.clientSecret))
+      if (auth.clientAuth === 'basic') {
+        add(Buffer.from(`${auth.clientId}:${auth.clientSecret}`, 'utf8').toString('base64'))
+        add(oauthBasicCredential(auth))
+      }
+      break
     default: assertNever(auth)
   }
   return [...values]
@@ -165,6 +196,7 @@ export type ParsedRestCommand =
   | { command: 'help' }
   | { command: 'list' }
   | { command: 'describe', instance: string }
+  | { command: 'doctor', instance: string }
   | {
     command: 'call'; instance: string; method: RestMethod; rawPath: string; query: [string, string][]
     headers: [string, string][]; body?: { kind: 'body' | 'json' | 'file' | 'stdin', content: string | Uint8Array }
@@ -202,12 +234,12 @@ export function parseRestArgs(args: readonly string[], input?: RunInput): Parsed
     if (args.length !== 1 || input?.stdin !== undefined || (input?.files?.length ?? 0) > 0) throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi list')
     return { command: 'list' }
   }
-  if (subcommand === 'describe') {
+  if (subcommand === 'describe' || subcommand === 'doctor') {
     if (args.slice(1).some(arg => arg === '--help' || arg === '-h')) return { command: 'help' }
-    if (args.length !== 2 || input?.stdin !== undefined || (input?.files?.length ?? 0) > 0) throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi describe <instance>')
+    if (args.length !== 2 || input?.stdin !== undefined || (input?.files?.length ?? 0) > 0) throw new ArtiumError('INVALID_INPUT', `Usage: artium-axi rest-axi ${subcommand} <instance>`)
     const instance = instanceNameSchema.safeParse(args[1])
     if (!instance.success) throw new ArtiumError('INVALID_INPUT', 'Invalid instance name.')
-    return { command: 'describe', instance: instance.data }
+    return { command: subcommand, instance: instance.data }
   }
   if (subcommand !== 'call') throw new ArtiumError('INVALID_INPUT', 'Usage: artium-axi rest-axi call <instance> <METHOD> <path> [flags]')
   if (args.slice(1, 4).some(arg => arg === '--help' || arg === '-h')) return { command: 'help' }
@@ -279,7 +311,7 @@ const restValueFlags = new Set(['-q', '--query', '-H', '--header', '-d', '--body
 
 export function hasRestHelpFlag(args: readonly string[]): boolean {
   if (args.length === 0 || args[0] === 'help' || args[0] === '--help' || args[0] === '-h') return true
-  if (args[0] === 'list' || args[0] === 'describe') return args.slice(1).some(arg => arg === '--help' || arg === '-h')
+  if (args[0] === 'list' || args[0] === 'describe' || args[0] === 'doctor') return args.slice(1).some(arg => arg === '--help' || arg === '-h')
   if (args[0] !== 'call') return false
   if (args.slice(1, 4).some(arg => arg === '--help' || arg === '-h')) return true
   for (let index = 4; index < args.length; index++) {

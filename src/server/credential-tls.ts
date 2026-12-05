@@ -1,3 +1,4 @@
+import type { IncomingMessage, OutgoingHttpHeaders } from 'node:http'
 import { request } from 'node:https'
 import { connect as connectTcp, isIP } from 'node:net'
 import { checkServerIdentity, connect, getCACertificates } from 'node:tls'
@@ -73,13 +74,29 @@ export function buildCredentialTlsOptions(tls: Pick<typeof import('node:tls'), '
     } }
 }
 
+export function credentialTrustForEndpoint(endpoint: URL, trust: readonly CredentialTrust[]): CredentialTrust[] {
+  const href = certificateEndpoint(endpoint).href
+  return trust.filter(certificate => certificateEndpoint(certificate.endpoint).href === href)
+}
+
+export function requestCredentialHttps(endpoint: URL, init: { method: string, headers?: OutgoingHttpHeaders, signal?: AbortSignal },
+  trust: readonly CredentialTrust[], onResponse: (message: IncomingMessage) => void) {
+  return request(endpoint, { ...init, ...credentialTlsOptions(credentialTrustForEndpoint(endpoint, trust)), agent: false }, onResponse)
+}
+
+export function connectCredentialTls(endpoint: URL, trust: readonly CredentialTrust[]): TLSSocket {
+  const { hostname: host, port } = certificateEndpoint(endpoint)
+  return connect({ host, port, servername: isIP(host) ? undefined : host,
+    ...credentialTlsOptions(credentialTrustForEndpoint(endpoint, trust)) })
+}
+
 // Server-side token acquisition uses the same credential trust as runner children.
 // Requests never follow redirects or reuse TLS sessions across trust changes.
 export function credentialFetch(url: string, init: { method: string, headers?: Record<string, string>, body?: string, signal?: AbortSignal },
   trust: readonly CredentialTrust[]): Promise<Response> {
   const endpoint = new URL(url)
   if (endpoint.protocol !== 'https:') return Promise.reject(new Error('TLS is required'))
-  const scoped = trust.filter(certificate => certificateEndpoint(certificate.endpoint).href === certificateEndpoint(endpoint).href)
+  const scoped = credentialTrustForEndpoint(endpoint, trust)
   return new Promise((resolve, reject) => {
     const outgoing = request(endpoint, { ...init, ...credentialTlsOptions(scoped), agent: false }, incoming => {
       const chunks: Buffer[] = []
