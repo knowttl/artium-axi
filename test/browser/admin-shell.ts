@@ -1020,11 +1020,12 @@ test('GitHub device connection creates an instance, cancels an attempt and saves
   `)
 })
 
-const stubGithubDevice = (expiresInMs: number, poll: string) => `
+const stubGithubDevice = (expiresInMs: number, poll: string, cancel = '') => `
     await page.open(base + '/admin/tools/gh-axi');
     await page.eval(() => {
       const send = window.fetch.bind(window);
       let polls = 0;
+      let cancels = 0;
       window.fetch = async (url, options) => {
         if (url === '/v1/admin/tools/gh-axi/device') {
           const expiresAt = Date.now() + ${expiresInMs};
@@ -1036,6 +1037,10 @@ const stubGithubDevice = (expiresInMs: number, poll: string) => `
           polls++;
           document.body.dataset.githubPolls = String(polls);
           ${poll}
+        }
+        if (url === '/v1/admin/tools/gh-axi/device/cancel') {
+          cancels++;
+          ${cancel}
         }
         return send(url, options);
       };
@@ -1066,6 +1071,40 @@ test('GitHub device connection retries a poll after reauthentication and stops w
     check(await page.eval(() => document.querySelector('[data-github-status]').textContent.startsWith('Connection stopped.')), 'The connection did not stop');
     await page.wait('[data-cancel-github][aria-disabled=true]');
     await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+  `)
+})
+
+for (const confirm of [false, true]) test(`overlapping GitHub cancel and poll challenges ${confirm ? 'retry only cancellation after reauthentication' : 'release the form after dismissing reauthentication'}`, () => {
+  const challenge = `Response.json({ error: { code: 'REAUTH_REQUIRED', source: 'artium-axi', requestId: 'req-1',
+    message: 'Recent identity confirmation is required.', next: 'Confirm your identity.' } }, { status: 401 })`
+  browser(stubGithubDevice(900_000, `
+    if (polls > 1) return Response.json({ status: 'pending', interval: 30 });
+    return new Promise(resolve => {
+      window.finishGithubPoll = () => {
+        const response = ${challenge};
+        const copy = response.clone();
+        response.clone = () => ({ json: async () => {
+          const body = await copy.json();
+          document.body.dataset.pollChallengeRead = '';
+          return body;
+        } });
+        resolve(response);
+      };
+    });`,
+  `return cancels === 1 ? ${challenge} : Response.json({ status: 'cancelled' });`) + `
+    await page.wait('body[data-github-polls="1"]');
+    await page.click('[data-cancel-github]');
+    await page.wait('#reauth-dialog[open]');
+    await page.eval(() => window.finishGithubPoll());
+    await page.wait('body[data-poll-challenge-read]');
+    ${confirm ? `await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+    await page.click('#reauth-dialog button:not([type=button])');` : "await page.click('[data-reauth-cancel]');"}
+    await page.wait('#reauth-dialog:not([open])');
+    await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    check(await page.eval(() => document.body.dataset.githubPolls === '1'), 'A poll was retried after Cancel connection');
+    check(await page.eval(() => document.querySelector('[data-github-status]').textContent === ${JSON.stringify(confirm
+      ? 'Connection cancelled. The saved credential is unchanged.' : 'Cancellation could not be confirmed. Reload to check the credential.')}),
+      'The form did not report the cancellation result');
   `)
 })
 
@@ -3121,13 +3160,19 @@ test('tools show capability and current write state including fixed read-only re
     await page.open(base + '/admin/tools');
     const tools = await page.eval(async () => (await (await fetch('/v1/admin/tools')).json()).tools);
     for (const tool of tools) {
-      const row = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").innerText');
-      check(row.includes(tool.writeAccess.capable ? 'Read-only' : 'Always read-only'), tool.name + ' write state missing');
+      const writes = await page.eval('document.querySelector(' + JSON.stringify('a[href="/admin/tools/' + tool.name + '"]') + ').closest("tr").querySelector("[data-label=Writes]").innerText');
+      const { capable, enabled, supportedOperations, allowedOperations, unlocks } = tool.writeAccess;
+      const count = enabled && supportedOperations ? allowedOperations.length : null;
+      const expected = tool.readOnly ? (capable ? 'Read-only' : 'Always read-only')
+        : count === null ? 'Writes on' : count + ' operation' + (count === 1 ? '' : 's') + ' on';
+      check(writes === expected, tool.name + ' write state missing: ' + expected);
       await page.open(base + '/admin/tools/' + tool.name + '?tab=writes');
       await page.wait('[data-write-access]');
       const state = await page.eval(() => document.querySelector('[data-write-access]').innerText);
       check(state.includes(tool.writeAccess.blocked), tool.name + ' blocked actions missing');
-      check(state.includes('currently granted.'), tool.name + ' current grant missing');
+      const grant = enabled ? 'Current grant: ' + unlocks : capable && !tool.readOnly
+        ? 'No operations are enabled by this switch.' : 'No write actions are currently granted.';
+      check(state.includes(grant), tool.name + ' current grant missing');
       check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))) === tool.writeAccess.capable, tool.name + ' incorrect switch availability');
       if (tool.writeAccess.reason) check(state.includes(tool.writeAccess.reason), tool.name + ' detail reason missing');
       await page.open(base + '/admin/tools');
@@ -3203,7 +3248,7 @@ test('Falcon offers exact lifecycle and RTR capabilities off by default', () => 
 test('write switch confirms identity, preserves native settings, refreshes JSON and audits on and off', async () => {
   browser(`
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
-    check(await page.eval(() => document.body.innerText.includes('Omitting write settings turns writes off.')), 'JSON replacement warning missing');
+    check(await page.eval(() => document.body.innerText.includes('Omitting write settings disables the permissions those settings control.')), 'JSON replacement warning missing');
     await page.fill('[name=nativeSettings]', JSON.stringify({ description: 'Synthetic scope', subscriptions: ['11111111-1111-4111-8111-111111111111'] }));
     await page.click('form:has([name=nativeSettings]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
@@ -3227,7 +3272,7 @@ test('write switch confirms identity, preserves native settings, refreshes JSON 
     await page.click('#reauth-dialog button:not([type=button])');
     await page.wait('form[action$="/write-access"] [name=expectedRevision][value="3"]');
     check(await page.eval(() => document.querySelector('[data-write-access] [role=switch]').checked), 'Switch not on');
-    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Reviewed Azure writes')), 'Grant summary missing');
+    check(await page.eval(() => document.querySelector('[data-write-access]').innerText.includes('Current grant: Reviewed Azure named writes within configured subscriptions')), 'Grant summary missing');
     await page.open(base + '/admin/tools/az-axi?tab=advanced');
     check(await page.eval(() => JSON.parse(document.querySelector('[name=nativeSettings]').value).allowWrites), 'JSON state stale');
     await page.open(base + '/admin/tools/az-axi?tab=writes');
