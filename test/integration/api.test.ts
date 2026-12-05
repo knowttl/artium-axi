@@ -1,5 +1,4 @@
-import { execFile, spawn, spawnSync } from 'node:child_process'
-import { promisify } from 'node:util'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, watch, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,6 +22,7 @@ import { fakeTool, createRunnerTestAdapter } from '../fake-tool/tool.js'
 import { hashPassword, LocalAuthProvider } from '../../src/server/auth/local.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { serverBundlePath } from '../fixtures/server-bundle.js'
+import { execInProcessCli } from '../fixtures/in-process-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -689,29 +689,21 @@ test('a known-secret child output returns only the safe failure envelope', async
 })
 
 test('bundled CLI runs through the real API and withholds environment-mode canary output', async () => {
-  const { build } = await import('esbuild')
-  const bundle = join(directory, 'artium-axi.mjs')
-  await build({ entryPoints: ['src/cli/main.ts'], outfile: bundle, bundle: true, platform: 'node', format: 'esm', target: 'node24.11', loader: { '.md': 'text' } })
-  const execute = promisify(execFile)
-  const settings = { cwd: directory, timeout: 10_000,
+  const settings = { cwd: directory,
     env: { PATH: process.env.PATH, ...environment, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }
-  const result = await execute(process.execPath, [bundle, 'falcon-axi', 'print', 'synthetic output'], settings)
-  expect(result).toEqual({ stdout: 'synthetic output', stderr: '' })
-  await expect(execute(process.execPath, [bundle, 'falcon-axi', 'env'], settings))
+  const { stdout, stderr } = await execInProcessCli(['falcon-axi', 'print', 'synthetic output'], settings)
+  expect({ stdout, stderr }).toEqual({ stdout: 'synthetic output', stderr: '' })
+  await expect(execInProcessCli(['falcon-axi', 'env'], settings))
     .rejects.toMatchObject({ code: 1, stdout: expect.stringContaining('SECRET_IN_OUTPUT'), stderr: '' })
   const terminal = db.prepare("SELECT outcome, stdout_bytes FROM audit WHERE event = 'run-terminal' ORDER BY id").all()
   expect(terminal).toEqual([{ outcome: 'completed', stdout_bytes: 16 }, { outcome: 'SECRET_IN_OUTPUT', stdout_bytes: expect.any(Number) }])
 })
 
 test.each(['stdout', 'stderr'])('security: bundled CLI withholds every encoded canary in %s and records only safe metadata', async stream => {
-  const { build } = await import('esbuild')
-  const bundle = join(directory, 'artium-axi.mjs')
-  await build({ entryPoints: ['src/cli/main.ts'], outfile: bundle, bundle: true, platform: 'node', format: 'esm', target: 'node24.11', loader: { '.md': 'text' } })
-  const execute = promisify(execFile)
   const canary = 'CANARY-☃ÿ?/+='
   for (const form of ['raw', 'base64', 'base64url', 'url']) {
     getCredential.mockResolvedValueOnce({ clientId: 'CANARY-client', clientSecret: canary, region: 'us-2' })
-    await expect(execute(process.execPath, [bundle, 'falcon-axi', 'leak', form, stream], { cwd: directory, timeout: 10_000,
+    await expect(execInProcessCli(['falcon-axi', 'leak', form, stream], { cwd: directory,
       env: { PATH: process.env.PATH, ...environment, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' } }))
       .rejects.toMatchObject({ code: 1, stdout: expect.stringContaining('SECRET_IN_OUTPUT'), stderr: '' })
   }

@@ -2,10 +2,10 @@ import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { transferAuditSchema, transferEvidenceSchema } from '../../shared/api.js'
 import type { adminAuditQuerySchema, adminAuditRecordSchema, transferOutcomeSchema } from '../../shared/api.js'
-import { ArtiumError } from '../../shared/errors.js'
+import { ArtiumError, runtimeTlsDiagnostic } from '../../shared/errors.js'
 import type { Diagnostic, ErrorCode } from '../../shared/errors.js'
 import { safeDiagnostic } from '../health/diagnostic.js'
-import { diagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
+import { diagnosticCode, structuredDiagnostic, type StructuredDiagnostic } from '../../shared/diagnostic.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { RunAction } from '../adapters/run-journal.js'
 import type { RawApiCall } from '../policy/raw-api.js'
@@ -112,13 +112,15 @@ export class Audit {
     return this.change(event, () => undefined).record
   }
 
-  runDiagnostic(requestId: string): ReturnType<typeof safeDiagnostic> {
+  runDiagnostic(requestId: string): StructuredDiagnostic | undefined {
     const row = this.db.prepare('SELECT diagnostic FROM run_diagnostics WHERE request_id = ? AND occurred_at > ?')
       .get(requestId, this.clock() - diagnosticRetentionMs) as { diagnostic: string } | undefined
     if (!row) return
-    let detail: Diagnostic | undefined
+    let detail: (Diagnostic & { runtimeTlsDiagnostic?: unknown }) | undefined
     try { detail = JSON.parse(row.diagnostic) } catch {}
-    return safeDiagnostic(detail, []) ?? { stage: 'tool run', message: 'Details unavailable.' }
+    const safe = detail && typeof detail === 'object' && 'runtimeTlsDiagnostic' in detail
+      ? structuredDiagnostic(detail.runtimeTlsDiagnostic, 'structured') : safeDiagnostic(detail, [])
+    return safe ?? { stage: 'tool run', message: 'Details unavailable.' }
   }
 
   query(input: z.infer<typeof adminAuditQuerySchema>): { records: AuditRecord[], nextCursor: string | null } {
@@ -291,10 +293,10 @@ export class Audit {
     const inserted = this.db.prepare(`INSERT INTO audit (${Object.keys(row).join(', ')})
       VALUES (${Object.keys(row).map(key => `@${key}`).join(', ')})`).run(row)
     if (terminal?.failure && (terminal.exitCode !== 0 || terminal.outcome !== 'completed')) {
-      const detail: StructuredDiagnostic | undefined = safeDiagnostic(terminal.failure.diagnostic, terminal.failure.secrets)
+      const detail = safeDiagnostic(terminal.failure.diagnostic, terminal.failure.secrets)
       if (detail) {
         this.db.prepare('INSERT INTO run_diagnostics (request_id, occurred_at, diagnostic) VALUES (?, ?, ?)')
-          .run(event.requestId, row.occurred_at, JSON.stringify(detail))
+          .run(event.requestId, row.occurred_at, JSON.stringify(detail[runtimeTlsDiagnostic] ? { runtimeTlsDiagnostic: detail } : detail))
       }
     }
     return { id: Number(inserted.lastInsertRowid), ...row }

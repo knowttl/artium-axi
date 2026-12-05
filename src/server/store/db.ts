@@ -10,7 +10,10 @@ import type { KeyProvider } from './key-provider.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { CredentialInstance, CredentialReference, MutableCredentialStore, ToolName } from './credential-store.js'
 import { instanceNameSchema, nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
-import { readCredentialTrust } from './trusted-certificates.js'
+import { readCredentialTrust, syncConfirmedLeaf } from './trusted-certificates.js'
+import { certificateEndpoint } from '../certificate-endpoint.js'
+import { savedCertificateTrust } from '../credential-tls-settings.js'
+import { toolEndpoints } from '../tool-endpoints.js'
 
 const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url))
 
@@ -158,19 +161,20 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
   }
 }
 
-export function migrate(db: Database.Database, directory = migrationsDirectory): void {
+export function migrate(db: Database.Database, directory = migrationsDirectory): number[] {
   // SQLite table rebuilds require FK enforcement off outside the transaction.
   // Check all references before commit, then restore the caller's enforcement.
   const foreignKeys = db.pragma('foreign_keys', { simple: true }) === 1
   if (foreignKeys && db.inTransaction) throw new ArtiumError('STORE_SCHEMA_INVALID')
   if (foreignKeys) db.pragma('foreign_keys = OFF')
   try {
-    db.transaction(() => {
+    return db.transaction(() => {
       db.exec('CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY)')
       const applied = new Set(db.prepare('SELECT version FROM migrations').all().map(row => (row as { version: number }).version))
       const files = readdirSync(directory).filter(file => /^\d+-.+\.sql$/.test(file)).sort()
       const supported = new Set(files.map(file => Number(file.split('-')[0])))
       if ([...applied].some(version => !supported.has(version))) throw new ArtiumError('STORE_SCHEMA_INVALID')
+      const upgraded: number[] = []
       for (const file of files) {
         const version = Number(file.split('-')[0])
         if (applied.has(version)) continue
@@ -192,12 +196,29 @@ export function migrate(db: Database.Database, directory = migrationsDirectory):
           }
         }
         db.prepare('INSERT INTO migrations (version) VALUES (?)').run(version)
+        upgraded.push(version)
       }
       if ((db.pragma('foreign_key_check') as unknown[]).length) throw new ArtiumError('STORE_SCHEMA_INVALID')
+      return upgraded
     }).immediate()
   } finally {
     if (foreignKeys) db.pragma('foreign_keys = ON')
   }
+}
+
+function reconcileConfirmedLeaf(db: Database.Database, { id, tool }: EncryptedCredential, plaintext: Buffer) {
+  if (tool !== 'unifi-axi' && tool !== 'proxmox-axi') return
+  let value: Record<string, unknown>
+  let endpoint: string
+  try {
+    value = JSON.parse(plaintext.toString('utf8'))
+    endpoint = certificateEndpoint(toolEndpoints(tool, value)[0]!).href
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof SyntaxError) return
+    throw error
+  }
+  const { fingerprint } = savedCertificateTrust(tool, value)
+  if (typeof fingerprint === 'string' && fingerprint) syncConfirmedLeaf(db, id, endpoint, fingerprint)
 }
 
 // The returned connection is ready only after every stored credential authenticates.
@@ -215,7 +236,7 @@ export function openStore(file: string, provider: KeyProvider = new EnvironmentK
     db.pragma('synchronous = FULL')
     db.transaction(() => {
       const existingStore = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get()
-      migrate(db)
+      const upgraded = migrate(db)
       const metadata = db.prepare('SELECT master_key_id FROM store_metadata WHERE id = 1').get() as { master_key_id: string } | undefined
       const rotation = db.prepare('SELECT new_key_id FROM key_rotations ORDER BY rowid DESC LIMIT 1').get() as { new_key_id: string } | undefined
       if (metadata && metadata.master_key_id !== key.id) {
@@ -227,7 +248,14 @@ export function openStore(file: string, provider: KeyProvider = new EnvironmentK
       const rows = ['credentials', 'provider_credentials', 'ssh_credentials', 'ssh_execution_results'].flatMap(table =>
         db.prepare(`SELECT id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag FROM ${table}`).all() as EncryptedCredential[])
       if (!metadata && existingStore && !rotation && rows.length === 0) throw new ArtiumError('MASTER_KEY_INVALID')
-      for (const row of rows) decryptCredential(row, key).fill(0)
+      const caCredentials = new Set(upgraded.includes(39)
+        ? db.prepare("SELECT DISTINCT credential_id FROM trusted_certificates WHERE mode = 'ca'").pluck().all() : [])
+      for (const row of rows) {
+        const plaintext = decryptCredential(row, key)
+        try {
+          if (caCredentials.has(row.id)) reconcileConfirmedLeaf(db, row, plaintext)
+        } finally { plaintext.fill(0) }
+      }
       if (!metadata) db.prepare('INSERT INTO store_metadata (id, master_key_id) VALUES (1, ?)').run(key.id)
       const insertTool = db.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 0, '') ON CONFLICT(name) DO NOTHING")
       for (const tool of toolSchema.options) insertTool.run(tool)
