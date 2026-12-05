@@ -1,18 +1,21 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, existsSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, matchesGlob, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { encode } from '@toon-format/toon'
 
-const help = 'node scripts/test-gate.ts [--base <commit>] [--plan] [--fresh]\n' +
-  'Run the full local gate against the unique merge base with origin/main.\n' +
+const help = 'node scripts/test-gate.ts [--fast | --full] [--base <commit>] [--plan] [--fresh]\n' +
+  'Run local checks against the unique merge base with origin/main.\n' +
+  '--fast           Run the fast merge suite (pnpm test:gate) without the host lock.\n' +
+  '--full           Run the merge suite and local acceptance smoke checks (pnpm test:full).\n' +
   '--base <commit>  Use an explicit ancestor instead.\n' +
   '--plan           Print the gate plan and input identity without running checks.\n' +
   '--fresh          Run the checks even when an identical pass is recorded.\n' +
-  'Examples: pnpm test:gate; pnpm test:gate --plan; pnpm test:gate --fresh'
+  'ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS sets the host lock wait (default 300).\n' +
+  'Examples: pnpm test:gate; pnpm test:gate --plan; pnpm test:full'
 const recordedEnvironment = /^(?:CI|TZ|LANG|LC_ALL|NODE_ENV|NODE_OPTIONS|NODE_EXTRA_CA_CERTS|ARTIUM_.*)$/
 const unrecordedEnvironment = new Set(['ARTIUM_AXI_GATE_RECORDS'])
 const recordRetentionMs = 30 * 24 * 60 * 60 * 1000
@@ -25,6 +28,96 @@ function git(root: string, args: string[]) {
 type ContainerRule = { match: RegExp; reason: string }
 
 const packageTestPattern = /^test\/(?:npm-package|client-package)\.test\.ts$/
+
+export const fastUnit = {
+  include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+  exclude: [
+    'test/browser/**',
+    'test/integration/**',
+    'src/cli/network-help.test.ts',
+    'src/cli/shodan-export.test.ts',
+    'src/cli/shodan-radar.test.ts',
+    'src/server/adapters/ado.test.ts',
+    'src/server/adapters/awx.test.ts',
+    'src/server/adapters/az.test.ts',
+    'src/server/adapters/beyondtrust.test.ts',
+    'src/server/adapters/checkpoint.test.ts',
+    'src/server/adapters/classify.test.ts',
+    'src/server/adapters/credential-profile.test.ts',
+    'src/server/adapters/falcon.test.ts',
+    'src/server/adapters/gh-writes.test.ts',
+    'src/server/adapters/gh.test.ts',
+    'src/server/adapters/gitea.test.ts',
+    'src/server/adapters/hosted-status.test.ts',
+    'src/server/adapters/hybrid.test.ts',
+    'src/server/adapters/kubernetes.test.ts',
+    'src/server/adapters/ldap.test.ts',
+    'src/server/adapters/mg.test.ts',
+    'src/server/adapters/network-reads.test.ts',
+    'src/server/adapters/shodan.test.ts',
+    'src/server/adapters/tenable.test.ts',
+    'src/server/adapters/vectra.test.ts',
+    'src/server/artifacts.test.ts',
+    'src/server/auth/delegations.test.ts',
+    'src/server/auth/local.test.ts',
+    'src/server/health/preflight.test.ts',
+    'src/server/policy/policy.test.ts',
+    'src/server/policy/shodan-stream.test.ts',
+    'src/server/runner/lifecycle.test.ts',
+    'src/server/runner/mixed-trust.test.ts',
+    'src/server/runner/pinned-http.test.ts',
+    'src/server/runner/proxmox.test.ts',
+    'src/server/runner/runner.test.ts',
+    'src/server/runner/scan.test.ts',
+    'src/server/shodan-preview.test.ts',
+    'src/server/shodan-sessions.test.ts',
+    'src/server/shodan-worker.test.ts',
+    'src/server/store/backup.test.ts',
+    'src/server/store/db.test.ts',
+    'src/server/store/rotate-key.test.ts',
+    'src/server/transfer.test.ts',
+    'test/admin-client-assets.test.ts',
+    'test/awx-package.test.ts',
+    'test/awx-parity.test.ts',
+    'test/certificate-inspection-view.test.ts',
+    'test/cli-device.test.ts',
+    'test/cli-refresh.test.ts',
+    'test/cli-setup.test.ts',
+    'test/cli.test.ts',
+    'test/client-package.test.ts',
+    'test/credential-form.test.ts',
+    'test/design-system.test.ts',
+    'test/fake-service-cleanup.test.ts',
+    'test/fake-service.test.ts',
+    'test/falcon-rtr-custody.test.ts',
+    'test/flaky-test-patterns.test.ts',
+    'test/frame.test.ts',
+    'test/host-limits.test.ts',
+    'test/hygiene.test.ts',
+    'test/in-process-cli.test.ts',
+    'test/instance-view.test.ts',
+    'test/invitations-view.test.ts',
+    'test/lint.test.ts',
+    'test/npm-package.test.ts',
+    'test/people-view.test.ts',
+    'test/person-view.test.ts',
+    'test/plugin-security-contract.test.ts',
+    'test/provider-view.test.ts',
+    'test/rest-axi.integration.test.ts',
+    'test/role-view.test.ts',
+    'test/roles-view.test.ts',
+    'test/scoped-pins.test.ts',
+    'test/sign-in-view.test.ts',
+    'test/test-gate.test.ts',
+    'test/tokens-view.test.ts',
+    'test/tool-view.test.ts',
+    'test/tools-view.test.ts',
+  ],
+}
+
+export const fastIntegration = {
+  include: ['test/integration/{admin-confirmation,ado-auth,audited-run,browser-sso,rotation,run-authorization}.test.ts'],
+}
 
 const generatedReferences = new Map([
   ['docs/errors.md', 'scripts/errors-reference.ts'],
@@ -53,7 +146,7 @@ const containerInputRules: ContainerRule[] = [
   { match: /^test\/fake-tool\//, reason: 'fake tool fixtures packaged in runner container image' },
 ]
 
-function selectGate(root: string, { base }: { base?: string } = {}) {
+function selectGate(root: string, { base, fast, full }: { base?: string; fast?: boolean; full?: boolean } = {}) {
   const tracked = git(root, ['ls-files', '-z'])
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z'])
   if (tracked === null || untracked === null) throw new Error('Cannot enumerate repository inputs')
@@ -72,9 +165,13 @@ function selectGate(root: string, { base }: { base?: string } = {}) {
     hash.update(JSON.stringify([file, bytes?.length ?? null]) + '\n')
     if (bytes) hash.update(bytes)
   }
-  const tests = files.filter(file => /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) &&
-    !packageTestPattern.test(file) && existsSync(resolve(root, file)))
+  const tests = files.filter(file => existsSync(resolve(root, file)) && (fast || full
+    ? (full && file === 'test/test-gate.test.ts') ||
+      fastIntegration.include.some(pattern => matchesGlob(file, pattern)) ||
+      (fastUnit.include.some(pattern => matchesGlob(file, pattern)) && !fastUnit.exclude.some(pattern => matchesGlob(file, pattern)))
+    : /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) && !packageTestPattern.test(file)))
   const referenceChecks = new Set(['scripts/errors-reference.ts'])
+  if (full) referenceChecks.add('scripts/awx-parity.mjs')
   for (const file of changed) {
     if (generatedReferences.has(file)) referenceChecks.add(generatedReferences.get(file)!)
   }
@@ -84,26 +181,47 @@ function selectGate(root: string, { base }: { base?: string } = {}) {
   const containerMatches = selectedBase === null || diff === null
     ? []
     : changed.filter(file => containerInputRules.some(rule => rule.match.test(file)))
-  const containers = selectedBase === null || diff === null
+  const containers = fast
+    ? { run: false, matched: [], reason: 'container smoke runs in pnpm test:full' }
+    : full
+      ? { run: true, matched: containerMatches, reason: 'isolated server readiness smoke' }
+      : selectedBase === null || diff === null
     ? { run: false, matched: [] as string[], reason: 'missing or ambiguous ancestor base; skipping pnpm test:containers' }
     : containerMatches.length > 0
       ? { run: true, matched: containerMatches, reason: `container inputs changed: ${containerMatches.join(', ')}` }
       : { run: false, matched: [] as string[], reason: 'no container inputs changed; skipping pnpm test:containers' }
   const reasons = selectedBase === null || diff === null
     ? ['missing or ambiguous ancestor base']
-    : ['full default Vitest suite']
+    : [fast || full ? 'fast unit and contract suites' : 'full default Vitest suite']
   const checks: [string, ...string[]][] = [
     ...[...referenceChecks].map((script): [string, ...string[]] => ['node', script]),
     ['node', 'scripts/upstream-inventory.mjs'],
     ['node', 'scripts/mg-headless-schema.ts'],
-    ['pnpm', 'lint'],
-    ['pnpm', 'exec', 'vitest', 'run'],
-    ['pnpm', 'test:packages'],
   ]
-  if (browser) checks.push(['pnpm', 'test:browser'])
-  if (axiCheck) checks.push(['pnpm', 'test:axi'])
-  if (containers.run) checks.push(['pnpm', 'test:containers'])
-  return { mode: 'full', reasons, base: selectedBase, head, inputSha256: hash.digest('hex'),
+  if (fast) {
+    checks.push(
+      ['node', 'scripts/tls-policy.ts'],
+      ['node', 'scripts/flaky-test-patterns.ts'],
+      ['node', 'scripts/scoped-pins.ts'],
+      ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+    )
+  } else if (full) {
+    checks.push(
+      ['pnpm', 'lint'],
+      ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+      ['pnpm', 'exec', 'vitest', 'run', 'test/test-gate.test.ts', '-t', 'full acceptance times out'],
+      ['pnpm', 'test:packages'],
+      ['pnpm', 'test:browser'],
+      ['pnpm', 'test:axi'],
+      ['node', 'scripts/container-smoke.mjs'],
+    )
+  } else {
+    checks.push(['pnpm', 'lint'], ['pnpm', 'exec', 'vitest', 'run'], ['pnpm', 'test:packages'])
+    if (browser) checks.push(['pnpm', 'test:browser'])
+    if (axiCheck) checks.push(['pnpm', 'test:axi'])
+    if (containers.run) checks.push(['pnpm', 'test:containers'])
+  }
+  return { mode: fast ? 'fast' : 'full', reasons, base: selectedBase, head, inputSha256: hash.digest('hex'),
     node: process.version, changed, tests, checks, containers }
 }
 
@@ -247,9 +365,43 @@ export function hostLockPath(tempBase = process.platform === 'win32' ? tmpdir() 
   return join(tempBase, uid === null ? 'artium-axi' : `artium-axi-${uid}`, lockName)
 }
 
-function runFlock(fd: number, nonBlocking: boolean) {
+const lockTimeoutVariable = 'ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS'
+const lockConflict = 75
+
+function lockTimeoutSeconds() {
+  const value = process.env[lockTimeoutVariable] ?? '300'
+  if (!/^\d+(\.\d+)?$/.test(value) || !Number.isFinite(Number(value))) {
+    throw new Error(`${lockTimeoutVariable} must be a non-negative number of seconds`)
+  }
+  return value
+}
+
+function describeLockHolder(fd: number) {
+  try {
+    const owner = JSON.parse(readFileSync(fd, 'utf8')) as MarkedProcess
+    process.kill(owner.pid, 0)
+    return `pid=${owner.pid} cmdline=${JSON.stringify(owner.cmdline)}`
+  } catch {}
+  try {
+    const { dev, ino } = fstatSync(fd, { bigint: true })
+    const major = ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & ~0xfffn)
+    const minor = (dev & 0xffn) | ((dev >> 12n) & ~0xffn)
+    const inode = `${major.toString(16).padStart(2, '0')}:${minor.toString(16).padStart(2, '0')}:${ino}`
+    const lock = readFileSync('/proc/locks', 'utf8').split('\n')
+      .map(line => line.trim().split(/\s+/))
+      .find(fields => fields[1] === 'FLOCK' && fields[5] === inode)
+    if (lock) {
+      const pid = lock[4]
+      const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ')
+      return `pid=${pid} cmdline=${JSON.stringify(cmdline)}`
+    }
+  } catch {}
+  return 'pid=unknown cmdline=unavailable'
+}
+
+function runFlock(fd: number, wait: string) {
   return new Promise<{ status: number | null; stderr: string }>((resolvePromise, rejectPromise) => {
-    const child = spawn('flock', [nonBlocking ? '-n' : '-x', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] })
+    const child = spawn('flock', ['-E', String(lockConflict), '-w', wait, '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] })
     let stderr = ''
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', chunk => { stderr += chunk })
@@ -259,6 +411,7 @@ function runFlock(fd: number, nonBlocking: boolean) {
 }
 
 export async function acquireHostLock(lockPath: string) {
+  const wait = lockTimeoutSeconds()
   const dir = dirname(lockPath)
   const uid = typeof process.getuid === 'function' ? process.getuid() : null
   mkdirSync(dir, { recursive: true, mode: 0o700 })
@@ -273,21 +426,27 @@ export async function acquireHostLock(lockPath: string) {
     if (!fstatSync(fd).isFile()) {
       throw new Error(`Lock path is not a regular file: ${lockPath}`)
     }
-    const first = await runFlock(fd, true)
-    if (first.status === 1 && !first.stderr) {
+    let result = await runFlock(fd, '0')
+    if (result.status === lockConflict) {
       process.stderr.write(`test-gate: waiting for another test:gate run to finish (${lockPath})\n`)
-      const second = await runFlock(fd, false)
-      if (second.status !== 0) {
-        throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${second.stderr || `flock exited ${second.status}`}`)
+      result = await runFlock(fd, wait)
+      if (result.status === lockConflict) {
+        throw new Error(`Test lock ${lockPath} timed out after ${wait}s; holder ${describeLockHolder(fd)}. Set ${lockTimeoutVariable} to change the wait.`)
       }
-    } else if (first.status !== 0) {
-      throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${first.stderr || `flock exited ${first.status}`}`)
     }
+    if (result.status !== 0) {
+      throw new Error(`Failed to acquire test-gate lock ${lockPath}: ${result.stderr || `flock exited ${result.status}`}`)
+    }
+    ftruncateSync(fd)
+    writeFileSync(fd, JSON.stringify({ pid: process.pid, cmdline: [process.execPath, ...process.execArgv, ...process.argv.slice(1)].join(' ') }))
   } catch (error) {
     closeSync(fd)
     throw error
   }
-  return () => { closeSync(fd) }
+  return () => {
+    try { ftruncateSync(fd) }
+    finally { closeSync(fd) }
+  }
 }
 
 function isLintCheck(check: Check) {
@@ -305,7 +464,11 @@ function isHeavyStage(stage: Check[]) {
 function runCheck(root: string, plan: ReturnType<typeof selectGate>, [command, ...args]: Check, children: Set<ChildProcess>) {
   return new Promise<Outcome>(resolvePromise => {
     const started = performance.now()
-    const env = command === 'pnpm' && args[0] === 'lint' ? { ...process.env, ARTIUM_AXI_LINT_BASE: plan.base ?? '' } : process.env
+    const env = { ...process.env }
+    if (args.includes('vitest') || args[0] === 'test:packages') env.ARTIUM_AXI_VITEST_MAX_WORKERS = '2'
+    if ((command === 'pnpm' && args[0] === 'lint') || (command === 'node' && args[0] === 'scripts/flaky-test-patterns.ts')) {
+      env.ARTIUM_AXI_LINT_BASE = plan.base ?? ''
+    }
     const streamed = args.includes('vitest') || args[0] === 'test:packages' || args[0] === 'test:containers'
     const child = spawn(command, args, { cwd: root, env, stdio: ['inherit', streamed ? 2 : 'pipe', streamed ? 2 : 'pipe'] })
     children.add(child)
@@ -341,7 +504,9 @@ async function main() {
   let values
   try {
     ;({ values } = parseArgs({ options: { base: { type: 'string' }, plan: { type: 'boolean' },
-      fresh: { type: 'boolean' }, help: { type: 'boolean' } }, strict: true, allowPositionals: false }))
+      fast: { type: 'boolean' }, full: { type: 'boolean' }, fresh: { type: 'boolean' }, help: { type: 'boolean' } },
+      strict: true, allowPositionals: false }))
+    if (values.fast && values.full) throw new Error('--fast and --full cannot be combined')
   } catch (error) {
     console.log(encode({ error: (error as Error).message, help: [help] }))
     return 2
@@ -349,15 +514,17 @@ async function main() {
   if (values.help) { console.log(help); return 0 }
   const root = process.cwd()
   const plan = selectGate(root, values)
-  const key = recordKey(root, plan)
-  console.log(encode({ ...plan, record: key }))
+  const key = values.fast || values.full ? null : recordKey(root, plan)
+  console.log(encode(key === null ? plan : { ...plan, record: key }))
   if (values.plan) return 0
-  const recorded = join(recordDirectory(), `${key}.json`)
-  const reused = !values.fresh && existsSync(recorded)
+  const recorded = key === null ? null : join(recordDirectory(), `${key}.json`)
+  const reused = !values.fresh && recorded !== null && existsSync(recorded)
   if (reused) console.log(encode({ reused: recorded }))
   const stageChecks = new Set(['test:packages', 'test:browser', 'test:axi', 'test:containers'])
-  const stages = reused
-    ? [plan.checks.filter(check => check[1] === 'test:packages')]
+  const stages = values.fast || values.full
+    ? plan.checks.map(check => [check])
+    : reused
+      ? [plan.checks.filter(check => check[1] === 'test:packages')]
     : [
       plan.checks.filter(check => !stageChecks.has(check[1]) && !isLintCheck(check) && !isVitestCheck(check)),
       plan.checks.filter(isLintCheck),
@@ -367,41 +534,42 @@ async function main() {
       plan.checks.filter(check => check[1] === 'test:axi'),
       plan.checks.filter(check => check[1] === 'test:containers'),
     ]
-  let locked = false
-  for (const stage of stages) {
-    if (!stage.length) continue
-    if (!locked && isHeavyStage(stage)) {
-      await acquireHostLock(hostLockPath())
-      locked = true
+  let releaseLock: (() => void) | undefined
+  try {
+    for (const stage of stages) {
+      if (!stage.length) continue
+      if (!values.fast && !releaseLock && isHeavyStage(stage)) {
+        releaseLock = await acquireHostLock(hostLockPath())
+      }
+      const failure = await runStage(root, plan, stage)
+      let strayFailed = false
+      if (!values.fast && stage.some(isVitestCheck)) {
+        const strayCheck = checkStrayMarkedProcesses()
+        if (strayCheck.status === 'skipped') {
+          console.log(encode({ check: ['stray-processes'], skipped: true, reason: strayCheck.reason }))
+        } else if (strayCheck.status === 'error') {
+          process.stderr.write(`test-gate: ${strayCheck.error}\n`)
+          console.log(encode({ check: ['stray-processes'], exit: 1, error: strayCheck.error }))
+          strayFailed = true
+        } else if (strayCheck.status === 'fail') {
+          const details = strayCheck.processes.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join('\n')
+          process.stderr.write(`test-gate: stray test worker processes survived Vitest:\n${details}\n`)
+          console.log(encode({ check: ['stray-processes'], exit: 1, processes: strayCheck.processes }))
+          strayFailed = true
+        } else console.log(encode({ check: ['stray-processes'], exit: 0, count: 0 }))
+      }
+      if (failure) return failure.exit ?? 1
+      if (strayFailed) return 1
     }
-    const failure = await runStage(root, plan, stage)
-    let strayFailed = false
-    if (stage.some(check => check.includes('vitest'))) {
-      const strayCheck = checkStrayMarkedProcesses()
-      if (strayCheck.status === 'skipped') {
-        console.log(encode({ check: ['stray-processes'], skipped: true, reason: strayCheck.reason }))
-      } else if (strayCheck.status === 'error') {
-        process.stderr.write(`test-gate: ${strayCheck.error}\n`)
-        console.log(encode({ check: ['stray-processes'], exit: 1, error: strayCheck.error }))
-        strayFailed = true
-      } else if (strayCheck.status === 'fail') {
-        const details = strayCheck.processes.map(stray => `pid=${stray.pid} cmdline=${JSON.stringify(stray.cmdline)}`).join('\n')
-        process.stderr.write(`test-gate: stray test worker processes survived Vitest:\n${details}\n`)
-        console.log(encode({ check: ['stray-processes'], exit: 1, processes: strayCheck.processes }))
-        strayFailed = true
-      } else console.log(encode({ check: ['stray-processes'], exit: 0, count: 0 }))
-    }
-    if (failure) return failure.exit ?? 1
-    if (strayFailed) return 1
-  }
-  if (!reused) recordPass(key, plan)
-  return 0
+    if (!reused && key !== null) recordPass(key, plan)
+    return 0
+  } finally { releaseLock?.() }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main() }
   catch (error) {
-    console.log(encode({ error: (error as Error).message, help: ['Run pnpm test and pnpm test:packages for the full suite; repair the gate before delivery.'] }))
+    console.log(encode({ error: (error as Error).message, help: ['Repair the failed check and rerun the same test command.'] }))
     process.exitCode = 1
   }
 }
