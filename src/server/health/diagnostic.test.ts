@@ -33,6 +33,15 @@ test.each(['ENETUNREACH', 'EHOSTUNREACH', 'ECONNABORTED', 'EHOSTDOWN', 'ERR_SSL_
     expect(diagnosticSchema.parse(detail)).toEqual(detail)
   })
 
+test('security #423: projects runtime TLS codes in either diagnostic code field', () => {
+  const code = 'ERR_SSL_WRONG_VERSION_NUMBER'
+  const fields = { toolCode: code, transportCode: code }
+  const detail = { stage: 'TLS', message: 'Details unavailable.' } as const
+  expect(diagnosticSchema.parse(safeDiagnostic({ ...detail, ...retestFields(fields, 'runtime') }, [])))
+    .toEqual({ ...detail, ...fields })
+  expect(safeDiagnostic({ ...detail, ...fields }, [])).toEqual(detail)
+})
+
 test('drops invalid structured fields', () => {
   expect(safeDiagnostic({ stage: 'response', message: 'CANARY-response', providerCode: 'AADSTS12345CANARY',
     transportCode: 'CANARY', upstreamStatus: 600 }, [])).toEqual({ stage: 'response', message: 'Details unavailable.' })

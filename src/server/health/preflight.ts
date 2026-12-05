@@ -10,7 +10,7 @@ import { startLdapTls } from '../ldap-starttls.js'
 import type { ToolName } from '../store/credential-store.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { certificateErrorCodePattern, diagnosticError } from './diagnostic.js'
-import { ArtiumError } from '../../shared/errors.js'
+import { ArtiumError, runtimeTlsDiagnostic } from '../../shared/errors.js'
 
 function verificationCode(error: unknown): string {
   const code = (error as NodeJS.ErrnoException)?.code
@@ -98,10 +98,11 @@ Promise<{ chain: X509Certificate[], verificationError?: string }> {
     const certificate = secure.getPeerCertificate()
     const code = verificationCode(await classifyCertificateFailure(error as Error, trust, certificate?.fingerprint256))
     if (!secure.authorizationError && !certificateErrorCodePattern.test(code)) {
-      throw diagnosticError('UPSTREAM_NETWORK_FAILED', { stage: 'TLS', host, toolCode: code, message: `TLS connection failed for ${host}: ${code}.` })
+      throw diagnosticError('UPSTREAM_NETWORK_FAILED', { stage: 'TLS', host, toolCode: code, [runtimeTlsDiagnostic]: true,
+        message: `TLS connection failed for ${host}: ${code}.` })
     }
     const issuer = certificate?.issuer ? Object.entries(certificate.issuer).map(([key, value]) => `${key}=${value}`).join(', ') : undefined
-    throw diagnosticError('UPSTREAM_TLS_FAILED', { stage: 'TLS', host,
+    throw diagnosticError('UPSTREAM_TLS_FAILED', { stage: 'TLS', host, [runtimeTlsDiagnostic]: true,
       message: code === 'CERTIFICATE_PIN_MISMATCH' ? certificatePinMismatchMessage : `TLS verification failed for ${host}: ${code}.`, toolCode: code,
       ...(issuer && code !== 'CERTIFICATE_PIN_MISMATCH' ? { issuer } : {}), trust: /SELF_SIGNED/.test(code) ? 'self-signed' : 'untrusted',
       hint: 'Check the presented chain and the upstream trusted-CA configuration (see docs/runbook.md; trusted-CA support is tracked in issue #99).' })
@@ -114,7 +115,7 @@ export async function preflightEndpoint(endpoint: URL, ca?: string, timeoutMs = 
   if (!result.verificationError) return
   const host = endpoint.hostname.replace(/^\[|\]$/g, '')
   const code = result.verificationError
-  throw diagnosticError('UPSTREAM_TLS_FAILED', { stage: 'TLS', host,
+  throw diagnosticError('UPSTREAM_TLS_FAILED', { stage: 'TLS', host, [runtimeTlsDiagnostic]: true,
     message: code === 'CERTIFICATE_PIN_MISMATCH' ? certificatePinMismatchMessage : `TLS verification failed for ${host}: ${code}.`, toolCode: code,
     ...(result.chain[0] && code !== 'CERTIFICATE_PIN_MISMATCH' ? { issuer: result.chain[0].issuer.replaceAll('\n', ', ') } : {}),
     trust: /SELF_SIGNED/.test(code) ? 'self-signed' : 'untrusted',
