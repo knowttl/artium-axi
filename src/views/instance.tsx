@@ -93,9 +93,9 @@ function Header({ csrf, tool, mark, path, id, name, revision, enabled, state, ou
         </HStack>
       </HStack>
       <HStack gap={2} vAlign="center">
-        <ActionForm action={`${path}/test`} method="POST" csrf={csrf} showTest={show} attributes={{ 'data-test-tool': tool }}>
+        {tool !== 'rest-axi' && <ActionForm action={`${path}/test`} method="POST" csrf={csrf} showTest={show} attributes={{ 'data-test-tool': tool }}>
           <Button type="submit" label="Test connection" variant="secondary" icon={<Icon name="test" />} />
-        </ActionForm>
+        </ActionForm>}
         <ActionForm action={path} method="PATCH" csrf={csrf}
           confirmation={{ consequence: enabled ? `Disable ${name}? Calls to it fail with INSTANCE_DISABLED until you enable it again.` : `Enable ${name}? Agents who can use it can call it again.`,
             title: enabled ? 'Disable instance' : 'Enable instance', action: enabled ? 'Disable' : 'Enable' }}>
@@ -165,7 +165,7 @@ function Connection({ csrf, props }: { csrf: string, props: InstanceProps }) {
           <input type="hidden" name="expectedToolRevision" data-type="number" value={toolRevision} />
           <CredentialEditor {...connection} />
           <HStack gap={3} justify="between" vAlign="center" wrap="wrap">
-            <label className="check"><input type="checkbox" name="testAfterSave" data-save-and-test="" defaultChecked /> Test after saving</label>
+            {tool !== 'rest-axi' && <label className="check"><input type="checkbox" name="testAfterSave" data-save-and-test="" defaultChecked /> Test after saving</label>}
             <Button type="submit" label="Save connection" variant="primary" size="sm" />
           </HStack>
         </VStack>
@@ -299,9 +299,9 @@ export function Instance(props: InstanceProps) {
           </ActionForm>
         </HStack>
       </Panel>
-      <Panel title="What the test does">
+      {tool !== 'rest-axi' && <Panel title="What the test does">
         <Text as="p">Runs one harmless read: <code>{testGuide}</code>. It does not enable the tool or grant access.</Text>
-      </Panel>
+      </Panel>}
       <Panel title="Keeping secrets">
         <Text as="p">Leave a stored secret blank to keep it. Changing authentication, mode, kind, tenant, client or URL needs new secrets.</Text>
         {change && <LastChange {...change} />}

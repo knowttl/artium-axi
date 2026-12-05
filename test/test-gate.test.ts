@@ -171,6 +171,41 @@ function runnableFixture(packageScripts: Record<string, string> = {}) {
   write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
 }
 
+test('the fast plan retains quick security checks when acceptance inputs change', () => {
+  write('src/server/auth/attempts.test.ts', 'export {}\n')
+  write('test/integration/run-authorization.test.ts', 'export {}\n')
+  write('test/browser/admin-shell.ts', 'export {}\n')
+  write('Dockerfile', 'FROM node:24-bookworm-slim\n')
+  const result = plan('--fast')
+  expect(result.tests).toEqual(expect.arrayContaining([
+    'src/server/auth/attempts.test.ts',
+    'test/integration/run-authorization.test.ts',
+  ]))
+  expect(result.tests).not.toContain('test/integration/bootstrap.test.ts')
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.checks).toEqual([
+    ...fullChecks.slice(0, 3),
+    ['node', 'scripts/tls-policy.ts'],
+    ['node', 'scripts/flaky-test-patterns.ts'],
+    ['node', 'scripts/scoped-pins.ts'],
+    ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+  ])
+})
+
+test('the full plan keeps broad acceptance within the smoke suite', () => {
+  expect(plan('--full').checks).toEqual([
+    fullChecks[0],
+    ['node', 'scripts/awx-parity.mjs'],
+    ...fullChecks.slice(1, 4),
+    ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+    ['pnpm', 'exec', 'vitest', 'run', 'test/test-gate.test.ts', '-t', 'full acceptance times out'],
+    ['pnpm', 'test:packages'],
+    ['pnpm', 'test:browser'],
+    ['pnpm', 'test:axi'],
+    ['node', 'scripts/container-smoke.mjs'],
+  ])
+})
+
 test.each([
   { path: 'docs/awx-parity-matrix.md', checks: [['node', 'scripts/errors-reference.ts'], ['node', 'scripts/awx-parity.mjs'], ...fullChecks.slice(1)] },
   { path: 'docs/errors.md', checks: fullChecks },
@@ -982,6 +1017,40 @@ test('a second lock acquirer blocks, prints one waiting message, and proceeds on
   }
 })
 
+test.each(['gate process', 'flock command'])('full acceptance times out on a held lock and reports its %s', async kind => {
+  const lockPath = join(dirname(hostLockPath()), lockName)
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
+  const hold = [
+    "process.stdout.write('LOCKED\\n')",
+    "process.stdin.resume()",
+  ].join('\n')
+  const holder = kind === 'gate process'
+    ? spawnLockWorker(`const { acquireHostLock } = await import(process.argv[1]); await acquireHostLock(process.argv[2]); ${hold}`,
+      lockPath, ['synthetic-lock-holder'])
+    : spawnTrackedProcess('flock', ['-x', lockPath, process.execPath, '-e', hold, 'synthetic-lock-holder'])
+  let contender: ReturnType<typeof spawnTrackedProcess> | undefined
+  try {
+    await holder.waitForStdout('LOCKED\n', 5_000)
+    runnableFixture({ 'test:full': 'node scripts/test-gate.ts --full' })
+    write('scripts/awx-parity.mjs', '')
+    contender = spawnTrackedProcess('pnpm', ['--dir', directory, 'test:full'], {
+      ...process.env, ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS: '0.2',
+    })
+    await contender.waitForStderr('waiting for another', 5_000)
+    const waitingSince = performance.now()
+    expect(await contender.waitForExit(2_000)).toEqual({ code: 1, signal: null })
+    expect(performance.now() - waitingSince).toBeGreaterThanOrEqual(100)
+    expect(contender.getStdout()).toContain('timed out after 0.2s')
+    expect(contender.getStdout()).toContain(`pid=${holder.child.pid}`)
+    expect(contender.getStdout()).toContain('synthetic-lock-holder')
+  } finally {
+    contender?.killGroup()
+    holder.killGroup()
+    await Promise.all([holder.waitForExit(5_000), contender?.waitForExit(5_000)])
+    rmSync(lockPath, { force: true })
+  }
+})
+
 test('running test:gate with an unusable lock path exits non-zero and names the path', () => {
   write('package.json', '{"scripts":{"lint":"node -e \\"\\""}}\n')
   write('scripts/upstream-inventory.mjs', '')
@@ -1006,6 +1075,27 @@ test('running test:gate with an unusable lock path exits non-zero and names the 
   expect(result.status).not.toBe(0)
   expect(result.stdout + result.stderr).toContain(unusableLockPath)
 })
+
+test('the fast merge gate finishes while the host lock is held', async () => {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
+  write('package.json', JSON.stringify({ scripts: { 'test:gate': scripts['test:gate'] } }))
+  for (const file of ['upstream-inventory.mjs', 'mg-headless-schema.ts', 'tls-policy.ts', 'flaky-test-patterns.ts', 'scoped-pins.ts']) {
+    write(`scripts/${file}`, 'export {}\n')
+  }
+  write('vitest.gate.config.ts', "export default { test: { include: ['test/release-workflow.test.ts'] } }\n")
+  write('test/release-workflow.test.ts', "import { test } from 'vitest'; import { writeFileSync } from 'node:fs'; test('runs', () => writeFileSync('fast-result', 'ran'))\n")
+  const lockPath = join(dirname(hostLockPath()), lockName)
+  mkdirSync(dirname(lockPath), { recursive: true, mode: 0o700 })
+  const gate = spawnTrackedProcess('flock', ['-x', lockPath, 'pnpm', '--dir', directory, 'test:gate'])
+  try {
+    const result = await gate.waitForExit(15_000)
+    expect(result.code, gate.getStdout() + gate.getStderr()).toBe(0)
+    expect(readFileSync(join(directory, 'fast-result'), 'utf8')).toBe('ran')
+  } finally {
+    gate.killGroup()
+    await Promise.allSettled([gate.waitForExit(3_000)])
+  }
+}, 20_000)
 
 test('findMarkedProcesses ignores kernel threads and zombies, and non-Linux stray checks report skipped', () => {
   const procRoot = mkdtempSync(join(tmpdir(), 'artium-proc-'))

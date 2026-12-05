@@ -129,11 +129,16 @@ describe('Azure token authentication', () => {
     expect(JSON.stringify(error)).not.toContain('CANARY-RAW-SERVICE-RESPONSE')
   })
 
-  it.each(['EHOSTUNREACH', 'EHOSTDOWN'])('retains runtime cause %s of a token transport failure', async code => {
+  it.each([
+    ['EHOSTUNREACH', 'UPSTREAM_NETWORK_FAILED'],
+    ['EHOSTDOWN', 'UPSTREAM_NETWORK_FAILED'],
+    ['ERR_SSL_WRONG_VERSION_NUMBER', 'UPSTREAM_NETWORK_FAILED'],
+    ['ERR_TLS_HANDSHAKE_TIMEOUT', 'UPSTREAM_TLS_FAILED'],
+  ])('retains runtime cause %s of a token transport failure', async (code, errorCode) => {
     const network = new FakeTokenTransport()
     network.sendPostRequestAsync = async () => { throw new Error('fetch failed', { cause: { code } }) }
     await expect(mintAzureToken(secretCredential, 'arm', network)).rejects.toMatchObject({
-      code: 'UPSTREAM_NETWORK_FAILED', diagnostic: { toolCode: code },
+      code: errorCode, diagnostic: { toolCode: code },
     })
   })
 

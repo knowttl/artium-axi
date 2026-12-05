@@ -1,9 +1,4 @@
-export interface AdminBrowser {
+export function useAdminBrowser(name: string): {
   browser: (script: string) => string
-  url: () => string
-  advanceClock: (minutes: number) => Promise<void>
+  browserTarget: (path: string) => Promise<string>
 }
-export function useAdminBrowser(name: string): AdminBrowser
-export const waitForReauthPills: string
-export const waitForTime: string
-export const tokenCreation: string
