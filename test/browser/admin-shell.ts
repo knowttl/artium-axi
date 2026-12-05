@@ -3347,11 +3347,11 @@ test(pickerWithLateHydration, () => {
 })
 
 const pickerOperations = [
-  ['mg-axi', 'mail.message.mark', 'mail.message.flag'],
-  ['vectra-axi', 'qux.detection.note.add', 'qux.detection.note.edit'],
+  ['mg-axi', 'mail.message.mark', 'mail.message.flag', 'mg.entra.group.member.add'],
+  ['vectra-axi', 'qux.detection.note.add', 'qux.detection.note.edit', 'qux.host.note.add'],
 ] as const
 
-for (const [tool, operation, sibling] of pickerOperations) test(tool + ' group controls select and clear only shown operations', () => {
+for (const [tool, operation, sibling, otherOperation] of pickerOperations) test(tool + ' group controls select and clear only shown operations', () => {
   browser(`
     await page.open(base + '/admin/tools/${tool}?tab=writes');
     await page.wait('.ops-actions:not([hidden])');
@@ -3360,7 +3360,7 @@ for (const [tool, operation, sibling] of pickerOperations) test(tool + ' group c
       const group = document.querySelector('details:has([name=operations][value="${operation}"])');
       const operations = [...group.querySelectorAll('[data-op]')];
       return { total: operations.length, checked: operations.filter(operation => operation.querySelector('input').checked).length,
-        shown: operations.filter(operation => !operation.hidden).map(operation => operation.querySelector('input').value).sort(),
+        shown: [...document.querySelectorAll('[data-op]:not([hidden]) [name=operations]')].map(input => input.value).sort(),
         hiddenChecked: operations.filter(operation => operation.hidden && operation.querySelector('input').checked).length,
         otherChecked: [...document.querySelectorAll('[data-ops-group]')].filter(other => other !== group).flatMap(other => [...other.querySelectorAll('[data-op] input:checked')]).length };
     });
@@ -3378,14 +3378,23 @@ for (const [tool, operation, sibling] of pickerOperations) test(tool + ' group c
     await page.click(groupSelector + ' [data-ops-select=none]');
     const filteredClear = await state();
     check(filteredClear.checked === all.checked - 1 && filteredClear.hiddenChecked === filteredClear.checked, 'Clear all must clear only the shown operations');
+    const other = '[name=operations][value="${otherOperation}"]';
+    await page.fill('[name=q]', '${otherOperation}');
+    await page.click(other);
     await page.fill('[name=q]', '');
     await page.click(groupSelector + ' [data-ops-select=none]');
+    const remaining = await page.eval(() => new FormData(document.querySelector('form[action$="/write-access"]')).getAll('operations'));
+    check(JSON.stringify(remaining) === JSON.stringify(['${otherOperation}']), 'Group Clear all left the wrong operations checked: ' + JSON.stringify(remaining));
+    await page.click(other);
     await page.click('[name=operations][value="${operation}"]');
-    await page.click('[name=operations][value="${sibling}"]');
+    await page.click(groupSelector + ' [name=operations][value="${sibling}"]');
+    await page.click(groupSelector + ' > summary');
+    await page.wait(groupSelector + ':not([open])');
     await page.click('label:has([name=show][value=selected])');
-    check(JSON.stringify((await state()).shown) === JSON.stringify(['${operation}', '${sibling}'].sort()), 'Selected view showed the wrong group operations');
+    check(await page.eval(() => document.querySelector('details:has([value="${operation}"])').open), 'Selected did not reopen the matching group');
+    check(JSON.stringify((await state()).shown) === JSON.stringify(['${operation}', '${sibling}'].sort()), 'Selected view showed the wrong operations');
     await page.click('[name=operations][value="${sibling}"]');
-    check(JSON.stringify((await state()).shown) === JSON.stringify(['${operation}']), 'Selected view showed the wrong group operations after unchecking');
+    check(JSON.stringify((await state()).shown) === JSON.stringify(['${operation}']), 'Selected view showed the wrong operations after unchecking');
     await page.click(groupSelector + ' [data-ops-select=none]');
     check(await page.eval(() => document.querySelector('[data-ops-empty]').hidden === false && !document.querySelector('[data-ops-group]:not([hidden])')), 'Cleared operations remain visible in Selected view');
   `)
@@ -3422,7 +3431,11 @@ test('the Deletes view shows exactly the pinned Graph Mail deletes from a deep l
     check(JSON.stringify(await shown()) === JSON.stringify(deletes), 'Deletes deep link showed the wrong operations');
     await page.click('label:has([name=show][value=all])');
     check((await shown()).length === 19, 'All view did not restore the Graph operations');
+    const mail = 'details:has([name=operations][value="mail.folder.delete"])';
+    await page.click(mail + ' > summary');
+    await page.wait(mail + ':not([open])');
     await page.click('label:has([name=show][value=deletes])');
+    check(await page.eval(() => document.querySelector('details:has([value="mail.folder.delete"])').open), 'Deletes did not reopen Mail');
     check(JSON.stringify(await shown()) === JSON.stringify(deletes), 'Deletes radio showed the wrong operations');
   `)
 })
