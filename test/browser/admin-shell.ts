@@ -9,6 +9,24 @@ test('local password sign-in opens the administration overview', () => {
   `)
 })
 
+test('activating Save on clean role tool grants neither submits nor opens confirmation', () => {
+  browser(`
+    await page.open(base + '/admin/roles/synthetic-role');
+    await page.wait('form[action$="/tools"] [name=tools][type=checkbox]:enabled');
+    const { submitted, confirmationOpen } = await page.eval(async () => {
+      const form = document.querySelector('form[action$="/tools"]');
+      let submitted = false;
+      form.addEventListener('submit', () => { submitted = true; }, { once: true });
+      const save = form.querySelector('button[type=submit]');
+      if (save.getAttribute('aria-disabled') !== 'true') throw new Error('Clean Save is not marked disabled');
+      save.click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { submitted, confirmationOpen: document.querySelector('#confirmation').open };
+    });
+    check(!submitted && !confirmationOpen, 'Clean Save: form submitted ' + submitted + ', confirmation opened ' + confirmationOpen);
+  `)
+})
+
 test('administrators can disable and re-enable token creation', () => {
   browser(`
     await page.open(base + '/admin/tokens');
