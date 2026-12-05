@@ -39,8 +39,8 @@ Before opening or updating a pull request, run the single local gate:
 pnpm test:gate
 ```
 
-Do not run a standalone `pnpm lint` before `pnpm test:gate`, because `pnpm test:gate` already runs `pnpm lint` and finishes it before Vitest starts.
-Run standalone `pnpm lint` only when checking types or lint rules directly during iteration.
+Run `pnpm lint` when checking types or lint rules directly during iteration.
+`pnpm test:full` includes lint and type checking.
 
 `pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects one at a time followed by the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
 `pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
@@ -71,21 +71,28 @@ Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already
 `scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
 Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
 `pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-Every `pnpm test:gate` run executes `scripts/errors-reference.ts`, `scripts/upstream-inventory.mjs` and `scripts/mg-headless-schema.ts`, then `pnpm lint`, then the full default Vitest suite, followed by `pnpm test:packages` as its own stage.
+The gate always checks errors, upstream inventories, the headless schema, TLS policy, flaky test patterns and scoped package pins.
 Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
-Changes under `test/browser/` and `test/fake-service/browser-auth.mjs` add `pnpm test:browser` as a gate stage.
-Changes to `scripts/axi-check.ts` add `pnpm test:axi` as a gate stage.
-When the changed paths against the merge base touch container inputs (`Dockerfile`, `.dockerignore`, compose files, `scripts/build*.mjs`, container smoke and harness scripts, `bin/`, `libexec/`, `tools/`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `test/fake-service/` excluding `browser-auth.mjs`, `test/runner/`, `test/walking-skeleton/` or `test/fake-tool/`), `pnpm test:gate` adds `pnpm test:containers` as a gate stage after lint, Vitest and `pnpm test:packages`; otherwise it skips the container stage with a printed reason.
-When the gate runs lint, it passes its selected baseline to the flaky-test checker.
-Lint finishes before the Vitest stage starts, and a failing check stops running siblings in its stage, prevents later stages from launching, and sets the exit status.
-Vitest defaults `maxWorkers` to `min(4, cores)` on hosts with 16 or fewer hardware threads and `6` on hosts with 24 or more; set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to override the worker cap.
-A passing run is recorded under `$XDG_STATE_HOME/artium-axi/test-gate` (`~/.local/state/artium-axi/test-gate` by default, or `$ARTIUM_AXI_GATE_RECORDS`) for 30 days.
-The record key covers the input identity, base, checks, installed dependency lockfiles, pnpm version, platform and the `CI`, `TZ`, `LANG`, `LC_ALL`, `NODE_*` and `ARTIUM_*` environment flags.
-An identical key reuses the pass for the other stages while still running `pnpm test:packages`; `pnpm test:gate --fresh` ignores the record, and a failing run never writes one.
-Run `pnpm test:gate --fresh` before every release.
-`pnpm test` runs the default Vitest suite (excluding `test/npm-package.test.ts` and `test/client-package.test.ts`, which run through `pnpm test:packages` on every `pnpm test:gate` run and `pnpm check`).
-Each Vitest invocation prepares the standalone CLI and npm tarball once in a unique temporary directory and removes them after the run.
-Each invocation also prepares one set of `localhost` test certificates, shared by the fake services and the integration setup, and a shared Node compile cache for spawned CLIs.
+The gate passes its selected baseline to the flaky test checker.
+`pnpm test:selective` runs the same complete fast gate.
+The gate runs one stage at a time and caps Vitest at two workers, preserving capacity for other work on the host.
+Every invocation runs its checks with fresh results and can run alongside a gate in another checkout.
+The fast Vitest config uses local test certificates and skips the packaged client, admin asset and server bundle build fixtures.
+Tests that need those fixtures or forked workers belong in the full suite.
+
+### On-demand full suite
+
+Run `pnpm test:full` before a release and to verify changes that need type checking, slow integration, browser, packaging or container coverage.
+It runs full lint and type checking, all default Vitest tests, the package tests, browser tests, distribution checks and container acceptance.
+It uses the existing host lock, runs one stage and one browser file at a time, and caps the two Vitest suites at two workers each.
+Install the browser driver used by `test/browser/harness.mjs` and make Docker available before running the full suite.
+Deferring these checks allows changes to merge with type errors, integration or browser regressions, and packaging or image failures that the full suite would detect.
+Run the full suite when those checks are relevant to the change.
+
+`pnpm test` still runs the default Vitest suite.
+`test/npm-package.test.ts` and `test/client-package.test.ts` run through `pnpm test:packages`, also included in `pnpm test:full` and `pnpm check`.
+The default Vitest suite prepares the standalone CLI and package tarball once in a unique temporary directory and removes them after the run.
+Each Vitest invocation of the default suite or merge gate also prepares one set of `localhost` test certificates and a shared Node compile cache for spawned CLIs.
 The integration project hashes passwords with cheap Argon2 parameters; `src/server/auth/local.test.ts` keeps asserting the production parameters.
 The GitHub certificate transport tests download and verify the pinned GitHub CLI on Linux amd64; native GitHub CLI checks are skipped on other platforms and architectures.
 CLI and package journeys use private writable copies, install prefixes, npm caches and session directories rather than rebuilding shared `dist/` inputs.
@@ -93,10 +100,212 @@ Preparation always rebuilds from current source and package content; it does not
 The local gate does not waive the separate container acceptance or private hygiene requirements.
 Keep process evidence uncommitted.
 
+#### Files deferred from the merge gate
+
+Package installation and distribution tests live in `test/client-package.test.ts` and `test/npm-package.test.ts`.
+The standalone distribution harness is `scripts/axi-check.ts`.
+The image-build and runtime-probe stage is `scripts/container-checks.mjs` and includes the fake-service, runner, and walking-skeleton probes.
+Run every file listed here with `pnpm test:full`.
+The integration, browser and container groups defer checks of runtime authorization, credentials and side effects to that command.
+The plugin security contract compiles type proofs and boots the app with generated admin assets.
+The delegation tests check grants against each adapter's command inventory.
+The local password tests use production-cost Argon2 settings.
+
+<details>
+<summary>Default Vitest unit files deferred for measured runtime, package or bundle setup, subprocess lifecycle, or build and static-analysis work</summary>
+
+- `src/cli/network-help.test.ts`
+- `src/cli/shodan-export.test.ts`
+- `src/cli/shodan-radar.test.ts`
+- `src/server/adapters/ado.test.ts`
+- `src/server/adapters/awx.test.ts`
+- `src/server/adapters/az.test.ts`
+- `src/server/adapters/beyondtrust.test.ts`
+- `src/server/adapters/checkpoint.test.ts`
+- `src/server/adapters/classify.test.ts`
+- `src/server/adapters/credential-profile.test.ts`
+- `src/server/adapters/falcon.test.ts`
+- `src/server/adapters/gh-writes.test.ts`
+- `src/server/adapters/gh.test.ts`
+- `src/server/adapters/gitea.test.ts`
+- `src/server/adapters/hosted-status.test.ts`
+- `src/server/adapters/hybrid.test.ts`
+- `src/server/adapters/kubernetes.test.ts`
+- `src/server/adapters/ldap.test.ts`
+- `src/server/adapters/mg.test.ts`
+- `src/server/adapters/network-reads.test.ts`
+- `src/server/adapters/shodan.test.ts`
+- `src/server/adapters/tenable.test.ts`
+- `src/server/adapters/vectra.test.ts`
+- `src/server/artifacts.test.ts`
+- `src/server/auth/delegations.test.ts`
+- `src/server/auth/local.test.ts`
+- `src/server/health/preflight.test.ts`
+- `src/server/policy/policy.test.ts`
+- `src/server/policy/shodan-stream.test.ts`
+- `src/server/runner/lifecycle.test.ts`
+- `src/server/runner/mixed-trust.test.ts`
+- `src/server/runner/pinned-http.test.ts`
+- `src/server/runner/proxmox.test.ts`
+- `src/server/runner/runner.test.ts`
+- `src/server/runner/scan.test.ts`
+- `src/server/shodan-preview.test.ts`
+- `src/server/shodan-sessions.test.ts`
+- `src/server/shodan-worker.test.ts`
+- `src/server/store/backup.test.ts`
+- `src/server/store/db.test.ts`
+- `src/server/store/rotate-key.test.ts`
+- `src/server/transfer.test.ts`
+- `test/admin-client-assets.test.ts`
+- `test/awx-package.test.ts`
+- `test/awx-parity.test.ts`
+- `test/certificate-inspection-view.test.ts`
+- `test/cli-device.test.ts`
+- `test/cli-refresh.test.ts`
+- `test/cli-setup.test.ts`
+- `test/cli.test.ts`
+- `test/credential-form.test.ts`
+- `test/design-system.test.ts`
+- `test/fake-service-cleanup.test.ts`
+- `test/fake-service.test.ts`
+- `test/falcon-rtr-custody.test.ts`
+- `test/flaky-test-patterns.test.ts`
+- `test/frame.test.ts`
+- `test/host-limits.test.ts`
+- `test/hygiene.test.ts`
+- `test/in-process-cli.test.ts`
+- `test/instance-view.test.ts`
+- `test/invitations-view.test.ts`
+- `test/lint.test.ts`
+- `test/people-view.test.ts`
+- `test/person-view.test.ts`
+- `test/plugin-security-contract.test.ts`
+- `test/provider-view.test.ts`
+- `test/rest-axi.integration.test.ts`
+- `test/role-view.test.ts`
+- `test/roles-view.test.ts`
+- `test/scoped-pins.test.ts`
+- `test/sign-in-view.test.ts`
+- `test/test-gate.test.ts`
+- `test/tokens-view.test.ts`
+- `test/tool-view.test.ts`
+- `test/tools-view.test.ts`
+
+</details>
+
+<details>
+<summary>Integration files deferred for the cost of local service, server or CLI journeys</summary>
+
+- `test/integration/account-guide.test.ts`
+- `test/integration/admin-audit.test.ts`
+- `test/integration/admin-confirmation.test.ts`
+- `test/integration/admin-providers.test.ts`
+- `test/integration/admin-tokens.test.ts`
+- `test/integration/admin-tools.test.ts`
+- `test/integration/admin-users.test.ts`
+- `test/integration/ado-artifact.test.ts`
+- `test/integration/ado-write-gate.test.ts`
+- `test/integration/ado.test.ts`
+- `test/integration/api.test.ts`
+- `test/integration/audit.test.ts`
+- `test/integration/audited-run.test.ts`
+- `test/integration/awx-access.test.ts`
+- `test/integration/awx-configuration.test.ts`
+- `test/integration/awx-copy-delete.test.ts`
+- `test/integration/awx-credentials.test.ts`
+- `test/integration/awx-flags.test.ts`
+- `test/integration/awx-inventory.test.ts`
+- `test/integration/awx-orchestration.test.ts`
+- `test/integration/awx-private-input.test.ts`
+- `test/integration/awx-resources.test.ts`
+- `test/integration/awx-scm-logs.test.ts`
+- `test/integration/awx-tokens.test.ts`
+- `test/integration/azure-api-writes.test.ts`
+- `test/integration/azure-write-recovery.test.ts`
+- `test/integration/beyondtrust.test.ts`
+- `test/integration/bootstrap.test.ts`
+- `test/integration/browser-auth.test.ts`
+- `test/integration/browser-sso.test.ts`
+- `test/integration/certificate-replacement.test.ts`
+- `test/integration/certificate-trust.test.ts`
+- `test/integration/checkpoint.test.ts`
+- `test/integration/cli-auth.test.ts`
+- `test/integration/credential-instances.test.ts`
+- `test/integration/delegated-instances.test.ts`
+- `test/integration/delegated-proxmox-streams.test.ts`
+- `test/integration/delegated-routes.test.ts`
+- `test/integration/delegated-tokens.test.ts`
+- `test/integration/file-input.test.ts`
+- `test/integration/generic-sso.test.ts`
+- `test/integration/ha.test.ts`
+- `test/integration/health.test.ts`
+- `test/integration/hybrid.test.ts`
+- `test/integration/instance-discovery.test.ts`
+- `test/integration/kubernetes-workspaces.test.ts`
+- `test/integration/ldap.test.ts`
+- `test/integration/mg-mail-transfers.test.ts`
+- `test/integration/mg-mail-writes.test.ts`
+- `test/integration/mg-mail.test.ts`
+- `test/integration/mg-raw-writes.test.ts`
+- `test/integration/network-reads.test.ts`
+- `test/integration/proxmox-instances.test.ts`
+- `test/integration/published-credentials.test.ts`
+- `test/integration/shodan-exports.test.ts`
+- `test/integration/shodan-reads.test.ts`
+- `test/integration/shodan-stream-preview.test.ts`
+- `test/integration/shodan-writes.test.ts`
+- `test/integration/ssh-admin.test.ts`
+- `test/integration/ssh-credentials-page.test.ts`
+- `test/integration/ssh-execution.test.ts`
+- `test/integration/ssh-pages.test.ts`
+- `test/integration/ssh-sudo.test.ts`
+- `test/integration/technitium-reads.test.ts`
+- `test/integration/tenable.test.ts`
+- `test/integration/tool-skills.test.ts`
+- `test/integration/transfers.test.ts`
+- `test/integration/trusted-ca.test.ts`
+- `test/integration/vectra.test.ts`
+
+</details>
+
+<details>
+<summary>Browser files deferred because they build the app and run a real browser</summary>
+
+- `test/browser/admin-shell.ts`
+- `test/browser/confirmations.ts`
+- `test/browser/harness.mjs`
+- `test/browser/sso-protocol.ts`
+- `test/browser/submit-pipeline.ts`
+- `test/browser/toasts.ts`
+
+</details>
+
+<details>
+<summary>Container probe files deferred because they build images and start isolated runtime services</summary>
+
+- `test/fake-service/backup-probe.mjs`
+- `test/fake-service/falcon-probe.mjs`
+- `test/fake-service/falcon-writes-probe.ts`
+- `test/fake-service/gitea-probe.ts`
+- `test/fake-service/kubernetes-probe.ts`
+- `test/fake-service/kubernetes-sessions-probe.ts`
+- `test/fake-service/kubernetes-writes-probe.ts`
+- `test/fake-service/probe.mjs`
+- `test/fake-service/proxmox-custody-probe.ts`
+- `test/fake-service/proxmox-probe.ts`
+- `test/fake-service/proxmox-stream-probe.ts`
+- `test/fake-service/ssh-probe.ts`
+- `test/fake-service/technitium-writes-probe.ts`
+- `test/fake-service/unifi-probe.ts`
+- `test/runner/artifact-probe.mjs`
+- `test/runner/probe.mjs`
+- `test/walking-skeleton/probe.mjs`
+
+</details>
+
 ## Container acceptance
 
-`pnpm test:gate` automatically triggers `pnpm test:containers` as a gate stage when changed paths against the merge base touch container inputs (defined as data in `scripts/test-gate.ts`) and skips it with a printed reason for `src/server/`, `src/cli/`, docs, workflow or skill-only changes.
-`scripts/test-gate.ts` owns the triggering paths and exemptions.
+Run `pnpm test:containers` for standalone container acceptance or `pnpm test:full` for container acceptance alongside the other suites.
 After release-please creates a release, the release workflow's `containers` job runs acceptance against the release tag and must pass before npm and image publication.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.

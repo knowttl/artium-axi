@@ -171,6 +171,38 @@ function runnableFixture(packageScripts: Record<string, string> = {}) {
   write('test/release-workflow.test.ts', "import { expect, test } from 'vitest'; test('ok', () => expect(1).toBe(1))\n")
 }
 
+test('the fast plan retains quick security checks when acceptance inputs change', () => {
+  write('src/server/auth/attempts.test.ts', 'export {}\n')
+  write('test/integration/run-authorization.test.ts', 'export {}\n')
+  write('test/browser/admin-shell.ts', 'export {}\n')
+  write('Dockerfile', 'FROM node:24-bookworm-slim\n')
+  const result = plan('--fast')
+  expect(result.tests).toEqual(expect.arrayContaining([
+    'src/server/auth/attempts.test.ts',
+    'test/integration/run-authorization.test.ts',
+  ]))
+  expect(result.tests).not.toContain('test/integration/bootstrap.test.ts')
+  expect(result.tests).not.toContain('test/npm-package.test.ts')
+  expect(result.checks).toEqual([
+    ...fullChecks.slice(0, 3),
+    ['node', 'scripts/tls-policy.ts'],
+    ['node', 'scripts/flaky-test-patterns.ts'],
+    ['node', 'scripts/scoped-pins.ts'],
+    ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+  ])
+})
+
+test('the full plan includes all acceptance suites on a clean tree', () => {
+  expect(plan('--full').checks).toEqual([
+    fullChecks[0],
+    ['node', 'scripts/awx-parity.mjs'],
+    ...fullChecks.slice(1),
+    ['pnpm', 'test:browser'],
+    ['pnpm', 'test:axi'],
+    ['pnpm', 'test:containers'],
+  ])
+})
+
 test.each([
   { path: 'docs/awx-parity-matrix.md', checks: [['node', 'scripts/errors-reference.ts'], ['node', 'scripts/awx-parity.mjs'], ...fullChecks.slice(1)] },
   { path: 'docs/errors.md', checks: fullChecks },
