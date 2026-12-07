@@ -23,10 +23,9 @@ export const beginMarker = 'BEGIN canonical test-quality rules'
 
 export const forbiddenLines = [
   'Tests are never required first',
-  'BEGIN canonical test-quality rules',
-  'END canonical test-quality rules',
-  'Canonical source: knowttl/bstack',
-  '## Non-negotiables',
+  'canonical test-quality rules',
+  'Non-negotiables',
+  '**Test quality.**',
 ]
 
 export const pointerLines = [
@@ -69,7 +68,12 @@ export function pastedFailures(text: string) {
   return failures
 }
 
+function withoutBullet(line: string) {
+  const trimmed = line.trim()
+  return trimmed.startsWith('- ') ? trimmed.slice(2) : trimmed
+}
+
 export function forbiddenLineFailures(text: string, forbidden: string) {
   const needle = forbidden.toLowerCase()
-  return text.split('\n').filter(line => line.toLowerCase().includes(needle))
+  return text.split('\n').filter(line => !pointerLines.includes(withoutBullet(line)) && line.toLowerCase().includes(needle))
 }

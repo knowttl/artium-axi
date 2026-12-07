@@ -46,6 +46,16 @@ describe('root AGENTS.md forbidden lines', () => {
     })
   }
 
+  it('allows the listed pointer lines that contain forbidden phrases', () => {
+    for (const line of pointerLines) {
+      for (const forbidden of forbiddenLines) expect(forbiddenLineFailures(`- ${line}`, forbidden)).toEqual([])
+    }
+  })
+
+  it('rejects a forbidden phrase on any other line', () => {
+    for (const forbidden of forbiddenLines) expect(forbiddenLineFailures(`- Notes: ${forbidden} apply here`, forbidden)).toHaveLength(1)
+  })
+
   it('matches a forbidden line case-insensitively', () => {
     expect(forbiddenLineFailures('- tests ARE never required FIRST here', 'Tests are never required first')).toHaveLength(1)
   })
