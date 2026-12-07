@@ -82,6 +82,18 @@ describe('test discovery guard', () => {
     ])
   })
 
+  it('fails naming a test-named file inside the snapshot folder', () => {
+    expect(discoveryFailures(fixtureInput(['test/__snapshots__/cli.test.ts', 'test/__snapshots__/cli.test.ts.snap']))).toEqual([
+      'test/__snapshots__/cli.test.ts: helper folder file is named like a test',
+      'test/__snapshots__/cli.test.ts.snap: helper folder file is named like a test',
+    ])
+  })
+
+  it('does not select a file that the required commands exclude even when a broad include glob matches it', () => {
+    expect(gateSelects('test/integration/account-guide.test.ts')).toBe(false)
+    expect(gateSelects('test/integration/admin-confirmation.test.ts')).toBe(true)
+  })
+
   it('accepts a gated test file and an ordinary helper file', () => {
     expect(discoveryFailures(fixtureInput(['test/cli-new.test.ts', 'test/support/helper.ts']))).toEqual([])
   })
