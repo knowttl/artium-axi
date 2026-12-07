@@ -1,0 +1,75 @@
+export const maxBytes = 4096
+export const maxLines = 25
+
+export const nonNegotiableTitles = [
+  'Audit before editing.',
+  'Enforce the constraint ladder.',
+  'Prove checks before trusting them.',
+  'Verify real behaviour.',
+  'Match ceremony to stakes.',
+  'Derive the design from observable contracts.',
+]
+
+export const testQualitySentences = [
+  'Write and review every test against these rules.',
+  'Trust upstream invariants: do not test states that types, schemas or database constraints already rule out.',
+  'Assert outcomes from an agreed source',
+  'Mock only true external boundaries',
+  'Test through the public interface: no private helpers',
+  'Every assertion must be able to fail when the behaviour breaks',
+]
+
+export const beginMarker = 'BEGIN canonical test-quality rules'
+
+export const forbiddenLines = [
+  'Tests are never required first',
+  'BEGIN canonical test-quality rules',
+  'END canonical test-quality rules',
+  'Canonical source: knowttl/bstack',
+  '## Non-negotiables',
+]
+
+export const pointerLines = [
+  'Read the canonical test-quality rules in the verification skill.',
+  '**Test quality.** See docs/testing.md.',
+  'Follow the bstack Non-negotiables in /bstack-mode.',
+]
+
+export const requiredPointers = [
+  'Read the canonical test-quality rules in the verification skill.',
+  'Follow the bstack Non-negotiables in /bstack-mode.',
+  '`pnpm test:gate`',
+]
+
+export function lineCount(text: string) {
+  const lines = text.split('\n').length
+  return text.endsWith('\n') ? lines - 1 : lines
+}
+
+export function budgetFailures(text: string) {
+  const failures: string[] = []
+  const bytes = Buffer.byteLength(text, 'utf8')
+  const lines = lineCount(text)
+  if (bytes >= maxBytes) failures.push(`${bytes} bytes is not under ${maxBytes}`)
+  if (lines >= maxLines) failures.push(`${lines} lines is not under ${maxLines}`)
+  return failures
+}
+
+function countIn(text: string, needles: readonly string[]) {
+  return needles.filter(needle => text.includes(needle))
+}
+
+export function pastedFailures(text: string) {
+  const failures: string[] = []
+  const titles = countIn(text, nonNegotiableTitles)
+  const sentences = countIn(text, testQualitySentences)
+  if (titles.length >= 2) failures.push(`pasted Non-negotiable titles: ${titles.join(' | ')}`)
+  if (sentences.length >= 2) failures.push(`pasted test-quality sentences: ${sentences.join(' | ')}`)
+  if (text.includes(beginMarker)) failures.push(`marker present: ${beginMarker}`)
+  return failures
+}
+
+export function forbiddenLineFailures(text: string, forbidden: string) {
+  const needle = forbidden.toLowerCase()
+  return text.split('\n').filter(line => line.toLowerCase().includes(needle))
+}

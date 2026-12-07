@@ -137,7 +137,6 @@
   "test/roles-view.test.ts",
   "test/scoped-pins.test.ts",
   "test/sign-in-view.test.ts",
-  "test/test-gate.test.ts",
   "test/tokens-view.test.ts",
   "test/tool-view.test.ts",
   "test/tools-view.test.ts"

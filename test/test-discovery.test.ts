@@ -1,80 +1,103 @@
+import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { matchesGlob } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
-import packagesConfig from '../vitest.packages.config.js'
+import { decode } from '@toon-format/toon'
+import { discoveryFailures, isHelperPath } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const helperDirectories = new Set([
-  'test/support',
-  'test/fixtures',
-  'test/browser',
-  'test/fake-service',
-  'test/fake-tool',
-  'test/runner',
-  'test/walking-skeleton',
-  'test/__snapshots__',
-])
-const testLikeName = /\.(?:test|spec|node)\./
-const vitestFile = /\.test\.ts$/
 const notGated: string[] = JSON.parse(readFileSync(join(root, 'test/fixtures/ungated-tests.json'), 'utf8'))
-
-function expandBraces(pattern: string): string[] {
-  const match = /\{([^{}]+)\}/.exec(pattern)
-  if (!match) return [pattern]
-  return match[1]!.split(',').flatMap(option => expandBraces(pattern.replace(match[0], option)))
-}
-
-function matches(path: string, patterns: readonly string[]) {
-  return patterns.flatMap(expandBraces).some(pattern => matchesGlob(path, pattern))
-}
 
 function walk(directory: string, files: string[] = []) {
   for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
     const path = `${directory}/${entry.name}`
-    if (entry.isDirectory()) {
-      if (!helperDirectories.has(path)) walk(path, files)
-    } else {
-      files.push(path)
-    }
+    if (entry.isDirectory()) walk(path, files)
+    else files.push(path)
   }
   return files
 }
 
-function gateSelects(path: string) {
-  const unit = matches(path, fastUnit.include) && !matches(path, fastUnit.exclude)
-  const integration = matches(path, fastIntegration.include)
-  const packages = matches(path, packagesConfig.test?.include ?? [])
-  return unit || integration || packages
+function listFiles(args: string[]) {
+  const result = spawnSync(process.execPath, [join(root, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', ...args], { cwd: root, encoding: 'utf8' })
+  if (result.status !== 0) throw new Error(`vitest list ${args.join(' ')} failed: ${result.stderr}`)
+  return result.stdout.split('\n').map(line => line.replace(/^\[[^\]]+\] /, '').trim()).filter(line => /\.[cm]?[jt]s$/.test(line))
 }
 
-describe('test discovery', () => {
-  const candidates = [...walk('src'), ...walk('test')].filter(path => {
-    const direct = path.startsWith('test/') && path.split('/').length === 2
-    return testLikeName.test(basename(path)) || direct
+function withoutNamePattern(args: string[]) {
+  const index = args.indexOf('-t')
+  return index === -1 ? args : args.filter((_, position) => position !== index && position !== index + 1)
+}
+
+function selectedByCheck(check: string[], scripts: Record<string, string>): string[] {
+  if (check[0] === 'pnpm' && check[1] === 'exec' && check[2] === 'vitest' && check[3] === 'run') {
+    return listFiles(withoutNamePattern(check.slice(4)))
+  }
+  const script = check[0] === 'pnpm' ? scripts[check[1] ?? ''] : undefined
+  if (script === undefined) return []
+  const tokens = script.split(/\s+/)
+  if (script.includes('vitest run')) return listFiles(withoutNamePattern(tokens.slice(tokens.indexOf('run') + 1)))
+  if (script.includes('node --test')) return tokens.filter(token => /^test\/.*\.(?:ts|mjs)$/.test(token))
+  return []
+}
+
+function selectedByCommands() {
+  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>
+  const selected = new Set<string>()
+  for (const mode of ['--fast', '--full']) {
+    const plan = spawnSync(process.execPath, [join(root, 'scripts/test-gate.ts'), '--plan', mode], { cwd: root, encoding: 'utf8' })
+    if (plan.status !== 0) throw new Error(`test-gate --plan ${mode} failed: ${plan.stderr}`)
+    const checks = (decode(plan.stdout) as { checks: string[][] }).checks
+    for (const check of checks) for (const file of selectedByCheck(check, scripts)) selected.add(file)
+  }
+  return selected
+}
+
+const selected = selectedByCommands()
+const gateSelects = (path: string) => selected.has(path)
+
+const fixtureInput = (files: string[]) => ({ files, gateSelects: (path: string) => path === 'test/cli-new.test.ts', recordedUngated: [], referenceText: '' })
+
+describe('test discovery guard', () => {
+  it('fails naming a test-like file the gate patterns cannot run', () => {
+    expect(discoveryFailures(fixtureInput(['test/scratch.node.ts']))).toEqual([
+      'test/scratch.node.ts: test-like file neither command selects',
+    ])
   })
 
-  it('selects every test-like file through the gate or package configs', () => {
+  it('fails naming a vitest file the gate and package patterns skip', () => {
+    expect(discoveryFailures(fixtureInput(['test/integration/new-thing.test.ts']))).toEqual([
+      'test/integration/new-thing.test.ts: not selected by pnpm test:gate or pnpm test:full',
+    ])
+  })
+
+  it('fails naming any test-named file inside a helper folder', () => {
+    const files = ['test/support/scratch.node.ts', 'test/fixtures/a.test.ts', 'test/support/b.spec.ts']
+    expect(discoveryFailures(fixtureInput(files))).toEqual([
+      'test/support/scratch.node.ts: helper folder file is named like a test',
+      'test/fixtures/a.test.ts: helper folder file is named like a test',
+      'test/support/b.spec.ts: helper folder file is named like a test',
+    ])
+  })
+
+  it('accepts a gated test file and an ordinary helper file', () => {
+    expect(discoveryFailures(fixtureInput(['test/cli-new.test.ts', 'test/support/helper.ts']))).toEqual([])
+  })
+
+  it('selects every test-like file in the repository through the gate or package patterns', () => {
+    const files = [...walk('src'), ...walk('test')]
     const referenceText = [
       readFileSync(join(root, 'scripts/test-gate.ts'), 'utf8'),
       readFileSync(join(root, 'package.json'), 'utf8'),
-      ...candidates.filter(path => vitestFile.test(path) && path !== 'test/test-discovery.test.ts')
+      ...files.filter(path => path.endsWith('.test.ts') && !isHelperPath(path) && path !== 'test/test-discovery.test.ts')
         .map(path => readFileSync(join(root, path), 'utf8')),
     ].join('\n')
-
-    const undiscovered = candidates.filter(path => {
-      if (vitestFile.test(path)) return !gateSelects(path) && !notGated.includes(path)
-      if (testLikeName.test(basename(path))) return true
-      return !referenceText.includes(basename(path).replace(/\.[^.]+$/, ''))
-    })
-
-    expect(undiscovered, `files neither pnpm test:gate nor pnpm test:full runs: ${undiscovered.join(', ')}`).toEqual([])
+    expect(discoveryFailures({ files, gateSelects, recordedUngated: notGated, referenceText })).toEqual([])
   })
 
   it('keeps the recorded ungated list free of files the gate now selects or that no longer exist', () => {
-    const stale = notGated.filter(path => !candidates.includes(path) || gateSelects(path))
+    const present = new Set([...walk('src'), ...walk('test')])
+    const stale = notGated.filter(path => !present.has(path) || gateSelects(path))
     expect(stale, `stale ungated entries: ${stale.join(', ')}`).toEqual([])
   })
 })
