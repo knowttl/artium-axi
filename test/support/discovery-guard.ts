@@ -6,7 +6,6 @@ export const helperDirectories = new Set([
   'test/fake-tool',
   'test/runner',
   'test/walking-skeleton',
-  'test/__snapshots__',
 ])
 
 const testLikeName = /\.(?:test|spec|node)\./
@@ -17,8 +16,7 @@ export function isHelperPath(path: string) {
 }
 
 export function isTestLikeName(path: string) {
-  const name = path.slice(path.lastIndexOf('/') + 1)
-  return testLikeName.test(name) && !name.endsWith('.snap')
+  return testLikeName.test(path.slice(path.lastIndexOf('/') + 1))
 }
 
 export type DiscoveryInput = {
