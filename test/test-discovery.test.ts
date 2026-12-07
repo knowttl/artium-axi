@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { decode } from '@toon-format/toon'
 import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
-import { discoveryFailures, isHelperPath, staleEntries } from './support/discovery-guard.js'
+import { discoveryFailures, failureReport, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -90,6 +90,15 @@ describe('test discovery guard', () => {
   it('does not select a file that the required commands exclude even when a broad include glob matches it', () => {
     expect(gateSelects('test/integration/account-guide.test.ts')).toBe(false)
     expect(gateSelects('test/integration/admin-confirmation.test.ts')).toBe(true)
+  })
+
+  it('names every failing path on its own line in the failure report', () => {
+    expect(failureReport(['a: x', 'b: y'])).toBe('a: x\nb: y')
+  })
+
+  it('does not hard-code a repository file that the live guard requires to be selected', () => {
+    const source = readFileSync(fileURLToPath(import.meta.url), 'utf8')
+    expect(source.includes('gateSelects(' + "'test/integration/")).toBe(false)
   })
 
   it('accepts a gated test file and an ordinary helper file', () => {
