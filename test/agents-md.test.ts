@@ -5,14 +5,30 @@ import {
   budgetFailures,
   forbiddenLineFailures,
   forbiddenLines,
-  nonNegotiableTitles,
   pastedFailures,
   pointerLines,
   requiredPointers,
-  testQualitySentences,
 } from './support/agents-guard.js'
 
 const agents = readFileSync(fileURLToPath(new URL('../AGENTS.md', import.meta.url)), 'utf8')
+
+const literalTitles = [
+  'Audit before editing.',
+  'Enforce the constraint ladder.',
+  'Prove checks before trusting them.',
+  'Verify real behaviour.',
+  'Match ceremony to stakes.',
+  'Derive the design from observable contracts.',
+]
+
+const literalSentences = [
+  'Write and review every test against these rules.',
+  'Trust upstream invariants: do not test states that types, schemas or database constraints already rule out.',
+  'Assert outcomes from an agreed source',
+  'Mock only true external boundaries',
+  'Test through the public interface: no private helpers',
+  'Every assertion must be able to fail when the behaviour breaks',
+]
 
 function bytesOf(size: number) {
   return `${'a'.repeat(size - 1)}\n`
@@ -67,17 +83,34 @@ describe('root AGENTS.md pasted bstack text', () => {
   })
 
   it('fails when the test-quality rules are pasted without any HTML comment', () => {
-    const pasted = ['# AGENTS.md', ...testQualitySentences].join('\n')
+    const pasted = ['# AGENTS.md', ...literalSentences].join('\n')
     expect(pastedFailures(pasted)).not.toEqual([])
   })
 
-  it('fails when exactly two test-quality sentences are pasted and passes one', () => {
-    expect(pastedFailures(`${testQualitySentences[0]}\n${testQualitySentences[2]}\n`)).not.toEqual([])
-    expect(pastedFailures(`${testQualitySentences[0]}\n`)).toEqual([])
+  for (const [index, title] of literalTitles.entries()) {
+    const partner = literalTitles[(index + 1) % literalTitles.length]!
+    it(`counts the title ${JSON.stringify(title)} toward the pasted-text limit`, () => {
+      expect(pastedFailures(`1. **${title}** x\n2. **${partner}** y\n`)).not.toEqual([])
+      expect(pastedFailures(`1. **${title}** x\n`)).toEqual([])
+    })
+  }
+
+  for (const [index, sentence] of literalSentences.entries()) {
+    const partner = literalSentences[(index + 1) % literalSentences.length]!
+    it(`counts the sentence ${JSON.stringify(sentence)} toward the pasted-text limit`, () => {
+      expect(pastedFailures(`${sentence}\n${partner}\n`)).not.toEqual([])
+      expect(pastedFailures(`${sentence}\n`)).toEqual([])
+    })
+  }
+
+  it('treats case variants of pasted titles, sentences and the marker as not pasted', () => {
+    const titles = literalTitles.map(title => title.toLowerCase()).join('\n')
+    const sentences = literalSentences.map(sentence => sentence.toUpperCase()).join('\n')
+    expect(pastedFailures(`${titles}\n${sentences}\nbegin canonical test-quality rules\n`)).toEqual([])
   })
 
   it('fails when two Non-negotiable lines are pasted', () => {
-    const pasted = `1. **${nonNegotiableTitles[0]}** Restate the goal.\n2. **${nonNegotiableTitles[1]}** Stop at the highest level.\n`
+    const pasted = `1. **${literalTitles[0]}** Restate the goal.\n2. **${literalTitles[1]}** Stop at the highest level.\n`
     expect(pastedFailures(pasted)).not.toEqual([])
   })
 

@@ -58,13 +58,20 @@ function countIn(text: string, needles: readonly string[]) {
   return needles.filter(needle => text.includes(needle))
 }
 
+export function pastedMatches(text: string) {
+  return {
+    titles: countIn(text, nonNegotiableTitles),
+    sentences: countIn(text, testQualitySentences),
+    marker: text.includes(beginMarker),
+  }
+}
+
 export function pastedFailures(text: string) {
   const failures: string[] = []
-  const titles = countIn(text, nonNegotiableTitles)
-  const sentences = countIn(text, testQualitySentences)
+  const { titles, sentences, marker } = pastedMatches(text)
   if (titles.length >= 2) failures.push(`pasted Non-negotiable titles: ${titles.join(' | ')}`)
   if (sentences.length >= 2) failures.push(`pasted test-quality sentences: ${sentences.join(' | ')}`)
-  if (text.includes(beginMarker)) failures.push(`marker present: ${beginMarker}`)
+  if (marker) failures.push(`marker present: ${beginMarker}`)
   return failures
 }
 
