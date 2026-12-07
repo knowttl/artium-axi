@@ -24,11 +24,10 @@ export function isTestLikeName(path: string) {
 export type DiscoveryInput = {
   files: readonly string[]
   gateSelects: (path: string) => boolean
-  recordedUngated: readonly string[]
   referenceText: string
 }
 
-export function discoveryFailures({ files, gateSelects, recordedUngated, referenceText }: DiscoveryInput) {
+export function discoveryFailures({ files, gateSelects, referenceText }: DiscoveryInput) {
   const failures: string[] = []
   for (const path of files) {
     const name = path.slice(path.lastIndexOf('/') + 1)
@@ -39,7 +38,7 @@ export function discoveryFailures({ files, gateSelects, recordedUngated, referen
     const direct = path.startsWith('test/') && path.split('/').length === 2
     if (!isTestLikeName(path) && !direct) continue
     if (vitestFile.test(path)) {
-      if (!gateSelects(path) && !recordedUngated.includes(path)) failures.push(`${path}: not selected by pnpm test:gate or pnpm test:full`)
+      if (!gateSelects(path)) failures.push(`${path}: not selected by pnpm test:gate or pnpm test:full`)
     } else if (isTestLikeName(path)) {
       if (!gateSelects(path)) failures.push(`${path}: test-like file neither command selects`)
     } else if (!referenceText.includes(name.replace(/\.[^.]+$/, ''))) {
@@ -47,4 +46,8 @@ export function discoveryFailures({ files, gateSelects, recordedUngated, referen
     }
   }
   return failures
+}
+
+export function staleEntries(entries: readonly string[], existing: ReadonlySet<string>) {
+  return entries.filter(entry => !entry.includes('*') && !existing.has(entry))
 }

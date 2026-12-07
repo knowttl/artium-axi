@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, matchesGlob } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { decode } from '@toon-format/toon'
-import { discoveryFailures, isHelperPath } from './support/discovery-guard.js'
+import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
+import packagesConfig from '../vitest.packages.config.js'
+import { discoveryFailures, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const notGated: string[] = JSON.parse(readFileSync(join(root, 'test/fixtures/ungated-tests.json'), 'utf8'))
 
 function walk(directory: string, files: string[] = []) {
   for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
@@ -54,9 +55,10 @@ function selectedByCommands() {
 }
 
 const selected = selectedByCommands()
-const gateSelects = (path: string) => selected.has(path)
+const includePatterns = [...fastUnit.include, ...fastIntegration.include, ...(packagesConfig.test?.include ?? [])]
+const gateSelects = (path: string) => selected.has(path) || includePatterns.some(pattern => matchesGlob(path, pattern))
 
-const fixtureInput = (files: string[]) => ({ files, gateSelects: (path: string) => path === 'test/cli-new.test.ts', recordedUngated: [], referenceText: '' })
+const fixtureInput = (files: string[]) => ({ files, gateSelects: (path: string) => path === 'test/cli-new.test.ts', referenceText: '' })
 
 describe('test discovery guard', () => {
   it('fails naming a test-like file the gate patterns cannot run', () => {
@@ -92,12 +94,12 @@ describe('test discovery guard', () => {
       ...files.filter(path => path.endsWith('.test.ts') && !isHelperPath(path) && path !== 'test/test-discovery.test.ts')
         .map(path => readFileSync(join(root, path), 'utf8')),
     ].join('\n')
-    expect(discoveryFailures({ files, gateSelects, recordedUngated: notGated, referenceText })).toEqual([])
+    expect(discoveryFailures({ files, gateSelects, referenceText })).toEqual([])
   })
 
-  it('keeps the recorded ungated list free of files the gate now selects or that no longer exist', () => {
+  it('keeps the explicit exclude lists free of files that no longer exist', () => {
     const present = new Set([...walk('src'), ...walk('test')])
-    const stale = notGated.filter(path => !present.has(path) || gateSelects(path))
-    expect(stale, `stale ungated entries: ${stale.join(', ')}`).toEqual([])
+    const stale = staleEntries([...fastUnit.exclude, ...fastIntegration.exclude], present)
+    expect(stale, `stale exclude entries: ${stale.join(', ')}`).toEqual([])
   })
 })

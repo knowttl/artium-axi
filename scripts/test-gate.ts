@@ -116,7 +116,75 @@ export const fastUnit = {
 }
 
 export const fastIntegration = {
-  include: ['test/integration/{admin-confirmation,ado-auth,audited-run,browser-sso,rotation,run-authorization}.test.ts'],
+  include: ['test/integration/**/*.test.ts'],
+  exclude: [
+    'test/integration/account-guide.test.ts',
+    'test/integration/admin-audit.test.ts',
+    'test/integration/admin-providers.test.ts',
+    'test/integration/admin-tokens.test.ts',
+    'test/integration/admin-tools.test.ts',
+    'test/integration/admin-users.test.ts',
+    'test/integration/ado-artifact.test.ts',
+    'test/integration/ado-write-gate.test.ts',
+    'test/integration/ado.test.ts',
+    'test/integration/api.test.ts',
+    'test/integration/audit.test.ts',
+    'test/integration/awx-access.test.ts',
+    'test/integration/awx-configuration.test.ts',
+    'test/integration/awx-copy-delete.test.ts',
+    'test/integration/awx-credentials.test.ts',
+    'test/integration/awx-flags.test.ts',
+    'test/integration/awx-inventory.test.ts',
+    'test/integration/awx-orchestration.test.ts',
+    'test/integration/awx-private-input.test.ts',
+    'test/integration/awx-resources.test.ts',
+    'test/integration/awx-scm-logs.test.ts',
+    'test/integration/awx-tokens.test.ts',
+    'test/integration/azure-api-writes.test.ts',
+    'test/integration/azure-write-recovery.test.ts',
+    'test/integration/beyondtrust.test.ts',
+    'test/integration/bootstrap.test.ts',
+    'test/integration/browser-auth.test.ts',
+    'test/integration/certificate-replacement.test.ts',
+    'test/integration/certificate-trust.test.ts',
+    'test/integration/checkpoint.test.ts',
+    'test/integration/cli-auth.test.ts',
+    'test/integration/credential-instances.test.ts',
+    'test/integration/delegated-instances.test.ts',
+    'test/integration/delegated-proxmox-streams.test.ts',
+    'test/integration/delegated-routes.test.ts',
+    'test/integration/delegated-tokens.test.ts',
+    'test/integration/file-input.test.ts',
+    'test/integration/generic-sso.test.ts',
+    'test/integration/ha.test.ts',
+    'test/integration/health.test.ts',
+    'test/integration/hybrid.test.ts',
+    'test/integration/instance-discovery.test.ts',
+    'test/integration/kubernetes-workspaces.test.ts',
+    'test/integration/ldap.test.ts',
+    'test/integration/mg-mail-transfers.test.ts',
+    'test/integration/mg-mail-writes.test.ts',
+    'test/integration/mg-mail.test.ts',
+    'test/integration/mg-raw-writes.test.ts',
+    'test/integration/network-reads.test.ts',
+    'test/integration/proxmox-instances.test.ts',
+    'test/integration/published-credentials.test.ts',
+    'test/integration/shodan-exports.test.ts',
+    'test/integration/shodan-reads.test.ts',
+    'test/integration/shodan-stream-preview.test.ts',
+    'test/integration/shodan-writes.test.ts',
+    'test/integration/ssh-admin.test.ts',
+    'test/integration/ssh-credentials-page.test.ts',
+    'test/integration/ssh-execution.test.ts',
+    'test/integration/ssh-pages.test.ts',
+    'test/integration/ssh-sudo.test.ts',
+    'test/integration/technitium-reads.test.ts',
+    'test/integration/tenable.test.ts',
+    'test/integration/tool-skills.test.ts',
+    'test/integration/transfers.test.ts',
+    'test/integration/trusted-ca.test.ts',
+    'test/integration/vectra.test.ts',
+  ],
 }
 
 const generatedReferences = new Map([
@@ -167,7 +235,7 @@ function selectGate(root: string, { base, fast, full }: { base?: string; fast?: 
   }
   const tests = files.filter(file => existsSync(resolve(root, file)) && (fast || full
     ? (full && file === 'test/test-gate.test.ts') ||
-      fastIntegration.include.some(pattern => matchesGlob(file, pattern)) ||
+      (fastIntegration.include.some(pattern => matchesGlob(file, pattern)) && !fastIntegration.exclude.some(pattern => matchesGlob(file, pattern))) ||
       (fastUnit.include.some(pattern => matchesGlob(file, pattern)) && !fastUnit.exclude.some(pattern => matchesGlob(file, pattern)))
     : /^(src|test\/(?!browser\/)).*\.test\.ts$/.test(file) && !packageTestPattern.test(file)))
   const referenceChecks = new Set(['scripts/errors-reference.ts'])
