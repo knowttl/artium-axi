@@ -3,8 +3,8 @@ import { basename, join } from 'node:path'
 import { matchesGlob } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { fastIntegration, fastUnit } from '../scripts/test-gate.ts'
-import packagesConfig from '../vitest.packages.config.ts'
+import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
+import packagesConfig from '../vitest.packages.config.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const helperDirectories = new Set([
@@ -58,7 +58,7 @@ describe('test discovery', () => {
 
   it('selects every test-like file through the gate or package configs', () => {
     const referenceText = [
-      readFileSync(join(root, 'scripts/test-gate.ts'), 'utf8'),
+      readFileSync(join(root, 'scripts/test-gate.js'), 'utf8'),
       readFileSync(join(root, 'package.json'), 'utf8'),
       ...candidates.filter(path => vitestFile.test(path) && path !== 'test/test-discovery.test.ts')
         .map(path => readFileSync(join(root, path), 'utf8')),
