@@ -58,7 +58,7 @@ describe('test discovery', () => {
 
   it('selects every test-like file through the gate or package configs', () => {
     const referenceText = [
-      readFileSync(join(root, 'scripts/test-gate.js'), 'utf8'),
+      readFileSync(join(root, 'scripts/test-gate.ts'), 'utf8'),
       readFileSync(join(root, 'package.json'), 'utf8'),
       ...candidates.filter(path => vitestFile.test(path) && path !== 'test/test-discovery.test.ts')
         .map(path => readFileSync(join(root, path), 'utf8')),
