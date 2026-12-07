@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { proofs, type Mutation } from './guard-proofs.ts'
+import type { Mutation, Proof, ProofTables } from './guard-proofs.js'
+
+const supportUrl = (name: string) => String(new URL(name, import.meta.url))
+const { buildProofs } = await import(supportUrl('./guard-proofs.ts')) as { buildProofs: (tables: ProofTables) => Proof[] }
+const tables = await import(supportUrl('./agents-guard.ts')) as ProofTables
+const proofs = buildProofs(tables)
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 

@@ -1,5 +1,3 @@
-import { nonNegotiableTitles, requiredPointers, testQualitySentences } from './agents-guard.ts'
-
 export type Mutation = { file: string; find: string; replace: string } | { file: string; append: string } | { create: string; content: string }
 
 export type Proof = { test: string; file: string; mutation: string; apply: Mutation }
@@ -11,7 +9,10 @@ const discovery = 'test/support/discovery-guard.ts'
 
 export const liveName = 'selects every test-like file in the repository through a command that pnpm test:gate or pnpm test:full runs'
 
-export const proofs: Proof[] = [
+export type ProofTables = { nonNegotiableTitles: readonly string[]; testQualitySentences: readonly string[]; requiredPointers: readonly string[] }
+
+export function buildProofs({ nonNegotiableTitles, testQualitySentences, requiredPointers }: ProofTables): Proof[] {
+  return [
   { test: 'stays strictly under 4096 bytes and under 25 lines', file: agentsTests, mutation: 'append 30 lines to AGENTS.md', apply: { file: 'AGENTS.md', append: Array.from({ length: 30 }, (_, index) => `- filler ${index}\n`).join('') } },
   { test: 'accepts 4095 bytes and rejects 4096 bytes', file: agentsTests, mutation: 'raise maxBytes from 4096 to 4097', apply: { file: guard, find: 'maxBytes = 4096', replace: 'maxBytes = 4097' } },
   { test: 'accepts 24 lines and rejects 25 lines', file: agentsTests, mutation: 'raise maxLines from 25 to 26', apply: { file: guard, find: 'maxLines = 25', replace: 'maxLines = 26' } },
@@ -43,3 +44,4 @@ export const proofs: Proof[] = [
   ...requiredPointers.map((pointer): Proof => ({ test: `keeps ${JSON.stringify(pointer)}`, file: agentsTests, mutation: `remove ${JSON.stringify(pointer)} from AGENTS.md`, apply: { file: 'AGENTS.md', find: pointer, replace: 'x' } })),
 
 ]
+}

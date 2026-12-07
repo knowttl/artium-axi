@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { nonNegotiableTitles, requiredPointers, testQualitySentences } from './support/agents-guard.js'
-import { proofs } from './support/guard-proofs.js'
+import { buildProofs } from './support/guard-proofs.js'
 
-const registered = new Set(proofs.map(proof => proof.test))
+const registered = new Set(buildProofs({ nonNegotiableTitles, testQualitySentences, requiredPointers }).map(proof => proof.test))
 
 describe('mutation proofs', () => {
   for (const title of nonNegotiableTitles) {
