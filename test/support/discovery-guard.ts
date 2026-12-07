@@ -1,4 +1,5 @@
 export const helperDirectories = new Set([
+  'test/__snapshots__',
   'test/support',
   'test/fixtures',
   'test/browser',

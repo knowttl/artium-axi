@@ -1,11 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, matchesGlob } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { decode } from '@toon-format/toon'
 import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
-import packagesConfig from '../vitest.packages.config.js'
 import { discoveryFailures, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -55,8 +54,7 @@ function selectedByCommands() {
 }
 
 const selected = selectedByCommands()
-const includePatterns = [...fastUnit.include, ...fastIntegration.include, ...(packagesConfig.test?.include ?? [])]
-const gateSelects = (path: string) => selected.has(path) || includePatterns.some(pattern => matchesGlob(path, pattern))
+const gateSelects = (path: string) => selected.has(path)
 
 const fixtureInput = (files: string[]) => ({ files, gateSelects: (path: string) => path === 'test/cli-new.test.ts', referenceText: '' })
 
@@ -98,7 +96,7 @@ describe('test discovery guard', () => {
     expect(discoveryFailures(fixtureInput(['test/cli-new.test.ts', 'test/support/helper.ts']))).toEqual([])
   })
 
-  it('selects every test-like file in the repository through the gate or package patterns', () => {
+  it('selects every test-like file in the repository through a command that pnpm test:gate or pnpm test:full runs', () => {
     const files = [...walk('src'), ...walk('test')]
     const referenceText = [
       readFileSync(join(root, 'scripts/test-gate.ts'), 'utf8'),
