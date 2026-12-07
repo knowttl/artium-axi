@@ -50,3 +50,7 @@ export function discoveryFailures({ files, gateSelects, referenceText }: Discove
 export function staleEntries(entries: readonly string[], existing: ReadonlySet<string>) {
   return entries.filter(entry => !entry.includes('*') && !existing.has(entry))
 }
+
+export function failureReport(failures: readonly string[]) {
+  return failures.join('\n')
+}

@@ -88,8 +88,9 @@ describe('test discovery guard', () => {
   })
 
   it('does not select a file that the required commands exclude even when a broad include glob matches it', () => {
-    expect(gateSelects('test/integration/account-guide.test.ts')).toBe(false)
-    expect(gateSelects('test/integration/admin-confirmation.test.ts')).toBe(true)
+    const broad = walk('test/integration').filter(path => path.endsWith('.test.ts') && !selected.has(path))
+    for (const path of broad) expect(gateSelects(path)).toBe(false)
+    expect(gateSelects([...selected][0]!)).toBe(true)
   })
 
   it('names every failing path on its own line in the failure report', () => {
@@ -113,7 +114,8 @@ describe('test discovery guard', () => {
       ...files.filter(path => path.endsWith('.test.ts') && !isHelperPath(path) && path !== 'test/test-discovery.test.ts')
         .map(path => readFileSync(join(root, path), 'utf8')),
     ].join('\n')
-    expect(discoveryFailures({ files, gateSelects, referenceText })).toEqual([])
+    const failures = discoveryFailures({ files, gateSelects, referenceText })
+    expect(failures, failureReport(failures)).toEqual([])
   })
 
   it('keeps the explicit exclude lists free of files that no longer exist', () => {
