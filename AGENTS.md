@@ -3,22 +3,6 @@
 - Local validation runs through `pnpm test:gate` as the single required local check per PR head; there is no hosted PR CI.
 - Development runs only against fakes, synthetic identities and canary credentials. Never contact a real tenant, appliance or service.
 - Keep code, docs and tests generic: no real employer hostnames, tenant names, secret names or credentials.
-
-Canonical source: knowttl/bstack revision feeccb1e6f1ae119bf4c74277c8bad328b05afe8, skills/verification/references/testing.md.
-<!-- BEGIN canonical test-quality rules -->
-**Test quality.** Write and review every test against these rules.
-Tests are never required first; a change is verified end to end against the behaviour the user expects.
-
-1. Trust upstream invariants: do not test states that types, schemas or database constraints already rule out.
-   Test invalid input only at the boundary that validates it.
-2. Assert outcomes from an agreed source (spec, domain rule, ground-truth fixture), never values copied from what the code returns today.
-3. Mock only true external boundaries, with schema-valid or recorded payloads.
-   Never mock in-process code.
-   Delete tests that only check how a mock was set up or called, unless that call is the requirement.
-4. Test through the public interface: no private helpers, internal state or internal call counts.
-5. Every assertion must be able to fail when the behaviour breaks: no existence-, type- or constant-only assertions.
-
-Exempt: validation-boundary tests, contract tests against an agreed schema or recording, and regression tests that cite the bug they reproduce.
-<!-- END canonical test-quality rules -->
-
-- Toolchain, scripts, native build approval and test commands are defined by `package.json`, with upstream pins in `tools/package.json`; `pnpm check` runs the local aggregate, and the separate mandatory private hygiene and conditional container checks and installable scheduled job are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+- For test quality and failing-first testing, follow the bstack `verification` skill; for routing other work, use the bstack `bstack-mode` skill.
+- Toolchain, scripts, native build approval and test commands are defined by `package.json`, with upstream pins in `tools/package.json`; `pnpm check` runs the local aggregate.
+- The separate mandatory private hygiene check, conditional container checks and installable scheduled job are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
