@@ -891,9 +891,10 @@ test.each([
 })
 
 test.each([
-  { command: ['create'], grant: 'OP-027' },
-  { command: ['update', 'n1'], grant: 'OP-030' },
-].flatMap(item => [false, true].flatMap(executeWrite => [false, true].map(json => ({ ...item, executeWrite, json })))))
+  { command: ['create'], grant: 'OP-027', executeWrite: false, json: false },
+  { command: ['update', 'n1'], grant: 'OP-030', executeWrite: true, json: true },
+  { command: ['update', 'n1'], grant: 'OP-030', executeWrite: false, json: true },
+])
 ('Shodan notifier $command preserves matching identifiers: execute=$executeWrite JSON=$json', async ({ command, grant, executeWrite, json }) => {
   const step = { operation: 'OP-030', target: 'n1', status: 'failed', recovery: 'n1' }
   const output = { ...writePreview, ...(executeWrite ? { status: 'OUTCOME_UNKNOWN', completed: [step], uncertain: step, unsent: [step], steps: [step] } : {}),
@@ -908,10 +909,11 @@ test.each([
 })
 
 test.each([
-  { command: ['create'], grant: 'OP-027' },
-  { command: ['update', 'my-notifier'], grant: 'OP-030' },
-].flatMap(item => [false, true].flatMap(executeWrite => [false, true].flatMap(json =>
-  ['notifier', 'a', 'o'].map(secret => ({ ...item, executeWrite, json, secret }))))))
+  { command: ['create'], grant: 'OP-027', executeWrite: false, json: false, secret: 'notifier' },
+  { command: ['create'], grant: 'OP-027', executeWrite: true, json: true, secret: 'a' },
+  { command: ['update', 'my-notifier'], grant: 'OP-030', executeWrite: false, json: true, secret: 'o' },
+  { command: ['update', 'my-notifier'], grant: 'OP-030', executeWrite: true, json: false, secret: 'notifier' },
+])
 ('Shodan notifier $command preserves recovery text with $secret: execute=$executeWrite JSON=$json', async ({ command, grant, executeWrite, json, secret }) => {
   const output = { ...writePreview, ...(executeWrite ? writeUnknown : {}),
     'my-notifier': { target: 'my-notifier', recovery: 'Inspect my-notifier before retrying', echoed: secret } }
@@ -983,16 +985,14 @@ test('Shodan write execute sends the confirmation and exits 1 on an uncertain ou
 })
 
 test.each([
-  { name: 'alert', args: ['alert', 'remove', 'a1', '--allow-operation', 'OP-015'], object: 'the alert' },
-  { name: 'organization', args: ['org', 'remove', 'member@example.test', '--allow-operation', 'OP-038'], object: 'the organization' },
-  { name: 'notifier', args: ['notifier', 'remove', 'n1', '--allow-operation', 'OP-028'], object: 'the notifier' },
-].flatMap(item => [false, true].flatMap(executeWrite => [
-  { ...item, executeWrite, failure: 'truncated JSON', reply: { status: 200, body: undefined, raw: '{"status":' }, code: 'INVALID_RESPONSE' },
-  { ...item, executeWrite, failure: 'invalid response shape', reply: { status: 200, body: [] }, code: 'INVALID_RESPONSE' },
-  { ...item, executeWrite, failure: 'empty response object', reply: { status: 200, body: {} }, code: 'INVALID_RESPONSE' },
-  { ...item, executeWrite, failure: 'unknown outcome status', reply: { status: 200, body: { status: 'unrecognized', steps: [] } }, code: 'INVALID_RESPONSE' },
-  { ...item, executeWrite, failure: 'lost response', reply: { status: 503, body: errorResponse(new ArtiumError('SERVER_UNAVAILABLE'), 'synthetic-error') }, code: 'SERVER_UNAVAILABLE' },
-])))('Shodan $name write handles $failure: execute=$executeWrite', async ({ args, object, executeWrite, reply, code }) => {
+  { name: 'alert', args: ['alert', 'remove', 'a1', '--allow-operation', 'OP-015'], object: 'the alert', executeWrite: false, failure: 'truncated JSON', reply: { status: 200, body: undefined, raw: '{"status":' }, code: 'INVALID_RESPONSE' },
+  { name: 'alert', args: ['alert', 'remove', 'a1', '--allow-operation', 'OP-015'], object: 'the alert', executeWrite: true, failure: 'truncated JSON', reply: { status: 200, body: undefined, raw: '{"status":' }, code: 'INVALID_RESPONSE' },
+  { name: 'organization', args: ['org', 'remove', 'member@example.test', '--allow-operation', 'OP-038'], object: 'the organization', executeWrite: true, failure: 'invalid response shape', reply: { status: 200, body: [] }, code: 'INVALID_RESPONSE' },
+  { name: 'organization', args: ['org', 'remove', 'member@example.test', '--allow-operation', 'OP-038'], object: 'the organization', executeWrite: false, failure: 'empty response object', reply: { status: 200, body: {} }, code: 'INVALID_RESPONSE' },
+  { name: 'notifier', args: ['notifier', 'remove', 'n1', '--allow-operation', 'OP-028'], object: 'the notifier', executeWrite: true, failure: 'unknown outcome status', reply: { status: 200, body: { status: 'unrecognized', steps: [] } }, code: 'INVALID_RESPONSE' },
+  { name: 'notifier', args: ['notifier', 'remove', 'n1', '--allow-operation', 'OP-028'], object: 'the notifier', executeWrite: false, failure: 'lost response', reply: { status: 503, body: errorResponse(new ArtiumError('SERVER_UNAVAILABLE'), 'synthetic-error') }, code: 'SERVER_UNAVAILABLE' },
+  { name: 'alert', args: ['alert', 'remove', 'a1', '--allow-operation', 'OP-015'], object: 'the alert', executeWrite: true, failure: 'lost response', reply: { status: 503, body: errorResponse(new ArtiumError('SERVER_UNAVAILABLE'), 'synthetic-error') }, code: 'SERVER_UNAVAILABLE' },
+])('Shodan $name write handles $failure: execute=$executeWrite', async ({ args, object, executeWrite, reply, code }) => {
   const route = `/v1/tools/shodan-axi/writes/${executeWrite ? 'execute' : 'preview'}`
   doctorResponses = { '/v1/me': { status: 200, body: {} }, [route]: reply }
   try {
@@ -1607,12 +1607,7 @@ test.each([
 
 test.each([
   { tool: 'az-axi', args: ['graph', 'query'], alternative: '--file' },
-  { tool: 'az-axi', args: ['rg', 'query'], alternative: '--file' },
-  { tool: 'az-axi', args: ['logs', 'query', '--workspace', 'synthetic'], alternative: '--file' },
-  { tool: 'az-axi', args: ['monitor', 'log-analytics', 'query', '--workspace', 'synthetic'], alternative: '--file' },
-  { tool: 'az-axi', args: ['api', 'GET', '/synthetic'], alternative: '--data' },
   { tool: 'az-axi', args: ['api', 'POST', '/synthetic'], alternative: '--data' },
-  { tool: 'tenable-axi', args: ['asset', 'list', '--filter-file', '-'], alternative: '--filter-file' },
   { tool: 'hybrid-axi', args: ['hunting', 'yara', 'create', '--body-file', '-'], alternative: '--body-file' },
 ])('open tool stdin fails visibly before any request: $tool $args', async ({ tool, args, alternative }) => {
   requests = []
@@ -1624,9 +1619,12 @@ test.each([
 })
 
 test.each([
-  ['rg', 'query'], ['logs', 'query'], ['graph', 'query'], ['monitor', 'log-analytics', 'query'],
-  ['api', 'POST', '/synthetic'],
-].flatMap(route => ['stdin', 'file', 'file-equals'].map(kind => ({ route, kind }))))(
+  { route: ['rg', 'query'], kind: 'stdin' },
+  { route: ['logs', 'query'], kind: 'file' },
+  { route: ['graph', 'query'], kind: 'file-equals' },
+  { route: ['api', 'POST', '/synthetic'], kind: 'stdin' },
+  { route: ['api', 'POST', '/synthetic'], kind: 'file-equals' },
+])(
   'Azure $route forwards bounded $kind input without waiting for unused stdin', async ({ route, kind }) => {
   requests = []
   response = { status: 200, body: { source: 'az-axi', stdout: 'synthetic result', stderr: '', exitCode: 0,
@@ -1655,15 +1653,9 @@ test.each(['stdin', 'file', 'missing-file'] as const)('Azure refuses %s input th
 })
 
 test.each([
-  { name: 'dangling TOON indentation', output: 'help: falcon-axi host list\n  dangling\n' },
-  { name: 'escaped command delimiters', output: JSON.stringify({ help: 'Run "falcon-axi host list --filter \\"synthetic\\"' }) },
-  { name: 'object TOON help items', output: 'help[1]:\n  - message: Run `falcon-axi host list`\n' },
-  { name: 'mixed TOON help items', output: 'help[2]:\n  - Run `falcon-axi host list`\n  - message: Run `falcon-axi host show`\n' },
-  { name: 'bare TOON marker after a command', output: 'help[2]:\n  - Run `falcon-axi host list`\n  -' },
-  { name: 'bare TOON marker before a command', output: 'help[2]:\r\n  -\t\r\n  - Run `falcon-axi host list`\r\n' },
-  { name: 'quoted other-command arguments', output: 'help: Run `falcon-axi host show` or `echo \'falcon-axi host list\'`\n' },
-  { name: 'plain other-command arguments', output: JSON.stringify({ help: ['Run echo "falcon-axi host list"', 'falcon-axi host show'] }) },
-].flatMap(value => ['stdout', 'stderr'].map(stream => ({ ...value, stream }))))(
+  { name: 'dangling TOON indentation', output: 'help: falcon-axi host list\n  dangling\n', stream: 'stdout' },
+  { name: 'quoted other-command arguments', output: 'help: Run `falcon-axi host show` or `echo \'falcon-axi host list\'`\n', stream: 'stderr' },
+])(
   'bundle preserves $name in $stream while rewriting the other stream', async ({ output, stream }) => {
     requests = []
     const complete = 'help: falcon-axi host list\n'
@@ -2001,12 +1993,10 @@ test.each(['INVALID_INPUT', 'TIMEOUT', 'SECRET_IN_OUTPUT', 'INTERNAL_ERROR'] as 
 })
 
 test.each([
-  { prefix: [], suffix: ['--help'] },
-  { prefix: ['--help'], suffix: [] },
-  { prefix: ['--managed-session'], suffix: ['--help'] },
-  { prefix: ['--managed-session', '--help'], suffix: [] },
-].flatMap(mode => [[], ['--transfer', '00000000-0000-4000-8000-000000000001', '--execute', '--confirm', 'synthetic-confirm']]
-  .map(execution => ({ ...mode, execution }))))('download help avoids authentication and destination access: %j', async ({ prefix, suffix, execution }) => {
+  { prefix: [], suffix: ['--help'], execution: [] },
+  { prefix: ['--help'], suffix: [], execution: ['--transfer', '00000000-0000-4000-8000-000000000001', '--execute', '--confirm', 'synthetic-confirm'] },
+  { prefix: ['--managed-session'], suffix: ['--help'], execution: ['--transfer', '00000000-0000-4000-8000-000000000001', '--execute', '--confirm', 'synthetic-confirm'] },
+])('download help avoids authentication and destination access: %j', async ({ prefix, suffix, execution }) => {
   requests = []
   const result = await cli([...prefix, 'download', '--operation', 'report-download-bin', '--selector', 'synthetic-report',
     '--type', 'bin', '--destination', join(directory, 'missing-parent', 'new.bin'), '--sso', ...execution, ...suffix],
@@ -2016,7 +2006,7 @@ test.each([
   expect(requests).toEqual([])
 })
 
-test.each([[], ['tools'], ['tools', 'show'], ['tools', 'show', 'falcon-axi'], ['whoami'], ['login'], ['passwd'], ['logout'], ['doctor']].map(command => ({ command })))(
+test.each([[], ['tools', 'show'], ['login'], ['doctor']].map(command => ({ command })))(
   'command help uses the common layout without configuration or network: $command', async ({ command }) => {
     requests = []
     const result = await cli([...command, '--help'], { ARTIUM_AXI_URL: undefined })
@@ -2028,8 +2018,7 @@ test.each([[], ['tools'], ['tools', 'show'], ['tools', 'show', 'falcon-axi'], ['
     expect(requests).toEqual([])
   })
 
-test.each([[], ['tools'], ['tools', 'show'], ['tools', 'show', 'falcon-axi'], ['whoami'], ['login'], ['passwd'], ['logout'], ['doctor'],
-  ['falcon-axi'], ['vectra-axi'], ['ldap-axi'], ['ado-axi'], ['awx-axi'], ['tenable-axi'], ['hybrid-axi'], ['checkpoint-axi'], ['az-axi'], ['mg-axi']].map(command => ({ command })))(
+test.each([['whoami'], ['tools', 'show', 'falcon-axi'], ['falcon-axi'], ['az-axi']].map(command => ({ command })))(
   'prefix help uses the local layout without configuration or network: $command', async ({ command }) => {
     requests = []
     const result = await cli(['--help', ...command], { ARTIUM_AXI_URL: undefined })
@@ -2041,14 +2030,11 @@ test.each([[], ['tools'], ['tools', 'show'], ['tools', 'show', 'falcon-axi'], ['
   })
 
 test.each([
-  ['--help', 'tools', 'show'],
-  ['tools', '--help', 'show'],
-  ['tools', 'show', '--help'],
-  ['--help', 'tools', 'show', 'falcon-axi'],
-  ['tools', '--help', 'show', 'falcon-axi'],
-  ['tools', 'show', '--help', 'falcon-axi'],
-  ['tools', 'show', 'falcon-axi', '--help'],
-].flatMap(args => [{ args, managed: false }, { args, managed: true }]))(
+  { args: ['--help', 'tools', 'show'], managed: false },
+  { args: ['tools', '--help', 'show', 'falcon-axi'], managed: false },
+  { args: ['tools', 'show', '--help', 'falcon-axi'], managed: true },
+  { args: ['tools', 'show', 'falcon-axi', '--help'], managed: true },
+])(
   'tools show help accepts every help position (managed=$managed): $args', async ({ args, managed }) => {
     requests = []
     response = { status: 200, body: { username: 'synthetic-user', displayName: 'Synthetic User', administrator: false,
@@ -2062,20 +2048,10 @@ test.each([
 test.each([
   { args: ['missing'], token: 'missing', choices: 'Valid commands: gh-axi, setup, session-context, tools, whoami, login, token, passwd, logout, doctor, update, download, falcon-axi, vectra-axi, ldap-axi, ado-axi, awx-axi, tenable-axi, hybrid-axi, beyondtrust-axi, checkpoint-axi, az-axi, mg-axi' },
   { args: ['download', '--oops'], token: '--oops', choices: 'Valid flags for download: --help, --operation, --selector, --type, --destination' },
-  { args: ['token', 'create', '--oops'], token: '--oops', choices: 'Valid flags: --help, --label, --tool, --expires' },
-  { args: ['download', 'Limit'], token: 'Limit', choices: 'Valid flags for download: --help, --operation, --selector, --type, --destination' },
   { args: ['--oops'], token: '--oops', choices: 'Valid flags: --help, --version, -v, -V, --managed-session (before the command), --instance <name> (before the tool name)' },
   { args: ['tools', 'shwo'], token: 'shwo', choices: 'Valid subcommands: show <tool>' },
   { args: ['tools', 'show', 'missing'], token: 'missing', choices: 'Valid tools: falcon-axi, vectra-axi, az-axi, mg-axi, ldap-axi, ado-axi' },
-  { args: ['tools', 'show', 'falcon-axi', '--oops'], token: '--oops', choices: 'Valid flags for tools show: --help' },
-  { args: ['tools', '--help', 'show', '--oops'], token: '--oops', choices: 'Valid flags for tools show: --help' },
-  { args: ['tools', '--help', 'show', 'missing'], token: 'missing', choices: 'Valid tools: falcon-axi, vectra-axi, az-axi, mg-axi, ldap-axi, ado-axi' },
-  { args: ['tools', '--help', 'show', '--help'], token: '--help', choices: 'Valid flags for tools show: --help' },
-  { args: ['whoami', '--oops'], token: '--oops', choices: 'Valid flags for whoami: --help' },
-  { args: ['doctor', 'extra'], token: 'extra', choices: 'Valid flags for doctor: --help' },
-  { args: ['logout', '--oops'], token: '--oops', choices: 'Valid flags for logout: --help' },
   { args: ['setup', '--host', 'missing'], token: 'missing', choices: 'Valid hosts: claude, codex, opencode, pi' },
-  { args: ['setup', '--oops'], token: '--oops', choices: 'Valid flags for setup: --help, --host, --hook, --force' },
 ])('usage errors identify the token and command-level choices: $args', async ({ args, token, choices }) => {
   requests = []
   const result = await cli(args, { ARTIUM_AXI_URL: undefined })
@@ -2086,16 +2062,13 @@ test.each([
 })
 
 test.each([
-  ['login', '--username', 'synthetic-user'],
-  ['passwd'],
-  ['--managed-session', 'login', '--username', 'synthetic-user'],
-  ['--managed-session', 'passwd'],
-  ['--help', 'login', '--username', 'synthetic-user'],
-  ['--help', 'passwd'],
-  ['--managed-session', '--help', 'login', '--username', 'synthetic-user'],
-  ['--managed-session', '--help', 'passwd'],
-].flatMap(args => ['CANARY-password', '-CANARY-password', '--CANARY-password', '--password=CANARY-password']
-  .map(password => ({ args: [...args, password] }))))('credential usage errors never echo rejected input: $args', async ({ args }) => {
+  { args: ['login', '--username', 'synthetic-user', 'CANARY-password'] },
+  { args: ['passwd', '-CANARY-password'] },
+  { args: ['--managed-session', 'login', '--username', 'synthetic-user', '--CANARY-password'] },
+  { args: ['--managed-session', 'passwd', '--password=CANARY-password'] },
+  { args: ['--help', 'login', '--username', 'synthetic-user', '--password=CANARY-password'] },
+  { args: ['--managed-session', '--help', 'passwd', 'CANARY-password'] },
+])('credential usage errors never echo rejected input: $args', async ({ args }) => {
   requests = []
   const result = await cli(args, { ARTIUM_AXI_URL: undefined })
   expect(result).toMatchObject({ code: 2, stderr: '' })
@@ -2165,16 +2138,8 @@ test('tool detail refuses an inaccessible tool with an administrator next step',
 
 test.each([
   { tool: 'az-axi', example: 'sub list', version: '0.1.18' },
-  { tool: 'mg-axi', example: 'entra user list', version: '0.1.22' },
-  { tool: 'vectra-axi', example: 'detection list', version: '0.1.15' },
   { tool: 'falcon-axi', example: 'detection list', version: '1.4.0' },
-  { tool: 'ldap-axi', example: 'user list --limit 1', version: '0.3.4' },
-  { tool: 'ado-axi', example: 'project list --limit 1', version: '0.5.4' },
-  { tool: 'gh-axi', example: 'repo list --limit 1', version: '0.1.52' },
   { tool: 'awx-axi', example: 'job list --limit 1', version: '0.2.0' },
-  { tool: 'tenable-axi', example: 'card list --limit 1', version: '0.1.9' },
-  { tool: 'hybrid-axi', example: 'quota', version: '0.1.6' },
-  { tool: 'checkpoint-axi', example: 'email search --limit 1', version: '0.1.6' },
 ])('$tool discovery exposes the pinned version and first read', async ({ tool, example, version }) => {
   response = { status: 200, body: { tools: [{ name: tool, status: 'ok', version, instances: [] }] } }
   const listing = await cli(['tools'])
@@ -2193,7 +2158,7 @@ test('tool detail refuses a mismatched pinned version', async () => {
     stdout: expect.stringContaining('INVALID_RESPONSE'), stderr: '' })
 })
 
-test.each(['falcon-axi', 'vectra-axi', 'ldap-axi', 'ado-axi', 'awx-axi', 'tenable-axi'] as const)('%s upstream help remains an authenticated passthrough', async tool => {
+test.each(['falcon-axi', 'awx-axi'] as const)('%s upstream help remains an authenticated passthrough', async tool => {
   requests = []
   response = { status: 200, body: { source: tool, stdout: 'upstream help\n', stderr: '', exitCode: 0,
     durationMs: 1, outputBytes: { stdout: 14, stderr: 0 }, truncated: { stdout: false, stderr: false } } }

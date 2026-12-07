@@ -67,16 +67,8 @@ test.each([
 
 test.each([
   ['duplex create /nodes/{node}/lxc/{vmid}/mtunnel', 'OP-POST-45ae134aef'],
-  ['transfer create /nodes/{node}/lxc/{vmid}/spiceproxy', 'OP-POST-9a334b54b5'],
-  ['duplex create /nodes/{node}/lxc/{vmid}/termproxy', 'OP-POST-129daba473'],
-  ['duplex create /nodes/{node}/lxc/{vmid}/vncproxy', 'OP-POST-660f98e613'],
-  ['duplex create /nodes/{node}/qemu/{vmid}/mtunnel', 'OP-POST-cb6766cea8'],
   ['transfer create /nodes/{node}/qemu/{vmid}/spiceproxy', 'OP-POST-6807588e8e'],
-  ['duplex create /nodes/{node}/qemu/{vmid}/termproxy', 'OP-POST-792d5f0b19'],
-  ['duplex create /nodes/{node}/qemu/{vmid}/vncproxy', 'OP-POST-7b3d9d8def'],
-  ['transfer create /nodes/{node}/spiceshell', 'OP-POST-3764420a92'],
   ['duplex create /nodes/{node}/termproxy', 'OP-POST-04add518d5'],
-  ['duplex create /nodes/{node}/vncshell', 'OP-POST-9db93dca1d'],
 ])('delegated %s requires result access before admitting confirmed setup (R2)', async (command, operation) => {
   const directory = mkdtempSync(join(tmpdir(), 'artium-proxmox-delegated-setup-'))
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })

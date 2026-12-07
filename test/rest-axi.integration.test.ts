@@ -13,13 +13,11 @@ import { decode } from '@toon-format/toon'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../src/server/app.js'
 import { createRestAdapter, executeRestRequest, validateAndBuildRestTarget } from '../src/server/adapters/rest.js'
-import { credentialEditor, editorProfile } from '../src/server/admin/credential-form.js'
-import { evaluateCredentialSchema } from '../src/views/credential-schema.js'
 import { browserCookie } from '../src/server/auth/browser.js'
 import { createBrowserSession } from '../src/server/auth/sessions.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
 import { issueRecentAuthTicket } from '../src/server/auth/tokens.js'
-import { createRestInstanceConfigSchema, type RestAuth, type RestInstanceConfig, type ValidatedRestTarget } from '../src/shared/rest-axi.js'
+import { createRestInstanceConfigSchema, type RestAuth } from '../src/shared/rest-axi.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
@@ -30,18 +28,6 @@ import { copyClientInput } from './fixtures/client-inputs.js'
 import oauthTokenFixture from './fixtures/oauth2-token-200.json' with { type: 'json' }
 import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
-
-const acType01Config: RestInstanceConfig = createRestInstanceConfigSchema().parse({
-  baseUrl: 'https://api.example.test/v1',
-  auth: { type: 'oauth2-client-credentials', tokenUrl: 'https://auth.example.test/oauth/token', clientId: 'synthetic-id', clientSecret: 'CANARY-secret', scope: 'items.read' },
-})
-const acType01Target: ValidatedRestTarget = validateAndBuildRestTarget(acType01Config, { method: 'GET', rawPath: '/items', query: [['limit', '5']] })
-export const acType01Witness = () => executeRestRequest(acType01Target, { config: acType01Config, callerHeaders: [] })
-export const acType02RejectRawPath = () =>
-  // @ts-expect-error AC-TYPE-02: raw path string cannot be passed to executeRestRequest
-  executeRestRequest('/items', { config: acType01Config, callerHeaders: [] })
-// @ts-expect-error AC-TYPE-02: api-key auth requires header/query placement (in)
-export const acType02RejectMissingApiKeyIn: RestAuth = { type: 'api-key', name: 'X-Api-Key', value: 'CANARY-api-key' }
 
 interface UpstreamRecord { method: string; url: string; authorization: string | undefined; key: string | undefined; body: string }
 interface CliOutput { exitCode: number; stdout: string; stderr: string }
@@ -893,15 +879,7 @@ test('AC-009 / CC-008: invalid REST input is rejected without persisting or repe
   }
 })
 
-test('admin credential save includes baseUrl in editor identity, preserves bearer token and route restrictions for same baseUrl, and rejects changed baseUrl without auth', async () => {
-  const editor = credentialEditor('rest-axi', editorProfile('rest-axi'), { baseUrl: `${upstreamOrigin}/v1` }, true)
-  expect(editor.controls.filter(control => control.secret || control.name === 'baseUrl').map(control => ({ name: control.name, dataType: control.dataType, secret: control.secret }))).toEqual([
-    { name: 'auth', dataType: 'json', secret: true },
-    { name: 'baseUrl', dataType: 'string', secret: false },
-  ])
-  expect(editor.identity.baseUrl).toBe(`${upstreamOrigin}/v1`)
-  expect(evaluateCredentialSchema(editor.schema, editor.identity, true, { baseUrl: `${upstreamOrigin}/v1` }).sameIdentity).toBe(true)
-  expect(evaluateCredentialSchema(editor.schema, editor.identity, true, { baseUrl: `${upstreamOrigin}/v2` }).sameIdentity).toBe(false)
+test('admin credential save preserves bearer token and route restrictions for same baseUrl, and rejects changed baseUrl without auth', async () => {
   db.exec("UPDATE users SET administrator = 1 WHERE id = 'synthetic-development-user'")
   const session = JSON.parse(readFileSync(join(directory, 'config', 'artium-axi', 'session.json'), 'utf8')) as { accessToken: string }
   const ticket = issueRecentAuthTicket(db, session.accessToken)

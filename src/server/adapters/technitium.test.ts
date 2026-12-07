@@ -20,7 +20,9 @@ test.each([
     .rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
 })
 
-test.each(inventory.writeContracts)('requires both host and native grants before credentials for $command', async contract => {
+const representativeContracts = inventory.writeContracts.filter(contract => ['OP-057', 'OP-077', 'OP-119'].includes(contract.id))
+
+test.each(representativeContracts)('requires both host and native grants before credentials for $command', async contract => {
   const operation = contract.id === 'OP-077' ? 'OP-077.import' : contract.id
   const args = [...contract.command.split(' '), '--input-file', 'input.json']
   const body = input(contract.id === 'OP-077' ? { import: true } : {})

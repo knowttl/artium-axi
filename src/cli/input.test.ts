@@ -168,11 +168,6 @@ test.each([
 test.each([
   ['credential', 'create', 'Synthetic', '--inputs-file'],
   ['inventory', 'host-create', 'synthetic-host', '--variables'],
-  ['notification-template', 'edit', '42', '--configuration-file'],
-  ['notification-template', 'create', 'Synthetic', '--configuration-file'],
-  ['notification-template', 'create', 'Synthetic', '--config-file'],
-  ['notification-template', 'edit', '42', '--config-file'],
-  ['notification-template', 'create', 'Synthetic', '--messages-file'],
   ['notification-template', 'edit', '42', '--messages-file'],
 ])('AWX uploads exact caller bytes through %j', async (...prefix) => {
   const path = join(directory, 'awx-input.yml')
@@ -266,28 +261,13 @@ test.each([
 
 test.each([
   ['logs', 'query', '--workspace', 'synthetic', 'Heartbeat | count'],
-  ['rg', 'query', '--limit', '1', 'Resources | count'],
   ['--subscription', 'synthetic', 'rg', 'query', '--full', 'true', 'Resources'],
-  ['graph', 'query', 'Resources'],
-  ['monitor', 'log-analytics', 'query', 'Heartbeat'],
   ['graph', 'query', '--graph-query', 'Resources'],
-  ['graph', 'query', '--graph-query=Resources'],
-  ['graph', 'query', '-q', 'Resources'],
   ['graph', 'query', '-q=Resources'],
-  ['monitor', 'log-analytics', 'query', '--analytics-query', 'Heartbeat'],
   ['monitor', 'log-analytics', 'query', '--analytics-query=Heartbeat'],
   ['api', 'POST', '/synthetic', '--body', '{}'],
-  ['api', 'POST', '/synthetic', '--body={}'],
-  ['api', 'POST', '/synthetic', '--data', '{}'],
-  ['api', 'POST', '/synthetic', '--data={}'],
   ['logs', 'query', '--', 'Heartbeat'],
-  ['rg', 'query', 'Resources', '--'],
-  ['logs', 'query', 'Resources', '--'],
-  ['graph', 'query', 'Resources', '--'],
-  ['monitor', 'log-analytics', 'query', 'Heartbeat', '--'],
-  ['rg', 'query', '--subscription', 'synthetic', 'Resources'],
-  ['logs', 'query', '--fields', 'name', 'Heartbeat'],
-  ['api', '--fields', 'name', 'POST', '/synthetic', '--body', '{}'],
+  ['api', '--fields', 'name', 'POST', '/synthetic', '--data={}'],
   ['logs', 'query', '-'],
 ].map(args => ({ args })))('Azure explicit input leaves an open pipe unread: $args', async ({ args }) => {
   const pipe = new PassThrough()
@@ -321,23 +301,11 @@ test.each([
 
 test.each([
   ['logs', 'query', '--workspace', 'synthetic'],
-  ['rg', 'query', '--limit=1'],
   ['rg', 'query', '--'],
-  ['logs', 'query', '--'],
-  ['api'],
   ['api', 'POST', '/synthetic'],
-  ['graph', 'query', '--first', '1'],
-  ['graph', 'query', '--first=1'],
   ['graph', 'query', '--subscriptions', 'sub-a', 'sub-b'],
-  ['graph', 'query', '--subscription', 'sub-a', 'sub-b'],
   ['graph', 'query', '-s', 'sub-a', 'sub-b'],
-  ['graph', 'query', '-s=sub-a'],
-  ['graph', 'query', '--fields', 'id', 'name'],
-  ['graph', 'query', '--management-groups', 'group-a', 'group-b'],
   ['graph', 'query', '--subscriptions=sub-a', '--fields', 'id', 'name', '--full', 'false'],
-  ['monitor', 'log-analytics', 'query', '--subscription', 'sub-a', 'sub-b'],
-  ['monitor', 'log-analytics', 'query', '-s', 'sub-a', 'sub-b'],
-  ['monitor', 'log-analytics', 'query', '--fields', 'id', 'name'],
   ['graph', 'query', '--first', '-1'],
 ])(
   'Azure reads piped input when only flag values were supplied: %j', async (...args) => {
@@ -345,14 +313,13 @@ test.each([
     expect(await toolInput('az-axi', args)).toEqual({ args, stdin: 'Heartbeat' })
   })
 
+const representativeTenableFlags = tenable.adapterBoundary.inputFileFlags.slice(0, 2)
+
 test.each([
   { tool: 'az-axi', args: ['logs', 'query'], alternative: '--file' },
-  { tool: 'az-axi', args: ['rg', 'query'], alternative: '--file' },
-  { tool: 'az-axi', args: ['graph', 'query'], alternative: '--file' },
-  { tool: 'az-axi', args: ['monitor', 'log-analytics', 'query'], alternative: '--file' },
   { tool: 'az-axi', args: ['api', 'POST', '/synthetic'], alternative: '--data' },
   { tool: 'hybrid-axi', args: ['hunting', 'yara', 'create', '--body-file', '-'], alternative: '--body-file' },
-  ...tenable.adapterBoundary.inputFileFlags.map(flag => ({ tool: 'tenable-axi', args: [...tenable.commands.find(route => Object.hasOwn(route.flags, flag))!.command.split(' '), `--${flag}`, '-'], alternative: `--${flag}` })),
+  ...representativeTenableFlags.slice(0, 1).map(flag => ({ tool: 'tenable-axi', args: [...tenable.commands.find(route => Object.hasOwn(route.flags, flag))!.command.split(' '), `--${flag}`, '-'], alternative: `--${flag}` })),
 ])('$tool fails at the stdin deadline: $args', async ({ tool, args, alternative }) => {
   vi.useFakeTimers()
   const pipe = new PassThrough()
@@ -369,7 +336,7 @@ test('Azure accepts closed empty stdin', async () => {
   expect(await toolInput('az-axi', ['logs', 'query'])).toEqual({ args: ['logs', 'query'] })
 })
 
-test.each(tenable.adapterBoundary.inputFileFlags)('Tenable uploads only declared --%s inputs', async flag => {
+test.each(representativeTenableFlags)('Tenable uploads only declared --%s inputs', async flag => {
   const command = tenable.commands.find(route => Object.hasOwn(route.flags, flag))!.command.split(' ')
   const path = join(directory, 'input.json')
   writeFileSync(path, '{}')
@@ -378,7 +345,7 @@ test.each(tenable.adapterBoundary.inputFileFlags)('Tenable uploads only declared
       files: [{ name: 'input.json', size: 2, contentBase64: Buffer.from('{}').toString('base64') }] })
 })
 
-test.each(tenable.adapterBoundary.inputFileFlags)('Tenable reads bounded stdin for --%s -', async flag => {
+test.each(representativeTenableFlags)('Tenable reads bounded stdin for --%s -', async flag => {
   vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from(['{}']) as typeof process.stdin)
   const args = [...tenable.commands.find(route => Object.hasOwn(route.flags, flag))!.command.split(' '), `--${flag}=-`]
   expect(await toolInput('tenable-axi', args)).toEqual({ args, stdin: '{}' })

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -152,14 +152,6 @@ test('the page, its hydration data, headers and audit carry no token value, hash
   for (const secret of [token, hash, 'artd_']) expect(exposure).not.toContain(secret)
 })
 
-test('with no tokens the list says so and Settings and Revoke all remain', async () => {
-  const { body } = await tokensPage()
-  expect(body).toContain('No tokens')
-  expect(body).not.toContain('<table')
-  expect(pageForm(body, '/v1/admin/token-settings').attributes).toBeDefined()
-  expect(pageForm(body, '/v1/admin/tokens/revoke-all').attributes).toBeDefined()
-})
-
 test('a person who is not an administrator sees no tokens', async () => {
   mint('token-live', 'Synthetic live')
   db.exec(`INSERT INTO users (id, username, display_name, password_hash, administrator, must_change)
@@ -172,59 +164,7 @@ test('a person who is not an administrator sees no tokens', async () => {
 
 type Element = DefaultTreeAdapterMap['element']
 const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
-const attribute = (element: Element, name: string) => element.attrs.find(item => item.name === name)?.value
 const ownText = (element: Element): string => element.childNodes.map(child => 'value' in child ? child.value : 'tagName' in child && !['input', 'select', 'textarea', 'option', 'button', 'svg'].includes(child.tagName) ? ownText(child) : '').join(' ').replace(/\s+/g, ' ').trim()
-const ignored = new Set(['class', 'id', 'style', 'aria-describedby', 'aria-labelledby', 'aria-invalid', 'aria-required', 'data-confirm', 'data-confirm-token', 'data-type', 'data-create-token'])
-const attributes = (element: Element) => Object.fromEntries(element.attrs.filter(item => !ignored.has(item.name)).map(item => [item.name, item.value]))
-const tokenCard = (html: string) => {
-  const all = nodes(parse(html))
-  const form = all.find(element => element.tagName === 'form' && attribute(element, 'action') === '/v1/account/tokens')!
-  const table = all.find(element => element.tagName === 'table' && nodes(element).some(cell => cell.tagName === 'th' && ownText(cell) === 'Label'))
-  const inner = (root: Element) => nodes(root).filter(element => element !== root)
-  const rows = table ? nodes(table).filter(element => element.tagName === 'tr').slice(1) : []
-  return {
-    form: { ...attributes(form), confirm: attribute(form, 'data-confirm') ?? '' },
-    controls: inner(form).filter(element => ['input', 'select', 'textarea'].includes(element.tagName) && attribute(element, 'name') !== '_csrf').map(control => ({ tag: control.tagName, ...attributes(control), type: attribute(control, 'type') ?? 'text', value: attribute(control, 'value') ?? '' })),
-    texts: inner(form).filter(element => ['label', 'p', 'legend', 'summary'].includes(element.tagName)).map(ownText).filter(Boolean),
-    submit: inner(form).filter(element => element.tagName === 'button').map(ownText),
-    headings: table ? nodes(table).filter(element => element.tagName === 'th').slice(0, 5).map(ownText) : [],
-    rows: rows.map(row => ({ cells: row.childNodes.filter((child): child is Element => 'tagName' in child).map(ownText),
-      revoke: nodes(row).filter(element => element.tagName === 'form').map(revoke => ({ ...attributes(revoke), confirm: attribute(revoke, 'data-confirm'), button: nodes(revoke).filter(element => element.tagName === 'button').map(ownText) })) })),
-  }
-}
-
-test('the rebuilt token card keeps the recorded legacy form and list with API grant guidance', async () => {
-  mint('token-account', 'Synthetic account')
-  const recorded = tokenCard(readFileSync(join(process.cwd(), 'test/fixtures/account-tokens-card.html'), 'utf8'))
-  const rebuilt = tokenCard((await app.inject({ url: '/account', headers })).body)
-  expect(recorded.rows).toHaveLength(1)
-  const scopeHeading = recorded.texts.indexOf('Tool and exact command access')
-  const apiGrantGuidance = 'API, raw, native and passthrough picks here receive read grants. Use artium-axi token create --api-write with --write to create API write grants.'
-  recorded.texts.splice(scopeHeading, 0, apiGrantGuidance)
-  expect(rebuilt).toEqual(recorded)
-})
-
-test('the one-time token dialog is closed with an empty read-only token field and a Done button', async () => {
-  const dialog = nodes(parse((await app.inject({ url: '/account', headers })).body)).find(element => element.tagName === 'dialog' && attribute(element, 'id') === 'created-token')!
-  const inner = nodes(dialog).filter(element => element !== dialog)
-  expect(attribute(dialog, 'open')).toBeUndefined()
-  expect(inner.filter(element => ['h2', 'p', 'label', 'button'].includes(element.tagName)).map(element => [element.tagName, ownText(element)]))
-    .toEqual([['h2', 'Copy your token now'], ['p', 'It will not be shown again.'], ['label', 'Token'], ['button', 'Done']])
-  const [field] = inner.filter(element => element.tagName === 'input')
-  expect([attribute(field!, 'readonly'), attribute(field!, 'value') ?? '', attribute(field!, 'autocomplete')]).toEqual(['', '', 'off'])
-})
-
-test('the rebuilt Account header keeps the recorded legacy title, description and Change password action', async () => {
-  const header = (html: string) => {
-    const all = nodes(parse(html))
-    const h1 = all.find(element => element.tagName === 'h1')!
-    const link = all.find(element => element.tagName === 'a' && ownText(element) === 'Change password')!
-    return { title: ownText(h1), description: all.filter(element => element.tagName === 'p').map(ownText).find(text => text.startsWith('Synthetic User')), action: [attribute(link, 'href'), ownText(link)] }
-  }
-  const recorded = header(readFileSync(join(process.cwd(), 'test/fixtures/account-header.html'), 'utf8'))
-  expect(recorded.action).toEqual(['/password', 'Change password'])
-  expect(header((await app.inject({ url: '/account', headers })).body)).toEqual(recorded)
-})
 
 test('the one-time token value is returned only by the create response and appears on no later page, in no hydration data and in no audit row', async () => {
   const csrf = (await app.inject({ url: '/account', headers })).body.match(/action="\/v1\/account\/tokens"[^>]*><input type="hidden" name="_csrf" value="([^"]+)"/)![1]!

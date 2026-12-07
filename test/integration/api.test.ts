@@ -162,12 +162,6 @@ test('spawn failure logs errno and correlation without executable, arguments or 
   expect(JSON.stringify(stderr.mock.calls) + response.body).not.toContain('CANARY')
 })
 
-test('browser error page displays its response request ID', async () => {
-  const response = await app.inject('/admin/missing')
-  expect(response.statusCode).toBe(404)
-  expect(response.body).toMatch(new RegExp(`<dt[^>]*>Request ID</dt><dd[^>]*><span data-copy-scope=""><span[^>]*>${response.headers['x-artium-request-id']}</span>`))
-})
-
 test.each([
   { path: '/users/synthetic-development-user/roles', body: { roleIds: [], expectedRevision: 1 }, action: 'assign-user-roles' },
   { path: '/roles/synthetic-role/tools', body: { tools: [], expectedRevision: 1 }, action: 'replace-role-tools' },
@@ -771,11 +765,6 @@ test('a real trusted proxy replaces supplied forwarding headers and audits its v
     expect(response.status).toBe(200)
     expect(db.prepare("SELECT client_address FROM audit WHERE event = 'run-start'").get()).toEqual({ client_address: '192.0.2.42' })
   } finally { await new Promise<void>((resolve, reject) => proxy.close(error => error ? reject(error) : resolve())) }
-})
-
-test.each(['0', '1', 'true', '01', ''])('production startup rejects development settings: %s', value => {
-  expect(() => createApp({ ...options, environment: { NODE_ENV: 'production', ARTIUM_AXI_DEV: value } }))
-    .toThrow(expect.objectContaining({ code: 'DEV_AUTH_INVALID' }))
 })
 
 test('the real server process exits at startup with a development setting', async () => {

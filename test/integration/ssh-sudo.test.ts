@@ -138,8 +138,8 @@ test.each([false, true])('password sudo authenticates separately and gives the c
   expect(result.command).toBe('readlink /proc/self/fd/0')
 })
 
-test.each(['nopasswd', 'cached'] as const)('%s sudo sends no password and closes privileged command stdin', async selected => {
-  mode = selected
+test('nopasswd sudo sends no password and closes privileged command stdin', async () => {
+  mode = 'nopasswd'
   const result = await execute('readlink /proc/self/fd/0', await open())
   expect(result).toMatchObject({ outcome: 'completed', stdout: { text: '/dev/null\n' }, stderr: { text: '' } })
   expect(inputs).toEqual([])

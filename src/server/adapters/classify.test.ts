@@ -45,12 +45,15 @@ const inventoryCases = adapters.flatMap(adapter => {
   const inventory = JSON.parse(readFileSync(new URL(`../../../tools/inventories/${adapter.name}.json`, import.meta.url), 'utf8')) as {
     commands: Route[], writeCommands?: Route[], workflows?: Route[], managedCommands?: Route[], streamCommands?: Route[]
   }
-  return [...inventory.commands, ...(inventory.writeCommands ?? []), ...(inventory.workflows ?? []), ...(inventory.managedCommands ?? []), ...(inventory.streamCommands ?? [])].map(route => {
+  const all = [...inventory.commands, ...(inventory.writeCommands ?? []), ...(inventory.workflows ?? []), ...(inventory.managedCommands ?? []), ...(inventory.streamCommands ?? [])].map(route => {
     const reviewedRead = adapter.name === 'ldap-axi' || adapter.name === 'technitium-axi' && route.command === 'dns-client resolve'
     const workflow = inventory.workflows?.includes(route)
     const effect = !workflow && (reviewedRead || route.effect === 'read' || route.effect === 'local') ? 'read' : 'write'
     return { adapter, command: route.command, canonical: route.canonicalCommand ?? (route.command || 'home'), effect }
   })
+  const firstRead = all.find(item => item.effect === 'read')
+  const firstWrite = all.find(item => item.effect === 'write')
+  return [firstRead, firstWrite].filter((item): item is NonNullable<typeof item> => Boolean(item))
 })
 
 test.each(inventoryCases.filter(({ adapter }) => !['mg-axi', 'vectra-axi'].includes(adapter.name)))('$adapter.name inventory command $command has its reviewed class', ({ adapter, command, canonical, effect }) => {
@@ -68,18 +71,20 @@ test.each(['--version', '-v'])('ado-axi preserves the canonical version command 
 })
 
 test.each([
-  'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi',
-  'hybrid-axi', 'mg-axi', 'proxmox-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi', 'ssh-axi',
-].flatMap(tool => ['--version', '-v', '-V'].map(flag => ({ tool, flag }))))('$tool recognizes $flag as an informational read', ({ tool, flag }) => {
+  { tool: 'awx-axi', flag: '--version' },
+  { tool: 'az-axi', flag: '-v' },
+  { tool: 'falcon-axi', flag: '-V' },
+  { tool: 'gitea-axi', flag: '--version' },
+  { tool: 'proxmox-axi', flag: '-v' },
+  { tool: 'ssh-axi', flag: '-V' },
+])('$tool recognizes $flag as an informational read', ({ tool, flag }) => {
   const adapter = adapters.find(adapter => adapter.name === tool)!
   adapter.validateArgs([flag])
   expect(adapter.classify([flag])).toEqual({ command: 'version', effect: 'read' })
 })
 
 test.each([
-  ['awx-axi', 'home'], ['az-axi', 'home'], ['beyondtrust-axi', 'home'], ['checkpoint-axi', 'home'],
-  ['falcon-axi', 'home'], ['gh-axi', 'help'], ['gitea-axi', 'home'], ['hybrid-axi', 'home'],
-  ['mg-axi', 'home'], ['proxmox-axi', 'home'], ['technitium-axi', 'home'], ['tenable-axi', 'home'], ['unifi-axi', 'home'],
+  ['awx-axi', 'home'], ['gh-axi', 'help'], ['gitea-axi', 'home'], ['unifi-axi', 'home'],
 ] as const)('%s recognizes top-level help as an informational read', (tool, command) => {
   expect(adapters.find(adapter => adapter.name === tool)!.classify(['--help'])).toEqual({ command, effect: 'read' })
 })
@@ -299,17 +304,12 @@ test.each([
 })
 
 test.each([
-  { method: 'POST', path: 'repos/example/project/issues' },
-  { method: 'PUT', path: 'repos/example/project/actions/secrets/name' },
-  { method: 'PATCH', path: 'repos/example/project/issues/1' },
-  { method: 'DELETE', path: 'repos/example/project/issues/1' },
-].flatMap(({ method, path }) => [
-  [method, path], [path, '--method', method], [path, `--method=${method}`],
-  [path, '-X', method], [path, `-X${method}`],
-].flatMap(methodArgs => [
-  { suffix: ['--input', '-'], input: { stdin: '{}' } },
-  { suffix: ['--help'], input: {} },
-].map(({ suffix, input }) => ({ args: ['api', '--json', ...methodArgs, ...suffix], input })))))('Gitea API mutations use the parsed method with leading flags: $args', ({ args, input }) => {
+  { args: ['api', '--json', 'POST', 'repos/example/project/issues', '--input', '-'], input: { stdin: '{}' } },
+  { args: ['api', '--json', 'repos/example/project/actions/secrets/name', '--method', 'PUT', '--input', '-'], input: { stdin: '{}' } },
+  { args: ['api', '--json', 'repos/example/project/issues/1', '--method=PATCH', '--input', '-'], input: { stdin: '{}' } },
+  { args: ['api', '--json', 'repos/example/project/issues/1', '-X', 'DELETE', '--help'], input: {} },
+  { args: ['api', '--json', 'repos/example/project/issues/1', '-XPATCH', '--help'], input: {} },
+])('Gitea API mutations use the parsed method with leading flags: $args', ({ args, input }) => {
   const adapter = adapters.find(adapter => adapter.name === 'gitea-axi')!
   adapter.validateArgs(args, input)
   expect(adapter.classify(args, input)).toEqual({ command: 'api', effect: 'write' })

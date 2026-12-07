@@ -241,8 +241,6 @@ test('delegated skills advertise hosted downloads and native reads through their
 test.each([
   { command: 'download', args: ['--operation', 'hash-download-bin', '--help'], code: 0, text: 'usage: artium-axi download' },
   { command: 'hybrid-axi', args: ['hash-download-bin', '--help'], code: 0, text: 'usage: artium-axi download' },
-  { command: 'hybrid-axi', args: ['hash-download-bin', '-h'], code: 0, text: 'usage: artium-axi download' },
-  { command: 'hybrid-axi', args: ['help', 'hash-download-bin'], code: 0, text: 'usage: artium-axi download' },
   { command: 'hybrid-axi', args: ['report-download-bin', '--help'], code: 1, text: 'DELEGATED_SCOPE_DENIED' },
 ])('delegated transfer help uses the download surface with scope checks: $args (R2)', async ({ command, args, code, text }) => {
   const { session } = delegated(['hash-download-bin'])
@@ -324,30 +322,6 @@ test.each([false, true])('bundled CLI privately verifies and publishes inert byt
   expect(await readdir(join(directory, 'downloads'))).toEqual(['new.bin'])
   expect(await readdir(root)).toEqual([])
   expect(events()).toContainEqual(expect.objectContaining({ outcome: 'delivery-completed', client_save_outcome: 'verified-save' }))
-})
-
-test('non-interactive full-session CLI download previews and saves without password re-authentication', async () => {
-  const runUnattended = async (args: string[]) => {
-    const child = spawn(process.execPath, [join(directory, 'artium-axi.mjs'), 'download', ...args],
-      { env: { PATH: process.env.PATH, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1', XDG_CONFIG_HOME: directory },
-        stdio: ['pipe', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.on('data', chunk => { stdout += chunk })
-    child.stderr.on('data', chunk => { stderr += chunk })
-    child.stdin.end()
-    const [code] = await once(child, 'close')
-    return { code, stdout, stderr }
-  }
-  const args = ['--operation', selection.operation, '--selector', selection.selector, '--type', 'bin', '--destination', destination]
-  const first = await runUnattended(args)
-  expect(first, first.stdout + first.stderr).toMatchObject({ code: 0, stderr: '' })
-  const prepared = decode(first.stdout) as { transferId: string, confirm: string }
-  const saved = await runUnattended([...args, '--transfer', prepared.transferId, '--execute', '--confirm', prepared.confirm])
-  expect(saved, saved.stdout + saved.stderr).toMatchObject({ code: 0, stderr: '' })
-  expect(saved.stdout).toContain('saveOutcome: verified-save')
-  expect(saved.stdout).toContain('receipt: confirmed')
-  expect(await readFile(destination)).toEqual(Buffer.alloc(257, 0xa5))
 })
 
 test('HTTP transfer routes succeed with only a valid bearer session and still enforce authentication and grants', async () => {

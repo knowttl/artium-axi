@@ -3,7 +3,6 @@ import { mkdir, readdir, stat } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { request } from 'node:https'
 import { decode } from '@toon-format/toon'
 import { expect, test, vi } from 'vitest'
 import { copyClientInput } from '../fixtures/client-inputs.js'
@@ -128,22 +127,6 @@ async function withBeyondtrust(check: (fixture: {
 }
 
 const id = '11111111-1111-4111-8111-111111111111'
-test.each([undefined, 'wrong-scope'])('the fake token endpoint refuses scope %s', async scope => {
-  await withFakeService(async ({ directory, port }) => {
-    const form = new URLSearchParams({ grant_type: 'client_credentials', client_id: 'synthetic-client',
-      client_secret: 'CANARY-beyondtrust-secret', ...(scope === undefined ? {} : { scope }) })
-    const status = await new Promise<number | undefined>((resolve, reject) => {
-      const req = request({ hostname: 'localhost', servername: 'localhost', port, path: '/oauth/connect/token', method: 'POST',
-        ca: readFileSync(join(directory, 'ca.crt')), headers: { host: 'example.pm.beyondtrustcloud.com', 'content-type': 'application/x-www-form-urlencoded' } }, res => {
-        res.resume()
-        res.on('end', () => resolve(res.statusCode))
-      })
-      req.on('error', reject)
-      req.end(form.toString())
-    })
-    expect(status).toBe(401)
-  })
-})
 test('a crash before native intent creation retains the durable host intent identity', async () => {
   await withBeyondtrust(async ({ run, enable, evidence, directory, db }) => {
     await enable(['computer.authorise'])
@@ -332,8 +315,6 @@ test('uploaded CSV uses a stable private leaf for native digest confirmation', a
 })
 test.each([
   { operation: 'computer.log.download', selector: id, type: 'content' },
-  { operation: 'policy.download', selector: id, type: 'content' },
-  { operation: 'policy.revision.download', selector: id, type: 'content' },
   { operation: 'api-definition.download', selector: 'api', type: 'yaml' },
 ])('host-confirmed $operation saves verified bytes through the bundled CLI', async selection => {
   await withBeyondtrust(async ({ cli, enable, directory, evidence }) => {

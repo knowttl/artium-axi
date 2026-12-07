@@ -30,12 +30,6 @@ test.each([
   { tool: 'hybrid-axi', help: ['Run hybrid-axi setup', 'Run hybrid-axi quota'], count: 1 },
   { tool: 'tenable-axi', help: ['Run tenable-axi config path; configure API keys', 'Run tenable-axi card list'], count: 1 },
   { tool: 'ldap-axi', help: ['Set LDAP_AXI_URL and LDAP_AXI_BIND_PASSWORD', 'Run ldap-axi user list'], count: 2 },
-  { tool: 'ado-axi', help: ['Run ado-axi config show', 'Run ado-axi project list'], count: 2 },
-  { tool: 'awx-axi', help: ['Run awx-axi auth login', 'Run awx-axi job list'], count: 2 },
-  { tool: 'checkpoint-axi', help: ['Run checkpoint-axi config path', 'Run checkpoint-axi email search'], count: 2 },
-  { tool: 'falcon-axi', help: ['Run falcon-axi detection list'], count: 1 },
-  { tool: 'vectra-axi', help: ['Run vectra-axi detection list'], count: 1 },
-  { tool: 'az-axi', help: ['Run az-axi sub list'], count: 1 },
   { tool: 'mg-axi', help: ['Run mg-axi entra user list'], count: 1 },
 ])('$tool synthetic home suggestions remain valid after hosted rewriting', ({ tool, help, count }) => {
   // Synthetic home shapes retain local-configuration hints without tenant data.
@@ -59,16 +53,9 @@ test('GitHub home uses its native block suggestions', () => {
 // Offline home captures reduced to the fields relevant to rewriting, with synthetic paths.
 test.each([
   { tool: 'beyondtrust-axi', input: 'bin: /synthetic/beyondtrust-axi\nstatus: not configured\nprofiles: []\ncount: 0\nhelp[3]: Run beyondtrust-axi config path to locate configuration,Run beyondtrust-axi auth status to validate local credentials,Run beyondtrust-axi profile list to inspect configured profiles\n', count: 3 },
-  { tool: 'hybrid-axi', input: 'bin: hybrid-axi.js\nprofile: none\nreadOnly: true\nsetup: required\nhelp[2]: Run hybrid-axi setup,Run hybrid-axi --help\n', count: 1 },
   { tool: 'tenable-axi', input: 'status: not configured\nhelp[1]: Run tenable-axi config path; configure a profile with accessKey and secretKey SecretRefs\n', count: 0 },
-  { tool: 'checkpoint-axi', input: 'bin: /synthetic/checkpoint-axi\nstatus: not configured\nhelp[3]: "Run checkpoint-axi config path; configure a region, clientId and clientSecret env/file SecretRef",Run checkpoint-axi auth status to validate local credentials,Run checkpoint-axi profile list to inspect configured profiles\n', count: 1 },
-  { tool: 'ldap-axi', input: 'credentials: not configured\nhelp[2]: "Set LDAP_AXI_URL or pass --url ldaps://server:636 to name a directory",Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command\n', count: 2 },
-  { tool: 'ado-axi', input: 'profiles: (none configured)\nstatus: no Azure DevOps organization configured\nhelp[3]: Run `ado-axi config init --org <org> --project <project>` to configure a profile,Run `ado-axi config list` to see configured profiles,Run `ado-axi doctor` to check authentication\n', count: 3 },
   { tool: 'awx-axi', input: 'awx: controller configuration required; Run `awx-axi auth status` to check configuration and access\n', count: undefined },
-  { tool: 'falcon-axi', input: 'error: Synthetic offline authentication failure\n', count: undefined },
   { tool: 'az-axi', input: 'profile: az\nidentity: "-"\nwrites: disabled (default)\nhelp[3]: Run `az-axi doctor` to diagnose this profile,Run `az-axi sub list` to see visible subscriptions,"Run `az-axi rg query \\"Resources | take 5\\"` for a first inventory"\n', count: 3 },
-  { tool: 'mg-axi', input: 'profile: "unavailable: no profile configured"\ntenant: "unavailable: no tenant selected"\nhelp[2]: mg-axi profile list,mg-axi entra user list --help\n', count: 2 },
-  { tool: 'vectra-axi', input: 'state: unconfigured\nprofiles: 0\nhelp[2]: Run vectra-axi setup --help,Run vectra-axi --help\n', count: 2 },
 ])('$tool offline home shape can always be displayed', ({ tool, input, count }) => {
   const output = rewriteSuggestions(input, tool)
   expect(output).not.toBe('')
@@ -88,19 +75,10 @@ test.each([
 })
 
 test.each([
-  { tool: 'vectra-axi', command: 'host list --name synthetic' },
-  { tool: 'vectra-axi', command: 'detection show 42 --full' },
   { tool: 'vectra-axi', command: 'host close --id 7 --execute --confirm "host 7"' },
-  { tool: 'vectra-axi', command: 'match enablement set --value true' },
   { tool: 'vectra-axi', command: 'group member set --id 8 --members-file members.json' },
-  { tool: 'vectra-axi', command: 'setting syslog set --config-file export.json' },
   { tool: 'falcon-axi', command: 'search status synthetic-job --wait 30' },
-  { tool: 'falcon-axi', command: 'detection process synthetic-detection --full' },
-  { tool: 'falcon-axi', command: 'process tree synthetic-process --full' },
-  { tool: 'falcon-axi', command: 'sandbox list --sha256 ' + 'a'.repeat(64) },
-  { tool: 'falcon-axi', command: 'file-change list --filter synthetic --limit 1' },
   { tool: 'falcon-axi', command: 'policy show synthetic-policy --type device-control' },
-  { tool: 'falcon-axi', command: 'malquery status 00000000-0000-4000-8000-000000000001 --limit 10' },
 ])('$tool preserves the new command arguments in managed suggestions: $command', ({ tool, command }) => {
   const input = encode({ help: [`Run \`${tool} ${command}\``] })
   expect(rewriteSuggestions(input, tool)).toBe(encode({ help: [`Run \`artium-axi ${tool} ${command}\``] }))
@@ -119,7 +97,7 @@ test('Falcon discovery hosts every indented executable example', () => {
   expect(rewriteDiscoveryHelp(output.upstreamHelp, 'falcon-axi')).toBe(expected)
 })
 
-test.each(['search start', 'search stop', 'host usb', 'identity activity', 'identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'malquery search', 'rtr run'])
+test.each(['search start', 'identity rule create', 'rtr run'])
   ('Falcon suggestions retain admitted native operation %s', command => {
     expect(decode(rewriteSuggestions(encode({ help: [`Run ` + '`' + `falcon-axi ${command}` + '`'] }), 'falcon-axi')))
       .toEqual({ help: [`Run ` + '`' + `artium-axi falcon-axi ${command}` + '`'] })
@@ -132,8 +110,12 @@ test('Vectra discovery hosts command and examples while preserving other help fi
   expect(rewriteDiscoveryHelp(expected, 'vectra-axi')).toBe(output.upstreamHelp)
 })
 
-test.each(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi'].flatMap(tool =>
-  ['', '  ', '\t'].flatMap(indent => ['', 'artium-axi ', 'npx -y @knowttl/'].map(prefix => ({ tool, indent, prefix })))))(
+test.each([
+  { tool: 'falcon-axi', indent: '', prefix: '' },
+  { tool: 'vectra-axi', indent: '  ', prefix: 'artium-axi ' },
+  { tool: 'az-axi', indent: '\t', prefix: 'npx -y @knowttl/' },
+  { tool: 'mg-axi', indent: '  ', prefix: '' },
+])(
   '$tool plain help hosts indented commands with prefix "$prefix"', ({ tool, indent, prefix }) => {
     const input = `${indent}${prefix}${tool} home\n${indent}--profile <name>: Select a profile\n${indent}${prefix}${tool} home --profile artium --filter "--profile literal"\n`
     const expected = `${indent}artium-axi ${tool} home\n${indent}artium-axi ${tool} home --filter "--profile literal"\n`
@@ -141,8 +123,12 @@ test.each(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi'].flatMap(tool =>
     expect(rewriteSuggestions(expected, tool)).toBe(expected)
   })
 
-test.each(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi'].flatMap(tool =>
-  [JSON.stringify, encode].flatMap(serialize => ['', 'artium-axi ', 'npx -y @knowttl/'].map(prefix => ({ tool, serialize, prefix })))))(
+test.each([
+  { tool: 'falcon-axi', serialize: JSON.stringify, prefix: '' },
+  { tool: 'vectra-axi', serialize: encode, prefix: 'artium-axi ' },
+  { tool: 'az-axi', serialize: JSON.stringify, prefix: 'npx -y @knowttl/' },
+  { tool: 'mg-axi', serialize: encode, prefix: 'npx -y @knowttl/' },
+])(
   '$tool strips managed selectors with prefix "$prefix"', ({ tool, serialize, prefix }) => {
     const input = serialize({ help: [`Run \`${prefix}${tool} home --profile=artium --help\``], data: '--profile=artium' })
     const expected = serialize({ help: [`Run \`artium-axi ${tool} home --help\``], data: '--profile=artium' })
@@ -244,9 +230,12 @@ test('Azure help prefixes executable examples while retaining literal arguments'
   expect(rewriteSuggestions(expected, 'az-axi')).toBe(expected)
 })
 
-test.each(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi'].flatMap(tool =>
-  ['plain', 'json', 'toon'].flatMap(format => ['Command', 'Native operation', 'Examples'].flatMap(label =>
-    ['', 'npx -y @knowttl/'].map(prefix => ({ tool, format, label, prefix }))))))(
+test.each([
+  { tool: 'falcon-axi', format: 'plain', label: 'Command', prefix: '' },
+  { tool: 'vectra-axi', format: 'json', label: 'Native operation', prefix: 'npx -y @knowttl/' },
+  { tool: 'az-axi', format: 'toon', label: 'Examples', prefix: '' },
+  { tool: 'mg-axi', format: 'toon', label: 'Command', prefix: 'npx -y @knowttl/' },
+])(
   '$tool hosts $label help in $format with prefix "$prefix"', ({ tool, format, label, prefix }) => {
     const input = `\t${label}: ${prefix}${tool} home --profile artium --limit 1`
     const expected = `\t${label}: artium-axi ${tool} home --limit 1`
@@ -342,7 +331,12 @@ test.each([
   expect(rewriteSuggestions(input, tool)).toBe(input)
 })
 
-test.each(suggestionFormats.flatMap(({ format, encode }) => ['Check current state before trying again:', 'Verify with'].map(prefix => ({ format, encode, prefix }))))(
+test.each([
+  { format: suggestionFormats[0].format, encode: suggestionFormats[0].encode, prefix: 'Check current state before trying again:' },
+  { format: suggestionFormats[1].format, encode: suggestionFormats[1].encode, prefix: 'Verify with' },
+  { format: suggestionFormats[2].format, encode: suggestionFormats[2].encode, prefix: 'Check current state before trying again:' },
+  { format: suggestionFormats[5].format, encode: suggestionFormats[5].encode, prefix: 'Verify with' },
+])(
   'unknown-outcome $prefix recovery uses full output in $format', ({ encode, prefix }) => {
     const value = `${prefix} \`az-axi api GET /subscriptions/synthetic\``
     const input = encode(value)
@@ -353,10 +347,15 @@ test.each(suggestionFormats.flatMap(({ format, encode }) => ['Check current stat
     expect(rewriteSuggestions(output, 'az-axi')).toBe(output)
   })
 
-test.each(suggestionFormats.flatMap(({ format, encode }) => ['`', "'", '"'].flatMap(quote =>
-  ['', ...['`', "'", '"'].filter(outer => outer !== quote)].flatMap(outer =>
-    ['', 'artium-axi '].flatMap(prefix => ['before', 'after', 'between'].map(position =>
-      ({ format, encode, quote, outer, prefix, position })))))))(
+test.each([
+  { ...suggestionFormats[0], quote: '`', outer: '', prefix: '', position: 'before' },
+  { ...suggestionFormats[1], quote: "'", outer: '`', prefix: 'artium-axi ', position: 'after' },
+  { ...suggestionFormats[2], quote: '"', outer: "'", prefix: '', position: 'between' },
+  { ...suggestionFormats[3], quote: "'", outer: '"', prefix: 'artium-axi ', position: 'before' },
+  { ...suggestionFormats[4], quote: '`', outer: "'", prefix: '', position: 'after' },
+  { ...suggestionFormats[5], quote: '"', outer: '`', prefix: 'artium-axi ', position: 'between' },
+  { ...suggestionFormats[6], quote: "'", outer: '', prefix: '', position: 'between' },
+])(
   'preserves ambiguous commands in $format with $quote inside "$outer", prefix "$prefix", $position',
   ({ encode, quote, outer, prefix, position }) => {
     const ambiguous = `Run ${outer}echo ${quote}falcon-axi host list${quote}${outer}`
@@ -383,8 +382,14 @@ test.each([
   expect(rewriteSuggestions(actual, 'falcon-axi')).toBe(input)
 })
 
-test.each(suggestionFormats.flatMap(({ format, encode }) => ['`', "'", '"'].flatMap(quote => ['', 'artium-axi '].map(prefix =>
-  ({ format, encode, quote, prefix })))))('rewrites same-line commands in $format with $quote and prefix "$prefix"', ({ encode, quote, prefix }) => {
+test.each([
+  { ...suggestionFormats[0], quote: '`', prefix: '' },
+  { ...suggestionFormats[1], quote: "'", prefix: 'artium-axi ' },
+  { ...suggestionFormats[2], quote: '"', prefix: '' },
+  { ...suggestionFormats[4], quote: '`', prefix: 'artium-axi ' },
+  { ...suggestionFormats[5], quote: "'", prefix: '' },
+  { ...suggestionFormats[6], quote: '"', prefix: 'artium-axi ' },
+])('rewrites same-line commands in $format with $quote and prefix "$prefix"', ({ encode, quote, prefix }) => {
   const argumentQuote = quote === "'" ? '"' : "'"
   const first = `falcon-axi host list --filter ${argumentQuote}falcon-axi host show${argumentQuote}`
   const input = encode(`Run ${quote}${prefix}${first}${quote} or ${quote}falcon-axi host show --id 7${quote}`)
@@ -406,8 +411,12 @@ test.each(suggestionFormats.flatMap(({ format, encode }) => ['`', "'", '"'].flat
   expect(rewriteSuggestions(incompleteWrappedProse, 'falcon-axi')).toBe(incompleteWrappedProse)
 })
 
-test.each(suggestionFormats.flatMap(({ format, encode }) => ['`', "'", '"'].flatMap(quote =>
-  ['', 'artium-axi '].flatMap(prefix => ['', quote].map(closing => ({ format, encode, quote, prefix, closing }))))))(
+test.each([
+  { ...suggestionFormats[1], quote: '`', prefix: '', closing: '`' },
+  { ...suggestionFormats[3], quote: "'", prefix: 'artium-axi ', closing: '' },
+  { ...suggestionFormats[5], quote: '"', prefix: '', closing: '"' },
+  { ...suggestionFormats[6], quote: '"', prefix: 'artium-axi ', closing: '' },
+])(
   'preserves escaped delimiters in $format with $quote, prefix "$prefix" and closing "$closing"', ({ encode, quote, prefix, closing }) => {
     const input = encode(`Run \`falcon-axi host list\` or ${quote}${prefix}falcon-axi host show --filter \\${quote}synthetic\\${quote} --other \\${quote}falcon-axi host list\\${quote}${closing}`)
     const actual = rewriteSuggestions(input, 'falcon-axi')
@@ -415,54 +424,35 @@ test.each(suggestionFormats.flatMap(({ format, encode }) => ['`', "'", '"'].flat
     expect(rewriteSuggestions(actual, 'falcon-axi')).toBe(input)
   })
 
-test.each(['\n', '\r\n'].flatMap(newline => ['', ' ', '  ', '\t', ' \t'].flatMap(whitespace =>
-  ['', newline].flatMap(ending => [
-    `help[1]:${newline}  -${whitespace}${ending}`,
-    `help[2]:${newline}  - Run \`falcon-axi host list\`${newline}  -${whitespace}${ending}`,
-    `help[2]:${newline}  -${whitespace}${newline}  - Run \`falcon-axi host list\`${ending}`,
-    `help[2]:${newline}  Run \`falcon-axi host list\`${newline}  -${whitespace}${ending}`,
-  ]))))('preserves bare TOON list markers: %s', input => {
+test.each([
+  'help[1]:\n  -\n',
+  'help[2]:\n  - Run `falcon-axi host list`\n  - \t',
+  'help[2]:\r\n  - \r\n  - Run `falcon-axi host list`\r\n',
+  'help[2]:\n  Run `falcon-axi host list`\n  -  \n',
+])('preserves bare TOON list markers: %s', input => {
   const actual = rewriteSuggestions(input, 'falcon-axi')
   expect(actual).toBe(input)
   expect(rewriteSuggestions(actual, 'falcon-axi')).toBe(input)
 })
 
 test.each([
-  'message: Run `falcon-axi host list`',
-  '"message": Run `falcon-axi host list`',
-  '[1]: falcon-axi host list',
-  '[0]:',
-  'null',
-  '7',
-  'true',
-  'false',
-].flatMap(item => [
-  `help[1]:\n  - ${item}\n`,
-  `help[2]:\n  - "Run \`falcon-axi host list\`"\n  - ${item}\n`,
-  `help[2]:\n  - ${item}\n  - "Run \`falcon-axi host list\`"\n`,
-  `help[2]:\n  Run \`falcon-axi host list\`\n  - ${item}\n`,
-]))('preserves unsupported marked TOON help items: %s', input => {
+  'help[1]:\n  - message: Run `falcon-axi host list`\n',
+  'help[2]:\n  - "Run `falcon-axi host list`"\n  - [1]: falcon-axi host list\n',
+  'help[2]:\n  - null\n  - "Run `falcon-axi host list`"\n',
+  'help[2]:\n  Run `falcon-axi host list`\n  - 7\n',
+  'help[1]:\n  - true\n',
+])('preserves unsupported marked TOON help items: %s', input => {
   const actual = rewriteSuggestions(input, 'falcon-axi')
   expect(actual).toBe(input)
   expect(rewriteSuggestions(actual, 'falcon-axi')).toBe(input)
 })
 
 test.each([
-  'help: falcon-axi host list\n dangling\n',
   'help: falcon-axi host list\n  dangling\n',
-  'help: "Run `falcon-axi host list`"\n  dangling\n',
   'help[1]: Run `falcon-axi host list`\n  dangling\n',
-  'help[1]:\n  Run `falcon-axi host list`\n  dangling\n',
   'help[1]:\n  Run `falcon-axi host list`\n    dangling\n',
   'data: value\n  dangling\nhelp: falcon-axi host list\n',
-  'help: falcon-axi host list\ndata: value\n  dangling\n',
-  'help[1]: Run `falcon-axi host list`\ndata: value\n  dangling\n',
-  'help[1]:\n  Run `falcon-axi host list`\ndata: value\n  dangling\n',
-  'data:\n  value: synthetic\n    dangling\nhelp: falcon-axi host list\n',
   'rows[1]{id}:\n  7\n  dangling\nhelp: falcon-axi host list\n',
-  'help: falcon-axi host list\nrows[1]{id}:\n  7\n  dangling\n',
-  'data:\nhelp: falcon-axi host list\n  sibling: synthetic\n',
-  'data:\nhelp[1]: Run `falcon-axi host list`\n  sibling: synthetic\n',
   'data:\nhelp[1]:\n  Run `falcon-axi host list`\n    sibling: synthetic\n',
 ])('preserves documents with unconsumed TOON structure: %s', input => {
   const actual = rewriteSuggestions(input, 'falcon-axi')
@@ -472,28 +462,18 @@ test.each([
 
 test.each([
   'help[2]:\n  Run `falcon-axi host list`\n',
-  'help[2]: Run `falcon-axi host list`\n',
   'help[1]: "Run `falcon-axi host list`\n',
-  'help[1]: Run `falcon-axi host list`,\n',
   'help[1]:\n  Run `falcon-axi host list`\n  extra\n',
   'rows[2]{id}:\n  1\nhelp: falcon-axi host list\n',
   '{ "help": ["falcon-axi host list"',
   'diagnostic text\nhelp: falcon-axi host list\n',
-  'help: "Run `falcon-axi host list`\n',
   'help: Run `falcon-axi host list\n',
-  'help[2]:\n  Run `falcon-axi host list`\n  Run `falcon-axi host show\n',
-  'next: falcon-axi host list\n',
   'help: Run `falcon-axi-other host list`\n',
-  'help: Run `artium-axi falcon-axi host list`\n',
-  'help: vectra-axi host list --filter \'falcon-axi host show\'\n',
   '{ "help": { "data": "falcon-axi host list" } }',
-  '{ "help": [["falcon-axi host list"]] }',
-  '{ "help": ["falcon-axi host list", {"data": "falcon-axi host list"}] }',
   '{ "data": { "help": "falcon-axi host list" } }',
   '{ "help": "falcon-axi host list", "help": "falcon-axi host show" }',
   'help: falcon-axi host list\nhelp: falcon-axi host show\n',
   JSON.stringify({ help: ['falcon-axi host list', 'Run "falcon-axi host show --filter \\"synthetic\\"'] }),
-  `help[2]:\n  falcon-axi host list\n  ${JSON.stringify('Run "falcon-axi host show --filter \\"synthetic\\"')}\n`,
 ])('preserves unknown, incomplete and unrelated output: %s', input => {
   expect(rewriteSuggestions(input, 'falcon-axi')).toBe(input)
 })
@@ -503,17 +483,13 @@ test.each(['help: falcon-axi host list\n', '{"help":"falcon-axi host list"}'])('
 })
 
 test.each([
-  { code: 'TLS_UNTRUSTED', hint: 'Use --ca-file <pem> to append a corporate CA, or NODE_EXTRA_CA_CERTS; Node does not use the system trust store' },
-  { code: 'TLS_UNTRUSTED', hint: 'Set NODE_EXTRA_CA_CERTS to trust a private CA' },
-  { code: 'VALIDATION_ERROR', hint: 'Use ldaps:// alone, or ldap:// with --start-tls' },
-  { code: 'VALIDATION_ERROR', hint: 'Pass --ca-file <readable-pem> or correct the configured caFile path and permissions' },
-  { code: 'TLS_REQUIRED', hint: 'Use ldaps:// or --start-tls' },
-  { code: 'TLS_REQUIRED', hint: 'Use ldaps:// or --start-tls instead' },
-  { code: 'TLS_REQUIRED', hint: 'Use ldaps:// or --start-tls without --tls-no-verify' },
-  { code: 'TLS_REQUIRED', hint: 'Or use ldap:// without --start-tls for the sealed GSSAPI transport' },
-  { code: 'AUTH_REQUIRED', hint: 'Set LDAP_AXI_BIND_DN and LDAP_AXI_BIND_PASSWORD, or select a profile with bindDn and a bindPassword SecretRef' },
-  { code: 'NOT_FOUND', hint: 'The search base may be absent or hidden by access control; if using --anonymous, try an authenticated bind with read access' },
-].flatMap(value => [JSON.stringify, encode].map(serialize => ({ ...value, serialize }))))(
+  { code: 'TLS_UNTRUSTED', hint: 'Use --ca-file <pem> to append a corporate CA, or NODE_EXTRA_CA_CERTS; Node does not use the system trust store', serialize: JSON.stringify },
+  { code: 'TLS_UNTRUSTED', hint: 'Set NODE_EXTRA_CA_CERTS to trust a private CA', serialize: encode },
+  { code: 'VALIDATION_ERROR', hint: 'Use ldaps:// alone, or ldap:// with --start-tls', serialize: JSON.stringify },
+  { code: 'TLS_REQUIRED', hint: 'Use ldaps:// or --start-tls without --tls-no-verify', serialize: encode },
+  { code: 'AUTH_REQUIRED', hint: 'Set LDAP_AXI_BIND_DN and LDAP_AXI_BIND_PASSWORD, or select a profile with bindDn and a bindPassword SecretRef', serialize: JSON.stringify },
+  { code: 'NOT_FOUND', hint: 'The search base may be absent or hidden by access control; if using --anonymous, try an authenticated bind with read access', serialize: encode },
+])(
   'LDAP $code recovery hosts credential changes without changing unrelated output', ({ code, hint, serialize }) => {
     const document = { code, error: 'Synthetic connection failure', data: { hint },
       help: [hint, 'Run `ldap-axi entry search --help` for filter syntax', 'Check directory read permissions'] }

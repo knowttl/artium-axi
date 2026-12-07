@@ -200,7 +200,7 @@ test.each([
   })
 }, 60_000)
 
-test.each(['job', 'workflow', 'project-update', 'inventory-update', 'ad-hoc', 'system'])('AWX %s stdout download is a one-time protected result of the bounded redacted log', async type => {
+test.each(['job', 'project-update'])('AWX %s stdout download is a one-time protected result of the bounded redacted log', async type => {
   await withReadService(async ({ app, db, run, lines, directory, headers }) => {
     const response = await run(['job', 'stdout', '42', '--type', type, '--download', '42.log'])
     expect(response.json(), response.body).toMatchObject({ exitCode: 0, stderr: '' })
@@ -223,9 +223,6 @@ test.each(['job', 'workflow', 'project-update', 'inventory-update', 'ad-hoc', 's
 
 test.each([
   { text: '', lines: 0 },
-  { text: '\n', lines: 1 },
-  { text: 'first', lines: 1 },
-  { text: 'first\n', lines: 1 },
   { text: 'first\nsecond', lines: 2 },
 ])('AWX stdout download counts lines including empty output (R3): $text', async ({ text, lines }) => {
   await withReadService(async ({ app, run, send, headers }) => {

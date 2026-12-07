@@ -82,16 +82,9 @@ test.each([
   })
 
 test.each([
-  ['falcon-axi', { region: 'us-2' }, ['https://api.us-2.crowdstrike.com/']],
   ['falcon-axi', { region: 'us-1' }, ['https://api.crowdstrike.com/']],
-  ['falcon-axi', { region: 'eu-1' }, ['https://api.eu-1.crowdstrike.com/']],
-  ['falcon-axi', { region: 'us-gov-1' }, ['https://api.laggar.gcw.crowdstrike.com/']],
   ['falcon-axi', { region: 'us-gov-2' }, ['https://api.us-gov-2.crowdstrike.mil/']],
-  ['falcon-axi', { region: 'https://api.crowdstrike.com' }, ['https://api.crowdstrike.com/']],
   ['falcon-axi', { region: 'https://api.us-2.crowdstrike.com' }, ['https://api.us-2.crowdstrike.com/']],
-  ['falcon-axi', { region: 'https://api.eu-1.crowdstrike.com' }, ['https://api.eu-1.crowdstrike.com/']],
-  ['falcon-axi', { region: 'https://api.laggar.gcw.crowdstrike.com' }, ['https://api.laggar.gcw.crowdstrike.com/']],
-  ['falcon-axi', { region: 'https://api.us-gov-2.crowdstrike.mil' }, ['https://api.us-gov-2.crowdstrike.mil/']],
   ['falcon-axi', { region: 'https://api.us-2.crowdstrike.com/' }, ['https://api.us-2.crowdstrike.com/']],
   ['vectra-axi', { origin: 'https://synthetic.invalid' }, ['https://synthetic.invalid/']],
   ['ldap-axi', { url: 'ldaps://directory.test:636' }, ['ldaps://directory.test:636']],

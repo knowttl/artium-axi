@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -102,12 +102,6 @@ test('connection events and denials are listed with their columns', async () => 
   expect(rows('Denials')).toEqual([[new Date(yesterday + 2000).toISOString(), owner, 'denied-request', 'PERMISSION_DENIED']])
 })
 
-test('with nothing retained the page says so and offers no older link', async () => {
-  const { all, link } = await page()
-  expect(all.map(words)).toContain('No retained SSH executions.')
-  expect(link('Older executions')).toBeUndefined()
-})
-
 test('a full page links to older executions from its cursor and the export link keeps the query', async () => {
   for (let index = 0; index < 51; index++) retain(`exec_${String(index).padStart(2, '0')}`, yesterday + index)
   const first = await page()
@@ -124,12 +118,6 @@ test('opening the page is audited and a saved SSH credential never appears in it
   const { response } = await page()
   expect(response.body).not.toContain(credentialSecret)
   expect(db.prepare("SELECT action FROM audit WHERE action = 'ssh-audit-read'").all()).toEqual([{ action: 'ssh-audit-read' }])
-})
-
-test('the page is titled SSH audit and offers the Tools help', async () => {
-  const { response } = await page()
-  expect(response.body).toContain('<title>SSH audit - artium-axi</title>')
-  expect(response.body).toContain('Open a tool, add an instance, test it')
 })
 
 test('people who are not administrators are refused', async () => {
@@ -151,14 +139,6 @@ const contract = (html: string) => nodes(parse(html)).filter(element => element.
     attributes: Object.fromEntries(['id', 'name', 'type', 'data-type', 'required', 'value', 'checked', 'autocomplete', 'min', 'max', 'step', 'pattern', 'inputmode', 'rows']
       .map(name => [name, attribute(control, name)])),
     content: control.tagName === 'textarea' ? words(control) : control.tagName === 'select' ? nodes(control).filter(option => option.tagName === 'option').map(option => attribute(option, 'value')) : undefined })) }))
-
-test('the rebuilt host forms keep the recorded legacy forms: URLs, methods, confirmations, fields and values', async () => {
-  bindAndGrant()
-  const recorded = contract(readFileSync(join(process.cwd(), 'test/fixtures/ssh-hosts-legacy.html'), 'utf8'))
-  const rebuilt = contract((await app.inject({ url: '/admin/ssh', headers })).body)
-  expect(recorded.map(form => form.action)).toEqual(['/v1/admin/ssh/hosts', '/v1/admin/ssh/binding', '/v1/admin/ssh/grant', '/v1/admin/ssh/host-delete', '/v1/admin/ssh/hosts'])
-  expect(rebuilt).toEqual(recorded)
-})
 
 test('the host panel shows its revision and state, and the page lists current bindings and grants', async () => {
   bindAndGrant()

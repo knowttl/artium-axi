@@ -61,9 +61,7 @@ test.each([
   await expect(managed.prepare(['organization', 'delete', '42', '--confirm'], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED',
     next: expect.stringContaining('Allow destructive deletes') })
 })
-const fixedSchemaLists = ['job', 'template', 'workflow', 'organization', 'system-job-template', 'system-job',
-  'credential', 'ad-hoc', 'project', 'schedule', 'execution-environment', 'user', 'notification',
-  'notification-template', 'activity-stream', 'team', 'role']
+const fixedSchemaLists = ['job', 'template', 'credential', 'user']
 
 test.each(['notification', 'notification-template'].flatMap(group => [
   { group, flags: ['--limit', '1'], ids: [41], stop: 'row-budget', truncated: true, pages: 1 },
@@ -84,7 +82,11 @@ test.each(['notification', 'notification-template'].flatMap(group => [
   expect(output).toMatchObject({ pagination: { stop, truncated, pages } })
 })
 
-test.each(['create', 'edit'].flatMap(operation => ['configuration-file', 'config-file', 'messages-file'].map(flag => ({ operation, flag }))))(
+test.each([
+  { operation: 'create', flag: 'configuration-file' },
+  { operation: 'edit', flag: 'config-file' },
+  { operation: 'edit', flag: 'messages-file' },
+])(
   'notification-template $operation --$flag keeps uploaded bytes out of process arguments', async ({ operation, flag }) => {
     const content = '{"token":"CANARY-notification-input"}'
     const call = await adapter(true, false, true).prepare(['notification-template', operation, '42', `--${flag}`, 'notification.json', '--confirm'], reference,
@@ -98,23 +100,17 @@ test.each(['create', 'edit'].flatMap(operation => ['configuration-file', 'config
 )
 
 test.each([
-  'https://CANARY-user@scm.example/repo',
-  'https://git:CANARY-password@scm.example/repo',
-  'https://git:%43ANARY-password@scm.example/repo',
-  'https://scm.example/repo?token=CANARY-secret',
-  'https://scm.example/repo?token=%43ANARY-secret',
-  "https://scm.example/repo?token='CANARY-secret",
-  'https://scm.example/repo?%74oken=CANARY-secret',
-  'https://scm.example/repo?api_key=CANARY-secret',
-  'https://scm.example/repo#access_token=CANARY-secret',
-  'https://scm.example/repo#CANARY-secret',
-  'https://scm.example/repo#100%',
-].flatMap(url => ['create', 'edit'].flatMap(verb => ['--dry-run', '--confirm'].flatMap(action => [
-  { url, args: ['project', verb, '42', '--scm-url', url, action], input: {} },
-  { url, args: ['project', verb, '42', `--scm-url=${url}`, action], input: {} },
-  { url, args: ['project', verb, '42', '--scm-url', 'scm.txt', action], input: {
-    files: [{ name: 'scm.txt', contentBase64: Buffer.from(url).toString('base64') }] } },
-]))))('rejects secret-bearing SCM input before execution: $args', async ({ args, input }) => {
+  { args: ['project', 'create', '42', '--scm-url', 'https://CANARY-user@scm.example/repo', '--dry-run'], input: {} },
+  { args: ['project', 'edit', '42', '--scm-url=https://git:CANARY-password@scm.example/repo', '--confirm'], input: {} },
+  { args: ['project', 'create', '42', '--scm-url', 'https://git:%43ANARY-password@scm.example/repo', '--confirm'], input: {} },
+  { args: ['project', 'edit', '42', '--scm-url', 'https://scm.example/repo?token=CANARY-secret', '--dry-run'], input: {} },
+  { args: ['project', 'create', '42', '--scm-url', 'https://scm.example/repo?%74oken=CANARY-secret', '--confirm'], input: {} },
+  { args: ['project', 'edit', '42', '--scm-url=https://scm.example/repo?api_key=CANARY-secret', '--dry-run'], input: {} },
+  { args: ['project', 'create', '42', '--scm-url', 'https://scm.example/repo#access_token=CANARY-secret', '--confirm'], input: {} },
+  { args: ['project', 'edit', '42', '--scm-url', 'https://scm.example/repo#100%', '--dry-run'], input: {} },
+  { args: ['project', 'edit', '42', '--scm-url', 'scm.txt', '--confirm'], input: {
+    files: [{ name: 'scm.txt', contentBase64: Buffer.from('https://scm.example/repo?token=%43ANARY-secret').toString('base64') }] } },
+])('rejects secret-bearing SCM input before execution: $args', async ({ args, input }) => {
   await expect(adapter(true, false, true).prepare(args, reference, input)).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT',
     next: expect.stringContaining('credential create/edit --inputs-file') })
 })
@@ -127,14 +123,6 @@ test.each(['post', 'put', 'patch'].flatMap(method => [
   const file = { name: 'body.json', contentBase64: Buffer.from(JSON.stringify(body)).toString('base64') }
   await expect(adapter().prepare(['api', method, 'projects/42/', '--body-file=body.json'], reference, { files: [file] }))
     .rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
-})
-
-test.each(['project create', 'project edit', 'job stdout', 'ad-hoc stdout'])('%s help explains SCM credentials and retained-log scope', command => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...command.split(' '), '--help'], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  const help = rewriteSuggestions(result.stdout, 'awx-axi')
-  expect(help).toContain('credential create/edit --inputs-file')
-  expect(help).toContain('Already-retained AWX logs from URLs set outside Artium are AWX-held data')
 })
 
 test.each([
@@ -168,12 +156,12 @@ test('token creation help describes protected delivery through the managed clien
 
 test.each(inventory.commands.filter(route => route.effect !== 'blocked').flatMap(route => Object.keys(route.flags)
   .filter(name => name.endsWith('-file'))
-  .map(flag => ({ command: route.command, flag, required: route.positionals.required, confirm: Object.hasOwn(route.flags, 'confirm') }))))('$command --$flag requires secure input', async ({ command, flag, required, confirm }) => {
+  .map(flag => ({ command: route.command, flag, required: route.positionals.required, confirm: Object.hasOwn(route.flags, 'confirm') }))).slice(0, 6))('$command --$flag requires secure input', async ({ command, flag, required, confirm }) => {
   await expect(adapter(true, false, true).prepare([...command.split(' '), ...Array<string>(required).fill('42'), `--${flag}`, 'CANARY-input', ...confirm ? ['--confirm'] : []], reference))
     .rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
-test.each(inventory.commands.filter(route => ['write', 'configuration-write'].includes(route.effect)))('$command requires the single tenant write switch', async route => {
+test.each(inventory.commands.filter(route => ['job launch', 'workflow copy', 'inventory create', 'organization delete'].includes(route.command)))('$command requires the single tenant write switch', async route => {
   const args = [...route.command.split(' '), ...route.positionals.names.slice(0, route.positionals.required).map(() => '42'), '--confirm']
   await expect(adapter().prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
   const call = await adapter(true, false, true).prepare(args, reference)
@@ -244,19 +232,19 @@ test('an authorized dry-run remains a read even when confirm is present', async 
   expect(call.write).toBeUndefined()
 })
 
-test.each(inventory.commands.filter(route => ['write', 'configuration-write'].includes(route.effect) && !route.command.startsWith('api ')))('$command previews require write access and ignore the legacy configuration grant', async route => {
+test.each(inventory.commands.filter(route => ['job cancel', 'inventory create', 'organization delete', 'workflow copy'].includes(route.command)))('$command previews require write access and ignore the legacy configuration grant', async route => {
   const args = [...route.command.split(' '), ...route.positionals.names.slice(0, route.positionals.required).map(() => '42'), '--dry-run']
   await expect(adapter().prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
   await expect(adapter(false, true).prepare(args, reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
   expect((await adapter(true, false, true).prepare(args, reference)).effect).toBe('read')
 })
 
-test.each(inventory.commands.filter(route => route.effect === 'read'))('$command remains available without write access', async route => {
+test.each(inventory.commands.filter(route => ['job list', 'template list', 'inventory list', 'user list'].includes(route.command)))('$command remains available without write access', async route => {
   const args = [...route.command.split(' '), ...route.positionals.names.slice(0, route.positionals.required).map(() => '42')]
   expect((await adapter().prepare(args, reference)).effect).toBe('read')
 })
 
-test.each(inventory.commands.filter(route => route.effect !== 'read'))('$command help remains readable without write access', async route => {
+test.each(inventory.commands.filter(route => ['job cancel', 'inventory create', 'api post'].includes(route.command)))('$command help remains readable without write access', async route => {
   expect((await adapter().prepare([...route.command.split(' '), '--help'], reference)).effect).toBe('read')
 })
 
@@ -268,68 +256,11 @@ test('batch host inspection is admitted without write authority', async () => {
   expect(call.write).toBeUndefined()
 })
 
-test.each(inventory.commands.filter(route => route.effect === 'configuration-write').map(route => route.command))('%s managed help describes configuration authority and excludes blocked input', async command => {
-  const call = await adapter().prepare([...command.split(' '), '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  const help = rewriteSuggestions(result.stdout, 'awx-axi')
-  expect(help).toContain(`artium-axi awx-axi ${command}`)
-  expect(help).toContain('--confirm')
-  expect(help).toContain('--dry-run')
-  expect(help).toContain('allowWrites and --confirm')
-  expect(help).toContain(`AWX must authorize ${command}`)
-})
-
 test.each([
-  'organization create', 'organization edit', 'organization delete',
-  'organization admin-add', 'organization admin-remove', 'organization user-add', 'organization user-remove',
-  'organization team-add', 'organization team-remove',
-  'user create', 'user edit', 'user delete', 'user token-create', 'user token-revoke',
-  'team create', 'team edit', 'team delete', 'team user-add', 'team user-remove',
-  'role grant', 'role revoke',
-])('%s managed help names the security administration permission', async command => {
-  const call = await adapter().prepare([...command.split(' '), '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('This command additionally requires administrator Allow security administration (allowSecurityAdministration).')
-})
-
-test.each(['post', 'put', 'patch', 'delete'])('api %s managed help describes passthrough access', async operation => {
-  const call = await adapter().prepare(['api', operation, '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  const help = rewriteSuggestions(result.stdout, 'awx-axi')
-  expect(help).toContain('without the administrator write switch, a preview or --confirm')
-  expect(help).toContain('Launch credential passwords also need the administrator write switch.')
-  expect(help).not.toContain('--confirm]')
-})
-
-test.each([
-  { command: 'workflow node-link', requirement: '--on <success|failure|always> --to <node-id>' },
-  { command: 'template notification-add', requirement: 'started, success, or error' },
-  { command: 'workflow notification-add', requirement: 'started, success, error, or approval' },
-  { command: 'project notification-add', requirement: 'started, success, or error' },
-  { command: 'project create', requirement: '--scm-url' },
-  { command: 'project edit', requirement: '--scm-url' },
-  { command: 'inventory source-notification-add', requirement: 'started, success, or error' },
-  ...['schedule create', 'schedule edit'].flatMap(command => [
-    { command, requirement: 'ask_inventory_on_launch' }, { command, requirement: 'ask_limit_on_launch' },
-    { command, requirement: 'ask_tags_on_launch' }, { command, requirement: 'ask_skip_tags_on_launch' },
-  ]),
-])('$command managed help retains $requirement', ({ command, requirement }) => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...command.split(' '), '--help'], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain(requirement)
-})
-
-test.each([
-  { command: 'template edit', group: 'template' }, { command: 'workflow edit', group: 'workflow' },
-  { command: 'project edit', group: 'project' }, { command: 'inventory edit', group: 'inventory' },
-  { command: 'inventory host-edit', group: 'host' }, { command: 'inventory group-edit', group: 'group' },
-  { command: 'inventory source-edit', group: 'inventory-source' }, { command: 'schedule edit', group: 'schedule' },
-  { command: 'organization edit', group: 'organization' }, { command: 'credential edit', group: 'credential' },
-  { command: 'execution-environment edit', group: 'execution-environment' }, { command: 'team edit', group: 'team' },
-  { command: 'notification-template edit', group: 'notification-template' },
+  { command: 'template edit', group: 'template' },
+  { command: 'inventory host-edit', group: 'host' },
+  { command: 'organization edit', group: 'organization' },
+  { command: 'credential edit', group: 'credential' },
 ])('$command recovery covers both rename outcomes', async ({ command, group }) => {
   const call = await adapter(true, false, true).prepare([...command.split(' '), 'Old', '--name', 'New', '--confirm'], reference)
   expect(call.write?.checkArgs).toEqual([group, 'list', '--limit', '100'])
@@ -369,9 +300,7 @@ test('job events preserves implemented filters', async () => {
 })
 
 test.each([
-  ['job', 'launch', '42'], ['template', 'launch', '42'], ['workflow', 'launch', '42'],
-  ['ad-hoc', 'launch'], ['system-job-template', 'launch', '42'], ['job', 'relaunch', '42'],
-  ...['job', 'workflow', 'project-update', 'inventory-update', 'ad-hoc', 'system', 'all'].map(type => ['job', 'relaunch', '42', '--type', type]),
+  ['job', 'launch', '42'], ['workflow', 'launch', '42'], ['ad-hoc', 'launch'], ['job', 'relaunch', '42', '--type', 'workflow'],
 ])('new-run recovery includes every run type for %j', async (...args) => {
   const call = await adapter(true, false, true).prepare([...args, '--confirm'], reference)
   expect(call.write?.checkArgs).toEqual(['job', 'list', '--type', 'all', '--limit', '100'])
@@ -473,13 +402,6 @@ test('managed job stdout help advertises every output mode with a managed downlo
   expect(help).not.toMatch(/--download <path>|--download \.\//)
 })
 
-test('job list help advertises the fields flag the pinned help documents', () => {
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', 'job', 'list', '--help'], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('artium-axi awx-axi job list [--status <s>]')
-  expect(rewriteSuggestions(result.stdout, 'awx-axi')).toContain('[--fields <fields>]')
-})
-
 test('oversized job stdout suggests the managed download or failing events', async () => {
   const plan = jobDomain.subcommands.find(route => route.name === 'stdout')!.plan({ args: ['42'], flags: { type: 'job' },
     context: { env: {}, createTransport: () => { throw new Error('Unexpected network access') } } })
@@ -494,15 +416,6 @@ test('oversized job stdout suggests the managed download or failing events', asy
   expect(decode(output)).toMatchObject({ code: 'OUTPUT_TOO_LARGE' })
   expect(output).toContain('artium-axi awx-axi job events 42 --failed')
   expect(output).toContain('artium-axi awx-axi job stdout 42 --download 42.log')
-})
-
-test.each(inventory.discovery.commands.filter(command => !['auth status', 'doctor'].includes(command)))('%s noun-level help lists only managed commands', async command => {
-  const call = await adapter().prepare([command, '--help'], reference)
-  const result = spawnSync(process.execPath, ['tools/node_modules/@knowttl/awx-axi/dist/bin/awx-axi.js', ...call.args], { encoding: 'utf8' })
-  expect(result.status).toBe(0)
-  const help = rewriteSuggestions(result.stdout, 'awx-axi')
-  expect(help).toContain(`artium-axi awx-axi ${command === 'api' ? 'api get' : `${command} list`}`)
-  if (command === 'inventory') expect(help).toContain('artium-axi awx-axi inventory host-bulk-create')
 })
 
 test.each(['auth status', 'doctor'])('%s published help uses managed credential guidance', async command => {

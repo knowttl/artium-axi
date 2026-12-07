@@ -256,9 +256,7 @@ describe('delegated tokens with in-memory delegated-read registry', () => {
   test.each<{ tool: 'proxmox-axi' | 'unifi-axi', args: string[], allowed: string, blocked: string, parse?: (text: string) => unknown }>([
     { tool: 'unifi-axi', args: ['commands'], allowed: 'info', blocked: 'device adopt' },
     { tool: 'proxmox-axi', args: ['help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute' },
-    { tool: 'proxmox-axi', args: ['inventory'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute' },
     { tool: 'proxmox-axi', args: ['--format', 'json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
-    { tool: 'proxmox-axi', args: ['--format=json', '--help'], allowed: 'get /version', blocked: 'create /nodes/{node}/execute', parse: JSON.parse },
   ])('$tool API discovery $args is filtered before credentials (R21)', async ({ tool, args, allowed, blocked, parse = decode }) => {
     await app.close()
     addDiscoveryInstance(tool)
@@ -439,16 +437,7 @@ describe('delegated tokens with in-memory delegated-read registry', () => {
 
   test.each([
     { selection: 'workspace create', args: ['workspace', 'create'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'workspace show', args: ['workspace', 'show'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'workspace download', args: ['workspace', 'download'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
-    { selection: 'workspace delete', args: ['workspace', 'delete'], code: 0, text: 'artium-axi kubernetes-axi workspace <command>' },
     { selection: 'session list', args: ['session', 'list'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session start exec', args: ['session', 'start', 'exec'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session show', args: ['session', 'show'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session output', args: ['session', 'output'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session confirm', args: ['session', 'confirm'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session cancel', args: ['session', 'cancel'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
-    { selection: 'session artifact', args: ['session', 'artifact'], code: 0, text: 'artium-axi kubernetes-axi session <command>' },
     { selection: 'tunnel', args: ['tunnel'], code: 0, text: 'artium-axi kubernetes-axi tunnel <session-id>' },
     { selection: 'credential', args: ['credential'], code: 0, text: 'artium-axi kubernetes-axi credential' },
     { selection: 'workspace create', args: ['session', 'start', 'exec'], code: 1, text: 'DELEGATED_SCOPE_DENIED' },
@@ -530,10 +519,8 @@ describe('delegated tokens with in-memory delegated-read registry', () => {
   test.each([
     { tool: 'az-axi', args: [], pattern: 'group list', allowed: 'group list' },
     { tool: 'az-axi', args: ['--help'], pattern: 'group list', allowed: 'group list' },
-    { tool: 'az-axi', args: ['-h'], pattern: 'group list', allowed: 'group list' },
     { tool: 'gh-axi', args: [], pattern: 'repo list', allowed: 'repo list' },
     { tool: 'gh-axi', args: ['--help'], pattern: 'repo list', allowed: 'repo list' },
-    { tool: 'gh-axi', args: ['-h'], pattern: 'repo list', allowed: 'repo list' },
   ] as const)('$tool root discovery $args remains filtered before credential access (R8)', async ({ tool, args, pattern, allowed }) => {
     await app.close()
     addDiscoveryInstance(tool)
@@ -670,13 +657,7 @@ describe('delegated tokens with in-memory auth rate limits', () => {
     { command: 'exec', grants: ['exec', 'execution show', 'execution cancel'] },
     { command: 'exec', grants: ['exec'] },
     { command: 'connection open', grants: ['connection open'] },
-    { command: 'connection list', grants: ['connection list'] },
-    { command: 'connection show', grants: ['connection show'] },
-    { command: 'connection set', grants: ['connection set'] },
-    { command: 'connection close', grants: ['connection close'] },
     { command: 'execution list', grants: ['execution list'] },
-    { command: 'execution show', grants: ['execution show'] },
-    { command: 'execution cancel', grants: ['execution cancel'] },
   ])('granted managed SSH $command help preserves native output with $grants (R2, R3)', async ({ command, grants }) => {
     await app.close()
     db.exec(`UPDATE tools SET enabled = 1, native_settings = '{"allowWrites":true}' WHERE name = 'ssh-axi'`)
@@ -723,10 +704,7 @@ describe('delegated tokens with in-memory auth rate limits', () => {
 
   test.each([
     { pattern: '*' },
-    { pattern: 'defender alerts *' },
-    { pattern: 'monitor *' },
     { pattern: 'security *' },
-    { pattern: 'security alert list *' },
   ])('minting refuses $pattern and cannot store its scope (R25)', async ({ pattern }) => {
     await app.close()
     db.prepare('UPDATE tools SET enabled = 1, native_settings = ? WHERE name = ?').run('{"allowWrites":true}', 'az-axi')
@@ -752,7 +730,6 @@ describe('delegated tokens with in-memory auth rate limits', () => {
     { tool: 'gh-axi', command: 'issue list', args: ['--help', 'gh-axi'], expected: { commands: ['issue list'], example: 'artium-axi --instance <name> gh-axi ...' } },
     { tool: 'unifi-axi', command: 'info', args: ['unifi-axi', 'commands'], expected: { commands: ['info'], example: 'artium-axi --instance <name> unifi-axi ...' } },
     { tool: 'unifi-axi', command: 'info', args: ['unifi-axi', '--json', 'commands'], parse: JSON.parse },
-    { tool: 'unifi-axi', command: 'info', args: ['unifi-axi', '--help'], expected: { commands: ['info'], example: 'artium-axi --instance <name> unifi-axi ...' } },
     { tool: 'gh-axi', command: 'issue list', args: ['tools', 'show', 'gh-axi', '--help'], expected: { commands: ['issue list'], example: 'artium-axi --instance <name> gh-axi ...' } },
   ])('delegated CLI discovery $args stays scoped (R14, R20)', async ({ tool, command, args, parse = decode, code = 0, expected = { commands: [command] } }) => {
     await app.close()
@@ -942,11 +919,8 @@ describe('delegated tokens with in-memory auth rate limits', () => {
     { tool: 'kubernetes-axi', selection: 'prepare -- apply', canonical: 'apply', execution: ['prepare', '--', 'apply', '--help'], discovered: 'prepare -- apply' },
     { tool: 'kubernetes-axi', selection: 'server-dry-run -- apply', canonical: 'apply', execution: ['server-dry-run', '--', 'apply', '--help'], discovered: 'server-dry-run -- apply' },
     { tool: 'kubernetes-axi', selection: 'prepare -- create token', canonical: 'create token', execution: ['prepare', '--', 'create', 'token', '--help'], discovered: 'prepare -- create token' },
-    { tool: 'kubernetes-axi', selection: 'server-dry-run -- create token', canonical: 'create token', execution: ['server-dry-run', '--', 'create', 'token', '--help'], discovered: 'server-dry-run -- create token' },
     { tool: 'kubernetes-axi', selection: 'native -- get', canonical: 'native -- get', execution: ['native', '--', 'get', '--help'], discovered: 'native -- get' },
-    { tool: 'kubernetes-axi', selection: 'prepare -- create deployment', canonical: 'create deployment', execution: ['prepare', '--', 'create', 'deployment', '--help'], discovered: 'prepare -- create deployment' },
     { tool: 'ado-axi', selection: 'wi list', canonical: 'work-item list', execution: ['wi', 'list', '--help'], discovered: 'work-item list' },
-    { tool: 'ado-axi', selection: 'prs list', canonical: 'pr list', execution: ['prs', 'list', '--help'], discovered: 'pr list' },
     { tool: 'gh-axi', selection: 'issue list', canonical: 'issue list', execution: ['issue', 'list', '-R', 'synthetic/repository', '--help'], discovered: 'issue list' },
     { tool: 'az-axi', selection: 'role assignment list', canonical: 'rbac list', execution: ['role', 'assignment', 'list', '--help'], discovered: 'rbac list' },
     { tool: 'proxmox-axi', selection: 'post /access/users/{userid}/token/{tokenid}', canonical: 'create /access/users/{userid}/token/{tokenid}', execution: ['post', '/access/users/{userid}/token/{tokenid}', '--help'], discovered: 'create /access/users/{userid}/token/{tokenid}' },

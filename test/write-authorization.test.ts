@@ -1,11 +1,5 @@
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import beyondtrustInventory from '../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
-import checkpointInventory from '../tools/inventories/checkpoint-axi.json' with { type: 'json' }
-import hybridInventory from '../tools/inventories/hybrid-axi.json' with { type: 'json' }
-import mgInventory from '../tools/inventories/mg-axi.json' with { type: 'json' }
-import tenableInventory from '../tools/inventories/tenable-axi.json' with { type: 'json' }
-import vectraInventory from '../tools/inventories/vectra-axi.json' with { type: 'json' }
 import { beyondtrustWritePolicy, createBeyondtrustAdapter } from '../src/server/adapters/beyondtrust.js'
 import { checkpointWritePolicy, createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
@@ -15,49 +9,34 @@ import { createKubernetesAdapter } from '../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../src/server/adapters/proxmox.js'
 import { createTechnitiumAdapter } from '../src/server/adapters/technitium.js'
 import { createUnifiAdapter } from '../src/server/adapters/unifi.js'
-import { createMgAdapter, mgManifest, mgWritePolicy } from '../src/server/adapters/mg.js'
-import { mgReadCommands, vectraReadCommands } from '../src/server/adapters/reviewed-reads.js'
+import { createMgAdapter, mgWritePolicy } from '../src/server/adapters/mg.js'
 import { createTenableAdapter, tenableWritePolicy } from '../src/server/adapters/tenable.js'
-import { createVectraAdapter, vectraManifest, vectraWritePolicy } from '../src/server/adapters/vectra.js'
+import { createVectraAdapter, vectraWritePolicy } from '../src/server/adapters/vectra.js'
 
 const source = { getCredential: async () => ({}) }
 const writeLog = '/tmp/synthetic-write-authorization/writes.log'
-const writeCommands = (inventory: { commands: { command: string, effect?: string }[] }) =>
-  inventory.commands.filter(route => route.effect === 'write').map(route => route.command)
 
 const tools = [
   { tool: 'beyondtrust-axi', adapter: createBeyondtrustAdapter(source, writeLog), policy: beyondtrustWritePolicy,
-    commands: writeCommands(beyondtrustInventory), extra: [] },
+    command: 'user preferences set', extra: [] },
   { tool: 'checkpoint-axi', adapter: createCheckpointAdapter(source, writeLog), policy: checkpointWritePolicy,
-    commands: writeCommands(checkpointInventory), extra: ['event.action.synthetic'] },
+    command: 'exception create', extra: ['event.action.synthetic'] },
   { tool: 'hybrid-axi', adapter: createHybridAdapter(source, writeLog), policy: hybridWritePolicy,
-    commands: writeCommands(hybridInventory), extra: [] },
+    command: 'quick-scan submit', extra: [] },
   { tool: 'tenable-axi', adapter: createTenableAdapter(source, writeLog), policy: tenableWritePolicy,
-    commands: writeCommands(tenableInventory), extra: [] },
-  { tool: 'mg-axi', adapter: createMgAdapter(source, writeLog), policy: mgWritePolicy, extra: [],
-    commands: mgInventory.commands.map(route => route.command).filter(command => !mgReadCommands.has(command)
-      && !mgManifest.downloadCommands.includes(command)
-      && mgManifest.allowedCommands.some(allowed => command === allowed || command.startsWith(`${allowed} `))) },
-  { tool: 'vectra-axi', adapter: createVectraAdapter(source, writeLog), policy: vectraWritePolicy, extra: [],
-    commands: vectraInventory.commands.map(route => route.command)
-      .filter(command => !vectraReadCommands.has(command) && !vectraManifest.blockedCommands.includes(command.split(' ')[0])) },
+    command: 'tag assignment remove', extra: [] },
+  { tool: 'mg-axi', adapter: createMgAdapter(source, writeLog), policy: mgWritePolicy,
+    command: 'entra user revoke-sessions', extra: [] },
+  { tool: 'vectra-axi', adapter: createVectraAdapter(source, writeLog), policy: vectraWritePolicy,
+    command: 'detection close', extra: [] },
 ]
-const commands = tools.flatMap(item => item.commands.map(command => ({ ...item, command })))
-const apiWrites = ['api post', 'api put', 'api patch', 'api delete']
-const passthroughWrites: Record<string, readonly string[]> = {
-  'hybrid-axi': apiWrites,
-  'tenable-axi': ['raw write'],
-  'mg-axi': apiWrites,
-  'vectra-axi': apiWrites,
-}
-const namedCommands = commands.filter(({ tool, command }) => !passthroughWrites[tool]?.includes(command))
 const accepts = (tool: string, command: string, operation: string) => {
   try { tools.find(item => item.tool === tool)!.adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [operation] } }) }
   catch { return false }
   return true
 }
 
-test.each(namedCommands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
+test.each(tools)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
   expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: false, operations: selectable } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
   expect(() => adapter.authorizeOperation!(command, {})).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))

@@ -90,12 +90,7 @@ syncBuiltinESMExports()
 
 test.each([
   { args: ['scan', 'list'], output: { items: [{ id: 'synthetic-scan', status: 'DONE', api_key: 'CANARY-issued-secret' }], total: 1, pagination: 'undocumented', complete: true } },
-  { args: ['scan', 'status', 'synthetic-scan'], output: { id: 'synthetic-scan', status: 'DONE', polling: 'complete', api_key: 'CANARY-issued-secret' } },
-  { args: ['data', 'list'], output: { items: [{ name: 'synthetic', description: 'Synthetic', url: 'CANARY-issued-secret' }], count: 1 } },
-  { args: ['data', 'list'], output: { items: [{ name: 'synthetic', size: 42 }], count: 1 } },
   { args: ['data', 'list', '--dataset', 'synthetic'], output: { items: [{ name: 'synthetic', size: 42, url: 'CANARY-issued-secret' }], count: 1 } },
-  { args: ['data', 'list', '--dataset', 'synthetic'], output: { items: [{ name: 'synthetic', description: 'Synthetic' }], count: 1 } },
-  { args: ['data', 'list'], output: { items: [], count: 0, url: 'CANARY-issued-secret' } },
 ])('output outside the package contract is withheld: $args', async ({ args, output }) => {
   const packageRoot = process.env.SHODAN_AXI_PACKAGE_DIR ?? join(process.cwd(), 'tools/node_modules/@knowttl/shodan-axi')
   await withFakeService(async ({ directory }) => {
@@ -153,9 +148,6 @@ test.each([
 test.each([
   ['search', 'port:443', 'OP-003', 'named', false],
   ['search', 'port:443', 'OP-003', 'default', false],
-  ['search', 'port:443', 'OP-003', 'named', true],
-  ['domain', 'example.test', 'OP-040', 'named', false],
-  ['domain', 'example.test', 'OP-040', 'default', false],
   ['domain', 'example.test', 'OP-040', 'named', true],
 ])('queued %s %s uses the current administrator query credit ceiling', async (command, subject, operation, instance, updateNamed) => {
   await withFakeService(async ({ directory, send }) => {

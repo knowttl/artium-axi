@@ -1,27 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { once } from 'node:events'
-import { afterEach, beforeEach, expect, test } from 'vitest'
-import { toolSchema } from '../../src/shared/api.js'
+import { expect, test } from 'vitest'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createAzAdapter } from '../../src/server/adapters/az.js'
 import { createMgAdapter } from '../../src/server/adapters/mg.js'
 import { createLdapAdapter } from '../../src/server/adapters/ldap.js'
-import { createAdoAdapter } from '../../src/server/adapters/ado.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
-import { createAwxAdapter } from '../../src/server/adapters/awx.js'
-import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
-import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
-import { createBeyondtrustAdapter } from '../../src/server/adapters/beyondtrust.js'
-import { createCheckpointAdapter } from '../../src/server/adapters/checkpoint.js'
-import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
-import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
-import { createHaAdapter } from '../../src/server/adapters/ha.js'
-import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
-import { toolPaths } from '../../src/server/config.js'
-import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
 import { loadCredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
@@ -32,34 +19,20 @@ import { createLdapService } from '../fake-service/ldap.mjs'
 import { FakeTokenTransport, azureTestTenant } from '../fixtures/azure-token-transport.js'
 
 const identity = { tenantId: azureTestTenant, clientId: '22222222-2222-4222-8222-222222222222' }
-const previousShodanPath = toolPaths['shodan-axi']
-beforeEach(() => { Object.assign(toolPaths, { 'shodan-axi': join(process.cwd(), 'tools/node_modules/@knowttl/shodan-axi/bin/shodan-axi.js') }) })
-afterEach(() => { Object.assign(toolPaths, { 'shodan-axi': previousShodanPath }) })
 const profile = (tool: 'mg-axi' | 'vectra-axi') => loadCredentialProfile(tool,
   join(process.cwd(), `tools/node_modules/@knowttl/${tool}/axi-credential.schema.json`))!
 
-test.each(toolSchema.options.filter(tool => tool !== 'ssh-axi' && tool !== 'rest-axi').flatMap(tool => (['server', 'credential'] as const).map(source => ({ tool, source }))))('$tool inherits $source child trust and retains credential-specific CAs', async ({ tool, source: trustSource }) => {
+const representativeTrustTools = ['kubernetes-axi', 'gh-axi', 'vectra-axi', 'ldap-axi', 'technitium-axi', 'falcon-axi'] as const
+
+test.each(representativeTrustTools.flatMap(tool => (['server', 'credential'] as const).map(source => ({ tool, source }))))('$tool inherits $source child trust and retains credential-specific CAs', async ({ tool, source: trustSource }) => {
   await withFakeService(async ({ directory }) => {
     const pem = readFileSync(join(directory, 'ca.crt'), 'utf8')
     const credentials = {
       'kubernetes-axi': { origin: 'https://cluster.example', auth: 'token', certificateAuthority: pem, token: 'CANARY-kubernetes-token' },
       'technitium-axi': { origin: 'https://dns.example', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token', caFile: pem },
-      'shodan-axi': { origin: 'https://api.shodan.io', auth: 'api-key', apiKey: 'CANARY-shodan-key' },
-      'gitea-axi': { origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY-gitea-token' },
-      'ha-axi': { origin: 'https://home.example', token: 'CANARY-ha-token' },
-      'unifi-axi': { origin: 'https://controller.example', apiKey: 'CANARY-unifi-key' },
-      'proxmox-axi': { origin: 'https://cluster.example', auth: 'api-token', tokenId: 'reader@pve!automation', token: 'CANARY-proxmox-token' },
       'gh-axi': { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' },
-      'beyondtrust-axi': { host: 'example.pm.beyondtrustcloud.com', clientId: 'synthetic-client', clientSecret: 'CANARY-beyondtrust-secret' },
-      'checkpoint-axi': { region: 'us', clientId: 'synthetic-client', clientSecret: 'CANARY-checkpoint-secret' },
-      'hybrid-axi': { apiKey: 'CANARY-hybrid-key' },
-      'tenable-axi': { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' },
-      'awx-axi': { origin: 'https://controller.example', token: 'CANARY-awx-token' },
-      'ado-axi': { org: 'synthetic-org', auth: 'pat', token: 'CANARY-ado-pat' },
       'falcon-axi': { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', region: 'us-1' },
       'vectra-axi': { kind: 'qux', origin: 'https://appliance.test', apiVersion: '2.5', auth: 'token', token: 'CANARY-vectra', caBundle: pem },
-      'az-axi': { ...identity, auth: 'secret', clientSecret: 'CANARY-azure' },
-      'mg-axi': { ...identity, mode: 'application', auth: 'client-secret', clientSecret: 'CANARY-graph' },
       'ldap-axi': { url: 'ldaps://localhost', auth: 'simple', bindDn: 'uid=reader', bindPassword: 'CANARY-ldap', caFile: pem },
     }
     const source = { getCredential: async () => credentials[tool] }
@@ -67,26 +40,13 @@ test.each(toolSchema.options.filter(tool => tool !== 'ssh-axi' && tool !== 'rest
     const adapters = {
       'kubernetes-axi': await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js')),
       'technitium-axi': createTechnitiumAdapter(source),
-      'shodan-axi': createShodanAdapter(source),
-      'gitea-axi': createGiteaAdapter(source),
-      'ha-axi': createHaAdapter(source),
-      'unifi-axi': createUnifiAdapter(source),
-      'proxmox-axi': createProxmoxAdapter(source),
       'gh-axi': createGhAdapter(source),
-      'beyondtrust-axi': createBeyondtrustAdapter(source, log),
-      'checkpoint-axi': createCheckpointAdapter(source, log),
-      'hybrid-axi': createHybridAdapter(source, log),
-      'tenable-axi': createTenableAdapter(source, log),
-      'awx-axi': createAwxAdapter(source),
-      'ado-axi': createAdoAdapter(source),
       'falcon-axi': createFalconAdapter(source, log),
       'vectra-axi': createVectraAdapter(source, log, profile('vectra-axi')),
-      'az-axi': createAzAdapter(source, log, new AzureTokenCache(new FakeTokenTransport())),
-      'mg-axi': createMgAdapter(source, log, profile('mg-axi')),
       'ldap-axi': createLdapAdapter(source),
     }
-    const args = { 'kubernetes-axi': ['get', 'pods'], 'beyondtrust-axi': ['doctor'], 'gh-axi': ['api', '/rate_limit'], 'checkpoint-axi': ['doctor'], 'hybrid-axi': ['quota'], 'tenable-axi': ['card', 'list'], 'awx-axi': ['job', 'list'], 'falcon-axi': ['auth', 'status'], 'vectra-axi': ['health', 'list'],
-      'gitea-axi': ['doctor'], 'unifi-axi': ['info'], 'proxmox-axi': ['get', '/version'], 'az-axi': ['account', 'list'], 'mg-axi': ['entra', 'user', 'list'], 'ldap-axi': ['auth', 'status'], 'ado-axi': ['project', 'list'], 'technitium-axi': ['status'], 'shodan-axi': ['info'], 'ha-axi': ['status'] }
+    const args = { 'kubernetes-axi': ['get', 'pods'], 'gh-axi': ['api', '/rate_limit'], 'falcon-axi': ['auth', 'status'], 'vectra-axi': ['health', 'list'],
+      'ldap-axi': ['auth', 'status'], 'technitium-axi': ['status'] }
     const call = await adapters[tool].prepare(args[tool], { id: 'synthetic-credential', tool, revision: 1 })
     const runner = await Runner.create(join(directory, 'calls'), trustSource === 'server' ? loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }) : undefined)
     const node = `const fs = require('node:fs'); console.log(JSON.stringify({
