@@ -75,7 +75,7 @@ Done when:
 - Hypothesis: `pnpm test:gate` on unchanged main finishes in under 4 minutes, leaving at least one minute of headroom for the new tests.
 - The wall-clock time of `pnpm test:gate` on main is recorded in the pull request description, with the machine described.
 - The repo file-size or complexity limit that `pnpm lint` enforces is named, or the pull request states that none exists, because the design cites a "sizeratchet" the repo does not contain.
-- The run-to-run spread of the median wall-clock start time of `artium-axi --version` over 20 runs on main, repeated 3 times on the same host, is recorded in the pull request description to confirm that the 20 ms tolerance S1.8 uses (assumption A9) sits above host noise.
+- In one run on the same host and Node, alternating runs and at least 20 each, the medians of `node -e "console.log(1)"`, of `artium-axi --version` at the base commit and of `artium-axi --version` on the change are recorded in the pull request description, together with the overhead of each CLI measurement over the Node baseline, to confirm that the 20 ms tolerance S1.8 uses (assumption A9) sits above host noise.
 - A baseline under 4 minutes confirms the NFR-5 budget; a baseline of 4 minutes or more is reported to the owner as an open question before S1.2 starts.
 
 Evidence:
@@ -208,7 +208,7 @@ Done when:
 - `artium-axi admin` and `admin overview` print TOON with counts, attention items and next commands, and `--json` works on every admin and account command.
 - `admin` and `account` bypass the flat argument validation and reject unknown flags, duplicate non-repeatable flags and inline secret flags offline with exit 2, proven by a server that fails the test on any request.
 - `admin` and `account` are refused under `--managed-session`.
-- The admin code loads only through a dynamic import: a new startup test shows that `artium-axi --version` loads no `src/cli/admin` module and compares the median wall time of `artium-axi --version` on the change with the median of the same command on the base commit, both built and measured by the same test in the same run with the same Node on the same host, alternating runs, over at least 20 runs each, and the change passes when its median is at most 20 ms above the base median (tolerance is assumption A9), so an unchanged CLI passes by construction.
+- The admin code loads only through a dynamic import: a new startup test shows that `artium-axi --version` loads no `src/cli/admin` module and takes, in one run on the same Node and host with alternating runs over at least 20 runs each, the medians of `node -e "console.log(1)"`, of `artium-axi --version` at the base commit and of `artium-axi --version` on the change, and passes when the overhead of the change over the Node baseline is at most the overhead of the base commit over the Node baseline plus 20 ms (tolerance is assumption A9), so an unchanged CLI passes by construction.
 - Every admin stdout and stderr write passes through the S1.4 output guard.
 
 Evidence:
@@ -379,18 +379,18 @@ Evidence:
 ### S2.3 Assemble credential input from --field, config JSON and secret files
 
 Depends on: S2.1, S1.4, S1.10
-Design: `docs/agent-config-design.md:53`, `docs/agent-config-design.md:283`, `docs/agent-config-design.md:289`, `docs/agent-config-design.md:341`, `docs/agent-config-design.md:445`
+Design: `docs/agent-config-design.md:53`, `docs/agent-config-design.md:283`, `docs/agent-config-design.md:289`, `docs/agent-config-design.md:341`, `docs/agent-config-design.md:381`, `docs/agent-config-design.md:445`
 Boundary: `src/cli/admin/fields.ts` shared field and credential input assembly (static secret-key list and read-only schema lookup)
 Estimated hand-written product lines added: 300
 Stage: 2.
 
 Done when:
 - Repeatable `--field <key>=<value>`, `--config-json` and `--config-json-file` produce the non-secret payload, and `--field <key>=null` clears optional `rest-axi` fields.
-- A `--field` key on the static secret-key list (for example `clientSecret`, `password`, `apiKey`, `privateKey`, `passphrase`) is refused offline with exit 2 and zero HTTP requests, which proves AC-1.5 for `--field clientSecret=canary` on a cold client.
-- A `--field` key that is only a schema `x-secret` field is refused with exit 2 before any credential write or secret-bearing request. The CLI needs the schema to know which keys are secret, so the only request allowed before the refusal is the read-only, secret-free schema GET; the value is never echoed.
+- A `--field` key on the static secret-key list or matching the secret-keyword pattern (for example `clientSecret`, `password`, `apiKey`, `privateKey`, `passphrase`) is refused offline with exit 2 and zero HTTP requests, which proves AC-1.5 for `--field clientSecret=canary` on a cold client (design clarification C1).
+- For a key that only the server schema marks `x-secret`, the only request the CLI makes before the refusal is the read-only GET of the tool schema, which carries no field value; it then exits 2 before any credential write or any request carrying a field value. This is design clarification C1.
 - A non-secret key containing a keyword substring, such as `tokenUrl`, is accepted (assumption A2).
 - `--secret-file auth=<path>` parses a JSON object for `rest-axi` `auth`.
-- The test proves that no request, including the schema GET, carries a `--field` value, and that nothing is written, for both the static-list and the schema-only secret keys.
+- The test proves, for a schema-only secret key, that no request other than the schema GET is made, that no request body, URL or header contains the canary, that nothing is written, and that stdout and stderr never contain the canary (design clarification C1).
 
 Evidence:
 - check: `test/admin-fields.test.ts (added by this unit)` (carries T2: inline secret flags and --field secret keys are refused with exit 2 before HTTP or logging)
@@ -723,6 +723,17 @@ Evidence:
 - check: `test/admin-secret-intake-live.test.ts flag cases (added by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
+## Design clarifications
+
+- C1. Timing of the secret-flag refusal for schema-only keys, a deliberate reading of the T2 row (design line 381) and the `--field` decision (design lines 53 and 283).
+  Static denylist and secret-keyword keys are refused offline with exit 2 before any HTTP, which is the literal T2 requirement.
+  For keys that only the schema marks `x-secret`, the design forbids hardcoded per-tool fields, so the CLI cannot know them offline on first use.
+  For a key that only the server schema marks `x-secret`, the only request the CLI makes before the refusal is the read-only GET of the tool schema, which carries no field value; it then exits 2 before any credential write or any request carrying a field value.
+  This meets the purpose of T2: no secret byte leaves the process, is sent or is logged.
+  The argv exposure that T2 guards against has already happened when the user typed the value, and refusal timing cannot undo it.
+  S2.3 proves it: no request other than the schema GET is made, no request body, URL or header contains the canary, nothing is written, and stdout and stderr never contain the canary.
+  `docs/agent-config-design.md` is not edited.
+
 ## Decisions
 
 Owner decisions in Appendix B of the design are final: Stage 4 is in scope and separable, and the 15-minute reauth ticket is cached in a 0600 `reauth.json` and cleared after each task.
@@ -731,8 +742,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
 
 - A1. Stage 5 ships before Stage 4, so the admin skill names only flags that exist after Stage 3.
   Source: Design section 2 item 4 and section 8 matrix recommend `--browser-secret-intake`, which does not exist until Stage 4. S5.2 writes the skill once without that flag, S4.3 adds the intake section, and dropping Stage 4 leaves a valid skill.
-- A2. The secret-keyword pattern applies to flag names. A `--field` key is refused offline when it is on a static secret-key list, and when it is only a schema `x-secret` field it is refused with exit 2 before any credential write or secret-bearing request.
-  Source: The keyword pattern would block non-secret fields such as `tokenUrl`. Knowing which keys are schema-only secret fields needs the schema, so the only request allowed before the refusal is the read-only, secret-free schema GET. S2.3 proves that no request carries a `--field` value and nothing is written, for both cases.
+- A2. The secret-keyword pattern applies to flag names. A `--field` key is refused offline when it is on a static secret-key list, and a key that only the schema marks `x-secret` is refused with exit 2 under design clarification C1.
+  Source: The keyword pattern would block non-secret fields such as `tokenUrl`. The design forbids hardcoded per-tool fields, so schema-only secret keys cannot be known offline on first use. C1 records what S2.3 proves.
 - A3. `admin users create` and `reset-password` take the temporary password from the caller through the secret contract (field `temporaryPassword`); the server does not generate one.
   Source: `adminUserCreateSchema` in `src/shared/api.ts` requires `temporaryPassword` from the caller, so no generated secret has to be shown. Stage 4 targets `user-create` and `user-reset` use the same field.
 - A4. `account sessions revoke` and `revoke-all` follow the existing server behaviour. When the current session is revoked, the CLI deletes `session.json` and `reauth.json` and reports it, exit 0.
@@ -745,8 +756,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
   Source: The repo has no file named sizeratchet. S1.1 is a spike that measures the gate baseline and names the real limit before work starts.
 - A8. A headless SSO-only admin uses `admin reauth --sso`, which prints `open:` and `code:` (also under `--json`) for a human to approve elsewhere; no other path is added.
   Source: This follows the `/device` pattern in the design and adds no surface beyond section 6.
-- A9. The NFR-3 tolerance is a median `artium-axi --version` wall time on the change within 20 ms of the median on the base commit, measured the same way in the same run (same Node, same host, alternating runs, at least 20 each), plus a check that no admin module loads.
-  Source: The design says only "no regression vs the node baseline"; comparing the change with the base commit in one run means an unchanged CLI passes by construction, and the 20 ms margin is revisited if S1.1 shows more host noise.
+- A9. The NFR-3 tolerance is that the overhead of the median `artium-axi --version` wall time on the change over the median of `node -e "console.log(1)"` is at most the same overhead for the base commit plus 20 ms, all three measured in one run (same Node, same host, alternating runs, at least 20 each), plus a check that no admin module loads.
+  Source: The design says only "no regression vs the node baseline"; the Node baseline is kept, and comparing the overhead of the change with the overhead of the base commit in one run means an unchanged CLI passes by construction. S1.1 records all three numbers, and the 20 ms margin is revisited if it shows more host noise.
 
 Defaults taken without a question:
 
