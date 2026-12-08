@@ -199,7 +199,7 @@ Evidence:
 
 Depends on: S1.2, S1.4, S1.7
 Design: `docs/agent-config-design.md:48`, `docs/agent-config-design.md:49`, `docs/agent-config-design.md:50`, `docs/agent-config-design.md:51`, `docs/agent-config-design.md:52`, `docs/agent-config-design.md:279`, `docs/agent-config-design.md:280`, `docs/agent-config-design.md:281`, `docs/agent-config-design.md:282`, `docs/agent-config-design.md:445`
-Boundary: `src/cli/admin/index.ts`, `src/cli/help.ts`, `src/cli/commands.ts` CLI entry
+Boundary: `src/cli/admin/index.ts`, `src/cli/help.ts`, `src/cli/commands.ts` CLI entry, `scripts/build-cli.mjs` bundling
 Estimated hand-written product lines added: 380
 Stage: 1. User-facing.
 
@@ -207,7 +207,7 @@ Done when:
 - `artium-axi admin` and `admin overview` print TOON with counts, attention items and next commands, and `--json` works on every admin and account command.
 - `admin` and `account` bypass the flat argument validation and reject unknown flags, duplicate non-repeatable flags and inline secret flags offline with exit 2, proven by a server that fails the test on any request.
 - `admin` and `account` are refused under `--managed-session`.
-- The admin and account code loads only through a dynamic import: a new startup test spawns the built bundle with a Node module-load hook (a `NODE_OPTIONS=--import` hook that records every loaded module URL) running `artium-axi --version` and asserts that no module of the admin or account command layer (`src/cli/admin`, `src/cli/account`) was loaded, and spawns the same bundle with the same hook running `artium-axi admin --help` and asserts that the hook does see admin command modules, so the first assertion can fail. The existing subprocess smoke test `subprocess smoke: startup boundary runs the built bundle --version` stays as the behaviour check.
+- The admin and account code loads only through a dynamic import, and `scripts/build-cli.mjs` is changed to esbuild splitting with `src/cli/admin/index.ts` and `src/cli/account.ts` as extra entry points, so the shipped build emits them as separate files `dist/cli/admin.mjs` and `dist/cli/account.mjs` beside `dist/cli/artium-axi.mjs` (the current single-file bundle gives a loader hook no per-module URLs to see, and the script writes them beside whatever output path it is given, so `scripts/build-npm.mjs` packages them under `bin/`). A new startup test spawns the built `dist/cli/artium-axi.mjs` with a Node module-load hook (a `NODE_OPTIONS=--import` hook that records every loaded module URL) running `artium-axi --version` and asserts that neither `dist/cli/admin.mjs` nor `dist/cli/account.mjs` was loaded, and spawns it with the same hook running `artium-axi admin --help` and asserts that the hook records `dist/cli/admin.mjs`, so the first assertion can fail. The existing subprocess smoke test `subprocess smoke: startup boundary runs the built bundle --version` stays as the behaviour check.
 - Every admin stdout and stderr write passes through the S1.4 output guard.
 
 Evidence:
@@ -755,8 +755,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
   Source: The repo has no file named sizeratchet. S1.1 is a spike that measures the gate baseline and names the real limit before work starts.
 - A8. A headless SSO-only admin uses `admin reauth --sso`, which prints `open:` and `code:` (also under `--json`) for a human to approve elsewhere; no other path is added.
   Source: This follows the `/device` pattern in the design and adds no surface beyond section 6.
-- D1. NFR-3's "no regression" is enforced structurally, by the module-load check in S1.8, because a wall-clock timing gate is not deterministic on shared hosts and every timing scheme can fail on an unchanged CLI.
-  Source: The design says only "no regression vs the node baseline"; the loaded-module set of `artium-axi --version` is deterministic and is the cause of any startup regression from admin code.
+- D1. NFR-3's wall-clock comparison with the Node baseline is replaced by the S1.8 module-load check, because a wall-clock timing gate is not deterministic on shared hosts and every timing scheme can fail on an unchanged CLI.
+  Source: The design says "no regression vs the node baseline". The module-load check proves that admin and account code is not loaded by `artium-axi --version`, which removes the largest cause of a regression, but it does not bound parse or initialization cost of the code that is loaded, so the approved comparison is listed as open question Q2 and not claimed as met.
 
 Defaults taken without a question:
 
@@ -768,6 +768,7 @@ Defaults taken without a question:
 ## Open questions
 
 - Q1. T2 timing for schema-only secret keys. The T2 row (design line 381) says refusal happens before HTTP or logging for schema `x-secret` fields, but the design also forbids hardcoded per-tool fields, so a key that only the server schema marks secret cannot be known offline on first use. C1 reads T2 by its purpose: the only request before refusal is the secret-free schema GET, and no secret byte is sent, written or logged. The owner may confirm C1 or choose another reading before S2.3 starts, and the design is not edited here. S2.3 proves the static-list and keyword cases as literal pre-HTTP refusals and the schema-only case as C1.
+- Q2. NFR-3 comparison with the Node baseline. The design target is no regression of `artium-axi --version` against `node -e "console.log(1)"`. No deterministic check of latency exists, and a timing gate can fail on an unchanged CLI on shared hosts, so S1.8 enforces only that the admin and account files are not loaded (D1). The owner may accept that, or choose a non-gating timing record, before S1.8 starts.
 If S1.1 measures a gate baseline of 4 minutes or more, the NFR-5 budget becomes an owner question before S1.2 starts.
 
 ## Gaps
