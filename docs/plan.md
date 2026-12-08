@@ -47,8 +47,8 @@ Remove this plan when `test/admin-secret-intake-live.test.ts` exists.
 28. S3.7 Add the SSH bindings and grants commands. Depends on: S3.6.
 29. S3.8 Add the audit list and streaming export commands. Depends on: S3.7, S1.2.
 30. S3.9 Prove Stage 3 end to end against the fake services. Depends on: S3.3, S3.4, S3.5, S3.8.
-31. S5.1 Install the admin skill only for administrators during setup. Depends on: S3.9.
-32. S5.2 Bundle the admin skill and update the command docs. Depends on: S5.1.
+31. S5.1 Bundle the admin skill and install it only for administrators during setup. Depends on: S3.9.
+32. S5.2 Update the command docs for admin and account commands. Depends on: S5.1.
 33. S4.1 Create, poll and cancel one-time secret intake sessions on the server. Depends on: S5.2.
 34. S4.2 Serve the browser intake form and the single-use submit. Depends on: S4.1.
 35. S4.3 Add the browser-secret-intake CLI flag and prove Stage 4 end to end. Depends on: S4.2.
@@ -75,6 +75,7 @@ Done when:
 - Hypothesis: `pnpm test:gate` on unchanged main finishes in under 4 minutes, leaving at least one minute of headroom for the new tests.
 - The wall-clock time of `pnpm test:gate` on main is recorded in the pull request description, with the machine described.
 - The repo file-size or complexity limit that `pnpm lint` enforces is named, or the pull request states that none exists, because the design cites a "sizeratchet" the repo does not contain.
+- The median wall-clock start time of `artium-axi --version` and of `node -e "console.log(1)"` over at least 20 runs each is recorded in the pull request description as the NFR-3 baseline.
 - A baseline under 4 minutes confirms the NFR-5 budget; a baseline of 4 minutes or more is reported to the owner as an open question before S1.2 starts.
 
 Evidence:
@@ -168,12 +169,13 @@ Stage: 1.
 
 Done when:
 - An undelegated Bearer token can list, revoke one and revoke all of its own user sessions with no `CSRF_INVALID`, and another user sessions are untouched.
+- A full non-admin user can list, revoke and revoke all of its own sessions (the required behaviour, with no denial).
 - A delegated token is rejected, and cookie sessions still require Origin and CSRF checks on the same routes.
 - The test that exercises cookie and Bearer paths together exists and fails when the CSRF exemption is widened to cookie requests.
 
 Evidence:
 - check: `test/account-sessions-bearer.test.ts (added by this unit)` (carries NFR-2: every /v1/admin/* route enforces administrator, undelegated session and reauth ticket before any target lookup (route-table auth test, 0 bypasses))
-- check: `test/account-sessions-bearer.test.ts delegated cases (added by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
+- check: `test/account-sessions-bearer.test.ts delegated and non-admin own-session cases (added by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
 ### S1.7 Serve the admin overview summary at GET /v1/admin/overview
@@ -206,12 +208,12 @@ Done when:
 - `artium-axi admin` and `admin overview` print TOON with counts, attention items and next commands, and `--json` works on every admin and account command.
 - `admin` and `account` bypass the flat argument validation and reject unknown flags, duplicate non-repeatable flags and inline secret flags offline with exit 2, proven by a server that fails the test on any request.
 - `admin` and `account` are refused under `--managed-session`.
-- The admin code loads only through a dynamic import, and the existing `--version` fast-path test passes unchanged.
+- The admin code loads only through a dynamic import: a new startup test shows that `artium-axi --version` loads no `src/cli/admin` module and that its median start time over at least 20 runs stays within 20 ms of the S1.1 baseline overhead over `node -e "console.log(1)"` (tolerance is assumption A9).
 - Every admin stdout and stderr write passes through the S1.4 output guard.
 
 Evidence:
 - check: `test/admin-cli-skeleton.test.ts (added by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
-- check: `pnpm test:gate fast-path test` (carries NFR-3: artium-axi --version is unaffected by admin CLI code (existing fast-path test, no regression))
+- check: `test/admin-startup.test.ts (added by this unit)` (carries NFR-3: artium-axi --version is unaffected by admin CLI code (existing fast-path test, no regression))
 - check: `test/admin-cli-skeleton.test.ts canary cases (added by this unit)` (carries NFR-1: zero secret bytes in argv, stdout, stderr, audit rows or error messages (canary scan, 0 occurrences))
 - check: `test/admin-cli-skeleton.test.ts argv cases (added by this unit)` (carries T1: no secret reaches LLM context, chat or CLI output (argv refusal, SecretScanner fail-closed with SECRET_IN_OUTPUT))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
@@ -311,11 +313,12 @@ Stage: 1. User-facing.
 Done when:
 - `account sessions list`, `revoke <session-id>` and `revoke-all` act only on the caller own sessions with no `CSRF_INVALID` (AC-2.4).
 - When the revoked set includes the current session, the CLI clears `session.json` and `reauth.json` and says so.
+- A full non-admin user succeeds on all three commands; there is no administrator requirement on `account` commands, and a delegated token is rejected.
 - Unknown flags exit 2 offline.
 
 Evidence:
 - check: `test/account-sessions-cli.test.ts (added by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
-- check: `test/account-sessions-cli.test.ts denial cases (added by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
+- check: `test/account-sessions-cli.test.ts non-admin and delegated cases (added by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
 ### S1.14 Prove Stage 1 end to end against a local server
@@ -377,15 +380,17 @@ Evidence:
 
 Depends on: S2.1, S1.4, S1.10
 Design: `docs/agent-config-design.md:53`, `docs/agent-config-design.md:283`, `docs/agent-config-design.md:289`, `docs/agent-config-design.md:341`, `docs/agent-config-design.md:445`
-Boundary: `src/cli/admin/fields.ts` shared field and credential input assembly
+Boundary: `src/cli/admin/fields.ts` shared field and credential input assembly (static secret-key list and read-only schema lookup)
 Estimated hand-written product lines added: 300
 Stage: 2.
 
 Done when:
 - Repeatable `--field <key>=<value>`, `--config-json` and `--config-json-file` produce the non-secret payload, and `--field <key>=null` clears optional `rest-axi` fields.
-- A `--field` key that names a schema `x-secret` field, such as `clientSecret`, is refused with exit 2 and the value is never echoed; a non-secret key containing a keyword substring, such as `tokenUrl`, is accepted (assumption A2).
+- A `--field` key on the static secret-key list (for example `clientSecret`, `password`, `apiKey`, `privateKey`, `passphrase`) is refused offline with exit 2 and zero HTTP requests, which proves AC-1.5 for `--field clientSecret=canary` on a cold client.
+- A `--field` key that is only a schema `x-secret` field is refused with exit 2 before any credential-write request, after at most one read-only schema GET that carries no field value; the value is never echoed.
+- A non-secret key containing a keyword substring, such as `tokenUrl`, is accepted (assumption A2).
 - `--secret-file auth=<path>` parses a JSON object for `rest-axi` `auth`.
-- The schema read for this check happens before any write and sends no secret.
+- The read-only schema GET is the only network step of the check, and the test asserts no request body carries any `--field` value before the refusal.
 
 Evidence:
 - check: `test/admin-fields.test.ts (added by this unit)` (carries T2: inline secret flags and --field secret keys are refused with exit 2 before HTTP or logging)
@@ -625,39 +630,39 @@ Evidence:
 - check: `test/admin-stage3-live.test.ts (added by this unit)` (carries NFR-1: zero secret bytes in argv, stdout, stderr, audit rows or error messages (canary scan, 0 occurrences))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
-### S5.1 Install the admin skill only for administrators during setup
+### S5.1 Bundle the admin skill and install it only for administrators during setup
 
 Depends on: S3.9
-Design: `docs/agent-config-design.md:59`, `docs/agent-config-design.md:436`, `docs/agent-config-design.md:466`, `docs/agent-config-design.md:495`
-Boundary: `src/cli/setup.ts` and `GET /v1/me`
-Estimated hand-written product lines added: 120
+Design: `docs/agent-config-design.md:58`, `docs/agent-config-design.md:59`, `docs/agent-config-design.md:436`, `docs/agent-config-design.md:450`, `docs/agent-config-design.md:466`, `docs/agent-config-design.md:495`
+Boundary: `skill/artium-axi-admin/SKILL.md`, `src/cli/setup.ts` and `GET /v1/me`
+Estimated hand-written product lines added: 140
 Stage: 5. User-facing.
 
 Done when:
-- `artium-axi setup --host claude` (and `codex`, `opencode`, `pi`) installs `artium-axi-admin/SKILL.md` when `/v1/me` reports `administrator: true`.
+- `skill/artium-axi-admin/SKILL.md` exists in the client package without a `/v1/skills` schema change, teaches whoami, `admin reauth`, schema discovery, `--dry-run`, harness-native secret intake, apply, `test` and `admin reauth --clear`, and names only flags that exist after Stage 3 (assumption A1).
+- `artium-axi setup --host claude` (and `codex`, `opencode`, `pi`) installs the bundled `artium-axi-admin/SKILL.md` when `/v1/me` reports `administrator: true`.
 - For non-admins it is not installed, and for a demoted admin an installed copy is reported as `retained` (AC-4.2).
 
 Evidence:
 - check: `test/cli-setup.test.ts (extended by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
+- check: `test/tool-skills.test.ts (extended by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
+- check: `test/tool-skills.test.ts secret-flag cases (extended by this unit)` (carries T1: no secret reaches LLM context, chat or CLI output (argv refusal, SecretScanner fail-closed with SECRET_IN_OUTPUT))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
-### S5.2 Bundle the admin skill and update the command docs
+### S5.2 Update the command docs for admin and account commands
 
 Depends on: S5.1
-Design: `docs/agent-config-design.md:58`, `docs/agent-config-design.md:450`, `docs/agent-config-design.md:495`
-Boundary: `skill/artium-axi-admin/SKILL.md`, `docs/commands.md`, `README.md`
+Design: `docs/agent-config-design.md:271`, `docs/agent-config-design.md:495`
+Boundary: `docs/commands.md` and `README.md`
 Estimated hand-written product lines added: 0
 Stage: 5. User-facing.
 
 Done when:
-- The skill teaches whoami, `admin reauth`, schema discovery, `--dry-run`, harness-native secret intake, apply, `test` and `admin reauth --clear`, and names only flags that exist after Stage 3 (assumption A1).
-- `docs/commands.md` and `README.md` document every `admin` and `account` command, and `pnpm check` passes.
-- The skill ships in the client package without a `/v1/skills` schema change.
+- `docs/commands.md` and `README.md` document every `admin` and `account` command and the `login` and `passwd` `--password-file` flag.
+- `pnpm check` passes (lint, errors-reference, test, packages, build, axi-check).
 
 Evidence:
 - check: `pnpm check` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
-- check: `test/tool-skills.test.ts (extended by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
-- check: `test/tool-skills.test.ts secret-flag cases (extended by this unit)` (carries T1: no secret reaches LLM context, chat or CLI output (argv refusal, SecretScanner fail-closed with SECRET_IN_OUTPUT))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
 ### S4.1 Create, poll and cancel one-time secret intake sessions on the server
@@ -688,11 +693,13 @@ Stage: 4. User-facing.
 
 Done when:
 - `GET /admin/secret-intake?code=` redirects through login or reauth with a same-origin `returnTo`, shows the operation summary, requesting IP and only the secret inputs, and never echoes submitted values.
+- Per-IP `AuthRateLimits` apply to code entry on `GET` and to `POST` submit, and exceeding the limit returns the rate-limit error without consuming the intake.
 - `POST` requires CSRF, recent browser auth and the same user (otherwise 403 with a `denial` audit row), moves `pending` to `submitting` synchronously before any await, and a concurrent double submit performs one write.
 - Validation errors keep `pending` up to 5 attempts, a `REVISION_CONFLICT` marks `failed`, expiry returns `expired`, and success stores the encrypted credential with an audit row and `completed` public metadata.
 
 Evidence:
 - check: `test/admin-secret-intake-form.test.ts (added by this unit)` (carries NFR-1: zero secret bytes in argv, stdout, stderr, audit rows or error messages (canary scan, 0 occurrences))
+- check: `test/admin-secret-intake-form.test.ts per-IP rate-limit cases on code entry and submit (added by this unit)` (carries T6: intake codes are rate limited, single use, bound to actorUserId and familyId, token in POST body only, with a synchronous submitting lock)
 - check: `test/admin-secret-intake-form.test.ts race, cross-user, CSRF and expiry cases (added by this unit)` (carries T6: intake codes are rate limited, single use, bound to actorUserId and familyId, token in POST body only, with a synchronous submitting lock)
 - check: `test/admin-secret-intake-form.test.ts (route-table cases)` (carries NFR-2: every /v1/admin/* route enforces administrator, undelegated session and reauth ticket before any target lookup (route-table auth test, 0 bypasses))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
@@ -719,12 +726,12 @@ Evidence:
 ## Decisions
 
 Owner decisions in Appendix B of the design are final: Stage 4 is in scope and separable, and the 15-minute reauth ticket is cached in a 0600 `reauth.json` and cleared after each task.
-The builder check raised seven questions.
+The builder check raised seven questions, and review added A9.
 None is left to the owner: each is recorded below as an assumption, and the experiment-answerable one became the spike S1.1.
 
 - A1. Stage 5 ships before Stage 4, so the admin skill names only flags that exist after Stage 3.
   Source: Design section 2 item 4 and section 8 matrix recommend `--browser-secret-intake`, which does not exist until Stage 4. S5.2 writes the skill once without that flag, S4.3 adds the intake section, and dropping Stage 4 leaves a valid skill.
-- A2. The secret-keyword pattern applies to flag names. A `--field` key is refused when it is on the static denylist or is a schema `x-secret` field, found by reading the tool schema (a read-only call before any write).
+- A2. The secret-keyword pattern applies to flag names. A `--field` key is refused offline when it is on a static secret-key list, and when it is only a schema `x-secret` field it is refused after one read-only schema GET that carries no field value and before any credential-write request.
   Source: The keyword pattern would block non-secret fields such as `tokenUrl`. NFR-4 offline validation covers flags and the flag set; the field-key check is the one read-only network step, and it sends no secret. S2.3 proves both cases.
 - A3. `admin users create` and `reset-password` take the temporary password from the caller through the secret contract (field `temporaryPassword`); the server does not generate one.
   Source: `adminUserCreateSchema` in `src/shared/api.ts` requires `temporaryPassword` from the caller, so no generated secret has to be shown. Stage 4 targets `user-create` and `user-reset` use the same field.
@@ -738,6 +745,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
   Source: The repo has no file named sizeratchet. S1.1 is a spike that measures the gate baseline and names the real limit before work starts.
 - A8. A headless SSO-only admin uses `admin reauth --sso`, which prints `open:` and `code:` (also under `--json`) for a human to approve elsewhere; no other path is added.
   Source: This follows the `/device` pattern in the design and adds no surface beyond section 6.
+- A9. The NFR-3 tolerance is a median `--version` start time within 20 ms of the overhead S1.1 records over `node -e "console.log(1)"`, plus a check that no admin module loads.
+  Source: The design says only "no regression vs the node baseline"; S1.1 measures the baseline and this unit turns it into an assertion, and the 20 ms margin is revisited if S1.1 shows more noise.
 
 Defaults taken without a question:
 
