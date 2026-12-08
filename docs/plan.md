@@ -75,7 +75,7 @@ Done when:
 - Hypothesis: `pnpm test:gate` on unchanged main finishes in under 4 minutes, leaving at least one minute of headroom for the new tests.
 - The wall-clock time of `pnpm test:gate` on main is recorded in the pull request description, with the machine described.
 - The repo file-size or complexity limit that `pnpm lint` enforces is named, or the pull request states that none exists, because the design cites a "sizeratchet" the repo does not contain.
-- In one run on the same host and Node, alternating runs and at least 20 each, the medians of `node -e "console.log(1)"`, of `artium-axi --version` at the base commit and of `artium-axi --version` on the change are recorded in the pull request description, together with the overhead of each CLI measurement over the Node baseline, to confirm that the 20 ms tolerance S1.8 uses (assumption A9) sits above host noise.
+- In one run on the same host and Node, the medians of `node -e "console.log(1)"`, of `artium-axi --version` at the base commit and of `artium-axi --version` on the change are each taken over at least 20 alternating runs, and that measurement is repeated 3 times. The three medians, the overhead of each CLI measurement over the Node baseline and the spread of that overhead across the 3 repetitions are recorded in the pull request description. The 20 ms tolerance S1.8 uses (assumption A9) is confirmed only when it exceeds that spread; otherwise it is revisited before S1.8 starts.
 - A baseline under 4 minutes confirms the NFR-5 budget; a baseline of 4 minutes or more is reported to the owner as an open question before S1.2 starts.
 
 Evidence:
@@ -393,7 +393,7 @@ Done when:
 - The test proves, for a schema-only secret key, that no request other than the schema GET is made, that no request body, URL or header contains the canary, that nothing is written, and that stdout and stderr never contain the canary (design clarification C1).
 
 Evidence:
-- check: `test/admin-fields.test.ts (added by this unit)` (carries T2: inline secret flags and --field secret keys are refused with exit 2 before HTTP or logging)
+- check: `test/admin-fields.test.ts (added by this unit)` (carries T2: static-list and secret-keyword --field keys are refused with exit 2 before any HTTP; schema-only secret keys follow design clarification C1 (see Open questions))
 - check: `test/admin-fields.test.ts canary cases (added by this unit)` (carries NFR-1: zero secret bytes in argv, stdout, stderr, audit rows or error messages (canary scan, 0 occurrences))
 - check: `test/admin-fields.test.ts flag cases (added by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
@@ -768,7 +768,7 @@ Defaults taken without a question:
 
 ## Open questions
 
-None.
+- Q1. T2 timing for schema-only secret keys. The T2 row (design line 381) says refusal happens before HTTP or logging for schema `x-secret` fields, but the design also forbids hardcoded per-tool fields, so a key that only the server schema marks secret cannot be known offline on first use. C1 reads T2 by its purpose: the only request before refusal is the secret-free schema GET, and no secret byte is sent, written or logged. The owner may confirm C1 or choose another reading before S2.3 starts, and the design is not edited here. S2.3 proves the static-list and keyword cases as literal pre-HTTP refusals and the schema-only case as C1.
 If S1.1 measures a gate baseline of 4 minutes or more, the NFR-5 budget becomes an owner question before S1.2 starts.
 
 ## Gaps
