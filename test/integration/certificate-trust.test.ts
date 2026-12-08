@@ -844,7 +844,7 @@ test('legacy pins migrate once with accurate audit reasons for every retained pi
   db.exec('ALTER TABLE trusted_certificates RENAME TO legacy_copy')
   db.exec(readFileSync('src/server/store/migrations/020-trusted-certificates.sql', 'utf8'))
   db.exec(`INSERT INTO trusted_certificates SELECT * FROM legacy_copy;
-    DROP TABLE legacy_copy; DELETE FROM migrations WHERE version = 21; DELETE FROM audit`)
+    DROP TABLE legacy_copy; DELETE FROM migrations WHERE version IN (21, 40); DELETE FROM audit`)
   db.prepare(`INSERT INTO trusted_certificates
     SELECT 'synthetic-legacy-repair', credential_id, endpoint, ?, ?, ?, ?, 'intermediate', created_at, created_by
     FROM trusted_certificates LIMIT 1`).run(new X509Certificate(pem('intermediate')).fingerprint256,
