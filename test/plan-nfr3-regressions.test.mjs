@@ -28,3 +28,13 @@ test('R0-F2 regression: NFR-3 Node-baseline comparison is listed as open and D1 
   assert.doesNotMatch(d1, /is the cause of any startup regression/)
   assert.match(d1, /does not bound/)
 })
+
+test('R1-F1 regression: S1.8 ships the split CLI chunks in the npm package allowlist and proves it from the installed package', () => {
+  const s18 = between('### S1.8 ', '\n### S1.9 ')
+  assert.match(s18, /scripts\/build-npm\.mjs/)
+  assert.match(s18, /`files` allowlist/)
+  assert.match(s18, /bin\/admin\.mjs/)
+  assert.match(s18, /bin\/account\.mjs/)
+  assert.match(s18, /test\/npm-package\.test\.ts/)
+  assert.doesNotMatch(s18, /so `scripts\/build-npm\.mjs` packages them under `bin\/`/)
+})
