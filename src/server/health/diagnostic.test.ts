@@ -241,3 +241,50 @@ test.each([
     code: 'UPSTREAM_AUTH_FAILED', diagnostic: { stage, toolCode: 'AUTH_REQUIRED', message: text },
   })
 })
+
+const unverifiedMessage = 'Unknown Network application version. Select a shipped apiContract in the profile for read-only investigation.'
+
+test('classifies UNVERIFIED_API_VERSION as a contract diagnostic and keeps toolCode through the saved diagnostic', () => {
+  const failure = toolFailure('', `code: UNVERIFIED_API_VERSION\nmessage: ${unverifiedMessage}`, 1, 'unifi-axi')
+  expect(failure).toMatchObject({ code: 'TOOL_REJECTED_INPUT', diagnostic: { stage: 'configuration', toolCode: 'UNVERIFIED_API_VERSION' } })
+  const saved = safeDiagnostic(failure.diagnostic, [])
+  expect(saved).toEqual({ stage: 'configuration', message: 'Details unavailable.', toolCode: 'UNVERIFIED_API_VERSION' })
+  expect(diagnosticSchema.parse(saved)).toEqual(saved)
+  expect(retestFields({ toolCode: 'UNVERIFIED_API_VERSION' }).toolCode).toBe('UNVERIFIED_API_VERSION')
+})
+
+test.each([
+  'The UniFi Network application rejected the request',
+  'Network application version is not supported',
+])('does not classify a message that only mentions a product name as a network failure: %s', message => {
+  expect(toolFailure('', message, 1).code).toBe('TOOL_FAILED')
+})
+
+test.each([
+  ['connect ECONNREFUSED 192.0.2.1:443', 'TCP'],
+  ['connect ETIMEDOUT 192.0.2.1:443', 'TCP'],
+  ['read ECONNRESET', 'TCP'],
+  ['connection reset by peer', 'TCP'],
+  ['connect EHOSTUNREACH 192.0.2.1:443', 'TCP'],
+  ['getaddrinfo ENOTFOUND appliance.test', 'DNS'],
+])('still classifies the genuine network error %s as a network failure', (message, stage) => {
+  expect(toolFailure('', message, 1)).toMatchObject({ code: 'UPSTREAM_NETWORK_FAILED', diagnostic: { stage } })
+})
+
+test.each([
+  ['DNS record sync failed', 'The Technitium DNS server rejected the zone import'],
+  ['TLS setting mention', 'TLS profile has an error in its description field'],
+  ['bare timeout word', 'The request timed out waiting for the operator to confirm'],
+  ['bare status number', 'Imported 401 devices and 403 clients'],
+  ['bare forbidden word', 'A forbidden character was found in the name'],
+])('does not classify bare words as a network, TLS or auth failure: %s', (_name, message) => {
+  expect(toolFailure('', message, 1).code).toBe('TOOL_FAILED')
+})
+
+test.each([
+  ['AUTH_FAILED', 'DNS and TLS error text with timed out and ECONNRESET', 'UPSTREAM_AUTH_FAILED', 'authentication'],
+  ['API_RESPONSE_INVALID', 'ECONNREFUSED mentioned in the payload', 'UPSTREAM_RESPONSE_INVALID', 'response'],
+  ['UNVERIFIED_API_VERSION', 'ECONNRESET and certificate verification mentioned', 'TOOL_REJECTED_INPUT', 'configuration'],
+])('structured tool code %s takes precedence over message text', (toolCode, message, code, stage) => {
+  expect(toolFailure('', `code: ${toolCode}\nmessage: ${message}`, 1)).toMatchObject({ code, diagnostic: { stage, toolCode } })
+})
