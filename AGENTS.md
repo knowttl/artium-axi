@@ -22,3 +22,4 @@ Exempt: validation-boundary tests, contract tests against an agreed schema or re
 <!-- END canonical test-quality rules -->
 
 - Toolchain, scripts, native build approval and test commands are defined by `package.json`, with upstream pins in `tools/package.json`; `pnpm check` runs the local aggregate, and the separate mandatory private hygiene and conditional container checks and installable scheduled job are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+Use the implementation plan in [docs/plan.md](docs/plan.md) to see what each unit depends on and what proves it done.
