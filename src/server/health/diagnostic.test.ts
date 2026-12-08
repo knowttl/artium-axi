@@ -288,3 +288,18 @@ test.each([
 ])('structured tool code %s takes precedence over message text', (toolCode, message, code, stage) => {
   expect(toolFailure('', `code: ${toolCode}\nmessage: ${message}`, 1)).toMatchObject({ code, diagnostic: { stage, toolCode } })
 })
+
+test('keeps UNVERIFIED_API_VERSION as toolCode on the credential retest path', () => {
+  const failure = toolFailure('', `code: UNVERIFIED_API_VERSION\nmessage: ${unverifiedMessage}`, 1, 'unifi-axi', true)
+  expect(failure).toMatchObject({ code: 'TOOL_REJECTED_INPUT', diagnostic: { stage: 'configuration', toolCode: 'UNVERIFIED_API_VERSION' } })
+})
+
+test('structured INVALID_CONFIG takes precedence over transport text', () => {
+  expect(toolFailure('', 'code: INVALID_CONFIG\nmessage: profile points at a host that gave ECONNREFUSED', 1))
+    .toMatchObject({ code: 'TOOL_REJECTED_INPUT', diagnostic: { stage: 'configuration', toolCode: 'INVALID_CONFIG' } })
+})
+
+test.each([401, 403])('classifies a structured upstream HTTP status %i as authentication', status => {
+  expect(toolFailure('', JSON.stringify({ error: { code: 'UPSTREAM_ERROR', message: 'Request rejected', httpStatus: status } }), 1))
+    .toMatchObject({ code: 'UPSTREAM_AUTH_FAILED', diagnostic: { stage: 'authentication', upstreamStatus: status } })
+})
