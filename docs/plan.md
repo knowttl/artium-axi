@@ -75,7 +75,7 @@ Done when:
 - Hypothesis: `pnpm test:gate` on unchanged main finishes in under 4 minutes, leaving at least one minute of headroom for the new tests.
 - The wall-clock time of `pnpm test:gate` on main is recorded in the pull request description, with the machine described.
 - The repo file-size or complexity limit that `pnpm lint` enforces is named, or the pull request states that none exists, because the design cites a "sizeratchet" the repo does not contain.
-- The median wall-clock start time of `artium-axi --version` and of `node -e "console.log(1)"` over at least 20 runs each is recorded in the pull request description as the NFR-3 baseline.
+- The run-to-run spread of the median wall-clock start time of `artium-axi --version` over 20 runs on main, repeated 3 times on the same host, is recorded in the pull request description to confirm that the 20 ms tolerance S1.8 uses (assumption A9) sits above host noise.
 - A baseline under 4 minutes confirms the NFR-5 budget; a baseline of 4 minutes or more is reported to the owner as an open question before S1.2 starts.
 
 Evidence:
@@ -169,13 +169,13 @@ Stage: 1.
 
 Done when:
 - An undelegated Bearer token can list, revoke one and revoke all of its own user sessions with no `CSRF_INVALID`, and another user sessions are untouched.
-- A full non-admin user can list, revoke and revoke all of its own sessions (the required behaviour, with no denial).
+- A full non-admin user can list, revoke and revoke all of its own sessions, because account sessions are self-service (AC-2.4).
 - A delegated token is rejected, and cookie sessions still require Origin and CSRF checks on the same routes.
 - The test that exercises cookie and Bearer paths together exists and fails when the CSRF exemption is widened to cookie requests.
 
 Evidence:
 - check: `test/account-sessions-bearer.test.ts (added by this unit)` (carries NFR-2: every /v1/admin/* route enforces administrator, undelegated session and reauth ticket before any target lookup (route-table auth test, 0 bypasses))
-- check: `test/account-sessions-bearer.test.ts delegated and non-admin own-session cases (added by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
+- check: `test/account-sessions-bearer.test.ts delegated and non-admin own-session cases (added by this unit)` (carries T4: delegated tokens are rejected with a denial audit row on account commands, which are self-service so a full non-admin user succeeds on its own sessions)
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
 ### S1.7 Serve the admin overview summary at GET /v1/admin/overview
@@ -208,7 +208,7 @@ Done when:
 - `artium-axi admin` and `admin overview` print TOON with counts, attention items and next commands, and `--json` works on every admin and account command.
 - `admin` and `account` bypass the flat argument validation and reject unknown flags, duplicate non-repeatable flags and inline secret flags offline with exit 2, proven by a server that fails the test on any request.
 - `admin` and `account` are refused under `--managed-session`.
-- The admin code loads only through a dynamic import: a new startup test shows that `artium-axi --version` loads no `src/cli/admin` module and that its median start time over at least 20 runs stays within 20 ms of the S1.1 baseline overhead over `node -e "console.log(1)"` (tolerance is assumption A9).
+- The admin code loads only through a dynamic import: a new startup test shows that `artium-axi --version` loads no `src/cli/admin` module and compares the median wall time of `artium-axi --version` on the change with the median of the same command on the base commit, both built and measured by the same test in the same run with the same Node on the same host, alternating runs, over at least 20 runs each, and the change passes when its median is at most 20 ms above the base median (tolerance is assumption A9), so an unchanged CLI passes by construction.
 - Every admin stdout and stderr write passes through the S1.4 output guard.
 
 Evidence:
@@ -318,7 +318,7 @@ Done when:
 
 Evidence:
 - check: `test/account-sessions-cli.test.ts (added by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
-- check: `test/account-sessions-cli.test.ts non-admin and delegated cases (added by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
+- check: `test/account-sessions-cli.test.ts non-admin success and delegated denial cases (added by this unit)` (carries T4: delegated tokens are rejected with a denial audit row on account commands, which are self-service so a full non-admin user succeeds on its own sessions)
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
 ### S1.14 Prove Stage 1 end to end against a local server
@@ -387,10 +387,10 @@ Stage: 2.
 Done when:
 - Repeatable `--field <key>=<value>`, `--config-json` and `--config-json-file` produce the non-secret payload, and `--field <key>=null` clears optional `rest-axi` fields.
 - A `--field` key on the static secret-key list (for example `clientSecret`, `password`, `apiKey`, `privateKey`, `passphrase`) is refused offline with exit 2 and zero HTTP requests, which proves AC-1.5 for `--field clientSecret=canary` on a cold client.
-- A `--field` key that is only a schema `x-secret` field is refused with exit 2 before any credential-write request, after at most one read-only schema GET that carries no field value; the value is never echoed.
+- A `--field` key that is only a schema `x-secret` field is refused with exit 2 before any credential write or secret-bearing request. The CLI needs the schema to know which keys are secret, so the only request allowed before the refusal is the read-only, secret-free schema GET; the value is never echoed.
 - A non-secret key containing a keyword substring, such as `tokenUrl`, is accepted (assumption A2).
 - `--secret-file auth=<path>` parses a JSON object for `rest-axi` `auth`.
-- The read-only schema GET is the only network step of the check, and the test asserts no request body carries any `--field` value before the refusal.
+- The test proves that no request, including the schema GET, carries a `--field` value, and that nothing is written, for both the static-list and the schema-only secret keys.
 
 Evidence:
 - check: `test/admin-fields.test.ts (added by this unit)` (carries T2: inline secret flags and --field secret keys are refused with exit 2 before HTTP or logging)
@@ -731,8 +731,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
 
 - A1. Stage 5 ships before Stage 4, so the admin skill names only flags that exist after Stage 3.
   Source: Design section 2 item 4 and section 8 matrix recommend `--browser-secret-intake`, which does not exist until Stage 4. S5.2 writes the skill once without that flag, S4.3 adds the intake section, and dropping Stage 4 leaves a valid skill.
-- A2. The secret-keyword pattern applies to flag names. A `--field` key is refused offline when it is on a static secret-key list, and when it is only a schema `x-secret` field it is refused after one read-only schema GET that carries no field value and before any credential-write request.
-  Source: The keyword pattern would block non-secret fields such as `tokenUrl`. NFR-4 offline validation covers flags and the flag set; the field-key check is the one read-only network step, and it sends no secret. S2.3 proves both cases.
+- A2. The secret-keyword pattern applies to flag names. A `--field` key is refused offline when it is on a static secret-key list, and when it is only a schema `x-secret` field it is refused with exit 2 before any credential write or secret-bearing request.
+  Source: The keyword pattern would block non-secret fields such as `tokenUrl`. Knowing which keys are schema-only secret fields needs the schema, so the only request allowed before the refusal is the read-only, secret-free schema GET. S2.3 proves that no request carries a `--field` value and nothing is written, for both cases.
 - A3. `admin users create` and `reset-password` take the temporary password from the caller through the secret contract (field `temporaryPassword`); the server does not generate one.
   Source: `adminUserCreateSchema` in `src/shared/api.ts` requires `temporaryPassword` from the caller, so no generated secret has to be shown. Stage 4 targets `user-create` and `user-reset` use the same field.
 - A4. `account sessions revoke` and `revoke-all` follow the existing server behaviour. When the current session is revoked, the CLI deletes `session.json` and `reauth.json` and reports it, exit 0.
@@ -745,8 +745,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
   Source: The repo has no file named sizeratchet. S1.1 is a spike that measures the gate baseline and names the real limit before work starts.
 - A8. A headless SSO-only admin uses `admin reauth --sso`, which prints `open:` and `code:` (also under `--json`) for a human to approve elsewhere; no other path is added.
   Source: This follows the `/device` pattern in the design and adds no surface beyond section 6.
-- A9. The NFR-3 tolerance is a median `--version` start time within 20 ms of the overhead S1.1 records over `node -e "console.log(1)"`, plus a check that no admin module loads.
-  Source: The design says only "no regression vs the node baseline"; S1.1 measures the baseline and this unit turns it into an assertion, and the 20 ms margin is revisited if S1.1 shows more noise.
+- A9. The NFR-3 tolerance is a median `artium-axi --version` wall time on the change within 20 ms of the median on the base commit, measured the same way in the same run (same Node, same host, alternating runs, at least 20 each), plus a check that no admin module loads.
+  Source: The design says only "no regression vs the node baseline"; comparing the change with the base commit in one run means an unchanged CLI passes by construction, and the 20 ms margin is revisited if S1.1 shows more host noise.
 
 Defaults taken without a question:
 
