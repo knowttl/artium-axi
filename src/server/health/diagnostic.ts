@@ -2,7 +2,7 @@ import { ArtiumError, runtimeTlsDiagnostic, type Diagnostic, type ErrorCode } fr
 import { SecretScanner } from '../runner/scan.js'
 import type { ToolName } from '../store/credential-store.js'
 import { constants } from 'node:os'
-import { authToolCodes, contractToolCodes, networkToolCodes, responseInvalidToolCodes, structuredDiagnostic, validDiagnosticCode, validStructuredDiagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
+import { authToolCodes, configurationToolCodes, networkToolCodes, responseInvalidToolCodes, structuredDiagnostic, validDiagnosticCode, validStructuredDiagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
 export { retestCodes } from '../../shared/diagnostic.js'
 
 export function retestFields(detail: { toolCode?: unknown, transportCode?: unknown, providerCode?: unknown, upstreamStatus?: unknown } | undefined,
@@ -80,7 +80,7 @@ function includesCode(codes: readonly string[], value: string | undefined): bool
 
 function classifyToolCode(toolCode: string | undefined, tool: ToolName | undefined, text: string): { code: ErrorCode, stage: Diagnostic['stage'] } | undefined {
   if (includesCode(responseInvalidToolCodes, toolCode)) return { code: 'UPSTREAM_RESPONSE_INVALID', stage: 'response' }
-  if (includesCode(contractToolCodes, toolCode)) return { code: 'TOOL_REJECTED_INPUT', stage: 'configuration' }
+  if (includesCode(configurationToolCodes, toolCode)) return { code: 'TOOL_REJECTED_INPUT', stage: 'configuration' }
   if (includesCode(authToolCodes, toolCode)) {
     return { code: 'UPSTREAM_AUTH_FAILED',
       stage: tool === 'mg-axi' && toolCode === 'AUTH_REQUIRED' && !/\b401\b/.test(text) ? 'token acquisition' : 'authentication' }
@@ -122,7 +122,7 @@ export function toolFailure(stdout: string, stderr: string, exitCode: number, to
     code = 'UPSTREAM_NETWORK_FAILED'; stage = 'DNS'
   } else if (includesCode(networkToolCodes, toolCode) || networkSignaturePattern.test(text)) {
     code = 'UPSTREAM_NETWORK_FAILED'; stage = 'TCP'
-  } else if (authSignaturePattern.test(text)) {
+  } else if (authSignaturePattern.test(text) || upstreamStatus === 401 || upstreamStatus === 403) {
     code = 'UPSTREAM_AUTH_FAILED'; stage = 'authentication'
   } else if (exitCode === 2 || configSignaturePattern.test(text)) {
     code = 'TOOL_REJECTED_INPUT'; stage = 'configuration'
@@ -132,6 +132,6 @@ export function toolFailure(stdout: string, stderr: string, exitCode: number, to
     'vectra-axi': ['TRANSPORT_FAILED'], 'falcon-axi': ['AUTH_REQUIRED', 'SERVICE_UNAVAILABLE'],
     'mg-axi': ['AUTH_REQUIRED', 'AUTH_FAILED'], 'az-axi': ['AUTH_REQUIRED', 'AUTH_FAILED'], 'ado-axi': ['AUTH_REQUIRED', 'AUTH_FAILED'],
   }
-  const retainedCode = retest && !retestToolCodes[tool!]?.includes(toolCode ?? '') ? undefined : toolCode
+  const retainedCode = retest && !retestToolCodes[tool!]?.includes(toolCode ?? '') && !includesCode(configurationToolCodes, toolCode) ? undefined : toolCode
   return diagnosticError(code, { stage, message, ...(retainedCode ? { toolCode: retainedCode } : {}), ...retestFields({ providerCode, upstreamStatus, transportCode }), ...(hint ? { hint } : {}) })
 }
