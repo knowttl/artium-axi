@@ -75,7 +75,6 @@ Done when:
 - Hypothesis: `pnpm test:gate` on unchanged main finishes in under 4 minutes, leaving at least one minute of headroom for the new tests.
 - The wall-clock time of `pnpm test:gate` on main is recorded in the pull request description, with the machine described.
 - The repo file-size or complexity limit that `pnpm lint` enforces is named, or the pull request states that none exists, because the design cites a "sizeratchet" the repo does not contain.
-- In one run on the same host and Node, the medians of `node -e "console.log(1)"`, of `artium-axi --version` at the base commit and of `artium-axi --version` on the change are each taken over at least 20 alternating runs, and that measurement is repeated 3 times. The three medians, the overhead of each CLI measurement over the Node baseline and the spread of that overhead across the 3 repetitions are recorded in the pull request description. The 20 ms tolerance S1.8 uses (assumption A9) is confirmed only when it exceeds that spread; otherwise it is revisited before S1.8 starts.
 - A baseline under 4 minutes confirms the NFR-5 budget; a baseline of 4 minutes or more is reported to the owner as an open question before S1.2 starts.
 
 Evidence:
@@ -208,7 +207,7 @@ Done when:
 - `artium-axi admin` and `admin overview` print TOON with counts, attention items and next commands, and `--json` works on every admin and account command.
 - `admin` and `account` bypass the flat argument validation and reject unknown flags, duplicate non-repeatable flags and inline secret flags offline with exit 2, proven by a server that fails the test on any request.
 - `admin` and `account` are refused under `--managed-session`.
-- The admin code loads only through a dynamic import: a new startup test shows that `artium-axi --version` loads no `src/cli/admin` module and takes, in one run on the same Node and host with alternating runs over at least 20 runs each, the medians of `node -e "console.log(1)"`, of `artium-axi --version` at the base commit and of `artium-axi --version` on the change, and passes when the overhead of the change over the Node baseline is at most the overhead of the base commit over the Node baseline plus 20 ms (tolerance is assumption A9), so an unchanged CLI passes by construction.
+- The admin and account code loads only through a dynamic import: a new startup test spawns the built bundle with a Node module-load hook (a `NODE_OPTIONS=--import` hook that records every loaded module URL) running `artium-axi --version` and asserts that no module of the admin or account command layer (`src/cli/admin`, `src/cli/account`) was loaded, and spawns the same bundle with the same hook running `artium-axi admin --help` and asserts that the hook does see admin command modules, so the first assertion can fail. The existing subprocess smoke test `subprocess smoke: startup boundary runs the built bundle --version` stays as the behaviour check.
 - Every admin stdout and stderr write passes through the S1.4 output guard.
 
 Evidence:
@@ -737,7 +736,7 @@ Evidence:
 ## Decisions
 
 Owner decisions in Appendix B of the design are final: Stage 4 is in scope and separable, and the 15-minute reauth ticket is cached in a 0600 `reauth.json` and cleared after each task.
-The builder check raised seven questions, and review added A9.
+The builder check raised seven questions.
 None is left to the owner: each is recorded below as an assumption, and the experiment-answerable one became the spike S1.1.
 
 - A1. Stage 5 ships before Stage 4, so the admin skill names only flags that exist after Stage 3.
@@ -756,8 +755,8 @@ None is left to the owner: each is recorded below as an assumption, and the expe
   Source: The repo has no file named sizeratchet. S1.1 is a spike that measures the gate baseline and names the real limit before work starts.
 - A8. A headless SSO-only admin uses `admin reauth --sso`, which prints `open:` and `code:` (also under `--json`) for a human to approve elsewhere; no other path is added.
   Source: This follows the `/device` pattern in the design and adds no surface beyond section 6.
-- A9. The NFR-3 tolerance is that the overhead of the median `artium-axi --version` wall time on the change over the median of `node -e "console.log(1)"` is at most the same overhead for the base commit plus 20 ms, all three measured in one run (same Node, same host, alternating runs, at least 20 each), plus a check that no admin module loads.
-  Source: The design says only "no regression vs the node baseline"; the Node baseline is kept, and comparing the overhead of the change with the overhead of the base commit in one run means an unchanged CLI passes by construction. S1.1 records all three numbers, and the 20 ms margin is revisited if it shows more host noise.
+- D1. NFR-3's "no regression" is enforced structurally, by the module-load check in S1.8, because a wall-clock timing gate is not deterministic on shared hosts and every timing scheme can fail on an unchanged CLI.
+  Source: The design says only "no regression vs the node baseline"; the loaded-module set of `artium-axi --version` is deterministic and is the cause of any startup regression from admin code.
 
 Defaults taken without a question:
 
