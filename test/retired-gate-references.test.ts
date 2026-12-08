@@ -6,18 +6,18 @@ const root = resolve(import.meta.dirname, '..')
 const retiredName = /(?<![.\w/-])no-mistakes(?![\w-])/i
 const rootFiles = ['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md']
 
-function markdownUnder(directory: string): string[] {
+function docFilesUnder(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) return path === join(root, 'docs', 'design') ? [] : markdownUnder(path)
-    return entry.name.endsWith('.md') && !/^CHANGELOG/i.test(entry.name) ? [path] : []
+    if (entry.isDirectory()) return path === join(root, 'docs', 'design') ? [] : docFilesUnder(path)
+    return /^CHANGELOG/i.test(entry.name) ? [] : [path]
   })
 }
 
 test('instructions and docs do not describe the retired gate', () => {
   const files = [
     ...rootFiles.map(name => join(root, name)).filter(existsSync),
-    ...(existsSync(join(root, 'docs')) ? markdownUnder(join(root, 'docs')) : []),
+    ...(existsSync(join(root, 'docs')) ? docFilesUnder(join(root, 'docs')) : []),
   ]
   const offenders = files.flatMap(file =>
     readFileSync(file, 'utf8').split('\n').flatMap((line, index) =>
