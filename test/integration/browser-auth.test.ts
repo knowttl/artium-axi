@@ -845,7 +845,7 @@ test('the overview frame keeps the administration links, landmarks, title and co
   const navigation = document.find(element => element.tagName === 'nav' && attribute(element, 'aria-label') === 'Administration')!
   const links = nodesOf(navigation).filter(element => element.tagName === 'a' && attribute(element, 'href')?.startsWith('/admin') && !text(element).includes('Artium'))
   expect(links.map(link => attribute(link, 'href'))).toEqual(['/admin', '/admin/users', '/admin/roles', '/admin/invitations', '/admin/tools',
-    '/admin/settings/sign-in', '/admin/tokens', '/admin/audit'])
+    '/admin/settings/sign-in', '/admin/settings/key-vaults', '/admin/tokens', '/admin/audit'])
   expect(links.filter(link => attribute(link, 'aria-current') === 'page').map(link => attribute(link, 'href'))).toEqual(['/admin'])
   expect(document.filter(element => element.tagName === 'h1').map(text)).toEqual(['Overview'])
   expect(document.filter(element => element.tagName === 'nav' || attribute(element, 'role') === 'navigation').map(element => attribute(element, 'aria-label')))

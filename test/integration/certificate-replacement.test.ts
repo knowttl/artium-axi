@@ -603,7 +603,7 @@ test('upgrading a confirmed CA renewal preserves the displayed leaf', async () =
   serve('rotated')
   const renewal = await inspect()
   expect((await app.inject({ method: 'POST', url: base + '/trust', headers, payload: { inspectionId: renewal.inspectionId, confirmedFingerprint: renewal.chain[0].fingerprint, mode: 'ca', replace: true } })).statusCode).toBe(200)
-  db.exec('ALTER TABLE certificate_endpoint_state DROP COLUMN confirmed_leaf_fingerprint; ALTER TABLE role_tools DROP COLUMN writes; DELETE FROM migrations WHERE version > 36')
+  db.exec('ALTER TABLE certificate_endpoint_state DROP COLUMN confirmed_leaf_fingerprint; ALTER TABLE role_tools DROP COLUMN writes; DROP TABLE key_vaults; DELETE FROM migrations WHERE version > 36')
   openStore(join(directory, 'data', 'artium.db'), provider).close()
   expect((await app.inject({ method: 'GET', url: base, headers })).json().certificates[0].leaf.fingerprint).toBe(renewal.chain[0].fingerprint)
   const after = await inspect()
@@ -621,6 +621,7 @@ test.each([36, 38])('upgrading schema %s reconciles a stale confirmed leaf with 
     .run('synthetic-ca', instance.id, endpoint + '/', new X509Certificate(pem('ca')).fingerprint256, original, pem('ca'), pem('leaf'), 'ca', Date.now(), 'synthetic-development-user')
   db.prepare('INSERT INTO certificate_endpoint_state VALUES (?, ?, ?, ?, ?)').run(instance.id, endpoint + '/', 1, pem('leaf'), original)
   if (version === 36) db.exec('ALTER TABLE certificate_endpoint_state DROP COLUMN confirmed_leaf_fingerprint; ALTER TABLE role_tools DROP COLUMN writes')
+  db.exec('DROP TABLE key_vaults')
   db.prepare('DELETE FROM migrations WHERE version > ?').run(version)
   openStore(join(directory, 'data', 'artium.db'), provider).close()
   const base = '/v1/admin/tools/unifi-axi/instances/rotation/certificates'

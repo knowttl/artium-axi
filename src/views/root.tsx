@@ -8,6 +8,7 @@ import { AuditLog, type AuditProps } from './audit.js'
 import { Confirmation } from './confirmation.js'
 import { Frame, type FrameProps } from './frame.js'
 import { Instance, type InstanceProps } from './instance.js'
+import { KeyVaults, type KeyVaultsProps } from './key-vaults.js'
 import { Invitations, type InvitationsProps } from './invitations.js'
 import { Overview, type OverviewProps } from './overview.js'
 import { People, type PeopleProps } from './people.js'
@@ -29,11 +30,12 @@ import { Tools, type ToolsProps } from './tools.js'
 
 export interface ViewProps { overview: OverviewProps, auth: AuthProps, people: PeopleProps, person: PersonProps, roles: RolesProps, role: RoleProps, invitations: InvitationsProps,
   tools: ToolsProps, tool: ToolProps, instance: InstanceProps, signIn: SignInProps, signInMatches: SignInMatchesProps, provider: ProviderProps, tokens: TokensProps, audit: AuditProps,
-  sshAudit: SshAuditProps, sshHosts: SshHostsProps, sshCredentials: SshCredentialsProps, account: AccountProps }
+  sshAudit: SshAuditProps, sshHosts: SshHostsProps, sshCredentials: SshCredentialsProps, account: AccountProps
+  keyVaults: KeyVaultsProps }
 export type ViewName = keyof ViewProps
 
 const views = { overview: Overview, people: People, person: Person, roles: Roles, role: Role, invitations: Invitations, tools: Tools, tool: Tool, instance: Instance,
-  signIn: SignIn, signInMatches: SignInMatches, provider: Provider, tokens: Tokens, audit: AuditLog, sshAudit: SshAudit, sshHosts: SshHosts, sshCredentials: SshCredentials, account: Account }
+  signIn: SignIn, signInMatches: SignInMatches, provider: Provider, tokens: Tokens, audit: AuditLog, sshAudit: SshAudit, sshHosts: SshHosts, sshCredentials: SshCredentials, account: Account, keyVaults: KeyVaults }
 
 export function Root<Name extends ViewName>({ name, props, frame, mode, confirmations }: { name: Name, props: ViewProps[Name], frame?: FrameProps, mode: ThemeMode, confirmations: ConfirmationTokens }) {
   let view: React.JSX.Element

@@ -19,6 +19,7 @@ Live authentication, permissions and every API operation remain subject to owner
 
 Contents:
 
+- [Azure Key Vault secret references](#azure-key-vault-secret-references)
 - [Check Point Email Security](#check-point-email-security)
 - [Tenable One](#tenable-one)
 - [Falcon](#falcon)
@@ -625,3 +626,28 @@ Review the [Hybrid Analysis capability boundary](safety.md) before enabling oper
 The [inventory](../tools/inventories/hybrid-axi.json) owns supported operation names and reviewed command/source digests.
 See [client input handling](client-reference.md#command-surface-and-subcommands) for local uploads and explicit JSON stdin, and the [shared API contract](../src/shared/api.ts) for bounded input.
 Local fake-service checks do not establish live service acceptance.
+
+## Azure Key Vault secret references
+
+Any tool secret or API key saved through a tool's credential form or credential API can name a Key Vault secret instead of holding a local value.
+This includes the secret fields inside `rest-axi` authentication.
+SSH host credentials and sign-in provider credentials are separate stores and do not accept references.
+
+| Reference | Meaning |
+|---|---|
+| `keyvault:secret-name` | Latest version in the default vault |
+| `keyvault:vault/secret-name` | Latest version in the named vault |
+| `keyvault:vault/secret-name#version` | One 32-character secret version |
+
+`vault` is the name given to the vault entry in Artium, not necessarily the Azure resource name.
+A value that starts with `keyvault:` in a secret field is always treated as a reference.
+Values that do not start with it stay local and behave as before.
+For certificate fields such as `privateKey`, store the PEM private key as the Key Vault secret, set the reference through the credential API and supply the matching thumbprint.
+Set up vaults first as described in [Key Vaults](admin-guide.md#key-vaults).
+
+Artium reads the value when a call needs it and keeps it in memory for at most the vault's cache time, five minutes by default.
+Nothing fetched is written to disk.
+Tokens that an adapter already derived from a value keep their own lifetime.
+When the vault is unreachable, authentication fails or access is denied, the call fails with `KEY_VAULT_FAILED` naming the vault and secret.
+Artium never substitutes another value.
+
