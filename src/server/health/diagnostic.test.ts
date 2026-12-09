@@ -303,3 +303,8 @@ test.each([401, 403])('classifies a structured upstream HTTP status %i as authen
   expect(toolFailure('', JSON.stringify({ error: { code: 'UPSTREAM_ERROR', message: 'Request rejected', httpStatus: status } }), 1))
     .toMatchObject({ code: 'UPSTREAM_AUTH_FAILED', diagnostic: { stage: 'authentication', upstreamStatus: status } })
 })
+
+test('text naming config and invalid without a configuration code is not classified as configuration', () => {
+  expect(toolFailure('', 'message: config loaded but the upstream sent an invalid payload', 1))
+    .toMatchObject({ code: 'TOOL_FAILED', diagnostic: { stage: 'tool run' } })
+})
