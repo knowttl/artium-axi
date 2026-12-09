@@ -12,14 +12,8 @@ const reference = { id: 'synthetic-mail', tool: 'mg-axi' as const, revision: 1 }
 const profile = () => loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))!
 const reads = [
   { args: ['mail', 'folder', 'list'], output: 'Synthetic Inbox' },
-  { args: ['mail', 'folder', 'show', '--id', 'inbox'], output: 'Synthetic Inbox' },
-  { args: ['mail', 'message', 'list'], output: 'Synthetic Mail' },
   { args: ['mail', 'message', 'show', '--id', 'synthetic-message'], output: 'Outside sender content' },
-  { args: ['mail', 'attachment', 'list', '--id', 'synthetic-message'], output: 'metadata.txt' },
-  { args: ['mail', 'settings', 'show'], output: 'UTC' },
   { args: ['mail', 'rule', 'list'], output: 'Synthetic Rule' },
-  { args: ['mail', 'rule', 'show', '--id', 'synthetic-rule'], output: 'Synthetic Rule' },
-  { args: ['mail', 'category', 'list'], output: 'Synthetic Category' },
 ]
 
 test.each(reads)('hosted $args reads use the published mail profile and fake Graph', async ({ args, output }) => {

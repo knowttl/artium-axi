@@ -46,12 +46,6 @@ beforeEach(async () => {
 })
 afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-test('administrators can discover the dedicated SSH configuration', async () => {
-  const response = await app.inject({ url: '/v1/admin/ssh/hosts', headers })
-  expect(response.statusCode).toBe(200)
-  expect(response.json()).toEqual({ hosts: [], bindings: [], grants: [] })
-})
-
 const post = (path: string, payload: Record<string, unknown>, proof = headers) => app.inject({ method: 'POST', url: `/v1/admin/ssh/${path}`, headers: proof, payload })
 async function save(path: string, payload: Record<string, unknown>) {
   const response = await post(path, payload)

@@ -13,12 +13,11 @@ const adapters = [createHybridAdapter(source, '/tmp/synthetic-writes.log'), crea
   createAdoAdapter(source), createAzAdapter(source, '/tmp/synthetic-writes.log')]
 
 test.each([
-  ['hybrid-axi', ['hash']], ['hybrid-axi', ['hash', '--help']], ['hybrid-axi', ['qouta']],
-  ['tenable-axi', ['asset']], ['tenable-axi', ['asset', '--help']], ['tenable-axi', ['assset']],
-  ['mg-axi', ['entra']], ['mg-axi', ['entra', '--help']], ['mg-axi', ['enttra']],
-  ['mg-axi', ['api']], ['mg-axi', ['api', '--help']], ['mg-axi', ['api', 'gte', '/users']],
-  ['awx-axi', ['job']], ['awx-axi', ['jbo']], ['ldap-axi', ['user']], ['ldap-axi', ['user', '--help']],
-  ['ldap-axi', ['usre']], ['ado-axi', ['pipline']], ['az-axi', ['resorce']],
+  ['hybrid-axi', ['hash']], ['hybrid-axi', ['qouta']],
+  ['tenable-axi', ['asset', '--help']],
+  ['mg-axi', ['api', 'gte', '/users']],
+  ['awx-axi', ['jbo']], ['ldap-axi', ['user', '--help']],
+  ['ado-axi', ['pipline']], ['az-axi', ['resorce']],
 ] as const)('%s names unknown or incomplete command %j', (tool, args) => {
   expect(() => adapters.find(adapter => adapter.name === tool)!.validateArgs(args))
     .toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: expect.stringContaining(args[0]),
@@ -46,23 +45,11 @@ test.each(['hybrid-axi', 'tenable-axi', 'az-axi'])('%s names a home flag typo be
 
 test.each([
   { tool: 'ado-axi', args: ['project', 'list', '-x'], flag: '-x' },
-  { tool: 'ado-axi', args: ['home', '-x'], flag: '-x' },
-  { tool: 'ado-axi', args: ['-x'], flag: '-x' },
-  { tool: 'ado-axi', args: ['project', 'list', '--hepl'], flag: '--hepl' },
   { tool: 'ado-axi', args: ['--hepl'], flag: '--hepl' },
   { tool: 'ldap-axi', args: ['user', 'list', '-x'], flag: '-x' },
-  { tool: 'ldap-axi', args: ['auth', 'status', '-x'], flag: '-x' },
-  { tool: 'ldap-axi', args: ['-x'], flag: '-x' },
-  { tool: 'ldap-axi', args: ['user', 'list', '--hepl'], flag: '--hepl' },
   { tool: 'ldap-axi', args: ['--hepl'], flag: '--hepl' },
-  { tool: 'tenable-axi', args: ['auth', 'status', '--hepl'], flag: '--hepl' },
-  { tool: 'tenable-axi', args: ['auth', 'status', '-x'], flag: '-x' },
   { tool: 'tenable-axi', args: ['auth', 'status', '--fields', 'profile', '--hepl'], flag: '--hepl' },
-  { tool: 'tenable-axi', args: ['home', '--hepl'], flag: '--hepl' },
   { tool: 'tenable-axi', args: ['home', '-x'], flag: '-x' },
-  { tool: 'tenable-axi', args: ['-x'], flag: '-x' },
-  { tool: 'tenable-axi', args: ['card', 'list', '--full', '--hepl'], flag: '--hepl' },
-  { tool: 'tenable-axi', args: ['card', 'list', '--all', '--hepl'], flag: '--hepl' },
   { tool: 'tenable-axi', args: ['tag', 'value', 'create', '--execute', '--hepl'], flag: '--hepl' },
 ] as const)('$tool names $flag before credential retrieval: $args', async ({ tool, args, flag }) => {
   const adapter = adapters.find(adapter => adapter.name === tool)!

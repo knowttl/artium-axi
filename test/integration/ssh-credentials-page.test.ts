@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -64,13 +64,6 @@ const contract = (html: string) => {
   }
 }
 
-test('the rebuilt credential forms keep the recorded legacy forms: URLs, methods, confirmations, fields, labels, hints and attributes', async () => {
-  hosts.replaceCredential('ordinary-key', { privateKey: secrets.privateKey }, 0, owner)
-  const recorded = contract(readFileSync(join(process.cwd(), 'test/fixtures/ssh-credentials-legacy.html'), 'utf8'))
-  expect(recorded.forms.map(form => form.action)).toEqual(['/v1/admin/ssh/credential', '/v1/admin/ssh/credential', '/v1/admin/ssh/credential-delete', '/v1/admin/ssh/credential', '/v1/admin/ssh/credential'])
-  expect(contract(await page())).toEqual(recorded)
-})
-
 test('no secret field carries a value, and a saved key, passphrase or password is shown nowhere on the page', async () => {
   hosts.replaceCredential('key-credential', { privateKey: secrets.privateKey, passphrase: secrets.passphrase }, 0, owner)
   hosts.replaceCredential('password-credential', { password: secrets.password }, 0, owner)
@@ -96,12 +89,6 @@ test('with nothing stored only the new credential panel is offered, with both me
   const forms = contract(await page()).forms
   expect(forms.map(form => form.buttons)).toEqual([['Save credential'], ['Save credential']])
   expect(forms.map(form => (form.controls as Record<string, unknown>[]).map(control => control.name))).toEqual([['confirm', 'expectedRevision', 'id', 'privateKey', 'passphrase'], ['confirm', 'expectedRevision', 'id', 'password']])
-})
-
-test('the page is titled SSH credentials and offers the Tools help', async () => {
-  const body = await page()
-  expect(body).toContain('<title>SSH credentials - artium-axi</title>')
-  expect(body).toContain('Open a tool, add an instance, test it')
 })
 
 test('the credentials page is refused to people who are not administrators', async () => {

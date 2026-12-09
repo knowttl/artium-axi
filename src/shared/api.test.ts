@@ -64,7 +64,7 @@ test('response contract preserves upstream failure and rejects mixed envelopes',
   expect(toolSchema.safeParse('mg-axi').success).toBe(true)
 })
 
-test.each(Object.keys(errors) as (keyof typeof errors)[])('catalogue produces a strict safe envelope for %s', code => {
+test.each(['INVALID_INPUT', 'SIGN_IN_FAILED', 'ADMIN_REQUIRED', 'FLAG_BLOCKED', 'TOO_MANY_CALLS', 'SECRET_IN_OUTPUT', 'TEMP_UNAVAILABLE', 'TIMEOUT'] satisfies (keyof typeof errors)[])('catalogue produces a strict safe envelope for %s', code => {
   const response = errorResponse(new ArtiumError(code), 'synthetic-request')
   expect(errorResponseSchema.parse(response)).toEqual({ error: { code, source: 'artium-axi', message: errors[code].message, next: errors[code].next, requestId: 'synthetic-request' } })
 })

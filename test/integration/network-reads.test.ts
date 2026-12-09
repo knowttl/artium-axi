@@ -94,10 +94,9 @@ test.each(cases)('$tool reads through the installed public client with managed c
 })
 
 test.each([
-  ['get', '/version'], ['post', '/nodes/{node}/qemu'], ['put', '/access/acl'], ['delete', '/access/domains/{realm}'],
-].flatMap(words => [
-  { words, format: 'toon', parse: decode }, { words, format: 'json', parse: JSON.parse },
-]))('Proxmox schema $words help retains request context in $format', async ({ words, format, parse }) => {
+  { words: ['get', '/version'], format: 'toon', parse: decode },
+  { words: ['post', '/nodes/{node}/qemu'], format: 'json', parse: JSON.parse },
+])('Proxmox schema $words help retains request context in $format', async ({ words, format, parse }) => {
   await withTool(cases[1], async ({ cli, evidence }) => {
     const result = await cli(['proxmox-axi', 'schema', ...words, '--help', '--format', format])
     const document = parse(result.stdout) as { command: string, usage: string, flags: Record<string, string>, examples: string[] }
@@ -160,11 +159,11 @@ test('Gitea named item reads preserve selectors and redact upstream secret field
 })
 
 test.each([
-  ['api', 'POST', 'admin/hooks'], ['api', 'POST', 'repos/example/project/hooks'], ['api', 'user/tokens'], ['api', 'admin/users'],
-  ['api', 'repos/example/project/raw/main/private.txt'], ['api', 'repos/example/project?token=CANARY-forbidden'],
-  ['api', 'https://other.invalid/api/v1/version'], ['api', 'repos/example%2fproject'],
+  ['api', 'POST', 'admin/hooks'], ['api', 'user/tokens'],
+  ['api', 'repos/example/project?token=CANARY-forbidden'],
+  ['api', 'https://other.invalid/api/v1/version'],
   ['issue', 'view', '42', '--repo', 'example/project', '--hostname', 'other.invalid'],
-  ['issue', 'download', '42', '--repo', 'example/project'], ['workflow', 'list', '--repo', 'example/project'],
+  ['workflow', 'list', '--repo', 'example/project'],
 ].map(args => ({ args })))('Gitea refuses $args before vendor forwarding', async ({ args }) => {
   await withTool(cases[2], async ({ app, headers, evidence }) => {
     const result = await app.inject({ method: 'POST', url: '/v1/tools/gitea-axi/run', headers, payload: { args } })

@@ -19,14 +19,13 @@ import type { RunInput } from '../../src/shared/api.js'
 const upload = (name: string, content: string) => ({ name, size: Buffer.byteLength(content), contentBase64: Buffer.from(content).toString('base64') })
 
 test.each([
-  { view: 'default', flags: [], range: '0-4 of 4', body: "Fetching repository\nfatal: unable to access 'https://scm.example/repo?ref=main'\nDocumentation: https://docs.example/help?section=git#retry\nFetch failed\n" },
-  { view: 'tail', flags: ['--tail', '3'], range: '1-4 of 4', body: "fatal: unable to access 'https://scm.example/repo?ref=main'\nDocumentation: https://docs.example/help?section=git#retry\nFetch failed\n" },
-  { view: 'lines', flags: ['--lines', '0-3'], range: '0-3 of 4', body: "Fetching repository\nfatal: unable to access 'https://scm.example/repo?ref=main'\nDocumentation: https://docs.example/help?section=git#retry\n" },
-].flatMap(view => [
-  { ...view, reader: 'inferred', command: ['job', 'stdout', '42'], label: 'job_stdout', rejectedUrl: 'https://scm.example/repo?token=CANARY-raw' },
-  { ...view, reader: 'explicit', command: ['job', 'stdout', '42', '--type', 'project-update'], label: 'job_stdout', rejectedUrl: 'https://scm.example/repo?token=%43ANARY-encoded' },
-  { ...view, reader: 'ad-hoc', command: ['ad-hoc', 'stdout', '42'], label: 'ad_hoc_stdout', rejectedUrl: "https://scm.example/repo?token='CANARY-apostrophe" },
-]))('AWX $reader raw $view logs preserve ordinary URLs after SCM input validation (R3-R5)', async ({ command, flags, range, body, label, rejectedUrl }) => {
+  { view: 'default', flags: [], range: '0-4 of 4', body: "Fetching repository\nfatal: unable to access 'https://scm.example/repo?ref=main'\nDocumentation: https://docs.example/help?section=git#retry\nFetch failed\n",
+    reader: 'inferred', command: ['job', 'stdout', '42'], label: 'job_stdout', rejectedUrl: 'https://scm.example/repo?token=CANARY-raw' },
+  { view: 'tail', flags: ['--tail', '3'], range: '1-4 of 4', body: "fatal: unable to access 'https://scm.example/repo?ref=main'\nDocumentation: https://docs.example/help?section=git#retry\nFetch failed\n",
+    reader: 'explicit', command: ['job', 'stdout', '42', '--type', 'project-update'], label: 'job_stdout', rejectedUrl: 'https://scm.example/repo?token=%43ANARY-encoded' },
+  { view: 'lines', flags: ['--lines', '0-3'], range: '0-3 of 4', body: "Fetching repository\nfatal: unable to access 'https://scm.example/repo?ref=main'\nDocumentation: https://docs.example/help?section=git#retry\n",
+    reader: 'ad-hoc', command: ['ad-hoc', 'stdout', '42'], label: 'ad_hoc_stdout', rejectedUrl: "https://scm.example/repo?token='CANARY-apostrophe" },
+])('AWX $reader raw $view logs preserve ordinary URLs after SCM input validation (R3-R5)', async ({ command, flags, range, body, label, rejectedUrl }) => {
   await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
     const db = openStore(join(directory, 'artium.db'), provider)

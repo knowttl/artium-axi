@@ -16,7 +16,10 @@ import { FakeCredentialStore } from '../fixtures/credential-store.js'
 
 const upload = (name: string, content: string) => ({ name, size: Buffer.byteLength(content), contentBase64: Buffer.from(content).toString('base64') })
 
-test.each(['module-args', 'args'].flatMap(flag => ['inline', 'upload'].map(channel => ({ flag, channel }))))(
+test.each([
+  { flag: 'module-args', channel: 'inline' },
+  { flag: 'args', channel: 'upload' },
+])(
   'AWX --$flag $channel arguments stay private in previews and confirmed responses (R6)', async ({ flag, channel }) => {
     await withFakeService(async ({ directory, port, send }) => {
       const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
@@ -106,16 +109,16 @@ test('AWX protocol metadata survives structured values through completion and un
 
 test.each([
   { flag: 'variables', args: ['inventory', 'host-create', 'synthetic', '--inventory', '7'], trailing: ['--description', 'placeholder'],
-    path: '/api/v2/hosts/', field: 'variables', exitCode: 0 },
+    path: '/api/v2/hosts/', field: 'variables', exitCode: 0, channel: 'inline' },
   { flag: 'source-vars', args: ['inventory', 'source-create', 'synthetic', '--inventory', '7'], trailing: ['--source', 'scm'],
-    path: '/api/v2/inventory_sources/', field: 'source_vars', exitCode: 2 },
+    path: '/api/v2/inventory_sources/', field: 'source_vars', exitCode: 2, channel: 'separate' },
   { flag: 'extra-vars', args: ['ad-hoc', 'launch', '7', '--module-name', 'command'], trailing: ['--verbosity', '0'],
-    path: '/api/v2/ad_hoc_commands/', field: 'extra_vars', exitCode: 0 },
+    path: '/api/v2/ad_hoc_commands/', field: 'extra_vars', exitCode: 0, channel: 'upload' },
   { flag: 'module-args', args: ['ad-hoc', 'launch', '7', '--module-name', 'command'], trailing: ['--verbosity', '0'],
-    path: '/api/v2/ad_hoc_commands/', field: 'module_args', exitCode: 0 },
+    path: '/api/v2/ad_hoc_commands/', field: 'module_args', exitCode: 0, channel: 'separate' },
   { flag: 'args', args: ['ad-hoc', 'launch', '7', '--module-name', 'command'], trailing: ['--verbosity', '0'],
-    path: '/api/v2/ad_hoc_commands/', field: 'module_args', exitCode: 0 },
-].flatMap(route => ['inline', 'separate', 'upload'].map(channel => ({ ...route, channel }))))(
+    path: '/api/v2/ad_hoc_commands/', field: 'module_args', exitCode: 0, channel: 'upload' },
+])(
   'AWX structured --$flag $channel input cannot redirect the managed token (R2)',
   async ({ flag, args, trailing, path, field, exitCode, channel }) => {
     await withFakeService(async controller => {

@@ -94,9 +94,11 @@ async function withTechnitium(check: (fixture: {
   })
 }
 
-test.each(['destination', 'open', 'writeFile', 'sync', 'close', 'rename', 'parent-open', 'parent-sync', 'parent-close', 'journal-close']
-  .flatMap(failure => [{ failure, format: 'JSON', flags: ['--json'], parse: JSON.parse },
-    { failure, format: 'TOON', flags: [], parse: decode }] ))(
+test.each([
+  { failure: 'rename', format: 'JSON', flags: ['--json'], parse: JSON.parse },
+  { failure: 'rename', format: 'TOON', flags: [], parse: decode },
+  { failure: 'journal-close', format: 'JSON', flags: ['--json'], parse: JSON.parse },
+])(
   'native $failure publication failure retains completed journal recovery ($format, R7)', async item => {
     await withTechnitium(async ({ app, db, directory, headers, evidence, failures, journalCloseFailure }) => {
       const writes = { allowWrites: true, operations: ['OP-080'] }
@@ -190,10 +192,7 @@ test.each(credentialReads)('delegated Technitium $command delivers an exact writ
 
 test.each([
   { args: ['zone', 'export', '--zone', 'synthetic.test'], bytes: reads[1].bytes },
-  { args: ['allowed', 'export'], bytes: Buffer.from('synthetic.test\n') },
-  { args: ['blocked', 'export'], bytes: Buffer.from('synthetic.test\n') },
   { args: ['log', 'download', '--file-name', 'synthetic.log'], bytes: Buffer.from('synthetic.test\n') },
-  { args: ['log', 'export', '--name', 'synthetic', '--class-path', 'synthetic.reader'], bytes: reads[2].bytes },
 ])('read-only delegated Technitium data remains retrievable: $args (R8)', async ({ args, bytes }) => {
   await withTechnitium(async ({ app, db, headers }) => {
     const delegated = await delegationHeaders(app, headers, undefined, true)

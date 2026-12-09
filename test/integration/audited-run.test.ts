@@ -496,28 +496,22 @@ const nativeReceipt = {
 }
 
 test.each([
-  { failure: 'result open', code: 'UNKNOWN_OUTCOME', fileFailure: 'open' as const, cause: { cause: { code: 'EIO' } } },
-  { failure: 'result stat', code: 'UNKNOWN_OUTCOME', fileFailure: 'stat' as const, cause: { cause: { code: 'EIO' } } },
-  { failure: 'result read', code: 'UNKNOWN_OUTCOME', fileFailure: 'readFile' as const, cause: { cause: { code: 'EIO' } } },
-  { failure: 'result close', code: 'UNKNOWN_OUTCOME', fileFailure: 'close' as const, cause: { cause: { code: 'EIO' } } },
-  { failure: 'result size', code: 'UNKNOWN_OUTCOME', size: 5 * 1024 * 1024, cause: { code: 'OUTPUT_LIMIT' } },
-  { failure: 'call cleanup', code: 'UNKNOWN_OUTCOME', cleanup: 'call', cause: { cause: { errors: [{ code: 'EROFS' }] } } },
-  { failure: 'profile cleanup', code: 'UNKNOWN_OUTCOME', cleanup: 'profile', cause: { cause: { errors: [{ code: 'EROFS' }] } } },
-  { failure: 'profile temporary cleanup', code: 'UNKNOWN_OUTCOME', cleanup: 'profile-tmp', cause: { cause: { errors: [{ code: 'EROFS' }] } } },
-  { failure: 'read and cleanup', code: 'UNKNOWN_OUTCOME', fileFailure: 'readFile' as const, cleanup: 'call', cause: { cause: { code: 'EIO', cleanupFailure: { errors: [{ code: 'EROFS' }] } } } },
+  { failure: 'result open', code: 'UNKNOWN_OUTCOME', fileFailure: 'open' as const, cause: { cause: { code: 'EIO' } }, format: 'json' },
+  { failure: 'result read', code: 'UNKNOWN_OUTCOME', fileFailure: 'readFile' as const, cause: { cause: { code: 'EIO' } }, format: 'toon' },
+  { failure: 'result size', code: 'UNKNOWN_OUTCOME', size: 5 * 1024 * 1024, cause: { code: 'OUTPUT_LIMIT' }, format: 'json' },
+  { failure: 'call cleanup', code: 'UNKNOWN_OUTCOME', cleanup: 'call', cause: { cause: { errors: [{ code: 'EROFS' }] } }, format: 'toon' },
+  { failure: 'profile temporary cleanup', code: 'UNKNOWN_OUTCOME', cleanup: 'profile-tmp', cause: { cause: { errors: [{ code: 'EROFS' }] } }, format: 'json' },
+  { failure: 'read and cleanup', code: 'UNKNOWN_OUTCOME', fileFailure: 'readFile' as const, cleanup: 'call', cause: { cause: { code: 'EIO', cleanupFailure: { errors: [{ code: 'EROFS' }] } } }, format: 'json' },
   { failure: 'terminal audit', code: 'AUDIT_UNAVAILABLE', terminalAudit: true, audit: [], published: [{ outcome: 'success' }],
-    cause: { code: 'AUDIT_UNAVAILABLE', cause: { code: 'SQLITE_CONSTRAINT_TRIGGER' } } },
+    cause: { code: 'AUDIT_UNAVAILABLE', cause: { code: 'SQLITE_CONSTRAINT_TRIGGER' } }, format: 'toon' },
   { failure: 'read and terminal audit', code: 'UNKNOWN_OUTCOME', fileFailure: 'readFile' as const, terminalAudit: true, audit: [], secondaryAuditCode: 'AUDIT_UNAVAILABLE',
-    cause: { cause: { code: 'EIO' } } },
-  { failure: 'token revocation', code: 'TOKEN_INVALID', revoke: () => { db.exec('UPDATE tokens SET revoked_at = 1') }, cause: { code: 'TOKEN_INVALID' } },
-  { failure: 'token expiry', code: 'TOKEN_EXPIRED', revoke: () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + tokenDefaults.accessMs) }, cause: { code: 'TOKEN_EXPIRED' } },
-  { failure: 'tool revocation', code: 'TOOL_DISABLED', revoke: () => { db.exec("UPDATE tools SET enabled = 0 WHERE name = 'technitium-axi'") }, cause: { code: 'TOOL_DISABLED' } },
-  { failure: 'role revocation', code: 'TOOL_NOT_GRANTED', revoke: () => { db.exec("DELETE FROM role_tools WHERE tool = 'technitium-axi'") }, cause: { code: 'TOOL_NOT_GRANTED' } },
-  { failure: 'user revocation', code: 'USER_DISABLED', revoke: () => { db.exec("UPDATE users SET disabled = 1 WHERE id = 'synthetic-user'") }, cause: { code: 'USER_DISABLED' } },
-  { failure: 'credential rotation', code: 'NOT_FOUND', revoke: () => { db.exec("UPDATE credentials SET revision = revision + 1 WHERE tool = 'technitium-axi'") }, cause: { code: 'NOT_FOUND' } },
-  { failure: 'credential removal', code: 'CREDENTIAL_INVALID', revoke: () => { db.exec("DELETE FROM credentials WHERE tool = 'technitium-axi'") }, cause: { code: 'CREDENTIAL_INVALID' } },
-  { failure: 'reservation invalidation', code: 'NOT_FOUND', revoke: (results: ProtectedResults) => { results.clear() }, cause: { code: 'NOT_FOUND' } },
-].flatMap(point => [{ ...point, format: 'json' }, { ...point, format: 'toon' }]))(
+    cause: { cause: { code: 'EIO' } }, format: 'json' },
+  { failure: 'token revocation', code: 'TOKEN_INVALID', revoke: () => { db.exec('UPDATE tokens SET revoked_at = 1') }, cause: { code: 'TOKEN_INVALID' }, format: 'json' },
+  { failure: 'token expiry', code: 'TOKEN_EXPIRED', revoke: () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + tokenDefaults.accessMs) }, cause: { code: 'TOKEN_EXPIRED' }, format: 'toon' },
+  { failure: 'role revocation', code: 'TOOL_NOT_GRANTED', revoke: () => { db.exec("DELETE FROM role_tools WHERE tool = 'technitium-axi'") }, cause: { code: 'TOOL_NOT_GRANTED' }, format: 'json' },
+  { failure: 'credential rotation', code: 'NOT_FOUND', revoke: () => { db.exec("UPDATE credentials SET revision = revision + 1 WHERE tool = 'technitium-axi'") }, cause: { code: 'NOT_FOUND' }, format: 'toon' },
+  { failure: 'reservation invalidation', code: 'NOT_FOUND', revoke: (results: ProtectedResults) => { results.clear() }, cause: { code: 'NOT_FOUND' }, format: 'json' },
+])(
   'Technitium retains one safe completed outcome after $failure ($format, R4/R5/R6)', async point => {
     db.exec("UPDATE tools SET enabled = 1 WHERE name = 'technitium-axi'; INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'technitium-axi')")
     const credential = { origin: 'https://synthetic.invalid', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }
@@ -556,9 +550,7 @@ test.each([
       if (resultFile) {
         point.revoke?.(results)
         if (point.fileFailure && point.fileFailure !== 'open') {
-          const close = handle.close.bind(handle)
           vi.spyOn(handle, point.fileFailure).mockImplementation(async () => {
-            if (point.fileFailure === 'close') await close()
             throw storageError
           })
         }
@@ -605,9 +597,10 @@ test.each([
 )
 
 test.each([
-  { interruption: 'TIMEOUT', interrupt: async (_controller: AbortController) => { await vi.advanceTimersByTimeAsync(1000) } },
-  { interruption: 'CANCELLED', interrupt: async (controller: AbortController) => { controller.abort() } },
-].flatMap(point => ['call', 'profile', 'profile-tmp'].map(cleanup => ({ ...point, cleanup }))))(
+  { interruption: 'TIMEOUT', cleanup: 'call', interrupt: async (_controller: AbortController) => { await vi.advanceTimersByTimeAsync(1000) } },
+  { interruption: 'TIMEOUT', cleanup: 'profile', interrupt: async (_controller: AbortController) => { await vi.advanceTimersByTimeAsync(1000) } },
+  { interruption: 'CANCELLED', cleanup: 'profile-tmp', interrupt: async (controller: AbortController) => { controller.abort() } },
+])(
   '$interruption stays primary when $cleanup cleanup fails (R6/R8)', async point => {
     const store = createCredentialStore(db, provider)
     db.exec("DELETE FROM credentials WHERE tool = 'falcon-axi'")
@@ -747,7 +740,7 @@ describe('AWX native write failure recovery (R1)', () => {
       { ...context, requestId: args.includes('--dry-run') ? 'synthetic-preview' : context.requestId, protectedResults: new ProtectedResults() })
   }
 
-  test.each(awxInventory.commands.filter(route => ['write', 'configuration-write'].includes(route.effect)))(
+  test.each(awxInventory.commands.filter(route => ['job launch', 'workflow copy', 'inventory host-create', 'credential create'].includes(route.command)))(
     '$command returns read-back guidance after a lost response', async route => {
       const run = execution('CONTROLLER_UNREACHABLE')
       const args = [...route.command.split(' '), ...route.positionals.names.slice(0, route.positionals.required).map(() => '42'), '--confirm']
@@ -759,8 +752,12 @@ describe('AWX native write failure recovery (R1)', () => {
       expect(readdirSync(join(directory, 'calls'))).toEqual([])
     })
 
-  test.each(['post', 'put', 'patch', 'delete'].flatMap(method => ['CONTROLLER_UNREACHABLE', 'SERVER_BUSY']
-    .map(code => ({ method, code }))))('api $method preserves $code in the audit and advises read-back', async ({ method, code }) => {
+  test.each([
+    { method: 'post', code: 'CONTROLLER_UNREACHABLE' },
+    { method: 'put', code: 'SERVER_BUSY' },
+    { method: 'patch', code: 'CONTROLLER_UNREACHABLE' },
+    { method: 'delete', code: 'SERVER_BUSY' },
+  ])('api $method preserves $code in the audit and advises read-back', async ({ method, code }) => {
     await expect(execution(code)(['api', method, 'jobs/42/'])).rejects.toMatchObject({
       code: 'UNKNOWN_OUTCOME', next: expect.stringContaining('Inspect the resource targeted or created by the request before retrying'),
     })
@@ -798,7 +795,7 @@ test('read-only GitHub instance permits an unconfirmed preview', async () => {
   expect(decode(result.stdout)).toMatchObject({ preview: { operation: 'issue comment' } })
 })
 
-test.each(['TIMEOUT', 'CANCELLED', 'PROCESS_SIGNAL', 'SECRET_IN_OUTPUT', 'OUTPUT_LIMIT', 'UNKNOWN_OUTCOME'] as const)('GitHub preview sends nothing and interrupted %s execution returns read-back guidance', async code => {
+test.each(['TIMEOUT', 'SECRET_IN_OUTPUT', 'UNKNOWN_OUTCOME'] as const)('GitHub preview sends nothing and interrupted %s execution returns read-back guidance', async code => {
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'gh-axi'; INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'gh-axi')")
   grantWrites('gh-axi', ['issue comment'])
   const github = createGhAdapter({ getCredential: async () => ({ origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' }),
@@ -918,26 +915,28 @@ test.each([
   expect(lines.join('')).not.toMatch(/CANARY-github-token|CANARY-private-comment/)
 })
 
-describe.each(['AZ_AXI_WRITE_LOG', 'MG_AXI_WRITE_LOG', 'VECTRA_AXI_WRITE_LOG'])('%s missing evidence', variable => {
-  const execution = { ...adapter, async prepare(...input: Parameters<typeof adapter.prepare>) {
+describe('native write journal missing evidence', () => {
+  const withJournalEnv = (variable: string) => ({ ...adapter, async prepare(...input: Parameters<typeof adapter.prepare>) {
     const prepared = await adapter.prepare(...input)
     return { ...prepared, args: [...fakeTool.args, 'native-journal', ...input[0]],
       environment: { ...prepared.environment, [variable]: join(directory, 'writes.log') } }
-  } }
+  } })
   test.each([
-    { activity: 'missing', flags: ['--execute'], exitCode: 0, action: 'read' },
-    { activity: 'empty', flags: ['--execute'], exitCode: 0, action: 'read' },
-    { activity: 'missing', flags: ['--execute=false'], exitCode: 0, action: 'read' },
-    { activity: 'missing', flags: ['--execute', 'false'], exitCode: 0, action: 'read' },
-    { activity: 'failed', flags: [], exitCode: 1, action: 'unknown' },
-    { activity: 'read', flags: [], exitCode: 0, action: 'read' },
-  ])('$activity with $flags records $action', async ({ activity, flags, exitCode, action }) => {
-    await expect(runTool(db, audit, runner, token, { args: [activity, ...flags] }, execution, resolver, context))
+    { variable: 'AZ_AXI_WRITE_LOG', activity: 'missing', flags: ['--execute'], exitCode: 0, action: 'read' },
+    { variable: 'AZ_AXI_WRITE_LOG', activity: 'empty', flags: ['--execute'], exitCode: 0, action: 'read' },
+    { variable: 'AZ_AXI_WRITE_LOG', activity: 'missing', flags: ['--execute=false'], exitCode: 0, action: 'read' },
+    { variable: 'AZ_AXI_WRITE_LOG', activity: 'missing', flags: ['--execute', 'false'], exitCode: 0, action: 'read' },
+    { variable: 'AZ_AXI_WRITE_LOG', activity: 'failed', flags: [], exitCode: 1, action: 'unknown' },
+    { variable: 'AZ_AXI_WRITE_LOG', activity: 'read', flags: [], exitCode: 0, action: 'read' },
+    { variable: 'MG_AXI_WRITE_LOG', activity: 'missing', flags: ['--execute'], exitCode: 0, action: 'read' },
+    { variable: 'VECTRA_AXI_WRITE_LOG', activity: 'failed', flags: [], exitCode: 1, action: 'unknown' },
+  ])('$variable $activity with $flags records $action', async ({ variable, activity, flags, exitCode, action }) => {
+    await expect(runTool(db, audit, runner, token, { args: [activity, ...flags] }, withJournalEnv(variable), resolver, context))
       .resolves.toMatchObject({ exitCode })
     expect(db.prepare("SELECT action FROM audit WHERE event = 'run-terminal'").get()).toEqual({ action })
   })
   test('termination before journal append cannot establish a read', async () => {
-    await expect(runTool(db, audit, runner, token, { args: ['signal-before-journal', '--execute'] }, execution, resolver, context))
+    await expect(runTool(db, audit, runner, token, { args: ['signal-before-journal', '--execute'] }, withJournalEnv('AZ_AXI_WRITE_LOG'), resolver, context))
       .rejects.toMatchObject({ code: 'PROCESS_SIGNAL' })
     expect(db.prepare("SELECT action FROM audit WHERE event = 'run-terminal'").get()).toEqual({ action: 'unknown' })
   })

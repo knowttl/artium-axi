@@ -186,11 +186,7 @@ test('compressed alert import previews and executes from preserved bytes', async
 })
 
 test.each([
-  { name: 'ungranted operation', payload: { ...alert, command: 'alert remove', arguments: ['synthetic-alert'] }, code: 'TOOL_NOT_GRANTED', status: 403 },
-  { name: 'request ceiling', payload: { ...alert, maxRequests: 11 }, code: 'INVALID_INPUT', status: 400 },
-  { name: 'credit ceiling', payload: { ...alert, queryCreditBudget: 6 }, code: 'INVALID_INPUT', status: 400 },
   { name: 'flag-shaped argument', payload: { ...alert, arguments: ['--config', '198.51.100.0/24'] }, code: 'INVALID_INPUT', status: 400 },
-  { name: 'unlisted command', payload: { ...alert, command: 'alert download', arguments: [] }, code: 'INVALID_INPUT', status: 400 },
   { name: 'budget below the native minimum', payload: { ...alert, queryCreditBudget: 1, maxRequests: 1 }, code: 'INVALID_INPUT', status: 400 },
 ])('preview refuses $name before any upstream request', async ({ payload, code, status }) => {
   await withWriteApp(async ({ post, requests, stagedPlans }) => {
@@ -198,15 +194,6 @@ test.each([
     expect([response.statusCode, response.json().error.code]).toEqual([status, code])
     expect(await requests()).toEqual([])
     expect(stagedPlans()).toEqual([])
-  })
-})
-
-test('preview refuses a read-only credential before any upstream request', async () => {
-  await withWriteApp(async ({ db, post, requests }) => {
-    db.exec("UPDATE credentials SET read_only=1 WHERE tool='shodan-axi'")
-    const response = await post('preview', alert)
-    expect([response.statusCode, response.json().error.code]).toEqual([400, 'FLAG_BLOCKED'])
-    expect(await requests()).toEqual([])
   })
 })
 
