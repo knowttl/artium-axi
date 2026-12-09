@@ -20,6 +20,7 @@ Contents:
 - [First administrator and offline recovery](#first-administrator-and-offline-recovery)
 - [Offline master key rotation](#offline-master-key-rotation)
 - [Backup, restore and upgrade rollback](#backup-restore-and-upgrade-rollback)
+- [Automatic host updates](#automatic-host-updates)
 - [Upgrading stores without a key binding](#upgrading-stores-without-a-key-binding)
 
 ## Scope and prerequisites
@@ -123,6 +124,7 @@ The npm publish and image jobs use the tag unchanged and run only after acceptan
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.
 Use that digest for deployments and rollback records; version tags can move on a rerun.
+A final job attaches that identity to the GitHub release as the `image.json` asset, which the [host updater](#automatic-host-updates) reads.
 
 Before the first automated release, the owner must enable GitHub Actions, allow GitHub Actions to create pull requests, and configure the npm package's GitHub Actions trusted publisher for `knowttl/artium-axi` and workflow filename `release-please.yml`, without an environment name.
 The workflow uses `GITHUB_TOKEN` for release management and OIDC for npm publication; no npm publish token is required.
@@ -157,6 +159,7 @@ The attestation subject must match the recorded image digest; a missing or faile
 The attestation verification follows [GitHub's container verification guidance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 Retain the successful verification output and immutable image identity with the release's container acceptance and local hygiene evidence.
 These are future owner release checks, not evidence that this change published or verified a hosted image.
+The [host updater](#automatic-host-updates) runs the tag resolution, pull, label and attestation checks of this section before each deploy, taking the recorded digest from the release's `image.json` asset.
 
 ## Proxy and certificate trust
 
@@ -1114,6 +1117,69 @@ The owner must also set the backup schedule, retention window and deletion proce
 Remove expired backups under that policy, and retire a key only after all backups requiring it expire.
 Without its matching key, a backup cannot recover encrypted platform credentials.
 Exercise recovery periodically on isolated copies and record the image digest, required key ID, backup identity and verification results without key bytes or credentials.
+
+### Automatic host updates
+
+The [host updater](../scripts/host-update/update.mjs) deploys the latest published release to the Compose service on the server host.
+It runs on that host and only makes outbound requests to the GitHub API and release assets, GHCR and the local server.
+It deploys without the manual rehearsal restore above, so use it only where the owner has approved unattended upgrades.
+
+The host needs Node 24 on the system path, Docker with Compose and Buildx, util-linux `flock`, and a GitHub CLI release that supports `gh attestation verify --source-digest`.
+The updater runs as root, so authenticate `gh` and Docker for root as the verification commands above require.
+The Compose service must keep its data and master key on mounts, listen on a loopback health URL and keep the database at the image's default path.
+
+From a checkout of this repository, install once with:
+
+```sh
+sudo install -D -m 755 scripts/host-update/update.mjs /usr/local/lib/artium-axi-update/update.mjs &&
+sudo install -m 644 scripts/host-update/artium-axi-update.service scripts/host-update/artium-axi-update.timer /etc/systemd/system/ &&
+sudo install -D -m 600 scripts/host-update/update.env.example /etc/artium-axi/update.env &&
+sudo install -d -o 10001 -g 10001 -m 700 /var/backups/artium-axi &&
+sudo systemctl daemon-reload
+```
+
+For rootless Docker or user-namespace remapping, give the backup directory to the mapped host UID instead.
+Edit `/etc/artium-axi/update.env`, then run `sudo systemctl enable --now artium-axi-update.timer`.
+The timer runs every 15 minutes; `sudo systemctl start artium-axi-update.service` runs once immediately.
+
+| Setting | Meaning |
+|---|---|
+| `ARTIUM_UPDATE_COMPOSE_DIR` | Required directory where `docker compose` manages the server |
+| `ARTIUM_UPDATE_SERVICE` | Required Compose service name |
+| `ARTIUM_UPDATE_HEALTH_URL` | Required `/health/ready` URL on the server |
+| `ARTIUM_UPDATE_NOTIFY_COMMAND` | Optional shell command, called on failure with the cause as its last argument |
+| `ARTIUM_UPDATE_BACKUP_DIR` | Backup directory, default `/var/backups/artium-axi` |
+| `ARTIUM_UPDATE_STATE_DIR` | State and log directory, default `/var/lib/artium-axi-update` |
+| `ARTIUM_UPDATE_MASTER_KEY_FILE` | Key path inside the container, default `/run/secrets/artium_master_key`; set it empty to use the [saved key](#backup-restore-and-upgrade-rollback) |
+| `ARTIUM_UPDATE_HEALTH_TIMEOUT_SECONDS` | Readiness wait, default 180 |
+
+Do not put tokens, passwords or key material in this file.
+
+The updater pins the service by writing `compose.override.yaml` in the Compose directory, and refuses to replace one it did not write.
+`docker compose` loads that file by default, so manual commands in the directory keep the deployed digest.
+If the host passes `-f` or sets `COMPOSE_FILE`, add the override to `COMPOSE_FILE`; the updater refuses to swap when Compose does not load it.
+
+Each run first compares the latest release with the version the running server reports.
+For a newer release it verifies and pulls the recorded digest, stops the service, takes a [container backup](#backup-restore-and-upgrade-rollback) with the running image, starts the new digest, waits for readiness and checks the reported version.
+If a backup, start, readiness or version step fails, it pins and starts the previous image again.
+A first deploy from a locally built image keeps that image under an `artium-axi-previous:` tag.
+An interrupted run is finished or rolled back by the next run before anything else happens.
+A release that failed after the swap is not retried; delete `failed-release` in the state directory to retry it.
+
+The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.
+Results are `current`, `deployed`, `skipped`, `failed`, `rolled_back` and `rollback_failed`; the last three exit non-zero and call the notify command.
+Causes name the failed step without command output; rerun that step by hand to see its error.
+Backups are never deleted by the updater, so apply the retention policy above to the backup directory.
+
+#### Manual rollback
+
+Stop the timer first with `sudo systemctl disable --now artium-axi-update.timer`.
+If the release added no store migration, set the `image` in `compose.override.yaml` to the log's `previous_digest` as `ghcr.io/knowttl/artium-axi@sha256:...` and run `docker compose up -d --no-build <service>`.
+A `previous_digest` from a locally built image is its image ID; use its `artium-axi-previous:` tag instead.
+
+If the release added a migration, the previous image refuses the upgraded volume with `STORE_SCHEMA_INVALID`, and the updater records `rollback_failed`.
+Restore that run's `backup` into a new empty volume with the previous image and matching key, following [restore and rollback](#backup-restore-and-upgrade-rollback), point the service at the new volume, and start the previous image.
+Delete `pending.json` in the state directory, then enable the timer again; `failed-release` keeps the failed release from being redeployed.
 
 ## Runner admission
 

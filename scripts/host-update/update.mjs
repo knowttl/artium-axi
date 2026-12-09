@@ -1,0 +1,278 @@
+#!/usr/bin/env node
+import { spawn, spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { parseArgs, parseEnv } from 'node:util'
+
+const repository = 'knowttl/artium-axi'
+const imageName = `ghcr.io/${repository}`
+const digestPattern = /^sha256:[0-9a-f]{64}$/
+const tagPattern = /^v(\d+)\.(\d+)\.(\d+)$/
+const failureResults = new Set(['failed', 'rolled_back', 'rollback_failed'])
+
+class UpdateError extends Error {}
+
+const { values } = parseArgs({ options: { config: { type: 'string', default: '/etc/artium-axi/update.env' } } })
+const settings = parseEnv(readFileSync(values.config, 'utf8'))
+function required(name) {
+  if (!settings[name]) {
+    console.error(`artium-axi-update: ${name} is required in the configuration file`)
+    process.exit(2)
+  }
+  return settings[name]
+}
+const composeDirectory = resolve(required('ARTIUM_UPDATE_COMPOSE_DIR'))
+const service = required('ARTIUM_UPDATE_SERVICE')
+const healthUrl = required('ARTIUM_UPDATE_HEALTH_URL')
+const versionUrl = new URL('/cli/artium-axi.mjs.sha256', healthUrl)
+const notifyCommand = settings.ARTIUM_UPDATE_NOTIFY_COMMAND
+const stateDirectory = resolve(settings.ARTIUM_UPDATE_STATE_DIR || '/var/lib/artium-axi-update')
+const backupDirectory = resolve(settings.ARTIUM_UPDATE_BACKUP_DIR || '/var/backups/artium-axi')
+const masterKeyFile = settings.ARTIUM_UPDATE_MASTER_KEY_FILE ?? '/run/secrets/artium_master_key'
+const healthTimeoutMs = Number(settings.ARTIUM_UPDATE_HEALTH_TIMEOUT_SECONDS || 180) * 1000
+const apiUrl = settings.ARTIUM_UPDATE_RELEASE_API_URL || `https://api.github.com/repos/${repository}`
+const overrideFile = join(composeDirectory, 'compose.override.yaml')
+const logFile = join(stateDirectory, 'deploy.jsonl')
+const pendingFile = join(stateDirectory, 'pending.json')
+const failedFile = join(stateDirectory, 'failed-release')
+const startedAt = new Date().toISOString()
+
+function record(result, fields = {}) {
+  const { release = null, digest = null, previousDigest = null, cause, backup, keyId } = fields
+  const line = JSON.stringify({ release, digest, previous_digest: previousDigest, started_at: startedAt,
+    finished_at: new Date().toISOString(), result, cause, backup, key_id: keyId })
+  appendFileSync(logFile, `${line}\n`, { mode: 0o600 })
+  console.log(line)
+  if (!failureResults.has(result)) return
+  process.exitCode = 1
+  if (notifyCommand) {
+    spawnSync('/bin/sh', ['-c', `${notifyCommand} "$1"`, 'artium-axi-update', cause], { stdio: 'ignore', timeout: 60_000 })
+  }
+}
+
+function writeAtomically(file, content, mode) {
+  writeFileSync(`${file}.tmp`, content, { mode })
+  renameSync(`${file}.tmp`, file)
+}
+
+function run(step, command, args) {
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd: composeDirectory, stdio: ['ignore', 'pipe', 'ignore'], timeout: 900_000 })
+    const chunks = []
+    child.stdout.on('data', chunk => chunks.push(chunk))
+    child.on('error', () => fail(new UpdateError(`${step} could not start ${command}`)))
+    child.on('close', status => status === 0 ? done(Buffer.concat(chunks).toString('utf8').trim())
+      : fail(new UpdateError(`${step} failed with exit status ${status ?? 'signal'}`)))
+  })
+}
+
+const compose = (step, ...args) => run(step, 'docker', ['compose', ...args])
+
+async function request(url) {
+  try { return await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'artium-axi-update' } }) }
+  catch { return null }
+}
+
+async function requestJson(step, url) {
+  const response = await request(url)
+  if (!response?.ok) throw new UpdateError(`${step} failed with ${response ? `status ${response.status}` : 'no response'}`)
+  try { return await response.json() }
+  catch { throw new UpdateError(`${step} returned invalid JSON`) }
+}
+
+async function runningVersion() {
+  const response = await request(versionUrl)
+  const version = response?.ok ? response.headers.get('x-artium-cli-version') : null
+  return version && tagPattern.test(`v${version}`) ? version : null
+}
+
+async function waitFor(version) {
+  const deadline = Date.now() + healthTimeoutMs
+  while (!(await request(healthUrl))?.ok) {
+    if (Date.now() >= deadline) throw new UpdateError('health check did not become ready in time')
+    await delay(500)
+  }
+  const reported = await runningVersion()
+  if (reported !== version) {
+    throw new UpdateError(`version verification failed: expected ${version}, server reports ${reported ?? 'no version'}`)
+  }
+}
+
+function newer(tag, version) {
+  const left = tagPattern.exec(tag).slice(1).map(Number)
+  const right = tagPattern.exec(`v${version}`).slice(1).map(Number)
+  const index = left.findIndex((part, position) => part !== right[position])
+  return index !== -1 && left[index] > right[index]
+}
+
+async function containerId() {
+  const id = (await compose('container lookup', 'ps', '--all', '--quiet', service)).split('\n')[0]
+  if (!id) throw new UpdateError('container lookup found no container for the configured service')
+  return id
+}
+
+async function currentContainer() {
+  const id = await containerId()
+  const imageId = await run('container inspection', 'docker', ['inspect', '--format', '{{.Image}}', id])
+  const user = await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.User}}', id])
+  const digests = JSON.parse(await run('image inspection', 'docker', ['image', 'inspect', '--format', '{{json .RepoDigests}}', imageId]))
+  const ref = digests?.find(candidate => candidate.startsWith(`${imageName}@`))
+  return { id, imageId, user, ref, digest: ref ? ref.slice(imageName.length + 1) : imageId }
+}
+
+async function verifiedImage(release) {
+  const asset = release.assets?.find(candidate => candidate.name === 'image.json')
+  if (!asset) return null
+  const published = await requestJson('image record lookup', asset.browser_download_url)
+  const commit = await requestJson('release commit lookup', `${apiUrl}/commits/${release.tag_name}`)
+  if (published.image !== imageName || published.tag !== release.tag_name || !digestPattern.test(published.digest) ||
+    !commit.sha || published.revision !== commit.sha) {
+    throw new UpdateError('image record does not match the release')
+  }
+  const tagDigest = await run('image tag resolution', 'docker',
+    ['buildx', 'imagetools', 'inspect', `${imageName}:${release.tag_name}`, '--format', '{{.Manifest.Digest}}'])
+  if (tagDigest !== published.digest) throw new UpdateError('image tag digest differs from the image record')
+  const ref = `${imageName}@${published.digest}`
+  await run('image pull', 'docker', ['pull', ref])
+  const labels = JSON.parse(await run('image inspection', 'docker', ['image', 'inspect', '--format', '{{json .Config.Labels}}', ref]))
+  if (labels?.['org.opencontainers.image.version'] !== release.tag_name.slice(1) ||
+    labels['org.opencontainers.image.source'] !== `https://github.com/${repository}` ||
+    labels['org.opencontainers.image.revision'] !== commit.sha) {
+    throw new UpdateError('image labels do not match the release')
+  }
+  await run('attestation verification', 'gh', ['attestation', 'verify', `oci://${ref}`, '--repo', repository,
+    '--signer-workflow', `${repository}/.github/workflows/release-please.yml`, '--source-digest', commit.sha])
+  return { ref, digest: published.digest }
+}
+
+function checkOverride() {
+  if (!existsSync(overrideFile)) return
+  let written
+  try { written = JSON.parse(readFileSync(overrideFile, 'utf8')) } catch {}
+  const image = written?.services?.[service]?.image
+  if (!image || JSON.stringify(written) !== JSON.stringify({ services: { [service]: { image } } })) {
+    throw new UpdateError('compose.override.yaml exists and was not written by the updater')
+  }
+}
+
+function pin(image) {
+  writeAtomically(overrideFile, `${JSON.stringify({ services: { [service]: { image } } })}\n`, 0o644)
+}
+
+async function pinnedImage() {
+  const config = JSON.parse(await compose('compose configuration check', 'config', '--format', 'json'))
+  return config.services?.[service]?.image
+}
+
+const start = step => compose(step, 'up', '--detach', '--no-build', '--no-deps', '--pull', 'never', service)
+
+async function backUp(container, tag) {
+  const name = `pre-${tag}-${startedAt.replaceAll(':', '-')}.db`
+  const output = await run('backup', 'docker', ['run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
+    '--volumes-from', container.id, '--volume', `${backupDirectory}:/backups`,
+    ...(container.user ? ['--user', container.user] : []),
+    ...(masterKeyFile ? ['--env', `ARTIUM_AXI_MASTER_KEY_FILE=${masterKeyFile}`] : []),
+    container.imageId, 'artium-axi-server', 'backup', '--out', `/backups/${name}`])
+  return { backup: join(backupDirectory, name), keyId: /key_id: "([0-9a-f]+)"/.exec(output)?.[1] }
+}
+
+async function restore(pending, cause, result, event) {
+  try {
+    pin(pending.previousRef)
+    await start('previous image start')
+    await waitFor(pending.previousVersion)
+  } catch (error) {
+    record('rollback_failed', { ...event, cause: `${cause}; rollback failed: ${reason(error)}` })
+    return false
+  }
+  rmSync(pendingFile)
+  record(result, { ...event, cause })
+  return true
+}
+
+const markFailed = tag => writeFileSync(failedFile, `${tag}\n`, { mode: 0o600 })
+const reason = error => error instanceof UpdateError ? error.message : `unexpected error ${error?.code ?? error?.name ?? ''}`.trim()
+
+async function recover(pending) {
+  const event = { release: pending.release, digest: pending.digest, previousDigest: pending.previousDigest,
+    backup: pending.backup, keyId: pending.keyId }
+  const configured = await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.Image}}', await containerId()])
+  let cause = 'previous run was interrupted'
+  if (configured === `${imageName}@${pending.digest}`) {
+    try {
+      await waitFor(pending.release.slice(1))
+      rmSync(pendingFile)
+      return record('deployed', { ...event, cause: 'completed verification of an interrupted run' })
+    } catch (error) {
+      cause = `${cause}; ${reason(error)}`
+      markFailed(pending.release)
+    }
+  }
+  await restore(pending, cause, 'rolled_back', event)
+}
+
+async function update() {
+  if (existsSync(pendingFile)) return recover(JSON.parse(readFileSync(pendingFile, 'utf8')))
+  const release = await requestJson('latest release lookup', `${apiUrl}/releases/latest`)
+  if (!tagPattern.test(release.tag_name)) throw new UpdateError('latest release has an unexpected tag')
+  const running = await runningVersion()
+  if (!running) throw new UpdateError('running server did not report a version')
+  const container = await currentContainer()
+  const event = { release: release.tag_name, previousDigest: container.digest }
+  if (!newer(release.tag_name, running)) {
+    return record('current', { ...event, release: `v${running}`, digest: container.digest })
+  }
+  if (existsSync(failedFile) && readFileSync(failedFile, 'utf8').trim() === release.tag_name) {
+    return record('skipped', { ...event, cause: 'this release already failed to deploy' })
+  }
+  try {
+    checkOverride()
+    const image = await verifiedImage(release)
+    if (!image) return record('skipped', { ...event, cause: 'the release has no image record yet' })
+    event.digest = image.digest
+    await swap(release.tag_name, running, container, image, event)
+  } catch (error) {
+    record('failed', { ...event, cause: reason(error) })
+  }
+}
+
+async function swap(tag, running, container, image, event) {
+  let previousRef = container.ref
+  if (!previousRef) {
+    previousRef = `artium-axi-previous:${container.imageId.slice(7, 19)}`
+    await run('previous image retention', 'docker', ['image', 'tag', container.imageId, previousRef])
+  }
+  const pending = { release: tag, digest: image.digest, previousRef, previousDigest: container.digest, previousVersion: running }
+  const save = () => writeAtomically(pendingFile, JSON.stringify(pending), 0o600)
+  save()
+  let swapped = false
+  try {
+    pin(image.ref)
+    if (await pinnedImage() !== image.ref) throw new UpdateError('compose does not load compose.override.yaml')
+    await compose('service stop', 'stop', service)
+    Object.assign(pending, await backUp(container, tag))
+    Object.assign(event, { backup: pending.backup, keyId: pending.keyId })
+    save()
+    swapped = true
+    await start('new image start')
+    await waitFor(tag.slice(1))
+  } catch (error) {
+    if (swapped) markFailed(tag)
+    await restore(pending, reason(error), swapped ? 'rolled_back' : 'failed', event)
+    return
+  }
+  rmSync(pendingFile)
+  rmSync(failedFile, { force: true })
+  record('deployed', event)
+}
+
+mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
+const lock = openSync(join(stateDirectory, 'lock'), 'a', 0o600)
+const { status } = spawnSync('flock', ['--nonblock', '--conflict-exit-code', '75', '3'], { stdio: ['ignore', 'ignore', 'ignore', lock] })
+if (status === 75) record('skipped', { cause: 'another updater run holds the lock' })
+else if (status !== 0) record('failed', { cause: 'host lock is unavailable' })
+else {
+  try { await update() }
+  catch (error) { record('failed', { cause: reason(error) }) }
+}

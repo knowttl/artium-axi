@@ -121,6 +121,7 @@ jobs:
       attestations: write
     outputs:
       digest: ${{ steps.image.outputs.digest }}
+      revision: ${{ steps.revision.outputs.sha }}
     env:
       IMAGE: ghcr.io/knowttl/artium-axi
     steps:
@@ -168,3 +169,19 @@ jobs:
         run: |
           echo '::error::Server image publication is incomplete. Check the failed step. Before the first release, the repository owner must allow Actions packages: write, attestations: write and id-token: write; grant this repository Actions access to any existing GHCR package; and select public package visibility if public pulls are required. See docs/runbook.md for release setup and verification.'
           exit 1
+
+  record-image:
+    needs: [release-please, publish-image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Attach the immutable image record to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.publish-image.outputs.digest }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          REVISION: ${{ needs.publish-image.outputs.revision }}
+        run: |
+          printf '{"image":"ghcr.io/knowttl/artium-axi","tag":"%s","digest":"%s","revision":"%s"}\n' "$TAG" "$DIGEST" "$REVISION" > image.json
+          gh release upload "$TAG" image.json --repo "$GITHUB_REPOSITORY" --clobber

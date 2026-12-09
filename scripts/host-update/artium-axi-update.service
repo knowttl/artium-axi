@@ -1,0 +1,11 @@
+[Unit]
+Description=Deploy the latest Artium release
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/env node /usr/local/lib/artium-axi-update/update.mjs --config /etc/artium-axi/update.env
+TimeoutStartSec=45min
