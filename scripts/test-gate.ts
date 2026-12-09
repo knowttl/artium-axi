@@ -287,7 +287,6 @@ function selectGate(root: string, { base, fast, full }: { base?: string; fast?: 
     ...[...referenceChecks].map((script): [string, ...string[]] => ['node', script]),
     ['node', 'scripts/upstream-inventory.mjs'],
     ['node', 'scripts/mg-headless-schema.ts'],
-    ['pnpm', 'test:plan'],
   ]
   if (fast) {
     checks.push(

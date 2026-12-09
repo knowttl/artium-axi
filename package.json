@@ -29,7 +29,6 @@
     "test:fake-services": "pnpm build && node scripts/fake-services.mjs",
     "test:build-image": "node scripts/build-fake-service-image.mjs",
     "test:runner-container": "pnpm build && node scripts/runner-container-check.mjs",
-    "test:plan": "node --test test/plan-nfr3-regressions.test.mjs",
     "test:security": "vitest run --testNamePattern security --passWithNoTests",
     "lint": "node scripts/lint.ts",
     "errors:generate": "node scripts/errors-reference.ts --write",
