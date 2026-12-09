@@ -240,55 +240,6 @@ test('GitHub polling retries after recent authentication and shows the provider 
     [[401, 'REAUTH_REQUIRED'], [503, 'UPSTREAM_AUTH_FAILED']])
 })
 
-test('GitHub Connect unlocks at expiry and sends no later poll', async () => {
-  browser(`
-    await page.open(base + '${githubPath}');
-    await page.eval(() => {
-      const send = window.fetch.bind(window);
-      const submit = document.querySelector('[data-connect-github] button[type=submit]');
-      let deadline;
-      let polls = 0;
-      new MutationObserver(() => {
-        if (deadline && !submit.disabled) document.body.dataset.githubUnlockDelay ??= String(Date.now() - deadline);
-      }).observe(submit, { attributes: true, attributeFilter: ['disabled'] });
-      window.fetch = async (url, options) => {
-        if (url === '/v1/admin/tools/gh-axi/device') {
-          deadline = Date.now() + 5000;
-          return Response.json({ connectionId: '00000000-0000-4000-8000-000000000001', userCode: 'ABCD-EFGH',
-            verificationUri: location.origin + '/login/device', expiresAt: deadline, interval: 1 });
-        }
-        if (url === '/v1/admin/tools/gh-axi/device/poll') {
-          document.body.dataset.githubPolls = String(++polls);
-          return Response.json({ status: 'pending', interval: 30 });
-        }
-        return send(url, options);
-      };
-    });
-    ${startGithub('expiry')}
-    await page.wait('body[data-github-polls="1"]');
-    check(await page.eval(() => document.querySelector('[data-connect-github] button[type=submit]').disabled), 'Connect enabled before expiry');
-  `)
-  const socket = new WebSocket(await browserTarget(githubPath))
-  try {
-    await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
-    const events = on(socket, 'message', { signal: AbortSignal.timeout(5000) })
-    socket.send(JSON.stringify({ id: 1, method: 'Emulation.setVirtualTimePolicy', params: { policy: 'advance', budget: 35_001 } }))
-    for await (const [event] of events) {
-      const message = JSON.parse(event.data)
-      assert.equal(message.error, undefined)
-      if (message.method === 'Emulation.virtualTimeBudgetExpired') break
-    }
-    browser(`
-      check(await page.eval(() => document.body.dataset.githubPolls) === '1', 'The browser polled GitHub after expiry');
-      check(await page.eval(() => {
-        const delay = Number(document.body.dataset.githubUnlockDelay);
-        return delay >= 0 && delay < 2000 && !document.querySelector('[data-connect-github] button[type=submit]').disabled;
-      }), 'Connect did not unlock at the fixture deadline');
-      check(await page.eval(() => document.querySelector('[data-github-status]').textContent === 'Code expired. Start a new connection.'), 'The expiry message was missing');
-    `)
-  } finally { socket.close() }
-})
-
 for (const confirm of [false, true]) test(`overlapping GitHub cancel and poll challenges ${confirm ? 'retry only cancellation after reauthentication' : 'release the form after dismissing reauthentication'}`, () => {
   browser(`
     await page.open(base + '/admin/tools/gh-axi');
@@ -341,4 +292,53 @@ for (const confirm of [false, true]) test(`overlapping GitHub cancel and poll ch
       ? 'Connection cancelled. The saved credential is unchanged.' : 'Cancellation could not be confirmed. Reload to check the credential.')}),
       'The form did not report the cancellation result');
   `)
+})
+
+test('GitHub Connect unlocks at expiry and sends no later poll', async () => {
+  browser(`
+    await page.open(base + '${githubPath}');
+    await page.eval(() => {
+      const send = window.fetch.bind(window);
+      const submit = document.querySelector('[data-connect-github] button[type=submit]');
+      let deadline;
+      let polls = 0;
+      new MutationObserver(() => {
+        if (deadline && !submit.disabled) document.body.dataset.githubUnlockDelay ??= String(Date.now() - deadline);
+      }).observe(submit, { attributes: true, attributeFilter: ['disabled'] });
+      window.fetch = async (url, options) => {
+        if (url === '/v1/admin/tools/gh-axi/device') {
+          deadline = Date.now() + 5000;
+          return Response.json({ connectionId: '00000000-0000-4000-8000-000000000001', userCode: 'ABCD-EFGH',
+            verificationUri: location.origin + '/login/device', expiresAt: deadline, interval: 1 });
+        }
+        if (url === '/v1/admin/tools/gh-axi/device/poll') {
+          document.body.dataset.githubPolls = String(++polls);
+          return Response.json({ status: 'pending', interval: 30 });
+        }
+        return send(url, options);
+      };
+    });
+    ${startGithub('expiry')}
+    await page.wait('body[data-github-polls="1"]');
+    check(await page.eval(() => document.querySelector('[data-connect-github] button[type=submit]').disabled), 'Connect enabled before expiry');
+  `)
+  const socket = new WebSocket(await browserTarget(githubPath))
+  try {
+    await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
+    const events = on(socket, 'message', { signal: AbortSignal.timeout(5000) })
+    socket.send(JSON.stringify({ id: 1, method: 'Emulation.setVirtualTimePolicy', params: { policy: 'advance', budget: 35_001 } }))
+    for await (const [event] of events) {
+      const message = JSON.parse(event.data)
+      assert.equal(message.error, undefined)
+      if (message.method === 'Emulation.virtualTimeBudgetExpired') break
+    }
+    browser(`
+      check(await page.eval(() => document.body.dataset.githubPolls) === '1', 'The browser polled GitHub after expiry');
+      check(await page.eval(() => {
+        const delay = Number(document.body.dataset.githubUnlockDelay);
+        return delay >= 0 && delay < 2000 && !document.querySelector('[data-connect-github] button[type=submit]').disabled;
+      }), 'Connect did not unlock at the fixture deadline');
+      check(await page.eval(() => document.querySelector('[data-github-status]').textContent === 'Code expired. Start a new connection.'), 'The expiry message was missing');
+    `)
+  } finally { socket.close() }
 })
