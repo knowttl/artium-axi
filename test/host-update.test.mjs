@@ -403,3 +403,16 @@ test('a failed release that migrated the store is rolled back from the pre-upgra
   assert.equal(world.schemas.get('data'), 2)
   assert.partialDeepStrictEqual(events()[0], { result: 'rolled_back', restored_volume: world.volume })
 })
+
+test('an upgrade after a restored rollback keeps the service on the restored volume', slow, async () => {
+  world.migrates = true
+  world.faults.add('version')
+  assert.equal(await exitStatus(), 1)
+  const restored = world.volume
+  world.faults.clear()
+  world.releases = [2, 3]
+
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, refOf(3))
+  assert.equal(world.volume, restored)
+})
