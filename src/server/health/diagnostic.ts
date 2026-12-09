@@ -2,7 +2,7 @@ import { ArtiumError, runtimeTlsDiagnostic, type Diagnostic, type ErrorCode } fr
 import { SecretScanner } from '../runner/scan.js'
 import type { ToolName } from '../store/credential-store.js'
 import { constants } from 'node:os'
-import { structuredDiagnostic, validDiagnosticCode, validStructuredDiagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
+import { authToolCodes, configurationToolCodes, networkToolCodes, responseInvalidToolCodes, structuredDiagnostic, validDiagnosticCode, validStructuredDiagnosticCode, type StructuredDiagnostic } from '../../shared/diagnostic.js'
 export { retestCodes } from '../../shared/diagnostic.js'
 
 export function retestFields(detail: { toolCode?: unknown, transportCode?: unknown, providerCode?: unknown, upstreamStatus?: unknown } | undefined,
@@ -68,6 +68,25 @@ export function toolFailureCode(stdout: string, stderr: string): string | undefi
     ?? /\bAADSTS\d{4,8}\b/.exec(text)?.[0]
 }
 
+const tlsSignaturePattern = /\bERR_(?:TLS|SSL)_|\bTLS handshake|\bSSL routines|certificate verification/i
+const dnsSignaturePattern = /\b(?:ENOTFOUND|EAI_AGAIN)\b|\bgetaddrinfo\b/
+const networkSignaturePattern = /\b(?:ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)\b|connection reset|socket hang up|fetch failed/i
+const authSignaturePattern = /\bAADSTS\d{4,8}\b|\b(?:invalid_client|AuthenticationError|InvalidAuthenticationToken|UNAUTHORIZED|FORBIDDEN)\b|invalid.credentials|invalid password|invalidCredentials|(?:\bHTTP\s*|\bstatus[:=]?\s*|\()(?:401|403)\b/
+const configSignaturePattern = /\bINVALID_(?:INPUT|CONFIG|ARGUMENT)\b|cannot be combined|unknown (?:flag|option)|required field/i
+
+function includesCode(codes: readonly string[], value: string | undefined): boolean {
+  return value !== undefined && codes.includes(value)
+}
+
+function classifyToolCode(toolCode: string | undefined, tool: ToolName | undefined, text: string): { code: ErrorCode, stage: Diagnostic['stage'] } | undefined {
+  if (includesCode(responseInvalidToolCodes, toolCode)) return { code: 'UPSTREAM_RESPONSE_INVALID', stage: 'response' }
+  if (includesCode(configurationToolCodes, toolCode)) return { code: 'TOOL_REJECTED_INPUT', stage: 'configuration' }
+  if (includesCode(authToolCodes, toolCode)) {
+    return { code: 'UPSTREAM_AUTH_FAILED',
+      stage: tool === 'mg-axi' && toolCode === 'AUTH_REQUIRED' && !/\b401\b/.test(text) ? 'token acquisition' : 'authentication' }
+  }
+}
+
 export function toolFailure(stdout: string, stderr: string, exitCode: number, tool?: ToolName, retest = false): ArtiumError {
   const text = [stderr, stdout].filter(Boolean).join('\n')
   let upstreamStatus: number | undefined
@@ -91,23 +110,21 @@ export function toolFailure(stdout: string, stderr: string, exitCode: number, to
   const message = text.trim() || `Tool exited with status ${exitCode}.`
   let code: ErrorCode = 'TOOL_FAILED'
   let stage: Diagnostic['stage'] = 'tool run'
-  if (/^(API_RESPONSE_INVALID|AUTH_RESPONSE_INVALID|RESPONSE_INVALID|MALFORMED_RESPONSE|INVALID_RESPONSE|PROTOCOL_ERROR)$/.test(toolCode ?? '')) {
-    code = 'UPSTREAM_RESPONSE_INVALID'; stage = 'response'
-  } else if (toolCode === 'AUTH_ENDPOINT_NOT_FOUND') {
-    code = 'TOOL_REJECTED_INPUT'; stage = 'configuration'
+  const structured = classifyToolCode(toolCode, tool, text)
+  if (structured) {
+    code = structured.code; stage = structured.stage
   } else if (toolCode === 'AUTH_EXCHANGE_FAILED') {
     stage = 'token acquisition'
     if (/OAuth credential exchange could not complete/.test(text)) code = 'UPSTREAM_NETWORK_FAILED'
-  } else if (toolCode === 'TLS_UNTRUSTED' || certificateErrorCodePattern.test(text) || /TLS.*(?:FAIL|ERROR)|ERR_TLS|certificate verification/i.test(text)) {
+  } else if (toolCode === 'TLS_UNTRUSTED' || certificateErrorCodePattern.test(text) || tlsSignaturePattern.test(text)) {
     code = 'UPSTREAM_TLS_FAILED'; stage = 'TLS'
-  } else if (/ENOTFOUND|EAI_AGAIN|DNS|name resolution/i.test(text)) {
+  } else if (dnsSignaturePattern.test(text)) {
     code = 'UPSTREAM_NETWORK_FAILED'; stage = 'DNS'
-  } else if (/^(SERVER_UNREACHABLE|CONTROLLER_UNREACHABLE|OPERATION_TIMEOUT|TRANSPORT_FAILED)$/.test(toolCode ?? '') || /ECONN|ETIMEDOUT|NETWORK|timed? ?out|socket hang up|fetch failed/i.test(text)) {
+  } else if (includesCode(networkToolCodes, toolCode) || networkSignaturePattern.test(text)) {
     code = 'UPSTREAM_NETWORK_FAILED'; stage = 'TCP'
-  } else if (/^(AUTH_FAILED|AUTH_REQUIRED|AUTH_EXPIRED|ACCESS_DENIED|PERMISSION_DENIED|PASSWORD_EXPIRED|ACCOUNT_DISABLED|ACCOUNT_EXPIRED|ACCOUNT_LOCKED|INSUFFICIENT_ACCESS|STRONGER_AUTH_REQUIRED|GSSAPI_CREDENTIAL_UNAVAILABLE|GSSAPI_NEGOTIATION_FAILED)$/.test(toolCode ?? '')
-    || /AADSTS|invalid_client|AuthenticationError|InvalidAuthenticationToken|UNAUTHORIZED|FORBIDDEN|invalid.credentials|invalid password|invalidCredentials|\b401\b|\b403\b/i.test(text)) {
-    code = 'UPSTREAM_AUTH_FAILED'; stage = tool === 'mg-axi' && toolCode === 'AUTH_REQUIRED' && !/\b401\b/.test(text) ? 'token acquisition' : 'authentication'
-  } else if (exitCode === 2 || /INVALID_(?:INPUT|CONFIG|ARGUMENT)|CONFIG.*INVALID|cannot be combined|unknown (?:flag|option)|required field/i.test(text)) {
+  } else if (authSignaturePattern.test(text) || upstreamStatus === 401 || upstreamStatus === 403) {
+    code = 'UPSTREAM_AUTH_FAILED'; stage = 'authentication'
+  } else if (exitCode === 2 || configSignaturePattern.test(text)) {
     code = 'TOOL_REJECTED_INPUT'; stage = 'configuration'
   }
   const transportCode = tool === 'vectra-axi' && toolCode === 'TRANSPORT_FAILED' && hint && Object.hasOwn(constants.errno, hint) ? hint : undefined
@@ -115,6 +132,6 @@ export function toolFailure(stdout: string, stderr: string, exitCode: number, to
     'vectra-axi': ['TRANSPORT_FAILED'], 'falcon-axi': ['AUTH_REQUIRED', 'SERVICE_UNAVAILABLE'],
     'mg-axi': ['AUTH_REQUIRED', 'AUTH_FAILED'], 'az-axi': ['AUTH_REQUIRED', 'AUTH_FAILED'], 'ado-axi': ['AUTH_REQUIRED', 'AUTH_FAILED'],
   }
-  const retainedCode = retest && !retestToolCodes[tool!]?.includes(toolCode ?? '') ? undefined : toolCode
+  const retainedCode = retest && !retestToolCodes[tool!]?.includes(toolCode ?? '') && !includesCode(configurationToolCodes, toolCode) ? undefined : toolCode
   return diagnosticError(code, { stage, message, ...(retainedCode ? { toolCode: retainedCode } : {}), ...retestFields({ providerCode, upstreamStatus, transportCode }), ...(hint ? { hint } : {}) })
 }
