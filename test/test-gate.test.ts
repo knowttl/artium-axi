@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { decode } from '@toon-format/toon'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { checkStrayMarkedProcesses, findMarkedProcesses, hostLockPath, killMarkedProcesses, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
+import { checkStrayMarkedProcesses, findMarkedProcesses, hostLockPath, killMarkedProcesses, securityTests, testWorkerMarkerPrefix } from '../scripts/test-gate.js'
 import { resolveMaxWorkers } from '../vitest.config.js'
 
 let directory: string
@@ -198,6 +198,7 @@ test('the full plan keeps broad acceptance within the smoke suite', () => {
     ['node', 'scripts/awx-parity.mjs'],
     ...fullChecks.slice(1, 4),
     ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+    ['pnpm', 'exec', 'vitest', 'run', ...securityTests],
     ['pnpm', 'exec', 'vitest', 'run', 'test/test-gate.test.ts', '-t', 'full acceptance times out'],
     ['pnpm', 'test:packages'],
     ['pnpm', 'test:browser'],

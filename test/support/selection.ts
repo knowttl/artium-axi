@@ -26,9 +26,9 @@ export function selectedByCheck(root: string, check: string[], scripts: Record<s
   const script = check[0] === 'pnpm' ? scripts[check[1] ?? ''] : undefined
   if (script === undefined) return []
   const tokens = script.split(/\s+/)
-  if (script.includes('vitest run')) return listFiles(root, withoutNamePattern(tokens.slice(tokens.indexOf('run') + 1)))
-  if (script.includes('node --test')) return tokens.filter(token => /^test\/.*\.(?:ts|mjs)$/.test(token))
-  return []
+  const nodeTests = script.includes('node --test') ? tokens.filter(token => /^test\/.*\.(?:ts|mjs)$/.test(token)) : []
+  const vitestTests = script.includes('vitest run') ? listFiles(root, withoutNamePattern(tokens.slice(tokens.indexOf('run') + 1))) : []
+  return [...nodeTests, ...vitestTests]
 }
 
 export function selectedByChecks(root: string, checks: string[][], scripts: Record<string, string>) {
