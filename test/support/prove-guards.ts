@@ -5,9 +5,11 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import type { Mutation, Proof, ProofTables } from './guard-proofs.js'
+import type { judgeProof as judgeProofType } from './prove-judge.js'
 
 const supportUrl = (name: string) => String(new URL(name, import.meta.url))
 const { buildProofs } = await import(supportUrl('./guard-proofs.ts')) as { buildProofs: (tables: ProofTables) => Proof[] }
+const { judgeProof } = await import(supportUrl('./prove-judge.ts')) as { judgeProof: typeof judgeProofType }
 const tables = await import(supportUrl('./agents-guard.ts')) as ProofTables
 const proofs = buildProofs(tables)
 
@@ -63,9 +65,8 @@ try {
     const restored = runTest(target, proof.file, proof.test)
     const scratch = 'create' in proof.apply ? proof.apply.create : undefined
     const live = scratch !== undefined
-    const restoredOk = restored.failure === undefined && restored.passed > 0
-    const ok = mutated.failure !== undefined && (live ? mutated.message.includes(scratch) && !restored.message.includes(scratch) : restoredOk)
-    if (!ok) problems += 1
+    const { held, restoredOk } = judgeProof(mutated, restored, scratch)
+    if (!held) problems += 1
     console.log([
       `test: ${proof.test}`,
       `  mutation: ${proof.mutation}`,

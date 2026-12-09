@@ -1,10 +1,10 @@
-import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { decode } from '@toon-format/toon'
 import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
+import { failureReportName, noHardCodedName } from './support/guard-proofs.js'
+import { selectedByRequiredCommands } from './support/selection.js'
 import { discoveryFailures, failureReport, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -18,42 +18,7 @@ function walk(directory: string, files: string[] = []) {
   return files
 }
 
-function listFiles(args: string[]) {
-  const result = spawnSync(process.execPath, [join(root, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', ...args], { cwd: root, encoding: 'utf8' })
-  if (result.status !== 0) throw new Error(`vitest list ${args.join(' ')} failed: ${result.stderr}`)
-  return result.stdout.split('\n').map(line => line.replace(/^\[[^\]]+\] /, '').trim()).filter(line => /\.[cm]?[jt]s$/.test(line))
-}
-
-function withoutNamePattern(args: string[]) {
-  const index = args.indexOf('-t')
-  return index === -1 ? args : args.filter((_, position) => position !== index && position !== index + 1)
-}
-
-function selectedByCheck(check: string[], scripts: Record<string, string>): string[] {
-  if (check[0] === 'pnpm' && check[1] === 'exec' && check[2] === 'vitest' && check[3] === 'run') {
-    return listFiles(withoutNamePattern(check.slice(4)))
-  }
-  const script = check[0] === 'pnpm' ? scripts[check[1] ?? ''] : undefined
-  if (script === undefined) return []
-  const tokens = script.split(/\s+/)
-  if (script.includes('vitest run')) return listFiles(withoutNamePattern(tokens.slice(tokens.indexOf('run') + 1)))
-  if (script.includes('node --test')) return tokens.filter(token => /^test\/.*\.(?:ts|mjs)$/.test(token))
-  return []
-}
-
-function selectedByCommands() {
-  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts as Record<string, string>
-  const selected = new Set<string>()
-  for (const mode of ['--fast', '--full']) {
-    const plan = spawnSync(process.execPath, [join(root, 'scripts/test-gate.ts'), '--plan', mode], { cwd: root, encoding: 'utf8' })
-    if (plan.status !== 0) throw new Error(`test-gate --plan ${mode} failed: ${plan.stderr}`)
-    const checks = (decode(plan.stdout) as { checks: string[][] }).checks
-    for (const check of checks) for (const file of selectedByCheck(check, scripts)) selected.add(file)
-  }
-  return selected
-}
-
-const selected = selectedByCommands()
+const selected = selectedByRequiredCommands()
 const gateSelects = (path: string) => selected.has(path)
 
 const fixtureInput = (files: string[]) => ({ files, gateSelects: (path: string) => path === 'test/cli-new.test.ts', referenceText: '' })
@@ -93,11 +58,11 @@ describe('test discovery guard', () => {
     expect(gateSelects([...selected][0]!)).toBe(true)
   })
 
-  it('names every failing path on its own line in the failure report', () => {
+  it(failureReportName, () => {
     expect(failureReport(['a: x', 'b: y'])).toBe('a: x\nb: y')
   })
 
-  it('does not hard-code a repository file that the live guard requires to be selected', () => {
+  it(noHardCodedName, () => {
     const source = readFileSync(fileURLToPath(import.meta.url), 'utf8')
     expect(source.includes('gateSelects(' + "'test/integration/")).toBe(false)
   })

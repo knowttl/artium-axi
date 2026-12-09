@@ -7,6 +7,13 @@ const discoveryTests = 'test/test-discovery.test.ts'
 const guard = 'test/support/agents-guard.ts'
 const discovery = 'test/support/discovery-guard.ts'
 
+export const failureReportName = 'names every failing path on its own line in the failure report'
+export const noHardCodedName = 'does not hard-code a repository file that the live guard requires to be selected'
+
+export function registrationName(kind: 'title' | 'sentence' | 'pointer', item: string) {
+  return `registers a proof for the ${kind} ${JSON.stringify(item)}`
+}
+
 export const liveName = 'selects every test-like file in the repository through a command that pnpm test:gate or pnpm test:full runs'
 
 export type ProofTables = { nonNegotiableTitles: readonly string[]; testQualitySentences: readonly string[]; requiredPointers: readonly string[] }
