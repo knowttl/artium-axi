@@ -18,17 +18,18 @@ export function useGithubDevice(action: string, csrf: string) {
   const [device, setDevice] = useState<GithubDevice | null>(null)
   const cancelConnection = useRef(() => {})
   const connect = async (connection: GithubDeviceStart, report: Report) => {
+    let cancelled = false
     const setStatus = (status: string) => setDevice(current => current && { ...current, status })
     const send = async (step: 'poll' | 'cancel') => {
+      const mayRetry = () => step === 'cancel' || !cancelled
       const request = () => fetch(`${action}/${step}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ connectionId: connection.connectionId, _csrf: csrf }) })
       let response = await request()
       if (!response.redirected && response.status === 401 && (await response.clone().json() as { error?: { code?: string } }).error?.code === 'REAUTH_REQUIRED') {
-        if (await requestReauth(csrf)) response = await request()
+        if (mayRetry() && await requestReauth(csrf) && mayRetry()) response = await request()
       }
       return response
     }
-    let cancelled = false
     let cancellation: Promise<void> | undefined
     let release: (() => void) | undefined
     cancelConnection.current = () => {
