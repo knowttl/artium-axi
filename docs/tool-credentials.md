@@ -647,6 +647,9 @@ Set up vaults first as described in [Key Vaults](admin-guide.md#key-vaults).
 
 Artium reads the value when a call needs it and keeps it in memory for at most the vault's cache time, five minutes by default.
 Nothing fetched is written to disk.
+Some tools need a value in a short-lived file, such as a Kubernetes client key, so fetched values are only used when `/tmp` is a `tmpfs` or `ramfs` mount.
+The production container already mounts one as described in the [runbook](runbook.md#scope-and-prerequisites), with swap disabled.
+On disk-backed temporary storage a call that needs a reference fails with `KEY_VAULT_FAILED` and the vault is not contacted, while local values keep working.
 Tokens that an adapter already derived from a value keep their own lifetime.
 When the vault is unreachable, authentication fails or access is denied, the call fails with `KEY_VAULT_FAILED` naming the vault and secret.
 Artium never substitutes another value.

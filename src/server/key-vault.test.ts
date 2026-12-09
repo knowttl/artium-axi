@@ -35,6 +35,7 @@ const clientId = '22222222-2222-4222-8222-222222222222'
 const clientSecret = 'CANARY-vault-client-secret'
 const fetched = 'CANARY-fetched-secret-value'
 const url = 'https://synthetic-vault.vault.azure.net'
+const tmpfs = 0x01021994
 const settings = { url, tenantId, clientId, auth: 'secret', clientSecret }
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
 
@@ -74,7 +75,7 @@ beforeEach(async () => {
   vaults = new KeyVaults(db, key)
   network = new FakeTokenTransport()
   vault = new FakeKeyVault()
-  keyVaults = new KeyVaultSecrets(vaults, { network, fetch: vault.fetch })
+  keyVaults = new KeyVaultSecrets(vaults, { network, fetch: vault.fetch, filesystemType: () => tmpfs })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -290,6 +291,22 @@ describe('shared credential mechanism', () => {
       visit(JSON.parse(readFileSync(new URL(file, inventories), 'utf8')), '')
     }
     expect([...names].filter(name => !referenceableSecretFields.has(name))).toEqual([])
+  })
+})
+
+describe('memory-only custody', () => {
+  it.each([['tmpfs', tmpfs], ['ramfs', 0x858458f6]])('hands out fetched values when scratch storage is %s', async (_name, type) => {
+    vaults.save('main', settings, null)
+    expect(await resolveToken('keyvault:api-token', new KeyVaultSecrets(vaults, { network, fetch: vault.fetch, filesystemType: () => type }))).toBe(fetched)
+  })
+
+  it.each([['a disk', () => 0xef53], ['unreadable', () => { throw new Error('ENOENT') }]])('contacts nothing when scratch storage is %s', async (_name, filesystemType) => {
+    vaults.save('main', settings, null)
+    const secrets = new KeyVaultSecrets(vaults, { network, fetch: vault.fetch, filesystemType })
+    expect(await messageOf(resolveToken('keyvault:api-token', secrets)))
+      .toBe('KEY_VAULT_FAILED: Key Vault "main", secret "api-token": temporary storage is not memory-backed.')
+    expect([network.requests, vault.requests]).toEqual([[], []])
+    expect(await secrets.resolve({ token: 'CANARY-local-token' })).toEqual({ token: 'CANARY-local-token' })
   })
 })
 

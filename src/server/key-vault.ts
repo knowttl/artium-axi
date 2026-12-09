@@ -1,12 +1,16 @@
+import { statfsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { INetworkModule } from '@azure/msal-node'
 import { ArtiumError } from '../shared/errors.js'
 import { isSecretReference, parseSecretReference, replaceSecretReferences, type SecretReference } from '../shared/key-vault.js'
 import { mintAzureToken } from './adapters/azure-tokens.js'
+import { serverDefaults } from './config.js'
 import type { KeyVaultRecord, KeyVaults } from './store/key-vaults.js'
 
 export interface KeyVaultTransport {
   network?: INetworkModule
   fetch?: typeof fetch
+  filesystemType?: (path: string) => number
 }
 
 interface CacheEntry { value: Promise<string>, expiresAt: number }
@@ -14,6 +18,7 @@ interface CacheEntry { value: Promise<string>, expiresAt: number }
 const apiVersion = '7.4'
 const timeoutMs = 15_000
 const probeSecret = 'artium-access-check'
+const memoryFilesystems = [0x01021994, 0x858458f6]
 
 class SecretMissing extends Error {}
 
@@ -87,6 +92,10 @@ export class KeyVaultSecrets {
         ? `Key Vault "${requested}", secret "${name}": the vault is not configured.`
         : `Secret "${name}": no default Key Vault is configured.`))
     }
+    if (!this.memoryBackedScratch()) {
+      return Promise.reject(new ArtiumError('KEY_VAULT_FAILED',
+        `Key Vault "${vault.name}", secret "${name}": temporary storage is not memory-backed.`, `Mount a tmpfs at ${dirname(serverDefaults.temporaryDirectory)}.`))
+    }
     const key = JSON.stringify([vault.id, vault.revision, name, version])
     const cached = this.cache.get(key)
     if (cached && cached.expiresAt > Date.now()) return cached.value
@@ -102,6 +111,12 @@ export class KeyVaultSecrets {
       else evict()
     }, evict)
     return entry.value
+  }
+
+  private memoryBackedScratch(): boolean {
+    const filesystemType = this.transport.filesystemType ?? (path => statfsSync(path).type)
+    try { return memoryFilesystems.includes(filesystemType(serverDefaults.temporaryDirectory)) }
+    catch { return false }
   }
 
   private async read(vault: KeyVaultRecord, name: string, version: string | undefined): Promise<string> {
