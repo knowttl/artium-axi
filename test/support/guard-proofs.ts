@@ -6,7 +6,11 @@ const agentsTests = 'test/agents-md.test.ts'
 const discoveryTests = 'test/test-discovery.test.ts'
 const guard = 'test/support/agents-guard.ts'
 const discovery = 'test/support/discovery-guard.ts'
+const selection = 'test/support/selection.ts'
+const judge = 'test/support/prove-judge.ts'
+const proofTests = 'test/guard-proofs.test.ts'
 
+export const securityName = 'runs every auth, credential, policy, rotate-key and token test file through pnpm test:full'
 export const failureReportName = 'names every failing path on its own line in the failure report'
 export const noHardCodedName = 'does not hard-code a repository file that the live guard requires to be selected'
 
@@ -41,7 +45,6 @@ export function buildProofs({ nonNegotiableTitles, testQualitySentences, require
   { test: 'fails naming a vitest file the gate and package patterns skip', file: discoveryTests, mutation: 'stop flagging unselected vitest files', apply: { file: discovery, find: 'if (!gateSelects(path)) failures.push(`${path}: not selected by pnpm test:gate or pnpm test:full`)', replace: '' } },
   { test: 'fails naming any test-named file inside a helper folder', file: discoveryTests, mutation: 'stop flagging test-named helper files', apply: { file: discovery, find: "if (isTestLikeName(path)) failures.push(`${path}: helper folder file is named like a test`)", replace: '' } },
   { test: 'fails naming a test-named file inside the snapshot folder', file: discoveryTests, mutation: 'remove test/__snapshots__ from the helper folders', apply: { file: discovery, find: "  'test/__snapshots__',\n", replace: '' } },
-  { test: 'does not select a file that the required commands exclude even when a broad include glob matches it', file: discoveryTests, mutation: 'select any file under test/integration', apply: { file: discoveryTests, find: 'const gateSelects = (path: string) => selected.has(path)', replace: "const gateSelects = (path: string) => selected.has(path) || path.startsWith('test/integration/')" } },
   { test: 'accepts a gated test file and an ordinary helper file', file: discoveryTests, mutation: 'flag every helper path', apply: { file: discovery, find: "      if (isTestLikeName(path)) failures.push(`${path}: helper folder file is named like a test`)", replace: "      failures.push(`${path}: helper`)" } },
   { test: liveName, file: discoveryTests, mutation: 'add scratch test/scratch.node.ts', apply: { create: 'test/scratch.node.ts', content: 'export {}\n' } },
   { test: liveName, file: discoveryTests, mutation: 'add scratch test/support/scratch.node.ts', apply: { create: 'test/support/scratch.node.ts', content: 'export {}\n' } },
@@ -49,6 +52,18 @@ export function buildProofs({ nonNegotiableTitles, testQualitySentences, require
   ...nonNegotiableTitles.map((title): Proof => ({ test: `counts the title ${JSON.stringify(title)} toward the pasted-text limit`, file: agentsTests, mutation: `drop ${JSON.stringify(title)} from the title list`, apply: { file: guard, find: `  '${title}',\n`, replace: '' } })),
   ...testQualitySentences.map((sentence): Proof => ({ test: `counts the sentence ${JSON.stringify(sentence)} toward the pasted-text limit`, file: agentsTests, mutation: `drop ${JSON.stringify(sentence)} from the sentence list`, apply: { file: guard, find: `  '${sentence}',\n`, replace: '' } })),
   ...requiredPointers.map((pointer): Proof => ({ test: `keeps ${JSON.stringify(pointer)}`, file: agentsTests, mutation: `remove ${JSON.stringify(pointer)} from AGENTS.md`, apply: { file: 'AGENTS.md', find: pointer, replace: 'x' } })),
-
+  { test: 'selects the selected file of each command, including the one only pnpm test runs, in a synthetic tree', file: discoveryTests, mutation: 'stop counting pnpm test as a required command', apply: { file: selection, find: "export const requiredScriptChecks: string[][] = [['pnpm', 'test']]", replace: 'export const requiredScriptChecks: string[][] = []' } },
+  { test: 'flags exactly the unselected file of each command in a synthetic tree whatever the repository selects', file: discoveryTests, mutation: 'stop flagging unselected vitest files', apply: { file: discovery, find: 'if (!gateSelects(path)) failures.push(`${path}: not selected by pnpm test:gate or pnpm test:full`)', replace: '' } },
+  { test: securityName, file: discoveryTests, mutation: 'drop the security subset check from test:full', apply: { file: 'scripts/test-gate.ts', find: "      ['pnpm', 'exec', 'vitest', 'run', ...securityTests],\n", replace: '' } },
+  { test: failureReportName, file: discoveryTests, mutation: 'join failing paths on one line', apply: { file: discovery, find: "return failures.join('\\n')", replace: "return failures.join(', ')" } },
+  { test: noHardCodedName, file: discoveryTests, mutation: 'hard-code an integration path in the discovery test', apply: { file: discoveryTests, append: "\nconst hardCoded = gateSelects('test/integration/account-guide.test.ts')\n" } },
+  { test: 'does not hold a proof whose restored run exits non-zero without a failing assertion', file: proofTests, mutation: 'ignore the restored exit status', apply: { file: judge, find: 'restored.status === 0 && ', replace: '' } },
+  { test: 'does not hold a scratch proof whose restored run still fails for another reason', file: proofTests, mutation: 'require a clean restored run only for non-scratch proofs', apply: { file: judge, find: 'held: failedAsExpected && namesScratch && restoredOk', replace: 'held: failedAsExpected && namesScratch && (scratch !== undefined || restoredOk)' } },
+  { test: 'holds a scratch proof that fails naming the scratch file and restores to an exit of zero', file: proofTests, mutation: 'require the diagnostic to omit the scratch path', apply: { file: judge, find: 'mutated.message.includes(scratch) && ', replace: '!mutated.message.includes(scratch) && ' } },
+  { test: 'runs scratch proofs through pnpm test:gate and mutation proofs through the focused test', file: proofTests, mutation: 'run every proof through the focused test', apply: { file: judge, find: "return 'create' in proof.apply ? 'gate' : 'vitest'", replace: "return 'vitest'" } },
+  { test: 'has a mutation proof for every registration test and both discovery tests', file: proofTests, mutation: 'rename the failure report proof row', apply: { file: 'test/support/guard-proofs.ts', find: '{ test: failureReportName,', replace: "{ test: 'renamed'," } },
+  ...nonNegotiableTitles.map((title): Proof => ({ test: registrationName('title', title), file: proofTests, mutation: `drop the proof for ${JSON.stringify(title)}`, apply: { file: 'test/support/guard-proofs.ts', find: '...nonNegotiableTitles.map((title): Proof =>', replace: `...nonNegotiableTitles.filter(title => title !== ${JSON.stringify(title)}).map((title): Proof =>` } })),
+  ...testQualitySentences.map((sentence): Proof => ({ test: registrationName('sentence', sentence), file: proofTests, mutation: `drop the proof for ${JSON.stringify(sentence)}`, apply: { file: 'test/support/guard-proofs.ts', find: '...testQualitySentences.map((sentence): Proof =>', replace: `...testQualitySentences.filter(sentence => sentence !== ${JSON.stringify(sentence)}).map((sentence): Proof =>` } })),
+  ...requiredPointers.map((pointer): Proof => ({ test: registrationName('pointer', pointer), file: proofTests, mutation: `drop the proof for ${JSON.stringify(pointer)}`, apply: { file: 'test/support/guard-proofs.ts', find: '...requiredPointers.map((pointer): Proof =>', replace: `...requiredPointers.filter(pointer => pointer !== ${JSON.stringify(pointer)}).map((pointer): Proof =>` } })),
 ]
 }

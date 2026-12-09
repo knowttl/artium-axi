@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
-import { failureReportName, noHardCodedName } from './support/guard-proofs.js'
+import { failureReportName, noHardCodedName, securityName } from './support/guard-proofs.js'
 import { packageScripts, planChecks, selectedByChecks, selectedByRequired, selectedByRequiredCommands } from './support/selection.js'
 import { discoveryFailures, failureReport, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
@@ -68,7 +68,7 @@ describe('synthetic command selection', () => {
 })
 
 describe('test discovery guard', () => {
-  it('runs every auth, credential, policy, rotate-key and token test file through pnpm test:full', () => {
+  it(securityName, () => {
     const fullSelected = selectedByChecks(root, planChecks('--full'), packageScripts(root))
     const files = [...walk('src'), ...walk('test')].filter(securityTestPath)
     expect(files.length).toBeGreaterThan(20)
@@ -101,12 +101,6 @@ describe('test discovery guard', () => {
       'test/__snapshots__/cli.test.ts: helper folder file is named like a test',
       'test/__snapshots__/cli.test.ts.snap: helper folder file is named like a test',
     ])
-  })
-
-  it('does not select a file that the required commands exclude even when a broad include glob matches it', () => {
-    const broad = walk('test/integration').filter(path => path.endsWith('.test.ts') && !selected.has(path))
-    for (const path of broad) expect(gateSelects(path)).toBe(false)
-    expect(gateSelects([...selected][0]!)).toBe(true)
   })
 
   it(failureReportName, () => {
