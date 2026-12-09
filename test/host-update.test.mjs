@@ -1,0 +1,340 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { basename, join, resolve } from 'node:path'
+import { afterEach, beforeEach, test } from 'node:test'
+
+const imageName = 'ghcr.io/knowttl/artium-axi'
+const repository = 'knowttl/artium-axi'
+const updater = resolve('scripts/host-update/update.mjs')
+const slow = { timeout: 120_000 }
+
+const versionOf = patch => `0.0.${patch}`
+const tagOf = patch => `v${versionOf(patch)}`
+const digestOf = patch => `sha256:${String(patch).repeat(64)}`
+const refOf = patch => `${imageName}@${digestOf(patch)}`
+const commitOf = patch => String(patch).repeat(40)
+const patchOf = text => Number(/0\.0\.(\d)$/.exec(text)?.[1] ?? /@sha256:(\d)/.exec(text)?.[1])
+const oldRef = refOf(1)
+const oldDigest = digestOf(1)
+const newRef = refOf(2)
+const newDigest = digestOf(2)
+
+let root, url, server, world
+
+const path = (...parts) => join(root, ...parts)
+
+function override() {
+  const file = path('compose', 'compose.override.yaml')
+  const content = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const service = content.startsWith('{') ? JSON.parse(content).services.artium : undefined
+  return { image: service?.image ?? 'artium-axi:local', volume: service?.volumes?.[0]?.source ?? 'data' }
+}
+
+const supportedSchema = () => patchOf(world.running) > 1 && world.migrates ? 2 : 1
+const serving = () => world.container && world.up && world.schemas.get(world.volume) <= supportedSchema() &&
+  !(world.faults.has('health') && world.running !== oldRef)
+
+const mountedVolume = args => args.map(arg => /^type=volume,source=([^,]+),target=\/data/.exec(arg)?.[1]).find(Boolean)
+
+function oneShot(args) {
+  if (args.includes('chmod')) return {}
+  const backup = basename(args.at(-1))
+  if (args.includes('restore')) {
+    if (world.faults.has('restore')) return { status: 1 }
+    world.schemas.set(mountedVolume(args), world.backups.get(backup))
+    return {}
+  }
+  if (world.faults.has('backup')) return { status: 1 }
+  world.backups.set(backup, world.schemas.get(world.volume))
+  writeFileSync(path('backups', backup), `${world.up ? 'live' : 'stopped'}:${readFileSync(path('volume', 'artium.db'), 'utf8')}`)
+  return { stdout: 'backup:\n  status: completed\n  key_id: "0123abcd"\n' }
+}
+
+function docker(args) {
+  const configured = override()
+  const [first, second] = args
+  if (first === 'compose' && second === 'ps') return { stdout: world.container ? 'container-1\n' : '' }
+  if (first === 'compose' && second === 'config') {
+    return { stdout: JSON.stringify({ services: { artium: { image: configured.image,
+      volumes: [{ type: 'volume', source: configured.volume, target: '/data' }] } } }) }
+  }
+  if (first === 'compose' && second === 'stop') { world.up = false; return {} }
+  if (first === 'compose' && second === 'up') {
+    if (world.startFails) return { status: 1 }
+    Object.assign(world, { running: configured.image, volume: configured.volume, container: true, up: true })
+    if (patchOf(world.running) > 1 && world.migrates) world.schemas.set(world.volume, 2)
+    return {}
+  }
+  if (first === 'inspect') {
+    if (!world.container) return { status: 1 }
+    if (args[2] === '{{.Config.Image}}') return { stdout: world.running }
+    if (args[2] === '{{json .Mounts}}') {
+      return { stdout: JSON.stringify([{ Type: 'volume', Name: world.volume, Destination: '/data' },
+        { Type: 'bind', Source: path('key'), Destination: '/run/secrets/artium_master_key' }]) }
+    }
+    return { stdout: args[2] === '{{.Image}}' ? `sha256:${'d'.repeat(64)}` : '10001' }
+  }
+  if (first === 'image' && second === 'tag') return {}
+  if (first === 'image' && second === 'inspect') {
+    if (args[3] === '{{json .RepoDigests}}') return { stdout: JSON.stringify([world.running]) }
+    const patch = patchOf(args[4])
+    return { stdout: JSON.stringify({ 'org.opencontainers.image.version': versionOf(patch),
+      'org.opencontainers.image.source': `https://github.com/${repository}`, 'org.opencontainers.image.revision': commitOf(patch) }) }
+  }
+  if (first === 'buildx') return { stdout: `${digestOf(patchOf(args[3].split(':v')[1]))}\n` }
+  if (first === 'pull') return {}
+  if (first === 'volume' && second === 'create') { world.schemas.set(args[2], 0); return { stdout: args[2] } }
+  if (first === 'run') return oneShot(args)
+  return { status: 64 }
+}
+
+const releaseOf = patch => ({ tag_name: tagOf(patch), draft: false, prerelease: false,
+  assets: world.unrecorded.has(patch) ? [] : [{ name: 'image.json', browser_download_url: `${url}/image/${patch}` }] })
+
+async function handle(request, response) {
+  const send = (status, body, headers = {}) =>
+    response.writeHead(status, headers).end(typeof body === 'string' ? body : JSON.stringify(body))
+  const { pathname } = new URL(request.url, url)
+  if (pathname === '/exec') {
+    let body = ''
+    for await (const chunk of request) body += chunk
+    const [command, ...args] = JSON.parse(body)
+    world.calls.push([command, ...args])
+    const result = command === 'gh' ? { status: world.faults.has('attestation') ? 1 : 0 } : docker(args)
+    const hold = world.hold
+    if (hold && args.slice(0, 2).join(' ').startsWith(hold.command)) {
+      world.hold = undefined
+      hold.reached()
+      await hold.released
+    }
+    return send(200, { status: result.status ?? 0, stdout: result.stdout ?? '' })
+  }
+  if (pathname === '/api/releases/latest') return send(200, releaseOf(world.releases.at(-1)))
+  if (pathname === '/api/releases') return send(200, [...world.releases].reverse().map(releaseOf))
+  const commit = /^\/api\/commits\/v0\.0\.(\d)$/.exec(pathname)
+  if (commit) return send(200, { sha: commitOf(Number(commit[1])) })
+  const record = /^\/image\/(\d)$/.exec(pathname)
+  if (record) {
+    const patch = Number(record[1])
+    return send(200, { image: imageName, tag: tagOf(patch), digest: digestOf(patch), revision: commitOf(patch) })
+  }
+  if (pathname === '/health/ready') return send(serving() ? 200 : 503, { status: 'ok' })
+  if (pathname === '/cli/artium-axi.mjs.sha256') {
+    if (!serving()) return send(503, '')
+    const version = world.faults.has('version') && world.running !== oldRef ? versionOf(1) : versionOf(patchOf(world.running))
+    return send(200, '', { 'x-artium-cli-version': version })
+  }
+  return send(404, '')
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'artium-host-update-'))
+  for (const directory of ['bin', 'compose', 'backups', 'volume']) mkdirSync(path(directory))
+  writeFileSync(path('volume', 'artium.db'), 'synthetic settings')
+  for (const command of ['docker', 'gh']) {
+    writeFileSync(path('bin', command), `#!/usr/bin/env node
+fetch(process.env.FAKE_URL + '/exec', { method: 'POST', body: JSON.stringify(['${command}', ...process.argv.slice(2)]) })
+  .then(response => response.json()).then(({ status, stdout }) => { process.stdout.write(stdout); process.exitCode = status })
+`)
+    chmodSync(path('bin', command), 0o755)
+  }
+  world = { releases: [2], unrecorded: new Set(), running: oldRef, volume: 'data', schemas: new Map([['data', 1]]),
+    backups: new Map(), container: true, up: true, migrates: false, faults: new Set(), startFails: false, calls: [] }
+  server = createServer((request, response) => { void handle(request, response) })
+  await new Promise(done => server.listen(0, '127.0.0.1', done))
+  url = `http://127.0.0.1:${server.address().port}`
+  writeFileSync(path('update.env'), [
+    `ARTIUM_UPDATE_COMPOSE_DIR=${path('compose')}`,
+    'ARTIUM_UPDATE_SERVICE=artium',
+    `ARTIUM_UPDATE_HEALTH_URL=${url}/health/ready`,
+    `ARTIUM_UPDATE_NOTIFY_COMMAND="printf '%s\\n' >>${path('notified')}"`,
+    `ARTIUM_UPDATE_STATE_DIR=${path('state')}`,
+    `ARTIUM_UPDATE_BACKUP_DIR=${path('backups')}`,
+    `ARTIUM_UPDATE_RELEASE_API_URL=${url}/api`,
+    'ARTIUM_UPDATE_HEALTH_TIMEOUT_SECONDS=1',
+  ].join('\n'))
+})
+
+afterEach(async () => {
+  server.closeAllConnections()
+  await new Promise(done => server.close(done))
+  rmSync(root, { recursive: true, force: true })
+})
+
+function start() {
+  const child = spawn(process.execPath, [updater, '--config', path('update.env')], {
+    env: { ...process.env, PATH: `${path('bin')}:${process.env.PATH}`, FAKE_URL: url }, stdio: ['ignore', 'ignore', 'pipe'],
+  })
+  let stderr = ''
+  child.stderr.on('data', chunk => { stderr += chunk })
+  const finished = new Promise(done => child.on('close', status => done({ status, stderr })))
+  return { child, finished }
+}
+
+const exitStatus = async () => (await start().finished).status
+
+function holdAt(command) {
+  let reached, release
+  const arrived = new Promise(done => { reached = done })
+  world.hold = { command, reached, released: new Promise(done => { release = done }) }
+  return { arrived, release }
+}
+
+async function killAt(command) {
+  const hold = holdAt(command)
+  const first = start()
+  await hold.arrived
+  first.child.kill('SIGKILL')
+  await first.finished
+  hold.release()
+}
+
+const events = () => readFileSync(path('state', 'deploy.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
+const notified = () => existsSync(path('notified')) ? readFileSync(path('notified'), 'utf8').trim().split('\n') : []
+const swaps = () => world.calls.filter(call => call[2] === 'up' || call[2] === 'stop' || call.includes('backup'))
+const backups = () => readdirSync(path('backups'))
+
+test('a newer release is backed up while stopped, verified, pinned by digest and recorded', slow, async () => {
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, newRef)
+  assert.equal(override().image, newRef)
+  assert.equal(world.up, true)
+  assert.deepEqual(swaps().map(call => call[1] === 'run' ? 'backup' : call[2]), ['stop', 'backup', 'up'])
+  assert.equal(readFileSync(path('backups', backups()[0]), 'utf8'), 'stopped:synthetic settings')
+  assert.equal(events().length, 1)
+  assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', digest: newDigest, previous_digest: oldDigest,
+    result: 'deployed', key_id: '0123abcd', backup: path('backups', backups()[0]) })
+  assert.ok(Date.parse(events()[0].finished_at) >= Date.parse(events()[0].started_at))
+  assert.deepEqual(world.calls.find(call => call[0] === 'gh'), ['gh', 'attestation', 'verify', `oci://${newRef}`, '--repo', repository,
+    '--signer-workflow', `${repository}/.github/workflows/release-please.yml`, '--source-digest', commitOf(2)])
+  const backup = world.calls.find(call => call.includes('backup'))
+  assert.match(backup.join(' '), /--network none --read-only --tmpfs \/tmp --volumes-from container-1/)
+  assert.deepEqual(backup.slice(-4), ['artium-axi-server', 'backup', '--out', `/backups/${backups()[0]}`])
+  assert.deepEqual(notified(), [])
+})
+
+test('the data volume is only touched by the backup command', slow, async () => {
+  world.faults.add('health')
+  await exitStatus()
+  assert.equal(readFileSync(path('volume', 'artium.db'), 'utf8'), 'synthetic settings')
+  const composeCommands = new Set(world.calls.filter(call => call[1] === 'compose').map(call => call[2]))
+  assert.deepEqual([...composeCommands].sort(), ['config', 'ps', 'stop', 'up'])
+  assert.deepEqual(world.calls.filter(call => call[1] === 'system' || call[1] === 'rm' || call[2] === 'rm'), [])
+})
+
+for (const [fault, cause] of [
+  ['version', 'version verification failed: expected 0.0.2, server reports 0.0.1'],
+  ['health', 'health check did not become ready in time'],
+]) {
+  test(`a ${fault} failure restores the previous digest, notifies and is not retried`, slow, async () => {
+    world.faults.add(fault)
+    assert.equal(await exitStatus(), 1)
+    assert.equal(world.running, oldRef)
+    assert.equal(override().image, oldRef)
+    assert.equal(world.up, true)
+    assert.equal(events().length, 1)
+    assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', digest: newDigest, previous_digest: oldDigest,
+      result: 'rolled_back', cause })
+    assert.deepEqual(notified(), [cause])
+
+    const swapped = swaps().length
+    assert.equal(await exitStatus(), 0)
+    assert.equal(swaps().length, swapped)
+    assert.partialDeepStrictEqual(events()[1], { release: 'v0.0.2', result: 'skipped', cause: 'this release already failed to deploy' })
+  })
+}
+
+for (const [command, fault, result, status, ref] of [
+  ['compose up', undefined, 'deployed', 0, newRef],
+  ['compose up', 'health', 'rolled_back', 1, oldRef],
+  ['compose stop', undefined, 'rolled_back', 1, oldRef],
+]) {
+  test(`a run killed during ${command} with fault ${fault} is settled by the next run`, slow, async () => {
+    if (fault) world.faults.add(fault)
+    await killAt(command)
+    assert.equal(existsSync(path('state', 'pending.json')), true)
+
+    assert.equal(await exitStatus(), status)
+    assert.equal(world.running, ref)
+    assert.equal(world.up, true)
+    assert.equal(events().length, 1)
+    assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', previous_digest: oldDigest, result })
+    assert.equal(existsSync(path('state', 'pending.json')), false)
+  })
+}
+
+test('replaying the release that is already running records current and changes nothing', slow, async () => {
+  await exitStatus()
+  const swapped = swaps().length
+  assert.equal(await exitStatus(), 0)
+  assert.equal(swaps().length, swapped)
+  assert.equal(backups().length, 1)
+  assert.partialDeepStrictEqual(events()[1], { release: 'v0.0.2', digest: newDigest, previous_digest: newDigest, result: 'current' })
+})
+
+test('a concurrent run records a skip while the first holds the host lock', slow, async () => {
+  const hold = holdAt('pull')
+  const first = start()
+  await hold.arrived
+  assert.equal(await exitStatus(), 0)
+  assert.equal(events().length, 1)
+  assert.partialDeepStrictEqual(events()[0], { result: 'skipped', cause: 'another updater run holds the lock' })
+  hold.release()
+  assert.equal((await first.finished).status, 0)
+  assert.deepEqual(events().map(event => event.result), ['skipped', 'deployed'])
+  assert.equal(swaps().filter(call => call[2] === 'up').length, 1)
+})
+
+test('a failed backup restarts the previous image without deploying and is retried later', slow, async () => {
+  world.faults.add('backup')
+  assert.equal(await exitStatus(), 1)
+  assert.equal(world.running, oldRef)
+  assert.equal(world.up, true)
+  assert.partialDeepStrictEqual(events()[0], { result: 'failed', cause: 'backup failed with exit status 1' })
+
+  world.faults.clear()
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, newRef)
+})
+
+test('a failed attestation never stops the running server', slow, async () => {
+  world.faults.add('attestation')
+  assert.equal(await exitStatus(), 1)
+  assert.deepEqual(swaps(), [])
+  assert.equal(events().length, 1)
+  assert.partialDeepStrictEqual(events()[0], { result: 'failed', cause: 'attestation verification failed with exit status 1' })
+})
+
+test('a release without an image record waits without notifying', slow, async () => {
+  world.unrecorded.add(2)
+  assert.equal(await exitStatus(), 0)
+  assert.deepEqual(swaps(), [])
+  assert.equal(events().length, 1)
+  assert.partialDeepStrictEqual(events()[0], { result: 'skipped', cause: 'the release has no image record yet' })
+  assert.deepEqual(notified(), [])
+})
+
+test('a failed rollback is recorded and retried until the previous image starts', slow, async () => {
+  world.startFails = true
+  assert.equal(await exitStatus(), 1)
+  assert.partialDeepStrictEqual(events()[0], { result: 'rollback_failed' })
+  assert.equal(world.up, false)
+
+  world.startFails = false
+  assert.equal(await exitStatus(), 1)
+  assert.equal(world.running, oldRef)
+  assert.equal(world.up, true)
+  assert.partialDeepStrictEqual(events()[1], { result: 'rolled_back', cause: 'previous run was interrupted' })
+})
+
+test('an operator override file is left untouched and blocks the deploy', slow, async () => {
+  const content = 'services:\n  artium:\n    mem_limit: 8g\n'
+  writeFileSync(path('compose', 'compose.override.yaml'), content)
+  assert.equal(await exitStatus(), 1)
+  assert.equal(readFileSync(path('compose', 'compose.override.yaml'), 'utf8'), content)
+  assert.deepEqual(swaps(), [])
+  assert.partialDeepStrictEqual(events()[0], { result: 'failed', cause: 'compose.override.yaml exists and was not written by the updater' })
+})
