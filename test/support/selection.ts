@@ -37,7 +37,7 @@ export function selectedByChecks(root: string, checks: string[][], scripts: Reco
   return selected
 }
 
-export const requiredScriptChecks: string[][] = []
+export const requiredScriptChecks: string[][] = [['pnpm', 'test']]
 
 export function selectedByRequired(root: string, checks: string[][], scripts: Record<string, string>) {
   return selectedByChecks(root, [...checks, ...requiredScriptChecks], scripts)
