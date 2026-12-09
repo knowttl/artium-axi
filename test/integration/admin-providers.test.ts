@@ -288,7 +288,7 @@ test('the credential form renders revision checks and empty certificate and secr
   expect(page.body).toMatch(/<option(?=[^>]*value="&quot;certificate&quot;")(?=[^>]*selected)[^>]*>/)
   expect(page.body).toMatch(/<textarea(?=[^>]*required)[^>]*name="profile.privateKey"[^>]*><\/textarea>/)
   expect(page.body).toMatch(/<textarea(?=[^>]*disabled)(?![^>]*required)[^>]*name="profile.clientSecret"[^>]*><\/textarea>/)
-  expect(page.body).toMatch(/<textarea[^>]*name="certificatePem"[^>]*><\/textarea>/)
+  expect(page.body).toMatch(/<textarea[^>]*data-certificate-pem=""[^>]*><\/textarea>/)
   expect(page.body).toMatch(/<div data-credential-field="clientSecret"[^>]*hidden=""/)
   expect(page.body).toContain('Needs credential')
   expect(page.body).toMatch(/<nav aria-label="Sections">/)

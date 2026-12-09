@@ -62,7 +62,7 @@ function wasEdited(input: HTMLInputElement) {
   return clone.value !== clone.defaultValue
 }
 
-function applyProfile(form: HTMLFormElement, fields: FormData, body: Body): string | null {
+function applyProfile(form: HTMLFormElement, { fields, editedProfileFields }: FormDraft, body: Body): string | null {
   const inputs = Array.from(form.querySelectorAll<Control>('[data-profile-field]'))
   if (!inputs.length) return null
   const endpointChanged = Array.from(form.querySelectorAll<HTMLInputElement>('[data-profile-field="origin"], [data-profile-field="url"]'))
@@ -74,7 +74,7 @@ function applyProfile(form: HTMLFormElement, fields: FormData, body: Body): stri
     const clearable = input.hasAttribute('data-profile-clearable')
     const tls = input.hasAttribute('data-tls-input')
     if (raw === null || raw === '' && !clearable) continue
-    if (input instanceof HTMLInputElement && clearable && endpointChanged && !wasEdited(input)) continue
+    if (input instanceof HTMLInputElement && clearable && endpointChanged && !editedProfileFields.has(input.name)) continue
     const path = tls ? input.dataset.profileField!.split('.') : [input.dataset.profileField!]
     const key = path.pop()!
     const parent = path.reduce((node, name) => node[name] ??= Object.create(null), value)
@@ -97,6 +97,7 @@ function applyProfile(form: HTMLFormElement, fields: FormData, body: Body): stri
 function snapshotForm(form: HTMLFormElement) {
   return {
     fields: new FormData(form),
+    editedProfileFields: new Set(Array.from(form.querySelectorAll<HTMLInputElement>('input[data-profile-clearable]')).filter(wasEdited).map(input => input.name)),
     typed: Array.from(form.querySelectorAll<Control>('[data-type]'), input => ({
       name: input.name,
       value: input.value,
@@ -161,13 +162,17 @@ export async function submitForm({ form, submitter, action, method, confirmation
   const { button, release } = submission
   try {
     const draft = snapshotForm(form)
-    if (form.querySelector('[data-credential-editor]')) await completePemFields(draft.fields)
+    const invalidPem = form.querySelector('[data-credential-editor]') ? await completePemFields(draft.fields) : undefined
     const body: Body = bodyFrom ? { _csrf: draft.fields.get('_csrf'), ...bodyFrom(draft.fields) } : Object.fromEntries(draft.fields)
-    const invalidProfile = applyProfile(form, draft.fields, body)
+    const invalidProfile = applyProfile(form, draft, body)
     const testUrl = saveTool && draft.fields.has('testAfterSave')
       ? `/v1/admin/tools/${saveTool}/instances/${form.dataset.saveInstance || body.name}/test` : undefined
     if (saveTool) delete body.testAfterSave
     await hydrated
+    if (invalidPem) {
+      report(invalidPem)
+      return
+    }
     report('')
     showTest?.({ message: '' })
     if (confirmation) {
