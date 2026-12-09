@@ -1331,6 +1331,28 @@ test('the tools list and Instances tab report every instance, with SSH hosts sho
 
   expect((await app.inject({ method: 'GET', url: '/admin/tools/falcon-axi/instances/missing', headers: { cookie } })).statusCode).toBe(404)
 })
+test('admin tools distinguish fixed read-only, switch-controlled and passthrough writes', async () => {
+  const cases = [
+    { tool: 'ldap-axi', readOnly: true, capable: false, label: 'Always read-only', grant: 'No write actions are currently granted.' },
+    { tool: 'mg-axi', readOnly: true, capable: true, label: 'Read-only', grant: 'No write actions are currently granted.' },
+    { tool: 'falcon-axi', readOnly: false, capable: true, label: 'Writes on', grant: 'No operations are enabled by this switch.' },
+  ]
+  const cookie = await browserCookie()
+  const list = await app.inject({ url: '/admin/tools', headers: { cookie } })
+  const { cells } = toolsTable(list.body)
+  expect(cases.map(({ tool }) => cells(tool).Writes)).toEqual(cases.map(({ label }) => label))
+
+  const { tools } = await (await request('GET', '')).json() as { tools: unknown[] }
+  const apiTools = tools.map(tool => adminToolSchema.parse(tool))
+  for (const { tool, readOnly, capable, grant } of cases) {
+    expect(apiTools.find(item => item.name === tool)).toMatchObject({ readOnly, writeAccess: { capable, enabled: false } })
+    const detail = await app.inject({ url: `/admin/tools/${tool}?tab=writes`, headers: { cookie } })
+    expect(detail.statusCode).toBe(200)
+    expect(detail.body).toContain(grant)
+    expect(formsFor(detail.body, `/v1/admin/tools/${tool}/write-access`)).toHaveLength(Number(capable))
+  }
+})
+
 test('the tools list shows each Raw API mode and read-only raw tools offer only GET routes', async () => {
   db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'az-axi'").run()
   const cookie = await browserCookie()

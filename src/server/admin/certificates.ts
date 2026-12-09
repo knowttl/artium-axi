@@ -44,8 +44,10 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
     const certificates = credentialCertificates(db, reference.id).filter(item => item.endpoint === certificateEndpoint(endpoint).href)
     const value = store!.readCredential(reference) as Record<string, unknown>
     const saved = savedCertificateTrust(reference.tool, value, certificates)
-    const pinRequired = reference.tool === 'kubernetes-axi' && Boolean(value.tlsServerName) && certificates.length === 0 && saved.isCa
-    return { certificates, value, saved, mode: saved.mode, pinRequired }
+    const managedName = reference.tool === 'kubernetes-axi' && Boolean(value.tlsServerName)
+    const mode = managedName && certificates.some(certificate => certificate.mode === 'pin') ? 'pin' : saved.mode
+    const pinRequired = managedName && mode === 'ca'
+    return { certificates, value, saved, mode, pinRequired, managedName }
   }
   function save(request: FastifyRequest, actor: string, reference: CredentialReference,
     inspection: Awaited<ReturnType<typeof inspectCertificate>>, mode: 'ca' | 'pin', fillFields: boolean, replace: boolean, caVerified: boolean, trustRevision: number) {
@@ -56,7 +58,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
       authorize(request)
       current(reference)
       currentTrust(reference, inspection.endpoint, trustRevision)
-      const { certificates: existing, value, saved, mode: existingMode, pinRequired } = endpointTrust(reference, inspection.endpoint)
+      const { certificates: existing, value, saved, mode: existingMode, pinRequired, managedName } = endpointTrust(reference, inspection.endpoint)
       if (!replace && !pinRequired && (existing.length || saved.pem || saved.fingerprint)) throw new ArtiumError('INVALID_INPUT', 'Existing trust must be replaced explicitly.')
       if (replace && existingMode !== mode) throw new ArtiumError('INVALID_INPUT', 'Certificate trust must retain the existing trust mode.')
       if (replace && mode === 'ca' && (!caVerified || !saved.fingerprint)) throw new ArtiumError('INVALID_INPUT', 'The issuing CA changed; update the CA manually.')
@@ -71,11 +73,14 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
         fingerprint = savedCertificateTrust(reference.tool, next).fingerprint
       }
       if (!replace || mode === 'pin') {
-        for (const certificate of existing) db.prepare('DELETE FROM trusted_certificates WHERE id = ?').run(certificate.id)
+        for (const certificate of existing) {
+          if (managedName && mode === 'pin' && certificate.mode === 'ca') continue
+          db.prepare('DELETE FROM trusted_certificates WHERE id = ?').run(certificate.id)
+        }
         db.prepare(`INSERT INTO trusted_certificates (id, credential_id, endpoint, fingerprint, leaf_fingerprint, pem, leaf_pem, mode, created_at, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(credential_id, endpoint, leaf_fingerprint) DO UPDATE SET fingerprint = excluded.fingerprint,
-        pem = excluded.pem, leaf_pem = excluded.leaf_pem, mode = excluded.mode, created_at = excluded.created_at, created_by = excluded.created_by`)
+        ON CONFLICT(credential_id, endpoint, leaf_fingerprint, mode) DO UPDATE SET fingerprint = excluded.fingerprint,
+        pem = excluded.pem, leaf_pem = excluded.leaf_pem, created_at = excluded.created_at, created_by = excluded.created_by`)
         .run(randomUUID(), reference.id, inspection.endpoint, inspection.anchor.fingerprint, inspection.chain[0].fingerprint,
           inspection.pem, inspection.leafPem, mode, Date.now(), actor)
       }
@@ -111,7 +116,7 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
     authorize(request)
     current(reference)
     currentTrust(reference, endpoint.href, trustRevision)
-    const { certificates, saved, mode: trustMode, pinRequired } = endpointTrust(reference, inspection.endpoint)
+    const { certificates, saved, mode: trustMode, pinRequired, managedName } = endpointTrust(reference, inspection.endpoint)
     const confirmed = readConfirmedLeaf(db, reference.id, inspection.endpoint)
     const presentedFingerprint = inspection.chain[0].fingerprint.replaceAll(':', '').toLowerCase()
     if (confirmed && confirmed.pem === null && confirmed.fingerprint.replaceAll(':', '').toLowerCase() === presentedFingerprint
@@ -129,7 +134,8 @@ export function registerCertificateAdmin(shell: BrowserShell, db: Database.Datab
       inspection.verificationError = 'CERTIFICATE_PIN_MISMATCH'
       inspection.reason = 'The saved SHA-256 fingerprint does not match the presented certificate.'
     }
-    const previousFingerprints = certificates.flatMap(pin => pin.leafFingerprint && pin.leafFingerprint !== inspection.chain[0].fingerprint ? [pin.leafFingerprint] : [])
+    const rotationRecords = managedName && trustMode === 'pin' ? certificates.filter(certificate => certificate.mode === 'pin') : certificates
+    const previousFingerprints = rotationRecords.flatMap(pin => pin.leafFingerprint && pin.leafFingerprint !== inspection.chain[0].fingerprint ? [pin.leafFingerprint] : [])
     const savedMismatch = saved.certificate && (saved.isCa
       ? chainError && saved.certificate.fingerprint256 !== inspection.anchor.fingerprint
       : saved.certificate.fingerprint256 !== inspection.chain[0].fingerprint)
