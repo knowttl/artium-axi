@@ -14,6 +14,7 @@ import { EnvironmentKeyProvider } from '../../dist/src/server/store/key-provider
 import { seedToolUser } from '../../dist/test/fixtures/tokens.js'
 import { EmbeddedSecretSource } from '../../dist/src/server/store/secret-source.js'
 import { createGhAdapter } from '../../dist/src/server/adapters/gh.js'
+import { createMgAdapter } from '../../dist/src/server/adapters/mg.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
 import { loadCredentialProfile } from '../../dist/src/server/adapters/credential-profile.js'
 import { createTestCertificates } from './certificates.ts'
@@ -27,7 +28,12 @@ db.exec('UPDATE users SET administrator = 1, must_change = 1')
 const store = createCredentialStore(db, key)
 const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))
 const source = new EmbeddedSecretSource(store)
-const adapters = [createVectraAdapter(source, join(directory, 'writes.log'), profile), createGhAdapter(source)]
+const graphProfile = loadCredentialProfile('mg-axi', join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json'))
+const adapters = [
+  createVectraAdapter(source, join(directory, 'writes.log'), profile),
+  createGhAdapter(source),
+  createMgAdapter(source, join(directory, 'mg-writes.log'), graphProfile),
+]
 for (const adapter of adapters) {
   const prepare = adapter.prepare.bind(adapter)
   adapter.prepare = async (...args) => ({
