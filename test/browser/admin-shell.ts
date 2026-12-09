@@ -12,6 +12,25 @@ test('local password sign-in opens the administration overview', () => {
   browser(`
     check(await page.eval(() => location.pathname === '/admin'), 'Expected the signed-in overview');
   `)
+  for (const [theme, expected] of [
+    ['light', ['rgb(255, 255, 255)', 'rgb(142, 142, 151)', '1px']],
+    ['dark', ['rgb(38, 38, 38)', 'rgb(119, 119, 127)', '1px']],
+  ] as const) {
+    browser(`
+      await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+      await page.wait('html[data-theme="${theme}"]');
+      await page.open(base + '/admin/users');
+      await page.wait('html[data-theme="${theme}"][data-astryx-theme]');
+      const actual = await page.eval(() => {
+        const input = document.querySelector('form[action="/admin/users"] input[name=q]');
+        const style = getComputedStyle(input.closest('.astryx-text-input'));
+        return [style.backgroundColor, style.borderTopColor, style.borderTopWidth];
+      });
+      const expected = ${JSON.stringify(expected)};
+      check(JSON.stringify(actual) === JSON.stringify(expected),
+        'Wrong People search surface or border in ${theme} mode: ' + actual + '; expected ' + expected);
+    `)
+  }
 })
 
 test('activating Save on clean role tool grants neither submits nor opens confirmation', () => {
@@ -238,6 +257,60 @@ test('GitHub polling retries after recent authentication and shows the provider 
   `)) as { status: number, body: unknown }[]
   assert.deepEqual(responses.map(({ status, body }) => [status, errorResponseSchema.parse(body).error.code]),
     [[401, 'REAUTH_REQUIRED'], [503, 'UPSTREAM_AUTH_FAILED']])
+})
+
+for (const confirm of [false, true]) test(`overlapping GitHub cancel and poll challenges ${confirm ? 'retry only cancellation after reauthentication' : 'release the form after dismissing reauthentication'}`, () => {
+  browser(`
+    await page.open(base + '/admin/tools/gh-axi');
+    await page.eval(() => {
+      const send = window.fetch.bind(window);
+      const device = '/v1/admin/tools/gh-axi/device';
+      const challenge = () => Response.json({ error: { code: 'REAUTH_REQUIRED', source: 'artium-axi', requestId: 'req-1',
+        message: 'Recent identity confirmation is required.', next: 'Confirm your identity.' } }, { status: 401 });
+      let polls = 0;
+      let cancels = 0;
+      window.fetch = async (url, options) => {
+        if (url === device) return Response.json({ connectionId: '123e4567-e89b-42d3-a456-426614174000',
+          userCode: 'WXYZ-2345', verificationUri: 'https://github.example/login/device', expiresAt: Date.now() + 900_000, interval: 1 });
+        if (url === device + '/poll') {
+          document.body.dataset.githubPolls = String(++polls);
+          if (polls > 1) return Response.json({ status: 'pending', interval: 30 });
+          return new Promise(resolve => {
+            window.finishGithubPoll = () => {
+              const response = challenge();
+              const copy = response.clone();
+              response.clone = () => ({ json: async () => {
+                const body = await copy.json();
+                document.body.dataset.pollChallengeRead = '';
+                return body;
+              } });
+              resolve(response);
+            };
+          });
+        }
+        if (url === device + '/cancel') return ++cancels === 1 ? challenge() : Response.json({ status: 'cancelled' });
+        return send(url, options);
+      };
+    });
+    await page.fill('[data-connect-github] [name=instance]', 'stub');
+    await page.fill('[data-connect-github] [name=origin]', 'https://github.example');
+    await page.click('[data-connect-github] button');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('body[data-github-polls="1"]');
+    await page.click('[data-cancel-github]');
+    await page.wait('#reauth-dialog[open]');
+    await page.eval(() => window.finishGithubPoll());
+    await page.wait('body[data-poll-challenge-read]');
+    ${confirm ? `await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+    await page.click('#reauth-dialog button:not([type=button])');` : "await page.click('[data-reauth-cancel]');"}
+    await page.wait('#reauth-dialog:not([open])');
+    check(await page.eval(() => document.body.dataset.githubPolls === '1'), 'A poll was retried after Cancel connection');
+    await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    check(await page.eval(() => document.querySelector('[data-github-status]').textContent === ${JSON.stringify(confirm
+      ? 'Connection cancelled. The saved credential is unchanged.' : 'Cancellation could not be confirmed. Reload to check the credential.')}),
+      'The form did not report the cancellation result');
+  `)
 })
 
 test('GitHub Connect unlocks at expiry and sends no later poll', async () => {
