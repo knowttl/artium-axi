@@ -351,3 +351,15 @@ test('recovery recreates the service when the interrupted run left no container'
   assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', result: 'rolled_back' })
   assert.equal(existsSync(path('state', 'pending.json')), false)
 })
+
+test('releases published between runs are deployed one per run in version order', slow, async () => {
+  world.releases = [2, 3]
+
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, newRef)
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, refOf(3))
+  assert.equal(await exitStatus(), 0)
+  assert.deepEqual(events().map(event => [event.release, event.result]),
+    [['v0.0.2', 'deployed'], ['v0.0.3', 'deployed'], ['v0.0.3', 'current']])
+})
