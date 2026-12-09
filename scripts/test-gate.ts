@@ -187,6 +187,28 @@ export const fastIntegration = {
   ],
 }
 
+export const securityTests = [
+  'src/server/adapters/credential-profile.test.ts',
+  'src/server/auth/delegations.test.ts',
+  'src/server/auth/local.test.ts',
+  'src/server/policy/policy.test.ts',
+  'src/server/policy/shodan-stream.test.ts',
+  'src/server/store/rotate-key.test.ts',
+  'test/credential-form.test.ts',
+  'test/integration/admin-tokens.test.ts',
+  'test/integration/awx-credentials.test.ts',
+  'test/integration/awx-tokens.test.ts',
+  'test/integration/browser-auth.test.ts',
+  'test/integration/cli-auth.test.ts',
+  'test/integration/credential-instances.test.ts',
+  'test/integration/delegated-tokens.test.ts',
+  'test/integration/generic-sso.test.ts',
+  'test/integration/published-credentials.test.ts',
+  'test/integration/ssh-credentials-page.test.ts',
+  'test/plugin-security-contract.test.ts',
+  'test/tokens-view.test.ts',
+]
+
 const generatedReferences = new Map([
   ['docs/errors.md', 'scripts/errors-reference.ts'],
   ['docs/awx-parity-matrix.md', 'scripts/awx-parity.mjs'],
@@ -277,6 +299,7 @@ function selectGate(root: string, { base, fast, full }: { base?: string; fast?: 
     checks.push(
       ['pnpm', 'lint'],
       ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+      ['pnpm', 'exec', 'vitest', 'run', ...securityTests],
       ['pnpm', 'exec', 'vitest', 'run', 'test/test-gate.test.ts', '-t', 'full acceptance times out'],
       ['pnpm', 'test:packages'],
       ['pnpm', 'test:browser'],
