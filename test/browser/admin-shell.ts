@@ -99,6 +99,51 @@ test('a connection check runs the synthetic Vectra tool and shows a passing resu
   `)
 })
 
+test('the Graph operation picker filters pinned IDs and clears only the chosen group', () => {
+  browser(`
+    const deletes = ['mail.folder.delete', 'mail.message.trash', 'mail.rule.delete'];
+    const member = 'mg.entra.group.member.add';
+    const mark = 'mail.message.mark';
+    const flag = 'mail.message.flag';
+    const operation = id => '[name=operations][value="' + id + '"]';
+    const mail = 'details:has(' + operation(mark) + ')';
+    const view = value => page.click('label:has([name=show][value=' + value + '])');
+    const equals = (actual, expected, message) => check(JSON.stringify(actual) === JSON.stringify(expected), message + ': ' + JSON.stringify(actual));
+    const visible = () => page.eval(() => [...document.querySelectorAll('details[open]:not([hidden]) [data-op]:not([hidden]) [name=operations]')].map(input => input.value).sort());
+    const checked = () => page.eval(() => new FormData(document.querySelector('form[action$="/write-access"]')).getAll('operations').sort());
+    const closeMail = async () => {
+      await page.click(mail + ' > summary');
+      await page.wait(mail + ':not([open])');
+    };
+
+    await page.open(base + '/admin/tools/mg-axi?tab=writes&show=deletes');
+    await page.wait('.ops-actions:not([hidden])');
+    equals(await visible(), deletes, 'Deletes deep link showed the wrong operations');
+    await view('all');
+    await closeMail();
+    await view('deletes');
+    equals(await visible(), deletes, 'Deletes did not reopen Mail with the right operations');
+
+    await view('all');
+    await page.click(operation(mark));
+    await page.click(operation(flag));
+    await closeMail();
+    await view('selected');
+    equals(await visible(), [flag, mark], 'Selected did not reopen Mail with the checked operations');
+    await page.click(operation(flag));
+    equals(await visible(), [mark], 'Selected did not update after unchecking an operation');
+
+    await view('all');
+    await page.fill('[name=q]', 'Add member');
+    equals(await visible(), [member], 'The label filter showed the wrong operations');
+    await page.click(operation(member));
+    await page.fill('[name=q]', '');
+    equals(await checked(), [mark, member], 'The two groups did not start checked');
+    await page.click(mail + ' [data-ops-select=none]');
+    equals(await checked(), [member], 'Group Clear all left the wrong operations checked');
+  `)
+})
+
 test('a created token stays in its one-time dialog without a document event', () => {
   browser(`
     await page.open(base + '/admin/tools/vectra-axi');
@@ -360,49 +405,4 @@ test('GitHub Connect unlocks at expiry and sends no later poll', async () => {
       check(await page.eval(() => document.querySelector('[data-github-status]').textContent === 'Code expired. Start a new connection.'), 'The expiry message was missing');
     `)
   } finally { socket.close() }
-})
-
-test('the Graph operation picker filters pinned IDs and clears only the chosen group', () => {
-  browser(`
-    const deletes = ['mail.folder.delete', 'mail.message.trash', 'mail.rule.delete'];
-    const member = 'mg.entra.group.member.add';
-    const mark = 'mail.message.mark';
-    const flag = 'mail.message.flag';
-    const operation = id => '[name=operations][value="' + id + '"]';
-    const mail = 'details:has(' + operation(mark) + ')';
-    const view = value => page.click('label:has([name=show][value=' + value + '])');
-    const equals = (actual, expected, message) => check(JSON.stringify(actual) === JSON.stringify(expected), message + ': ' + JSON.stringify(actual));
-    const visible = () => page.eval(() => [...document.querySelectorAll('details[open]:not([hidden]) [data-op]:not([hidden]) [name=operations]')].map(input => input.value).sort());
-    const checked = () => page.eval(() => new FormData(document.querySelector('form[action$="/write-access"]')).getAll('operations').sort());
-    const closeMail = async () => {
-      await page.click(mail + ' > summary');
-      await page.wait(mail + ':not([open])');
-    };
-
-    await page.open(base + '/admin/tools/mg-axi?tab=writes&show=deletes');
-    await page.wait('.ops-actions:not([hidden])');
-    equals(await visible(), deletes, 'Deletes deep link showed the wrong operations');
-    await view('all');
-    await closeMail();
-    await view('deletes');
-    equals(await visible(), deletes, 'Deletes did not reopen Mail with the right operations');
-
-    await view('all');
-    await page.click(operation(mark));
-    await page.click(operation(flag));
-    await closeMail();
-    await view('selected');
-    equals(await visible(), [flag, mark], 'Selected did not reopen Mail with the checked operations');
-    await page.click(operation(flag));
-    equals(await visible(), [mark], 'Selected did not update after unchecking an operation');
-
-    await view('all');
-    await page.fill('[name=q]', 'Add member');
-    equals(await visible(), [member], 'The label filter showed the wrong operations');
-    await page.click(operation(member));
-    await page.fill('[name=q]', '');
-    equals(await checked(), [mark, member], 'The two groups did not start checked');
-    await page.click(mail + ' [data-ops-select=none]');
-    equals(await checked(), [member], 'Group Clear all left the wrong operations checked');
-  `)
 })
