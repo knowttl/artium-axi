@@ -56,3 +56,60 @@ test('a connection check runs the synthetic Vectra tool and shows a passing resu
     check(await page.eval(() => document.querySelector('[data-test-result]').textContent === 'Test passed.'), 'The synthetic tool run did not pass');
   `)
 })
+
+test('a created token stays in its one-time dialog without a document event', () => {
+  browser(`
+    await page.open(base + '/admin/tools/vectra-axi');
+    await page.click('form:has([name=enabled]) button');
+    await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
+    await page.wait('[name=enabled][value=false]');
+    for (const dismissal of [true, false, 'Done', 'Escape']) {
+      await page.open(base + '/account');
+      check(await page.eval(() => document.querySelector('#created-token input').value === ''), 'The token field was not empty on load');
+      await page.fill('form[action="/v1/account/tokens"] [name=label]', 'One-time token ' + dismissal);
+      await page.click('details:has([name="tool:vectra-axi"]) > summary');
+      await page.click('details[open] [name="tool:vectra-axi"]');
+      await page.eval(() => {
+        document.addEventListener('artium-created-token', () => { document.testCreatedTokenEvent = true; }, { once: true });
+        const fetch = window.fetch;
+        window.fetch = async (input, options) => {
+          const response = await fetch.call(window, input, options);
+          if (options?.method === 'POST' && response.ok && new URL(response.url).pathname === '/v1/account/tokens') {
+            window.fetch = fetch;
+            document.testIssuedToken = (await response.clone().json()).token;
+          }
+          return response;
+        };
+      });
+      await page.click('form[action="/v1/account/tokens"] button');
+      await page.wait('#created-token:modal input:focus');
+      check(await page.eval(() => {
+        const issued = document.testIssuedToken;
+        delete document.testIssuedToken;
+        return typeof issued === 'string' && issued.startsWith('artd_') && document.querySelector('#created-token input').value === issued;
+      }), 'The dialog did not show the issued token');
+      check(await page.eval(() => !document.testCreatedTokenEvent), 'Token creation broadcast a document event');
+      check(await page.eval(() => !document.documentElement.outerHTML.includes(document.querySelector('#created-token input').value)), 'The token is in the page markup');
+      check(await page.eval(() => !JSON.stringify([...Object.entries(sessionStorage), ...Object.entries(localStorage)]).includes('artd_') && !location.href.includes('artd_')), 'The token reached browser storage or the URL');
+      if (typeof dismissal === 'boolean') {
+        await page.eval('() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: ' + dismissal + ' }))');
+        check(await page.eval(() => document.querySelector('#created-token input').value === ''), 'The token stayed in the field when the page was hidden');
+      } else {
+        await page.eval(() => {
+          const field = document.querySelector('#created-token input');
+          document.documentElement.setAttribute('data-test-dismissing', '');
+          sessionStorage.removeItem('test-token-cleared-before-unload');
+          window.addEventListener('beforeunload', () => {
+            sessionStorage.setItem('test-token-cleared-before-unload', String(field.value === ''));
+          }, { once: true });
+        });
+        if (dismissal === 'Escape') await page.press('Escape');
+        else await page.click('#created-token button');
+        await page.wait('html:not([data-test-dismissing]) tr[data-token]');
+        check(await page.eval(() => performance.getEntriesByType('navigation')[0].type === 'reload'), 'Dismissal did not reload the account');
+        check(await page.eval(() => sessionStorage.getItem('test-token-cleared-before-unload') === 'true'), 'Dismissal did not clear the token before pagehide');
+        check(await page.eval(() => !document.querySelector('#created-token').open && document.querySelector('#created-token input').value === ''), 'The token dialog was open or populated after reload');
+      }
+    }
+  `)
+})
