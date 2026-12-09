@@ -106,6 +106,29 @@ function newer(tag, version) {
   return index !== -1 && left[index] > right[index]
 }
 
+async function releasesSince(version) {
+  const releases = []
+  for (let page = 1; ; page += 1) {
+    const batch = await requestJson('release list lookup', `${apiUrl}/releases?per_page=100&page=${page}`)
+    if (!Array.isArray(batch)) throw new UpdateError('release list lookup returned an unexpected response')
+    const published = batch.filter(release => !release.draft && !release.prerelease && tagPattern.test(release.tag_name))
+    releases.push(...published)
+    if (batch.length < 100 || published.some(release => !newer(release.tag_name, version))) break
+  }
+  return releases.sort((left, right) => newer(left.tag_name, right.tag_name.slice(1)) ? 1 : -1)
+}
+
+const hasImageRecord = release => Boolean(release.assets?.some(asset => asset.name === 'image.json'))
+
+const failedTags = () => existsSync(failedFile) ? readFileSync(failedFile, 'utf8').split('\n').filter(Boolean) : []
+
+function nextRelease(releases, pending) {
+  const failed = failedTags()
+  const firstRecorded = releases.find(hasImageRecord)?.tag_name.slice(1)
+  return pending.find(release => !failed.includes(release.tag_name) &&
+    (hasImageRecord(release) || firstRecorded && newer(release.tag_name, firstRecorded)))
+}
+
 const containerId = async () => (await compose('container lookup', 'ps', '--all', '--quiet', service)).split('\n')[0]
 
 async function currentContainer() {
@@ -188,7 +211,7 @@ async function restore(pending, cause, result, event) {
   return true
 }
 
-const markFailed = tag => writeFileSync(failedFile, `${tag}\n`, { mode: 0o600 })
+const markFailed = tag => appendFileSync(failedFile, `${tag}\n`, { mode: 0o600 })
 const reason = error => error instanceof UpdateError ? error.message : `unexpected error ${error?.code ?? error?.name ?? ''}`.trim()
 
 async function recover(pending) {
@@ -212,17 +235,20 @@ async function recover(pending) {
 
 async function update() {
   if (existsSync(pendingFile)) return recover(JSON.parse(readFileSync(pendingFile, 'utf8')))
-  const release = await requestJson('latest release lookup', `${apiUrl}/releases/latest`)
-  if (!tagPattern.test(release.tag_name)) throw new UpdateError('latest release has an unexpected tag')
   const running = await runningVersion()
   if (!running) throw new UpdateError('running server did not report a version')
   const container = await currentContainer()
-  const event = { release: release.tag_name, previousDigest: container.digest }
-  if (!newer(release.tag_name, running)) {
-    return record('current', { ...event, release: `v${running}`, digest: container.digest })
+  const releases = await releasesSince(running)
+  const pending = releases.filter(release => newer(release.tag_name, running))
+  if (!pending.length) {
+    return record('current', { release: `v${running}`, digest: container.digest, previousDigest: container.digest })
   }
-  if (existsSync(failedFile) && readFileSync(failedFile, 'utf8').trim() === release.tag_name) {
-    return record('skipped', { ...event, cause: 'this release already failed to deploy' })
+  const release = nextRelease(releases, pending)
+  const event = { release: (release ?? pending.at(-1)).tag_name, previousDigest: container.digest }
+  if (!release) {
+    const failed = failedTags()
+    return record('skipped', { ...event, cause: pending.every(candidate => failed.includes(candidate.tag_name))
+      ? 'this release already failed to deploy' : 'the release has no image record yet' })
   }
   try {
     checkOverride()
@@ -261,7 +287,6 @@ async function swap(tag, running, container, image, event) {
     return
   }
   rmSync(pendingFile)
-  rmSync(failedFile, { force: true })
   record('deployed', event)
 }
 

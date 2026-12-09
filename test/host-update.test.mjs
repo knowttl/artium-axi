@@ -363,3 +363,30 @@ test('releases published between runs are deployed one per run in version order'
   assert.deepEqual(events().map(event => [event.release, event.result]),
     [['v0.0.2', 'deployed'], ['v0.0.3', 'deployed'], ['v0.0.3', 'current']])
 })
+
+test('a release still waiting for its image record holds back newer releases', slow, async () => {
+  world.releases = [1, 2, 3]
+  world.unrecorded.add(2)
+
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, oldRef)
+  assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', result: 'skipped', cause: 'the release has no image record yet' })
+})
+
+test('releases older than the first image record are passed over', slow, async () => {
+  world.releases = [2, 3]
+  world.unrecorded.add(2)
+
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, refOf(3))
+})
+
+test('a newer release is deployed after an earlier one failed', slow, async () => {
+  world.faults.add('health')
+  assert.equal(await exitStatus(), 1)
+  world.faults.clear()
+  world.releases = [2, 3]
+
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, refOf(3))
+})
