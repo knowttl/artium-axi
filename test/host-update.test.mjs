@@ -390,3 +390,16 @@ test('a newer release is deployed after an earlier one failed', slow, async () =
   assert.equal(await exitStatus(), 0)
   assert.equal(world.running, refOf(3))
 })
+
+test('a failed release that migrated the store is rolled back from the pre-upgrade backup', slow, async () => {
+  world.migrates = true
+  world.faults.add('version')
+
+  assert.equal(await exitStatus(), 1)
+  assert.equal(world.running, oldRef)
+  assert.equal(world.up, true)
+  assert.notEqual(world.volume, 'data')
+  assert.equal(world.schemas.get(world.volume), 1)
+  assert.equal(world.schemas.get('data'), 2)
+  assert.partialDeepStrictEqual(events()[0], { result: 'rolled_back', restored_volume: world.volume })
+})
