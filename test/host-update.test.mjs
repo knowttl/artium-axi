@@ -338,3 +338,16 @@ test('an operator override file is left untouched and blocks the deploy', slow, 
   assert.deepEqual(swaps(), [])
   assert.partialDeepStrictEqual(events()[0], { result: 'failed', cause: 'compose.override.yaml exists and was not written by the updater' })
 })
+
+test('recovery recreates the service when the interrupted run left no container', slow, async () => {
+  await killAt('compose up')
+  world.container = false
+
+  assert.equal(await exitStatus(), 1)
+  assert.equal(world.container, true)
+  assert.equal(world.up, true)
+  assert.equal(world.running, oldRef)
+  assert.equal(events().length, 1)
+  assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', result: 'rolled_back' })
+  assert.equal(existsSync(path('state', 'pending.json')), false)
+})
