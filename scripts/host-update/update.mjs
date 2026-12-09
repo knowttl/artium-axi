@@ -106,14 +106,11 @@ function newer(tag, version) {
   return index !== -1 && left[index] > right[index]
 }
 
-async function containerId() {
-  const id = (await compose('container lookup', 'ps', '--all', '--quiet', service)).split('\n')[0]
-  if (!id) throw new UpdateError('container lookup found no container for the configured service')
-  return id
-}
+const containerId = async () => (await compose('container lookup', 'ps', '--all', '--quiet', service)).split('\n')[0]
 
 async function currentContainer() {
   const id = await containerId()
+  if (!id) throw new UpdateError('container lookup found no container for the configured service')
   const imageId = await run('container inspection', 'docker', ['inspect', '--format', '{{.Image}}', id])
   const user = await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.User}}', id])
   const digests = JSON.parse(await run('image inspection', 'docker', ['image', 'inspect', '--format', '{{json .RepoDigests}}', imageId]))
@@ -197,7 +194,8 @@ const reason = error => error instanceof UpdateError ? error.message : `unexpect
 async function recover(pending) {
   const event = { release: pending.release, digest: pending.digest, previousDigest: pending.previousDigest,
     backup: pending.backup, keyId: pending.keyId }
-  const configured = await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.Image}}', await containerId()])
+  const id = await containerId()
+  const configured = id && await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.Image}}', id])
   let cause = 'previous run was interrupted'
   if (configured === `${imageName}@${pending.digest}`) {
     try {
