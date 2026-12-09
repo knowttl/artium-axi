@@ -37,6 +37,12 @@ export function selectedByChecks(root: string, checks: string[][], scripts: Reco
   return selected
 }
 
+export const requiredScriptChecks: string[][] = []
+
+export function selectedByRequired(root: string, checks: string[][], scripts: Record<string, string>) {
+  return selectedByChecks(root, [...checks, ...requiredScriptChecks], scripts)
+}
+
 export function planChecks(mode: '--fast' | '--full') {
   const plan = spawnSync(process.execPath, [join(repositoryRoot, 'scripts/test-gate.ts'), '--plan', mode], { cwd: repositoryRoot, encoding: 'utf8' })
   if (plan.status !== 0) throw new Error(`test-gate --plan ${mode} failed: ${plan.stderr}`)
@@ -49,5 +55,5 @@ export function packageScripts(root: string) {
 
 export function selectedByRequiredCommands() {
   const checks = [...planChecks('--fast'), ...planChecks('--full')]
-  return selectedByChecks(repositoryRoot, checks, packageScripts(repositoryRoot))
+  return selectedByRequired(repositoryRoot, checks, packageScripts(repositoryRoot))
 }

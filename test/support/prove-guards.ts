@@ -46,12 +46,12 @@ function apply(target: string, mutation: Mutation) {
 function runTest(target: string, file: string, name: string) {
   const outputFile = join(target, 'prove-result.json')
   rmSync(outputFile, { force: true })
-  spawnSync(process.execPath, [join(target, 'node_modules/vitest/vitest.mjs'), 'run', '--config', 'vitest.gate.config.ts', file, '-t', name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), '--reporter=json', `--outputFile=${outputFile}`],
+  const child = spawnSync(process.execPath, [join(target, 'node_modules/vitest/vitest.mjs'), 'run', '--config', 'vitest.gate.config.ts', file, '-t', name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), '--reporter=json', `--outputFile=${outputFile}`],
     { cwd: target, encoding: 'utf8' })
   const report = JSON.parse(readFileSync(outputFile, 'utf8')) as { testResults: { assertionResults: { title: string; status: string; failureMessages: string[] }[] }[] }
   const results = report.testResults.flatMap(result => result.assertionResults)
   const failed = results.find(result => result.status === 'failed')
-  return { ran: results.length, passed: results.filter(result => result.status === 'passed').length, failure: failed?.failureMessages[0]?.split('\n')[0], message: failed?.failureMessages.join('\n') ?? '' }
+  return { ran: results.length, passed: results.filter(result => result.status === 'passed').length, failure: failed?.failureMessages[0]?.split('\n')[0], message: failed?.failureMessages.join('\n') ?? '', status: child.status }
 }
 
 const target = mkdtempSync(join(tmpdir(), 'prove-guards-'))

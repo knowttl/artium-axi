@@ -1,10 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
 import { failureReportName, noHardCodedName } from './support/guard-proofs.js'
-import { selectedByRequiredCommands } from './support/selection.js'
+import { planChecks, selectedByRequired, selectedByRequiredCommands } from './support/selection.js'
 import { discoveryFailures, failureReport, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -23,7 +24,57 @@ const gateSelects = (path: string) => selected.has(path)
 
 const fixtureInput = (files: string[]) => ({ files, gateSelects: (path: string) => path === 'test/cli-new.test.ts', referenceText: '' })
 
+const securityTestPath = (path: string) => path.endsWith('.test.ts') && !isHelperPath(path) && /auth|credential|polic|rotat|token|sso|secur/.test(path)
+
+const syntheticChecks = [
+  ['pnpm', 'exec', 'vitest', 'run', '--config', 'gate.config.mjs'],
+  ['pnpm', 'exec', 'vitest', 'run', '--config', 'full.config.mjs'],
+]
+
+const syntheticFiles = [
+  'gate-selected.test.ts', 'gate-unselected.test.ts',
+  'full-selected.test.ts', 'full-unselected.test.ts',
+  'test-selected.test.ts', 'test-unselected.test.ts',
+]
+
+describe('synthetic command selection', () => {
+  let tree = ''
+  let synthetic = new Set<string>()
+
+  beforeAll(() => {
+    tree = mkdtempSync(join(tmpdir(), 'discovery-tree-'))
+    const config = (prefix: string) => `export default { test: { include: ['${prefix}-*.test.ts'], exclude: ['${prefix}-unselected.test.ts'] } }\n`
+    writeFileSync(join(tree, 'gate.config.mjs'), config('gate'))
+    writeFileSync(join(tree, 'full.config.mjs'), config('full'))
+    writeFileSync(join(tree, 'vitest.config.mjs'), config('test'))
+    for (const file of syntheticFiles) writeFileSync(join(tree, file), "import { it } from 'vitest'\nit('runs', () => {})\n")
+    synthetic = selectedByRequired(tree, syntheticChecks, { test: 'vitest run' })
+  })
+
+  afterAll(() => rmSync(tree, { recursive: true, force: true }))
+
+  it('selects the selected file of each command, including the one only pnpm test runs, in a synthetic tree', () => {
+    for (const file of ['gate-selected.test.ts', 'full-selected.test.ts', 'test-selected.test.ts']) expect(synthetic.has(file)).toBe(true)
+  })
+
+  it('flags exactly the unselected file of each command in a synthetic tree whatever the repository selects', () => {
+    const failures = discoveryFailures({ files: syntheticFiles, gateSelects: path => synthetic.has(path), referenceText: '' })
+    expect(failures).toEqual([
+      'gate-unselected.test.ts: not selected by pnpm test:gate or pnpm test:full',
+      'full-unselected.test.ts: not selected by pnpm test:gate or pnpm test:full',
+      'test-unselected.test.ts: not selected by pnpm test:gate or pnpm test:full',
+    ])
+  })
+})
+
 describe('test discovery guard', () => {
+  it('runs every auth, credential, policy, rotate-key and token test file through pnpm test:full', () => {
+    const fullSelected = selectedByRequired(root, planChecks('--full').filter(check => check[0] !== 'pnpm' || check[1] !== 'test'), JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts)
+    const files = [...walk('src'), ...walk('test')].filter(securityTestPath)
+    expect(files.length).toBeGreaterThan(20)
+    expect(files.filter(path => !fullSelected.has(path))).toEqual([])
+  })
+
   it('fails naming a test-like file the gate patterns cannot run', () => {
     expect(discoveryFailures(fixtureInput(['test/scratch.node.ts']))).toEqual([
       'test/scratch.node.ts: test-like file neither command selects',
