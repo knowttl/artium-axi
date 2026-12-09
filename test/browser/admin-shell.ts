@@ -3,14 +3,56 @@ import { X509Certificate } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { on, once } from 'node:events'
 import { test } from 'node:test'
 import { useAdminBrowser } from './harness.mjs'
 
-const { browser } = useAdminBrowser('smoke')
+const { adminInstanceSchema, errorResponseSchema, githubDeviceRoutes } =
+  await import(new URL('../../dist/src/shared/api.js', import.meta.url).href)
+
+const { browser, browserTarget } = useAdminBrowser('smoke')
 
 test('local password sign-in opens the administration overview', () => {
   browser(`
     check(await page.eval(() => location.pathname === '/admin'), 'Expected the signed-in overview');
+  `)
+  for (const [theme, expected] of [
+    ['light', ['rgb(255, 255, 255)', 'rgb(142, 142, 151)', '1px']],
+    ['dark', ['rgb(38, 38, 38)', 'rgb(119, 119, 127)', '1px']],
+  ] as const) {
+    browser(`
+      await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+      await page.wait('html[data-theme="${theme}"]');
+      await page.open(base + '/admin/users');
+      await page.wait('html[data-theme="${theme}"][data-astryx-theme]');
+      const actual = await page.eval(() => {
+        const input = document.querySelector('form[action="/admin/users"] input[name=q]');
+        const style = getComputedStyle(input.closest('.astryx-text-input'));
+        return [style.backgroundColor, style.borderTopColor, style.borderTopWidth];
+      });
+      const expected = ${JSON.stringify(expected)};
+      check(JSON.stringify(actual) === JSON.stringify(expected),
+        'Wrong People search surface or border in ${theme} mode: ' + actual + '; expected ' + expected);
+    `)
+  }
+})
+
+test('activating Save on clean role tool grants neither submits nor opens confirmation', () => {
+  browser(`
+    await page.open(base + '/admin/roles/synthetic-role');
+    await page.wait('form[action$="/tools"] [name=tools][type=checkbox]:enabled');
+    const { submitted, confirmationOpen } = await page.eval(async () => {
+      const form = document.querySelector('form[action$="/tools"]');
+      let submitted = false;
+      form.addEventListener('submit', () => { submitted = true; }, { once: true });
+      const save = form.querySelector('button[type=submit]');
+      if (save.getAttribute('aria-disabled') !== 'true') throw new Error('Clean Save is not marked disabled');
+      save.click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { submitted, confirmationOpen: document.querySelector('#confirmation').open };
+    });
+    check(!submitted && !confirmationOpen, 'Clean Save: form submitted ' + submitted + ', confirmation opened ' + confirmationOpen);
   `)
 })
 
@@ -163,4 +205,267 @@ test('an empty optional CA upload leaves the saved CA in place when Save waits f
     await page.wait('form[data-save-tool] [name=expectedRevision][value="2"]');
     check(await page.eval(() => Array.from(document.querySelectorAll('details > pre')).some(pre => pre.textContent.trim() === ${JSON.stringify(ca.trim())})), 'The saved CA was lost');
   `)
+})
+
+test('a created token stays in its one-time dialog without a document event', () => {
+  browser(`
+    await page.open(base + '/admin/tools/vectra-axi');
+    await page.click('form:has([name=enabled]) button');
+    await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
+    await page.wait('[name=enabled][value=false]');
+    for (const dismissal of [true, false, 'Done', 'Escape']) {
+      await page.open(base + '/account');
+      check(await page.eval(() => document.querySelector('#created-token input').value === ''), 'The token field was not empty on load');
+      await page.fill('form[action="/v1/account/tokens"] [name=label]', 'One-time token ' + dismissal);
+      await page.click('details:has([name="tool:vectra-axi"]) > summary');
+      await page.click('details[open] [name="tool:vectra-axi"]');
+      await page.eval(() => {
+        document.addEventListener('artium-created-token', () => { document.testCreatedTokenEvent = true; }, { once: true });
+        const fetch = window.fetch;
+        window.fetch = async (input, options) => {
+          const response = await fetch.call(window, input, options);
+          if (options?.method === 'POST' && response.ok && new URL(response.url).pathname === '/v1/account/tokens') {
+            window.fetch = fetch;
+            document.testIssuedToken = (await response.clone().json()).token;
+          }
+          return response;
+        };
+      });
+      await page.click('form[action="/v1/account/tokens"] button');
+      await page.wait('#created-token:modal input:focus');
+      check(await page.eval(() => {
+        const issued = document.testIssuedToken;
+        delete document.testIssuedToken;
+        return typeof issued === 'string' && issued.startsWith('artd_') && document.querySelector('#created-token input').value === issued;
+      }), 'The dialog did not show the issued token');
+      check(await page.eval(() => !document.testCreatedTokenEvent), 'Token creation broadcast a document event');
+      check(await page.eval(() => !document.documentElement.outerHTML.includes(document.querySelector('#created-token input').value)), 'The token is in the page markup');
+      check(await page.eval(() => !JSON.stringify([...Object.entries(sessionStorage), ...Object.entries(localStorage)]).includes('artd_') && !location.href.includes('artd_')), 'The token reached browser storage or the URL');
+      if (typeof dismissal === 'boolean') {
+        await page.eval('() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: ' + dismissal + ' }))');
+        check(await page.eval(() => document.querySelector('#created-token input').value === ''), 'The token stayed in the field when the page was hidden');
+      } else {
+        await page.eval(() => {
+          const field = document.querySelector('#created-token input');
+          document.documentElement.setAttribute('data-test-dismissing', '');
+          sessionStorage.removeItem('test-token-cleared-before-unload');
+          window.addEventListener('beforeunload', () => {
+            sessionStorage.setItem('test-token-cleared-before-unload', String(field.value === ''));
+          }, { once: true });
+        });
+        if (dismissal === 'Escape') await page.press('Escape');
+        else await page.click('#created-token button');
+        await page.wait('html:not([data-test-dismissing]) tr[data-token]');
+        check(await page.eval(() => performance.getEntriesByType('navigation')[0].type === 'reload'), 'Dismissal did not reload the account');
+        check(await page.eval(() => sessionStorage.getItem('test-token-cleared-before-unload') === 'true'), 'Dismissal did not clear the token before pagehide');
+        check(await page.eval(() => !document.querySelector('#created-token').open && document.querySelector('#created-token input').value === ''), 'The token dialog was open or populated after reload');
+      }
+    }
+  `)
+})
+
+const githubPath = '/admin/tools/gh-axi'
+const startGithub = (instance = 'default') => `
+  await page.fill('[data-connect-github] [name=instance]', ${JSON.stringify(instance)});
+  await page.fill('[data-connect-github] [name=origin]', base);
+  await page.click('[data-connect-github] button[type=submit]');
+  await page.wait('#confirmation[open]');
+  await page.click('#confirmation button[value=confirmed]');
+  await page.wait('[data-github-authorization]:not([hidden])');
+  check(await page.eval(() => document.querySelector('[data-github-code]').textContent === 'ABCD-EFGH'
+    && document.querySelector('[data-github-link]').href === location.origin + '/login/device'), 'The code or link was not shown');
+`
+
+const readSavedGithub = `
+  console.log(JSON.stringify(await page.eval(async () => {
+    const response = await fetch('/v1/admin/tools/gh-axi/instances/default', { headers: { Accept: 'application/json' } });
+    if (!response.ok) throw new Error('Could not read the saved GitHub instance: ' + response.status);
+    return response.json();
+  })));
+`
+
+test('GitHub cancellation invalidates the pending poll and preserves the saved account', () => {
+  const saved = adminInstanceSchema.parse(JSON.parse(browser(`
+    await page.open(base + '${githubPath}');
+    check(await page.eval(async () => (await fetch('/test/trust-ca', { method: 'POST' })).ok), 'Could not trust the fixture CA');
+    ${startGithub()}
+    await page.wait('a[href="${githubPath}/instances/default"]');
+    await page.open(base + '${githubPath}/instances/default');
+    await page.wait('[data-connect-github] [name=expectedRevision][value="1"]');
+    ${readSavedGithub}
+  `)))
+  const lateResponse = githubDeviceRoutes.poll.response.parse({ status: 'connected', credential: {
+    ...saved, revision: saved.revision + 1, metadata: { ...saved.metadata, login: 'synthetic-replacement' },
+  } })
+  const afterCancel = adminInstanceSchema.parse(JSON.parse(browser(`
+    await page.eval(() => {
+      const send = window.fetch.bind(window);
+      let poll;
+      let releasePoll;
+      window.fetch = async (url, options) => {
+        if (url === '/v1/admin/tools/gh-axi/device/poll') {
+          poll = options;
+          document.body.dataset.pollHeld = 'true';
+          return new Promise(resolve => { releasePoll = resolve; });
+        }
+        const response = await send(url, options);
+        if (url === '/v1/admin/tools/gh-axi/device/cancel') {
+          const replay = await send('/v1/admin/tools/gh-axi/device/poll', poll);
+          document.body.dataset.cancelledPoll = replay.status + ':' + (await replay.json()).error?.code;
+          releasePoll(Response.json(${JSON.stringify(lateResponse)}));
+        }
+        return response;
+      };
+    });
+    await page.click('[data-connect-github] button[type=submit]');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('body[data-poll-held=true]');
+    await page.click('[data-cancel-github]');
+    await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    check(await page.eval(() => document.body.dataset.cancelledPoll === '404:NOT_FOUND'), 'The server accepted the cancelled poll');
+    check(await page.eval(() => document.querySelector('[data-github-status]').textContent.includes('Connection cancelled.')), 'Cancellation was not confirmed');
+    ${readSavedGithub}
+  `)))
+  assert.deepEqual([afterCancel.id, afterCancel.revision, afterCancel.metadata.login], [saved.id, 1, 'synthetic-machine'])
+})
+
+test('GitHub polling retries after recent authentication and shows the provider denial guidance', () => {
+  const responses = JSON.parse(browser(`
+    await page.open(base + '${githubPath}');
+    await page.eval(async () => {
+      const send = window.fetch.bind(window);
+      const advance = async advanceMs => {
+        const response = await send('/test/clock', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ advanceMs }) });
+        if (!response.ok) throw new Error('Could not advance the server clock');
+      };
+      await advance(840_000);
+      for (const endpoint of ['/test/trust-ca', '/test/github-deny']) {
+        if (!(await send(endpoint, { method: 'POST' })).ok) throw new Error('Could not configure the GitHub fixture');
+      }
+      const responses = document.githubPollResponses = [];
+      window.fetch = async (url, options) => {
+        if (url !== '/v1/admin/tools/gh-axi/device/poll') return send(url, options);
+        if (responses.length === 0) await advance(120_000);
+        const response = await send(url, options);
+        responses.push({ status: response.status, body: await response.clone().json() });
+        return response;
+      };
+    });
+    ${startGithub('reauth')}
+    await page.wait('#reauth-dialog[open]');
+    await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+    await page.click('#reauth-dialog button:not([type=button])');
+    await page.wait('[data-cancel-github][aria-disabled=true]');
+    await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    check(await page.eval(() => document.querySelector('[data-github-status]').textContent.startsWith('Connection stopped.')), 'The connection did not stop');
+    check(await page.eval(() => document.body.innerText.includes('Start a new connection, or use a personal access token or GitHub App.')), 'The provider recovery guidance was missing');
+    console.log(JSON.stringify(await page.eval(() => document.githubPollResponses)));
+  `)) as { status: number, body: unknown }[]
+  assert.deepEqual(responses.map(({ status, body }) => [status, errorResponseSchema.parse(body).error.code]),
+    [[401, 'REAUTH_REQUIRED'], [503, 'UPSTREAM_AUTH_FAILED']])
+})
+
+for (const confirm of [false, true]) test(`overlapping GitHub cancel and poll challenges ${confirm ? 'retry only cancellation after reauthentication' : 'release the form after dismissing reauthentication'}`, () => {
+  browser(`
+    await page.open(base + '/admin/tools/gh-axi');
+    await page.eval(() => {
+      const send = window.fetch.bind(window);
+      const device = '/v1/admin/tools/gh-axi/device';
+      const challenge = () => Response.json({ error: { code: 'REAUTH_REQUIRED', source: 'artium-axi', requestId: 'req-1',
+        message: 'Recent identity confirmation is required.', next: 'Confirm your identity.' } }, { status: 401 });
+      let polls = 0;
+      let cancels = 0;
+      window.fetch = async (url, options) => {
+        if (url === device) return Response.json({ connectionId: '123e4567-e89b-42d3-a456-426614174000',
+          userCode: 'WXYZ-2345', verificationUri: 'https://github.example/login/device', expiresAt: Date.now() + 900_000, interval: 1 });
+        if (url === device + '/poll') {
+          document.body.dataset.githubPolls = String(++polls);
+          if (polls > 1) return Response.json({ status: 'pending', interval: 30 });
+          return new Promise(resolve => {
+            window.finishGithubPoll = () => {
+              const response = challenge();
+              const copy = response.clone();
+              response.clone = () => ({ json: async () => {
+                const body = await copy.json();
+                document.body.dataset.pollChallengeRead = '';
+                return body;
+              } });
+              resolve(response);
+            };
+          });
+        }
+        if (url === device + '/cancel') return ++cancels === 1 ? challenge() : Response.json({ status: 'cancelled' });
+        return send(url, options);
+      };
+    });
+    await page.fill('[data-connect-github] [name=instance]', 'stub');
+    await page.fill('[data-connect-github] [name=origin]', 'https://github.example');
+    await page.click('[data-connect-github] button');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('body[data-github-polls="1"]');
+    await page.click('[data-cancel-github]');
+    await page.wait('#reauth-dialog[open]');
+    await page.eval(() => window.finishGithubPoll());
+    await page.wait('body[data-poll-challenge-read]');
+    ${confirm ? `await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+    await page.click('#reauth-dialog button:not([type=button])');` : "await page.click('[data-reauth-cancel]');"}
+    await page.wait('#reauth-dialog:not([open])');
+    check(await page.eval(() => document.body.dataset.githubPolls === '1'), 'A poll was retried after Cancel connection');
+    await page.wait('[data-connect-github] button[type=submit]:not(:disabled)');
+    check(await page.eval(() => document.querySelector('[data-github-status]').textContent === ${JSON.stringify(confirm
+      ? 'Connection cancelled. The saved credential is unchanged.' : 'Cancellation could not be confirmed. Reload to check the credential.')}),
+      'The form did not report the cancellation result');
+  `)
+})
+
+test('GitHub Connect unlocks at expiry and sends no later poll', async () => {
+  browser(`
+    await page.open(base + '${githubPath}');
+    await page.eval(() => {
+      const send = window.fetch.bind(window);
+      const submit = document.querySelector('[data-connect-github] button[type=submit]');
+      let deadline;
+      let polls = 0;
+      new MutationObserver(() => {
+        if (deadline && !submit.disabled) document.body.dataset.githubUnlockDelay ??= String(Date.now() - deadline);
+      }).observe(submit, { attributes: true, attributeFilter: ['disabled'] });
+      window.fetch = async (url, options) => {
+        if (url === '/v1/admin/tools/gh-axi/device') {
+          deadline = Date.now() + 5000;
+          return Response.json({ connectionId: '00000000-0000-4000-8000-000000000001', userCode: 'ABCD-EFGH',
+            verificationUri: location.origin + '/login/device', expiresAt: deadline, interval: 1 });
+        }
+        if (url === '/v1/admin/tools/gh-axi/device/poll') {
+          document.body.dataset.githubPolls = String(++polls);
+          return Response.json({ status: 'pending', interval: 30 });
+        }
+        return send(url, options);
+      };
+    });
+    ${startGithub('expiry')}
+    await page.wait('body[data-github-polls="1"]');
+    check(await page.eval(() => document.querySelector('[data-connect-github] button[type=submit]').disabled), 'Connect enabled before expiry');
+  `)
+  const socket = new WebSocket(await browserTarget(githubPath))
+  try {
+    await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
+    const events = on(socket, 'message', { signal: AbortSignal.timeout(5000) })
+    socket.send(JSON.stringify({ id: 1, method: 'Emulation.setVirtualTimePolicy', params: { policy: 'advance', budget: 35_001 } }))
+    for await (const [event] of events) {
+      const message = JSON.parse(event.data)
+      assert.equal(message.error, undefined)
+      if (message.method === 'Emulation.virtualTimeBudgetExpired') break
+    }
+    browser(`
+      check(await page.eval(() => document.body.dataset.githubPolls) === '1', 'The browser polled GitHub after expiry');
+      check(await page.eval(() => {
+        const delay = Number(document.body.dataset.githubUnlockDelay);
+        return delay >= 0 && delay < 2000 && !document.querySelector('[data-connect-github] button[type=submit]').disabled;
+      }), 'Connect did not unlock at the fixture deadline');
+      check(await page.eval(() => document.querySelector('[data-github-status]').textContent === 'Code expired. Start a new connection.'), 'The expiry message was missing');
+    `)
+  } finally { socket.close() }
 })

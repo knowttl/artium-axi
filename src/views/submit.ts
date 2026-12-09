@@ -5,7 +5,6 @@ import type { CertificateInspection } from './certificate-inspection.js'
 import { completePemFields } from './certificate-verification.js'
 import { claimLinkEvent } from './claim-link.js'
 import { confirmationEvent, type ConfirmationRequest } from './confirmation.js'
-import { createdTokenEvent } from './created-token.js'
 import type { GithubDeviceStart } from './github-device.js'
 import { requestReauth } from './reauth.js'
 import { storeTestOutcome, type TestOutcome } from './test-outcome.js'
@@ -21,7 +20,7 @@ export interface SubmitRequest {
   successUrl?: string
   successMessage?: string
   claimLink?: boolean
-  createdToken?: boolean
+  onSuccess?: (response: Response) => Promise<void>
   bodyFrom?: (fields: FormData) => Body
   saveTool?: string
   retestUrl?: string
@@ -157,7 +156,7 @@ async function retestConnection(url: string, csrf: unknown): Promise<TestOutcome
   return { message }
 }
 
-export async function submitForm({ form, submitter, action, method, confirmation, token, successUrl, successMessage, claimLink, createdToken, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report }: SubmitRequest) {
+export async function submitForm({ form, submitter, action, method, confirmation, token, successUrl, successMessage, claimLink, onSuccess, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report }: SubmitRequest) {
   const submission = beginSubmit(form, submitter)
   if (!submission) return
   const { button, release } = submission
@@ -270,9 +269,8 @@ export async function submitForm({ form, submitter, action, method, confirmation
       document.dispatchEvent(new CustomEvent(claimLinkEvent, { detail: new URL(claimPath, location.origin).href }))
       return
     }
-    if (createdToken) {
-      const { token: created } = await response.json() as { token: string }
-      document.dispatchEvent(new CustomEvent(createdTokenEvent, { detail: created }))
+    if (onSuccess) {
+      await onSuccess(response)
       return
     }
     sessionStorage.setItem(successKey, successMessage || 'Change saved.')

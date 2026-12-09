@@ -6,7 +6,7 @@ import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { VStack } from '@astryxdesign/core/VStack'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from './icon.js'
 import { announceReauth, reauthCompleteMessage, reauthRequestEvent } from './reauth.js'
 
@@ -29,21 +29,33 @@ export function ReauthDialog({ sso }: { sso: boolean }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const activeRequest = useRef<ReauthRequest | null>(null)
   const attempt = useRef<Attempt | null>(null)
   const passwordInput = useRef<HTMLInputElement>(null)
+  const replaceRequest = useCallback((next: ReauthRequest | null, confirmed = false) => {
+    const previous = activeRequest.current
+    activeRequest.current = next
+    attempt.current?.controller.abort()
+    setRequest(next)
+    previous?.resolve(confirmed)
+  }, [])
   useEffect(() => {
     const open = (event: Event) => {
       event.preventDefault()
       setPassword('')
       setError('')
       setBusy(false)
-      setRequest((event as CustomEvent<ReauthRequest>).detail)
+      replaceRequest((event as CustomEvent<ReauthRequest>).detail)
     }
     document.addEventListener(reauthRequestEvent, open)
-    return () => document.removeEventListener(reauthRequestEvent, open)
-  }, [])
+    return () => {
+      document.removeEventListener(reauthRequestEvent, open)
+      activeRequest.current?.resolve(false)
+      activeRequest.current = null
+    }
+  }, [replaceRequest])
   useEffect(() => {
-    if (!request) return
+    if (!request || request !== activeRequest.current) return
     const current: Attempt = { controller: new AbortController(), popup: null }
     attempt.current = current
     const { signal } = current.controller
@@ -58,8 +70,7 @@ export function ReauthDialog({ sso }: { sso: boolean }) {
         if (status.sessionId !== document.body.dataset.sessionId || !(status.remainingMs > 0)) throw new Error()
         if (signal.aborted) return
         announceReauth(status.remainingMs)
-        request.resolve(true)
-        setRequest(null)
+        replaceRequest(null, true)
       } catch {
         if (!signal.aborted) {
           setBusy(false)
@@ -75,16 +86,15 @@ export function ReauthDialog({ sso }: { sso: boolean }) {
       window.removeEventListener('message', completed)
       attempt.current = null
     }
-  }, [request])
+  }, [request, replaceRequest])
   const cancel = () => {
     setPassword('')
-    request?.resolve(false)
-    setRequest(null)
+    replaceRequest(null)
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const current = attempt.current
-    if (!request || !current || busy) return
+    if (!request || !current || current.controller.signal.aborted || busy) return
     const { signal } = current.controller
     setBusy(true)
     setError('')
@@ -116,13 +126,13 @@ export function ReauthDialog({ sso }: { sso: boolean }) {
       }
       if (!response.ok) {
         const { error: failure } = await response.json() as { error: { message: string, next: string, code: string } }
+        if (signal.aborted) return
         setError(`${failure.message} ${failure.next} (${failure.code})`)
         passwordInput.current?.focus()
         return
       }
       announceReauth(Number(response.headers.get('x-artium-reauth-remaining-ms')))
-      request.resolve(true)
-      setRequest(null)
+      replaceRequest(null, true)
     } catch {
       if (!signal.aborted) setError('Password confirmation could not complete. Try again or cancel to keep your draft.')
     } finally {
