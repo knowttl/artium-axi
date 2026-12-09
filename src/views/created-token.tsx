@@ -4,25 +4,25 @@ import { HStack } from '@astryxdesign/core/HStack'
 import { Layout, LayoutContent, LayoutFooter } from '@astryxdesign/core/Layout'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 
-export const createdTokenEvent = 'artium-created-token'
+export interface CreatedTokenDialogHandle {
+  show: (token: string) => void
+}
 
-export function CreatedTokenDialog() {
+export function CreatedTokenDialog({ ref }: { ref: Ref<CreatedTokenDialogHandle> }) {
   const [open, setOpen] = useState(false)
   const field = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    const show = (event: Event) => {
-      field.current!.value = (event as CustomEvent<string>).detail
+  useImperativeHandle(ref, () => ({
+    show(token) {
+      field.current!.value = token
       setOpen(true)
     }
+  }), [])
+  useEffect(() => {
     const clear = () => { field.current!.value = '' }
-    document.addEventListener(createdTokenEvent, show)
     window.addEventListener('pagehide', clear)
-    return () => {
-      document.removeEventListener(createdTokenEvent, show)
-      window.removeEventListener('pagehide', clear)
-    }
+    return () => { window.removeEventListener('pagehide', clear) }
   }, [])
   const done = () => {
     field.current!.value = ''

@@ -7,3 +7,4 @@
 - Read the canonical test-quality rules in the verification skill.
 - Toolchain, scripts, native build approval and test commands are defined by `package.json`, with upstream pins in `tools/package.json`; `pnpm check` runs the local aggregate.
 - The separate mandatory private hygiene check, conditional container checks and installable scheduled job are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+- Use the implementation plan in [docs/plan.md](docs/plan.md) to see what each unit depends on and what proves it done.

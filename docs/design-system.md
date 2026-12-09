@@ -319,7 +319,7 @@ The guide receives text and `code` fragments rather than markup strings.
 The token card keeps the create form that `ActionForm` posts to `/v1/account/tokens`, the React one-time dialog `#created-token` ([`CreatedTokenDialog`](../src/views/created-token.tsx)), and the person's own token list with a Revoke form per token.
 The create form's `bodyFrom` builds the scope from the named tool, instance and command checkboxes and turns the duration or the chosen date into `expiresAt`, and `readOnly` and `reusable` are `data-type` booleans.
 The token value reaches the browser only in the response to the create request.
-`submitForm` emits it with the `artium-created-token` event and the dialog writes it directly into its read-only field, keeping the value out of the markup, hydration data and React state.
+The create form's success handler passes the token directly to its dialog, which writes it into its read-only field, keeping the value out of the markup, hydration data and React state.
 The dismissal handler clears the field before reloading the Account page, and the `pagehide` handler clears it on navigation away.
 The Sessions table sits in a `session-list` container and turns into stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every column and the Revoke action stay visible beside the sidebar.
 

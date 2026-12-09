@@ -6,9 +6,9 @@ import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { VisuallyHidden } from '@astryxdesign/core/VisuallyHidden'
 import { VStack } from '@astryxdesign/core/VStack'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ActionForm } from './action-form.js'
-import { CreatedTokenDialog } from './created-token.js'
+import { CreatedTokenDialog, type CreatedTokenDialogHandle } from './created-token.js'
 import { Panel } from './panel.js'
 import { badgeVariants, type Status } from './status.js'
 import { Time } from './time.js'
@@ -32,10 +32,14 @@ function tokenBody(fields: FormData, choices: AccountTokensProps['choices']) {
   return { label: fields.get('label'), scope: { tools }, expiresAt }
 }
 
-function CreateForm({ csrf, maxLifetimeHours, choices }: { csrf: string } & Pick<AccountTokensProps, 'maxLifetimeHours' | 'choices'>) {
+function CreateForm({ csrf, maxLifetimeHours, choices, showToken }: { csrf: string, showToken: (token: string) => void } & Pick<AccountTokensProps, 'maxLifetimeHours' | 'choices'>) {
   const [label, setLabel] = useState('')
+  const onSuccess = async (response: Response) => {
+    const { token } = await response.json() as { token: string }
+    showToken(token)
+  }
   return (
-    <ActionForm action="/v1/account/tokens" method="POST" csrf={csrf} createdToken bodyFrom={fields => tokenBody(fields, choices)}>
+    <ActionForm action="/v1/account/tokens" method="POST" csrf={csrf} onSuccess={onSuccess} bodyFrom={fields => tokenBody(fields, choices)}>
       <VStack gap={3}>
         <TextInput label="Label" htmlName="label" value={label} onChange={setLabel} {...{ required: true, maxLength: 100 }} />
         <label className="field">
@@ -114,13 +118,14 @@ function TokenRow({ csrf, token }: { csrf: string, token: AccountTokensProps['to
 }
 
 export function AccountTokens({ csrf, mintingEnabled, maxLifetimeHours, choices, tokens }: AccountTokensProps & { csrf: string }) {
+  const dialog = useRef<CreatedTokenDialogHandle>(null)
   return (
     <Panel title="Temporary access tokens" description="Grant a subset of your access to another user or agent.">
       <VStack gap={4}>
         {mintingEnabled ? (
           <>
-            <CreateForm csrf={csrf} maxLifetimeHours={maxLifetimeHours} choices={choices} />
-            <CreatedTokenDialog />
+            <CreateForm csrf={csrf} maxLifetimeHours={maxLifetimeHours} choices={choices} showToken={token => dialog.current?.show(token)} />
+            <CreatedTokenDialog ref={dialog} />
           </>
         ) : <Text as="p">Token creation is disabled by an administrator. Existing tokens continue to work.</Text>}
         {tokens.length ? (
