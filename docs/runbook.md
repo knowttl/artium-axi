@@ -1126,7 +1126,7 @@ It deploys without the manual rehearsal restore above, so use it only where the 
 
 The host needs Node 24 on the system path, Docker with Compose and Buildx, util-linux `flock`, and a GitHub CLI release that supports `gh attestation verify --source-digest`.
 The updater runs as root, so authenticate `gh` and Docker for root as the verification commands above require.
-The Compose service must keep its data and master key on mounts, listen on a loopback health URL and keep the database at the image's default path.
+The Compose service must mount a named volume at `/data`, mount the master key as a file, listen on a loopback health URL and keep the database at the image's default path.
 
 From a checkout of this repository, install once with:
 
@@ -1150,7 +1150,7 @@ The timer runs every 15 minutes; `sudo systemctl start artium-axi-update.service
 | `ARTIUM_UPDATE_NOTIFY_COMMAND` | Optional shell command, called on failure with the cause as its last argument |
 | `ARTIUM_UPDATE_BACKUP_DIR` | Backup directory, default `/var/backups/artium-axi` |
 | `ARTIUM_UPDATE_STATE_DIR` | State and log directory, default `/var/lib/artium-axi-update` |
-| `ARTIUM_UPDATE_MASTER_KEY_FILE` | Key path inside the container, default `/run/secrets/artium_master_key`; set it empty to use the [saved key](#backup-restore-and-upgrade-rollback) |
+| `ARTIUM_UPDATE_MASTER_KEY_FILE` | Path where the container mounts the key file, default `/run/secrets/artium_master_key`; rollback needs this mount |
 | `ARTIUM_UPDATE_HEALTH_TIMEOUT_SECONDS` | Readiness wait, default 180 |
 
 Do not put tokens, passwords or key material in this file.
@@ -1160,13 +1160,20 @@ The updater pins the service by writing `compose.override.yaml` in the Compose d
 If the host passes `-f` or sets `COMPOSE_FILE`, add the override to `COMPOSE_FILE`; the updater refuses to swap when Compose does not load it.
 
 Each run first compares the latest release with the version the running server reports.
-For a newer release it verifies and pulls the recorded digest, stops the service, takes a [container backup](#backup-restore-and-upgrade-rollback) with the running image, starts the new digest, waits for readiness and checks the reported version.
-If a backup, start, readiness or version step fails, it pins and starts the previous image again.
+Newer releases are deployed one per run in version order.
+For the next one it verifies and pulls the recorded digest, stops the service, takes a [container backup](#backup-restore-and-upgrade-rollback) with the running image, starts the new digest, waits for readiness and checks the reported version.
+If the backup fails, it restarts the previous image on the unchanged volume.
+If the new image fails to start, become ready or report its version, the updater follows [restore and rollback](#backup-restore-and-upgrade-rollback): it restores that backup into a new volume with the previous image and matching key, points the service at the new volume and starts the previous image.
+That restore removes saved sessions and delegated tokens, so users sign in again, and loses changes made since the backup.
+The upgraded volume is kept; dispose of it, and of older restored volumes, once the owner approves.
 A first deploy from a locally built image keeps that image under an `artium-axi-previous:` tag.
 An interrupted run is finished or rolled back by the next run before anything else happens.
-A release that failed after the swap is not retried; delete `failed-release` in the state directory to retry it.
+A release that failed after the new image started is listed in `failed-release` in the state directory and passed over; remove its line to retry it.
+A release without an image record holds back newer ones until the record appears; add its tag to `failed-release` to pass over it.
+Releases older than the first one with an image record cannot be deployed and are passed over.
 
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.
+A rollback that restored the backup also names its `restored_volume`.
 Results are `current`, `deployed`, `skipped`, `failed`, `rolled_back` and `rollback_failed`; the last three exit non-zero and call the notify command.
 Causes name the failed step without command output; rerun that step by hand to see its error.
 Backups are never deleted by the updater, so apply the retention policy above to the backup directory.
@@ -1174,12 +1181,12 @@ Backups are never deleted by the updater, so apply the retention policy above to
 #### Manual rollback
 
 Stop the timer first with `sudo systemctl disable --now artium-axi-update.timer`.
-If the release added no store migration, set the `image` in `compose.override.yaml` to the log's `previous_digest` as `ghcr.io/knowttl/artium-axi@sha256:...` and run `docker compose up -d --no-build <service>`.
-A `previous_digest` from a locally built image is its image ID; use its `artium-axi-previous:` tag instead.
+To leave a release that deployed successfully, restore its run's `backup` into a new empty volume with the previous image and matching key, following [restore and rollback](#backup-restore-and-upgrade-rollback).
+In `compose.override.yaml`, set the service `image` to the log's `previous_digest` as `ghcr.io/knowttl/artium-axi@sha256:...`, or to its `artium-axi-previous:` tag for a locally built image, set the `/data` volume source to the restored volume and declare that volume as `external`.
+Run `docker compose up -d --no-build <service>`, and add the abandoned release to `failed-release` before enabling the timer again.
 
-If the release added a migration, the previous image refuses the upgraded volume with `STORE_SCHEMA_INVALID`, and the updater records `rollback_failed`.
-Restore that run's `backup` into a new empty volume with the previous image and matching key, following [restore and rollback](#backup-restore-and-upgrade-rollback), point the service at the new volume, and start the previous image.
-Delete `pending.json` in the state directory, then enable the timer again; `failed-release` keeps the failed release from being redeployed.
+`rollback_failed` means the updater could not start the previous image; every later run retries until it succeeds.
+To recover by hand instead, follow the steps above with that run's `backup`, then delete `pending.json` in the state directory.
 
 ## Runner admission
 

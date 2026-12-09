@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs, parseEnv } from 'node:util'
 
@@ -29,7 +29,7 @@ const versionUrl = new URL('/cli/artium-axi.mjs.sha256', healthUrl)
 const notifyCommand = settings.ARTIUM_UPDATE_NOTIFY_COMMAND
 const stateDirectory = resolve(settings.ARTIUM_UPDATE_STATE_DIR || '/var/lib/artium-axi-update')
 const backupDirectory = resolve(settings.ARTIUM_UPDATE_BACKUP_DIR || '/var/backups/artium-axi')
-const masterKeyFile = settings.ARTIUM_UPDATE_MASTER_KEY_FILE ?? '/run/secrets/artium_master_key'
+const masterKeyFile = settings.ARTIUM_UPDATE_MASTER_KEY_FILE || '/run/secrets/artium_master_key'
 const healthTimeoutMs = Number(settings.ARTIUM_UPDATE_HEALTH_TIMEOUT_SECONDS || 180) * 1000
 const apiUrl = settings.ARTIUM_UPDATE_RELEASE_API_URL || `https://api.github.com/repos/${repository}`
 const overrideFile = join(composeDirectory, 'compose.override.yaml')
@@ -39,9 +39,9 @@ const failedFile = join(stateDirectory, 'failed-release')
 const startedAt = new Date().toISOString()
 
 function record(result, fields = {}) {
-  const { release = null, digest = null, previousDigest = null, cause, backup, keyId } = fields
+  const { release = null, digest = null, previousDigest = null, cause, backup, keyId, restoredVolume } = fields
   const line = JSON.stringify({ release, digest, previous_digest: previousDigest, started_at: startedAt,
-    finished_at: new Date().toISOString(), result, cause, backup, key_id: keyId })
+    finished_at: new Date().toISOString(), result, cause, backup, key_id: keyId, restored_volume: restoredVolume })
   appendFileSync(logFile, `${line}\n`, { mode: 0o600 })
   console.log(line)
   if (!failureResults.has(result)) return
@@ -138,7 +138,10 @@ async function currentContainer() {
   const user = await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.User}}', id])
   const digests = JSON.parse(await run('image inspection', 'docker', ['image', 'inspect', '--format', '{{json .RepoDigests}}', imageId]))
   const ref = digests?.find(candidate => candidate.startsWith(`${imageName}@`))
-  return { id, imageId, user, ref, digest: ref ? ref.slice(imageName.length + 1) : imageId }
+  const mounts = JSON.parse(await run('container inspection', 'docker', ['inspect', '--format', '{{json .Mounts}}', id]))
+  const key = mounts.find(mount => mount.Destination === masterKeyFile)
+  return { id, imageId, user, ref, digest: ref ? ref.slice(imageName.length + 1) : imageId,
+    keyMount: key && { type: key.Type, source: key.Type === 'volume' ? key.Name : key.Source } }
 }
 
 async function verifiedImage(release) {
@@ -166,23 +169,31 @@ async function verifiedImage(release) {
   return { ref, digest: published.digest }
 }
 
-function checkOverride() {
-  if (!existsSync(overrideFile)) return
+function overrideContent(image, volume) {
+  if (!volume) return { services: { [service]: { image } } }
+  return { services: { [service]: { image, volumes: [{ type: 'volume', source: volume, target: '/data' }] } },
+    volumes: { [volume]: { external: true } } }
+}
+
+function readOverride() {
+  if (!existsSync(overrideFile)) return {}
   let written
   try { written = JSON.parse(readFileSync(overrideFile, 'utf8')) } catch {}
   const image = written?.services?.[service]?.image
-  if (!image || JSON.stringify(written) !== JSON.stringify({ services: { [service]: { image } } })) {
+  const volume = written?.services?.[service]?.volumes?.[0]?.source
+  if (!image || JSON.stringify(written) !== JSON.stringify(overrideContent(image, volume))) {
     throw new UpdateError('compose.override.yaml exists and was not written by the updater')
   }
+  return { image, volume }
 }
 
-function pin(image) {
-  writeAtomically(overrideFile, `${JSON.stringify({ services: { [service]: { image } } })}\n`, 0o644)
-}
-
-async function pinnedImage() {
+async function pin(image, volume) {
+  writeAtomically(overrideFile, `${JSON.stringify(overrideContent(image, volume))}\n`, 0o644)
   const config = JSON.parse(await compose('compose configuration check', 'config', '--format', 'json'))
-  return config.services?.[service]?.image
+  const loaded = config.services?.[service]
+  if (loaded?.image !== image || volume && loaded.volumes?.find(mount => mount.target === '/data')?.source !== volume) {
+    throw new UpdateError('compose does not load compose.override.yaml')
+  }
 }
 
 const start = step => compose(step, 'up', '--detach', '--no-build', '--no-deps', '--pull', 'never', service)
@@ -192,23 +203,43 @@ async function backUp(container, tag) {
   const output = await run('backup', 'docker', ['run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
     '--volumes-from', container.id, '--volume', `${backupDirectory}:/backups`,
     ...(container.user ? ['--user', container.user] : []),
-    ...(masterKeyFile ? ['--env', `ARTIUM_AXI_MASTER_KEY_FILE=${masterKeyFile}`] : []),
+    '--env', `ARTIUM_AXI_MASTER_KEY_FILE=${masterKeyFile}`,
     container.imageId, 'artium-axi-server', 'backup', '--out', `/backups/${name}`])
   return { backup: join(backupDirectory, name), keyId: /key_id: "([0-9a-f]+)"/.exec(output)?.[1] }
 }
 
-async function restore(pending, cause, result, event) {
+const savePending = pending => writeAtomically(pendingFile, JSON.stringify(pending), 0o600)
+
+async function restoreBackup(pending) {
+  const volume = `artium-axi-restored-${pending.release}-${startedAt.replaceAll(':', '-')}`
+  await run('restore volume creation', 'docker', ['volume', 'create', volume])
+  const oneShot = (mounts, command) => run('backup restore', 'docker', ['run', '--rm', '--network', 'none', '--read-only',
+    '--tmpfs', '/tmp', ...(pending.user ? ['--user', pending.user] : []),
+    '--mount', `type=volume,source=${volume},target=/data`, ...mounts, pending.previousRef, ...command])
+  await oneShot([], ['chmod', '700', '/data'])
+  await oneShot(['--mount', `type=bind,source=${backupDirectory},target=/backups,readonly`,
+    '--mount', `type=${pending.keyMount.type},source=${pending.keyMount.source},target=${masterKeyFile},readonly`,
+    '--env', `ARTIUM_AXI_MASTER_KEY_FILE=${masterKeyFile}`, '--env', 'ARTIUM_AXI_DATABASE_FILE=/data/artium.db'],
+  ['artium-axi-server', 'restore', '--from', `/backups/${basename(pending.backup)}`])
+  return volume
+}
+
+async function rollback(pending, cause, result, event) {
   try {
-    pin(pending.previousRef)
+    if (pending.candidateStarted && !pending.restoredVolume) {
+      await compose('service stop', 'stop', service)
+      pending.restoredVolume = await restoreBackup(pending)
+      savePending(pending)
+    }
+    await pin(pending.previousRef, pending.restoredVolume ?? pending.previousVolume)
     await start('previous image start')
     await waitFor(pending.previousVersion)
   } catch (error) {
-    record('rollback_failed', { ...event, cause: `${cause}; rollback failed: ${reason(error)}` })
-    return false
+    record('rollback_failed', { ...event, restoredVolume: pending.restoredVolume, cause: `${cause}; rollback failed: ${reason(error)}` })
+    return
   }
   rmSync(pendingFile)
-  record(result, { ...event, cause })
-  return true
+  record(result, { ...event, restoredVolume: pending.restoredVolume, cause })
 }
 
 const markFailed = tag => appendFileSync(failedFile, `${tag}\n`, { mode: 0o600 })
@@ -230,7 +261,7 @@ async function recover(pending) {
       markFailed(pending.release)
     }
   }
-  await restore(pending, cause, 'rolled_back', event)
+  await rollback(pending, cause, 'rolled_back', event)
 }
 
 async function update() {
@@ -251,39 +282,38 @@ async function update() {
       ? 'this release already failed to deploy' : 'the release has no image record yet' })
   }
   try {
-    checkOverride()
+    const { volume } = readOverride()
+    if (!container.keyMount) throw new UpdateError('the master key is not mounted at the configured path')
     const image = await verifiedImage(release)
     if (!image) return record('skipped', { ...event, cause: 'the release has no image record yet' })
     event.digest = image.digest
-    await swap(release.tag_name, running, container, image, event)
+    await swap(release.tag_name, running, container, volume, image, event)
   } catch (error) {
     record('failed', { ...event, cause: reason(error) })
   }
 }
 
-async function swap(tag, running, container, image, event) {
+async function swap(tag, running, container, volume, image, event) {
   let previousRef = container.ref
   if (!previousRef) {
     previousRef = `artium-axi-previous:${container.imageId.slice(7, 19)}`
     await run('previous image retention', 'docker', ['image', 'tag', container.imageId, previousRef])
   }
-  const pending = { release: tag, digest: image.digest, previousRef, previousDigest: container.digest, previousVersion: running }
-  const save = () => writeAtomically(pendingFile, JSON.stringify(pending), 0o600)
-  save()
-  let swapped = false
+  const pending = { release: tag, digest: image.digest, previousRef, previousDigest: container.digest, previousVersion: running,
+    previousVolume: volume, user: container.user, keyMount: container.keyMount }
+  savePending(pending)
   try {
-    pin(image.ref)
-    if (await pinnedImage() !== image.ref) throw new UpdateError('compose does not load compose.override.yaml')
+    await pin(image.ref, volume)
     await compose('service stop', 'stop', service)
     Object.assign(pending, await backUp(container, tag))
     Object.assign(event, { backup: pending.backup, keyId: pending.keyId })
-    save()
-    swapped = true
+    pending.candidateStarted = true
+    savePending(pending)
     await start('new image start')
     await waitFor(tag.slice(1))
   } catch (error) {
-    if (swapped) markFailed(tag)
-    await restore(pending, reason(error), swapped ? 'rolled_back' : 'failed', event)
+    if (pending.candidateStarted) markFailed(tag)
+    await rollback(pending, reason(error), pending.candidateStarted ? 'rolled_back' : 'failed', event)
     return
   }
   rmSync(pendingFile)
