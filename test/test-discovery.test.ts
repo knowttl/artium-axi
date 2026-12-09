@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fastIntegration, fastUnit } from '../scripts/test-gate.js'
 import { failureReportName, noHardCodedName } from './support/guard-proofs.js'
-import { planChecks, selectedByRequired, selectedByRequiredCommands } from './support/selection.js'
+import { packageScripts, planChecks, selectedByChecks, selectedByRequired, selectedByRequiredCommands } from './support/selection.js'
 import { discoveryFailures, failureReport, isHelperPath, staleEntries } from './support/discovery-guard.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -69,7 +69,7 @@ describe('synthetic command selection', () => {
 
 describe('test discovery guard', () => {
   it('runs every auth, credential, policy, rotate-key and token test file through pnpm test:full', () => {
-    const fullSelected = selectedByRequired(root, planChecks('--full').filter(check => check[0] !== 'pnpm' || check[1] !== 'test'), JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts)
+    const fullSelected = selectedByChecks(root, planChecks('--full'), packageScripts(root))
     const files = [...walk('src'), ...walk('test')].filter(securityTestPath)
     expect(files.length).toBeGreaterThan(20)
     expect(files.filter(path => !fullSelected.has(path))).toEqual([])
