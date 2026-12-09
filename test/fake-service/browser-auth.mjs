@@ -13,6 +13,7 @@ import { createCredentialStore, openStore } from '../../dist/src/server/store/db
 import { EnvironmentKeyProvider } from '../../dist/src/server/store/key-provider.js'
 import { seedToolUser } from '../../dist/test/fixtures/tokens.js'
 import { EmbeddedSecretSource } from '../../dist/src/server/store/secret-source.js'
+import { createGhAdapter } from '../../dist/src/server/adapters/gh.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
 import { loadCredentialProfile } from '../../dist/src/server/adapters/credential-profile.js'
 import { createTestCertificates } from './certificates.ts'
@@ -25,15 +26,42 @@ await seedToolUser(db)
 db.exec('UPDATE users SET administrator = 1, must_change = 1')
 const store = createCredentialStore(db, key)
 const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))
-const adapter = createVectraAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'), profile)
-const prepare = adapter.prepare.bind(adapter)
-adapter.prepare = async (...args) => ({
-  ...await prepare(...args), executable: process.execPath,
-  args: [fileURLToPath(new URL('../fake-tool/fake-axi.mjs', import.meta.url)), 'exit', '0'],
-  limits: { timeoutMs: 5000 },
-})
-const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters: [adapter],
+const source = new EmbeddedSecretSource(store)
+const adapters = [createVectraAdapter(source, join(directory, 'writes.log'), profile), createGhAdapter(source)]
+for (const adapter of adapters) {
+  const prepare = adapter.prepare.bind(adapter)
+  adapter.prepare = async (...args) => ({
+    ...await prepare(...args), executable: process.execPath,
+    args: [fileURLToPath(new URL('../fake-tool/fake-axi.mjs', import.meta.url)), 'exit', '0'],
+    limits: { timeoutMs: 5000 },
+  })
+}
+const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
   credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' } })
+const realNow = Date.now.bind(Date)
+let offset = 0
+let denyGithub = false
+Date.now = () => realNow() + offset
+server.post('/test/clock', async request => {
+  offset += request.body.advanceMs
+  return { now: Date.now() }
+})
+server.post('/test/github-deny', async () => {
+  denyGithub = true
+  return { denied: true }
+})
+server.post('/login/device/code', async request => ({
+  device_code: 'CANARY-browser-device', user_code: 'ABCD-EFGH',
+  verification_uri: `https://${request.headers.host}/login/device`, expires_in: 900, interval: 1,
+}))
+server.post('/login/oauth/access_token', async request => {
+  if (new URLSearchParams(request.body).get('device_code') !== 'CANARY-browser-device') throw new Error('Unexpected device code')
+  return denyGithub ? { error: 'access_denied' } : { access_token: 'gho_CANARY-browser-device', token_type: 'bearer' }
+})
+server.get('/api/v3/user', async request => {
+  if (request.headers.authorization !== 'Bearer gho_CANARY-browser-device') throw new Error('Unexpected device token')
+  return { login: 'synthetic-machine' }
+})
 server.post('/test/trust-ca', async () => {
   setDefaultCACertificates([...getCACertificates('default'), readFileSync(join(directory, 'ca.crt'), 'utf8')])
   return { trusted: true }
