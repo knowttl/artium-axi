@@ -2,12 +2,12 @@
   "generatedBy": "scripts/ha-inventory.ts",
   "tool": "ha-axi",
   "package": "@knowttl/ha-axi",
-  "version": "0.1.0-alpha.6",
-  "integrity": "sha512-CC9ex5v06NKlLUwL9pUz+e37PcBDqwuawZa02zS7zrzh4YfNwNSbxCm2t6h2RMI2GfnFUYxmngGda6vv6PD0tQ==",
+  "version": "0.1.0-alpha.7",
+  "integrity": "sha512-Cra2jdrj7Yfjfb5MdIZoGDNoJaPFZDeoYcnvU3Q2svp4zDafTYyIKfSVZBt2DcPmuMe0ZArMQhj/EjiSuLOqYQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "ad2e67b50aafee45ee1cc30fc668d544a05090b653384e8f2f2cce3b9177979b"
+      "sha256": "2239c5cc53915715e6711d94713c8a9a6a78a40f468061064f80ebe81379f7b1"
     },
     {
       "path": "artium-inventory.json",
@@ -19,11 +19,11 @@
     },
     {
       "path": "skills/ha-axi/SKILL.md",
-      "sha256": "59932f2c4959dc31eee5cb6562d9beee4a9f4420d47a2f2c4e54bd74d53f2dd8"
+      "sha256": "0afe8c286f2389567a45cbe6fe1f7944ab8950b6694e43a49c055324a6561bd4"
     },
     {
       "path": "dist/cli.js",
-      "sha256": "f3c68dce89cd5e98a9a4c521878c5bd4b317a68425d38dd2384818d00b66eed2"
+      "sha256": "6be95957371430e024ee90485c586a717a8d81153bf156b4fca317e561e88bb8"
     },
     {
       "path": "dist/core/output/command.js",
@@ -47,19 +47,19 @@
     },
     {
       "path": "dist/core/transport/mutate-ws.js",
-      "sha256": "5458424399191cba6a7be32bf1854a45bca48dbda8dfd7b6851604bef6d46249"
+      "sha256": "ef8b41a610ddf6715c67a1e648cce7d9e337f8d8d1869e6cda154985ad19c1c6"
     },
     {
       "path": "dist/core/writes/coordinator.js",
-      "sha256": "6ed52f36ed88cc2285bf775f8433cf65e51dc754704fdb6e1650378c7a1a858c"
+      "sha256": "922a262ddd0daf9c402c2fad442da1bc7d0f14c57b1bd230973be4d70866952c"
     },
     {
       "path": "dist/core/writes/journal.js",
-      "sha256": "90184cd81ec82f6f970b1e6494bd046f7d33215df7956f93bd7296033085ad82"
+      "sha256": "e111018e318f7bc26e46b05342b30b19f3257eec469d8abed0b93210fe50e337"
     },
     {
       "path": "dist/core/writes/passthrough.js",
-      "sha256": "ef913c3167d45228cdf2ca77f78c1dce97fe1c400588685939e6115f7f98ee1a"
+      "sha256": "fe5c1663bdf1a973f92424a083d561035d18e283febf40e873e0431fa53985cd"
     },
     {
       "path": "dist/features/core/commands.js",
@@ -107,7 +107,7 @@
     },
     {
       "path": "dist/features/raw/commands.js",
-      "sha256": "41dae317f72250f6a3fc852ca96be87faf62232f4a6447c799b58935865b1833"
+      "sha256": "5ef0e71da4db3caff3c12deca5911b8889cbfb1c02ccd9bf7519ddbf704ec452"
     }
   ],
   "credentialSchema": {
