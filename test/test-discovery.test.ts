@@ -53,8 +53,11 @@ describe('synthetic command selection', () => {
 
   afterAll(() => rmSync(tree, { recursive: true, force: true }))
 
-  it('selects the selected file of each command, including the one only pnpm test runs, in a synthetic tree', () => {
-    for (const file of ['gate-selected.test.ts', 'full-selected.test.ts', 'test-selected.test.ts']) expect(synthetic.has(file)).toBe(true)
+  it('reports a file run only by pnpm test as unrun', () => {
+    for (const file of ['gate-selected.test.ts', 'full-selected.test.ts']) expect(synthetic.has(file)).toBe(true)
+    expect(discoveryFailures({ files: ['test-selected.test.ts'], gateSelects: path => synthetic.has(path), referenceText: '' })).toEqual([
+      'test-selected.test.ts: not selected by pnpm test:gate or pnpm test:full',
+    ])
   })
 
   it('flags exactly the unselected file of each command in a synthetic tree whatever the repository selects', () => {
@@ -62,6 +65,7 @@ describe('synthetic command selection', () => {
     expect(failures).toEqual([
       'gate-unselected.test.ts: not selected by pnpm test:gate or pnpm test:full',
       'full-unselected.test.ts: not selected by pnpm test:gate or pnpm test:full',
+      'test-selected.test.ts: not selected by pnpm test:gate or pnpm test:full',
       'test-unselected.test.ts: not selected by pnpm test:gate or pnpm test:full',
     ])
   })
