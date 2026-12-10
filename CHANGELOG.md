@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.0.66](https://github.com/knowttl/artium-axi/compare/v0.0.65...v0.0.66) (2026-12-10)
+
+
+### Features
+
+* add a host updater that deploys each release by digest ([#706](https://github.com/knowttl/artium-axi/issues/706)) ([7f1a6c7](https://github.com/knowttl/artium-axi/commit/7f1a6c710da67a788c2106155cf9f20118336a1d))
+* **ha:** pin @knowttl/ha-axi 0.1.0-alpha.7 ([#705](https://github.com/knowttl/artium-axi/issues/705)) ([43d118e](https://github.com/knowttl/artium-axi/commit/43d118eae436495285f8b4e72cd3dc39bb2f9f9b))
+* read tool secrets from named Azure Key Vaults ([#707](https://github.com/knowttl/artium-axi/issues/707)) ([5e361ec](https://github.com/knowttl/artium-axi/commit/5e361ec5231cb47e3ac1ed1eb925064cb290629e))
+
+
+### Bug Fixes
+
+* **account:** deliver created tokens directly to the dialog ([#671](https://github.com/knowttl/artium-axi/issues/671)) ([f6516d7](https://github.com/knowttl/artium-axi/commit/f6516d7bdf5141c0fd46c49b879a6ec2f116d63f))
+* **admin:** publish rebuilt font files atomically ([#684](https://github.com/knowttl/artium-axi/issues/684)) ([1c3dc10](https://github.com/knowttl/artium-axi/commit/1c3dc10a077ea64352412b59bc02e7cb0a4209e0))
+* **admin:** settle displaced reauthentication requests ([#675](https://github.com/knowttl/artium-axi/issues/675)) ([ca855a8](https://github.com/knowttl/artium-axi/commit/ca855a8f3d0bf618fb675f327a86155ddc194b62))
+* **auth:** notify the opener from the SSO confirmation callback ([#678](https://github.com/knowttl/artium-axi/issues/678)) ([9ecdfa8](https://github.com/knowttl/artium-axi/commit/9ecdfa86be4295c80963be73179ea23d1f0dbe9c))
+* **health:** preserve runtime TLS diagnostic codes ([#682](https://github.com/knowttl/artium-axi/issues/682)) ([d679691](https://github.com/knowttl/artium-axi/commit/d679691e8f17d3c61d00ee203203f1794e3845a2))
+
 ## [0.0.65](https://github.com/knowttl/artium-axi/compare/v0.0.64...v0.0.65) (2026-12-04)
 
 
