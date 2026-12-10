@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -415,4 +415,33 @@ test('an upgrade after a restored rollback keeps the service on the restored vol
   assert.equal(await exitStatus(), 0)
   assert.equal(world.running, refOf(3))
   assert.equal(world.volume, restored)
+})
+
+test('an old Node reports the required version before loading the updater', () => {
+  const preload = path('old-node.cjs')
+  writeFileSync(preload, "Object.defineProperty(process, 'version', { value: 'v18.19.1' })")
+  const result = spawnSync(process.execPath, ['--require', preload, updater, '--config', path('update.env')], { encoding: 'utf8', timeout: 2000 })
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /^artium-axi-update:.*v18\.19\.1.*Node 24.*ARTIUM_UPDATE_NODE.*\n$/)
+})
+
+for (const [fault, message] of [['missing', /gh.*install/i], ['signed-out', /gh.*sign/i]]) {
+  test(`gh ${fault} stops before deployment`, slow, async () => {
+    if (fault === 'missing') writeFileSync(path('update.env'), `\nARTIUM_UPDATE_GH=${path('missing-gh')}\n`, { flag: 'a' })
+    else world.faults.add('signed-out')
+    const result = await start().finished
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, message)
+    assert.deepEqual(swaps(), [])
+  })
+}
+
+test('the configured gh path is used for checks and verification', slow, async () => {
+  const gh = path('custom-gh')
+  writeFileSync(gh, readFileSync(path('bin', 'gh')))
+  chmodSync(gh, 0o755)
+  rmSync(path('bin', 'gh'))
+  writeFileSync(path('update.env'), `\nARTIUM_UPDATE_GH=${gh}\n`, { flag: 'a' })
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, newRef)
 })
