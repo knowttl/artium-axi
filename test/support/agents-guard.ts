@@ -45,10 +45,10 @@ export function lineCount(text: string) {
   return text.endsWith('\n') ? lines - 1 : lines
 }
 
-export function budgetFailures(text: string) {
+export function budgetFailures(content: string | Buffer) {
   const failures: string[] = []
-  const bytes = Buffer.byteLength(text, 'utf8')
-  const lines = lineCount(text)
+  const bytes = Buffer.isBuffer(content) ? content.length : Buffer.byteLength(content, 'utf8')
+  const lines = lineCount(content.toString())
   if (bytes >= maxBytes) failures.push(`${bytes} bytes is not under ${maxBytes}`)
   if (lines >= maxLines) failures.push(`${lines} lines is not under ${maxLines}`)
   return failures

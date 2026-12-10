@@ -12,7 +12,8 @@ import {
   requiredPointers,
 } from './support/agents-guard.js'
 
-const agents = readFileSync(fileURLToPath(new URL('../AGENTS.md', import.meta.url)), 'utf8')
+const agentsBuffer = readFileSync(fileURLToPath(new URL('../AGENTS.md', import.meta.url)))
+const agents = agentsBuffer.toString('utf8')
 
 const literalTitles = [
   'Audit before editing.',
@@ -38,7 +39,7 @@ function bytesOf(size: number) {
 
 describe('root AGENTS.md budget', () => {
   it('stays strictly under 4096 bytes and under 25 lines', () => {
-    expect(budgetFailures(agents)).toEqual([])
+    expect(budgetFailures(agentsBuffer)).toEqual([])
   })
 
   it('accepts 4095 bytes and rejects 4096 bytes', () => {
@@ -51,7 +52,7 @@ describe('root AGENTS.md budget', () => {
     try {
       const file = join(dir, 'AGENTS.md')
       writeFileSync(file, Buffer.concat([Buffer.alloc(4094, 97), Buffer.from([0xff])]))
-      expect(budgetFailures(readFileSync(file, 'utf8'))).toEqual([])
+      expect(budgetFailures(readFileSync(file))).toEqual([])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
