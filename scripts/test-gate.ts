@@ -285,6 +285,7 @@ function selectGate(root: string, { base, fast, full }: { base?: string; fast?: 
     : [fast || full ? 'fast unit and contract suites' : 'full default Vitest suite']
   const checks: [string, ...string[]][] = [
     ...[...referenceChecks].map((script): [string, ...string[]] => ['node', script]),
+    ['pnpm', 'test:plan'],
     ['node', 'scripts/upstream-inventory.mjs'],
     ['node', 'scripts/mg-headless-schema.ts'],
   ]
@@ -297,6 +298,7 @@ function selectGate(root: string, { base, fast, full }: { base?: string; fast?: 
     )
   } else if (full) {
     checks.push(
+      ['pnpm', 'exec', 'vitest', 'run'],
       ['pnpm', 'lint'],
       ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
       ['pnpm', 'exec', 'vitest', 'run', ...securityTests],
