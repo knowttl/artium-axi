@@ -508,7 +508,7 @@ test('lint finishes before the vitest stage is launched', () => {
   const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: directory },
+    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: directory, ARTIUM_AXI_GATE_RECORDS: records },
   })
   expect(result.status, result.stdout + result.stderr).toBe(0)
   expect(readdirSync(records)).toHaveLength(1)
@@ -556,7 +556,7 @@ writeFileSync('sibling-finished', '')
   const result = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin` },
+    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, ARTIUM_AXI_GATE_RECORDS: records },
   })
   expect(result.status, result.stdout.slice(-1500) + result.stderr.slice(-1500)).toBe(23)
   expect(existsSync(join(directory, 'sibling-started'))).toBe(true)
@@ -569,7 +569,7 @@ writeFileSync('sibling-finished', '')
   const lintFailure = spawnSync(process.execPath, ['scripts/test-gate.ts'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin` },
+    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, ARTIUM_AXI_GATE_RECORDS: records },
   })
   expect(lintFailure.status, lintFailure.stdout.slice(-1500) + lintFailure.stderr.slice(-1500)).toBe(23)
   expect(existsSync(join(directory, 'lint-launched'))).toBe(true)
