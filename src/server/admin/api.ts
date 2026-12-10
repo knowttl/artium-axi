@@ -14,6 +14,7 @@ import { browserCookie } from '../auth/browser.js'
 import type { BrowserShell } from '../shell.js'
 import { registerToolAdmin, type ToolAdminOptions } from './tools.js'
 import { registerProviderAdmin } from './providers.js'
+import { registerKeyVaultAdmin } from './key-vaults.js'
 import { registerRoleRuleAdmin } from './role-rules.js'
 import { registerInvitationAdmin } from './invitations.js'
 import { registerSshAdmin } from './ssh.js'
@@ -48,6 +49,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
   registerSshAdmin(shell, db, audit, authorize, tools.sshHosts)
   registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
   registerRoleRuleAdmin(shell, db, audit, authorize)
+  registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults)
   registerInvitationAdmin(shell, db, audit, authorize)
 
   app.route({ method: adminAuditRoute.method, url: adminAuditRoute.path, handler: async request => {

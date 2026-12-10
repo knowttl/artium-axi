@@ -98,4 +98,5 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | TOO_MANY_CALLS | artium-axi | 429 | 1 | The concurrent call limit was reached. | Wait for an active call to finish. |
 | RUNNER_CLOSED | artium-axi | 503 | 1 | The runner is shutting down. | Wait for the server to become available. |
 | TEMP_UNAVAILABLE | artium-axi | 503 | 1 | The private call inputs could not be created. | Check temporary storage capacity and permissions. |
+| KEY_VAULT_FAILED | artium-axi | 502 | 1 | The Key Vault secret could not be read. | Run the Key Vault check for the named vault, then verify the secret name and the Key Vault Secrets User role. |
 | INTERNAL_ERROR | artium-axi | 500 | 1 | The server could not complete the request. | Contact the administrator with the request ID. |

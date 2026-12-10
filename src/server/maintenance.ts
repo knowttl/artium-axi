@@ -5,13 +5,21 @@ import { rotateKey } from './store/rotate-key.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
 import { recoverAdministrator } from './auth/recover-admin.js'
 import { backupStore, restoreStore } from './store/backup.js'
+import { keyVaultCommand, keyVaultHelp } from './key-vault-command.js'
+import { installTrustedCa, loadTrustedCa } from './trusted-ca.js'
 
 const args = process.argv.slice(2)
 const usage = 'artium-axi-server rotate-key --new-key-file <path>'
 const recoveryUsage = 'artium-axi-server recover-admin --username <username> --password-file <path>'
 try {
   if (args.length === 1 && args[0] === '--help') {
-    process.stdout.write(`description: Store maintenance\ncommands:\n  backup: Take a consistent online backup\n  restore: Restore offline into an empty new volume and invalidate saved sessions\n  rotate-key: Rotate the master key\n  recover-admin: Restore a local administrator and reset its password\nnext: Use artium-axi-server <command> --help.\n`)
+    process.stdout.write(`description: Store maintenance\ncommands:\n  backup: Take a consistent online backup\n  restore: Restore offline into an empty new volume and invalidate saved sessions\n  rotate-key: Rotate the master key\n  key-vault: Manage Azure Key Vaults that hold tool secrets\n  recover-admin: Restore a local administrator and reset its password\nnext: Use artium-axi-server <command> --help.\n`)
+  } else if (args[0] === 'key-vault') {
+    if (args.includes('--help')) process.stdout.write(keyVaultHelp)
+    else {
+      installTrustedCa(loadTrustedCa())
+      process.stdout.write(await keyVaultCommand(args.slice(1), resolve(process.env.ARTIUM_AXI_DATABASE_FILE ?? serverDefaults.database), new EnvironmentKeyProvider()))
+    }
   } else if (args[0] === 'backup' || args[0] === 'restore') {
     const command = args[0]
     const flag = command === 'backup' ? '--out' : '--from'

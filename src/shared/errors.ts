@@ -92,6 +92,7 @@ const definitions = {
   TOO_MANY_CALLS: { status: 429, message: 'The concurrent call limit was reached.', next: 'Wait for an active call to finish.' },
   RUNNER_CLOSED: { status: 503, message: 'The runner is shutting down.', next: 'Wait for the server to become available.' },
   TEMP_UNAVAILABLE: { status: 503, message: 'The private call inputs could not be created.', next: 'Check temporary storage capacity and permissions.' },
+  KEY_VAULT_FAILED: { status: 502, message: 'The Key Vault secret could not be read.', next: 'Run the Key Vault check for the named vault, then verify the secret name and the Key Vault Secrets User role.' },
   INTERNAL_ERROR: { status: 500, message: 'The server could not complete the request.', next: 'Contact the administrator with the request ID.' },
 } as const
 

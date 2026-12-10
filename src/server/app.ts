@@ -19,6 +19,7 @@ import { browserCookie, registerBrowser } from './auth/browser.js'
 import { recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { registerAdmin } from './admin/api.js'
 import { registerConfirmationGate } from './admin/confirmation.js'
+import type { KeyVaultSecrets } from './key-vault.js'
 import { registerOverviewPage } from './admin/overview.js'
 import { registerUsersPage } from './admin/users.js'
 import { registerRolesPages } from './admin/roles.js'
@@ -57,6 +58,7 @@ export interface AppOptions {
   db: Database.Database; audit: Audit; runner: Runner; resolver: IdentityResolver
   adapters: readonly Adapter<unknown>[]; environment?: NodeJS.ProcessEnv; credentialStore?: MutableCredentialStore
   providerCredentials?: ProviderCredentials; sshHosts?: SshHosts; sshExecution?: SshExecutionOptions
+  keyVaults?: KeyVaultSecrets
   ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
 }
 
@@ -396,7 +398,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       { requestId: request.id, clientAddress: request.ip }, Date.now(), token)
     return reply.code(204).send()
   })
-  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
   app.patch('/v1/admin/token-settings', async request => {
     const userId = authorizeAdmin(request)
     const input = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),

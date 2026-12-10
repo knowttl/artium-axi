@@ -20,7 +20,7 @@ function validateBackup(db: Database.Database, provider: KeyProvider): string {
     throw new ArtiumError('MASTER_KEY_INVALID')
   }
   for (const row of db.prepare('SELECT * FROM credentials').all() as EncryptedCredential[]) decryptCredential(row, key).fill(0)
-  for (const table of ['provider_credentials', 'ssh_credentials', 'ssh_execution_results']) {
+  for (const table of ['provider_credentials', 'ssh_credentials', 'ssh_execution_results', 'key_vaults']) {
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) {
       for (const row of db.prepare(`SELECT * FROM ${table}`).all() as EncryptedCredential[]) decryptCredential(row, key).fill(0)
     }
