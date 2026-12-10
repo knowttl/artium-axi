@@ -180,6 +180,8 @@ test('the published digest is attached to its release as the image record the ho
   const context = { needs: { 'release-please': { outputs: { tag_name: 'v1.2.3' } },
     'publish-image': { outputs: { digest: `sha256:${'a'.repeat(64)}`, revision: 'release-commit' } } } }
   const directory = mkdtempSync(join(process.cwd(), '.tmp-release-record-'))
+  const previousGh = process.env['BASH_FUNC_gh%%']
+  process.env['BASH_FUNC_gh%%'] = '() { echo injected >&2; return 1; }'
   try {
     writeFileSync(join(directory, 'gh'), '#!/bin/sh\necho "$@" > uploaded\n', { mode: 0o755 })
     const env = Object.fromEntries(['TAG', 'DIGEST', 'REVISION'].map(name => [name, evaluate(step.env![name]!, context)]))
@@ -190,6 +192,8 @@ test('the published digest is attached to its release as the image record the ho
       image: 'ghcr.io/knowttl/artium-axi', tag: 'v1.2.3', digest: `sha256:${'a'.repeat(64)}`, revision: 'release-commit' })
     expect(readFileSync(join(directory, 'uploaded'), 'utf8').trim()).toBe('release upload v1.2.3 image.json --repo knowttl/artium-axi --clobber')
   } finally {
+    if (previousGh === undefined) delete process.env['BASH_FUNC_gh%%']
+    else process.env['BASH_FUNC_gh%%'] = previousGh
     rmSync(directory, { recursive: true, force: true })
   }
 })
