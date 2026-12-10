@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { nonNegotiableTitles, requiredPointers, testQualitySentences } from './support/agents-guard.js'
 import { buildProofs, failureReportName, noHardCodedName, registrationName } from './support/guard-proofs.js'
@@ -64,4 +65,12 @@ describe('proof coverage of the guard tests themselves', () => {
     ]
     expect(expected.filter(name => !names.has(name))).toEqual([])
   })
+})
+
+it('proof for pnpm test exclusion targets the current selection and regression', () => {
+  const proof = buildProofs({ nonNegotiableTitles, testQualitySentences, requiredPointers })
+    .find(item => item.test === 'reports a file run only by pnpm test as unrun')
+  expect(proof).toBeDefined()
+  expect(proof?.apply).toMatchObject({ file: 'test/support/selection.ts', find: 'selectedByChecks(root, checks, scripts)', replace: "selectedByChecks(root, [...checks, ['pnpm', 'test']], scripts)" })
+  expect(readFileSync(proof && 'file' in proof.apply ? proof.apply.file : '', 'utf8')).toContain('selectedByChecks(root, checks, scripts)')
 })
