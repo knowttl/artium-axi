@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
@@ -42,6 +44,17 @@ describe('root AGENTS.md budget', () => {
   it('accepts 4095 bytes and rejects 4096 bytes', () => {
     expect(budgetFailures(bytesOf(4095))).toEqual([])
     expect(budgetFailures(bytesOf(4096))).not.toEqual([])
+  })
+
+  it('counts malformed UTF-8 by its original file bytes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agents-budget-'))
+    try {
+      const file = join(dir, 'AGENTS.md')
+      writeFileSync(file, Buffer.concat([Buffer.alloc(4094, 97), Buffer.from([0xff])]))
+      expect(budgetFailures(readFileSync(file, 'utf8'))).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('accepts 24 lines and rejects 25 lines', () => {
