@@ -186,7 +186,7 @@ test('the published digest is attached to its release as the image record the ho
     writeFileSync(join(directory, 'gh'), '#!/bin/sh\necho "$@" > uploaded\n', { mode: 0o755 })
     const env = Object.fromEntries(['TAG', 'DIGEST', 'REVISION'].map(name => [name, evaluate(step.env![name]!, context)]))
     const result = spawnSync('bash', ['-e', '-c', step.run!], { cwd: directory,
-      env: { ...process.env, ...env, GITHUB_REPOSITORY: 'knowttl/artium-axi', PATH: `${directory}:${process.env.PATH}` }, encoding: 'utf8' })
+      env: { ...env, GITHUB_REPOSITORY: 'knowttl/artium-axi', PATH: `${directory}:/usr/bin:/bin` }, encoding: 'utf8' })
     expect(result.status, result.stderr).toBe(0)
     expect(JSON.parse(readFileSync(join(directory, 'image.json'), 'utf8'))).toEqual({
       image: 'ghcr.io/knowttl/artium-axi', tag: 'v1.2.3', digest: `sha256:${'a'.repeat(64)}`, revision: 'release-commit' })
