@@ -508,9 +508,11 @@ test('lint finishes before the vitest stage is launched', () => {
   const result = spawnSync(process.execPath, ['scripts/test-gate.ts', '--fresh'], {
     cwd: directory,
     encoding: 'utf8',
-    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin` },
+    env: { PATH: `${join(directory, 'bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: directory },
   })
   expect(result.status, result.stdout + result.stderr).toBe(0)
+  expect(readdirSync(records)).toHaveLength(1)
+  expect(existsSync(join(directory, '.local/state/artium-axi/test-gate'))).toBe(false)
   const events: string[] = []
   let inStage = false
   for (const line of result.stdout.split('\n')) {
