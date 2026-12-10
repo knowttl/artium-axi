@@ -1124,7 +1124,7 @@ The [host updater](../scripts/host-update/update.mjs) deploys the latest publish
 It runs on that host and only makes outbound requests to the GitHub API and release assets, GHCR and the local server.
 It deploys without the manual rehearsal restore above, so use it only where the owner has approved unattended upgrades.
 
-The host needs Node 24 on the system path, Docker with Compose and Buildx, util-linux `flock`, and a GitHub CLI release that supports `gh attestation verify --source-digest`.
+The host needs Node 24, Docker with Compose and Buildx, util-linux `flock`, and a GitHub CLI release that supports `gh attestation verify --source-digest`.
 The updater runs as root, so authenticate `gh` and Docker for root as the verification commands above require.
 The Compose service must mount a named volume at `/data`, mount the master key as a file, listen on a loopback health URL and keep the database at the image's default path.
 
@@ -1139,11 +1139,22 @@ sudo systemctl daemon-reload
 ```
 
 For rootless Docker or user-namespace remapping, give the backup directory to the mapped host UID instead.
-Edit `/etc/artium-axi/update.env`, then run `sudo systemctl enable --now artium-axi-update.timer`.
+Edit `/etc/artium-axi/update.env` and set `ARTIUM_UPDATE_NODE` and `ARTIUM_UPDATE_GH` to absolute executable paths accessible to root.
+Before enabling the timer, check the configured executables as root:
+
+```sh
+sudo sh -c '. /etc/artium-axi/update.env; "$ARTIUM_UPDATE_NODE" --version; "$ARTIUM_UPDATE_NODE" -e "if (Number(process.versions.node.split('.')[0]) < 24) process.exit(1)" && "$ARTIUM_UPDATE_GH" attestation verify --help | grep -q -- --source-digest && "$ARTIUM_UPDATE_GH" auth status --hostname github.com' &&
+sudo systemctl enable --now artium-axi-update.timer
+```
+
+Alternatively, use `sudo systemctl edit artium-axi-update.service` to add a `[Service]` drop-in with an `ExecStart=` reset followed by an `ExecStart=` containing the absolute Node 24 path and updater arguments.
+Set `ARTIUM_UPDATE_GH` in `update.env` even when using a drop-in.
 The timer runs every 15 minutes; `sudo systemctl start artium-axi-update.service` runs once immediately.
 
 | Setting | Meaning |
 |---|---|
+| `ARTIUM_UPDATE_NODE` | Absolute path to Node 24 used by the service |
+| `ARTIUM_UPDATE_GH` | Absolute path to the authenticated GitHub CLI |
 | `ARTIUM_UPDATE_COMPOSE_DIR` | Required directory where `docker compose` manages the server |
 | `ARTIUM_UPDATE_SERVICE` | Required Compose service name |
 | `ARTIUM_UPDATE_HEALTH_URL` | Required `/health/ready` URL on the server |

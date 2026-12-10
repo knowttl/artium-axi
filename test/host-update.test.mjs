@@ -103,7 +103,9 @@ async function handle(request, response) {
     for await (const chunk of request) body += chunk
     const [command, ...args] = JSON.parse(body)
     world.calls.push([command, ...args])
-    const result = command === 'gh' ? { status: world.faults.has('attestation') ? 1 : 0 } : docker(args)
+    const result = command === 'gh' ? (args.includes('--help') ? { stdout: '--source-digest' } :
+      args[0] === 'auth' ? { status: world.faults.has('signed-out') ? 1 : 0 } :
+        { status: world.faults.has('attestation') ? 1 : 0 }) : docker(args)
     const hold = world.hold
     if (hold && args.slice(0, 2).join(' ').startsWith(hold.command)) {
       world.hold = undefined
@@ -147,6 +149,7 @@ fetch(process.env.FAKE_URL + '/exec', { method: 'POST', body: JSON.stringify(['$
   await new Promise(done => server.listen(0, '127.0.0.1', done))
   url = `http://127.0.0.1:${server.address().port}`
   writeFileSync(path('update.env'), [
+    `ARTIUM_UPDATE_GH=${path('bin', 'gh')}`,
     `ARTIUM_UPDATE_COMPOSE_DIR=${path('compose')}`,
     'ARTIUM_UPDATE_SERVICE=artium',
     `ARTIUM_UPDATE_HEALTH_URL=${url}/health/ready`,
@@ -208,7 +211,7 @@ test('a newer release is backed up while stopped, verified, pinned by digest and
   assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', digest: newDigest, previous_digest: oldDigest,
     result: 'deployed', key_id: '0123abcd', backup: path('backups', backups()[0]) })
   assert.ok(Date.parse(events()[0].finished_at) >= Date.parse(events()[0].started_at))
-  assert.deepEqual(world.calls.find(call => call[0] === 'gh'), ['gh', 'attestation', 'verify', `oci://${newRef}`, '--repo', repository,
+  assert.deepEqual(world.calls.find(call => call[0] === 'gh' && call[1] === 'attestation' && call[2] === 'verify' && !call.includes('--help')), ['gh', 'attestation', 'verify', `oci://${newRef}`, '--repo', repository,
     '--signer-workflow', `${repository}/.github/workflows/release-please.yml`, '--source-digest', commitOf(2)])
   const backup = world.calls.find(call => call.includes('backup'))
   assert.match(backup.join(' '), /--network none --read-only --tmpfs \/tmp --volumes-from container-1/)
