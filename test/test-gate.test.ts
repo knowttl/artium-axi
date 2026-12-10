@@ -163,7 +163,7 @@ const fullChecks: string[][] = [
 
 function runnableFixture(packageScripts: Record<string, string> = {}) {
   write('package.json', JSON.stringify({
-    scripts: { lint: 'node -e ""', 'test:packages': 'node -e ""', ...packageScripts },
+    scripts: { lint: 'node -e ""', 'test:packages': 'node -e ""', 'test:plan': 'node -e ""', ...packageScripts },
   }) + '\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
@@ -185,6 +185,7 @@ test('the fast plan retains quick security checks when acceptance inputs change'
   expect(result.tests).not.toContain('test/npm-package.test.ts')
   expect(result.checks).toEqual([
     ...fullChecks.slice(0, 3),
+    ['pnpm', 'test:plan'],
     ['node', 'scripts/tls-policy.ts'],
     ['node', 'scripts/flaky-test-patterns.ts'],
     ['node', 'scripts/scoped-pins.ts'],
@@ -196,7 +197,10 @@ test('the full plan keeps broad acceptance within the smoke suite', () => {
   expect(plan('--full').checks).toEqual([
     fullChecks[0],
     ['node', 'scripts/awx-parity.mjs'],
-    ...fullChecks.slice(1, 4),
+    ...fullChecks.slice(1, 3),
+    ['pnpm', 'test:plan'],
+    ['pnpm', 'exec', 'vitest', 'run'],
+    fullChecks[3],
     ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
     ['pnpm', 'exec', 'vitest', 'run', ...securityTests],
     ['pnpm', 'exec', 'vitest', 'run', 'test/test-gate.test.ts', '-t', 'full acceptance times out'],
@@ -1079,7 +1083,7 @@ test('running test:gate with an unusable lock path exits non-zero and names the 
 
 test('the fast merge gate finishes while the host lock is held', async () => {
   const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'))
-  write('package.json', JSON.stringify({ scripts: { 'test:gate': scripts['test:gate'] } }))
+  write('package.json', JSON.stringify({ scripts: { 'test:gate': scripts['test:gate'], 'test:plan': 'node -e ""' } }))
   for (const file of ['upstream-inventory.mjs', 'mg-headless-schema.ts', 'tls-policy.ts', 'flaky-test-patterns.ts', 'scoped-pins.ts']) {
     write(`scripts/${file}`, 'export {}\n')
   }
