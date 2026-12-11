@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import skill from '../../skill/artium-axi/SKILL.md'
 import { ArtiumError } from '../shared/errors.js'
-import { skillsResponseSchema, toolSchema } from '../shared/api.js'
+import { skillsResponseSchema, toolSchema } from '../shared/cli-api.js'
 import { Client } from './http.js'
 import { encode } from '@toon-format/toon'
 

@@ -1,6 +1,6 @@
 import { toolManifests as manifests } from '../shared/tool-manifests.js'
 import type { z } from 'zod'
-import { meResponseSchema, toolsResponseSchema } from '../shared/api.js'
+import { meResponseSchema, toolsResponseSchema } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { rewriteDiscoveryHelp } from './rewrite.js'
 

@@ -21,37 +21,39 @@ import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
 import kubernetes from '../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import ha from '../../tools/inventories/ha-axi.json' with { type: 'json' }
 
-const managedFlags: Record<string, string[]> = {
-  'kubernetes-axi': kubernetes.adapterBoundary.unsafeOverrides,
-  'technitium-axi': technitium.adapterBoundary.unsafeOverrides,
-  'ha-axi': ha.adapterBoundary.unsafeOverrides,
-  'shodan-axi': shodan.adapterBoundary.unsafeOverrides,
-  'gitea-axi': gitea.adapterBoundary.unsafeOverrides,
-  'unifi-axi': unifi.adapterBoundary.unsafeOverrides,
-  'proxmox-axi': proxmox.adapterBoundary.unsafeOverrides,
-  'beyondtrust-axi': beyondtrust.adapterBoundary.unsafeOverrides,
-  'gh-axi': gh.adapterBoundary.unsafeOverrides,
-  'checkpoint-axi': checkpoint.adapterBoundary.unsafeOverrides,
-  'hybrid-axi': hybrid.adapterBoundary.unsafeOverrides,
-  'tenable-axi': tenable.adapterBoundary.unsafeOverrides,
-  'awx-axi': awx.adapterBoundary.unsafeOverrides,
-  'falcon-axi': falcon.unsafeOverrides,
-  'vectra-axi': vectra.adapterBoundary.unsafeOverrides,
-  'az-axi': az.adapterBoundary.unsafeOverrides,
-  'mg-axi': mg.adapterBoundary.unsafeOverrides,
-  'ldap-axi': ldap.adapterBoundary.unsafeOverrides,
-  'ado-axi': ado.adapterBoundary.unsafeOverrides,
+const managedFlagLoaders: Record<string, () => string[]> = {
+  'kubernetes-axi': () => kubernetes.adapterBoundary.unsafeOverrides,
+  'technitium-axi': () => technitium.adapterBoundary.unsafeOverrides,
+  'ha-axi': () => ha.adapterBoundary.unsafeOverrides,
+  'shodan-axi': () => shodan.adapterBoundary.unsafeOverrides,
+  'gitea-axi': () => gitea.adapterBoundary.unsafeOverrides,
+  'unifi-axi': () => unifi.adapterBoundary.unsafeOverrides,
+  'proxmox-axi': () => proxmox.adapterBoundary.unsafeOverrides,
+  'beyondtrust-axi': () => beyondtrust.adapterBoundary.unsafeOverrides,
+  'gh-axi': () => gh.adapterBoundary.unsafeOverrides,
+  'checkpoint-axi': () => checkpoint.adapterBoundary.unsafeOverrides,
+  'hybrid-axi': () => hybrid.adapterBoundary.unsafeOverrides,
+  'tenable-axi': () => tenable.adapterBoundary.unsafeOverrides,
+  'awx-axi': () => awx.adapterBoundary.unsafeOverrides,
+  'falcon-axi': () => falcon.unsafeOverrides,
+  'vectra-axi': () => vectra.adapterBoundary.unsafeOverrides,
+  'az-axi': () => az.adapterBoundary.unsafeOverrides,
+  'mg-axi': () => mg.adapterBoundary.unsafeOverrides,
+  'ldap-axi': () => ldap.adapterBoundary.unsafeOverrides,
+  'ado-axi': () => ado.adapterBoundary.unsafeOverrides,
 }
+const managedFlagsFor = (tool: string): string[] | undefined => managedFlagLoaders[tool]?.()
 
 // An inline item shares its list so the whole `help[N]: a,b,c` line can be rebuilt when items change or disappear.
 type Span = { start: number, raw: string, value: string, quoted: boolean, list?: { countStart: number, end: number } }
 type Help = { spans: Span[], field?: { start: number, end: number, array: boolean }, document: { code?: unknown, error?: { code?: unknown }, description?: unknown, commands?: unknown } }
 const ldapHelp = /^(?:Read Active Directory and LDAPv3 directories\.|(?:entry (?:search|show)|auth status) |Usage: (?:artium-axi )?ldap-axi )/m
-const ldapCommands = ldap.commands.filter(route => route.command !== 'home').map(route => route.command)
+let cachedLdapCommands: string[] | undefined
+const ldapCommands = () => cachedLdapCommands ??= ldap.commands.filter(route => route.command !== 'home').map(route => route.command)
 const ldapCredentialGuidance = 'Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.'
 
 export function rewriteDiscoveryHelp(help: string | typeof vectra.discovery.help, tool: string): string {
-  const flags = managedFlags[tool]
+  const flags = managedFlagsFor(tool)!
   if (typeof help === 'string') return hostedHelp(help, tool, flags, true)
   return JSON.stringify({
     ...help,
@@ -208,7 +210,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       help: [awx.discovery.help] }) + '\n'
   }
   if (tool === 'awx-axi' && /^(?:auth: authenticate against the controller\nusage: awx-axi auth |usage: awx-axi doctor(?: |\n))/.test(output)) {
-    return hostedHelp(`awx-axi ${output.startsWith('auth:') ? 'auth status' : 'doctor'}\n`, tool, managedFlags[tool], true)
+    return hostedHelp(`awx-axi ${output.startsWith('auth:') ? 'auth status' : 'doctor'}\n`, tool, managedFlagsFor(tool)!, true)
   }
   const awxGroup = tool === 'awx-axi' && /^([a-z-]+): [^\n]+\n\nSubcommands:\n/.exec(output)?.[1]
   if (awxGroup && awx.discovery.commands.includes(awxGroup)) {
@@ -217,7 +219,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
         `artium-axi awx-axi ${route.command}${route.positionals.names.map(name => ` ${name}`).join('')}`),
       help: ['Run a command with --help for its flags.', awx.discovery.help] }) + '\n'
   }
-  const flags = managedFlags[tool]
+  const flags = managedFlagsFor(tool)
   if (!flags) return output
   const executable = new RegExp(`^(?:artium-axi |npx -y @knowttl/)?${tool}(?=\\s|$)`)
   if (executable.test(output.replace(/^[ \t]*(?:(?:Command|Native operation|Examples|Usage): )?/, ''))
@@ -241,7 +243,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
     }
     if (tool === 'ldap-axi' && parsed.document.description === 'Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)'
       && Array.isArray(parsed.document.commands) && parsed.spans.length) {
-      const home = { ...parsed.document, commands: parsed.document.commands.filter(command => ldapCommands.includes(command)),
+      const home = { ...parsed.document, commands: parsed.document.commands.filter(command => ldapCommands().includes(command)),
         help: [...parsed.spans.map(span => span.value).filter(value => !/^(?:Authentication auto selects|Set LDAP_AXI_URL)/.test(value)
           && value !== ldapCredentialGuidance), ldapCredentialGuidance] }
       output = (json ? JSON.stringify(home) : encode(home)) + '\n'
@@ -352,11 +354,12 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
 function managedFlagRanges(command: string, tool: string): [number, number][] {
   const tokens = [...command.matchAll(/(?:[^\s;'"`]+|'[^']*'|"(?:\\.|[^"\\])*")+|;/g)]
   const ranges: [number, number][] = []
+  const flags = managedFlagsFor(tool) ?? []
   for (let index = 1; index < tokens.length; index++) {
     const token = tokens[index]
     if (token[0] === '--') break
     const name = token[0].split('=')[0].slice(2)
-    if (!token[0].startsWith('--') || !managedFlags[tool].includes(name)) continue
+    if (!token[0].startsWith('--') || !flags.includes(name)) continue
     const boolean = tool === 'falcon-axi' && falcon.commands.some(command => (command.flags as Record<string, string | undefined>)[name] === 'boolean')
       || tool === 'ldap-axi' && ldap.commands.some(command => (command.flags as Record<string, string | undefined>)[name] === 'boolean')
     const last = token[0].includes('=') || boolean ? token : tokens[++index]
@@ -466,7 +469,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
   }
   if (tool === 'ldap-axi' && commands && ldapHelp.test(help)) {
     help = help.replace(/^(?:Authentication defaults to auto|Use --auth simple|Select configuration with|The URL scheme selects the GSSAPI transport|Use --tls-max-version)[^\r\n]*(?:\r?\n|$)/gm, '')
-      .replace(/^Commands: [^\r\n]*/m, `Commands: ${ldapCommands.join(', ')}`)
+      .replace(/^Commands: [^\r\n]*/m, `Commands: ${ldapCommands().join(', ')}`)
       .replace(/^(entry (?:search|show)|auth status) /, 'Usage: ldap-axi $1 ')
       .replace(/^Example: /gm, 'Examples: ')
     if (!help.includes(ldapCredentialGuidance)) help = help.trimEnd() + '\n' + ldapCredentialGuidance + '\n'

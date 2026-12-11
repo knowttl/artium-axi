@@ -1,4 +1,4 @@
-import { meResponseSchema, toolsResponseSchema } from '../shared/api.js'
+import { meResponseSchema, toolsResponseSchema } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { Client } from './http.js'
 import { sessionExpiryView } from './views.js'

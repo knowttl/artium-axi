@@ -2,7 +2,10 @@ import inventory from '../../tools/inventories/technitium-axi.json' with { type:
 import { ArtiumError } from './errors.js'
 import type { RunInput } from './api.js'
 
-export const technitiumSecretNames = new Set([...inventory.writeContracts.flatMap(contract => contract.secrets), 'sharedSecret', 'proxyPassword'])
+let secretNames: ReadonlySet<string> | undefined
+export function technitiumSecretNames(): ReadonlySet<string> {
+  return secretNames ??= new Set([...inventory.writeContracts.flatMap(contract => contract.secrets), 'sharedSecret', 'proxyPassword'])
+}
 export const technitiumObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 export interface TechnitiumInput {
   parameters: Record<string, unknown>
@@ -44,7 +47,7 @@ export function technitiumInput(operation: string, name: string, input: RunInput
   }
   const visit = (node: unknown, key = '', depth = 0): void => {
     if (depth > 24) throw new ArtiumError('INVALID_INPUT')
-    if (technitiumSecretNames.has(key)) {
+    if (technitiumSecretNames().has(key)) {
       if (!technitiumObject(node) || Object.keys(node).join(',') !== 'env' || typeof node.env !== 'string'
         || !Object.hasOwn(secrets, node.env)) throw new ArtiumError('FLAG_BLOCKED')
       used.add(node.env)

@@ -1,4 +1,3 @@
-import { emitKeypressEvents } from 'node:readline'
 import { ArtiumError } from '../shared/errors.js'
 
 export async function readPassword(stdin: boolean, environmentVariable?: string): Promise<string> {
@@ -10,6 +9,7 @@ export async function readPassword(stdin: boolean, environmentVariable?: string)
   }
   if (environmentVariable && process.env[environmentVariable] !== undefined) return process.env[environmentVariable]!
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new ArtiumError('INVALID_INPUT', 'A password source is required.', 'Use --password-stdin or the documented password environment variable.')
+  const { emitKeypressEvents } = process.getBuiltinModule('node:readline')
   emitKeypressEvents(process.stdin)
   process.stdin.setRawMode(true)
   process.stdin.resume()
