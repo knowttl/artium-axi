@@ -353,8 +353,8 @@ describe('admin surface and tool calls', () => {
       const headers: Record<string, string> = { authorization: 'Bearer ' + login.json().accessToken }
       headers['x-artium-reauth-ticket'] = (await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })).json().ticket
       const bodies: string[] = []
-      const send = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object) => {
-        const response = await app.inject({ method, url: path, headers, payload })
+      const send = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object, extraHeaders?: Record<string, string>) => {
+        const response = await app.inject({ method, url: path, headers: { ...headers, ...extraHeaders }, payload })
         bodies.push(response.body)
         return response
       }
@@ -380,7 +380,7 @@ describe('admin surface and tool calls', () => {
       expect(page.statusCode).toBe(200)
       expect(page.body).toContain(url)
       bodies.push(page.body)
-      expect((await send('DELETE', '/v1/admin/key-vaults/main', { expectedRevision: 1 })).json()).toEqual({ removed: true })
+      expect((await send('DELETE', '/v1/admin/key-vaults/main', { expectedRevision: 1 }, { 'x-artium-confirm-name': 'main' })).json()).toEqual({ removed: true })
       const everything = bodies.join('') + logged.join('') + JSON.stringify(db.prepare('SELECT * FROM audit').all())
       expect(everything).not.toContain(clientSecret)
       expect(everything).not.toContain(fetched)

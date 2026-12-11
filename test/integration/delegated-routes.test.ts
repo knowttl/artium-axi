@@ -76,7 +76,7 @@ classify('GET', `/v1/admin/tools/:tool/instances /v1/admin/tools/:tool/instances
 classify('POST', `/v1/admin/tools/:tool/instances /v1/admin/tools/:tool/instances/:name/test
   /v1/admin/tools/:tool/instances/:name/certificates/inspect /v1/admin/tools/:tool/instances/:name/certificates/trust`, 'denied')
 classify('POST', '/v1/admin/tools/:tool/instances/:name/certificates/use-name', 'denied')
-classify('GET', '/admin/settings/key-vaults /v1/admin/key-vaults', 'denied')
+classify('GET', '/admin/settings/key-vaults /v1/admin/key-vaults /v1/admin/overview', 'denied')
 classify('PUT', '/v1/admin/key-vaults', 'denied')
 classify('POST', '/v1/admin/key-vaults/:name/check', 'denied')
 classify('DELETE', '/v1/admin/key-vaults/:name', 'denied')

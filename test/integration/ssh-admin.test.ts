@@ -52,7 +52,12 @@ test('administrators can discover the dedicated SSH configuration', async () => 
   expect(response.json()).toEqual({ hosts: [], bindings: [], grants: [] })
 })
 
-const post = (path: string, payload: Record<string, unknown>, proof = headers) => app.inject({ method: 'POST', url: `/v1/admin/ssh/${path}`, headers: proof, payload })
+const post = (path: string, payload: Record<string, unknown>, proof = headers) => app.inject({
+  method: 'POST', url: `/v1/admin/ssh/${path}`,
+  headers: (path === 'host-delete' || path === 'credential-delete') && typeof payload.id === 'string'
+    ? { ...proof, 'x-artium-confirm-name': payload.id } : proof,
+  payload,
+})
 async function save(path: string, payload: Record<string, unknown>) {
   const response = await post(path, payload)
   expect(response.statusCode, response.body).toBe(200)

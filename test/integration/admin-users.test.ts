@@ -134,8 +134,11 @@ test.each([false, true])('bearer password confirmation obeys break-glass policy,
 })
 
 function request(method: string, path: string, body?: unknown, proof = headers, address = url) {
-  const { 'content-type': _contentType, ...withoutContentType } = proof
-  return fetch(`${address}/v1/admin/users${path}`, { method, headers: body === undefined ? withoutContentType : proof,
+  const archiveMatch = method === 'POST' ? /^\/([^/]+)\/archive$/.exec(path) : null
+  const confirmName = archiveMatch ? (db.prepare('SELECT username FROM users WHERE id = ?').get(archiveMatch[1]) as { username: string } | undefined)?.username : undefined
+  const withConfirm = confirmName ? { ...proof, 'x-artium-confirm-name': confirmName } : proof
+  const { 'content-type': _contentType, ...withoutContentType } = withConfirm
+  return fetch(`${address}/v1/admin/users${path}`, { method, headers: body === undefined ? withoutContentType : withConfirm,
     body: body === undefined ? undefined : JSON.stringify(body) })
 }
 
@@ -858,10 +861,10 @@ test('role members include disabled users and page independently of the role lis
 })
 
 test('role deletion refuses members and stale revisions then removes an empty role and its grants with audit', async () => {
-  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 }), 'INVALID_INPUT')
+  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }), 'INVALID_INPUT')
   db.exec("DELETE FROM user_roles WHERE role_id = 'synthetic-role'")
-  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 2 }), 'REVISION_CONFLICT')
-  const deleted = await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 })
+  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 2 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }), 'REVISION_CONFLICT')
+  const deleted = await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' })
   expect(deleted.status).toBe(200)
   expect(adminRoleRoutes.delete.response.parse(await deleted.json())).toEqual({ id: 'synthetic-role', deleted: true })
   expect(db.prepare("SELECT * FROM role_tools WHERE role_id = 'synthetic-role'").all()).toEqual([])
@@ -875,7 +878,7 @@ test('role deletion rolls back the role and grants when audit cannot be saved', 
   const role = db.prepare("SELECT * FROM roles WHERE id = 'synthetic-role'").get()
   const grants = db.prepare("SELECT * FROM role_tools WHERE role_id = 'synthetic-role' ORDER BY tool").all()
   db.exec("CREATE TRIGGER fail_admin BEFORE INSERT ON audit WHEN NEW.event = 'admin-change' BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
-  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 }), 'AUDIT_UNAVAILABLE')
+  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }), 'AUDIT_UNAVAILABLE')
   expect(db.prepare("SELECT * FROM roles WHERE id = 'synthetic-role'").get()).toEqual(role)
   expect(db.prepare("SELECT * FROM role_tools WHERE role_id = 'synthetic-role' ORDER BY tool").all()).toEqual(grants)
 })

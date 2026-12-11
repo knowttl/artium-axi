@@ -156,7 +156,7 @@ test('creation selects a named instance when multiple instances are granted', as
   const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })
   expect(reauth.statusCode, reauth.body).toBe(200)
   const removed = await app.inject({ method: 'DELETE', url: '/v1/admin/tools/kubernetes-axi/instances/lab',
-    headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: { expectedId: lab.id, expectedRevision: lab.revision } })
+    headers: { ...headers, 'x-artium-reauth-ticket': reauth.json().ticket, 'x-artium-confirm-name': 'lab' }, payload: { expectedId: lab.id, expectedRevision: lab.revision } })
   expect(removed.statusCode, removed.body).toBe(200)
   expect((await app.inject({ url: `${prefix}/${workspace.json().id}`, headers })).statusCode).toBe(404)
   expect((await app.inject({ url: `/v1/tools/kubernetes-axi/sessions/${session.json().id}`, headers })).statusCode).toBe(404)

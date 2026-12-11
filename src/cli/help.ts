@@ -52,10 +52,6 @@ const commands = {
   passwd: { usage: 'artium-axi passwd [--password-stdin|--password-file <path>]', purpose: 'Change your password, then sign in again.',
     flags: ['--password-stdin (default false; otherwise a terminal prompt; current password uses ARTIUM_AXI_CURRENT_PASSWORD or a terminal prompt)', '--password-file <path> (read new password from a private 0600 file)'],
     example: 'artium-axi passwd --password-stdin' },
-  admin: { usage: 'artium-axi admin [overview|reauth|users|roles] [options]', purpose: 'Administer Artium users, roles, and settings through audited APIs.',
-    flags: ['--help (show admin command help)', '--json (emit JSON output)'], example: 'artium-axi admin' },
-  account: { usage: 'artium-axi account sessions list|revoke|revoke-all [options]', purpose: 'Inspect and revoke your own active Artium sessions.',
-    flags: ['--help (show account command help)', '--json (emit JSON output)'], example: 'artium-axi account sessions list' },
   logout: { usage: 'artium-axi logout', purpose: 'Remove local tokens and revoke the server session.', flags: [], example: 'artium-axi logout' },
   doctor: { usage: 'artium-axi doctor', purpose: 'Check the server, certificate, token, CLI version and cached tool health.', flags: [], example: 'artium-axi doctor' },
   update: { usage: 'artium-axi update', purpose: 'Download and verify the server’s client, replace this file and keep a .bak backup. npm installations must use npm install -g @knowttl/artium-axi.', flags: [], example: 'artium-axi update' },
@@ -111,6 +107,10 @@ const commands = {
     flags: ['Native passthrough writes such as native -- patch and native -- delete --raw=<route> are sent directly without preview. They require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Native writes take no file or stdin input. Guarded writes default off. With administrator permission, use prepare -- <mutation>, preview <request-key>, then confirm <request-key> --digest <exact-digest>. Saved requests bind your sign-in family and credential revision; inspect native partial or uncertain results without replaying mutations. Bulk deletion additionally requires administrator collectionDelete=true. server-dry-run -- <mutation> explicitly requests dryRun=All. Issuing CA trust is supported; saved leaf pins are unavailable. Use owned workspace and session commands for staged files, bounded execution/copy, logs and watches. Every session kind needs an explicit caller grant; mutations additionally need Allow writes. Use explicitly granted port-forward sessions with tunnel for loopback listeners. Service-account tokens additionally require administrator acquireCredential=true; credential --credential-fd delivers them once to a private pipe. Interactive execution is unavailable.'], example: 'artium-axi kubernetes-axi get pods' },
   'ssh-axi': { usage: 'artium-axi ssh-axi [<args>]', purpose: 'Discover granted SSH hosts and run confirmed managed commands.',
     flags: ['Use host list, host show <host> and doctor <host> for reads. Execution requires a writable host and caller grants, not administrator Allow writes: exec <host> --command <text> --confirm [--sudo] [--detach] [--connection <id>]. Recover with execution show [<id> | --request-key <key>] [--full]; without a selector it uses the private receipt saved before submission. Use execution list or execution cancel <id> --confirm. Use connection open/list/show/set/close for owned reusable transports; no automatic reconnection or replay. Output samples are limited to 8192 bytes per stream. Administrators inspect and export metadata at /admin/ssh/audit.'], example: 'artium-axi ssh-axi host list' },
+  admin: { usage: 'artium-axi admin [overview|reauth|users|roles] [options]', purpose: 'Administer Artium users, roles, and settings through audited APIs.',
+    flags: ['--help (show admin command help)', '--json (emit JSON output)'], example: 'artium-axi admin' },
+  account: { usage: 'artium-axi account sessions list|revoke|revoke-all [options]', purpose: 'Inspect and revoke your own active Artium sessions.',
+    flags: ['--help (show account command help)', '--json (emit JSON output)'], example: 'artium-axi account sessions list' },
 } as const
 
 export type HelpCommand = keyof typeof commands

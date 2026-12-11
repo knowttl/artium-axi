@@ -903,7 +903,7 @@ describe('delegated tokens with in-memory auth rate limits', () => {
     expect(secondLogin.code).toBe(0)
     expect((secondLogin.stdout + secondLogin.stderr + secondLogin.argv.join(' ')).includes(token)).toBe(false)
     expect((await cli(['falcon-axi', 'detection', 'list'], '', 'agent')).code).toBe(0)
-    const revoke = await app.inject({ method: 'POST', url: '/v1/admin/tokens/revoke-all', headers: adminHeaders })
+    const revoke = await app.inject({ method: 'POST', url: '/v1/admin/tokens/revoke-all', headers: { ...adminHeaders, 'x-artium-confirm-name': 'revoke-all' } })
     expect(revoke.statusCode).toBe(204)
     expect((await cli(['falcon-axi', 'detection', 'list'], '', 'agent')).stdout).toContain('TOKEN_INVALID')
     expect((await cli(['login', '--token-stdin'], `${token}\n`, 'other')).code).toBe(1)

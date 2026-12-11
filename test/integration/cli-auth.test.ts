@@ -116,7 +116,8 @@ test.each(['session', 'all', 'archive'])('administrator %s revocation ends a bun
   expect(listing.json().sessions[0].kind).toBe('cli')
   const path = action === 'archive' ? '/archive' : action === 'all' ? '/sessions/revoke' : '/sessions/' + listing.json().sessions[0].id + '/revoke'
   const response = await app.inject({ method: 'POST', url: '/v1/admin/users/synthetic-development-user' + path,
-    headers: authorization, payload: action === 'archive' ? { expectedRevision: 1 } : {} })
+    headers: action === 'archive' ? { ...authorization, 'x-artium-confirm-name': 'synthetic-user' } : authorization,
+    payload: action === 'archive' ? { expectedRevision: 1 } : {} })
   expect(response.statusCode).toBe(200)
   expect(await sessionCli(['whoami'])).toMatchObject({ code: 1, stdout: expect.stringContaining('TOKEN_INVALID') })
 })

@@ -602,7 +602,7 @@ test('invitation lists paginate without losing retained records', async () => {
 test('invitation role references prevent deleting a role even when it has no members', async () => {
   await invite()
   db.exec('DELETE FROM user_roles')
-  const response = await app.inject({ method: 'DELETE', url: '/v1/admin/roles/synthetic-role', headers, payload: { expectedRevision: 1 } })
+  const response = await app.inject({ method: 'DELETE', url: '/v1/admin/roles/synthetic-role', headers: { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }, payload: { expectedRevision: 1 } })
   expect(response.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'This role is retained by an invitation.' } })
   expect(db.prepare('SELECT role_id FROM invitation_roles').all()).toEqual([{ role_id: 'synthetic-role' }])
 })
@@ -750,7 +750,7 @@ test('rule create, edit and remove are audited without enabling providers or cha
   expect(list.json().rules).toEqual([edited.json()])
   const other = await create()
   expect((await app.inject({ method: 'GET', url: rulesBase + '?providerId=' + other.id, headers })).json()).toEqual({ rules: [] })
-  const removed = await app.inject({ method: 'DELETE', url: rulesBase + '/' + rule.id, headers, payload: { expectedRevision: 2 } })
+  const removed = await app.inject({ method: 'DELETE', url: rulesBase + '/' + rule.id, headers: { ...headers, 'x-artium-confirm-name': 'Artium.Analysts' }, payload: { expectedRevision: 2 } })
   expect(removed.json()).toEqual({ id: rule.id, deleted: true })
   expect((await app.inject({ method: 'GET', url: rulesBase + '?providerId=' + input.providerId, headers })).json()).toEqual({ rules: [] })
   expect(db.prepare('SELECT * FROM user_roles').all()).toEqual(grants)
@@ -786,7 +786,7 @@ test.each(['PATCH', 'DELETE'] as const)('stale %s of a rule preserves the curren
   expect((await app.inject({ method: 'PATCH', url, headers, payload: { ...input, value: 'Artium.Analysts', expectedRevision: 1 } })).statusCode).toBe(200)
   db.prepare('INSERT INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run('synthetic-development-user', input.roleId, rule.id)
   const grants = db.prepare('SELECT * FROM user_roles').all()
-  const response = await app.inject({ method, url, headers, payload: method === 'PATCH' ? { ...input, expectedRevision: 1 } : { expectedRevision: 1 } })
+  const response = await app.inject({ method, url, headers: method === 'DELETE' ? { ...headers, 'x-artium-confirm-name': 'Artium.Analysts' } : headers, payload: method === 'PATCH' ? { ...input, expectedRevision: 1 } : { expectedRevision: 1 } })
   expect(response.json()).toMatchObject({ error: { code: 'REVISION_CONFLICT' } })
   expect(db.prepare('SELECT value, revision FROM role_rules WHERE id = ?').get(rule.id)).toEqual({ value: 'Artium.Analysts', revision: 2 })
   expect(db.prepare("SELECT count(*) AS count FROM audit WHERE action LIKE '%role-rule'").get()).toEqual({ count: 2 })
@@ -815,7 +815,7 @@ test.each(['POST', 'PATCH', 'DELETE'] as const)('rule %s rolls back when audit c
   db.prepare('INSERT INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run('synthetic-development-user', input.roleId, rule.id)
   const grants = db.prepare('SELECT * FROM user_roles').all()
   db.exec("CREATE TRIGGER synthetic_rule_audit_failure BEFORE INSERT ON audit WHEN NEW.action LIKE '%role-rule' BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
-  const response = await app.inject({ method, url: rulesBase + (method === 'POST' ? '' : '/' + rule.id), headers,
+  const response = await app.inject({ method, url: rulesBase + (method === 'POST' ? '' : '/' + rule.id), headers: method === 'DELETE' ? { ...headers, 'x-artium-confirm-name': input.value } : headers,
     payload: method === 'DELETE' ? { expectedRevision: 1 } : { ...input, value: 'Artium.Other', ...(method === 'PATCH' ? { expectedRevision: 1 } : {}) } })
   expect(response.json()).toMatchObject({ error: { code: 'AUDIT_UNAVAILABLE' } })
   expect(db.prepare('SELECT value, revision FROM role_rules').all()).toEqual([{ value: input.value, revision: 1 }])
@@ -842,7 +842,7 @@ test('a role referenced by a rule cannot be removed', async () => {
   const { input } = await createRule()
   const tools = db.prepare('SELECT * FROM role_tools WHERE role_id = ?').all(input.roleId)
   db.exec("DELETE FROM user_roles WHERE origin = 'direct'")
-  const role = await app.inject({ method: 'DELETE', url: '/v1/admin/roles/' + input.roleId, headers, payload: { expectedRevision: 1 } })
+  const role = await app.inject({ method: 'DELETE', url: '/v1/admin/roles/' + input.roleId, headers: { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }, payload: { expectedRevision: 1 } })
   expect(role.json()).toMatchObject({ error: { code: 'INVALID_INPUT', message: 'This role is used by an SSO rule.' } })
   expect(db.prepare('SELECT * FROM role_tools WHERE role_id = ?').all(input.roleId)).toEqual(tools)
 })
@@ -870,10 +870,10 @@ test.each([
   grant.run('synthetic-archived', input.roleId, rule.id)
   grant.run('synthetic-development-user', input.roleId, rule.id)
   const original = db.prepare('SELECT * FROM user_roles ORDER BY user_id, role_id, origin').all()
-  const archived = await app.inject({ method: 'POST', url: '/v1/admin/users/synthetic-archived/archive', headers, payload: { expectedRevision: 1 } })
+  const archived = await app.inject({ method: 'POST', url: '/v1/admin/users/synthetic-archived/archive', headers: { ...headers, 'x-artium-confirm-name': 'synthetic-archived' }, payload: { expectedRevision: 1 } })
   expect(archived.statusCode).toBe(200)
   expect(archived.json()).toMatchObject({ archivedAt: expect.any(Number) })
-  const response = await app.inject({ method, url: rulesBase + '/' + rule.id, headers,
+  const response = await app.inject({ method, url: rulesBase + '/' + rule.id, headers: method === 'DELETE' ? { ...headers, 'x-artium-confirm-name': input.value } : headers,
     payload: method === 'DELETE' ? { expectedRevision: 1 } : { ...input, ...patch, expectedRevision: 1 } })
   expect(response.statusCode).toBe(200)
   expect(response.json()).toMatchObject(method === 'DELETE' ? { id: rule.id, deleted: true } : { ...input, ...patch, revision: 2 })
@@ -933,7 +933,7 @@ test('Remove rule is a typed-name confirmation that carries the revision, and a 
   expect(form.names).toEqual(['_csrf', 'expectedRevision'])
   expect(form.payload).toEqual({ expectedRevision: 1 })
   expect((await app.inject({ method: 'PATCH', url: `${rulesBase}/${rule.id}`, headers, payload: { ...input, value: 'Artium.Analysts', expectedRevision: 1 } })).statusCode).toBe(200)
-  expect((await app.inject({ method: 'DELETE', url: `${rulesBase}/${rule.id}`, headers, payload: form.payload })).json()).toMatchObject({ error: { code: 'REVISION_CONFLICT' } })
+  expect((await app.inject({ method: 'DELETE', url: `${rulesBase}/${rule.id}`, headers: { ...headers, 'x-artium-confirm-name': 'Artium.Analysts' }, payload: form.payload })).json()).toMatchObject({ error: { code: 'REVISION_CONFLICT' } })
   expect(db.prepare('SELECT count(*) AS count FROM role_rules').get()).toEqual({ count: 1 })
 })
 
