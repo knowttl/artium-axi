@@ -110,10 +110,14 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   const device = registerDevice(browserShell, db, audit)
   sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
   const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
-  const reconcileProxmox = async () => { await proxmox.reconcile() }
-  const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
+  const proxmoxMonitor = setInterval(() => {
+    if (proxmox.hasEntries()) void proxmox.reconcile().catch(() => {})
+  }, 1000)
   proxmoxMonitor.unref()
-  app.addHook('onSend', reconcileProxmox)
+  app.addHook('onSend', (_request, _reply, payload, done) => {
+    if (!proxmox.hasEntries()) { done(null, payload); return }
+    void proxmox.reconcile().then(() => done(null, payload), error => done(error as Error))
+  })
   const toolRunHooks = createToolRunHooks(db, audit)
   app.addHook('onSend', toolRunHooks.onSend)
   browserShell.mount(toolRunPlugin, {

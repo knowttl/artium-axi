@@ -92,13 +92,18 @@ export class ProxmoxAccess {
     } catch { return false }
   }
 
+  hasEntries(): boolean {
+    return this.sessions.size > 0 || this.pending.size > 0 || this.active.size > 0 || this.results.hasTool('proxmox-axi')
+  }
+
   async reconcile(): Promise<void> {
+    if (!this.hasEntries()) return
     for (const [key, cached] of this.sessions) if (cached.deadline <= this.now() || !this.valid(cached.owner)) this.remove(key)
     for (const entry of this.pending.values()) if (!this.valid(entry.owner)) entry.controller.abort()
     const stopped: Promise<void>[] = []
     for (const entry of this.active) if (!entry.valid()) { entry.controller.abort(); stopped.push(entry.done) }
     this.results.invalidate(scope => scope.credential.tool === 'proxmox-axi' && !this.valid(scope))
-    await Promise.allSettled(stopped)
+    if (stopped.length) await Promise.allSettled(stopped)
   }
 
   async close(): Promise<void> {

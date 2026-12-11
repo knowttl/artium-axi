@@ -2,14 +2,14 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import type { Serializable, ChildProcessWithoutNullStreams } from 'node:child_process'
 import { constants } from 'node:fs'
-import { chmod, mkdir, mkdtemp, open, readdir, rename, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, open, readdir, rename, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { isIP } from 'node:net'
 import { connect, getCACertificates } from 'node:tls'
 import type { TrustedCaBundle, TrustedCertificate } from '../trusted-ca.js'
-import { adoPathPrefix, runnerLimits, runtimePath, toolPaths, protectedResultLimits } from '../config.js'
+import { adoPathPrefix, runnerLimits, runtimePath, toolCompileCachePath, toolPaths, protectedResultLimits } from '../config.js'
 import { SecretScanner } from './scan.js'
 import type { PrivateOutput } from './scan.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -86,6 +86,18 @@ function decode(bytes: Buffer, truncated: boolean): string {
   return decoder.decode(bytes, { stream: truncated })
 }
 
+let cachedDefaultCaCertificates = getCACertificates('default')
+let cachedDefaultCaPem = cachedDefaultCaCertificates.join('\n')
+
+function defaultCaPem(): string {
+  const current = getCACertificates('default')
+  if (current !== cachedDefaultCaCertificates) {
+    cachedDefaultCaCertificates = current
+    cachedDefaultCaPem = current.join('\n')
+  }
+  return cachedDefaultCaPem
+}
+
 // One server owns one runner. Admission covers setup, child execution and cleanup.
 export class Runner {
   private readonly directoryScopes = new Set<string>()
@@ -104,7 +116,7 @@ export class Runner {
     }
   }
 
-  private constructor(private readonly root: string, private readonly trustedCa?: TrustedCaBundle) {}
+  private constructor(private readonly root: string, private readonly trustedCa?: TrustedCaBundle, private readonly compileCache?: string) {}
 
   get trustedCertificates(): readonly TrustedCertificate[] { return this.trustedCa?.certificates ?? [] }
   get configuredCaPem(): string | undefined { return this.trustedCa?.pem }
@@ -114,12 +126,18 @@ export class Runner {
     return runtimeTrust({ systemCaBundle: { endpoint: transport.endpoint, transport: 'kubectl' }, credentialTrust }, this.trustedCa).trustPem
   }
 
-  static async create(root = join(tmpdir(), 'artium-calls'), trustedCa?: TrustedCaBundle): Promise<Runner> {
+  static async create(root = join(tmpdir(), 'artium-calls'), trustedCa?: TrustedCaBundle, compileCache = toolCompileCachePath): Promise<Runner> {
     await mkdir(root, { recursive: true, mode: 0o700 })
     for (const entry of await readdir(root)) {
       if (entry.startsWith('artium-call-')) await rm(join(root, entry), { recursive: true, force: true })
     }
-    return new Runner(root, trustedCa)
+    let resolvedCompileCache: string | undefined
+    if (compileCache) {
+      try {
+        if ((await stat(compileCache)).isDirectory()) resolvedCompileCache = compileCache
+      } catch { /* Optional read-only V8 compile cache is absent outside the container image. */ }
+    }
+    return new Runner(root, trustedCa, resolvedCompileCache)
   }
 
   run(userId: string, executable: string, args: readonly string[], environment: Readonly<Record<string, string>>, secrets: readonly string[], limits: RunnerLimits = {}, input: RunnerInput = {}, files: readonly TemporaryFile[] = [], beforeSpawn?: () => void, pathPrefix?: string): Promise<RunnerResult> {
@@ -140,7 +158,7 @@ export class Runner {
       try {
         const custody = limits.falconRtrDevice ? await acquireFalconRtrLock(this.root,
           executable === process.execPath ? args[0] : executable, limits.falconRtrDevice) : undefined
-        try { return await execute(this.root, executable, args, environment, secrets, { ...limits, directoryScope, signal }, input, files, beforeSpawn, this.trustedCa, pathPrefix) }
+        try { return await execute(this.root, executable, args, environment, secrets, { ...limits, directoryScope, signal }, input, files, beforeSpawn, this.trustedCa, pathPrefix, this.compileCache) }
         finally { custody?.close() }
       } finally { if (directoryScope) this.directoryScopes.delete(directoryScope) }
     }, limits.delegated)
@@ -216,9 +234,15 @@ function runtimeTrust(limits: Pick<RunnerLimits, 'systemCaBundle' | 'credentialT
     && credentialTrust.some(certificate => certificate.mode !== 'ca')) {
     throw new RunnerError('INVALID_INPUT', 'Kubernetes hosted byte sessions require issuing CA trust; pins require the managed host transport.')
   }
-  const trustPem = trustedCa || credentialTrust.length || limits.systemCaBundle
-    ? [...getCACertificates('default'), ...(trustedCa ? [trustedCa.pem] : []),
-      ...(limits.systemCaBundle ? credentialTrust.map(certificate => certificate.pem) : [])].join('\n') : ''
+  let trustPem = ''
+  if (trustedCa || credentialTrust.length || limits.systemCaBundle) {
+    const extra = [
+      ...(trustedCa ? [trustedCa.pem] : []),
+      ...(limits.systemCaBundle ? credentialTrust.map(certificate => certificate.pem) : []),
+    ]
+    const base = defaultCaPem()
+    trustPem = extra.length ? (base ? `${base}\n${extra.join('\n')}` : extra.join('\n')) : base
+  }
   return { credentialTrust, trustPem }
 }
 
@@ -234,6 +258,7 @@ async function execute(
   beforeSpawn?: () => void,
   trustedCa?: TrustedCaBundle,
   pathPrefix?: string,
+  compileCache?: string,
 ): Promise<RunnerResult> {
   const { credentialTrust, trustPem } = runtimeTrust(limits, trustedCa)
   const pins = credentialTrust.map(certificate => {
@@ -342,7 +367,6 @@ async function execute(
             }
             await handle.writeFile(file.appendTrustedCa && trustPem
               ? Buffer.concat([Buffer.from(content), Buffer.from('\n' + trustPem)]) : content)
-            await handle.sync()
           }
           finally { await handle.close() }
           await rename(temporary, target)
@@ -400,6 +424,7 @@ async function execute(
             ...(limits.falconRtrDevice ? { XDG_STATE_HOME: join(root, 'falcon-rtr-state') } : {}),
             ...(kubernetesProfile ? { KUBERNETES_AXI_CONFIG: kubernetesProfile } : {}),
             NODE_OPTIONS: `--max-old-space-size=${limits.nodeHeapMiB ?? runnerLimits.nodeHeapMiB}${credentialTrust.length ? ` --require=${join(directories.XDG_CONFIG_HOME, 'artium-tls.cjs')}` : ''}`,
+            ...(compileCache ? { NODE_COMPILE_CACHE: compileCache } : {}),
           },
           stdio: limits.bytePipe ? ['pipe', 'pipe', 'pipe', limits.trustedIpc === undefined ? 'ignore' : 'ipc', limits.protectedPipe ? 'pipe' : 'ignore', 'pipe']
             : limits.protectedPipe ? ['pipe', 'pipe', 'pipe', limits.trustedIpc === undefined ? 'ignore' : 'ipc', 'pipe']

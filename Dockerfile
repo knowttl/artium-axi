@@ -19,6 +19,31 @@ RUN --network=none /opt/tools/node_modules/.bin/hybrid-axi --version
 RUN --network=none node /opt/tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js --version
 RUN --network=none node /opt/tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js --version
 RUN --network=none node /opt/tools/node_modules/@knowttl/ssh-axi/dist/main.js --version
+RUN --network=none mkdir -p /opt/tools/.compile-cache /tmp/compile-cache-home \
+    && chown 10001:10001 /opt/tools/.compile-cache /tmp/compile-cache-home \
+    && setpriv --reuid=10001 --regid=10001 --clear-groups env HOME=/tmp/compile-cache-home NODE_COMPILE_CACHE=/opt/tools/.compile-cache sh -eu -c ' \
+      for bin in ado-axi awx-axi az-axi beyondtrust-axi checkpoint-axi gh-axi hybrid-axi ldap-axi mg-axi tenable-axi vectra-axi; do \
+        "/opt/tools/node_modules/.bin/$bin" --help >/dev/null; \
+      done; \
+      for script in \
+        /opt/tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js \
+        /opt/tools/node_modules/@knowttl/gitea-axi/dist/cli.js \
+        /opt/tools/node_modules/@knowttl/ha-axi/dist/cli.js \
+        /opt/tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js \
+        /opt/tools/node_modules/@knowttl/proxmox-axi/bin/proxmox-axi.mjs \
+        /opt/tools/node_modules/@knowttl/shodan-axi/bin/shodan-axi.js \
+        /opt/tools/node_modules/@knowttl/ssh-axi/dist/main.js \
+        /opt/tools/node_modules/@knowttl/technitium-axi/bin/technitium-axi.js \
+        /opt/tools/node_modules/@knowttl/unifi-axi/dist/bin.js; do \
+        node "$script" --help >/dev/null; \
+      done; \
+      node /opt/tools/node_modules/@knowttl/ssh-axi/dist/hosted.js >/dev/null 2>&1 || [ $? -eq 2 ] \
+    ' \
+    && test -n "$(find /opt/tools/.compile-cache -type f -print -quit)" \
+    && rm -rf /tmp/compile-cache-home \
+    && chown -R root:root /opt/tools/.compile-cache \
+    && find /opt/tools/.compile-cache -type d -exec chmod 0555 {} + \
+    && find /opt/tools/.compile-cache -type f -exec chmod 0444 {} +
 COPY tsconfig.json ./
 COPY src ./src
 COPY skill ./skill
