@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 
 const imageName = 'ghcr.io/knowttl/artium-axi'
@@ -169,7 +169,7 @@ afterEach(async () => {
 
 function start() {
   const child = spawn(process.execPath, [updater, '--config', path('update.env')], {
-    env: { ...process.env, PATH: `${path('bin')}:${process.env.PATH}`, FAKE_URL: url }, stdio: ['ignore', 'ignore', 'pipe'],
+    env: { PATH: `${path('bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, FAKE_URL: url }, stdio: ['ignore', 'ignore', 'pipe'],
   })
   let stderr = ''
   child.stderr.on('data', chunk => { stderr += chunk })
