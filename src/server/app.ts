@@ -18,6 +18,7 @@ import { loginSchema, reauthSchema, refreshSchema } from '../shared/api.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
 import { recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
 import { registerAdmin } from './admin/api.js'
+import { registerAdminParityApi } from './admin/parity-api.js'
 import { registerConfirmationGate } from './admin/confirmation.js'
 import type { KeyVaultSecrets } from './key-vault.js'
 import { registerOverviewPage } from './admin/overview.js'
@@ -399,6 +400,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     return reply.code(204).send()
   })
   const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
+  registerAdminParityApi(browserShell, db, authorizeAdmin)
   app.patch('/v1/admin/token-settings', async request => {
     const userId = authorizeAdmin(request)
     const input = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),

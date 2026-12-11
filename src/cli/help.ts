@@ -44,14 +44,18 @@ const commands = {
   tools: { usage: 'artium-axi tools', purpose: 'List available tools with their status, pinned version, read-only state and usable instance count.', flags: [], example: 'artium-axi tools' },
   'tools show': { usage: 'artium-axi tools show <tool>', purpose: 'Show one available tool, its instances with status, read-only state and description, its vetted upstream help and a first call.', flags: [], example: 'artium-axi tools show falcon-axi' },
   whoami: { usage: 'artium-axi whoami', purpose: 'Show your identity, roles, session expiry and server.', flags: [], example: 'artium-axi whoami' },
-  login: { usage: 'artium-axi login --sso | --username <username> [--password-stdin] | --token-stdin', purpose: 'Sign in through browser SSO, a local account, or a delegated token.',
-    flags: ['--sso (default false; open the displayed URL in any browser and approve your terminal code; no password flags)', '--username <username> (required for local sign-in)', '--password-stdin (default false; local only; otherwise ARTIUM_AXI_PASSWORD or a terminal prompt)', '--token-stdin (read a delegated token from stdin)'],
+  login: { usage: 'artium-axi login --sso | --username <username> [--password-stdin|--password-file <path>] | --token-stdin', purpose: 'Sign in through browser SSO, a local account, or a delegated token.',
+    flags: ['--sso (default false; open the displayed URL in any browser and approve your terminal code; no password flags)', '--username <username> (required for local sign-in)', '--password-stdin (default false; local only; otherwise ARTIUM_AXI_PASSWORD or a terminal prompt)', '--password-file <path> (local only; read password from a private 0600 file)', '--token-stdin (read a delegated token from stdin)'],
     example: 'artium-axi login --sso' },
   token: { usage: 'artium-axi token create|list|revoke [options]', purpose: 'Create, list or revoke delegated tokens.',
     flags: ['--help (show token command help)'], example: 'artium-axi token list' },
-  passwd: { usage: 'artium-axi passwd [--password-stdin]', purpose: 'Change your password, then sign in again.',
-    flags: ['--password-stdin (default false; otherwise a terminal prompt; current password uses ARTIUM_AXI_CURRENT_PASSWORD or a terminal prompt)'],
+  passwd: { usage: 'artium-axi passwd [--password-stdin|--password-file <path>]', purpose: 'Change your password, then sign in again.',
+    flags: ['--password-stdin (default false; otherwise a terminal prompt; current password uses ARTIUM_AXI_CURRENT_PASSWORD or a terminal prompt)', '--password-file <path> (read new password from a private 0600 file)'],
     example: 'artium-axi passwd --password-stdin' },
+  admin: { usage: 'artium-axi admin [overview|reauth|users|roles] [options]', purpose: 'Administer Artium users, roles, and settings through audited APIs.',
+    flags: ['--help (show admin command help)', '--json (emit JSON output)'], example: 'artium-axi admin' },
+  account: { usage: 'artium-axi account sessions list|revoke|revoke-all [options]', purpose: 'Inspect and revoke your own active Artium sessions.',
+    flags: ['--help (show account command help)', '--json (emit JSON output)'], example: 'artium-axi account sessions list' },
   logout: { usage: 'artium-axi logout', purpose: 'Remove local tokens and revoke the server session.', flags: [], example: 'artium-axi logout' },
   doctor: { usage: 'artium-axi doctor', purpose: 'Check the server, certificate, token, CLI version and cached tool health.', flags: [], example: 'artium-axi doctor' },
   update: { usage: 'artium-axi update', purpose: 'Download and verify the server’s client, replace this file and keep a .bak backup. npm installations must use npm install -g @knowttl/artium-axi.', flags: [], example: 'artium-axi update' },
@@ -148,7 +152,7 @@ export function validateArguments(args: string[], prefixHelp: boolean) {
     throw new ArtiumError('INVALID_INPUT', message, choices)
   }
   if (!command) return
-  if (command === 'token') return
+  if (command === 'token' || command === 'admin' || command === 'account') return
   if (['--version', '-v', '-V'].includes(command) && args.length === 1) return
   if (!Object.hasOwn(commands, command) || command === 'home' || command === 'managed-session' || command === 'tools show') {
     fail(command, 'artium-axi', `Valid commands: ${rootCommands}. Valid flags: ${rootFlags}.`)
@@ -177,10 +181,10 @@ export function validateArguments(args: string[], prefixHelp: boolean) {
     } else {
       if (!validFlags.includes(token) || seen.has(token)) fail(token, level, choices)
       seen.add(token)
-      if (token === '--username' || token === '--host' || command === 'download' && ['--operation', '--selector', '--type', '--destination', '--transfer', '--confirm'].includes(token)) {
+      if (token === '--username' || token === '--host' || token === '--password-file' || command === 'download' && ['--operation', '--selector', '--type', '--destination', '--transfer', '--confirm'].includes(token)) {
         const value = args[index + 1]
         if (!value && command === 'download') fail(value, `${level} ${token}`, `Supply a value for ${token}. Use ${entry.usage}. ${choices}`)
-        if (!value) fail(value, `${level} ${token}`, `Supply ${token} ${token === '--host' ? '<claude|codex|opencode|pi>' : '<username>'}. ${choices}`)
+        if (!value) fail(value, `${level} ${token}`, `Supply ${token} ${token === '--host' ? '<claude|codex|opencode|pi>' : token === '--password-file' ? '<path>' : '<username>'}. ${choices}`)
         if (token === '--host' && !['claude', 'codex', 'opencode', 'pi'].includes(value)) fail(value, `${level} --host`, `Valid hosts: claude, codex, opencode, pi. Use ${entry.usage}.`)
         index++
       }
@@ -206,10 +210,14 @@ export function helpCommand(args: string[], prefixHelp = false): HelpCommand | u
     let requested = false
     let username = false
     let stdin = false
+    let passwordFile = false
     for (let index = 1; index < args.length; index++) {
       const option = args[index]
       if (option === '--username' && args[0] === 'login' && !username && args[index + 1] !== undefined) {
         username = true
+        index++
+      } else if (option === '--password-file' && !passwordFile && args[index + 1] !== undefined) {
+        passwordFile = true
         index++
       } else if (option === '--password-stdin' && !stdin) stdin = true
       else if (option === '--help' && !requested) requested = true
@@ -217,6 +225,7 @@ export function helpCommand(args: string[], prefixHelp = false): HelpCommand | u
     }
     return requested ? args[0] : undefined
   }
+  if (args[0] === 'admin' || args[0] === 'account') return undefined
   if (!args.includes('--help')) return undefined
   const path = args.filter(arg => arg !== '--help')
   if (path.length === 0) return 'home'

@@ -16,7 +16,7 @@ import type { AuthBlock, AuthButton, AuthField } from '../../views/auth.js'
 import { reauthCompleteMessage } from '../../views/reauth.js'
 import { authDefaults } from '../config.js'
 import { listUserSessions, revokeUserSession } from './user-sessions.js'
-import { revokeUserSessions } from './tokens.js'
+import { revokeUserSessions, verifyAccessSession } from './tokens.js'
 import { accountProps, accountRoles } from '../admin/account.js'
 import type { Adapter } from '../adapters/types.js'
 
@@ -130,15 +130,31 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
       `${current.display_name} (${current.username}) · ${current.source === 'sso' ? 'SSO sign-in' : 'Local password sign-in'} · ${roles.length === 1 ? 'Role' : 'Roles'}: ${roles.join(', ') || 'None'}`,
       current.source === 'local' ? [{ label: 'Change password', href: '/password', variant: 'secondary', icon: 'key' }] : undefined, undefined, undefined, 'Account')
   })
+  function accountSessionCaller(request: FastifyRequest): { user_id: string, family_id: string, must_change: number } {
+    if (request.headers.authorization || !request.cookies[browserCookie]) {
+      const token = shell.services.bearer(request.headers.authorization)
+      try {
+        const { userId, familyId } = verifyAccessSession(db, token)
+        const user = db.prepare('SELECT must_change FROM users WHERE id = ?').get(userId) as { must_change: number } | undefined
+        return { user_id: userId, family_id: familyId, must_change: user?.must_change ?? 0 }
+      } catch (error) {
+        if (!db.inTransaction && error instanceof ArtiumError) {
+          audit.record({ ...context(request), event: 'denial', userId: null, tool: null, outcome: error.code })
+        }
+        throw error
+      }
+    }
+    return session(request)
+  }
   app.route({ method: accountSessionRoutes.list.method, url: accountSessionRoutes.list.path, handler: async request => {
-    const current = session(request)
+    const current = accountSessionCaller(request)
     if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
     if (!accountSessionRoutes.list.input.safeParse(request.query).success) throw new ArtiumError('INVALID_INPUT')
     return listUserSessions(db, current.user_id, current.family_id)
   } })
   for (const route of [accountSessionRoutes.revoke, accountSessionRoutes.revokeAll]) {
     app.route({ method: route.method, url: route.path, handler: async request => {
-      const current = session(request)
+      const current = accountSessionCaller(request)
       if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
       if (!route.input.safeParse(request.body ?? {}).success) throw new ArtiumError('INVALID_INPUT')
       const params = sessionParamsSchema.omit({ id: true }).safeParse(request.params)

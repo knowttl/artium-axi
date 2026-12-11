@@ -13,9 +13,25 @@ export const confirmationNames: Readonly<Record<string, (db: Database.Database, 
   'POST /v1/admin/users/:id/archive': (db, { id }) => nameOf(db, 'SELECT username AS name FROM users WHERE id = ?', id),
   'POST /v1/admin/ssh/credential-delete': (_db, _params, { id }) => typeof id === 'string' ? id : undefined,
   'POST /v1/admin/ssh/host-delete': (_db, _params, { id }) => typeof id === 'string' ? id : undefined,
+  'DELETE /v1/admin/key-vaults/:name': (db, { name }) => nameOf(db, 'SELECT name FROM key_vaults WHERE name = ?', name),
   'DELETE /v1/admin/roles/:id': (db, { id }) => nameOf(db, 'SELECT name FROM roles WHERE id = ?', id),
   'DELETE /v1/admin/sso/role-rules/:id': (db, { id }) => nameOf(db, 'SELECT value AS name FROM role_rules WHERE id = ?', id),
   'DELETE /v1/admin/tools/:tool/instances/:name': (_db, { name }) => typeof name === 'string' ? name : undefined,
+}
+
+function bearerConfirmationName(db: Database.Database, key: string, params: Fields, body: Fields): string | undefined {
+  if (key === 'POST /v1/admin/tokens/revoke-all') return 'revoke-all'
+  if (key === 'POST /v1/admin/ssh/credential-delete') {
+    return typeof body.id === 'string' ? nameOf(db, 'SELECT id AS name FROM ssh_credentials WHERE id = ?', body.id) : undefined
+  }
+  if (key === 'POST /v1/admin/ssh/host-delete') {
+    return typeof body.id === 'string' ? nameOf(db, 'SELECT id AS name FROM ssh_hosts WHERE id = ?', body.id) : undefined
+  }
+  if (key === 'DELETE /v1/admin/tools/:tool/instances/:name') {
+    if (typeof params.tool !== 'string' || typeof params.name !== 'string') return undefined
+    return (db.prepare('SELECT name FROM credentials WHERE tool = ? AND name = ?').get(params.tool, params.name) as { name: string } | undefined)?.name
+  }
+  return confirmationNames[key]?.(db, params, body)
 }
 
 export function registerConfirmationGate(shell: BrowserShell, db: Database.Database) {
@@ -28,7 +44,19 @@ export function registerConfirmationGate(shell: BrowserShell, db: Database.Datab
     const native = Boolean(request.headers['content-type']?.startsWith('application/x-www-form-urlencoded'))
     const route = request.routeOptions.url ? confirmationRoutes[key] : undefined
     const unreachable = !request.routeOptions.url && native && request.method === 'POST' && ['PUT', 'PATCH', 'DELETE'].some(method => confirmationRouteFor(method, path))
-    if (!route && !unreachable || !hasBrowserSession(request)) return
+    if (!route && !unreachable) return
+    if (!hasBrowserSession(request)) {
+      if (!route || (route.tier !== 3 && key !== 'POST /v1/admin/tokens/revoke-all')) return
+      shell.services.authorizeAdmin(request)
+      const body = request.body !== null && typeof request.body === 'object' && !Array.isArray(request.body) ? request.body as Fields : {}
+      const expected = bearerConfirmationName(db, key, request.params as Fields, body)
+      if (expected === undefined) throw new ArtiumError('NOT_FOUND')
+      const provided = request.headers['x-artium-confirm-name']
+      if (typeof provided !== 'string' || provided !== expected) {
+        throw new ArtiumError('CONFIRMATION_REQUIRED', 'Destructive action requires exact confirmation name.', 'Repeat the request with header x-artium-confirm-name set to the exact target name.')
+      }
+      return
+    }
     const session = readBrowserSession(request)
     const referrer = (() => {
       try { return new URL(request.headers.referer ?? '') } catch { return undefined }

@@ -247,7 +247,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
       if (requestGuardInstalled) throw new Error('installBrowserSecurity() must be called before mounting plugins')
       browserInstalled = true; browserRenderError = browserOptions.renderError
       const isBrowser = (request: FastifyRequest) => request.url.startsWith('/auth/sso/') || request.url.startsWith('/admin/') ||
-        request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/tokens(?:\/[^/]+\/revoke)?$/.test(request.url.split('?')[0]!) && request.headers.authorization) ||
+        request.url.startsWith('/v1/account/') && !(/^\/v1\/account\/(?:tokens(?:\/[^/]+\/revoke)?|sessions(?:\/(?:revoke|[^/]+\/revoke))?)$/.test(request.url.split('?')[0]!) && request.headers.authorization) ||
         browserPages.includes(request.url.split('?')[0]!) ||
         Boolean(request.cookies?.[browserCookie] && !request.headers.authorization && request.url.startsWith('/v1/'))
       browserIsBrowser = isBrowser

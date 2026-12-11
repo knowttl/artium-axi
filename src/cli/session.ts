@@ -85,11 +85,13 @@ export class SessionStore {
     return stored.session
   }
 
-  write(session: LoginResponse, loginGeneration: string = randomUUID(), delegated?: boolean): StoredSession {
+  write(session: LoginResponse, loginGeneration?: string, delegated?: boolean): StoredSession {
     this.secureDirectory()
+    const isNewLogin = loginGeneration === undefined
+    const generation = loginGeneration ?? randomUUID()
     const temporary = join(this.directory, `${randomUUID()}.tmp`)
     try {
-      const stored = { ...loginResponseSchema.parse(session), loginGeneration: z.uuid().parse(loginGeneration),
+      const stored = { ...loginResponseSchema.parse(session), loginGeneration: z.uuid().parse(generation),
         ...(delegated === undefined ? {} : { delegated }) }
       const file = openSync(temporary, 'wx', 0o600)
       try {
@@ -99,6 +101,7 @@ export class SessionStore {
         fsyncSync(file)
       } finally { closeSync(file) }
       renameSync(temporary, this.file)
+      if (isNewLogin) rmSync(join(this.directory, 'reauth.json'), { force: true })
       return stored
     } catch { throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE') }
     finally { rmSync(temporary, { force: true }) }
@@ -121,7 +124,10 @@ export class SessionStore {
   }
 
   remove() {
-    try { rmSync(this.file, { force: true }) }
+    try {
+      rmSync(this.file, { force: true })
+      rmSync(join(this.directory, 'reauth.json'), { force: true })
+    }
     catch { throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE') }
   }
 

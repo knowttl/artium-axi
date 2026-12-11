@@ -202,14 +202,21 @@ test('a native post to a route that needs the page script changes nothing and sa
   expect(db.prepare('SELECT archived_at FROM users WHERE id = ?').get(owner)).toEqual({ archived_at: null })
 })
 
-test.each([revokeAll, '/v1/admin/tokens/token-live/revoke'])('a token-authenticated call to %s needs no confirmation, as before', async url => {
+test('a token-authenticated call to /v1/admin/tokens/token-live/revoke needs no confirmation, and revoke-all requires x-artium-confirm-name', async () => {
   mint('token-live')
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   const bearer = { authorization: `Bearer ${login.json().accessToken}` }
   const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: bearer, payload: { password: 'CANARY-local-password' } })
-  const response = await app.inject({ method: 'POST', url, headers: { ...bearer, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: {} })
-  expect([response.statusCode, response.body]).toEqual([204, ''])
+  const authHeaders = { ...bearer, 'x-artium-reauth-ticket': reauth.json().ticket }
+  const single = await app.inject({ method: 'POST', url: '/v1/admin/tokens/token-live/revoke', headers: authHeaders, payload: {} })
+  expect([single.statusCode, single.body]).toEqual([204, ''])
   expect(revoked()).toEqual(['token-live'])
+  mint('token-live-2')
+  const unconfirmed = await app.inject({ method: 'POST', url: revokeAll, headers: authHeaders, payload: {} })
+  expect([unconfirmed.statusCode, unconfirmed.json().error.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])
+  const confirmed = await app.inject({ method: 'POST', url: revokeAll, headers: { ...authHeaders, 'x-artium-confirm-name': 'revoke-all' }, payload: {} })
+  expect([confirmed.statusCode, confirmed.body]).toEqual([204, ''])
+  expect(revoked()).toEqual(['token-live', 'token-live-2'])
 })
 
 const archive = (id: string) => `/v1/admin/users/${id}/archive`
@@ -396,7 +403,7 @@ test('an Authorization header does not replace the confirmation on a route the s
   const admin = await post(revokeAll, {}, garbage)
   expect([admin.statusCode, admin.json().error.code]).toEqual([401, 'TOKEN_INVALID'])
   const account = await post('/v1/account/sessions/revoke', {}, garbage)
-  expect([account.statusCode, account.json().error.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])
+  expect([account.statusCode, account.json().error.code]).toEqual([401, 'TOKEN_INVALID'])
   expect(revoked()).toEqual([])
   expect((await app.inject({ url: '/admin/tokens', headers })).statusCode).toBe(200)
 })

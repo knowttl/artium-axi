@@ -105,7 +105,14 @@ export const errors = Object.fromEntries(Object.entries(definitions).map(([code,
     [Code in keyof typeof definitions]: typeof definitions[Code] & { source: 'artium-axi', exitCode: 1 | 2 }
   }
 
+const artiumErrorBrand = Symbol.for('artium-axi.ArtiumError')
+
+export function isArtiumError(value: unknown): value is ArtiumError {
+  return value instanceof ArtiumError || (typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[artiumErrorBrand] === true)
+}
+
 export class ArtiumError extends Error {
+  readonly [artiumErrorBrand] = true
   recovery?: import('./mutation-outcome.js').CompletedMutation
   diagnostic?: Diagnostic
   readonly source: 'artium-axi'

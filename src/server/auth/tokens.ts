@@ -45,6 +45,11 @@ export function verifyAccessFamily(db: Database.Database, token: string): string
   return verifyUndelegated(db, token, ['access'], Date.now()).family_id
 }
 
+export function verifyAccessSession(db: Database.Database, token: string, now = Date.now()): { userId: string, familyId: string } {
+  const row = verifyUndelegated(db, token, ['access'], now)
+  return { userId: row.user_id, familyId: row.family_id }
+}
+
 export function verifyPasswordToken(db: Database.Database, token: string, now = Date.now()) {
   return verifyUndelegated(db, token, ['access', 'password-change'], now)
 }

@@ -51,9 +51,9 @@ export class Client {
     managed?.checkServer(this.serverUrl)
   }
 
-  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input: undefined, token: undefined, bytes: true): Promise<Buffer>
-  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input?: unknown, token?: string, bytes?: false, headers?: Record<string, string>, deadlineMs?: number): Promise<unknown>
-  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input?: unknown, token?: string, bytes = false, headers: Record<string, string> = {}, deadlineMs = this.requestDeadlineMs): Promise<unknown> {
+  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input: undefined, token: undefined, bytes: true): Promise<Buffer>
+  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input?: unknown, token?: string, bytes?: false, headers?: Record<string, string>, deadlineMs?: number): Promise<unknown>
+  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input?: unknown, token?: string, bytes = false, headers: Record<string, string> = {}, deadlineMs = this.requestDeadlineMs): Promise<unknown> {
     this.requestId = undefined
     this.certificateVerified = false
     let ca: string[] | undefined
@@ -101,7 +101,7 @@ export class Client {
       const { code, message, next } = failure.data.error
       throw Object.assign(new ArtiumError(code, message, next, failure.data.error.requestId), { recovery: failure.data.error.recovery })
     }
-    if (result.status !== 200 && result.status !== 204) throw new ArtiumError('INVALID_RESPONSE')
+    if (result.status !== 200 && result.status !== 201 && result.status !== 204) throw new ArtiumError('INVALID_RESPONSE')
     if ((path === '/v1/auth/login' || path === '/v1/auth/device') && result.serverVersion && result.serverVersion !== cliVersion) {
       const version = result.serverVersion.replace(/[\x00-\x1f\x7f]/g, '')
       const warning = `warning: CLI ${cliVersion} differs from server ${version}; run artium-axi update, or run npm install -g @knowttl/artium-axi@${version}.\n`
@@ -111,18 +111,18 @@ export class Client {
     return result.body
   }
 
-  async authenticated(path: string, method: 'GET' | 'POST' | 'DELETE', input?: unknown, previous?: StoredSession): Promise<unknown> {
+  async authenticated(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input?: unknown, previous?: StoredSession, headers?: Record<string, string>): Promise<unknown> {
     if (this.managed) return this.managed.authenticated(
-      token => this.request(path, method, input, token),
+      token => this.request(path, method, input, token, false, headers),
       refreshToken => this.request('/v1/auth/refresh', 'POST', { refreshToken }),
     )
     const session = await this.freshSession(previous)
     let result: unknown
-    try { result = await this.request(path, method, input, session.accessToken) }
+    try { result = await this.request(path, method, input, session.accessToken, false, headers) }
     catch (error) {
       if (!(error instanceof ArtiumError) || error.code !== 'TOKEN_EXPIRED' || error.recovery) throw error
       const fresh = await this.sessions.locked(() => this.refresh(session), this.cancellation.signal)
-      result = await this.request(path, method, input, fresh.accessToken)
+      result = await this.request(path, method, input, fresh.accessToken, false, headers)
     }
     if (previous) this.reload(previous)
     return result
