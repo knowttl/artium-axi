@@ -16,6 +16,7 @@ import { endpointRevision, readCredentialTrust, type CredentialTrust } from '../
 import { acquireOAuthToken, OAuthTokenCache } from '../rest-axi/oauth-cache.js'
 import { boundedFetch, probeRestEndpoint } from '../rest-axi/transport.js'
 import type { CredentialInstance, CredentialStore } from '../store/credential-store.js'
+import { EmbeddedSecretSource, type SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { RunnerResult } from '../runner/runner.js'
 import { writePolicy } from './write-policy.js'
@@ -488,6 +489,7 @@ export function createRestAdapter(
   db: Database.Database,
   store: Pick<CredentialStore, 'listInstances' | 'readCredential'>,
   environment: NodeJS.ProcessEnv = process.env,
+  source: SecretSource = new EmbeddedSecretSource(store),
 ): RestAdapter {
   const oauthCache = new OAuthTokenCache()
   const allowInsecureHttp = () => isInsecureHttpAllowed(environment)
@@ -568,7 +570,7 @@ export function createRestAdapter(
       if (parsed.command === 'doctor') {
         const instance = requireInstance(userId, parsed.instance, context.delegation, 'doctor')
         if (context.delegation) authorizeDelegatedCall(db, userId, context.delegation, adapter, args, input, undefined, instance.id)
-        const config = parseConfig(store.readCredential(instance))
+        const config = parseConfig(await source.getCredential(instance))
         const trust = readCredentialTrust(db, instance)
         try {
           await probeRestEndpoint(new URL(config.baseUrl), trust, config.timeoutMs, context.signal)
@@ -592,7 +594,7 @@ export function createRestAdapter(
         }
       }
       if (instance.readOnly && isWrite) throw new ArtiumError('FLAG_BLOCKED', 'This REST instance is read-only.')
-      const config = parseConfig(store.readCredential(instance))
+      const config = parseConfig(await source.getCredential(instance))
       validateCallerHeaders(parsed.headers, config.auth)
       const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query })
       if (context.signal?.aborted) {

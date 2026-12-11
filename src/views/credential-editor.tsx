@@ -65,7 +65,8 @@ const initialSnapshot = (controls: CredentialControl[]): Snapshot => ({
 const readSnapshot = (editor: HTMLElement): Snapshot => ({
   values: Object.fromEntries(Array.from(editor.querySelectorAll<NativeField>('[data-profile-field]:not([data-tls-input])'), field => [field.dataset.profileField,
     field.closest('[data-secret]') ? field.value ? true : null : parse(field.value, field.dataset.profileType)])),
-  certificateEntered: editor.querySelector<HTMLTextAreaElement>('[data-certificate-pem]')!.value !== '',
+  certificateEntered: editor.querySelector<HTMLTextAreaElement>('[data-certificate-pem]')!.value !== ''
+    || Boolean(editor.querySelector<HTMLInputElement>('[data-certificate-file]')!.files?.length),
 })
 
 function Control({ control, value, required, disabled, onChange }: { control: CredentialControl, value: string, required: boolean, disabled: boolean, onChange: (value: string) => void }) {

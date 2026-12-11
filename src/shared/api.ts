@@ -86,6 +86,7 @@ export function transferTool(operation: z.infer<typeof transferSelectionSchema>[
   return ['email.download', 'attachment.download', 'attachment.download-all'].includes(operation) ? 'checkpoint-axi' : 'hybrid-axi'
 }
 import { instanceNameSchema } from './instance.js'
+import { keyVaultInputSchema, keyVaultSchema } from './key-vault.js'
 export { instanceNameSchema } from './instance.js'
 export const transferPrepareSchema = z.strictObject({ selection: transferSelectionSchema, targetDigest: sha256Schema })
 export const transferPrepareRequestSchema = transferPrepareSchema.extend({ instance: instanceNameSchema.optional() })
@@ -630,6 +631,17 @@ export const adminProviderSchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...providerFields, kind: z.literal('entra'), tenantId: z.uuid() }),
   z.strictObject({ ...providerFields, kind: z.literal('oidc') }),
 ])
+export const adminKeyVaultRoutes = {
+  list: { method: 'GET', path: '/v1/admin/key-vaults', input: z.strictObject({}),
+    response: z.strictObject({ vaults: z.array(keyVaultSchema) }), auditEvent: null },
+  save: { method: 'PUT', path: '/v1/admin/key-vaults',
+    input: keyVaultInputSchema.extend({ name: instanceNameSchema, expectedRevision: z.number().int().min(0) }),
+    response: z.strictObject({ status: z.enum(['created', 'updated', 'unchanged']), vault: keyVaultSchema }), auditEvent: 'save-key-vault' },
+  remove: { method: 'DELETE', path: '/v1/admin/key-vaults/:name', input: z.strictObject({ expectedRevision: z.number().int().positive() }),
+    response: z.strictObject({ removed: z.literal(true) }), auditEvent: 'delete-key-vault' },
+  check: { method: 'POST', path: '/v1/admin/key-vaults/:name/check', input: z.strictObject({}),
+    response: z.strictObject({ status: z.literal('ok') }), auditEvent: 'check-key-vault' },
+} as const
 export const adminProviderCredentialSchema = adminCredentialSchema.omit({ tool: true })
 export const adminProviderRoutes = {
   list: { method: 'GET', path: '/v1/admin/sso/providers', input: z.strictObject({}),

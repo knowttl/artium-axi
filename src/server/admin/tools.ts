@@ -50,6 +50,7 @@ import { certificateEndpoint } from '../certificate-endpoint.js'
 import { isAwxOriginOnly } from '../store/credential-store.js'
 import { isCanonicalHttpsOrigin } from '../adapters/credential-input.js'
 import { hasSshConfiguration, type SshHosts } from '../store/ssh-hosts.js'
+import type { KeyVaultSecrets } from '../key-vault.js'
 
 export interface ToolAdminOptions {
   adapters: readonly Adapter<unknown>[]
@@ -58,6 +59,7 @@ export interface ToolAdminOptions {
   health: ToolHealth
   credentialProfiles: Partial<Record<ToolName, CredentialProfile>>
   sshHosts?: SshHosts
+  keyVaults?: KeyVaultSecrets
 }
 
 const credentialSchemas = { 'shodan-axi': shodanProfile.credentialSchema, 'ssh-axi': z.never(), 'kubernetes-axi': kubernetesProfile.credentialSchema, 'gitea-axi': giteaProfile.credentialSchema, 'technitium-axi': technitiumProfile.credentialSchema, 'unifi-axi': unifiProfile.credentialSchema, 'proxmox-axi': proxmoxProfile.credentialSchema, 'beyondtrust-axi': beyondtrustCredentialSchema, 'gh-axi': ghCredentialSchema, 'checkpoint-axi': checkpointCredentialSchema, 'hybrid-axi': hybridCredentialSchema, 'falcon-axi': falconCredentialSchema, 'vectra-axi': vectraCredentialSchema, 'az-axi': azCredentialSchema, 'mg-axi': mgCredentialSchema, 'ldap-axi': ldapCredentialSchema, 'ado-axi': adoCredentialSchema, 'awx-axi': awxCredentialSchema, 'tenable-axi': tenableCredentialSchema, 'ha-axi': haProfile.credentialSchema, 'rest-axi': restInstanceConfigSchema }
@@ -256,6 +258,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     return result
   }
   function invalidate(reference: CredentialReference | undefined): void {
+    options.keyVaults?.clear()
     if (reference) for (const adapter of adapters) if (adapter.name === reference.tool) adapter.invalidateCredential?.(reference)
   }
   function bumpInstances(tool: ToolName, actor: string, now: number, settings?: Record<string, unknown>): CredentialReference[] {
@@ -564,6 +567,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       if (current.revision !== input.expectedToolRevision) throw new ArtiumError('REVISION_CONFLICT')
       value = preserveUserGrants(tool, value, current.nativeSettings)
     }
+    await options.keyVaults?.assertReferences(value)
     const awx = tool === 'awx-axi'
     const normalized = profile ? (saving || awx ? profile.normalizeInput(value) : profile.parseInput(value)) : undefined
     const normalizations = [...normalized?.normalizations ?? []]
@@ -577,6 +581,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
         if ((reference?.revision ?? 0) !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
         expectIdentity(name, reference, input.expectedId)
       }
+      if (options.keyVaults && awxPasswordRequested(value)) value = await options.keyVaults.resolve(value) as Record<string, unknown>
       value = await exchangeAwxPassword(value, reference ? readCredentialTrust(db, reference) : [], () => {
         const stored = reference ? credentialStore().readCredential(reference) as Record<string, unknown> : undefined
         if (stored?.origin !== value.origin) throw new ArtiumError('INVALID_INPUT',

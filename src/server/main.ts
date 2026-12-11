@@ -37,6 +37,8 @@ import { Runner } from './runner/runner.js'
 import { createCredentialStore, openStore } from './store/db.js'
 import { ProviderCredentials } from './store/provider-credentials.js'
 import { EmbeddedSecretSource } from './store/secret-source.js'
+import { KeyVaults } from './store/key-vaults.js'
+import { KeyVaultSecrets } from './key-vault.js'
 import { EnvironmentKeyProvider, saveMasterKey } from './store/key-provider.js'
 import { acquireMaintenanceLock } from './store/maintenance-lock.js'
 import { ArtiumError } from '../shared/errors.js'
@@ -66,14 +68,15 @@ async function main() {
     runner = await Runner.create(serverDefaults.temporaryDirectory, trustedCa)
     const audit = new Audit(db)
     if (migrateAdoApiWritePaths(db, audit)) log('info', 'migrated-ado-api-write-paths')
-    const source = new EmbeddedSecretSource(store)
+    const keyVaults = new KeyVaultSecrets(new KeyVaults(db, provider))
+    const source = new EmbeddedSecretSource(store, keyVaults)
     const kubernetesRequests = join(dirname(database), 'tool-logs', 'kubernetes-axi', 'workflow')
     const azureTokens = new AzureTokenCache()
     const writeLog = join(dirname(database), 'tool-logs', 'vectra-axi', 'writes.log')
     try { initializeNativeWriteLog(writeLog) }
     catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: 'vectra-axi-initialize' }) }
     const sshHosts = new SshHosts(db, provider)
-    const app = createApp({ db, audit, runner, credentialStore: store, sshHosts,
+    const app = createApp({ db, audit, runner, credentialStore: store, sshHosts, keyVaults,
       sshExecution: { provider, writeLog: join(dirname(database), 'tool-logs', 'ssh-axi', 'writes.log') },
       providerCredentials: new ProviderCredentials(db, provider), resolver: new SharedIdentityResolver(store, db),
       adapters: [createSshAdapter(sshHosts, join(dirname(database), 'tool-logs', 'ssh-axi', 'writes.log')),
@@ -84,7 +87,7 @@ async function main() {
         createLdapAdapter(source), createAdoAdapter(source, azureTokens), createGhAdapter(source),
         createTechnitiumAdapter(source, join(dirname(database), 'tool-logs', 'technitium-axi', 'writes.log')),
         createHaAdapter(source, join(dirname(database), 'tool-logs', 'ha-axi', 'writes.log')),
-        createRestAdapter(db, store, process.env),
+        createRestAdapter(db, store, process.env, source),
         createShodanAdapter(source),
         createAwxAdapter(source), createTenableAdapter(source, join(dirname(database), 'tool-logs', 'tenable-axi', 'writes.log')),
         createHybridAdapter(source, join(dirname(database), 'tool-logs', 'hybrid-axi', 'writes.log')),

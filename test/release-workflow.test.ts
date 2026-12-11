@@ -171,3 +171,25 @@ test('registry and attestation writes are scoped to the image job using the Acti
   const login = image.steps.find(step => step.uses?.startsWith('docker/login-action@'))!
   expect(login.with).toEqual({ registry: 'ghcr.io', username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' })
 })
+
+test('the published digest is attached to its release as the image record the host updater reads', () => {
+  const record = workflow.jobs['record-image']
+  expect(record.needs).toContain('publish-image')
+  expect(record.permissions).toEqual({ contents: 'write' })
+  const step = record.steps[0]
+  const context = { needs: { 'release-please': { outputs: { tag_name: 'v1.2.3' } },
+    'publish-image': { outputs: { digest: `sha256:${'a'.repeat(64)}`, revision: 'release-commit' } } } }
+  const directory = mkdtempSync(join(process.cwd(), '.tmp-release-record-'))
+  try {
+    writeFileSync(join(directory, 'gh'), '#!/bin/sh\necho "$@" > uploaded\n', { mode: 0o755 })
+    const env = Object.fromEntries(['TAG', 'DIGEST', 'REVISION'].map(name => [name, evaluate(step.env![name]!, context)]))
+    const result = spawnSync('bash', ['-e', '-c', step.run!], { cwd: directory,
+      env: { ...process.env, ...env, GITHUB_REPOSITORY: 'knowttl/artium-axi', PATH: `${directory}:${process.env.PATH}` }, encoding: 'utf8' })
+    expect(result.status, result.stderr).toBe(0)
+    expect(JSON.parse(readFileSync(join(directory, 'image.json'), 'utf8'))).toEqual({
+      image: 'ghcr.io/knowttl/artium-axi', tag: 'v1.2.3', digest: `sha256:${'a'.repeat(64)}`, revision: 'release-commit' })
+    expect(readFileSync(join(directory, 'uploaded'), 'utf8').trim()).toBe('release upload v1.2.3 image.json --repo knowttl/artium-axi --clobber')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

@@ -2693,7 +2693,7 @@ test('fixed tools list has pinned versions and performs no credential reads or r
     { name: 'gitea-axi', version: '0.1.5', health: { status: 'disabled' } },
     { name: 'kubernetes-axi', version: '0.1.7', health: { status: 'disabled' } },
     { name: 'ssh-axi', version: '0.2.0', health: { status: 'disabled' } },
-    { name: 'ha-axi', version: '0.1.0-alpha.6', health: { status: 'disabled' } },
+    { name: 'ha-axi', version: '0.1.0-alpha.7', health: { status: 'disabled' } },
     { name: 'rest-axi', version: '0.1.0', health: { status: 'disabled' } },
   ])
   expect(read).not.toHaveBeenCalled()

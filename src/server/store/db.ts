@@ -245,7 +245,7 @@ export function openStore(file: string, provider: KeyProvider = new EnvironmentK
       if (rotation && rotation.new_key_id !== key.id) {
         throw new MasterKeyMismatch(rotation.new_key_id)
       }
-      const rows = ['credentials', 'provider_credentials', 'ssh_credentials', 'ssh_execution_results'].flatMap(table =>
+      const rows = ['credentials', 'provider_credentials', 'ssh_credentials', 'ssh_execution_results', 'key_vaults'].flatMap(table =>
         db.prepare(`SELECT id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag FROM ${table}`).all() as EncryptedCredential[])
       if (!metadata && existingStore && !rotation && rows.length === 0) throw new ArtiumError('MASTER_KEY_INVALID')
       const caCredentials = new Set(upgraded.includes(39)

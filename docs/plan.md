@@ -638,13 +638,14 @@ Estimated hand-written product lines added: 140
 Stage: 5. User-facing.
 
 Done when:
-- `skill/artium-axi-admin/SKILL.md` exists in the client package without a `/v1/skills` schema change, teaches whoami, `admin reauth`, schema discovery, `--dry-run`, harness-native secret intake, apply, `test` and `admin reauth --clear`, and names only flags that exist after Stage 3 (assumption A1).
+- `skill/artium-axi-admin/SKILL.md` exists in the client package without a `/v1/skills` schema change, teaches whoami, `admin reauth`, schema discovery, `--dry-run`, harness-native secret intake, apply, `test` and `admin reauth --clear`, and documents only flags that the Stage 3 CLI accepts, with every documented flag checked against it (assumption A1).
 - `artium-axi setup --host claude` (and `codex`, `opencode`, `pi`) installs the bundled `artium-axi-admin/SKILL.md` when `/v1/me` reports `administrator: true`.
 - For non-admins it is not installed, and for a demoted admin an installed copy is reported as `retained` (AC-4.2).
 
 Evidence:
 - check: `test/cli-setup.test.ts (extended by this unit)` (carries NFR-4: unknown flags fail offline before network I/O with exit 2 and the valid flags listed (flag-validation suite, 100% of admin and account subcommands))
 - check: `test/tool-skills.test.ts (extended by this unit)` (carries T4: delegated tokens and non-admins are rejected with a denial audit row, and the cached reauth window is closable with admin reauth --clear)
+- check: `test/tool-skills.test.ts documented-flag cases (extended by this unit)` (carries A1: every flag named in `skill/artium-axi-admin/SKILL.md` is accepted by the Stage 3 admin and account CLI, and a flag the CLI rejects fails the test)
 - check: `test/tool-skills.test.ts secret-flag cases (extended by this unit)` (carries T1: no secret reaches LLM context, chat or CLI output (argv refusal, SecretScanner fail-closed with SECRET_IN_OUTPUT))
 - check: `pnpm test:gate` (carries NFR-5: pnpm test:gate passes in under 5 minutes)
 
@@ -740,7 +741,7 @@ The builder check raised seven questions.
 None is left to the owner: each is recorded below as an assumption, and the experiment-answerable one became the spike S1.1.
 
 - A1. Stage 5 ships before Stage 4, so the admin skill names only flags that exist after Stage 3.
-  Source: Design section 2 item 4 and section 8 matrix recommend `--browser-secret-intake`, which does not exist until Stage 4. S5.2 writes the skill once without that flag, S4.3 adds the intake section, and dropping Stage 4 leaves a valid skill.
+  Source: Design section 2 item 4 and section 8 matrix recommend `--browser-secret-intake`, which does not exist until Stage 4. S5.1 writes the skill once without that flag, S4.3 adds the intake section, and dropping Stage 4 leaves a valid skill.
 - A2. The secret-keyword pattern applies to flag names. A `--field` key is refused offline when it is on a static secret-key list, and a key that only the schema marks `x-secret` is refused with exit 2 under design clarification C1.
   Source: The keyword pattern would block non-secret fields such as `tokenUrl`. The design forbids hardcoded per-tool fields, so schema-only secret keys cannot be known offline on first use. C1 records what S2.3 proves.
 - A3. `admin users create` and `reset-password` take the temporary password from the caller through the secret contract (field `temporaryPassword`); the server does not generate one.
