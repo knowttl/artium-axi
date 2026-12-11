@@ -299,6 +299,7 @@ function selectGate(root: string, { base, fast, full }: { base?: string; fast?: 
   } else if (full) {
     checks.push(
       ['pnpm', 'test:plan'],
+      ['pnpm', 'test:node-extra'],
       ['pnpm', 'exec', 'vitest', 'run'],
       ['pnpm', 'lint'],
       ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],

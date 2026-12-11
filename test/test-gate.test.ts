@@ -163,7 +163,7 @@ const fullChecks: string[][] = [
 
 function runnableFixture(packageScripts: Record<string, string> = {}) {
   write('package.json', JSON.stringify({
-    scripts: { lint: 'node -e ""', 'test:packages': 'node -e ""', 'test:plan': 'node -e ""', ...packageScripts },
+    scripts: { lint: 'node -e ""', 'test:packages': 'node -e ""', 'test:plan': 'node -e ""', 'test:node-extra': 'node -e ""', ...packageScripts },
   }) + '\n')
   write('scripts/upstream-inventory.mjs', '')
   write('scripts/mg-headless-schema.ts', '')
@@ -199,6 +199,7 @@ test('the full plan keeps broad acceptance within the smoke suite', () => {
     ['node', 'scripts/awx-parity.mjs'],
     ...fullChecks.slice(1, 3),
     ['pnpm', 'test:plan'],
+    ['pnpm', 'test:node-extra'],
     ['pnpm', 'exec', 'vitest', 'run'],
     fullChecks[3],
     ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
