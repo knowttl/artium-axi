@@ -75,7 +75,7 @@ const secretPatterns = [
   [/\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|artd_[A-Za-z0-9_-]{16,})\b/g, '[redacted]'],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[redacted]'],
   [/\b([A-Z][A-Z0-9_]{2,})=([^\s"'`]+|"[^"]*"|'[^']*')/g, '$1=[redacted]'],
-  [/(\b(?:token|secret|password|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|master[_-]?key|client[_-]?secret|auth(?:orization)?|bearer|cookie|session(?:[_-]?id)?|credential)\b\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1[redacted]'],
+  [/((?:\\?["'])?\b(?:[a-z0-9_-]+[_-])?(?:token|secret|password|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|master[_-]?key|auth(?:orization)?|bearer|cookie|session(?:[_-]?id)?|credential)\b(?:\\?["'])?\s*[:=]\s*)(\\"(?:\\.|[^"\\])*\\"|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)/gi, '$1[redacted]'],
   [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]'],
   [/(?<![A-Za-z0-9_/@:.-])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[0-9])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9+/=])/g, '[redacted]'],
   [/(?<![A-Za-z0-9_/@:.-])[A-Za-z0-9+/]{32,}={1,2}(?![A-Za-z0-9+/=])/g, '[redacted]'],
