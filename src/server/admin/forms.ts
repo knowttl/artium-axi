@@ -2,18 +2,45 @@ import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { PluginApp } from '../shell.js'
 import type { z } from 'zod'
-import { errorResponseSchema } from '../../shared/api.js'
+import type { adminInstanceRoutes, adminRoleRoutes, adminRoleRuleRoutes, adminToolRoutes, adminUserRoutes } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { Audit, AuditEvent } from '../audit/audit.js'
+import type { ToolName } from '../store/credential-store.js'
 
-export async function adminRead<T>(app: PluginApp, request: FastifyRequest, url: string, schema: z.ZodType<T>): Promise<T> {
-  const response = await app.inject({ method: 'GET', url, headers: { cookie: request.headers.cookie ?? '' } })
-  if (response.statusCode >= 400) {
-    const { error } = errorResponseSchema.parse(response.json())
-    throw new ArtiumError(error.code, error.message, error.next)
-  }
-  return schema.parse(response.json())
+export interface ToolSummary { tool: z.infer<typeof adminToolRoutes.get.response>; count: number; configured: boolean; failing: number }
+export interface AdminReaders {
+  listUsers: (q: z.infer<typeof adminUserRoutes.list.input>) => z.infer<typeof adminUserRoutes.list.response>; readUserDetail: (id: string) => z.infer<typeof adminUserRoutes.get.response>
+  listRoles: (q: z.infer<typeof adminRoleRoutes.list.input>) => z.infer<typeof adminRoleRoutes.list.response>; allRoles: () => z.infer<typeof adminRoleRoutes.list.response>['roles']
+  readRole: (id: string) => z.infer<typeof adminRoleRoutes.get.response>; listRoleMembers: (id: string, q: z.infer<typeof adminRoleRoutes.members.input>) => z.infer<typeof adminRoleRoutes.members.response>
+  listTools: () => z.infer<typeof adminToolRoutes.list.response>['tools']; listToolsWithSummary: () => ToolSummary[]; readTool: (tool: ToolName) => z.infer<typeof adminToolRoutes.get.response>
+  listInstances: (tool: ToolName) => z.infer<typeof adminInstanceRoutes.list.response>['instances']; readInstance: (tool: ToolName, name: string) => z.infer<typeof adminInstanceRoutes.get.response>
+  listRoleRules: (providerId: string) => z.infer<typeof adminRoleRuleRoutes.list.response>['rules']
 }
 
+const stmtCache = new WeakMap<Database.Database, Map<string, Database.Statement>>(), readersRegistry = new WeakMap<PluginApp, Partial<AdminReaders>>()
+export function stmt(db: Database.Database, sql: string): Database.Statement {
+  let map = stmtCache.get(db); if (!map) stmtCache.set(db, map = new Map())
+  let cached = map.get(sql); if (!cached) map.set(sql, cached = db.prepare(sql)); return cached
+}
+export const registerAdminReaders = (app: PluginApp, readers: Partial<AdminReaders>): void => { const e = readersRegistry.get(app); if (e) Object.assign(e, readers); else readersRegistry.set(app, { ...readers }) }
+export const getAdminReaders = (app: PluginApp): AdminReaders => { const r = readersRegistry.get(app); if (!r) throw new ArtiumError('INTERNAL_ERROR', 'Admin readers not registered.'); return r as AdminReaders }
+export const parseBody = <S extends z.ZodType>(schema: S, value: unknown, message?: (e: z.ZodError) => string | undefined): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('INVALID_INPUT', message?.(r.error)); return r.data }
+export const parseParam = <S extends z.ZodType>(schema: S, value: unknown): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('NOT_FOUND'); return r.data }
+export const requireExpectedRevision = (actual: number, expected: number, message?: string): void => { if (actual !== expected) throw new ArtiumError('REVISION_CONFLICT', message) }
+export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: string, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
+  const actor = authorize(req)
+  try { return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip, ...extra } as AuditEvent, () => { authorize(req); return fn(actor, Date.now()) }).value }
+  catch (e) {
+    if (e instanceof Error && e.message === 'LAST_ADMINISTRATOR') throw new ArtiumError('LAST_ADMINISTRATOR')
+    if (e instanceof Error && 'code' in e && ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(e.code))) throw new ArtiumError('INVALID_INPUT')
+    throw e
+  }
+}
+export const iso = (v: number | null): string | null => v === null ? null : new Date(v).toISOString()
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
+  const map = new Map<K, T[]>(); for (const item of items) { const k = key(item), list = map.get(k); if (list) list.push(item); else map.set(k, [item]) }; return map
+}
 export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): string[] {
   const help: Record<string, string[]> = {
     Overview: ['A person can run a tool only when every link in the access chain holds. Save a tool credential and pass its test, enable the tool, grant it to a role, then give people that role directly or through SSO role rules.', 'Writes are off by default and are turned on per operation on each tool page. Every administration change needs an identity confirmation from the last 15 minutes and is recorded in the audit log.'],
@@ -33,8 +60,4 @@ export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): stri
   }
   return Object.hasOwn(help, title) ? help[title]! : ['Use the navigation to return to your account or an administration screen.']
 }
-
-export function lastChange(db: Database.Database, item: { updatedBy: string | null, updatedAt: number | null, revision: number }) {
-  const actor = item.updatedBy ? (db.prepare('SELECT username FROM users WHERE id = ?').get(item.updatedBy) as { username: string } | undefined)?.username ?? item.updatedBy : 'System'
-  return { actor, at: item.updatedAt === null ? null : new Date(item.updatedAt).toISOString(), revision: item.revision }
-}
+export const lastChange = (db: Database.Database, item: { updatedBy: string | null, updatedAt: number | null, revision: number }) => ({ actor: item.updatedBy ? (stmt(db, 'SELECT username FROM users WHERE id = ?').get(item.updatedBy) as { username: string } | undefined)?.username ?? item.updatedBy : 'System', at: iso(item.updatedAt), revision: item.revision })

@@ -7,23 +7,17 @@ const unsafe = () => new Error('Inline style cannot be moved into the nonce-prot
 
 function balanced(value: string) {
   let depth = 0
-  for (const character of value) {
-    if (character === '(') depth++
-    if (character === ')' && --depth < 0) return false
-  }
+  for (const ch of value) { if (ch === '(') depth++; if (ch === ')' && --depth < 0) return false }
   return depth === 0
 }
 
 function declarations(text: string) {
-  return text.split(';').map(part => part.trim()).filter(Boolean).map(part => {
-    const separator = part.indexOf(':')
-    const property = part.slice(0, separator).trim()
-    const value = part.slice(separator + 1).trim()
-    const functions = [...value.matchAll(/([\w-]+)\s*\(/g)].map(match => match[1]!.toLowerCase())
-    const gridColumns = property === '--x-gridTemplateColumns' && value === 'repeat(auto-fit, minmax(220px, 1fr))'
-    if (separator < 1 || !propertyPattern.test(property) || !valuePattern.test(value) || !balanced(value) || /\/\*|\*\//.test(value) ||
-      !gridColumns && functions.some(name => !allowedFunctions.has(name))) throw unsafe()
-    return `${property}:${value}`
+  return text.split(';').map(p => p.trim()).filter(Boolean).map(p => {
+    const sep = p.indexOf(':'), prop = p.slice(0, sep).trim(), val = p.slice(sep + 1).trim()
+    const fns = [...val.matchAll(/([\w-]+)\s*\(/g)].map(m => m[1]!.toLowerCase())
+    const grid = prop === '--x-gridTemplateColumns' && val === 'repeat(auto-fit, minmax(220px, 1fr))'
+    if (sep < 1 || !propertyPattern.test(prop) || !valuePattern.test(val) || !balanced(val) || /\/\*|\*\//.test(val) || !grid && fns.some(n => !allowedFunctions.has(n))) throw unsafe()
+    return `${prop}:${val}`
   }).join(';')
 }
 
@@ -32,18 +26,14 @@ export function hoistInlineStyles(html: string, nonce: string): { html: string, 
   const hoisted = html.replace(tagPattern, (tag, name: string, attributes: string, end: string) => {
     let id: number | undefined
     const names: string[] = []
-    const kept = attributes.replace(attributePattern, (attribute, attributeName: string, double?: string, single?: string, bare?: string) => {
-      names.push(attributeName.toLowerCase())
-      if (names.at(-1) !== 'style') return attribute
-      const text = declarations(double ?? single ?? bare ?? '')
-      if (text) {
-        if (!rules.has(text)) rules.set(text, rules.size + 1)
-        id = rules.get(text)
-      }
+    const kept = attributes.replace(attributePattern, (attr, attrName: string, dbl?: string, sgl?: string, bare?: string) => {
+      names.push(attrName.toLowerCase())
+      if (names.at(-1) !== 'style') return attr
+      const text = declarations(dbl ?? sgl ?? bare ?? '')
+      if (text) { if (!rules.has(text)) rules.set(text, rules.size + 1); id = rules.get(text) }
       return ''
     })
-    if (names.filter(attributeName => attributeName === 'style').length > 1 || names.includes('data-inline-style') ||
-      /(?<![\w-])style\s*=/i.test(kept.replace(/"[^"]*"|'[^']*'/g, ''))) throw unsafe()
+    if (names.filter(n => n === 'style').length > 1 || names.includes('data-inline-style') || /(?<![\w-])style\s*=/i.test(kept.replace(/"[^"]*"|'[^']*'/g, ''))) throw unsafe()
     return id === undefined && kept === attributes ? tag : `<${name}${kept}${id === undefined ? '' : ` data-inline-style="${id}"`}${end}>`
   })
   const css = [...rules].map(([text, id]) => `[data-inline-style="${id}"]{${text}}`).join('')

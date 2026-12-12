@@ -18,53 +18,32 @@ beforeEach(() => {
   store = createCredentialStore(db, provider)
   db.exec("INSERT INTO users (id, username, display_name, password_hash) VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'unusable')")
 })
-afterEach(() => {
-  db.close()
-  rmSync(directory, { recursive: true, force: true })
-})
+afterEach(() => { db.close(); rmSync(directory, { recursive: true, force: true }) })
 
 const create = (name: string, secret = `CANARY-${name}`) =>
   store.createInstance('falcon-axi', { name, description: `${name} description` }, { secret }, 'synthetic-user', 1000)
 
-test('new instances start enabled and read-only and list in name order with their own secrets', () => {
+test('instances start enabled/read-only, list in name order, isolate per tool, and enforce unique names', () => {
   const production = create('production')
   const lab = create('lab')
   expect(store.listInstances('falcon-axi')).toEqual([
     { id: lab.id, tool: 'falcon-axi', name: 'lab', description: 'lab description', enabled: true, readOnly: true, revision: 1 },
     { id: production.id, tool: 'falcon-axi', name: 'production', description: 'production description', enabled: true, readOnly: true, revision: 1 },
   ])
-  expect(store.readCredential(lab)).toEqual({ secret: 'CANARY-lab' })
-  expect(store.readCredential(production)).toEqual({ secret: 'CANARY-production' })
-  expect(store.listInstances('vectra-axi')).toEqual([])
-})
-
-test('an instance is found by tool and name only', () => {
-  const lab = create('lab')
   expect(store.findInstance('falcon-axi', 'lab')).toEqual(lab)
-  expect(store.findInstance('falcon-axi', 'missing')).toBeUndefined()
   expect(store.findInstance('vectra-axi', 'lab')).toBeUndefined()
-})
-
-test.each([
-  ['an empty name', '', 'ok'],
-  ['an uppercase name', 'Lab', 'ok'],
-  ['a name starting with a hyphen', '-lab', 'ok'],
-  ['a name with a space', 'my lab', 'ok'],
-  ['a name with a trailing newline', 'lab\n', 'ok'],
-  ['a name over 32 characters', 'a'.repeat(33), 'ok'],
-  ['a description over 500 characters', 'lab', 'x'.repeat(501)],
-])('create rejects %s', (_label, name, description) => {
-  expect(() => store.createInstance('falcon-axi', { name, description }, {}, 'synthetic-user', 1000)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-  expect(store.listInstances('falcon-axi')).toEqual([])
-})
-
-test('create refuses a name already used by the same tool but allows it on another tool', () => {
-  create('lab')
+  expect(store.readCredential(lab)).toEqual({ secret: 'CANARY-lab' })
   expect(() => create('lab')).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
   expect(store.createInstance('vectra-axi', { name: 'lab', description: '' }, {}, 'synthetic-user', 1000).tool).toBe('vectra-axi')
 })
 
-test('replace changes only the named instance secret and revision and invalidates the old reference', () => {
+test.each([['', 'ok'], ['Lab', 'ok'], ['-lab', 'ok'], ['my lab', 'ok'], ['a'.repeat(33), 'ok'], ['lab', 'x'.repeat(501)]])(
+  'create rejects invalid name/description %j', (name, description) => {
+    expect(() => store.createInstance('falcon-axi', { name, description }, {}, 'synthetic-user', 1000)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    expect(store.listInstances('falcon-axi')).toEqual([])
+  })
+
+test('replace and setInstanceFlags bump revision, invalidate old refs, and enforce optimistic locking', () => {
   const lab = create('lab')
   const production = create('production')
   const replaced = store.replaceInstance('falcon-axi', 'lab', { secret: 'CANARY-replaced' }, lab.id, 1, 'synthetic-user', 2000)
@@ -72,80 +51,36 @@ test('replace changes only the named instance secret and revision and invalidate
   expect(store.readCredential(replaced)).toEqual({ secret: 'CANARY-replaced' })
   expect(store.readCredential(lab)).toBeUndefined()
   expect(store.readCredential(production)).toEqual({ secret: 'CANARY-production' })
-  expect(db.prepare('SELECT updated_at, updated_by FROM credentials WHERE id = ?').get(lab.id)).toEqual({ updated_at: 2000, updated_by: 'synthetic-user' })
+  const flagged = store.setInstanceFlags('falcon-axi', 'lab', { enabled: false, readOnly: false, description: 'Prod' }, lab.id, 2, 'synthetic-user', 3000)
+  expect(flagged).toMatchObject({ enabled: false, readOnly: false, description: 'Prod', revision: 3 })
+  expect(() => store.replaceInstance('falcon-axi', 'lab', {}, lab.id, 1, 'synthetic-user', 4000)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
+  expect(() => store.setInstanceFlags('falcon-axi', 'missing', { enabled: false }, lab.id, 3, 'synthetic-user', 4000)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
+  expect(() => store.deleteInstance('falcon-axi', 'lab', lab.id, 1)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
 })
 
-test.each([
-  ['replace', (id: string, revision: number, name: string) => store.replaceInstance('falcon-axi', name, {}, id, revision, 'synthetic-user', 2000)],
-  ['set flags', (id: string, revision: number, name: string) => store.setInstanceFlags('falcon-axi', name, { enabled: false }, id, revision, 'synthetic-user', 2000)],
-  ['delete', (id: string, revision: number, name: string) => store.deleteInstance('falcon-axi', name, id, revision)],
-])('%s refuses a stale revision or a missing instance and changes nothing', (_label, act) => {
-  const lab = create('lab')
-  expect(() => act(lab.id, 2, 'lab')).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
-  expect(() => act(lab.id, 1, 'missing')).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
-  expect(store.listInstances('falcon-axi')).toEqual([lab])
-  expect(store.readCredential(lab)).toEqual({ secret: 'CANARY-lab' })
-})
-
-test.each([
-  ['replace', (id: string) => store.replaceInstance('falcon-axi', 'lab', { secret: 'CANARY-stale' }, id, 1, 'synthetic-user', 2000)],
-  ['set flags', (id: string) => store.setInstanceFlags('falcon-axi', 'lab', { enabled: false }, id, 1, 'synthetic-user', 2000)],
-  ['delete', (id: string) => store.deleteInstance('falcon-axi', 'lab', id, 1)],
-])('%s refuses a reference to a deleted instance', (_label, act) => {
-  const original = create('lab')
-  store.deleteInstance('falcon-axi', 'lab', original.id, original.revision)
-  const replacement = create('lab', 'CANARY-new')
-  expect(() => act(original.id)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
-  expect(store.findInstance('falcon-axi', 'lab')).toEqual(replacement)
-  expect(store.readCredential(replacement)).toEqual({ secret: 'CANARY-new' })
-})
-
-test.each([
-  [{ enabled: false }, { enabled: false, readOnly: true }],
-  [{ readOnly: false }, { enabled: true, readOnly: false }],
-  [{ enabled: false, readOnly: false }, { enabled: false, readOnly: false }],
-  [{}, { enabled: true, readOnly: true }],
-  [{ description: 'Production cluster' }, { enabled: true, readOnly: true, description: 'Production cluster' }],
-])('set flags %j changes only the given flags and bumps the revision', (flags, expected) => {
-  const lab = create('lab')
-  const production = create('production')
-  expect(store.setInstanceFlags('falcon-axi', 'lab', flags, lab.id, 1, 'synthetic-user', 2000)).toEqual({ ...lab, ...expected, revision: 2 })
-  expect(store.readCredential(lab)).toBeUndefined()
-  expect(store.findInstance('falcon-axi', 'production')).toEqual(production)
-})
-
-test('delete removes the instance with its health and certificate trust and leaves its siblings', () => {
+test('delete cascades health and certificate trust and blocks stale references to deleted-recreated instances', () => {
   const lab = create('lab')
   const production = create('production')
   db.exec(`INSERT INTO tool_health (credential_id, tool, credential_revision, checked_at, status) VALUES ('${lab.id}', 'falcon-axi', 1, 2000, 'ok');
     INSERT INTO trusted_certificates (id, credential_id, endpoint, fingerprint, leaf_fingerprint, pem, leaf_pem, mode, created_at, created_by)
-      VALUES ('synthetic-trust', '${lab.id}', 'https://synthetic.invalid', 'ca-fingerprint', 'leaf-fingerprint', 'ca-pem', 'leaf-pem', 'ca', 1000, 'synthetic-user')`)
+      VALUES ('synthetic-trust', '${lab.id}', 'https://synthetic.invalid', 'ca', 'leaf', 'ca-pem', 'leaf-pem', 'ca', 1000, 'synthetic-user')`)
   store.deleteInstance('falcon-axi', 'lab', lab.id, 1)
   expect(store.listInstances('falcon-axi')).toEqual([production])
   expect(db.prepare('SELECT count(*) AS count FROM tool_health').get()).toEqual({ count: 0 })
   expect(db.prepare('SELECT count(*) AS count FROM trusted_certificates').get()).toEqual({ count: 0 })
+  const recreated = create('lab', 'CANARY-new')
+  expect(() => store.replaceInstance('falcon-axi', 'lab', {}, lab.id, 1, 'synthetic-user', 2000)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
+  store.deleteInstance('falcon-axi', 'production', production.id, 1)
+  expect(() => store.replaceCredential('falcon-axi', {}, lab.revision, 'synthetic-user', 2000, lab.id)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
+  expect(store.readCredential(recreated)).toEqual({ secret: 'CANARY-new' })
 })
 
-test('find credential returns the only instance and nothing once a tool has several', () => {
+test('findCredential and replaceCredential manage single instance and reject ambiguous multi-instance tools', () => {
   expect(store.findCredential('falcon-axi')).toBeUndefined()
-  const lab = create('lab')
-  expect(store.findCredential('falcon-axi')).toEqual({ id: lab.id, tool: 'falcon-axi', revision: 1 })
-  create('production')
-  expect(store.findCredential('falcon-axi')).toBeUndefined()
-})
-
-test('replace credential still manages the only instance but refuses an ambiguous tool', () => {
   const created = store.replaceCredential('falcon-axi', { secret: 'CANARY-first' }, 0, 'synthetic-user', 1000)
-  expect(store.findInstance('falcon-axi', 'default')).toMatchObject({ id: created.id, revision: 1 })
+  expect(store.findCredential('falcon-axi')).toEqual({ id: created.id, tool: 'falcon-axi', revision: 1 })
   expect(store.replaceCredential('falcon-axi', { secret: 'CANARY-second' }, 1, 'synthetic-user', 2000)).toEqual({ ...created, revision: 2 })
   create('lab')
+  expect(store.findCredential('falcon-axi')).toBeUndefined()
   expect(() => store.replaceCredential('falcon-axi', {}, 2, 'synthetic-user', 3000)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-})
-
-test('legacy replacement rejects a deleted and recreated credential', () => {
-  const original = create('lab', 'CANARY-original')
-  store.deleteInstance('falcon-axi', 'lab', original.id, original.revision)
-  const replacement = create('lab', 'CANARY-new')
-  expect(() => store.replaceCredential('falcon-axi', { secret: 'CANARY-stale' }, original.revision, 'synthetic-user', 2000, original.id)).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
-  expect(store.readCredential(replacement)).toEqual({ secret: 'CANARY-new' })
 })

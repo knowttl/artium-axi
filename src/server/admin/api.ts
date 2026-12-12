@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import type Database from 'better-sqlite3'
-import type { FastifyRequest } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminRoleToolParamsSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -22,385 +22,136 @@ import type { ProviderCredentials } from '../store/provider-credentials.js'
 import type { ToolName } from '../store/credential-store.js'
 import { rawApiModes } from '../policy/policy.js'
 import { listUserSessions, revokeUserSession } from '../auth/user-sessions.js'
+import { auditAdminChange, groupBy, parseBody, registerAdminReaders, requireExpectedRevision, stmt } from './forms.js'
 
 type PublicUser = z.infer<typeof adminUserSchema>
+type RawUser = Omit<PublicUser, 'enabled' | 'administrator' | 'breakGlass' | 'mustChange' | 'roleIds' | 'roleGrants'> & { disabled: number, administrator: number, breakGlass: number, mustChange: number }
+type RawRole = { id: string, name: string, revision: number, updatedAt: number | null, updatedBy: string | null }
+const USER_COLS = 'id, username, display_name AS displayName, source, disabled, administrator, break_glass AS breakGlass, must_change AS mustChange, failed_attempts AS failedAttempts, locked_until AS lockedUntil, revision, updated_at AS updatedAt, updated_by AS updatedBy, archived_at AS archivedAt', ROLE_COLS = 'id, name, revision, updated_at AS updatedAt, updated_by AS updatedBy'
 
 export function registerAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
-  const { app } = shell
-  db.function('unicode_lower', { deterministic: true }, (value: string | null) => value === null ? null : value.toLowerCase())
-  const authorize = shell.services.authorizeAdmin
+  const { app } = shell, authorize = shell.services.authorizeAdmin
+  db.function('unicode_lower', { deterministic: true }, (v: string | null) => v === null ? null : v.toLowerCase())
+  const on = <R extends { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, handler: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) => app.route({ method: r.method, url: r.path, handler })
+  const uid = (req: FastifyRequest) => parseBody(adminUserParamsSchema, req.params).id
 
-  function readUser(id: string): PublicUser {
-    const row = db.prepare(`SELECT id, username, display_name AS displayName, source, disabled, administrator, break_glass AS breakGlass,
-      must_change AS mustChange, failed_attempts AS failedAttempts, locked_until AS lockedUntil,
-      revision, updated_at AS updatedAt, updated_by AS updatedBy, archived_at AS archivedAt FROM users WHERE id = ?`).get(id) as
-      (Omit<PublicUser, 'enabled' | 'administrator' | 'breakGlass' | 'mustChange' | 'roleIds' | 'roleGrants'> &
-        { disabled: number, administrator: number, breakGlass: number, mustChange: number }) | undefined
-    if (!row) throw new ArtiumError('NOT_FOUND')
-    const { disabled, ...fields } = row
-    const roleGrants = db.prepare('SELECT role_id AS roleId, origin FROM user_roles WHERE user_id = ? ORDER BY role_id, origin')
-      .all(id) as PublicUser['roleGrants']
-    const roleIds = [...new Set(roleGrants.map(grant => grant.roleId))]
-    return adminUserSchema.parse({ ...fields, enabled: !disabled, administrator: Boolean(row.administrator),
-      breakGlass: Boolean(row.breakGlass), mustChange: Boolean(row.mustChange), roleIds, roleGrants })
+  const hydrateUsers = (rows: RawUser[]): PublicUser[] => {
+    if (!rows.length) return []
+    const byUser = groupBy(stmt(db, 'SELECT user_id AS userId, role_id AS roleId, origin FROM user_roles WHERE user_id IN (SELECT value FROM json_each(?)) ORDER BY role_id, origin').all(JSON.stringify(rows.map(r => r.id))) as { userId: string, roleId: string, origin: string }[], g => g.userId)
+    return rows.map(({ disabled, ...f }) => { const roleGrants = (byUser.get(f.id) ?? []).map(({ roleId, origin }) => ({ roleId, origin })); return adminUserSchema.parse({ ...f, enabled: !disabled, administrator: Boolean(f.administrator), breakGlass: Boolean(f.breakGlass), mustChange: Boolean(f.mustChange), roleIds: [...new Set(roleGrants.map(g => g.roleId))], roleGrants }) })
+  }
+  const readUser = (id: string): PublicUser => { const row = stmt(db, `SELECT ${USER_COLS} FROM users WHERE id = ?`).get(id) as RawUser | undefined; if (!row) throw new ArtiumError('NOT_FOUND'); return hydrateUsers([row])[0]! }
+  const listUsers = ({ cursor, limit, q, source, status, role }: z.infer<typeof adminUserRoutes.list.input>) => {
+    const where = 'archived_at IS NULL AND (? IS NULL OR instr(unicode_lower(username), unicode_lower(?)) > 0 OR instr(unicode_lower(display_name), unicode_lower(?)) > 0) AND (? IS NULL OR source = ?) AND (? IS NULL OR disabled = ?) AND (? IS NULL OR EXISTS(SELECT 1 FROM user_roles WHERE user_id = users.id AND role_id = ?))'
+    const filters = [q ?? null, q ?? null, q ?? null, source ?? null, source ?? null, status ?? null, Number(status === 'disabled'), role ?? null, role ?? null]
+    const rows = stmt(db, `SELECT ${USER_COLS} FROM users WHERE ${where} AND id > ? ORDER BY id LIMIT ?`).all(...filters, cursor ?? '', limit + 1) as RawUser[], { totalCount } = stmt(db, `SELECT COUNT(*) AS totalCount FROM users WHERE ${where}`).get(...filters) as { totalCount: number }, page = rows.slice(0, limit)
+    return adminUserRoutes.list.response.parse({ users: hydrateUsers(page), nextCursor: rows.length > limit ? page.at(-1)!.id : null, totalCount })
+  }
+  const readUserDetail = (id: string) => {
+    const user = readUser(id), byTool = groupBy(stmt(db, 'SELECT DISTINCT role_tools.tool AS name, tools.enabled, user_roles.role_id AS roleId FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id JOIN tools ON tools.name = role_tools.tool WHERE user_roles.user_id = ? ORDER BY role_tools.tool, user_roles.role_id').all(id) as { name: string, enabled: number, roleId: string }[], g => g.name)
+    return adminUserRoutes.get.response.parse({ ...user, directRoleIds: user.roleGrants.filter(g => g.origin === 'direct').map(g => g.roleId), effectiveTools: [...byTool.entries()].map(([name, list]) => ({ name, enabled: user.enabled && Boolean(list[0]!.enabled), roleIds: list.map(g => g.roleId) })) })
+  }
+  const hydrateRoles = (rows: RawRole[]): z.infer<typeof adminRoleSchema>[] => {
+    if (!rows.length) return []
+    const ids = JSON.stringify(rows.map(r => r.id)), toolsByRole = groupBy(stmt(db, 'SELECT role_id AS roleId, tool, all_instances AS allInstances, raw_api AS rawApi, writes FROM role_tools WHERE role_id IN (SELECT value FROM json_each(?)) ORDER BY tool').all(ids) as { roleId: string, tool: string, allInstances: number, rawApi: number, writes: number }[], r => r.roleId), instByKey = groupBy(stmt(db, 'SELECT rti.role_id AS roleId, rti.tool, c.name FROM role_tool_instances rti JOIN credentials c ON c.id = rti.credential_id WHERE rti.role_id IN (SELECT value FROM json_each(?)) ORDER BY c.name').all(ids) as { roleId: string, tool: string, name: string }[], r => `${r.roleId}\0${r.tool}`)
+    return rows.map(row => { const list = toolsByRole.get(row.id) ?? []; return adminRoleSchema.parse({ ...row, tools: list.map(r => r.tool), instanceGrants: list.filter(r => !r.allInstances).map(r => ({ tool: r.tool, instances: (instByKey.get(`${row.id}\0${r.tool}`) ?? []).map(i => i.name) })), rawApiTools: list.filter(r => r.rawApi).map(r => r.tool), writeTools: list.filter(r => r.writes).map(r => r.tool) }) })
+  }
+  const readRole = (id: string) => { const row = stmt(db, `SELECT ${ROLE_COLS} FROM roles WHERE id = ?`).get(id) as RawRole | undefined; if (!row) throw new ArtiumError('NOT_FOUND'); return hydrateRoles([row])[0]! }
+  const listRoles = ({ cursor, limit }: z.infer<typeof adminRoleRoutes.list.input>) => { const rows = stmt(db, `SELECT ${ROLE_COLS} FROM roles WHERE id > ? ORDER BY id LIMIT ?`).all(cursor ?? '', limit + 1) as RawRole[], page = rows.slice(0, limit); return adminRoleRoutes.list.response.parse({ roles: hydrateRoles(page), nextCursor: rows.length > limit ? page.at(-1)!.id : null }) }
+  const allRoles = () => hydrateRoles(stmt(db, `SELECT ${ROLE_COLS} FROM roles ORDER BY id`).all() as RawRole[])
+  const listRoleMembers = (id: string, { cursor, limit }: z.infer<typeof adminRoleRoutes.members.input>) => {
+    if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(id)) throw new ArtiumError('NOT_FOUND')
+    const idRows = stmt(db, 'SELECT DISTINCT user_id AS id FROM user_roles WHERE role_id = ? AND user_id > ? ORDER BY user_id LIMIT ?').all(id, cursor ?? '', limit + 1) as { id: string }[], { totalCount } = stmt(db, 'SELECT COUNT(DISTINCT user_id) AS totalCount FROM user_roles WHERE role_id = ?').get(id) as { totalCount: number }, page = idRows.slice(0, limit)
+    return adminRoleRoutes.members.response.parse({ users: hydrateUsers(page.length ? stmt(db, `SELECT ${USER_COLS} FROM users WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`).all(JSON.stringify(page.map(r => r.id))) as RawUser[] : []), totalCount, nextCursor: idRows.length > limit ? page.at(-1)!.id : null })
   }
 
-  registerToolAdmin(shell, db, audit, authorize, tools)
-  registerSshAdmin(shell, db, audit, authorize, tools.sshHosts)
-  registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
-  registerRoleRuleAdmin(shell, db, audit, authorize)
-  registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults)
-  registerInvitationAdmin(shell, db, audit, authorize)
+  registerAdminReaders(app, { listUsers, readUserDetail, listRoles, allRoles, readRole, listRoleMembers })
+  registerToolAdmin(shell, db, audit, authorize, tools); registerSshAdmin(shell, db, audit, authorize, tools.sshHosts); registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
+  registerRoleRuleAdmin(shell, db, audit, authorize); registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults); registerInvitationAdmin(shell, db, audit, authorize)
 
-  app.route({ method: adminAuditRoute.method, url: adminAuditRoute.path, handler: async request => {
-    authorize(request)
-    return adminAuditRoute.response.parse(audit.query(parse(adminAuditRoute.input, request.query)))
-  } })
-  app.route({ method: adminAuditExportRoute.method, url: adminAuditExportRoute.path, handler: async (request, reply) => {
-    authorize(request)
-    const { format, ...filters } = parse(adminAuditExportRoute.input, request.query)
-    const columns = Object.keys(adminAuditRecordSchema.shape) as (keyof z.infer<typeof adminAuditRecordSchema>)[]
-    const csv = (value: unknown) => value === null ? '' : `"${String(value).replaceAll('"', '""')}"`
-    // Query the first page now to bind every continuation to the same insertion ceiling.
-    const first = audit.query({ ...filters, limit: 100 })
+  const change = <T>(req: FastifyRequest, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void, tool: ToolName | null = null): T => auditAdminChange(audit, authorize, req, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool })
+  const bumpRole = (id: string, now: number, actor: string) => stmt(db, 'UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
+
+  on(adminAuditRoute, async req => { authorize(req); return adminAuditRoute.response.parse(audit.query(parseBody(adminAuditRoute.input, req.query))) })
+  on(adminAuditExportRoute, async (req, reply) => {
+    authorize(req); const { format, ...filters } = parseBody(adminAuditExportRoute.input, req.query), cols = Object.keys(adminAuditRecordSchema.shape) as (keyof z.infer<typeof adminAuditRecordSchema>)[], csv = (v: unknown) => v === null ? '' : `"${String(v).replaceAll('"', '""')}"`, first = audit.query({ ...filters, limit: 100 })
     function* download() {
-      if (format === 'csv') yield columns.join(',') + '\r\n'
-      let page = first
-      while (true) {
-        for (const row of page.records) {
-          const record = adminAuditRecordSchema.parse(row)
-          yield format === 'jsonl' ? JSON.stringify(record) + '\n' : columns.map(key => csv(record[key])).join(',') + '\r\n'
-        }
-        if (!page.nextCursor) return
-        page = audit.query({ ...filters, limit: 100, cursor: page.nextCursor })
-      }
+      if (format === 'csv') yield cols.join(',') + '\r\n'
+      for (let page = first; ; page = audit.query({ ...filters, limit: 100, cursor: page.nextCursor! })) { for (const row of page.records) { const r = adminAuditRecordSchema.parse(row); yield format === 'jsonl' ? JSON.stringify(r) + '\n' : cols.map(k => csv(r[k])).join(',') + '\r\n' }; if (!page.nextCursor) return }
     }
-    return reply.type(format === 'csv' ? 'text/csv; charset=utf-8' : 'application/x-ndjson; charset=utf-8')
-      .header('Content-Disposition', `attachment; filename="artium-audit.${format}"`)
-      .header('Cache-Control', 'no-store').send(Readable.from(download()))
-  } })
+    return reply.type(format === 'csv' ? 'text/csv; charset=utf-8' : 'application/x-ndjson; charset=utf-8').header('Content-Disposition', `attachment; filename="artium-audit.${format}"`).header('Cache-Control', 'no-store').send(Readable.from(download()))
+  })
 
-  function change<T>(request: FastifyRequest, action: string, id: string, read: (id: string) => T, mutation: (actor: string, now: number) => void, tool: ToolName | null = null): T {
-    const actor = authorize(request)
-    try {
-      return audit.change({ event: 'admin-change', action, targetId: id, userId: actor, tool,
-        outcome: 'success', requestId: request.id, clientAddress: request.ip }, () => {
-        authorize(request)
-        mutation(actor, Date.now())
-        return read(id)
-      }).value
-    } catch (error) {
-      if (error instanceof Error && error.message === 'LAST_ADMINISTRATOR') throw new ArtiumError('LAST_ADMINISTRATOR')
-      if (error instanceof Error && 'code' in error &&
-        ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(error.code))) throw new ArtiumError('INVALID_INPUT')
-      throw error
-    }
-  }
+  on(adminUserRoutes.list, async req => { authorize(req); return listUsers(parseBody(adminUserRoutes.list.input, req.query)) })
+  on(adminUserRoutes.get, async req => { authorize(req); return readUserDetail(uid(req)) })
+  on(adminUserRoutes.sessions, async req => { authorize(req); const id = uid(req); parseBody(adminUserRoutes.sessions.input, req.query); readUser(id); return listUserSessions(db, id, !req.headers.authorization && req.cookies[browserCookie] ? shell.services.readBrowserSession(req).family_id : null) })
+  on(adminUserRoutes.revokeSession, async req => { authorize(req); const { id, sessionId } = parseBody(sessionParamsSchema, req.params); parseBody(adminUserRoutes.revokeSession.input, req.body ?? {}); return change(req, adminUserRoutes.revokeSession.auditEvent, sessionId, () => ({ revoked: true as const }), (_a, now) => { readUser(id); revokeUserSession(db, id, sessionId, now) }) })
+  on(adminUserRoutes.revokeSessions, async req => { authorize(req); const id = uid(req); parseBody(adminUserRoutes.revokeSessions.input, req.body ?? {}); return change(req, adminUserRoutes.revokeSessions.auditEvent, id, () => ({ revoked: true as const }), (_a, now) => { readUser(id); revokeUserSessions(db, id, now) }) })
+  on(adminUserRoutes.archive, async req => { authorize(req); const id = uid(req), { expectedRevision } = parseBody(adminUserRoutes.archive.input, req.body); return change(req, adminUserRoutes.archive.auditEvent, id, readUser, (actor, now) => { const u = readUser(id); requireExpectedRevision(u.revision, expectedRevision); if (u.archivedAt !== null) return; stmt(db, 'UPDATE users SET disabled = 1, archived_at = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, now, actor, id); revokeUserSessions(db, id, now) }) })
+  on(adminUserRoutes.create, async (req, reply) => {
+    authorize(req); const input = parseBody(adminUserRoutes.create.input, req.body), username = readUsername(input.username), hash = await hashPassword(input.temporaryPassword), id = randomUUID()
+    return reply.code(201).send(change(req, adminUserRoutes.create.auditEvent, id, readUser, (actor, now) => { stmt(db, 'INSERT INTO users (id, username, display_name, password_hash, administrator, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, username, input.displayName, hash, Number(input.administrator), now, actor); const assign = stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)'); for (const roleId of input.roleIds) assign.run(id, roleId) }))
+  })
+  on(adminUserRoutes.patch, async req => {
+    authorize(req); const id = uid(req), input = parseBody(adminUserRoutes.patch.input, req.body), action = input.breakGlass === undefined ? adminUserRoutes.patch.auditEvent : input.breakGlass ? 'designate-break-glass' : 'remove-break-glass'
+    return change(req, action, id, readUser, (actor, now) => {
+      const cur = readUser(id); requireExpectedRevision(cur.revision, input.expectedRevision); const enabled = input.enabled ?? cur.enabled, admin = input.administrator ?? cur.administrator, bg = input.breakGlass ?? (cur.breakGlass && admin)
+      if (bg && (cur.source !== 'local' || !admin)) throw new ArtiumError('INVALID_INPUT', 'Break-glass designation requires a local administrator.', 'Use a local administrator account for emergency password sign-in.')
+      if (enabled && cur.archivedAt !== null) throw new ArtiumError('INVALID_INPUT', 'Archived users cannot be enabled.', 'Create a new user if access is needed again.')
+      stmt(db, 'UPDATE users SET display_name = ?, disabled = ?, administrator = ?, break_glass = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ? AND revision = ?').run(input.displayName ?? cur.displayName, Number(!enabled), Number(admin), Number(bg), now, actor, id, input.expectedRevision)
+      if (!enabled || (cur.breakGlass && !bg)) revokeUserSessions(db, id, now)
+    })
+  })
+  on(adminUserRoutes.unlock, async req => { authorize(req); const id = uid(req); parseBody(adminUserRoutes.unlock.input, req.body ?? {}); const user = change(req, adminUserRoutes.unlock.auditEvent, id, readUser, (actor, now) => { readUser(id); stmt(db, 'UPDATE users SET failed_attempts = 0, locked_until = NULL, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id) }); authAttempts.clearUsername(user.username); return user })
+  on(adminUserRoutes.reset, async req => {
+    authorize(req); const id = uid(req), input = parseBody(adminUserRoutes.reset.input, req.body); if (readUser(id).source !== 'local') throw new ArtiumError('INVALID_INPUT', 'SSO users do not have a local password.', 'Manage this account at its identity provider.')
+    const hash = await hashPassword(input.temporaryPassword), user = change(req, adminUserRoutes.reset.auditEvent, id, readUser, (actor, now) => { if (readUser(id).source !== 'local') throw new ArtiumError('INVALID_INPUT'); stmt(db, 'UPDATE users SET password_hash = ?, must_change = 1, failed_attempts = 0, locked_until = NULL, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(hash, now, actor, id); revokeUserSessions(db, id, now) })
+    authAttempts.clearUsername(user.username); return user
+  })
+  on(adminUserRoutes.roles, async req => {
+    authorize(req); const id = uid(req), input = parseBody(adminUserRoutes.roles.input, req.body)
+    return change(req, adminUserRoutes.roles.auditEvent, id, readUser, (actor, now) => {
+      const cur = readUser(id); requireExpectedRevision(cur.revision, input.expectedRevision); const direct = new Set((stmt(db, "SELECT role_id FROM user_roles WHERE user_id = ? AND origin = 'direct'").all(id) as { role_id: string }[]).map(r => r.role_id))
+      if (cur.archivedAt !== null && input.roleIds.some(r => !direct.has(r))) throw new ArtiumError('INVALID_INPUT', 'Archived users cannot gain role memberships.', 'Remove retained roles only.')
+      stmt(db, "DELETE FROM user_roles WHERE user_id = ? AND origin = 'direct'").run(id); const assign = stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)'); for (const roleId of input.roleIds) assign.run(id, roleId)
+      stmt(db, 'UPDATE users SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
+    })
+  })
 
-  function parse<T>(schema: z.ZodType<T>, value: unknown): T {
-    const result = schema.safeParse(value)
-    if (!result.success) throw new ArtiumError('INVALID_INPUT')
-    return result.data
-  }
-
-  app.route({ method: adminUserRoutes.list.method, url: adminUserRoutes.list.path, handler: async request => {
-    authorize(request)
-    const { cursor, limit, q, source, status, role } = parse(adminUserRoutes.list.input, request.query)
-    // instr treats wildcard characters as literal search text.
-    const where = `archived_at IS NULL AND (? IS NULL OR instr(unicode_lower(username), unicode_lower(?)) > 0 OR instr(unicode_lower(display_name), unicode_lower(?)) > 0)
-      AND (? IS NULL OR source = ?) AND (? IS NULL OR disabled = ?)
-      AND (? IS NULL OR EXISTS(SELECT 1 FROM user_roles WHERE user_id = users.id AND role_id = ?))`
-    const filters = [q ?? null, q ?? null, q ?? null, source ?? null, source ?? null,
-      status ?? null, Number(status === 'disabled'), role ?? null, role ?? null]
-    const rows = db.prepare(`SELECT id FROM users WHERE ${where} AND id > ? ORDER BY id LIMIT ?`)
-      .all(...filters, cursor ?? '', limit + 1) as { id: string }[]
-    const { totalCount } = db.prepare(`SELECT COUNT(*) AS totalCount FROM users WHERE ${where}`).get(...filters) as { totalCount: number }
-    const page = rows.slice(0, limit)
-    return adminUserRoutes.list.response.parse({ users: page.map(row => readUser(row.id)),
-      nextCursor: rows.length > limit ? page.at(-1)!.id : null, totalCount })
-  } })
-  app.route({ method: adminUserRoutes.sessions.method, url: adminUserRoutes.sessions.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    parse(adminUserRoutes.sessions.input, request.query)
-    readUser(id)
-    const currentFamily = !request.headers.authorization && request.cookies[browserCookie]
-      ? shell.services.readBrowserSession(request).family_id : null
-    return listUserSessions(db, id, currentFamily)
-  } })
-  app.route({ method: adminUserRoutes.revokeSession.method, url: adminUserRoutes.revokeSession.path, handler: async request => {
-    authorize(request)
-    const { id, sessionId } = parse(sessionParamsSchema, request.params)
-    parse(adminUserRoutes.revokeSession.input, request.body ?? {})
-    return change(request, adminUserRoutes.revokeSession.auditEvent, sessionId, () => ({ revoked: true as const }), (_actor, now) => {
-      readUser(id)
-      revokeUserSession(db, id, sessionId, now)
+  on(adminRoleRoutes.get, async req => { authorize(req); return readRole(uid(req)) })
+  on(adminRoleRoutes.list, async req => { authorize(req); return listRoles(parseBody(adminRoleRoutes.list.input, req.query)) })
+  on(adminRoleRoutes.members, async req => { authorize(req); return listRoleMembers(uid(req), parseBody(adminRoleRoutes.members.input, req.query)) })
+  on(adminRoleRoutes.create, async (req, reply) => { authorize(req); const input = parseBody(adminRoleRoutes.create.input, req.body), id = randomUUID(); return reply.code(201).send(change(req, adminRoleRoutes.create.auditEvent, id, readRole, (actor, now) => { stmt(db, 'INSERT INTO roles (id, name, updated_at, updated_by) VALUES (?, ?, ?, ?)').run(id, input.name, now, actor) })) })
+  on(adminRoleRoutes.delete, async req => {
+    authorize(req); const id = uid(req), { expectedRevision } = parseBody(adminRoleRoutes.delete.input, req.body)
+    return change(req, adminRoleRoutes.delete.auditEvent, id, () => ({ id, deleted: true as const }), () => {
+      requireExpectedRevision(readRole(id).revision, expectedRevision)
+      if (stmt(db, 'SELECT 1 FROM user_roles WHERE role_id = ? LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role still has members.', 'Remove this role from every member before deleting it.')
+      if (stmt(db, 'SELECT 1 FROM role_rules WHERE role_id = ? LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role is used by an SSO rule.', 'Remove or retarget its rules in Sign-in settings before deleting the role.')
+      if (stmt(db, 'SELECT 1 FROM invitation_roles WHERE role_id = ? LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role is retained by an invitation.', 'Keep the role to preserve the invitation and its history.')
+      stmt(db, 'DELETE FROM role_tools WHERE role_id = ?').run(id); stmt(db, 'DELETE FROM roles WHERE id = ?').run(id)
     })
-  } })
-  app.route({ method: adminUserRoutes.revokeSessions.method, url: adminUserRoutes.revokeSessions.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    parse(adminUserRoutes.revokeSessions.input, request.body ?? {})
-    return change(request, adminUserRoutes.revokeSessions.auditEvent, id, () => ({ revoked: true as const }), (_actor, now) => {
-      readUser(id)
-      revokeUserSessions(db, id, now)
+  })
+  on(adminRoleRoutes.patch, async req => { authorize(req); const id = uid(req), input = parseBody(adminRoleRoutes.patch.input, req.body); return change(req, adminRoleRoutes.patch.auditEvent, id, readRole, (actor, now) => { requireExpectedRevision(readRole(id).revision, input.expectedRevision); stmt(db, 'UPDATE roles SET name = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(input.name, now, actor, id) }) })
+  on(adminRoleRoutes.tools, async req => { authorize(req); const id = uid(req), input = parseBody(adminRoleRoutes.tools.input, req.body); return change(req, adminRoleRoutes.tools.auditEvent, id, readRole, (actor, now) => { requireExpectedRevision(readRole(id).revision, input.expectedRevision); stmt(db, 'DELETE FROM role_tools WHERE role_id = ? AND tool NOT IN (SELECT value FROM json_each(?))').run(id, JSON.stringify(input.tools)); const grant = stmt(db, 'INSERT INTO role_tools (role_id, tool) VALUES (?, ?) ON CONFLICT DO NOTHING'); for (const t of input.tools) grant.run(id, t); bumpRole(id, now, actor) }) })
+  on(adminRoleRoutes.instances, async req => {
+    authorize(req); const { id, tool } = parseBody(adminRoleToolParamsSchema, req.params), input = parseBody(adminRoleRoutes.instances.input, req.body)
+    return change(req, adminRoleRoutes.instances.auditEvent, id, readRole, (actor, now) => {
+      requireExpectedRevision(readRole(id).revision, input.expectedRevision); if (!stmt(db, 'SELECT 1 FROM role_tools WHERE role_id = ? AND tool = ?').get(id, tool)) throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', 'Grant the tool to the role before choosing its instances.')
+      const cids = input.scope === 'all' ? [] : input.instances.map(n => { const inst = stmt(db, 'SELECT id FROM credentials WHERE tool = ? AND name = ?').get(tool, n) as { id: string } | undefined; if (!inst) throw new ArtiumError('INSTANCE_NOT_FOUND'); return inst.id })
+      stmt(db, 'UPDATE role_tools SET all_instances = ? WHERE role_id = ? AND tool = ?').run(input.scope === 'all' ? 1 : 0, id, tool); stmt(db, 'DELETE FROM role_tool_instances WHERE role_id = ? AND tool = ?').run(id, tool)
+      const grant = stmt(db, 'INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)'); for (const cid of cids) grant.run(id, tool, cid); bumpRole(id, now, actor)
     })
-  } })
-  app.route({ method: adminUserRoutes.archive.method, url: adminUserRoutes.archive.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const { expectedRevision } = parse(adminUserRoutes.archive.input, request.body)
-    return change(request, adminUserRoutes.archive.auditEvent, id, readUser, (actor, now) => {
-      const user = readUser(id)
-      if (user.revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      if (user.archivedAt !== null) return
-      db.prepare(`UPDATE users SET disabled = 1, archived_at = ?, revision = revision + 1,
-        updated_at = ?, updated_by = ? WHERE id = ?`).run(now, now, actor, id)
-      revokeUserSessions(db, id, now)
-    })
-  } })
-  app.route({ method: adminUserRoutes.get.method, url: adminUserRoutes.get.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const user = readUser(id)
-    const grants = db.prepare(`SELECT DISTINCT role_tools.tool AS name, tools.enabled, user_roles.role_id AS roleId
-      FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id
-      JOIN tools ON tools.name = role_tools.tool WHERE user_roles.user_id = ? ORDER BY role_tools.tool, user_roles.role_id`)
-      .all(id) as { name: string, enabled: number, roleId: string }[]
-    const names = [...new Set(grants.map(grant => grant.name))]
-    const directRoleIds = user.roleGrants.filter(grant => grant.origin === 'direct').map(grant => grant.roleId)
-    return adminUserRoutes.get.response.parse({ ...user, directRoleIds, effectiveTools: names.map(name => ({ name,
-      enabled: user.enabled && Boolean(grants.find(grant => grant.name === name)!.enabled),
-      roleIds: grants.filter(grant => grant.name === name).map(grant => grant.roleId),
-    })) })
-  } })
-  app.route({ method: adminUserRoutes.create.method, url: adminUserRoutes.create.path, handler: async (request, reply) => {
-    authorize(request)
-    const input = parse(adminUserRoutes.create.input, request.body)
-    const username = readUsername(input.username)
-    const hash = await hashPassword(input.temporaryPassword)
-    const id = randomUUID()
-    const user = change(request, adminUserRoutes.create.auditEvent, id, readUser, (actor, now) => {
-      db.prepare(`INSERT INTO users (id, username, display_name, password_hash, administrator, updated_at, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, username, input.displayName, hash, Number(input.administrator), now, actor)
-      const assign = db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')
-      for (const roleId of input.roleIds) assign.run(id, roleId)
-    })
-    return reply.code(201).send(user)
-  } })
-  app.route({ method: adminUserRoutes.patch.method, url: adminUserRoutes.patch.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const input = parse(adminUserRoutes.patch.input, request.body)
-    const action = input.breakGlass === undefined ? adminUserRoutes.patch.auditEvent : input.breakGlass ? 'designate-break-glass' : 'remove-break-glass'
-    return change(request, action, id, readUser, (actor, now) => {
-      const current = readUser(id)
-      if (current.revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      const enabled = input.enabled ?? current.enabled
-      const administrator = input.administrator ?? current.administrator
-      const breakGlass = input.breakGlass ?? (current.breakGlass && administrator)
-      if (breakGlass && (current.source !== 'local' || !administrator)) {
-        throw new ArtiumError('INVALID_INPUT', 'Break-glass designation requires a local administrator.', 'Use a local administrator account for emergency password sign-in.')
-      }
-      if (enabled && current.archivedAt !== null) {
-        throw new ArtiumError('INVALID_INPUT', 'Archived users cannot be enabled.', 'Create a new user if access is needed again.')
-      }
-      db.prepare(`UPDATE users SET display_name = ?, disabled = ?, administrator = ?, break_glass = ?, revision = revision + 1,
-        updated_at = ?, updated_by = ? WHERE id = ? AND revision = ?`).run(input.displayName ?? current.displayName,
-        Number(!enabled), Number(administrator), Number(breakGlass), now, actor, id, input.expectedRevision)
-      if (!enabled || (current.breakGlass && !breakGlass)) revokeUserSessions(db, id, now)
-    })
-  } })
-  app.route({ method: adminUserRoutes.unlock.method, url: adminUserRoutes.unlock.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    parse(adminUserRoutes.unlock.input, request.body ?? {})
-    const user = change(request, adminUserRoutes.unlock.auditEvent, id, readUser, (actor, now) => {
-      readUser(id)
-      db.prepare(`UPDATE users SET failed_attempts = 0, locked_until = NULL, revision = revision + 1,
-        updated_at = ?, updated_by = ? WHERE id = ?`).run(now, actor, id)
-    })
-    authAttempts.clearUsername(user.username)
-    return user
-  } })
-  app.route({ method: adminUserRoutes.reset.method, url: adminUserRoutes.reset.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const input = parse(adminUserRoutes.reset.input, request.body)
-    if (readUser(id).source !== 'local') throw new ArtiumError('INVALID_INPUT', 'SSO users do not have a local password.', 'Manage this account at its identity provider.')
-    const hash = await hashPassword(input.temporaryPassword)
-    const user = change(request, adminUserRoutes.reset.auditEvent, id, readUser, (actor, now) => {
-      if (readUser(id).source !== 'local') throw new ArtiumError('INVALID_INPUT')
-      db.prepare(`UPDATE users SET password_hash = ?, must_change = 1, failed_attempts = 0, locked_until = NULL,
-        revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?`).run(hash, now, actor, id)
-      revokeUserSessions(db, id, now)
-    })
-    authAttempts.clearUsername(user.username)
-    return user
-  } })
-
-  app.route({ method: adminUserRoutes.roles.method, url: adminUserRoutes.roles.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const input = parse(adminUserRoutes.roles.input, request.body)
-    return change(request, adminUserRoutes.roles.auditEvent, id, readUser, (actor, now) => {
-      const current = readUser(id)
-      if (current.revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      const directRoles = db.prepare("SELECT role_id FROM user_roles WHERE user_id = ? AND origin = 'direct'")
-        .all(id) as { role_id: string }[]
-      if (current.archivedAt !== null && input.roleIds.some(roleId => !directRoles.some(row => row.role_id === roleId))) {
-        throw new ArtiumError('INVALID_INPUT', 'Archived users cannot gain role memberships.', 'Remove retained roles only.')
-      }
-      db.prepare("DELETE FROM user_roles WHERE user_id = ? AND origin = 'direct'").run(id)
-      const assign = db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')
-      for (const roleId of input.roleIds) assign.run(id, roleId)
-      db.prepare('UPDATE users SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
-    })
-  } })
-
-  function readRole(id: string): z.infer<typeof adminRoleSchema> {
-    const row = db.prepare('SELECT id, name, revision, updated_at AS updatedAt, updated_by AS updatedBy FROM roles WHERE id = ?').get(id)
-    if (!row) throw new ArtiumError('NOT_FOUND')
-    const tools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
-    const instanceNames = db.prepare(`SELECT credentials.name FROM role_tool_instances JOIN credentials ON credentials.id = role_tool_instances.credential_id
-      WHERE role_tool_instances.role_id = ? AND role_tool_instances.tool = ? ORDER BY credentials.name`)
-    const instanceGrants = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND all_instances = 0 ORDER BY tool').all(id) as { tool: string }[])
-      .map(({ tool }) => ({ tool, instances: (instanceNames.all(id, tool) as { name: string }[]).map(instance => instance.name) }))
-    const rawApiTools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND raw_api = 1 ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
-    const writeTools = (db.prepare('SELECT tool FROM role_tools WHERE role_id = ? AND writes = 1 ORDER BY tool').all(id) as { tool: string }[]).map(row => row.tool)
-    return adminRoleSchema.parse({ ...row, tools, instanceGrants, rawApiTools, writeTools })
-  }
-
-  app.route({ method: adminRoleRoutes.get.method, url: adminRoleRoutes.get.path, handler: async request => {
-    authorize(request)
-    return readRole(parse(adminUserParamsSchema, request.params).id)
-  } })
-  app.route({ method: adminRoleRoutes.members.method, url: adminRoleRoutes.members.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    readRole(id)
-    const { cursor, limit } = parse(adminRoleRoutes.members.input, request.query)
-    const rows = db.prepare('SELECT DISTINCT user_id AS id FROM user_roles WHERE role_id = ? AND user_id > ? ORDER BY user_id LIMIT ?')
-      .all(id, cursor ?? '', limit + 1) as { id: string }[]
-    const { totalCount } = db.prepare('SELECT COUNT(DISTINCT user_id) AS totalCount FROM user_roles WHERE role_id = ?').get(id) as { totalCount: number }
-    const page = rows.slice(0, limit)
-    return adminRoleRoutes.members.response.parse({ users: page.map(row => readUser(row.id)), totalCount,
-      nextCursor: rows.length > limit ? page.at(-1)!.id : null })
-  } })
-  app.route({ method: adminRoleRoutes.delete.method, url: adminRoleRoutes.delete.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const { expectedRevision } = parse(adminRoleRoutes.delete.input, request.body)
-    return change(request, adminRoleRoutes.delete.auditEvent, id, () => ({ id, deleted: true as const }), () => {
-      if (readRole(id).revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      if (db.prepare('SELECT 1 FROM user_roles WHERE role_id = ? LIMIT 1').get(id)) {
-        throw new ArtiumError('INVALID_INPUT', 'This role still has members.', 'Remove this role from every member before deleting it.')
-      }
-      if (db.prepare('SELECT 1 FROM role_rules WHERE role_id = ? LIMIT 1').get(id)) {
-        throw new ArtiumError('INVALID_INPUT', 'This role is used by an SSO rule.', 'Remove or retarget its rules in Sign-in settings before deleting the role.')
-      }
-      if (db.prepare('SELECT 1 FROM invitation_roles WHERE role_id = ? LIMIT 1').get(id)) {
-        throw new ArtiumError('INVALID_INPUT', 'This role is retained by an invitation.', 'Keep the role to preserve the invitation and its history.')
-      }
-      db.prepare('DELETE FROM role_tools WHERE role_id = ?').run(id)
-      db.prepare('DELETE FROM roles WHERE id = ?').run(id)
-    })
-  } })
-
-  app.route({ method: adminRoleRoutes.list.method, url: adminRoleRoutes.list.path, handler: async request => {
-    authorize(request)
-    const { cursor, limit } = parse(adminRoleRoutes.list.input, request.query)
-    const rows = db.prepare('SELECT id FROM roles WHERE id > ? ORDER BY id LIMIT ?').all(cursor ?? '', limit + 1) as { id: string }[]
-    const page = rows.slice(0, limit)
-    return adminRoleRoutes.list.response.parse({ roles: page.map(row => readRole(row.id)),
-      nextCursor: rows.length > limit ? page.at(-1)!.id : null })
-  } })
-  app.route({ method: adminRoleRoutes.create.method, url: adminRoleRoutes.create.path, handler: async (request, reply) => {
-    authorize(request)
-    const input = parse(adminRoleRoutes.create.input, request.body)
-    const id = randomUUID()
-    const role = change(request, adminRoleRoutes.create.auditEvent, id, readRole, (actor, now) => {
-      db.prepare('INSERT INTO roles (id, name, updated_at, updated_by) VALUES (?, ?, ?, ?)').run(id, input.name, now, actor)
-    })
-    return reply.code(201).send(role)
-  } })
-  app.route({ method: adminRoleRoutes.patch.method, url: adminRoleRoutes.patch.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const input = parse(adminRoleRoutes.patch.input, request.body)
-    return change(request, adminRoleRoutes.patch.auditEvent, id, readRole, (actor, now) => {
-      if (readRole(id).revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      db.prepare('UPDATE roles SET name = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(input.name, now, actor, id)
-    })
-  } })
-  app.route({ method: adminRoleRoutes.tools.method, url: adminRoleRoutes.tools.path, handler: async request => {
-    authorize(request)
-    const { id } = parse(adminUserParamsSchema, request.params)
-    const input = parse(adminRoleRoutes.tools.input, request.body)
-    return change(request, adminRoleRoutes.tools.auditEvent, id, readRole, (actor, now) => {
-      if (readRole(id).revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      db.prepare('DELETE FROM role_tools WHERE role_id = ? AND tool NOT IN (SELECT value FROM json_each(?))').run(id, JSON.stringify(input.tools))
-      const grant = db.prepare('INSERT INTO role_tools (role_id, tool) VALUES (?, ?) ON CONFLICT DO NOTHING')
-      for (const tool of input.tools) grant.run(id, tool)
-      db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
-    })
-  } })
-  app.route({ method: adminRoleRoutes.instances.method, url: adminRoleRoutes.instances.path, handler: async request => {
-    authorize(request)
-    const { id, tool } = parse(adminRoleToolParamsSchema, request.params)
-    const input = parse(adminRoleRoutes.instances.input, request.body)
-    return change(request, adminRoleRoutes.instances.auditEvent, id, readRole, (actor, now) => {
-      if (readRole(id).revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-      if (!db.prepare('SELECT 1 FROM role_tools WHERE role_id = ? AND tool = ?').get(id, tool)) {
-        throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', 'Grant the tool to the role before choosing its instances.')
-      }
-      const credentialIds = input.scope === 'all' ? [] : input.instances.map(name => {
-        const instance = db.prepare('SELECT id FROM credentials WHERE tool = ? AND name = ?').get(tool, name) as { id: string } | undefined
-        if (!instance) throw new ArtiumError('INSTANCE_NOT_FOUND')
-        return instance.id
-      })
-      db.prepare('UPDATE role_tools SET all_instances = ? WHERE role_id = ? AND tool = ?').run(input.scope === 'all' ? 1 : 0, id, tool)
-      db.prepare('DELETE FROM role_tool_instances WHERE role_id = ? AND tool = ?').run(id, tool)
-      const grant = db.prepare('INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES (?, ?, ?)')
-      for (const credentialId of credentialIds) grant.run(id, tool, credentialId)
-      db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
-    })
-  } })
-  app.route({ method: adminRoleRoutes.rawApi.method, url: adminRoleRoutes.rawApi.path, handler: async request => {
-    authorize(request)
-    const { id, tool } = parse(adminRoleToolParamsSchema, request.params)
-    const input = parse(adminRoleRoutes.rawApi.input, request.body)
-    const role = readRole(id)
-    if (role.revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-    if (!rawApiModes(tools.adapters.find(adapter => adapter.name === tool)).length) {
-      throw new ArtiumError('INVALID_INPUT', 'This tool has no raw API routes.', 'Raw API access applies only to tools with raw API routes.')
-    }
-    if (!role.tools.includes(tool)) {
-      throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', 'Grant the tool to the role before choosing its Raw API access.')
-    }
-    if (role.rawApiTools.includes(tool) === input.enabled) return role
-    return change(request, `${input.enabled ? 'grant' : 'revoke'}-role-raw-api`, id, readRole, (actor, now) => {
-      db.prepare('UPDATE role_tools SET raw_api = ? WHERE role_id = ? AND tool = ?').run(Number(input.enabled), id, tool)
-      db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
-    }, tool)
-  } })
-  app.route({ method: adminRoleRoutes.writes.method, url: adminRoleRoutes.writes.path, handler: async request => {
-    authorize(request)
-    const { id, tool } = parse(adminRoleToolParamsSchema, request.params)
-    const input = parse(adminRoleRoutes.writes.input, request.body)
-    const role = readRole(id)
-    if (role.revision !== input.expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-    if (!tools.adapters.find(adapter => adapter.name === tool)?.requiresRoleWriteGrant) {
-      throw new ArtiumError('INVALID_INPUT', 'This tool does not use a role write grant.', 'Role write grants apply only to tools that require per-role write authorization.')
-    }
-    if (!role.tools.includes(tool)) {
-      throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', 'Grant the tool to the role before choosing its write access.')
-    }
-    if (role.writeTools.includes(tool) === input.enabled) return role
-    return change(request, `${input.enabled ? 'grant' : 'revoke'}-role-writes`, id, readRole, (actor, now) => {
-      db.prepare('UPDATE role_tools SET writes = ? WHERE role_id = ? AND tool = ?').run(Number(input.enabled), id, tool)
-      db.prepare('UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
-    }, tool)
-  } })
+  })
+  for (const [route, col, listKey, suffix, checkCapable, errMsg, errNext, grantNext] of [
+    [adminRoleRoutes.rawApi, 'raw_api', 'rawApiTools', 'role-raw-api', (a: ToolAdminOptions['adapters'][number] | undefined) => rawApiModes(a).length > 0, 'This tool has no raw API routes.', 'Raw API access applies only to tools with raw API routes.', 'Grant the tool to the role before choosing its Raw API access.'],
+    [adminRoleRoutes.writes, 'writes', 'writeTools', 'role-writes', (a: ToolAdminOptions['adapters'][number] | undefined) => Boolean(a?.requiresRoleWriteGrant), 'This tool does not use a role write grant.', 'Role write grants apply only to tools that require per-role write authorization.', 'Grant the tool to the role before choosing its write access.'],
+  ] as const) on(route, async req => {
+    authorize(req); const { id, tool } = parseBody(adminRoleToolParamsSchema, req.params), input = parseBody(route.input, req.body), role = readRole(id); requireExpectedRevision(role.revision, input.expectedRevision)
+    if (!checkCapable(tools.adapters.find(a => a.name === tool))) throw new ArtiumError('INVALID_INPUT', errMsg, errNext)
+    if (!role.tools.includes(tool)) throw new ArtiumError('INVALID_INPUT', 'This role does not grant that tool.', grantNext)
+    if (role[listKey].includes(tool) === input.enabled) return role
+    return change(req, `${input.enabled ? 'grant' : 'revoke'}-${suffix}`, id, readRole, (actor, now) => { stmt(db, `UPDATE role_tools SET ${col} = ? WHERE role_id = ? AND tool = ?`).run(Number(input.enabled), id, tool); bumpRole(id, now, actor) }, tool)
+  })
   return authorize
 }

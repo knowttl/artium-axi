@@ -1,102 +1,84 @@
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import type Database from 'better-sqlite3'
-import { createDelegationSchema, delegatedExchangeSchema, delegationScopeSchema, healthSchema, passwordChangeSchema, toolSchema, toolsResponseSchema, toolAllowsWrites, transferSelectionSchema, transferTool } from '../shared/api.js'
+import { z } from 'zod'
+import { createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
-import type { Adapter } from './adapters/types.js'
-import { loadCredentialProfile } from './adapters/credential-profile.js'
-import type { CredentialProfile } from './adapters/credential-profile.js'
-import type { ToolName } from './store/credential-store.js'
-import type { Audit } from './audit/audit.js'
-import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
-import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyPasswordToken, verifyPrincipal } from './auth/tokens.js'
-import { createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationScopeWithInstanceNames, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
-import { ProxmoxAccess } from './runner/proxmox.js'
-import { registerProxmoxStreams } from './proxmox-streams.js'
-import type { ProxmoxAdapter } from './adapters/proxmox.js'
-import { loginSchema, reauthSchema, refreshSchema } from '../shared/api.js'
-import { browserCookie, registerBrowser } from './auth/browser.js'
-import { recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
-import { registerAdmin } from './admin/api.js'
-import { registerConfirmationGate } from './admin/confirmation.js'
-import type { KeyVaultSecrets } from './key-vault.js'
-import { registerOverviewPage } from './admin/overview.js'
-import { registerUsersPage } from './admin/users.js'
-import { registerRolesPages } from './admin/roles.js'
-import { registerAdminPages } from './admin/pages.js'
-import { registerAuditPage } from './admin/audit.js'
-import { registerTokenPage } from './admin/delegated-tokens.js'
-import { renderAuthPage } from './admin/render-page.js'
-import type { IdentityResolver } from './policy/identity-resolver.js'
-import { checkToolPolicy, rawApiGranted, rawApiModeAllows, roleWriteGranted, toolReadOnly } from './policy/policy.js'
-import type { Runner } from './runner/runner.js'
-import type { MutableCredentialStore } from './store/credential-store.js'
-import { isAwxOriginOnly } from './store/credential-store.js'
-import { ToolHealth } from './health/health.js'
 import { toolManifests } from '../shared/tool-manifests.js'
-import { registerCliDownload } from './cli-download.js'
-import type { ProviderCredentials } from './store/provider-credentials.js'
-import { registerSso, type SsoFetch } from './auth/sso.js'
+import { loadCredentialProfile, type CredentialProfile } from './adapters/credential-profile.js'
+import type { ProxmoxAdapter } from './adapters/proxmox.js'
+import type { Adapter } from './adapters/types.js'
+import { registerAdmin } from './admin/api.js'
+import { registerAuditPage } from './admin/audit.js'
+import { registerConfirmationGate } from './admin/confirmation.js'
+import { registerTokenPage } from './admin/delegated-tokens.js'
+import { registerOverviewPage } from './admin/overview.js'
+import { registerAdminPages } from './admin/pages.js'
+import { renderAuthPage } from './admin/render-page.js'
+import { registerRolesPages } from './admin/roles.js'
+import { registerUsersPage } from './admin/users.js'
+import type { ArtifactStore } from './artifacts.js'
+import type { Audit } from './audit/audit.js'
+import { browserCookie, registerBrowser } from './auth/browser.js'
+import { createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationScopeWithInstanceNames, parseDelegationScope, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
 import { registerDevice } from './auth/device.js'
+import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
+import { recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
+import { registerSso, type SsoFetch } from './auth/sso.js'
+import { exchangeDelegation, hashToken, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, requireRecentAuth, verifyPasswordToken } from './auth/tokens.js'
+import { registerCliDownload } from './cli-download.js'
+import { ToolHealth } from './health/health.js'
+import type { KeyVaultSecrets } from './key-vault.js'
+import { registerKubernetesSessions, registerKubernetesWorkspaces } from './kubernetes-sessions.js'
+import type { IdentityResolver } from './policy/identity-resolver.js'
+import { rawApiModeAllows, toolReadOnly } from './policy/policy.js'
+import { auditShodanDenials } from './policy/shodan-stream.js'
+import { ProtectedResults } from './protected-results.js'
+import { registerProxmoxStreams } from './proxmox-streams.js'
+import { createToolRunHooks, toolRunPlugin } from './routes/tool-run.js'
+import { ProxmoxAccess } from './runner/proxmox.js'
+import type { Runner } from './runner/runner.js'
+import { createServerShell, parseInput, registerReconciler, stmt, verifiedAccessToken, verifiedPrincipal, type BrowserServerShell } from './shell.js'
+import { registerShodanCollections, registerShodanExports, registerShodanSessions, registerShodanWrites } from './shodan-sessions.js'
+import { registerSshExecutions, type SshExecutionOptions } from './ssh-executions.js'
+import { isAwxOriginOnly, type MutableCredentialStore, type ToolName } from './store/credential-store.js'
+import type { ProviderCredentials } from './store/provider-credentials.js'
+import { hasSshConfiguration, type SshHosts } from './store/ssh-hosts.js'
 import { loadToolSkill, withInstanceGuidance } from './tool-skills.js'
 import { registerTransfers } from './transfer-routes.js'
-import type { ArtifactStore } from './artifacts.js'
-import { ProtectedResults } from './protected-results.js'
-import { hasSshConfiguration, type SshHosts } from './store/ssh-hosts.js'
-import { registerSshExecutions, type SshExecutionOptions } from './ssh-executions.js'
-import { registerKubernetesWorkspaces } from './kubernetes-workspaces.js'
-import { registerKubernetesSessions } from './kubernetes-sessions.js'
-import { auditShodanDenials } from './policy/shodan-stream.js'
-import { registerShodanSessions } from './shodan-sessions.js'
-import { registerShodanCollections } from './shodan-collections.js'
-import { registerShodanWrites } from './shodan-writes.js'
-import { registerShodanExports } from './shodan-exports.js'
-import { createServerShell, type BrowserServerShell } from './shell.js'
-import { createToolRunHooks, toolRunPlugin } from './routes/tool-run.js'
+
+const tokenSettingsPatchSchema = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), ssoWindowMs: z.number().int().min(86400000).max(2592000000).optional() })
 
 export interface AppOptions {
-  db: Database.Database; audit: Audit; runner: Runner; resolver: IdentityResolver
-  adapters: readonly Adapter<unknown>[]; environment?: NodeJS.ProcessEnv; credentialStore?: MutableCredentialStore
-  providerCredentials?: ProviderCredentials; sshHosts?: SshHosts; sshExecution?: SshExecutionOptions
-  keyVaults?: KeyVaultSecrets
-  ssoFetch?: SsoFetch; artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
+  db: Database.Database; audit: Audit; runner: Runner; resolver: IdentityResolver; adapters: readonly Adapter<unknown>[]
+  environment?: NodeJS.ProcessEnv; credentialStore?: MutableCredentialStore; providerCredentials?: ProviderCredentials
+  sshHosts?: SshHosts; sshExecution?: SshExecutionOptions; keyVaults?: KeyVaultSecrets; ssoFetch?: SsoFetch
+  artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
 }
-
 export const productionPluginNames = [toolRunPlugin.name] as const
-
 export const productionRoutePrefixes = [
-  ...toolRunPlugin.prefixes, '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me',
-  '/v1/auth/', '/v1/account/', '/v1/admin/', '/v1/ssh/', '/v1/transfers/', '/auth/sso/',
-  '/admin', '/', '/login', '/logout', '/account', '/password', '/reauth', '/theme', '/device',
+  ...toolRunPlugin.prefixes, '/health/', '/cli/', '/v1/tools', '/v1/skills', '/v1/me', '/v1/auth/', '/v1/account/',
+  '/v1/admin/', '/v1/ssh/', '/v1/transfers/', '/auth/sso/', '/admin', '/', '/login', '/logout', '/account', '/password', '/reauth', '/theme', '/device',
 ] as const
 
 export function createAppShell(options: AppOptions): BrowserServerShell {
   const { db, audit, runner, resolver, adapters, environment = process.env } = options
   const credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = Object.fromEntries(toolSchema.options.flatMap(tool => {
-    const adapter = adapters.find(adapter => adapter.name === tool)
-    const profile = adapter ? adapter.credentialProfile : tool === 'az-axi' ? undefined : loadCredentialProfile(tool)
+    const adapter = adapters.find(a => a.name === tool), profile = adapter ? adapter.credentialProfile : tool === 'az-axi' ? undefined : loadCredentialProfile(tool)
     return profile ? [[tool, profile]] : []
   }))
   const shell = createServerShell({ db, audit, environment, onRoute: options.onRoute, allowRootRoutes: true })
   const { proxies, authAttempts, delegatedAttempts, bearer, authenticate } = shell.services
-  const protectedResults = new ProtectedResults()
-  const proxmox = new ProxmoxAccess(db, resolver, runner, protectedResults)
-  const localAuth = new LocalAuthProvider(db)
+  const protectedResults = new ProtectedResults(), proxmox = new ProxmoxAccess(db, resolver, runner, protectedResults), localAuth = new LocalAuthProvider(db)
   let sso: ReturnType<typeof registerSso>
   const browserShell = shell.installBrowserSecurity({
     renderError(failure, request, reply) {
       if (failure.code === 'REAUTH_REQUIRED' && !(request.url.startsWith('/v1/') && request.headers.accept === 'application/json')) return reply.redirect('/reauth', 303)
       if (failure.code === 'PASSWORD_CHANGE_REQUIRED') return reply.redirect('/password', 303)
-      if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED'].includes(failure.code) && !request.url.startsWith('/auth/sso/')) {
-        return reply.clearCookie(browserCookie, { path: '/' }).redirect('/login', 303)
-      }
+      if (['TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED'].includes(failure.code) && !request.url.startsWith('/auth/sso/')) return reply.clearCookie(browserCookie, { path: '/' }).redirect('/login', 303)
       reply.code(errors[failure.code].status)
       if (request.url.startsWith('/v1/')) return reply.send(errorResponse(failure, request.id))
       let current: BrowserSession | undefined
-      if (request.cookies[browserCookie]) {
-        try { current = browserShell.services.readBrowserSession(request) }
-        catch (error) { if (!(error instanceof ArtiumError)) throw error }
-      }
+      if (request.cookies[browserCookie]) { try { current = browserShell.services.readBrowserSession(request) } catch (e) { if (!(e instanceof ArtiumError)) throw e } }
       const [href, label] = !current ? ['/login', 'Sign in'] : current.must_change ? ['/password', 'Change password'] : current.administrator ? ['/admin', 'Overview'] : ['/account', 'Your account']
       return renderAuthPage(reply, { title: 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
         { kind: 'text', parts: [`${errors[failure.code].message} ${errors[failure.code].next}`] },
@@ -110,345 +92,182 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   const device = registerDevice(browserShell, db, audit)
   sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
   const health = new ToolHealth(db, audit, runner, adapters, options.credentialStore, proxmox)
-  const reconcileProxmox = async () => { await proxmox.reconcile() }
-  const proxmoxMonitor = setInterval(() => { void reconcileProxmox().catch(() => {}) }, 1000)
-  proxmoxMonitor.unref()
-  app.addHook('onSend', reconcileProxmox)
+  const pInt = proxmox as unknown as { sessions?: Map<unknown, unknown>, pending?: Map<unknown, unknown>, active?: Set<unknown> }, rInt = protectedResults as unknown as { entries?: Map<unknown, unknown> }
+  registerReconciler(app, { hasActive: () => (pInt.sessions?.size ?? 1) > 0 || (pInt.pending?.size ?? 0) > 0 || (pInt.active?.size ?? 0) > 0 || (rInt.entries?.size ?? 0) > 0, reconcile: () => proxmox.reconcile() })
   const toolRunHooks = createToolRunHooks(db, audit)
-  app.addHook('onSend', toolRunHooks.onSend)
-  browserShell.mount(toolRunPlugin, {
-    runner, resolver, adapters, protectedResults, proxmox, shutdownRunner: false,
-    hooks: toolRunHooks,
-  })
-  const proxmoxAdapter = adapters.find(adapter => adapter.name === 'proxmox-axi')
+  const toolRunReconciler = registerReconciler(app, { hasActive: () => toolRunHooks.delegatedReads.size > 0, reconcile: toolRunHooks.onSend })
+  browserShell.mount(toolRunPlugin, { runner, resolver, adapters, protectedResults, proxmox, shutdownRunner: false, hooks: toolRunHooks, reconciler: toolRunReconciler })
+
+  const proxmoxAdapter = adapters.find(a => a.name === 'proxmox-axi')
   if (proxmoxAdapter && 'prepareStream' in proxmoxAdapter && 'inspectStream' in proxmoxAdapter) {
     registerProxmoxStreams(app, db, resolver, proxmoxAdapter as ProxmoxAdapter, runner, proxmox, protectedResults, audit, environment, [...proxies])
     browserShell.registerUpgradePrefix('/v1/tools/proxmox-axi/streams/')
   }
-  const kubernetes = adapters.find(adapter => adapter.name === 'kubernetes-axi')
-  const shodan = adapters.find(adapter => adapter.name === 'shodan-axi')
+  const shodan = adapters.find(a => a.name === 'shodan-axi')
   if (shodan) {
-    const denials = auditShodanDenials(app, db, audit)
-    const sessions = registerShodanSessions(app, db, resolver, shodan, runner, audit, denials)
-    registerShodanCollections(app, db, resolver, shodan, runner, audit, sessions, denials)
-    registerShodanWrites(app, db, resolver, shodan, runner, audit, sessions)
-    registerShodanExports(app, db, resolver, shodan, runner, audit, sessions, denials)
+    const denials = auditShodanDenials(app, db, audit), sessions = registerShodanSessions(app, db, resolver, shodan, runner, audit, denials)
+    registerShodanCollections(app, db, resolver, shodan, runner, audit, sessions, denials); registerShodanWrites(app, db, resolver, shodan, runner, audit, sessions); registerShodanExports(app, db, resolver, shodan, runner, audit, sessions, denials)
   }
+  const kubernetes = adapters.find(a => a.name === 'kubernetes-axi')
   if (kubernetes) {
-    const workspaces = registerKubernetesWorkspaces(app, db, resolver, kubernetes, audit)
-    registerKubernetesSessions(app, db, resolver, kubernetes, runner, audit, workspaces, [...proxies])
+    registerKubernetesSessions(app, db, resolver, kubernetes, runner, audit, registerKubernetesWorkspaces(app, db, resolver, kubernetes, audit), [...proxies])
     browserShell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/')
   }
+
   app.addHook('onReady', async () => { health.start() })
   app.get('/health/live', async () => ({ status: 'ok' }))
   registerCliDownload(app)
-  app.get('/health/ready', async (_request, reply) => {
-    try { db.prepare('SELECT version FROM migrations').all(); return { status: 'ok' } }
-    catch { return reply.code(503).send({ status: 'unavailable' }) }
-  })
-  const grantedAdapters = (userId: string) => {
-    return adapters.filter(adapter => {
-      try { checkToolPolicy(db, userId, adapter.name) }
-      catch (error) {
-        if (error instanceof ArtiumError && ['TOOL_DISABLED', 'TOOL_NOT_GRANTED'].includes(error.code)) return false
-        throw error
-      }
-      return true
-    })
-  }
+  app.get('/health/ready', async (_req, reply) => { try { stmt(db, 'SELECT version FROM migrations').all(); return { status: 'ok' } } catch { return reply.code(503).send({ status: 'unavailable' }) } })
+
   app.get('/v1/tools', async request => {
-    const principal = verifyPrincipal(db, bearer(request.headers.authorization))
-    const { userId, delegation } = principal
-    const discovery = delegation ? delegatedDiscovery(db, userId, delegation, adapters, resolver)
-      : grantedAdapters(userId).map(adapter => ({ adapter, commands: undefined, readOnly: undefined, instanceReadOnly: undefined, visibleInstances: undefined }))
+    const { userId, delegation } = verifiedPrincipal(db, request)
+    const toolRows = new Map((stmt(db, 'SELECT name, enabled, native_settings AS nativeSettings, raw_api_mode AS rawApiMode FROM tools').all() as { name: string, enabled: number, nativeSettings: string, rawApiMode: string }[]).map(r => [r.name, r]))
+    const configuredTools = new Set((stmt(db, 'SELECT DISTINCT tool FROM credentials').all() as { tool: string }[]).map(r => r.tool))
+    const healthByCredential = new Map((stmt(db, 'SELECT credential_id AS credentialId, status, checked_at AS checkedAt, credential_revision AS credentialRevision, error_code AS errorCode FROM tool_health').all() as { credentialId: string, status: string, checkedAt: number, credentialRevision: number, errorCode: string | null }[]).map(r => [r.credentialId, r]))
+    const roleGrants = new Map<string, { rawAll: boolean, rawIds: Set<string>, writeAll: boolean, writeIds: Set<string> }>()
+    let discovery: { adapter: Adapter<unknown>, commands?: string[], readOnly?: boolean, instanceReadOnly?: (id: string) => boolean, visibleInstances?: ReadonlySet<string | undefined> }[]
+    if (delegation) discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
+    else {
+      const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
+      if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
+      const roleFlags = new Map<string, { raw: boolean, writes: boolean }>()
+      for (const r of stmt(db, 'SELECT rt.role_id, rt.tool, rt.all_instances, rt.raw_api, rt.writes FROM user_roles ur JOIN role_tools rt ON rt.role_id = ur.role_id WHERE ur.user_id = ?').all(userId) as { role_id: string, tool: string, all_instances: number, raw_api: number, writes: number }[]) {
+        let e = roleGrants.get(r.tool); if (!e) roleGrants.set(r.tool, e = { rawAll: false, rawIds: new Set(), writeAll: false, writeIds: new Set() })
+        if (r.raw_api && r.all_instances) e.rawAll = true; if (r.writes && r.all_instances) e.writeAll = true
+        const key = `${r.role_id}\0${r.tool}`, prev = roleFlags.get(key)
+        roleFlags.set(key, { raw: (prev?.raw ?? false) || !!r.raw_api, writes: (prev?.writes ?? false) || !!r.writes })
+      }
+      for (const r of stmt(db, 'SELECT rti.role_id, rti.tool, rti.credential_id FROM user_roles ur JOIN role_tool_instances rti ON rti.role_id = ur.role_id WHERE ur.user_id = ?').all(userId) as { role_id: string, tool: string, credential_id: string }[]) {
+        const e = roleGrants.get(r.tool), fl = roleFlags.get(`${r.role_id}\0${r.tool}`)
+        if (e && fl) { if (fl.raw) e.rawIds.add(r.credential_id); if (fl.writes) e.writeIds.add(r.credential_id) }
+      }
+      discovery = adapters.filter(a => toolRows.get(a.name)?.enabled && roleGrants.has(a.name)).map(adapter => ({ adapter }))
+    }
     const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly, visibleInstances }) => {
-      const row = db.prepare(`SELECT native_settings AS nativeSettings, raw_api_mode AS rawApiMode, credentials.revision AS configured
-        FROM tools LEFT JOIN credentials ON credentials.tool = tools.name
-        WHERE tools.name = ?`).get(adapter.name) as { nativeSettings: string, rawApiMode: string, configured: number | null }
-      const configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
-        : adapter.name === 'awx-axi' && options.credentialStore
-          ? options.credentialStore.listInstances(adapter.name).some(instance => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(instance)))
-          : Boolean(row.configured)
-      const dedicatedWrites = toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings))
-      const rawWrites = rawApiModeAllows(adapter, row.rawApiMode, 'write')
-      const roleScopedFullSession = !delegation && Boolean(adapter.requiresRoleWriteGrant)
-      const effectiveInstanceReadOnly = roleScopedFullSession
-        ? (instanceId: string) => !(dedicatedWrites && roleWriteGranted(db, userId, adapter.name, instanceId)
-            || rawWrites && rawApiGranted(db, userId, adapter.name, instanceId))
-        : instanceReadOnly
-      const usableInstances = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation)
-        .filter(instance => !visibleInstances || visibleInstances.has(instance.id))
-      const readOnlyByPolicy = readOnly ?? (roleScopedFullSession
-        ? usableInstances.every(instance => instance.readOnly || effectiveInstanceReadOnly!(instance.id))
-        : toolReadOnly(adapter, dedicatedWrites))
-      const instances = usableInstances.map(instance => {
-        const stored = healthSchema.safeParse(db.prepare(`SELECT status, checked_at AS checkedAt, credential_revision AS credentialRevision,
-          error_code AS errorCode FROM tool_health WHERE credential_id = ? AND credential_revision = ?`).get(instance.id, instance.revision))
-        const state = stored.success ? stored.data : undefined
-        return { name: instance.name, description: instance.description, readOnly: (effectiveInstanceReadOnly?.(instance.id) ?? readOnlyByPolicy) || instance.readOnly,
-          status: state?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'),
-          ...(state?.status === 'error' && state.errorCode ? { errorCode: state.errorCode } : {}) }
+      const row = toolRows.get(adapter.name)!, configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
+        : adapter.name === 'awx-axi' && options.credentialStore ? options.credentialStore.listInstances(adapter.name).some(i => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(i))) : configuredTools.has(adapter.name)
+      const dedicatedWrites = toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings)), rawWrites = rawApiModeAllows(adapter, row.rawApiMode, 'write')
+      const roleScoped = !delegation && Boolean(adapter.requiresRoleWriteGrant), grant = roleGrants.get(adapter.name)
+      const effRo = roleScoped ? (id: string) => !(dedicatedWrites && (grant?.writeAll || grant?.writeIds.has(id)) || rawWrites && (grant?.rawAll || grant?.rawIds.has(id))) : instanceReadOnly
+      const usable = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation).filter(i => !visibleInstances || visibleInstances.has(i.id))
+      const roPolicy = readOnly ?? (roleScoped ? usable.every(i => i.readOnly || effRo!(i.id)) : toolReadOnly(adapter, dedicatedWrites))
+      const instances = usable.map(i => {
+        const h = healthByCredential.get(i.id), st = h && h.credentialRevision === i.revision ? healthSchema.safeParse({ status: h.status, checkedAt: h.checkedAt, credentialRevision: h.credentialRevision, errorCode: h.errorCode }) : undefined, data = st?.success ? st.data : undefined
+        return { name: i.name, description: i.description, readOnly: (effRo?.(i.id) ?? roPolicy) || i.readOnly, status: data?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'), ...(data?.status === 'error' && data.errorCode ? { errorCode: data.errorCode } : {}) }
       })
-      const failed = instances.find(instance => instance.status === 'error')
-      const status = !configured ? 'unconfigured' : failed ? 'error'
-        : instances.length && instances.every(instance => instance.status === 'ok') ? 'ok'
-          : adapter.name !== 'ssh-axi' && health.checking(adapter.name) ? 'checking' : 'unknown'
-      return { name: adapter.name, version: toolManifests[adapter.name].version, ...(commands ? { commands } : {}),
-        readOnly: readOnlyByPolicy, status, ...(failed?.errorCode ? { errorCode: failed.errorCode } : {}), instances }
+      const failed = instances.find(i => i.status === 'error')
+      const status = !configured ? 'unconfigured' : failed ? 'error' : instances.length && instances.every(i => i.status === 'ok') ? 'ok' : adapter.name !== 'ssh-axi' && health.checking(adapter.name) ? 'checking' : 'unknown'
+      return { name: adapter.name, version: toolManifests[adapter.name].version, ...(commands ? { commands } : {}), readOnly: roPolicy, status, ...(failed?.errorCode ? { errorCode: failed.errorCode } : {}), instances }
     })
     return toolsResponseSchema.parse({ tools })
   })
+
   app.get('/v1/skills', async (request, reply) => {
-    const { userId, delegation } = verifyPrincipal(db, bearer(request.headers.authorization))
-    reply.header('cache-control', 'no-store')
-    const withGuidance = (skill: { name: ToolName, content: string }) => ({ name: skill.name,
-      content: resolver.usableInstances(userId, skill.name, delegation).length > 1 ? withInstanceGuidance(skill.content, skill.name) : skill.content })
+    const { userId, delegation } = verifiedPrincipal(db, request); reply.header('cache-control', 'no-store')
     if (!delegation) {
-      const granted = db.prepare(`SELECT DISTINCT role_tools.tool AS name FROM user_roles
-        JOIN role_tools ON role_tools.role_id = user_roles.role_id
-        WHERE user_roles.user_id = ? ORDER BY role_tools.tool`).all(userId) as { name: ToolName }[]
-      return { skills: granted.map(tool => withGuidance({ name: tool.name, content: loadToolSkill(tool.name) })) }
+      const granted = stmt(db, 'SELECT DISTINCT role_tools.tool AS name FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY role_tools.tool').all(userId) as { name: ToolName }[]
+      return { skills: granted.map(({ name }) => { const c = loadToolSkill(name); return { name, content: resolver.usableInstances(userId, name, delegation).length > 1 ? withInstanceGuidance(c, name) : c } }) }
     }
     return { skills: delegatedDiscovery(db, userId, delegation, adapters, resolver).map(({ adapter, commands, visibleInstances }) => {
-      const invocations = commands.map(command => transferSelectionSchema.options.some(option =>
-        option.shape.operation.value === command && transferTool(option.shape.operation.value) === adapter.name)
-        ? `artium-axi download --operation ${command}` : `artium-axi ${adapter.name} ${command}`)
-      const content = `---\nname: ${adapter.name}\ndescription: Use permitted ${adapter.name} commands through Artium.\n---\n\n# ${adapter.name}\n\nRun each command with --help for required arguments.\n\nPermitted commands:\n${invocations.map(command => `- \`${command}\``).join('\n')}\n`
+      const invs = commands.map(c => transferSelectionSchema.options.some(o => o.shape.operation.value === c && transferTool(o.shape.operation.value) === adapter.name) ? `artium-axi download --operation ${c}` : `artium-axi ${adapter.name} ${c}`)
+      const content = `---\nname: ${adapter.name}\ndescription: Use permitted ${adapter.name} commands through Artium.\n---\n\n# ${adapter.name}\n\nRun each command with --help for required arguments.\n\nPermitted commands:\n${invs.map(c => `- \`${c}\``).join('\n')}\n`
       return { name: adapter.name, content: visibleInstances.size > 1 ? withInstanceGuidance(content, adapter.name) : content }
     }) }
   })
+
   app.get('/v1/me', async request => {
-    const token = bearer(request.headers.authorization)
-    const { userId, delegation } = verifyPrincipal(db, token)
-    const user = db.prepare('SELECT username, display_name, administrator FROM users WHERE id = ?').get(userId) as
-      { username: string, display_name: string, administrator: number }
-    const roles = db.prepare('SELECT DISTINCT name FROM roles JOIN user_roles ON roles.id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY name')
-      .all(userId) as { name: string }[]
-    const expiry = db.prepare(`SELECT tokens.expires_at, session_families.expires_at AS session_expires_at FROM tokens
-      JOIN session_families ON session_families.id = tokens.family_id WHERE hash = ?`).get(hashToken(token)) as
-      { expires_at: number, session_expires_at: number }
-    if (delegation) {
-      const row = db.prepare('SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }
-      const discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
-      const writeGrants = delegationScopeSchema.parse(JSON.parse(delegation.scopeJson)).tools.filter(item => item.apiWrites)
-      return { username: user.username, displayName: user.display_name, delegation: { label: row.label, expiresAt: delegation.expiresAt,
-        scope: { tools: discovery.flatMap(({ adapter, commands, apiInstances }) => {
-          const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[], apiWrites?: true }>()
-          const usable = resolver.usableInstances(userId, adapter.name, delegation)
-          const canonicalCommand = (command: string) => {
-            try { return resolveDelegatedCommand(command, adapter) } catch { return command }
-          }
-          const commandIds = (command: string, canonical = canonicalCommand(command)) =>
-            apiInstances.get(command)?.visible ?? delegatedInstanceIds(delegation, adapter.name, canonical)
-          const prepareIds = commands.filter(command => command.startsWith('prepare -- ')).map(command => commandIds(command))
-          const add = (command: string, instances?: string[], apiWrites?: true) => {
-            const key = JSON.stringify([instances, apiWrites])
-            const group = groups.get(key) ?? { tool: adapter.name, commands: [], ...(instances ? { instances } : {}), ...(apiWrites ? { apiWrites } : {}) }
-            group.commands.push(command)
-            groups.set(key, group)
-          }
-          for (const command of commands) {
-            if (adapter.name === 'ssh-axi') {
-              add(command, undefined, apiInstances.get(command)?.writes.has(undefined) ? true : undefined)
-              continue
-            }
-            const canonical = canonicalCommand(command)
-            const ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(command)
-              ? prepareIds.some(ids => ids === undefined) ? undefined : new Set(prepareIds.flatMap(ids => [...ids!]))
-              : commandIds(command, canonical)
-            const writable = apiInstances.get(command)?.writes
-            const grants = writeGrants.filter(item => item.tool === adapter.name && item.commands?.includes(canonical))
-            const reads: string[] = []
-            const writes: string[] = []
-            for (const instance of usable) {
-              if (ids && !ids.has(instance.id)) continue
-              const canWrite = writable?.has(instance.id) ?? grants.some(item => !item.instances || item.instances.includes(instance.id))
-              if (canWrite) writes.push(instance.name)
-              else reads.push(instance.name)
-            }
-            if (reads.length || !writes.length) add(command, reads)
-            if (writes.length) add(command, writes, true)
-          }
-          return [...groups.values()]
-        }) } },
-      accessExpiresAt: expiry.expires_at, sessionExpiresAt: expiry.session_expires_at }
-    }
-    return { username: user.username, displayName: user.display_name, administrator: Boolean(user.administrator),
-      roles: roles.map(role => role.name), accessExpiresAt: expiry.expires_at, sessionExpiresAt: expiry.session_expires_at }
+    const token = bearer(request.headers.authorization), { userId, delegation } = verifiedPrincipal(db, request, token)
+    const user = stmt(db, 'SELECT username, display_name, administrator FROM users WHERE id = ?').get(userId) as { username: string, display_name: string, administrator: number }
+    const roles = stmt(db, 'SELECT DISTINCT name FROM roles JOIN user_roles ON roles.id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY name').all(userId) as { name: string }[]
+    const expiry = stmt(db, 'SELECT tokens.expires_at, session_families.expires_at AS session_expires_at FROM tokens JOIN session_families ON session_families.id = tokens.family_id WHERE hash = ?').get(hashToken(token)) as { expires_at: number, session_expires_at: number }
+    if (!delegation) return { username: user.username, displayName: user.display_name, administrator: Boolean(user.administrator), roles: roles.map(r => r.name), accessExpiresAt: expiry.expires_at, sessionExpiresAt: expiry.session_expires_at }
+    const row = stmt(db, 'SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }, writeGrants = parseDelegationScope(delegation.scopeJson).tools.filter(i => i.apiWrites)
+    return { username: user.username, displayName: user.display_name, delegation: { label: row.label, expiresAt: delegation.expiresAt,
+      scope: { tools: delegatedDiscovery(db, userId, delegation, adapters, resolver).flatMap(({ adapter, commands, apiInstances }) => {
+        const groups = new Map<string, { tool: ToolName, commands: string[], instances?: string[], apiWrites?: true }>(), usable = resolver.usableInstances(userId, adapter.name, delegation)
+        const canon = (c: string) => { try { return resolveDelegatedCommand(c, adapter) } catch { return c } }
+        const cmdIds = (c: string, can = canon(c)) => apiInstances.get(c)?.visible ?? delegatedInstanceIds(delegation, adapter.name, can)
+        const prepIds = commands.filter(c => c.startsWith('prepare -- ')).map(c => cmdIds(c))
+        const add = (c: string, instances?: string[], apiWrites?: true) => { const k = JSON.stringify([instances, apiWrites]), g = groups.get(k) ?? { tool: adapter.name, commands: [], ...(instances ? { instances } : {}), ...(apiWrites ? { apiWrites } : {}) }; g.commands.push(c); groups.set(k, g) }
+        for (const c of commands) {
+          if (adapter.name === 'ssh-axi') { add(c, undefined, apiInstances.get(c)?.writes.has(undefined) ? true : undefined); continue }
+          const can = canon(c), ids = adapter.name === 'kubernetes-axi' && ['preview', 'confirm'].includes(c) ? (prepIds.some(i => i === undefined) ? undefined : new Set(prepIds.flatMap(i => [...i!]))) : cmdIds(c, can)
+          const writable = apiInstances.get(c)?.writes, grants = writeGrants.filter(i => i.tool === adapter.name && i.commands?.includes(can)), reads: string[] = [], writes: string[] = []
+          for (const i of usable) { if (!ids || ids.has(i.id)) (writable?.has(i.id) ?? grants.some(g => !g.instances || g.instances.includes(i.id)) ? writes : reads).push(i.name) }
+          if (reads.length || !writes.length) add(c, reads); if (writes.length) add(c, writes, true)
+        }
+        return [...groups.values()]
+      }) } }, accessExpiresAt: expiry.expires_at, sessionExpiresAt: expiry.session_expires_at }
   })
+
   app.post('/v1/auth/login', async request => {
-    const input = loginSchema.safeParse(request.body)
-    if (!input.success) throw new ArtiumError('INVALID_INPUT')
-    let identity: Awaited<ReturnType<LocalAuthProvider['signIn']>>
-    try { identity = await authAttempts.signIn(input.data.username, input.data.password,
-      { requestId: request.id, clientAddress: request.ip }) }
-    catch (error) {
-      if (error instanceof ArtiumError && error.code === 'SIGN_IN_FAILED') {
-        audit.record({ event: 'sign-in', userId: null, tool: null, outcome: 'SIGN_IN_FAILED',
-          requestId: request.id, clientAddress: request.ip })
-      }
-      throw error
-    }
-    return audit.change({ event: 'sign-in', userId: identity.userId, tool: null, outcome: 'success',
-      authenticationMethod: localAuthenticationMethod(db, identity.userId),
-      requestId: request.id, clientAddress: request.ip }, () => issueLoginTokens(db, identity.userId)).value
+    const input = parseInput(loginSchema, request.body); let identity: Awaited<ReturnType<LocalAuthProvider['signIn']>>
+    try { identity = await authAttempts.signIn(input.username, input.password, { requestId: request.id, clientAddress: request.ip }) }
+    catch (e) { if (e instanceof ArtiumError && e.code === 'SIGN_IN_FAILED') audit.record({ event: 'sign-in', userId: null, tool: null, outcome: 'SIGN_IN_FAILED', requestId: request.id, clientAddress: request.ip }); throw e }
+    return audit.change({ event: 'sign-in', userId: identity.userId, tool: null, outcome: 'success', authenticationMethod: localAuthenticationMethod(db, identity.userId), requestId: request.id, clientAddress: request.ip }, () => issueLoginTokens(db, identity.userId)).value
   })
   app.post('/v1/auth/delegated', async (request, reply) => {
     let row: { id: string, creator_id: string } | undefined
     try {
-      delegatedAttempts.admitAddress(request.ip)
-      const body = delegatedExchangeSchema.safeParse(request.body)
-      if (!body.success) throw new ArtiumError('INVALID_INPUT')
-      row = db.prepare('SELECT id, creator_id FROM delegations WHERE token_hash = ?').get(hashToken(body.data.token)) as typeof row
-      const event = { event: 'token-exchange' as const, userId: row?.creator_id ?? null, delegationId: row?.id ?? null,
-        tool: null, requestId: request.id, clientAddress: request.ip }
-      const result = audit.change({ ...event, outcome: 'success' }, () => exchangeDelegation(db, body.data.token)).value
-      return reply.header('cache-control', 'no-store').send(result)
-    } catch (error) {
-      audit.record({ event: 'token-exchange', userId: row?.creator_id ?? null, delegationId: row?.id ?? null,
-        tool: null, requestId: request.id, clientAddress: request.ip, outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
-      throw error
-    }
+      delegatedAttempts.admitAddress(request.ip); const body = parseInput(delegatedExchangeSchema, request.body)
+      row = stmt(db, 'SELECT id, creator_id FROM delegations WHERE token_hash = ?').get(hashToken(body.token)) as typeof row
+      return reply.header('cache-control', 'no-store').send(audit.change({ event: 'token-exchange', userId: row?.creator_id ?? null, delegationId: row?.id ?? null, tool: null, requestId: request.id, clientAddress: request.ip, outcome: 'success' }, () => exchangeDelegation(db, body.token)).value)
+    } catch (e) { audit.record({ event: 'token-exchange', userId: row?.creator_id ?? null, delegationId: row?.id ?? null, tool: null, requestId: request.id, clientAddress: request.ip, outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
   })
+  const accountTokenUser = (req: import('fastify').FastifyRequest) => {
+    if (req.headers.authorization || !req.cookies[browserCookie]) return verifiedAccessToken(db, req)
+    const cur = browserShell.services.readBrowserSession(req); if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED'); return cur.user_id
+  }
   app.post('/v1/account/tokens', async (request, reply) => {
-    const token = bearer(request.headers.authorization)
-    let userId: string | null = null
+    const token = bearer(request.headers.authorization); let userId: string | null = null
     try {
       if (!request.headers.authorization && request.cookies[browserCookie]) {
-        const current = browserShell.services.readBrowserSession(request)
-        if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
-        if (!recentBrowserAuth(current)) throw new ArtiumError('REAUTH_REQUIRED')
-        userId = current.user_id
-      } else {
-        userId = authenticate(db, token)
-        const ticket = request.headers['x-artium-reauth-ticket']
-        requireRecentAuth(db, token, typeof ticket === 'string' ? ticket : '')
-      }
-      const input = createDelegationSchema.safeParse(request.body)
-      if (!input.success) throw new ArtiumError('INVALID_INPUT')
-      const id = randomUUID()
-      const creator = userId
-      const result = audit.change({ event: 'token-create', userId, delegationId: id, tool: null, targetId: id,
-        requestId: request.id, clientAddress: request.ip, outcome: 'success' }, () => createDelegation(db, creator, input.data, adapters, id)).value
-      return reply.header('cache-control', 'no-store').send(result)
-    } catch (error) {
-      audit.record({ event: 'token-create', userId, tool: null, requestId: request.id, clientAddress: request.ip,
-        outcome: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR' })
-      throw error
-    }
+        const cur = browserShell.services.readBrowserSession(request)
+        if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
+        if (!recentBrowserAuth(cur)) throw new ArtiumError('REAUTH_REQUIRED')
+        userId = cur.user_id
+      } else { userId = authenticate(db, token); const ticket = request.headers['x-artium-reauth-ticket']; requireRecentAuth(db, token, typeof ticket === 'string' ? ticket : '') }
+      const input = parseInput(createDelegationSchema, request.body), id = randomUUID(), creator = userId
+      return reply.header('cache-control', 'no-store').send(audit.change({ event: 'token-create', userId, delegationId: id, tool: null, targetId: id, requestId: request.id, clientAddress: request.ip, outcome: 'success' }, () => createDelegation(db, creator, input, adapters, id)).value)
+    } catch (e) { audit.record({ event: 'token-create', userId, tool: null, requestId: request.id, clientAddress: request.ip, outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
   })
-  const namedScope = (row: unknown) => {
-    const token = row as { scopeJson: string }
-    return { ...token, scopeJson: JSON.stringify(delegationScopeWithInstanceNames(db, token.scopeJson)) }
-  }
-  app.get('/v1/account/tokens', async request => {
-    const userId = accountTokenUser(request)
-    return { tokens: db.prepare(`SELECT id, label, scope_json AS scopeJson, read_only AS readOnly, single_use AS singleUse,
-      created_at AS createdAt, expires_at AS expiresAt, revoked_at AS revokedAt, consumed_at AS consumedAt
-      FROM delegations WHERE creator_id = ? ORDER BY created_at DESC, id`).all(userId).map(namedScope) }
+  const namedScope = (row: unknown) => { const t = row as { scopeJson: string }; return { ...t, scopeJson: JSON.stringify(delegationScopeWithInstanceNames(db, t.scopeJson)) } }
+  app.get('/v1/account/tokens', async req => ({ tokens: stmt(db, 'SELECT id, label, scope_json AS scopeJson, read_only AS readOnly, single_use AS singleUse, created_at AS createdAt, expires_at AS expiresAt, revoked_at AS revokedAt, consumed_at AS consumedAt FROM delegations WHERE creator_id = ? ORDER BY created_at DESC, id').all(accountTokenUser(req)).map(namedScope) }))
+  app.post<{ Params: { id: string } }>('/v1/account/tokens/:id/revoke', async (req, reply) => { const u = accountTokenUser(req); audit.change({ event: 'token-revoke', userId: u, delegationId: req.params.id, tool: null, targetId: req.params.id, requestId: req.id, clientAddress: req.ip, outcome: 'success' }, () => revokeDelegation(db, req.params.id, u, false)); return reply.code(204).send() })
+  app.post('/v1/auth/reauth', async (req, reply) => {
+    if (!req.headers.authorization && req.cookies[browserCookie]) { const until = await browser.reauthenticate(req); return reply.header('x-artium-reauth-until', until).header('x-artium-reauth-remaining-ms', Math.max(0, until - Date.now())).code(204).send() }
+    const token = bearer(req.headers.authorization), userId = authenticate(db, token), user = stmt(db, 'SELECT username, source FROM users WHERE id = ?').get(userId) as { username: string, source: string }
+    if (user.source === 'sso') { reply.header('cache-control', 'no-store'); return device.reauthenticate(req, token, userId) }
+    await authAttempts.signIn(user.username, parseInput(reauthSchema, req.body).password, { requestId: req.id, clientAddress: req.ip })
+    return audit.change({ event: 'reauth', userId, tool: null, outcome: 'success', authenticationMethod: localAuthenticationMethod(db, userId), requestId: req.id, clientAddress: req.ip }, () => issueRecentAuthTicket(db, token)).value
   })
-  app.post<{ Params: { id: string } }>('/v1/account/tokens/:id/revoke', async (request, reply) => {
-    const userId = accountTokenUser(request)
-    audit.change({ event: 'token-revoke', userId, delegationId: request.params.id, tool: null, targetId: request.params.id,
-      requestId: request.id, clientAddress: request.ip, outcome: 'success' },
-    () => revokeDelegation(db, request.params.id, userId, false))
-    return reply.code(204).send()
+  app.post('/v1/auth/refresh', async req => refreshTokens(db, parseInput(refreshSchema, req.body).refreshToken, audit, { requestId: req.id, clientAddress: req.ip }))
+  app.post('/v1/auth/logout', async (req, reply) => { logout(db, bearer(req.headers.authorization), audit, { requestId: req.id, clientAddress: req.ip }); return reply.code(204).send() })
+  app.post('/v1/auth/password', async (req, reply) => {
+    const token = bearer(req.headers.authorization), { user_id: userId } = verifyPasswordToken(db, token), input = parseInput(passwordChangeSchema, req.body)
+    await localAuth.changePassword(userId, input.currentPassword, input.newPassword, audit, { requestId: req.id, clientAddress: req.ip }, Date.now(), token); return reply.code(204).send()
   })
-  function accountTokenUser(request: import('fastify').FastifyRequest): string {
-    if (request.headers.authorization || !request.cookies[browserCookie]) return authenticate(db, bearer(request.headers.authorization))
-    const current = browserShell.services.readBrowserSession(request)
-    if (current.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
-    return current.user_id
-  }
-  app.post('/v1/auth/reauth', async (request, reply) => {
-    if (!request.headers.authorization && request.cookies[browserCookie]) {
-      const until = await browser.reauthenticate(request)
-      return reply.header('x-artium-reauth-until', until)
-        .header('x-artium-reauth-remaining-ms', Math.max(0, until - Date.now())).code(204).send()
-    }
-    const token = bearer(request.headers.authorization)
-    const userId = authenticate(db, token)
-    const user = db.prepare('SELECT username, source FROM users WHERE id = ?').get(userId) as { username: string, source: string }
-    if (user.source === 'sso') {
-      reply.header('cache-control', 'no-store')
-      return device.reauthenticate(request, token, userId)
-    }
-    const input = reauthSchema.safeParse(request.body)
-    if (!input.success) throw new ArtiumError('INVALID_INPUT')
-    await authAttempts.signIn(user.username, input.data.password, { requestId: request.id, clientAddress: request.ip })
-    return audit.change({ event: 'reauth', userId, tool: null, outcome: 'success',
-      authenticationMethod: localAuthenticationMethod(db, userId),
-      requestId: request.id, clientAddress: request.ip }, () => issueRecentAuthTicket(db, token)).value
-  })
-  app.post('/v1/auth/refresh', async request => {
-    const input = refreshSchema.safeParse(request.body)
-    if (!input.success) throw new ArtiumError('INVALID_INPUT')
-    return refreshTokens(db, input.data.refreshToken, audit, { requestId: request.id, clientAddress: request.ip })
-  })
-  app.post('/v1/auth/logout', async (request, reply) => {
-    logout(db, bearer(request.headers.authorization), audit, { requestId: request.id, clientAddress: request.ip })
-    return reply.code(204).send()
-  })
-  app.post('/v1/auth/password', async (request, reply) => {
-    const token = bearer(request.headers.authorization)
-    const { user_id: userId } = verifyPasswordToken(db, token)
-    const input = passwordChangeSchema.safeParse(request.body)
-    if (!input.success) throw new ArtiumError('INVALID_INPUT')
-    await localAuth.changePassword(userId, input.data.currentPassword, input.data.newPassword, audit,
-      { requestId: request.id, clientAddress: request.ip }, Date.now(), token)
-    return reply.code(204).send()
-  })
+
   const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
-  app.patch('/v1/admin/token-settings', async request => {
-    const userId = authorizeAdmin(request)
-    const input = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-      ssoWindowMs: z.number().int().min(86400000).max(2592000000).optional() }).safeParse(request.body)
-    if (!input.success) throw new ArtiumError('INVALID_INPUT')
-    audit.change({ event: 'admin-change', action: 'token-settings', targetId: 'delegation-settings', userId, tool: null,
-      requestId: request.id, clientAddress: request.ip, outcome: 'success' }, () => {
-      db.prepare('UPDATE delegation_settings SET minting_enabled = ?, max_lifetime_ms = ?, sso_window_ms = coalesce(?, sso_window_ms) WHERE id = 1')
-        .run(Number(input.data.mintingEnabled), input.data.maxLifetimeMs, input.data.ssoWindowMs ?? null)
-    })
+  app.patch('/v1/admin/token-settings', async req => {
+    const userId = authorizeAdmin(req), input = parseInput(tokenSettingsPatchSchema, req.body)
+    audit.change({ event: 'admin-change', action: 'token-settings', targetId: 'delegation-settings', userId, tool: null, requestId: req.id, clientAddress: req.ip, outcome: 'success' }, () => { stmt(db, 'UPDATE delegation_settings SET minting_enabled = ?, max_lifetime_ms = ?, sso_window_ms = coalesce(?, sso_window_ms) WHERE id = 1').run(Number(input.mintingEnabled), input.maxLifetimeMs, input.ssoWindowMs ?? null) })
     return { saved: true }
   })
-  app.get('/v1/admin/tokens', async request => {
-    authorizeAdmin(request)
-    return { tokens: db.prepare(`SELECT id, creator_id AS creatorId, label, scope_json AS scopeJson, read_only AS readOnly,
-      single_use AS singleUse, created_at AS createdAt, expires_at AS expiresAt, revoked_at AS revokedAt, consumed_at AS consumedAt
-      FROM delegations ORDER BY created_at DESC, id`).all().map(namedScope) }
-  })
-  app.post<{ Params: { id: string } }>('/v1/admin/tokens/:id/revoke', async (request, reply) => {
-    const userId = authorizeAdmin(request)
-    audit.change({ event: 'token-revoke', userId, delegationId: request.params.id, tool: null, targetId: request.params.id,
-      requestId: request.id, clientAddress: request.ip, outcome: 'success' },
-    () => revokeDelegation(db, request.params.id, userId, true))
+  app.get('/v1/admin/tokens', async req => { authorizeAdmin(req); return { tokens: stmt(db, 'SELECT id, creator_id AS creatorId, label, scope_json AS scopeJson, read_only AS readOnly, single_use AS singleUse, created_at AS createdAt, expires_at AS expiresAt, revoked_at AS revokedAt, consumed_at AS consumedAt FROM delegations ORDER BY created_at DESC, id').all().map(namedScope) } })
+  app.post<{ Params: { id: string } }>('/v1/admin/tokens/:id/revoke', async (req, reply) => { const u = authorizeAdmin(req); audit.change({ event: 'token-revoke', userId: u, delegationId: req.params.id, tool: null, targetId: req.params.id, requestId: req.id, clientAddress: req.ip, outcome: 'success' }, () => revokeDelegation(db, req.params.id, u, true)); return reply.code(204).send() })
+  app.post('/v1/admin/tokens/revoke-all', async (req, reply) => {
+    const u = authorizeAdmin(req), rows = stmt(db, 'SELECT id FROM delegations WHERE revoked_at IS NULL').all() as { id: string }[]
+    if (rows.length) audit.change(rows.map(({ id }) => ({ event: 'token-revoke' as const, userId: u, delegationId: id, tool: null, targetId: id, requestId: req.id, clientAddress: req.ip, outcome: 'success' as const })), () => { for (const r of rows) revokeDelegation(db, r.id, u, true) })
     return reply.code(204).send()
   })
-  app.post('/v1/admin/tokens/revoke-all', async (request, reply) => {
-    const userId = authorizeAdmin(request)
-    const rows = db.prepare('SELECT id FROM delegations WHERE revoked_at IS NULL').all() as { id: string }[]
-    if (rows.length) audit.change(rows.map(({ id }) => ({ event: 'token-revoke' as const, userId, delegationId: id,
-      tool: null, targetId: id, requestId: request.id, clientAddress: request.ip, outcome: 'success' as const })),
-    () => { for (const row of rows) revokeDelegation(db, row.id, userId, true) })
-    return reply.code(204).send()
-  })
-  if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution,
-    db, hosts: options.sshHosts, runner, audit, environment })
-  registerOverviewPage(browserShell, db)
-  registerUsersPage(browserShell, db)
-  registerRolesPages(browserShell, db, adapters)
-  registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters)
-  registerAuditPage(browserShell, db, audit)
-  registerTokenPage(browserShell, db)
+
+  if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution, db, hosts: options.sshHosts, runner, audit, environment })
+  registerOverviewPage(browserShell, db); registerUsersPage(browserShell, db); registerRolesPages(browserShell, db, adapters)
+  registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters); registerAuditPage(browserShell, db, audit); registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
   app.addHook('onError', toolRunHooks.onError)
-  app.addHook('preClose', async () => {
-    clearInterval(proxmoxMonitor)
-    await proxmox.close(); await runner.shutdown(); await health.stop(); protectedResults.clear()
-  })
+  app.addHook('preClose', async () => { await proxmox.close(); await runner.shutdown(); await health.stop(); protectedResults.clear() })
   return browserShell
 }
-
-export function createApp(options: AppOptions) {
-  return createAppShell(options).app
-}
+export const createApp = (options: AppOptions) => createAppShell(options).app

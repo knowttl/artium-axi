@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { decode } from '@toon-format/toon'
+import type Database from 'better-sqlite3'
 import adoInventory from '../../../tools/inventories/ado-axi.json' with { type: 'json' }
 import awxInventory from '../../../tools/inventories/awx-axi.json' with { type: 'json' }
 import azInventory from '../../../tools/inventories/az-axi.json' with { type: 'json' }
@@ -12,249 +13,138 @@ import kubernetesInventory from '../../../tools/inventories/kubernetes-axi.json'
 import mgInventory from '../../../tools/inventories/mg-axi.json' with { type: 'json' }
 import tenableInventory from '../../../tools/inventories/tenable-axi.json' with { type: 'json' }
 import vectraInventory from '../../../tools/inventories/vectra-axi.json' with { type: 'json' }
+import { rawApiRoutesSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { azureApiUrl } from '../adapters/az.js'
-import { vectraApiWrite } from '../adapters/vectra.js'
 import { hybridBooleanFlags } from '../adapters/hybrid.js'
 import { tenableBooleanFlags } from '../adapters/tenable.js'
 import type { Adapter } from '../adapters/types.js'
+import { vectraApiWrite } from '../adapters/vectra.js'
+import { diffSettings, type Audit } from '../audit/audit.js'
 import type { RunnerInput } from '../runner/input.js'
 
-export interface RawApiRoutes { get: string[], write: string[] }
-export interface RawApiCall {
-  method: string
-  path: string | null
-  query: { name: string, sha256: string }[]
-  bodySha256: string
-  bodyBytes: number
-}
+export interface RawApiRoutes { get: string[]; write: string[] }
+export interface RawApiCall { method: string; path: string | null; query: { name: string; sha256: string }[]; bodySha256: string; bodyBytes: number }
+const sha256 = (v: string | Uint8Array) => createHash('sha256').update(v).digest('hex'), writeMethods = ['POST', 'PATCH', 'PUT', 'DELETE']
+export const canonicalizePath = (path: string) => path.split('/').map(seg => {
+  let d: string; try { d = decodeURIComponent(seg) } catch { throw new ArtiumError('FLAG_BLOCKED') }
+  if (!d || ['.', '..'].includes(d) || /[/%?#\\:\x00-\x1f\x7f]/.test(d)) throw new ArtiumError('FLAG_BLOCKED')
+  try { return encodeURIComponent(d) } catch { throw new ArtiumError('FLAG_BLOCKED') }
+}).join('/')
+const routePath = (t: string) => { const p = t.replace(/^\//, '').replace(/\/$/, ''); if (!p || /[?#\\\s:]/.test(p)) return null; try { return canonicalizePath(p) } catch { return null } }
 
-const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
-const writeMethods = ['POST', 'PATCH', 'PUT', 'DELETE']
-
-export function canonicalizePath(path: string): string {
-  return path.split('/').map(segment => {
-    let decoded: string
-    try { decoded = decodeURIComponent(segment) } catch { throw new ArtiumError('FLAG_BLOCKED') }
-    if (!decoded || ['.', '..'].includes(decoded) || /[/%?#\\:\x00-\x1f\x7f]/.test(decoded)) throw new ArtiumError('FLAG_BLOCKED')
-    try { return encodeURIComponent(decoded) } catch { throw new ArtiumError('FLAG_BLOCKED') }
-  }).join('/')
+interface Inventory { commands: readonly { command: string; flags?: Readonly<Record<string, string | undefined>>; shortFlags?: Readonly<Record<string, string | undefined>> }[] }
+interface Reader { inventory: Inventory; booleans?: readonly string[]; shorts?: Readonly<Record<string, string>>; queryFlags?: readonly string[]; request(pos: string[], flags: Map<string, string[]>, input: RunnerInput): { method: string; target: string; body: string | Uint8Array; query?: [string, string][] } }
+interface ScanSpec { values: ReadonlySet<string>; shorts: Readonly<Record<string, string>>; booleans: ReadonlySet<string> }
+const scanSpecCache = new WeakMap<object, Map<string, ScanSpec>>()
+function getScanSpec(cacheKey: object, routes: Inventory['commands'], reader: Pick<Reader, 'booleans' | 'shorts'>, raw: readonly string[]): ScanSpec {
+  const rawKey = raw.join('\0'); let byRaw = scanSpecCache.get(cacheKey); if (!byRaw) scanSpecCache.set(cacheKey, byRaw = new Map())
+  let spec = byRaw.get(rawKey)
+  if (!spec) {
+    const isRaw = (c: string) => raw.some(n => c === n || c.startsWith(`${n} `)), ordered = [...routes.filter(r => !isRaw(r.command)), ...routes.filter(r => isRaw(r.command))]
+    const types: Record<string, string> = Object.assign({}, ...ordered.map(r => r.flags)), booleans = new Set(reader.booleans ?? [])
+    const values = new Set(Object.keys(types).filter(n => !['boolean', 'boolean-value'].includes(types[n]) && !booleans.has(n)))
+    const shorts: Record<string, string> = Object.assign({}, ...ordered.map(r => Object.fromEntries(Object.entries(r.shortFlags ?? {}).map(([s, n]) => [`-${s}`, n]))), reader.shorts)
+    byRaw.set(rawKey, spec = { values, shorts, booleans })
+  }
+  return spec
 }
-
-function routePath(target: string): string | null {
-  const path = target.replace(/^\//, '').replace(/\/$/, '')
-  if (!path || /[?#\\\s:]/.test(path)) return null
-  try { return canonicalizePath(path) } catch { return null }
-}
-
-interface Inventory {
-  commands: readonly { command: string, flags?: Readonly<Record<string, string | undefined>>, shortFlags?: Readonly<Record<string, string | undefined>> }[]
-}
-interface Reader {
-  inventory: Inventory
-  booleans?: readonly string[]
-  shorts?: Readonly<Record<string, string>>
-  queryFlags?: readonly string[]
-  request(positionals: string[], flags: Map<string, string[]>, input: RunnerInput):
-    { method: string, target: string, body: string | Uint8Array, query?: [string, string][] }
-}
-
-function scan(args: readonly string[], reader: Reader, raw: readonly string[]) {
-  const isRaw = (command: string) => raw.some(name => command === name || command.startsWith(`${name} `))
-  const routes = [...reader.inventory.commands.filter(route => !isRaw(route.command)), ...reader.inventory.commands.filter(route => isRaw(route.command))]
-  const types: Record<string, string> = Object.assign({}, ...routes.map(route => route.flags))
-  const values = Object.keys(types).filter(name => !['boolean', 'boolean-value'].includes(types[name]) && !reader.booleans?.includes(name))
-  const shorts: Record<string, string> = Object.assign({}, ...routes.map(route =>
-    Object.fromEntries(Object.entries(route.shortFlags ?? {}).map(([short, name]) => [`-${short}`, name]))), reader.shorts)
-  const positionals: string[] = []
-  const flags = new Map<string, string[]>()
-  for (let index = 0; index < args.length; index++) {
-    const token = args[index]
-    if (token === '--') { positionals.push(...args.slice(index + 1)); break }
-    if (!token.startsWith('-') || token === '-') { positionals.push(token); continue }
-    const short = token.slice(0, 2)
-    const [flag, ...inline] = token.length > 2 && values.includes(shorts[short])
-      ? [short, token.slice(token[2] === '=' ? 3 : 2)] : token.split('=')
-    const name = shorts[flag] ?? flag.replace(/^--?/, '')
-    const value = inline.length ? inline.join('=') : values.includes(name) ? args[++index] ?? ''
-      : !reader.booleans?.includes(name) && ['true', 'false'].includes(args[index + 1]) ? args[++index] : 'true'
-    flags.set(name, [...flags.get(name) ?? [], value])
+function scan(args: readonly string[], { values, shorts, booleans }: ScanSpec) {
+  const positionals: string[] = [], flags = new Map<string, string[]>()
+  for (let i = 0; i < args.length; i++) {
+    const tok = args[i]
+    if (tok === '--') { positionals.push(...args.slice(i + 1)); break }
+    if (!tok.startsWith('-') || tok === '-') { positionals.push(tok); continue }
+    const short = tok.slice(0, 2), [flag, ...inline] = tok.length > 2 && values.has(shorts[short]) ? [short, tok.slice(tok[2] === '=' ? 3 : 2)] : tok.split('=')
+    const name = shorts[flag] ?? flag.replace(/^--?/, ''), val = inline.length ? inline.join('=') : values.has(name) ? args[++i] ?? '' : !booleans.has(name) && ['true', 'false'].includes(args[i + 1]) ? args[++i] : 'true'
+    const ex = flags.get(name); if (ex) ex.push(val); else flags.set(name, [val])
   }
   return { positionals, flags }
 }
 
-const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i
-const last = (flags: Map<string, string[]>, name: string) => flags.get(name)?.at(-1)
-function uploadedBody(name: string | undefined, files: RunnerInput['files']): string | Uint8Array {
-  const file = files?.find(file => file.name === name)
-  return file ? Buffer.from(file.contentBase64, 'base64') : ''
-}
-const fileBody = (name: string | undefined, input: RunnerInput) => name === '-' ? input.stdin ?? '' : uploadedBody(name, input.files)
-const bodyFile = (flags: Map<string, string[]>, input: RunnerInput) => fileBody(last(flags, 'body-file'), input)
-
+const verb = /^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i, last = (f: Map<string, string[]>, n: string) => f.get(n)?.at(-1)
+const uploadedBody = (n: string | undefined, files: RunnerInput['files']): string | Uint8Array => { const f = files?.find(x => x.name === n); return f ? Buffer.from(f.contentBase64, 'base64') : '' }
+const fileBody = (n: string | undefined, i: RunnerInput) => n === '-' ? i.stdin ?? '' : uploadedBody(n, i.files), bodyFile = (f: Map<string, string[]>, i: RunnerInput) => fileBody(last(f, 'body-file'), i)
 export const kubernetesRawDelete = 'native -- delete'
-function kubernetesRoute(positionals: readonly string[]) {
-  return kubernetesInventory.commands.filter(route => route.command.startsWith('native -- ') &&
-    route.command.split(' ').slice(2).every((word, index) => positionals[index] === word))
-    .sort((left, right) => right.command.length - left.command.length)[0]
-}
-function jsonQuery(name: string | undefined, input: RunnerInput): [string, string][] {
-  if (name === undefined) return []
-  try {
-    return Object.entries(JSON.parse(Buffer.from(fileBody(name, input)).toString()) as Record<string, unknown>)
-      .flatMap(([key, value]) => (Array.isArray(value) ? value : [value]).map((item): [string, string] => [key, String(item)]))
-  } catch { return [] }
-}
-const nativeRequest: Reader['request'] = (positionals, flags, input) => ({
-  method: positionals[1]?.toLowerCase() === 'write' ? (last(flags, 'method') ?? '').toUpperCase() : 'GET',
-  target: last(flags, 'path') ?? '', body: bodyFile(flags, input), query: jsonQuery(last(flags, 'query-file'), input) })
+const kubernetesRoute = (pos: readonly string[]) => kubernetesInventory.commands.filter(r => r.command.startsWith('native -- ') && r.command.split(' ').slice(2).every((w, i) => pos[i] === w)).sort((a, b) => b.command.length - a.command.length)[0]
+const jsonQuery = (n: string | undefined, i: RunnerInput): [string, string][] => { if (n === undefined) return []; try { return Object.entries(JSON.parse(Buffer.from(fileBody(n, i)).toString()) as Record<string, unknown>).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x): [string, string] => [k, String(x)])) } catch { return [] } }
+const nativeReq: Reader['request'] = (pos, f, i) => ({ method: pos[1]?.toLowerCase() === 'write' ? (last(f, 'method') ?? '').toUpperCase() : 'GET', target: last(f, 'path') ?? '', body: bodyFile(f, i), query: jsonQuery(last(f, 'query-file'), i) })
 
 const readers: Record<string, Reader> = {
-  'ado-axi': { inventory: adoInventory, shorts: { '-X': 'method' }, queryFlags: ['query'], request: (positionals, flags) => {
-    const verbs = [last(flags, 'method')?.toUpperCase(), verb.test(positionals[1] ?? '') ? positionals[1].toUpperCase() : undefined]
-    return { method: verbs.find(value => value && value !== 'GET') ?? 'GET', target: positionals[verbs[1] ? 2 : 1] ?? '', body: last(flags, 'body') ?? '' }
+  'ado-axi': { inventory: adoInventory, shorts: { '-X': 'method' }, queryFlags: ['query'], request: (p, f) => { const vs = [last(f, 'method')?.toUpperCase(), verb.test(p[1] ?? '') ? p[1].toUpperCase() : undefined]; return { method: vs.find(v => v && v !== 'GET') ?? 'GET', target: p[vs[1] ? 2 : 1] ?? '', body: last(f, 'body') ?? '' } } },
+  'gh-axi': { inventory: ghInventory, shorts: { '-R': 'repo' }, request: (p, f) => ({ method: (last(f, 'method') ?? (p.length === 3 ? p[1] : 'GET')).toUpperCase(), target: p.at(-1) ?? '', body: '' }) },
+  'gitea-axi': { inventory: giteaInventory, request: (p, f, i) => { const [pn, ...q] = (p.at(-1) ?? '').split('?'), b = pn.replace(/^\//, ''); return { method: (p.length === 3 ? p[1] : last(f, 'method') ?? 'GET').toUpperCase(), target: [b.startsWith('api/v1/') || b === 'swagger.v1.json' ? b : `api/v1/${b}`, ...q].join('?'), body: f.has('input') ? fileBody(last(f, 'input'), i) : [...f.get('field') ?? [], ...f.get('raw-field') ?? []].join('&') } } },
+  'az-axi': { inventory: azInventory, queryFlags: ['query'], request: (p, f, i) => { const m0 = p[1]?.toUpperCase(), hasM = m0 && (m0 === 'GET' || m0 === 'HEAD' || writeMethods.includes(m0)), u = azureApiUrl(p[hasM ? 2 : 1] ?? '', last(f, 'resource')); return { method: hasM ? m0 : 'GET', target: u ? u.pathname + u.search : '', body: last(f, 'body') ?? (f.has('body-file') ? bodyFile(f, i) : i.stdin ?? '') } } },
+  'awx-axi': { inventory: awxInventory, queryFlags: ['query'], request: (p, f, i) => ({ method: (p[1] ?? '').toUpperCase(), target: p[2] ?? '', body: bodyFile(f, i) }) },
+  'mg-axi': { inventory: mgInventory, queryFlags: ['query', 'odata'], request: (p, f) => ({ method: (p[1] ?? '').toUpperCase(), target: p[2] ?? '', body: last(f, 'body') ?? '' }) },
+  'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (_, f) => ({ method: 'GET', target: last(f, 'path') ?? '', body: '' }) },
+  'hybrid-axi': { inventory: hybridInventory, booleans: hybridBooleanFlags, request: (p, f) => { const m = (p[1] ?? '').toUpperCase(), path = p[2] ?? ''; return { method: m, target: m === 'GET' || !path || path.startsWith('?') ? path : `/api/${f.has('labs') ? 'labs' : 'v2'}/${path.replace(/^\//, '')}`, body: last(f, 'body') ?? last(f, 'form') ?? '' } } },
+  'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeReq },
+  'ha-axi': { inventory: haInventory, request: (p, f, i) => {
+    const body = uploadedBody(last(f, p[0] === 'ws' ? 'payload-file' : 'body-file'), i.files)
+    if (p[0] === 'ws') return { method: haInventory.webSocketReads.includes(p[1] ?? '') ? 'GET' : 'POST', target: '', body }
+    const target = p[2] ?? '', query = (f.get('query') ?? []).flatMap((pair): [string, string][] => { const s = pair.indexOf('='), n = s > 0 ? pair.slice(0, s).trim() : ''; return n ? [[n, pair.slice(s + 1)]] : [] })
+    return { method: (p[1] ?? '').toUpperCase(), target: target.includes('?') ? '' : (target.startsWith('/') ? target : `/api/${target}`).replace(/\/{2,}/g, '/'), body, query }
   } },
-  'gh-axi': { inventory: ghInventory, shorts: { '-R': 'repo' }, request: (positionals, flags) => ({
-    method: (last(flags, 'method') ?? (positionals.length === 3 ? positionals[1] : 'GET')).toUpperCase(), target: positionals.at(-1) ?? '', body: '' }) },
-  'gitea-axi': { inventory: giteaInventory, request: (positionals, flags, input) => {
-    const [pathname, ...query] = (positionals.at(-1) ?? '').split('?')
-    const bare = pathname.replace(/^\//, '')
-    return { method: (positionals.length === 3 ? positionals[1] : last(flags, 'method') ?? 'GET').toUpperCase(),
-      target: [bare.startsWith('api/v1/') || bare === 'swagger.v1.json' ? bare : `api/v1/${bare}`, ...query].join('?'),
-      body: flags.has('input') ? fileBody(last(flags, 'input'), input) : [...flags.get('field') ?? [], ...flags.get('raw-field') ?? []].join('&') }
-  } },
-  'az-axi': { inventory: azInventory, queryFlags: ['query'], request: (positionals, flags, input) => {
-    const first = positionals[1]?.toUpperCase()
-    const hasMethod = first && (first === 'GET' || first === 'HEAD' || writeMethods.includes(first))
-    const url = azureApiUrl(positionals[hasMethod ? 2 : 1] ?? '', last(flags, 'resource'))
-    const target = url ? url.pathname + url.search : ''
-    const body = last(flags, 'body') ?? (flags.has('body-file') ? bodyFile(flags, input) : input.stdin ?? '')
-    return { method: hasMethod ? first : 'GET', target, body }
-  } },
-  'awx-axi': { inventory: awxInventory, queryFlags: ['query'], request: (positionals, flags, input) => ({
-    method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: bodyFile(flags, input) }) },
-  'mg-axi': { inventory: mgInventory, queryFlags: ['query', 'odata'],
-    request: (positionals, flags) => ({ method: (positionals[1] ?? '').toUpperCase(), target: positionals[2] ?? '', body: last(flags, 'body') ?? '' }) },
-  'vectra-axi': { inventory: vectraInventory, queryFlags: ['query'], request: (_, flags) => ({
-    method: 'GET', target: last(flags, 'path') ?? '', body: '' }) },
-  'hybrid-axi': { inventory: hybridInventory, booleans: hybridBooleanFlags,
-    request: (positionals, flags) => {
-      const method = (positionals[1] ?? '').toUpperCase()
-      const path = positionals[2] ?? ''
-      const target = method === 'GET' || !path || path.startsWith('?') ? path : `/api/${flags.has('labs') ? 'labs' : 'v2'}/${path.replace(/^\//, '')}`
-      return { method, target, body: last(flags, 'body') ?? last(flags, 'form') ?? '' }
-    } },
-  'falcon-axi': { inventory: falconInventory, queryFlags: ['query'], request: nativeRequest },
-  'ha-axi': { inventory: haInventory, request: (positionals, flags, input) => {
-    const body = uploadedBody(last(flags, positionals[0] === 'ws' ? 'payload-file' : 'body-file'), input.files)
-    if (positionals[0] === 'ws') return { method: haInventory.webSocketReads.includes(positionals[1] ?? '') ? 'GET' : 'POST', target: '', body }
-    const target = positionals[2] ?? ''
-    const query = (flags.get('query') ?? []).flatMap((pair): [string, string][] => {
-      const separator = pair.indexOf('=')
-      const name = separator > 0 ? pair.slice(0, separator).trim() : ''
-      return name ? [[name, pair.slice(separator + 1)]] : []
-    })
-    const path = target.includes('?') ? '' : (target.startsWith('/') ? target : `/api/${target}`).replace(/\/{2,}/g, '/')
-    return { method: (positionals[1] ?? '').toUpperCase(), target: path, body, query }
-  } },
-  'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeRequest },
-  'kubernetes-axi': { inventory: kubernetesInventory, request: (positionals, flags) => {
-    const route = kubernetesRoute(positionals)
-    const query = ['namespace', 'selector', 'field-selector'].flatMap(name => (flags.get(name) ?? []).map((value): [string, string] => [name, value]))
-    if (route?.effect === 'write') {
-      const path = last(flags, 'raw') ?? ''
-      if (route.command === kubernetesRawDelete && path.startsWith('/')) return { method: 'DELETE', target: path, body: '', query }
-      return { method: positionals[0].toUpperCase(), target: '', body: last(flags, 'patch') ?? last(flags, 'overrides') ?? '', query }
-    }
-    const resources = positionals.slice(route ? route.command.split(' ').length - 2 : 1)
-    return { method: positionals[0].toUpperCase(), target: resources.length > 1 && resources.some(resource => resource.includes('/')) ? '' : resources.join('/'),
-      body: '', query }
+  'tenable-axi': { inventory: tenableInventory, booleans: tenableBooleanFlags, queryFlags: ['query'], request: nativeReq },
+  'kubernetes-axi': { inventory: kubernetesInventory, request: (p, f) => {
+    const route = kubernetesRoute(p), query = ['namespace', 'selector', 'field-selector'].flatMap(n => (f.get(n) ?? []).map((v): [string, string] => [n, v]))
+    if (route?.effect === 'write') { const path = last(f, 'raw') ?? ''; return route.command === kubernetesRawDelete && path.startsWith('/') ? { method: 'DELETE', target: path, body: '', query } : { method: p[0].toUpperCase(), target: '', body: last(f, 'patch') ?? last(f, 'overrides') ?? '', query } }
+    const res = p.slice(route ? route.command.split(' ').length - 2 : 1); return { method: p[0].toUpperCase(), target: res.length > 1 && res.some(r => r.includes('/')) ? '' : res.join('/'), body: '', query }
   } },
 }
-
+const rawApiCall = (method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall => ({ method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })), bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) })
 export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput = {}, pathPrefix?: string): RawApiCall | undefined {
-  const reader = readers[adapter.name]
-  if (!adapter.rawApi || !reader) return undefined
-  if (adapter.name === 'vectra-axi') {
-    try {
-      const write = vectraApiWrite(args)
-      if (write) {
-        if (write.help) return undefined
-        const target = write.path.startsWith('/') ? write.path : pathPrefix ? pathPrefix + write.path : ''
-        return rawApiCall(write.method, /[?#]/.test(target) ? '' : target, write.body, write.query)
-      }
-    } catch { return undefined }
-  }
-  const native = adapter.name === 'kubernetes-axi'
-  if (native && (args[0] !== 'native' || !args.includes('--'))) return undefined
+  const reader = readers[adapter.name]; if (!adapter.rawApi || !reader) return undefined
+  if (adapter.name === 'vectra-axi') { try { const w = vectraApiWrite(args); if (w) { if (w.help) return undefined; const t = w.path.startsWith('/') ? w.path : pathPrefix ? pathPrefix + w.path : ''; return rawApiCall(w.method, /[?#]/.test(t) ? '' : t, w.body, w.query) } } catch { return undefined } }
+  const native = adapter.name === 'kubernetes-axi'; if (native && (args[0] !== 'native' || !args.includes('--'))) return undefined
   const scanned = native ? args.slice(args.indexOf('--') + 1) : args
-  let { positionals, flags } = scan(scanned, reader, adapter.rawApi.commands)
+  let { positionals, flags } = scan(scanned, getScanSpec(reader, reader.inventory.commands, reader, adapter.rawApi.commands))
   const nativeRoute = native ? kubernetesRoute(positionals) : undefined
-  if (nativeRoute) ({ positionals, flags } = scan(scanned, { ...reader, inventory: { commands: [nativeRoute] } }, adapter.rawApi.commands))
-  const raw = native ? !!positionals[0]
-    : adapter.rawApi.commands.some(command => positionals.slice(0, command.split(' ').length).join(' ').toLowerCase() === command)
-  if (!raw) return undefined
-  let help: boolean
-  try { help = adapter.rawApi.help(args, input) } catch { help = false }
-  if (help) return undefined
-  const { method, target, body, query = [] } = reader.request(positionals, flags, input)
-  const texts = [target.split('?').slice(1).join('?'), ...(reader.queryFlags ?? []).flatMap(name => flags.get(name) ?? [])]
-  return rawApiCall(method, target.split('?')[0], body, [...texts.flatMap(text => [...new URLSearchParams(text)]), ...query])
+  if (nativeRoute) ({ positionals, flags } = scan(scanned, getScanSpec(nativeRoute, [nativeRoute], reader, adapter.rawApi.commands)))
+  if (!(native ? !!positionals[0] : adapter.rawApi.commands.some(c => positionals.slice(0, c.split(' ').length).join(' ').toLowerCase() === c))) return undefined
+  try { if (adapter.rawApi.help(args, input)) return undefined } catch {}
+  const { method, target, body, query = [] } = reader.request(positionals, flags, input), texts = [target.split('?').slice(1).join('?'), ...(reader.queryFlags ?? []).flatMap(n => flags.get(n) ?? [])]
+  return rawApiCall(method, target.split('?')[0], body, [...texts.flatMap(t => [...new URLSearchParams(t)]), ...query])
 }
-
-function rawApiCall(method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall {
-  return { method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })),
-    bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) }
-}
-
-function parsePattern(entry: string, write: boolean): { method?: string, segments: (string | null)[], prefix: boolean } {
+function parsePattern(entry: string, write: boolean): { method?: string; segments: (string | null)[]; prefix: boolean } {
   const [method, pattern, ...extra] = write ? entry.split(' ') : [undefined, entry]
-  if (extra.length || write && !writeMethods.includes(method!) || !pattern || pattern.startsWith('/')) throw new ArtiumError('INVALID_INPUT')
-  const segments = pattern.split('/')
-  const prefix = segments.at(-1) === '**'
-  if (prefix) segments.pop()
-  if (segments.includes('**')) throw new ArtiumError('INVALID_INPUT')
-  return { method, prefix, segments: segments.map(segment => segment === '*' ? null : canonicalizePath(segment)) }
+  if (extra.length || (write && !writeMethods.includes(method!)) || !pattern || pattern.startsWith('/')) throw new ArtiumError('INVALID_INPUT')
+  const segments = pattern.split('/'), prefix = segments.at(-1) === '**'
+  if (prefix) segments.pop(); if (segments.includes('**')) throw new ArtiumError('INVALID_INPUT')
+  return { method, prefix, segments: segments.map(s => s === '*' ? null : canonicalizePath(s)) }
 }
-
 export function validateRawApiRoutes(routes: RawApiRoutes): void {
-  for (const [list, write] of [[routes.get, false], [routes.write, true]] as const) {
-    for (const entry of list) {
-      try { parsePattern(entry, write) } catch {
-        throw new ArtiumError('INVALID_INPUT', `Invalid ${write ? 'write' : 'GET'} route pattern ${JSON.stringify(entry)}.`,
-          write ? 'Use METHOD path, for example PATCH _apis/wit/workitems/*. METHOD is POST, PATCH, PUT or DELETE. A final ** matches any deeper path.'
-            : 'Use a relative path such as _apis/wit/*. A final ** matches any deeper path.')
-      }
-    }
+  for (const [list, write] of [[routes.get, false], [routes.write, true]] as const) for (const entry of list) {
+    try { parsePattern(entry, write) } catch { throw new ArtiumError('INVALID_INPUT', `Invalid ${write ? 'write' : 'GET'} route pattern ${JSON.stringify(entry)}.`, write ? 'Use METHOD path, for example PATCH _apis/wit/workitems/*. METHOD is POST, PATCH, PUT or DELETE. A final ** matches any deeper path.' : 'Use a relative path such as _apis/wit/*. A final ** matches any deeper path.') }
   }
 }
-
 export function matchRawApiRoute(list: readonly string[], write: boolean, call: Pick<RawApiCall, 'method' | 'path'>): string | undefined {
   if (call.path === null) return undefined
   const actual = call.path.split('/')
-  return list.find(entry => {
-    try {
-      const { method, segments, prefix } = parsePattern(entry, write)
-      return (method === undefined || method === call.method) && (prefix ? actual.length >= segments.length : actual.length === segments.length)
-        && segments.every((segment, index) => segment === null || segment === actual[index])
-    } catch { return false }
-  })
+  return list.find(entry => { try { const { method, segments, prefix } = parsePattern(entry, write); return (method === undefined || method === call.method) && (prefix ? actual.length >= segments.length : actual.length === segments.length) && segments.every((s, i) => s === null || s === actual[i]) } catch { return false } })
 }
-
-export function haRawResult(stdout: string): { status: number | null, uncertain: boolean } {
+export function haRawResult(stdout: string): { status: number | null; uncertain: boolean } {
   try {
-    const { request, status, error, help } = decode(stdout) as
-      { request?: unknown, status?: unknown, error?: { code?: unknown }, help?: unknown }
-    return {
-      status: typeof request === 'string' && typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null,
-      uncertain: typeof error?.code === 'string' && Array.isArray(help)
-        && help.includes('The write outcome is unknown. Check Home Assistant state before sending it again.'),
-    }
+    const { request, status, error, help } = decode(stdout) as { request?: unknown; status?: unknown; error?: { code?: unknown }; help?: unknown }
+    return { status: typeof request === 'string' && typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null, uncertain: typeof error?.code === 'string' && Array.isArray(help) && help.includes('The write outcome is unknown. Check Home Assistant state before sending it again.') }
   } catch { return { status: null, uncertain: false } }
 }
-
 export function upstreamStatus(stdout: string, tool?: Adapter<unknown>['name']): number | null {
   if (tool === 'ha-axi') return haRawResult(stdout).status
-  const status = /^api_response:\r?\n(?:  .*\r?\n)*?  status: ([1-5]\d\d)\r?$/m.exec(stdout)?.[1]
-  return status === undefined ? null : Number(status)
+  const s = /^api_response:\r?\n(?:  .*\r?\n)*?  status: ([1-5]\d\d)\r?$/m.exec(stdout)?.[1]; return s === undefined ? null : Number(s)
+}
+export function migrateAdoApiWritePaths(db: Database.Database, audit: Audit, env: NodeJS.ProcessEnv = process.env): boolean {
+  const configured = env.ARTIUM_AXI_ADO_API_WRITE_PATHS, row = db.prepare("SELECT raw_api_routes FROM tools WHERE name = 'ado-axi'").get() as { raw_api_routes: string | null } | undefined
+  if (configured === undefined || !row || row.raw_api_routes !== null) return false
+  let rules: unknown; try { rules = JSON.parse(configured) } catch { rules = {} }
+  const write = (rules && typeof rules === 'object' && !Array.isArray(rules) ? Object.entries(rules) : []).filter(([m]) => writeMethods.includes(m))
+    .flatMap(([m, pats]) => (Array.isArray(pats) ? pats : []).flatMap((p: unknown) => {
+      if (typeof p !== 'string') return []
+      const e = `${m} ${p.split('/').map(s => s === '**' ? '%2A%2A' : s).join('/')}`; try { validateRawApiRoutes({ get: [], write: [e] }); return [e] } catch { return [] }
+    })).reduce<string[]>((acc, e) => rawApiRoutesSchema.safeParse({ get: [], write: [...acc, e] }).success ? [...acc, e] : acc, [])
+  const routes = { get: [], write }
+  audit.change({ event: 'admin-change', action: 'migrate-tool-raw-api-routes', targetId: 'ado-axi', userId: null, tool: 'ado-axi', outcome: 'success', requestId: randomUUID(), clientAddress: null, settingsChanges: diffSettings({ get: [], write: [] }, routes, ['rawApiRoutes']) },
+    () => { db.prepare("UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ? WHERE name = 'ado-axi'").run(JSON.stringify(routes), Date.now()) })
+  return true
 }

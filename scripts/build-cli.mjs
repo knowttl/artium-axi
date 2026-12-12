@@ -132,6 +132,9 @@ function projectToolInventory(tool, data) {
     }
   }
 
+  if (tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') {
+    commands.sort((a, b) => b.command.length - a.command.length)
+  }
   const keys = [...Object.keys(projected), 'commands']
   projected.cmd = dedupCommands(commands)
   return { payload: projected, keys }
@@ -164,6 +167,129 @@ export function hydrateAwxParity(raw) {
 }
 `
 
+const zodSource = `
+const NEVER = Symbol('NEVER');
+export class ZodError extends Error { constructor(issues) { super(issues.map(i => i.message).join('; ')); this.issues = issues; } }
+const ok = data => ({ ok: true, data });
+const err = (message = 'Invalid', path = [], code = 'custom') => ({ ok: false, issues: [{ code, message, path }] });
+class S {
+  constructor(run, extra) { this._r = run; if (extra) Object.assign(this, extra); }
+  safeParse(v) { const r = this._r(v); return r.ok ? { success: true, data: r.data } : { success: false, error: new ZodError(r.issues) }; }
+  parse(v) { const r = this._r(v); if (!r.ok) throw new ZodError(r.issues); return r.data; }
+  optional() { return new S(v => v === undefined ? ok(undefined) : this._r(v)); }
+  nullable() { return new S(v => v === null ? ok(null) : this._r(v)); }
+  default(d) { return new S(v => v === undefined ? ok(typeof d === 'function' ? d() : d) : this._r(v)); }
+  readonly() { return this; }
+  refine(fn, msg = 'Invalid') {
+    const out = new S(v => { const r = this._r(v); return !r.ok ? r : fn(r.data) ? r : err(typeof msg === 'string' ? msg : 'Invalid'); }, { shape: this.shape, element: this.element, options: this.options });
+    for (const k of ['min', 'max', 'regex', 'trim', 'toUpperCase', 'url', 'int', 'positive', 'nonnegative', 'extend', 'safeExtend', 'omit', 'passthrough']) {
+      if (this[k]) out[k] = (...a) => this[k](...a).refine(fn, msg);
+    }
+    return out;
+  }
+  superRefine(fn) { return new S(v => { const r = this._r(v); if (!r.ok) return r; const issues = []; fn(r.data, { addIssue: i => issues.push({ code: i.code ?? 'custom', message: i.message ?? 'Invalid', path: i.path ?? [] }) }); return issues.length ? { ok: false, issues } : r; }, { shape: this.shape }); }
+  transform(fn) { return new S(v => { const r = this._r(v); if (!r.ok) return r; const issues = []; const out = fn(r.data, { addIssue: i => issues.push({ code: i.code ?? 'custom', message: i.message ?? 'Invalid', path: i.path ?? [] }) }); return issues.length || out === NEVER ? { ok: false, issues: issues.length ? issues : [{ code: 'custom', message: 'Invalid', path: [] }] } : ok(out); }); }
+  safeExtend(s) { return this.extend ? this.extend(s) : this; }
+}
+const mkStr = (checks = []) => {
+  const s = new S(v => {
+    if (typeof v !== 'string') return err('Expected string');
+    let cur = v;
+    for (const c of checks) { const next = c(cur); if (next === false) return err('Invalid string'); if (typeof next === 'string') cur = next; }
+    return ok(cur);
+  });
+  s.min = n => mkStr([...checks, v => v.length >= n]);
+  s.max = n => mkStr([...checks, v => v.length <= n]);
+  s.regex = re => mkStr([...checks, v => re.test(v)]);
+  s.trim = () => mkStr([...checks, v => v.trim()]);
+  s.toUpperCase = () => mkStr([...checks, v => v.toUpperCase()]);
+  s.url = () => mkStr([...checks, v => { try { new URL(v); return true; } catch { return false; } }]);
+  return s;
+};
+const mkNum = (coerce = false, checks = []) => {
+  const s = new S(v => {
+    const n = coerce ? Number(v) : v;
+    if (typeof n !== 'number' || Number.isNaN(n) || !Number.isFinite(n)) return err('Expected number');
+    for (const c of checks) if (!c(n)) return err('Invalid number');
+    return ok(n);
+  });
+  s.int = () => mkNum(coerce, [...checks, Number.isInteger]);
+  s.min = m => mkNum(coerce, [...checks, n => n >= m]);
+  s.max = m => mkNum(coerce, [...checks, n => n <= m]);
+  s.positive = () => mkNum(coerce, [...checks, n => n > 0]);
+  s.nonnegative = () => mkNum(coerce, [...checks, n => n >= 0]);
+  return s;
+};
+const mkArr = (el, checks = []) => {
+  const s = new S(v => {
+    if (!Array.isArray(v)) return err('Expected array');
+    for (const c of checks) if (!c(v)) return err('Invalid array length');
+    const out = [];
+    for (let i = 0; i < v.length; i++) { const r = el._r(v[i]); if (!r.ok) return { ok: false, issues: r.issues.map(x => ({ ...x, path: [i, ...x.path] })) }; out.push(r.data); }
+    return ok(out);
+  }, { element: el });
+  s.min = n => mkArr(el, [...checks, a => a.length >= n]);
+  s.max = n => mkArr(el, [...checks, a => a.length <= n]);
+  return s;
+};
+const mkObj = (shape, strict) => {
+  const s = new S(v => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return err('Expected object');
+    const out = strict ? {} : { ...v };
+    if (strict) for (const k of Object.keys(v)) if (!Object.hasOwn(shape, k)) return err('Unrecognized key', [k]);
+    for (const [k, sub] of Object.entries(shape)) {
+      const r = sub._r(v[k]);
+      if (!r.ok) return { ok: false, issues: r.issues.map(x => ({ ...x, path: [k, ...x.path] })) };
+      if (r.data !== undefined || Object.hasOwn(v, k)) out[k] = r.data;
+    }
+    return ok(out);
+  }, { shape });
+  s.passthrough = () => mkObj(shape, false);
+  s.strict = () => mkObj(shape, true);
+  s.extend = extra => mkObj({ ...shape, ...extra }, strict);
+  s.safeExtend = s.extend;
+  s.omit = mask => mkObj(Object.fromEntries(Object.entries(shape).filter(([k]) => !mask[k])), strict);
+  return s;
+};
+const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const b64Re = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+export const z = {
+  NEVER,
+  string: () => mkStr(),
+  uuid: () => mkStr([v => uuidRe.test(v)]),
+  url: () => mkStr().url(),
+  base64: () => mkStr([v => b64Re.test(v)]),
+  iso: { datetime: () => mkStr([v => !Number.isNaN(Date.parse(v))]) },
+  number: () => mkNum(false),
+  coerce: { number: () => mkNum(true) },
+  boolean: () => new S(v => typeof v === 'boolean' ? ok(v) : err('Expected boolean')),
+  unknown: () => new S(v => ok(v)),
+  literal: val => new S(v => v === val ? ok(v) : err('Invalid literal'), { value: val }),
+  enum: vals => new S(v => typeof v === 'string' && vals.includes(v) ? ok(v) : err('Invalid enum'), { options: vals }),
+  array: el => mkArr(el),
+  record: (ks, vs) => new S(v => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return err('Expected record');
+    const out = {};
+    for (const [k, val] of Object.entries(v)) {
+      const kr = ks._r(k); if (!kr.ok) return kr;
+      const vr = vs._r(val); if (!vr.ok) return vr;
+      out[kr.data] = vr.data;
+    }
+    return ok(out);
+  }),
+  object: shape => mkObj(shape, false),
+  strictObject: shape => mkObj(shape, true),
+  union: opts => new S(v => { for (const o of opts) { const r = o._r(v); if (r.ok) return r; } return err('Invalid union'); }, { options: opts }),
+  discriminatedUnion: (key, opts) => new S(v => {
+    if (!v || typeof v !== 'object') return err('Expected object');
+    const m = opts.find(o => o.shape?.[key]?.value === v[key]);
+    return m ? m._r(v) : err('Invalid discriminator', [key]);
+  }, { options: opts }),
+  custom: fn => new S(v => fn(v) ? ok(v) : err('Invalid')),
+  preprocess: (fn, s) => new S(v => s._r(fn(v))),
+};
+`
+
 export function cliInventoryPlugin() {
   const inventoryRoot = resolve('tools/inventories')
   return {
@@ -171,10 +297,8 @@ export function cliInventoryPlugin() {
     setup(buildApi) {
       buildApi.onResolve({ filter: /^virtual:cli-inventory-runtime$/ }, () => ({ path: 'virtual:cli-inventory-runtime', namespace: runtimeNamespace }))
       buildApi.onLoad({ filter: /.*/, namespace: runtimeNamespace }, () => ({ contents: runtimeSource, loader: 'js' }))
-      buildApi.onLoad({ filter: /zod[\\/]v4[\\/]locales[\\/]index\.js$/ }, () => ({
-        contents: 'export { default as en } from "./en.js";\n',
-        loader: 'js',
-      }))
+      buildApi.onResolve({ filter: /^zod$/ }, () => ({ path: 'virtual:cli-zod', namespace: 'cli-zod' }))
+      buildApi.onLoad({ filter: /.*/, namespace: 'cli-zod' }, () => ({ contents: zodSource, loader: 'js' }))
       buildApi.onLoad({ filter: /tools[\\/]inventories[\\/][^\\/]+\.json$/ }, args => {
         if (dirname(resolve(args.path)) !== inventoryRoot) return null
         const file = basename(args.path)
@@ -212,7 +336,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     : undefined
   try {
     await build({
-      entryPoints: [entry], outfile: temporary, bundle: true, platform: 'node', format: 'esm', target: 'node24.11',
+      entryPoints: [entry], outfile: temporary, bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node24.11',
       loader: { '.md': 'text' }, plugins: [cliInventoryPlugin()], ...(banner ? { banner } : {}),
     })
     renameSync(temporary, output)

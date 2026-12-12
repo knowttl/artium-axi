@@ -1,89 +1,39 @@
 import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
-import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, toolSchema } from '../../shared/api.js'
+import { adminRoleRoutes, adminUserParamsSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter } from '../adapters/types.js'
 import { describe, rawApiModeWords, toolProducts, toolState } from './design/status.js'
 import { initials } from './chrome.js'
-import { adminRead, lastChange } from './forms.js'
+import { getAdminReaders, lastChange, parseBody, plural, stmt } from './forms.js'
 import { renderPage } from './render-page.js'
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
-
-function roleCounts(db: Database.Database, table: 'user_roles' | 'role_rules' | 'invitation_roles', column: string): Map<string, number> {
-  const rows = db.prepare(`SELECT role_id AS id, COUNT(DISTINCT ${column}) AS count FROM ${table} GROUP BY role_id`).all() as { id: string, count: number }[]
-  return new Map(rows.map(row => [row.id, row.count]))
-}
+const roleCounts = (db: Database.Database, table: 'user_roles' | 'role_rules' | 'invitation_roles', col: string) => new Map((stmt(db, `SELECT role_id AS id, COUNT(DISTINCT ${col}) AS count FROM ${table} GROUP BY role_id`).all() as { id: string, count: number }[]).map(r => [r.id, r.count]))
 
 export function registerRolesPages(shell: BrowserShell, db: Database.Database, adapters: readonly Adapter<unknown>[] = []): void {
-  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
-  app.get('/admin/roles', async (request, reply) => {
-    requireBrowserAdmin(request, false)
-    const current = readBrowserSession(request)
-    // `sheet` is the no-JavaScript view of the New role sheet, rendered open; `dialog` is the link from before the sheet and redirects to it.
-    const { dialog, sheet: open, ...filters } = request.query as Record<string, unknown>
-    const query = adminRoleRoutes.list.input.safeParse(filters)
-    if (!query.success || (dialog !== undefined && dialog !== 'new-role') || (open !== undefined && open !== 'new-role')) throw new ArtiumError('INVALID_INPUT')
-    const params = new URLSearchParams(Object.entries(query.data).map(([key, value]) => [key, String(value)]))
-    if (dialog) return reply.redirect('/admin/roles?' + new URLSearchParams([...params, ['sheet', 'new-role']]))
-    const page = await adminRead(app, request, '/v1/admin/roles?' + params, adminRoleRoutes.list.response)
-    const { tools } = await adminRead(app, request, '/v1/admin/tools', adminToolRoutes.list.response)
-    const enabled = new Set(tools.filter(tool => tool.enabled).map(tool => tool.name))
-    const members = roleCounts(db, 'user_roles', 'user_id')
-    const rules = roleCounts(db, 'role_rules', 'id')
-    const { total } = db.prepare('SELECT COUNT(*) AS total FROM roles').get() as { total: number }
-    const csrf = reply.generateCsrf()
-    return renderPage(reply, 'Roles', 'roles', {
-      roles: page.roles.map(role => ({ href: '/admin/roles/' + encodeURIComponent(role.id), name: role.name, members: members.get(role.id) ?? 0, rules: rules.get(role.id) ?? 0,
-        tools: role.tools.map(tool => ({ name: toolProducts[tool].name, enabled: enabled.has(tool) })) })),
-      pager: { summary: plural(total, 'role'), first: query.data.cursor ? `/admin/roles?limit=${query.data.limit}` : null,
-        next: page.nextCursor ? `/admin/roles?cursor=${encodeURIComponent(page.nextCursor)}&limit=${query.data.limit}` : null },
-      newRole: { open: open === 'new-role', closeHref: '/admin/roles', csrf } }, current, 'A role is a set of tools. Give roles to people, or map them from SSO groups.',
-    [{ label: 'New role', href: '/admin/roles?sheet=new-role', variant: 'primary', icon: 'plus', sheet: 'sheet-new-role' }])
+  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell, writeGrantTools = new Set(adapters.filter(a => a.requiresRoleWriteGrant).map(a => a.name))
+  app.get('/admin/roles', async (req, reply) => {
+    requireBrowserAdmin(req, false)
+    const current = readBrowserSession(req), { dialog, sheet: open, ...filters } = req.query as Record<string, unknown>, query = parseBody(adminRoleRoutes.list.input, filters)
+    if ((dialog !== undefined && dialog !== 'new-role') || (open !== undefined && open !== 'new-role')) throw new ArtiumError('INVALID_INPUT')
+    const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)])); if (dialog) return reply.redirect('/admin/roles?' + new URLSearchParams([...params, ['sheet', 'new-role']]))
+    const readers = getAdminReaders(app), page = readers.listRoles(query), enabled = new Set(readers.listTools().filter(t => t.enabled).map(t => t.name)), members = roleCounts(db, 'user_roles', 'user_id'), rules = roleCounts(db, 'role_rules', 'id'), { total } = stmt(db, 'SELECT COUNT(*) AS total FROM roles').get() as { total: number }
+    return renderPage(reply, 'Roles', 'roles', { roles: page.roles.map(r => ({ href: '/admin/roles/' + encodeURIComponent(r.id), name: r.name, members: members.get(r.id) ?? 0, rules: rules.get(r.id) ?? 0, tools: r.tools.map(t => ({ name: toolProducts[t].name, enabled: enabled.has(t) })) })), pager: { summary: plural(total, 'role'), first: query.cursor ? `/admin/roles?limit=${query.limit}` : null, next: page.nextCursor ? `/admin/roles?cursor=${encodeURIComponent(page.nextCursor)}&limit=${query.limit}` : null }, newRole: { open: open === 'new-role', closeHref: '/admin/roles', csrf: reply.generateCsrf() } }, current, 'A role is a set of tools. Give roles to people, or map them from SSO groups.', [{ label: 'New role', href: '/admin/roles?sheet=new-role', variant: 'primary', icon: 'plus', sheet: 'sheet-new-role' }])
   })
-
-  app.get('/admin/roles/:id', async (request, reply) => {
-    requireBrowserAdmin(request, false)
-    const current = readBrowserSession(request)
-    // `sheet` is the no-JavaScript view of the Rename role sheet, rendered open.
-    const { sheet: open, ...filters } = request.query as Record<string, unknown>
-    const params = adminUserParamsSchema.safeParse(request.params)
-    const query = adminRoleRoutes.members.input.safeParse(filters)
-    if (!params.success || !query.success || (open !== undefined && open !== 'rename-role')) throw new ArtiumError('INVALID_INPUT')
-    const path = '/admin/roles/' + encodeURIComponent(params.data.id)
-    const api = '/v1' + path
-    const role = await adminRead(app, request, api, adminRoleRoutes.get.response)
-    const membersQuery = new URLSearchParams(Object.entries(query.data).map(([key, value]) => [key, String(value)]))
-    const members = await adminRead(app, request, api + '/members?' + membersQuery, adminRoleRoutes.members.response)
-    const { tools } = await adminRead(app, request, '/v1/admin/tools', adminToolRoutes.list.response)
-    const { rules } = db.prepare('SELECT COUNT(*) AS rules FROM role_rules WHERE role_id = ?').get(role.id) as { rules: number }
-    const { invitations } = db.prepare('SELECT COUNT(*) AS invitations FROM invitation_roles WHERE role_id = ?').get(role.id) as { invitations: number }
-    const blockers = [[members.totalCount, 'member'], [rules, 'SSO rule'], [invitations, 'invitation']] as const
-    const blocked = blockers.filter(([count]) => count > 0).map(([count, word]) => plural(count, word))
-    const advice = [members.totalCount ? 'Remove the role from each member.' : '', rules ? 'Remove or retarget its rules in Sign-in & SSO.' : '',
-      invitations ? 'Invitation history keeps the role.' : ''].filter(Boolean).join(' ')
-    const csrf = reply.generateCsrf()
+  app.get('/admin/roles/:id', async (req, reply) => {
+    requireBrowserAdmin(req, false)
+    const current = readBrowserSession(req), { sheet: open, ...filters } = req.query as Record<string, unknown>, { id } = parseBody(adminUserParamsSchema, req.params), query = parseBody(adminRoleRoutes.members.input, filters)
+    if (open !== undefined && open !== 'rename-role') throw new ArtiumError('INVALID_INPUT')
+    const path = '/admin/roles/' + encodeURIComponent(id), readers = getAdminReaders(app), role = readers.readRole(id), members = readers.listRoleMembers(id, query), tools = readers.listTools(), toolMap = new Map(tools.map(t => [t.name, t])), mq = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))
+    const { rules } = stmt(db, 'SELECT COUNT(*) AS rules FROM role_rules WHERE role_id = ?').get(role.id) as { rules: number }, { invitations } = stmt(db, 'SELECT COUNT(*) AS invitations FROM invitation_roles WHERE role_id = ?').get(role.id) as { invitations: number }
+    const blocked = ([[members.totalCount, 'member'], [rules, 'SSO rule'], [invitations, 'invitation']] as const).filter(([c]) => c > 0).map(([c, w]) => plural(c, w)), advice = [members.totalCount ? 'Remove the role from each member.' : '', rules ? 'Remove or retarget its rules in Sign-in & SSO.' : '', invitations ? 'Invitation history keeps the role.' : ''].filter(Boolean).join(' '), roleToolsSet = new Set(role.tools)
     return renderPage(reply, 'Roles', 'role', {
-      csrf, path: api, name: role.name, changed: lastChange(db, role),
-      tools: toolSchema.options.map(name => {
-        const tool = tools.find(candidate => candidate.name === name)!
-        const granted = role.tools.includes(name)
-        return { name, product: toolProducts[name].name, mark: toolProducts[name].mark, granted, state: toolState(tool), note: granted && !tool.enabled ? 'members can’t use it yet' : null }
-      }),
-      rawApi: tools.filter(tool => tool.rawApi.modes.length > 0 && role.tools.includes(tool.name)).map(tool =>
-        ({ name: tool.name, product: toolProducts[tool.name].name, mode: rawApiModeWords[tool.rawApi.mode].label, off: tool.rawApi.mode === 'off', allowed: role.rawApiTools.includes(tool.name) })),
-      writes: tools.filter(tool => adapters.some(adapter => adapter.name === tool.name && adapter.requiresRoleWriteGrant) && role.tools.includes(tool.name)).map(tool =>
-        ({ name: tool.name, product: toolProducts[tool.name].name, enabled: tool.writeAccess.enabled, operations: tool.writeAccess.allowedOperations.length,
-          allowed: role.writeTools.includes(tool.name) })),
-      members: {
-        people: members.users.map(user => ({ href: '/admin/users/' + encodeURIComponent(user.id), name: user.displayName, initials: initials(user.displayName), username: user.username,
-          grants: [...new Set(user.roleGrants.filter(grant => grant.roleId === role.id).map(grant => grant.origin === 'direct' ? 'direct' as const : 'rule' as const))].map(origin => describe('grant', origin)),
-          state: describe('person', user.archivedAt !== null ? 'archived' : user.enabled ? 'enabled' : 'disabled') })),
-        pager: { summary: `Showing ${members.users.length} of ${members.totalCount}`, first: query.data.cursor ? `${path}?limit=${query.data.limit}` : null,
-          next: members.nextCursor ? `${path}?cursor=${encodeURIComponent(members.nextCursor)}&limit=${query.data.limit}` : null } },
-      blocked: blocked.length ? `Only an unused role can be deleted. Blocked by: ${blocked.join(', ')}. ${advice}` : null,
-      rename: { open: open === 'rename-role', closeHref: `${path}?${membersQuery}` } }, current,
-    `${plural(members.totalCount, 'member')} · ${plural(role.tools.length, 'tool')}`,
-    [{ label: 'Rename role', href: `${path}?${new URLSearchParams([...membersQuery, ['sheet', 'rename-role']])}`, variant: 'secondary', icon: 'pen', sheet: 'sheet-rename-role' }], role.name)
+      csrf: reply.generateCsrf(), path: '/v1' + path, name: role.name, changed: lastChange(db, role),
+      tools: toolSchema.options.map(name => { const t = toolMap.get(name)!, granted = roleToolsSet.has(name); return { name, product: toolProducts[name].name, mark: toolProducts[name].mark, granted, state: toolState(t), note: granted && !t.enabled ? 'members can’t use it yet' : null } }),
+      rawApi: tools.filter(t => t.rawApi.modes.length > 0 && roleToolsSet.has(t.name)).map(t => ({ name: t.name, product: toolProducts[t.name].name, mode: rawApiModeWords[t.rawApi.mode].label, off: t.rawApi.mode === 'off', allowed: role.rawApiTools.includes(t.name) })),
+      writes: tools.filter(t => writeGrantTools.has(t.name) && roleToolsSet.has(t.name)).map(t => ({ name: t.name, product: toolProducts[t.name].name, enabled: t.writeAccess.enabled, operations: t.writeAccess.allowedOperations.length, allowed: role.writeTools.includes(t.name) })),
+      members: { people: members.users.map(u => ({ href: '/admin/users/' + encodeURIComponent(u.id), name: u.displayName, initials: initials(u.displayName), username: u.username, grants: [...new Set(u.roleGrants.filter(g => g.roleId === role.id).map(g => g.origin === 'direct' ? 'direct' as const : 'rule' as const))].map(o => describe('grant', o)), state: describe('person', u.archivedAt !== null ? 'archived' : u.enabled ? 'enabled' : 'disabled') })), pager: { summary: `Showing ${members.users.length} of ${members.totalCount}`, first: query.cursor ? `${path}?limit=${query.limit}` : null, next: members.nextCursor ? `${path}?cursor=${encodeURIComponent(members.nextCursor)}&limit=${query.limit}` : null } },
+      blocked: blocked.length ? `Only an unused role can be deleted. Blocked by: ${blocked.join(', ')}. ${advice}` : null, rename: { open: open === 'rename-role', closeHref: `${path}?${mq}` },
+    }, current, `${plural(members.totalCount, 'member')} · ${plural(role.tools.length, 'tool')}`, [{ label: 'Rename role', href: `${path}?${new URLSearchParams([...mq, ['sheet', 'rename-role']])}`, variant: 'secondary', icon: 'pen', sheet: 'sheet-rename-role' }], role.name)
   })
 }

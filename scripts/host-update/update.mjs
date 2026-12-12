@@ -96,9 +96,10 @@ async function runningVersion() {
 
 async function waitFor(version) {
   const deadline = Date.now() + healthTimeoutMs
+  const pollMs = Math.min(500, Math.max(5, Math.floor(healthTimeoutMs / 5)))
   while (!(await request(healthUrl))?.ok) {
     if (Date.now() >= deadline) throw new UpdateError('health check did not become ready in time')
-    await delay(500)
+    await delay(pollMs)
   }
   const reported = await runningVersion()
   if (reported !== version) {
