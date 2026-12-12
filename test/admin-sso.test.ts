@@ -114,6 +114,12 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   writeFileSync(secretFile, `${canarySecret}\n`, { mode: 0o600 })
   chmodSync(secretFile, 0o600)
 
+  const insertUser = db.prepare("INSERT INTO users (id, username, display_name, source, password_hash, administrator, must_change, updated_at, updated_by) VALUES (?, ?, ?, 'sso', NULL, 0, 0, 1000, 'synthetic-development-user')")
+  for (let i = 0; i < 101; i++) insertUser.run(`00000000-0000-4000-8000-${String(i + 1000).padStart(12, '0')}`, `aaa-user-${String(i).padStart(3, '0')}`, 'Synthetic User')
+
+  const targetId = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+  db.prepare("INSERT INTO users (id, username, display_name, source, password_hash, administrator, must_change, updated_at, updated_by) SELECT ?, 'zzz-target', 'Target User', 'local', password_hash, 0, 0, 1000, id FROM users WHERE id = 'synthetic-development-user'").run(targetId)
+
   const captured: string[] = []
   const run = async (args: string[]) => {
     const out = await runAdmin(args)
@@ -155,6 +161,7 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   const invCreated = await run([
     'sso', 'invitations', 'create',
     '--provider', 'Acme OIDC',
+    '--user', targetId,
     '--username', 'new-sso-user',
     '--display-name', 'New SSO User',
     '--role', 'soc-analyst',
@@ -162,6 +169,7 @@ test('sso providers create, credential --secret-file, enable, rules create/match
     '--json',
   ])
   const invParsed = JSON.parse(invCreated.stdout)
+  expect(invParsed.invitation.userId).toBe(targetId)
   const invId = invParsed.invitation.id as string
   expect(invParsed.claimUrl).toBeUndefined()
   expect(invParsed.claimUrlDestination).toBe(`file:${claimFile}`)

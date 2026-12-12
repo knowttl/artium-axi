@@ -112,6 +112,11 @@ test('admin ssh hosts, credentials --secret-file, bindings, grants, audit list/e
   writeFileSync(passFile, `${canaryPass}\n`, { mode: 0o600 })
   chmodSync(passFile, 0o600)
 
+  const insertUser = db.prepare("INSERT INTO users (id, username, display_name, source, password_hash, administrator, must_change, updated_at, updated_by) VALUES (?, ?, ?, 'sso', NULL, 0, 0, 1000, 'synthetic-development-user')")
+  for (let i = 0; i < 101; i++) insertUser.run(`00000000-0000-4000-8000-${String(i + 1000).padStart(12, '0')}`, `aaa-user-${String(i).padStart(3, '0')}`, 'Synthetic User')
+  const targetId = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+  insertUser.run(targetId, 'zzz-target', 'Target User')
+
   const captured: string[] = []
   const run = async (args: string[]) => {
     const out = await runAdmin(args)
@@ -178,8 +183,8 @@ test('admin ssh hosts, credentials --secret-file, bindings, grants, audit list/e
   expect(dryGrant.stdout).toContain('status: dry-run')
   expect((db.prepare('SELECT COUNT(*) AS n FROM ssh_grants').get() as { n: number }).n).toBe(0)
 
-  const savedGrant = await run(['ssh', 'grants', 'save', '--host', 'bastion', '--user', 'synthetic-user', '--shell'])
-  expect(savedGrant.stdout).toContain('status: saved')
+  const savedGrant = await run(['ssh', 'grants', 'save', '--host', 'bastion', '--user', targetId, '--shell', '--json'])
+  expect(JSON.parse(savedGrant.stdout)).toMatchObject({ status: 'saved', user: targetId })
 
   const auditList = await run(['ssh', 'audit', 'list', '--json'])
   expect(JSON.parse(auditList.stdout).executions).toEqual([])
