@@ -20,6 +20,29 @@ export interface ParsedCommandArgs {
   json: boolean
 }
 
+function readFlagValue(
+  args: readonly string[],
+  index: number,
+  token: string,
+  eq: number,
+  flag: string,
+  validList: string,
+  usage: string,
+): { value: string, nextIndex: number } {
+  if (eq >= 0) {
+    const value = token.slice(eq + 1)
+    if (value === '') {
+      throw new ArtiumError('INVALID_INPUT', `Missing value for flag ${JSON.stringify(flag)}.`, `Valid flags: ${validList}. Usage: ${usage}`)
+    }
+    return { value, nextIndex: index }
+  }
+  const value = args[index + 1]
+  if (value === undefined || value === '' || value.startsWith('-')) {
+    throw new ArtiumError('INVALID_INPUT', `Missing value for flag ${JSON.stringify(flag)}.`, `Valid flags: ${validList}. Usage: ${usage}`)
+  }
+  return { value, nextIndex: index + 1 }
+}
+
 export function parseCommandArgs(args: readonly string[], spec: CommandFlagSpec): ParsedCommandArgs {
   rejectArgvSecrets(args)
   const allFlags: Record<string, FlagKind> = { '--help': 'boolean', '--json': 'boolean', ...spec.flags }
@@ -57,18 +80,14 @@ export function parseCommandArgs(args: readonly string[], spec: CommandFlagSpec)
       if (strings.has(flag)) {
         throw new ArtiumError('INVALID_INPUT', `Duplicate flag ${JSON.stringify(flag)}.`, `Valid flags: ${validList}.`)
       }
-      const value = eq >= 0 ? token.slice(eq + 1) : args[++index]
-      if (value === undefined || value === '') {
-        throw new ArtiumError('INVALID_INPUT', `Missing value for flag ${JSON.stringify(flag)}.`, `Usage: ${spec.usage}`)
-      }
-      strings.set(flag, value)
+      const parsed = readFlagValue(args, index, token, eq, flag, validList, spec.usage)
+      index = parsed.nextIndex
+      strings.set(flag, parsed.value)
     } else {
-      const value = eq >= 0 ? token.slice(eq + 1) : args[++index]
-      if (value === undefined || value === '') {
-        throw new ArtiumError('INVALID_INPUT', `Missing value for flag ${JSON.stringify(flag)}.`, `Usage: ${spec.usage}`)
-      }
+      const parsed = readFlagValue(args, index, token, eq, flag, validList, spec.usage)
+      index = parsed.nextIndex
       const list = repeatables.get(flag) ?? []
-      list.push(value)
+      list.push(parsed.value)
       repeatables.set(flag, list)
     }
   }

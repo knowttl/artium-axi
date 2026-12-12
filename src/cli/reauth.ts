@@ -136,7 +136,7 @@ function emit(guard: AdminOutputGuard, payload: Record<string, unknown>, json: b
 
 export async function adminReauthCommand(
   args: string[],
-  client: Client,
+  clientOrFactory: Client | (() => Client),
   guard: AdminOutputGuard,
   options: {
     environment?: NodeJS.ProcessEnv
@@ -167,8 +167,9 @@ export async function adminReauthCommand(
     if (flag === '--json') json = true
     else if (flag === '--help') help = true
     else if (flag === '--password-file') {
-      const value = token.includes('=') ? token.slice(token.indexOf('=') + 1) : args[++index]
-      if (!value) {
+      const hasEq = token.includes('=')
+      const value = hasEq ? token.slice(token.indexOf('=') + 1) : args[++index]
+      if (!value || (!hasEq && value.startsWith('-'))) {
         throw new ArtiumError('INVALID_INPUT', 'Missing value for --password-file.', `Valid flags: ${validReauthFlags.join(', ')}.`)
       }
       passwordFile = value
@@ -194,6 +195,8 @@ export async function adminReauthCommand(
     emit(guard, { status: 'cleared' }, json)
     return
   }
+
+  const client = typeof clientOrFactory === 'function' ? clientOrFactory() : clientOrFactory
 
   if (seen.has('--status')) {
     const cached = readCachedReauthTicket(client, { environment, platform })

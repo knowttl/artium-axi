@@ -102,16 +102,7 @@ export async function adminCommand(
     }
 
     if (first === 'reauth') {
-      const subArgs = args.slice(1)
-      if (subArgs.includes('--help')) {
-        await adminReauthCommand(subArgs, {} as Client, guard, { environment })
-        return
-      }
-      if (subArgs.includes('--clear') && subArgs.every(token => token === '--clear' || token === '--json')) {
-        await adminReauthCommand(subArgs, {} as Client, guard, { environment })
-        return
-      }
-      await adminReauthCommand(subArgs, createClient(), guard, { environment })
+      await adminReauthCommand(args.slice(1), createClient, guard, { environment })
       return
     }
 
