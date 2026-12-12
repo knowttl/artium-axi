@@ -106,3 +106,60 @@ test('admin and account are refused in --managed-session mode with exit 2', asyn
   await expect(accountCommand(['sessions', 'list'], () => {}, fakeManaged, env)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   expect(requestCount).toBe(0)
 })
+
+test('group --help rejects trailing unknown flags and extra arguments with exit 2 listing valid flags', async () => {
+  const adminBadHelpCases = [
+    ['--help', '--bogus'],
+    ['users', '--help', '--bogus'],
+    ['users', '-h', '--bogus'],
+    ['users', '--help', 'extra'],
+    ['roles', '--help', '--bogus'],
+    ['roles', '-h', 'extra'],
+  ]
+  for (const argv of adminBadHelpCases) {
+    let output = ''
+    let caught: unknown
+    try { await adminCommand(argv, (_s, text) => { output += text }, undefined, env) }
+    catch (error) { caught = error }
+    expect(output, argv.join(' ')).toBe('')
+    expect(caught, argv.join(' ')).toBeInstanceOf(ArtiumError)
+    const err = caught as ArtiumError
+    expect(err.code, argv.join(' ')).toBe('INVALID_INPUT')
+    expect(errors[err.code].exitCode, argv.join(' ')).toBe(2)
+    expect(err.next, argv.join(' ')).toContain('Valid flags:')
+  }
+
+  const accountBadHelpCases = [
+    ['--help', '--bogus'],
+    ['-h', 'extra'],
+    ['sessions', '--help', '--bogus'],
+    ['sessions', '-h', '--bogus'],
+    ['sessions', '--help', 'extra'],
+  ]
+  for (const argv of accountBadHelpCases) {
+    let output = ''
+    let caught: unknown
+    try { await accountCommand(argv, (_s, text) => { output += text }, undefined, env) }
+    catch (error) { caught = error }
+    expect(output, argv.join(' ')).toBe('')
+    expect(caught, argv.join(' ')).toBeInstanceOf(ArtiumError)
+    const err = caught as ArtiumError
+    expect(err.code, argv.join(' ')).toBe('INVALID_INPUT')
+    expect(errors[err.code].exitCode, argv.join(' ')).toBe(2)
+    expect(err.next, argv.join(' ')).toContain('Valid flags:')
+  }
+
+  let usersHelp = ''
+  await adminCommand(['users', '--help'], (_s, text) => { usersHelp += text }, undefined, env)
+  expect(usersHelp).toContain('usage: artium-axi admin users')
+
+  let rolesHelp = ''
+  await adminCommand(['roles', '--help'], (_s, text) => { rolesHelp += text }, undefined, env)
+  expect(rolesHelp).toContain('usage: artium-axi admin roles')
+
+  let accountHelp = ''
+  await accountCommand(['sessions', '--help'], (_s, text) => { accountHelp += text }, undefined, env)
+  expect(accountHelp).toContain('usage: artium-axi account sessions')
+
+  expect(requestCount).toBe(0)
+})

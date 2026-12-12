@@ -4,7 +4,7 @@ import { ArtiumError } from '../shared/errors.js'
 import { Client } from './http.js'
 import type { ManagedSession } from './managed-session.js'
 import { createAdminOutputGuard, rejectArgvSecrets } from './secrets.js'
-import { emitStructured, parseCommandArgs } from './admin/plan.js'
+import { emitStructured, handleGroupHelp, parseCommandArgs } from './admin/plan.js'
 
 const accountHelpText = [
   'purpose: Manage your own Artium account sessions.',
@@ -34,12 +34,11 @@ export async function accountCommand(
   }
   rejectArgvSecrets(args)
   const guard = createAdminOutputGuard([], rawOutput)
-  const group = args[0]
-
-  if (!group || group === '--help' || group === '-h') {
-    guard.write('stdout', accountHelpText)
-    return
-  }
+  if (handleGroupHelp(args, {
+    helpText: accountHelpText,
+    usage: 'artium-axi account sessions <list|revoke|revoke-all> [options]',
+  }, guard)) return
+  const group = args[0]!
   if (group !== 'sessions') {
     throw new ArtiumError(
       'INVALID_INPUT',
@@ -47,11 +46,11 @@ export async function accountCommand(
       'Valid subcommands: sessions. Valid flags: --help, --json.',
     )
   }
-  const action = args[1]
-  if (!action || action === '--help' || action === '-h') {
-    guard.write('stdout', accountHelpText)
-    return
-  }
+  if (handleGroupHelp(args.slice(1), {
+    helpText: accountHelpText,
+    usage: 'artium-axi account sessions <list|revoke|revoke-all> [options]',
+  }, guard)) return
+  const action = args[1]!
 
   const createClient = () => {
     const client = new Client(environment)

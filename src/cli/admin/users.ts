@@ -4,7 +4,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import { type AdminOutputGuard, readSecrets } from '../secrets.js'
-import { computeChanges, computeListDelta, emitDryRun, emitNoOp, emitStructured, parseCommandArgs } from './plan.js'
+import { computeChanges, computeListDelta, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 
 type AdminUserDetail = z.infer<typeof adminUserRoutes.get.response>
 type AdminRole = z.infer<typeof adminRoleRoutes.get.response>
@@ -125,11 +125,11 @@ export async function adminUsersCommand(
   guard: AdminOutputGuard,
   environment = process.env,
 ): Promise<void> {
-  const action = args[0]
-  if (!action || action === '--help' || action === '-h') {
-    guard.write('stdout', usersHelpText)
-    return
-  }
+  if (handleGroupHelp(args, {
+    helpText: usersHelpText,
+    usage: 'artium-axi admin users <list|show|create|update|roles|unlock|reset-password|archive|sessions|revoke-session|revoke-sessions> [options]',
+  }, guard)) return
+  const action = args[0]!
   const rest = args.slice(1)
   const authed = () => {
     const client = createClient()

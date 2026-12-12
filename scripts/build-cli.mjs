@@ -228,8 +228,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
     ...(includeLazyChunks
       ? [
-        { entry: 'src/cli/admin/index.ts', dest: join(outDir, 'admin.mjs'), plugins: [cliInventoryPlugin()] },
-        { entry: 'src/cli/account.ts', dest: join(outDir, 'account.mjs'), plugins: [cliInventoryPlugin()] },
+        { entry: 'src/cli/admin/index.ts', dest: join(outDir, 'admin.mjs'), plugins: [] },
+        { entry: 'src/cli/account.ts', dest: join(outDir, 'account.mjs'), plugins: [] },
       ]
       : []),
   ]

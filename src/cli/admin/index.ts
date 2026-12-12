@@ -3,7 +3,7 @@ import { Client } from '../http.js'
 import type { ManagedSession } from '../managed-session.js'
 import { adminReauthCommand, requireCachedReauthTicket } from '../reauth.js'
 import { createAdminOutputGuard, rejectArgvSecrets } from '../secrets.js'
-import { emitStructured, parseCommandArgs } from './plan.js'
+import { emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 import { adminRolesCommand } from './roles.js'
 import { adminUsersCommand } from './users.js'
 
@@ -55,13 +55,11 @@ export async function adminCommand(
   const guard = createAdminOutputGuard([], rawOutput)
   const first = args[0]
 
-  if (first === '--help' || first === '-h') {
-    if (args.length > 1) {
-      throw new ArtiumError('INVALID_INPUT', `Unexpected argument ${JSON.stringify(args[1])} for admin --help.`, 'Use artium-axi admin --help or artium-axi admin <subcommand> --help.')
-    }
-    guard.write('stdout', adminHelpText)
-    return
-  }
+  if (handleGroupHelp(args, {
+    helpText: adminHelpText,
+    usage: 'artium-axi admin [overview|reauth|users|roles] [options]',
+    allowEmpty: false,
+  }, guard)) return
 
   const createClient = () => {
     const client = new Client(environment)

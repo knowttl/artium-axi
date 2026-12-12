@@ -85,6 +85,30 @@ export function parseCommandArgs(args: readonly string[], spec: CommandFlagSpec)
   return { positionals, booleans, strings, repeatables, help, json }
 }
 
+export function handleGroupHelp(
+  args: readonly string[],
+  options: { helpText: string, usage: string, allowEmpty?: boolean },
+  guard: AdminOutputGuard,
+): boolean {
+  const first = args[0]
+  if (!first) {
+    if (options.allowEmpty === false) return false
+    guard.write('stdout', options.helpText)
+    return true
+  }
+  if (first !== '--help' && first !== '-h') return false
+  const parsed = parseCommandArgs(['--help', ...args.slice(1)], { flags: {}, usage: options.usage })
+  if (parsed.positionals.length > 0) {
+    throw new ArtiumError(
+      'INVALID_INPUT',
+      `Unexpected argument ${JSON.stringify(parsed.positionals[0])}.`,
+      `Valid flags: --help, --json. Usage: ${options.usage}`,
+    )
+  }
+  guard.write('stdout', options.helpText)
+  return true
+}
+
 export interface PlannedChange {
   field: string
   before: unknown
