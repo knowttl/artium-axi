@@ -634,4 +634,25 @@ describe('host-update', { concurrency: true }, () => {
     assert.ok(cause.includes('[redacted]'), cause)
     assert.ok(!cause.includes('registrysecret99'), cause)
   })
+
+  test('JSON credentials in docker stderr are redacted before logging and notifying', opts, async t => {
+    const { world, exitStatus, events, notified } = await createHarness(t)
+    world.faults.add('pull')
+    world.stderrByFault.set('pull', [
+      'registry error: {"user":"ops","password":"json-secret-password","access_token":"json-access-token","auth":"dXNlcjpwYXNz"}',
+      "registry detail: {'client_secret': 'single-quoted-secret'}",
+      'wrapped error: "{\\"registry_password\\":\\"escaped-json-secret\\"}"',
+    ].join('\n') + '\n')
+
+    assert.equal(await exitStatus(), 1)
+    assert.equal(events()[0].result, 'failed')
+    const cause = events()[0].cause
+    assert.match(cause, /^image pull failed with exit status 1: /)
+    assert.ok(cause.includes('registry error:'), cause)
+    assert.ok(cause.includes('[redacted]'), cause)
+    for (const secret of ['json-secret-password', 'json-access-token', 'dXNlcjpwYXNz', 'single-quoted-secret', 'escaped-json-secret']) {
+      assert.ok(!cause.includes(secret), cause)
+    }
+    assert.deepEqual(notified(), [cause])
+  })
 })
