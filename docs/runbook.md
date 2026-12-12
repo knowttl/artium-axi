@@ -1143,7 +1143,7 @@ Edit `/etc/artium-axi/update.env` and set `ARTIUM_UPDATE_NODE` and `ARTIUM_UPDAT
 Before enabling the timer, check the configured executables as root:
 
 ```sh
-sudo sh -c '. /etc/artium-axi/update.env; "$ARTIUM_UPDATE_NODE" --version; "$ARTIUM_UPDATE_NODE" -e "if (Number(process.versions.node.split('.')[0]) < 24) process.exit(1)" && "$ARTIUM_UPDATE_GH" attestation verify --help | grep -q -- --source-digest && "$ARTIUM_UPDATE_GH" auth status --hostname github.com' &&
+sudo sh -c '. /etc/artium-axi/update.env; "$ARTIUM_UPDATE_NODE" --version; "$ARTIUM_UPDATE_NODE" -e "if (Number(process.versions.node.split(\".\")[0]) < 24) process.exit(1)" && "$ARTIUM_UPDATE_GH" attestation verify --help | grep -q -- --source-digest && "$ARTIUM_UPDATE_GH" auth status --hostname github.com' &&
 sudo systemctl enable --now artium-axi-update.timer
 ```
 
