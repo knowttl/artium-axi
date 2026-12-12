@@ -1,3 +1,4 @@
+import { resolveUser } from './users.js'
 import type { SshAdminHost } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
@@ -41,10 +42,6 @@ interface SshCredentialRow {
   updatedBy: string | null
 }
 
-interface UserSummary {
-  id: string
-  username: string
-}
 
 const sshHelpText = [
   'purpose: Manage SSH hosts, credentials, bindings, grants, and SSH audit logs.',
@@ -97,15 +94,7 @@ async function fetchSshCredentials(client: Client, ticket: string): Promise<SshC
   return res.credentials
 }
 
-async function resolveUserId(client: Client, ticket: string, selector: string): Promise<string> {
-  const page = await client.authenticated(`/v1/admin/users?limit=100&q=${encodeURIComponent(selector)}`, 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as { users: UserSummary[] }
-  const exact = page.users.find(u => u.id === selector || u.username.toLowerCase() === selector.toLowerCase())
-  if (exact) return exact.id
-  const all = await client.authenticated('/v1/admin/users?limit=100', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as { users: UserSummary[] }
-  const fallback = all.users.find(u => u.id === selector || u.username.toLowerCase() === selector.toLowerCase())
-  if (fallback) return fallback.id
-  throw new ArtiumError('NOT_FOUND', `User ${JSON.stringify(selector)} was not found.`, 'Run artium-axi admin users list to see available users.')
-}
+
 
 async function handleHosts(
   args: string[],
@@ -622,7 +611,7 @@ async function handleGrants(
   const data = await fetchSshHosts(client, ticket)
   const hostRow = data.hosts.find(h => h.id === host)
   if (!hostRow) throw new ArtiumError('NOT_FOUND', `SSH host ${JSON.stringify(host)} was not found.`, 'Run artium-axi admin ssh hosts list to see available hosts.')
-  const userId = await resolveUserId(client, ticket, userSelector)
+  const userId = (await resolveUser(client, ticket, userSelector)).id
   const existing = data.grants.find(g => g.host === host && g.user === userId)
 
   const sudo = parsed.booleans.has('--sudo') ? true : parsed.booleans.has('--no-sudo') ? false : Boolean(existing?.sudo ?? false)

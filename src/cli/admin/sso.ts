@@ -1,3 +1,4 @@
+import { resolveUser } from './users.js'
 import { lstatSync, writeSync } from 'node:fs'
 import type { RoleRuleMatchesResponse, SsoProvidersSchemaResponse } from '../../server/admin/parity-api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -67,10 +68,6 @@ interface RoleSummary {
   name: string
 }
 
-interface UserSummary {
-  id: string
-  username: string
-}
 
 export interface SsoCommandOptions {
   stdoutIsTty?: boolean
@@ -181,15 +178,7 @@ async function resolveRoleId(client: Client, ticket: string, selector: string): 
   throw new ArtiumError('NOT_FOUND', `Role ${JSON.stringify(selector)} was not found.`, 'Run artium-axi admin roles list to see available roles.')
 }
 
-async function resolveUserId(client: Client, ticket: string, selector: string): Promise<string> {
-  const page = await client.authenticated(`/v1/admin/users?limit=100&q=${encodeURIComponent(selector)}`, 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as { users: UserSummary[] }
-  const exact = page.users.find(u => u.id === selector || u.username.toLowerCase() === selector.toLowerCase())
-  if (exact) return exact.id
-  const all = await client.authenticated('/v1/admin/users?limit=100', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as { users: UserSummary[] }
-  const fallback = all.users.find(u => u.id === selector || u.username.toLowerCase() === selector.toLowerCase())
-  if (fallback) return fallback.id
-  throw new ArtiumError('NOT_FOUND', `User ${JSON.stringify(selector)} was not found.`, 'Run artium-axi admin users list to see available users.')
-}
+
 
 async function findRuleById(client: Client, ticket: string, ruleId: string, providerSelector?: string): Promise<RoleRuleRecord> {
   const providers = providerSelector
@@ -918,7 +907,7 @@ async function handleInvitations(
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const provider = await resolveProvider(client, ticket, providerSelector)
-    const userId = userSelector ? await resolveUserId(client, ticket, userSelector) : undefined
+    const userId = userSelector ? (await resolveUser(client, ticket, userSelector)).id : undefined
     const roleIds: string[] = []
     for (const roleSelector of roleSelectors) {
       roleIds.push(await resolveRoleId(client, ticket, roleSelector))
