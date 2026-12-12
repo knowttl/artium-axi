@@ -1,0 +1,2 @@
+import { renderCertificateInspectionDialog, type CertificateInspection, type TrustOptions } from './credentials.js'
+export type { CertificateInspection, TrustOptions }; export function CertificateInspectionDialog(props: { csrf: string, path: string, name: string, trust: TrustOptions, inspection: CertificateInspection | null, onClose: () => void }): string { return renderCertificateInspectionDialog(props).value }

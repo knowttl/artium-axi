@@ -1,269 +1,279 @@
-import { chmodSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 import Database from 'better-sqlite3'
-import { randomUUID, X509Certificate } from 'node:crypto'
-import { decryptCredential, encryptCredential } from './crypto.js'
-import type { EncryptedCredential } from './crypto.js'
-import { EnvironmentKeyProvider, MasterKeyMismatch } from './key-provider.js'
-import type { KeyProvider } from './key-provider.js'
-import { ArtiumError } from '../../shared/errors.js'
-import type { CredentialInstance, CredentialReference, MutableCredentialStore, ToolName } from './credential-store.js'
+import type { z } from 'zod'
 import { instanceNameSchema, nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
-import { readCredentialTrust, syncConfirmedLeaf } from './trusted-certificates.js'
-import { certificateEndpoint } from '../certificate-endpoint.js'
-import { savedCertificateTrust } from '../credential-tls-settings.js'
-import { toolEndpoints } from '../tool-endpoints.js'
+import { ArtiumError } from '../../shared/errors.js'
+import { Audit } from '../audit/audit.js'
+import { serverDefaults } from '../config.js'
+import type { KeyVaultSecrets } from '../key-vault.js'
+import { BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL } from './schema.js'
+import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
 
-const migrationsDirectory = fileURLToPath(new URL('./migrations/', import.meta.url))
+export type ToolName = z.infer<typeof toolSchema>
+export const isAwxOriginOnly = (tool: ToolName, value: unknown): boolean => tool === 'awx-axi' && value !== null && typeof value === 'object' && 'origin' in value && !('token' in value)
+export interface CredentialReference { id: string; tool: ToolName; revision?: number }
+export interface CredentialInstance extends CredentialReference { revision: number; name: string; description: string; enabled: boolean; readOnly: boolean }
+export interface CredentialStore {
+  findCredential(tool: ToolName): CredentialReference | undefined; listInstances(tool: ToolName): CredentialInstance[]; readCredential(reference: CredentialReference): unknown
+  readToolSettings?(tool: ToolName): Record<string, unknown>; readCredentialTrust?(reference: CredentialReference): readonly CredentialTrust[]
+}
+export interface MutableCredentialStore extends CredentialStore {
+  replaceCredential(tool: ToolName, value: unknown, expectedRevision: number, actor: string, now: number, expectedId?: string): CredentialReference
+  findInstance(tool: ToolName, name: string): CredentialInstance | undefined
+  createInstance(tool: ToolName, details: { name: string; description: string }, value: unknown, actor: string, now: number): CredentialInstance
+  replaceInstance(tool: ToolName, name: string, value: unknown, expectedId: string, expectedRevision: number, actor: string, now: number): CredentialInstance
+  deleteInstance(tool: ToolName, name: string, expectedId: string, expectedRevision: number): void
+  setInstanceFlags(tool: ToolName, name: string, flags: { enabled?: boolean; readOnly?: boolean; description?: string }, expectedId: string, expectedRevision: number, actor: string, now: number): CredentialInstance
+}
 
-export function validateSchema(db: Database.Database, directory = migrationsDirectory): void {
-  const files = readdirSync(directory).filter(file => /^\d+-.+\.sql$/.test(file)).sort()
-  const supported = files.map(file => Number(file.split('-')[0]))
-  const applied = db.prepare('SELECT version FROM migrations ORDER BY version').all() as { version: number }[]
-  if (!applied.length || applied.some((row, index) => row.version !== supported[index])) {
-    throw new ArtiumError('STORE_SCHEMA_INVALID')
+export interface MasterKey { bytes: Buffer; id: string }
+export interface KeyProvider { getKey(): MasterKey }
+export class MasterKeyMismatch extends ArtiumError {
+  constructor(readonly requiredKeyId: string) { super('MASTER_KEY_INVALID', undefined, `Restart with the master key whose SHA-256 ID is ${requiredKeyId}.`) }
+}
+export class EnvironmentKeyProvider implements KeyProvider {
+  constructor(private readonly environment: NodeJS.ProcessEnv = process.env) {}
+  getKey(): MasterKey {
+    try {
+      const file = this.environment.ARTIUM_AXI_MASTER_KEY_FILE
+      const encoded = file ? undefined : this.environment.ARTIUM_AXI_MASTER_KEY ?? parseEnv(readFileSync(join(dirname(resolve(this.environment.ARTIUM_AXI_DATABASE_FILE ?? serverDefaults.database)), '.env'), 'utf8')).ARTIUM_AXI_MASTER_KEY
+      const bytes = file ? readFileSync(file) : Buffer.from(encoded ?? '', 'base64')
+      if (bytes.length !== 32 || (!file && bytes.toString('base64') !== encoded)) throw new Error()
+      return { bytes, id: createHash('sha256').update(bytes).digest('hex') }
+    } catch { throw new ArtiumError('MASTER_KEY_INVALID') }
   }
-  const expected = new Database(':memory:')
+}
+export function saveMasterKey(database: string, key: MasterKey): void {
+  const file = join(dirname(database), '.env'), tmp = `${file}.${randomUUID()}`
   try {
-    expected.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)')
-    for (const file of files.slice(0, applied.length)) expected.exec(readFileSync(join(directory, file), 'utf8'))
-    const definition = db.prepare('SELECT sql FROM sqlite_master WHERE name = ? AND type = ?')
-    for (const row of expected.prepare('SELECT name, type, sql FROM sqlite_master').all() as { name: string, type: string, sql: string | null }[]) {
-      const actual = definition.get(row.name, row.type) as { sql: string | null } | undefined
-      if (!actual || actual.sql !== row.sql) throw new ArtiumError('STORE_SCHEMA_INVALID')
-    }
-  } finally { expected.close() }
+    let contents = ''; try { contents = readFileSync(file, 'utf8') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e }
+    const remaining = contents.replace(/^[ \t]*(?:export[ \t]+)?([^#=\r\n]+?)[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|`[^`]*`|[^\r\n]*)[^\r\n]*(?:\r?\n|$)/gm, (a, n: string) => n.trim() === 'ARTIUM_AXI_MASTER_KEY' ? '' : a)
+    writeFileSync(tmp, `${remaining}${remaining && !remaining.endsWith('\n') ? '\n' : ''}ARTIUM_AXI_MASTER_KEY=${key.bytes.toString('base64')}\n`, { mode: 0o600, flag: 'wx' })
+    renameSync(tmp, file)
+  } catch { throw new ArtiumError('MASTER_KEY_INVALID') } finally { rmSync(tmp, { force: true }) }
+}
+
+export const ENCRYPTED_TABLES = ['credentials', 'provider_credentials', 'ssh_credentials', 'ssh_execution_results', 'key_vaults'] as const
+export interface EncryptedCredential { id: string; tool: string; schema_version: number; key_id: string; nonce: Buffer; ciphertext: Buffer; authentication_tag: Buffer }
+const aad = (r: EncryptedCredential) => Buffer.from(JSON.stringify([r.schema_version, r.tool, r.id, r.key_id]))
+export function encryptCredential(id: string, tool: string, plaintext: Buffer, key: MasterKey): EncryptedCredential {
+  const row: EncryptedCredential = { id, tool, schema_version: 1, key_id: key.id, nonce: randomBytes(12), ciphertext: Buffer.alloc(0), authentication_tag: Buffer.alloc(0) }
+  const cipher = createCipheriv('aes-256-gcm', key.bytes, row.nonce); cipher.setAAD(aad(row))
+  row.ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]); row.authentication_tag = cipher.getAuthTag(); return row
+}
+export function decryptCredential(row: EncryptedCredential, key: MasterKey): Buffer {
+  try {
+    if (row.schema_version !== 1 || row.key_id !== key.id || row.nonce.length !== 12 || row.authentication_tag.length !== 16) throw new Error()
+    const decipher = createDecipheriv('aes-256-gcm', key.bytes, row.nonce); decipher.setAAD(aad(row)); decipher.setAuthTag(row.authentication_tag)
+    return Buffer.concat([decipher.update(row.ciphertext), decipher.final()])
+  } catch { throw new ArtiumError('CREDENTIAL_INVALID') }
+}
+export function encryptJson(id: string, tool: string, value: unknown, key: MasterKey): EncryptedCredential { const pt = Buffer.from(JSON.stringify(value)); try { return encryptCredential(id, tool, pt, key) } finally { pt.fill(0) } }
+export function decryptJson<T = Record<string, unknown>>(row: EncryptedCredential, key: MasterKey): T { const pt = decryptCredential(row, key); try { return JSON.parse(pt.toString('utf8')) as T } catch { throw new ArtiumError('CREDENTIAL_INVALID') } finally { pt.fill(0) } }
+
+export function acquireMaintenanceLock(file: string): () => void {
+  const dir = dirname(resolve(file)); mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const lockFile = join(realpathSync(dir), `${basename(file)}.maintenance`), lock = new Database(lockFile)
+  try { chmodSync(lockFile, 0o600); lock.pragma('busy_timeout = 0'); lock.exec('BEGIN IMMEDIATE') }
+  catch (e) { lock.close(); throw (e as { code?: string }).code === 'SQLITE_BUSY' ? new ArtiumError('MAINTENANCE_BUSY') : new ArtiumError('MAINTENANCE_UNAVAILABLE') }
+  return () => { if (lock.open) lock.close() }
+}
+
+export interface SecretSource { getCredential(reference: CredentialReference): Promise<unknown>; getSettings?(reference: CredentialReference): Record<string, unknown>; getTrust?(reference: CredentialReference): readonly CredentialTrust[] }
+export class EmbeddedSecretSource implements SecretSource {
+  constructor(private readonly store: Pick<CredentialStore, 'readCredential' | 'readToolSettings' | 'readCredentialTrust'>, private readonly keyVaults?: Pick<KeyVaultSecrets, 'resolve'>) {}
+  getTrust = (ref: CredentialReference): readonly CredentialTrust[] => this.store.readCredentialTrust?.(ref) ?? []
+  getSettings = (ref: CredentialReference): Record<string, unknown> => this.store.readToolSettings?.(ref.tool) ?? {}
+  async getCredential(ref: CredentialReference): Promise<unknown> {
+    const credential = this.store.readCredential(ref); if (credential === undefined) throw new ArtiumError('REVISION_CONFLICT')
+    if (isAwxOriginOnly(ref.tool, credential)) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
+    return this.keyVaults ? this.keyVaults.resolve(credential) : credential
+  }
+}
+
+export class ProviderCredentials {
+  private readonly key
+  constructor(private readonly db: Database.Database, provider: KeyProvider) { this.key = provider.getKey() }
+  read(id: string): { value: Record<string, unknown>; revision: number; updatedAt: number; updatedBy: string } | undefined {
+    const row = stmt(this.db, 'SELECT * FROM provider_credentials WHERE id = ?').get(id) as (EncryptedCredential & { revision: number; updated_at: number; updated_by: string }) | undefined
+    return row && { value: decryptJson(row, this.key), revision: row.revision, updatedAt: row.updated_at, updatedBy: row.updated_by }
+  }
+  replace(id: string, value: Record<string, unknown>, expectedRevision: number, actor: string, now: number): void {
+    const cur = stmt(this.db, 'SELECT revision FROM provider_credentials WHERE id = ?').get(id) as { revision: number } | undefined
+    if ((cur?.revision ?? 0) !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
+    upsertEncryptedRow(this.db, 'provider_credentials', id, 'sso:' + id, value, this.key, expectedRevision + 1, now, actor)
+  }
+}
+
+export function rotateKey(file: string, oldProvider: KeyProvider, newProvider: KeyProvider) {
+  const release = acquireMaintenanceLock(file)
+  try {
+    if (!existsSync(file)) throw new ArtiumError('CREDENTIAL_INVALID')
+    const oldKey = oldProvider.getKey(), newKey = newProvider.getKey()
+    if (oldKey.id === newKey.id) throw new ArtiumError('MASTER_KEY_INVALID', 'The new master key must differ from the old key.')
+    const db = openStore(file, { getKey: () => oldKey })
+    try {
+      const receipt = { old_key_id: oldKey.id, new_key_id: newKey.id }
+      new Audit(db, Date.now, () => {}).change({ event: 'admin-change', action: 'rotate-key', targetId: newKey.id, userId: null, tool: null, requestId: randomUUID(), clientAddress: null, outcome: 'success' }, () => {
+        for (const table of ENCRYPTED_TABLES) {
+          const update = stmt(db, `UPDATE ${table} SET schema_version=@schema_version, key_id=@key_id, nonce=@nonce, ciphertext=@ciphertext, authentication_tag=@authentication_tag WHERE id=@id AND tool=@tool`)
+          for (const row of stmt(db, `SELECT * FROM ${table} ORDER BY id`).all() as EncryptedCredential[]) { const pt = decryptCredential(row, oldKey); try { update.run(encryptCredential(row.id, row.tool, pt, newKey)) } finally { pt.fill(0) } }
+        }
+        stmt(db, 'UPDATE store_metadata SET master_key_id = ? WHERE id = 1').run(newKey.id)
+        stmt(db, 'INSERT INTO key_rotations (old_key_id, new_key_id) VALUES (@old_key_id, @new_key_id)').run(receipt)
+      })
+      return receipt
+    } finally { db.close() }
+  } catch (error) { throw error instanceof ArtiumError ? error : new ArtiumError('ROTATION_FAILED') } finally { release() }
+}
+
+const statementCache = new WeakMap<Database.Database, Map<string, Database.Statement>>(), nativeSettingsMigrated = new WeakSet<Database.Database>()
+type SchemaEntry = { name: string, type: string, sql: string | null }
+let cachedSchema: SchemaEntry[] | undefined
+
+export function stmt(db: Database.Database, sql: string): Database.Statement {
+  let cache = statementCache.get(db); if (!cache) statementCache.set(db, cache = new Map())
+  let prepared = cache.get(sql); if (!prepared) cache.set(sql, prepared = db.prepare(sql)); return prepared
+}
+export function upsertEncryptedRow(db: Database.Database, table: 'credentials' | 'provider_credentials' | 'ssh_credentials', id: string, tool: string, value: unknown, key: MasterKey, revision: number, now: number, actor: string): void {
+  stmt(db, `INSERT INTO ${table} (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, revision, updated_at, updated_by) VALUES (@id, @tool, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @revision, @now, @actor) ON CONFLICT(id) DO UPDATE SET schema_version=excluded.schema_version, key_id=excluded.key_id, nonce=excluded.nonce, ciphertext=excluded.ciphertext, authentication_tag=excluded.authentication_tag, revision=excluded.revision, updated_at=excluded.updated_at, updated_by=excluded.updated_by`)
+    .run({ ...encryptJson(id, tool, value, key), revision, now, actor })
+}
+
+const loadDirMigrations = (dir: string) => readdirSync(dir).filter(f => /^\d+-.+\.sql$/.test(f)).sort().map(f => ({ version: Number(f.split('-')[0]), sql: readFileSync(join(dir, f), 'utf8') }))
+function baselineSchemaEntries(): SchemaEntry[] {
+  if (cachedSchema) return cachedSchema
+  const mem = new Database(':memory:')
+  try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); return (cachedSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
+}
+export function validateSchema(db: Database.Database, directory?: string): void {
+  const applied = stmt(db, 'SELECT version FROM migrations ORDER BY version').all() as { version: number }[]
+  const expectedVersions = directory ? loadDirMigrations(directory).map(m => m.version) : [...BASELINE_VERSIONS]
+  if (!applied.length || applied.some((row, i) => row.version !== expectedVersions[i])) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  const expectedRows = !directory && applied.length === BASELINE_VERSIONS.length ? baselineSchemaEntries() : (() => {
+    const mem = new Database(':memory:')
+    try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); for (const m of (directory ? loadDirMigrations(directory) : []).slice(0, applied.length)) mem.exec(m.sql); return mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[] } finally { mem.close() }
+  })()
+  const def = stmt(db, 'SELECT sql FROM sqlite_master WHERE name = ? AND type = ?')
+  for (const row of expectedRows) if ((def.get(row.name, row.type) as { sql: string | null } | undefined)?.sql !== row.sql) throw new ArtiumError('STORE_SCHEMA_INVALID')
 }
 
 const instanceSelect = 'SELECT id, tool, name, description, enabled, read_only, revision FROM credentials'
 type InstanceRow = Omit<CredentialInstance, 'enabled' | 'readOnly'> & { enabled: number, read_only: number }
+const toInstance = ({ enabled, read_only, ...row }: InstanceRow): CredentialInstance => ({ ...row, enabled: enabled === 1, readOnly: read_only === 1 })
 
-function toInstance({ enabled, read_only, ...row }: InstanceRow): CredentialInstance {
-  return { ...row, enabled: enabled === 1, readOnly: read_only === 1 }
+function migrateNativeSettingsRow(db: Database.Database, row: EncryptedCredential, plaintext: Buffer, key: MasterKey): void {
+  const keys = Object.keys(nativeSettingsSchemas[toolSchema.parse(row.tool)].shape); if (!keys.length) return
+  let value: Record<string, unknown>; try { value = JSON.parse(plaintext.toString('utf8')) } catch { return }
+  if (!value || typeof value !== 'object') return
+  const settings = Object.fromEntries(Object.entries(value).filter(([k]) => keys.includes(k))); if (!Object.keys(settings).length) return
+  const cur = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(row.tool) as { native_settings: string }
+  stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ ...settings, ...JSON.parse(cur.native_settings) }), row.tool)
+  stmt(db, 'UPDATE credentials SET schema_version=@schema_version, key_id=@key_id, nonce=@nonce, ciphertext=@ciphertext, authentication_tag=@authentication_tag WHERE id=@id')
+    .run(encryptJson(row.id, row.tool, Object.fromEntries(Object.entries(value).filter(([k]) => !keys.includes(k))), key))
 }
 
 export function createCredentialStore(db: Database.Database, provider: KeyProvider): MutableCredentialStore {
   const key = provider.getKey()
-  db.transaction(() => {
-    const rows = db.prepare('SELECT * FROM credentials').all() as EncryptedCredential[]
-    for (const row of rows) {
-      const keys = Object.keys(nativeSettingsSchemas[toolSchema.parse(row.tool)].shape)
-      if (keys.length === 0) continue
-      const plaintext = decryptCredential(row, key)
-      try {
-        let value: Record<string, unknown>
-        try { value = JSON.parse(plaintext.toString('utf8')) } catch { continue }
-        if (!value || typeof value !== 'object') continue
-        const settings = Object.fromEntries(Object.entries(value).filter(([name]) => keys.includes(name)))
-        if (Object.keys(settings).length === 0) continue
-        const current = db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(row.tool) as { native_settings: string }
-        db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?')
-          .run(JSON.stringify({ ...settings, ...JSON.parse(current.native_settings) }), row.tool)
-        const credential = Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(value).filter(([name]) => !keys.includes(name)))))
-        try {
-          const encrypted = encryptCredential(row.id, row.tool, credential, key)
-          db.prepare(`UPDATE credentials SET schema_version = @schema_version, key_id = @key_id,
-            nonce = @nonce, ciphertext = @ciphertext, authentication_tag = @authentication_tag WHERE id = @id`).run(encrypted)
-        } finally { credential.fill(0) }
-      } finally { plaintext.fill(0) }
-    }
-  }).immediate()
-  const findInstance = (tool: ToolName, name: string) => {
-    const row = db.prepare(`${instanceSelect} WHERE tool = ? AND name = ?`).get(tool, name) as InstanceRow | undefined
-    return row && toInstance(row)
+  if (!nativeSettingsMigrated.has(db)) {
+    db.transaction(() => {
+      for (const row of stmt(db, 'SELECT * FROM credentials').all() as EncryptedCredential[]) {
+        if (!Object.keys(nativeSettingsSchemas[toolSchema.parse(row.tool)].shape).length) continue
+        const pt = decryptCredential(row, key); try { migrateNativeSettingsRow(db, row, pt, key) } finally { pt.fill(0) }
+      }
+    }).immediate(); nativeSettingsMigrated.add(db)
   }
-  const requireInstance = (tool: ToolName, name: string, expectedId: string, expectedRevision: number) => {
-    const current = findInstance(tool, name)
-    if (current?.id !== expectedId || current.revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT')
-    return current
-  }
+  const findInstance = (tool: ToolName, name: string) => { const r = stmt(db, `${instanceSelect} WHERE tool = ? AND name = ?`).get(tool, name) as InstanceRow | undefined; return r && toInstance(r) }
+  const requireInstance = (tool: ToolName, name: string, expectedId: string, expectedRevision: number) => { const cur = findInstance(tool, name); if (cur?.id !== expectedId || cur.revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT'); return cur }
   return {
-    readCredentialTrust: reference => readCredentialTrust(db, reference),
-    readToolSettings(tool) {
-      const row = db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }
-      return JSON.parse(row.native_settings)
-    },
-    findCredential(tool) {
-      const rows = db.prepare('SELECT id, tool, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as CredentialReference[]
-      return rows.length === 1 ? rows[0] : undefined
-    },
-    readCredential(reference) {
-      const row = db.prepare('SELECT * FROM credentials WHERE id = ? AND tool = ?').get(reference.id, reference.tool) as (EncryptedCredential & { revision: number }) | undefined
-      if (!row) return undefined
-      if (reference.revision !== undefined && row.revision !== reference.revision) return undefined
-      const plaintext = decryptCredential(row, key)
-      try {
-        const value = JSON.parse(plaintext.toString('utf8')) as Record<string, unknown>
-        const settings = db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(reference.tool) as { native_settings: string }
-        return { ...value, ...JSON.parse(settings.native_settings) }
-      } catch {
-        throw new ArtiumError('CREDENTIAL_INVALID')
-      } finally { plaintext.fill(0) }
+    readCredentialTrust: ref => readCredentialTrust(db, ref),
+    readToolSettings: tool => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings),
+    findCredential: tool => { const r = stmt(db, 'SELECT id, tool, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as CredentialReference[]; return r.length === 1 ? r[0] : undefined },
+    readCredential(ref) {
+      const row = stmt(db, 'SELECT * FROM credentials WHERE id = ? AND tool = ?').get(ref.id, ref.tool) as (EncryptedCredential & { revision: number }) | undefined
+      if (!row || (ref.revision !== undefined && row.revision !== ref.revision)) return undefined
+      return { ...decryptJson<Record<string, unknown>>(row, key), ...JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(ref.tool) as { native_settings: string }).native_settings) }
     },
     replaceCredential(tool, value, expectedRevision, actor, now, expectedId) {
-      const rows = db.prepare('SELECT id, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as { id: string, revision: number }[]
-      if (rows.length > 1) throw new ArtiumError('INVALID_INPUT')
-      const current = rows[0]
-      if ((current?.revision ?? 0) !== expectedRevision || (expectedId !== undefined && current?.id !== expectedId)) throw new ArtiumError('REVISION_CONFLICT')
-      const id = current?.id ?? randomUUID()
-      const plaintext = Buffer.from(JSON.stringify(value))
-      try {
-        const encrypted = encryptCredential(id, tool, plaintext, key)
-        const revision = (current?.revision ?? 0) + 1
-        db.prepare(`INSERT INTO credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, revision, updated_at, updated_by)
-          VALUES (@id, @tool, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @revision, @now, @actor)
-          ON CONFLICT DO UPDATE SET schema_version = excluded.schema_version, key_id = excluded.key_id,
-          nonce = excluded.nonce, ciphertext = excluded.ciphertext, authentication_tag = excluded.authentication_tag,
-          revision = excluded.revision, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
-          .run({ ...encrypted, revision, now, actor })
-        return { id, tool, revision }
-      } finally { plaintext.fill(0) }
+      const rows = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as { id: string, revision: number }[]; if (rows.length > 1) throw new ArtiumError('INVALID_INPUT')
+      const cur = rows[0]; if ((cur?.revision ?? 0) !== expectedRevision || (expectedId !== undefined && cur?.id !== expectedId)) throw new ArtiumError('REVISION_CONFLICT')
+      const id = cur?.id ?? randomUUID(), revision = (cur?.revision ?? 0) + 1; upsertEncryptedRow(db, 'credentials', id, tool, value, key, revision, now, actor); return { id, tool, revision }
     },
-    listInstances(tool) {
-      return (db.prepare(`${instanceSelect} WHERE tool = ? ORDER BY name`).all(tool) as InstanceRow[]).map(toInstance)
-    },
+    listInstances: tool => (stmt(db, `${instanceSelect} WHERE tool = ? ORDER BY name`).all(tool) as InstanceRow[]).map(toInstance),
     findInstance,
     createInstance(tool, { name, description }, value, actor, now) {
       if (!instanceNameSchema.safeParse(name).success || description.length > 500) throw new ArtiumError('INVALID_INPUT')
       if (findInstance(tool, name)) throw new ArtiumError('REVISION_CONFLICT')
-      const id = randomUUID()
-      const plaintext = Buffer.from(JSON.stringify(value))
-      try {
-        db.prepare(`INSERT INTO credentials (id, tool, name, description, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at, updated_by)
-          VALUES (@id, @tool, @name, @description, 1, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @now, @actor)`)
-          .run({ ...encryptCredential(id, tool, plaintext, key), name, description, now, actor })
-      } finally { plaintext.fill(0) }
+      stmt(db, 'INSERT INTO credentials (id, tool, name, description, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at, updated_by) VALUES (@id, @tool, @name, @description, 1, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @now, @actor)').run({ ...encryptJson(randomUUID(), tool, value, key), name, description, now, actor })
       return findInstance(tool, name)!
     },
     replaceInstance(tool, name, value, expectedId, expectedRevision, actor, now) {
-      const current = requireInstance(tool, name, expectedId, expectedRevision)
-      const plaintext = Buffer.from(JSON.stringify(value))
-      try {
-        db.prepare(`UPDATE credentials SET schema_version = @schema_version, key_id = @key_id, nonce = @nonce, ciphertext = @ciphertext,
-          authentication_tag = @authentication_tag, revision = revision + 1, updated_at = @now, updated_by = @actor WHERE id = @id`)
-          .run({ ...encryptCredential(current.id, tool, plaintext, key), now, actor })
-      } finally { plaintext.fill(0) }
+      const cur = requireInstance(tool, name, expectedId, expectedRevision)
+      stmt(db, 'UPDATE credentials SET schema_version=@schema_version, key_id=@key_id, nonce=@nonce, ciphertext=@ciphertext, authentication_tag=@authentication_tag, revision=revision+1, updated_at=@now, updated_by=@actor WHERE id=@id').run({ ...encryptJson(cur.id, tool, value, key), now, actor })
       return findInstance(tool, name)!
     },
-    deleteInstance(tool, name, expectedId, expectedRevision) {
-      db.prepare('DELETE FROM credentials WHERE id = ?').run(requireInstance(tool, name, expectedId, expectedRevision).id)
-    },
+    deleteInstance(tool, name, expectedId, expectedRevision) { stmt(db, 'DELETE FROM credentials WHERE id = ?').run(requireInstance(tool, name, expectedId, expectedRevision).id) },
     setInstanceFlags(tool, name, flags, expectedId, expectedRevision, actor, now) {
       if ((flags.description?.length ?? 0) > 500) throw new ArtiumError('INVALID_INPUT')
-      const current = requireInstance(tool, name, expectedId, expectedRevision)
-      db.prepare(`UPDATE credentials SET enabled = COALESCE(@enabled, enabled), read_only = COALESCE(@readOnly, read_only),
-        description = COALESCE(@description, description), revision = revision + 1, updated_at = @now, updated_by = @actor WHERE id = @id`)
-        .run({ id: current.id, enabled: flags.enabled === undefined ? null : Number(flags.enabled), readOnly: flags.readOnly === undefined ? null : Number(flags.readOnly),
-          description: flags.description ?? null, now, actor })
+      const cur = requireInstance(tool, name, expectedId, expectedRevision)
+      stmt(db, 'UPDATE credentials SET enabled=COALESCE(@enabled, enabled), read_only=COALESCE(@readOnly, read_only), description=COALESCE(@description, description), revision=revision+1, updated_at=@now, updated_by=@actor WHERE id=@id')
+        .run({ id: cur.id, enabled: flags.enabled === undefined ? null : Number(flags.enabled), readOnly: flags.readOnly === undefined ? null : Number(flags.readOnly), description: flags.description ?? null, now, actor })
       return findInstance(tool, name)!
     },
   }
 }
 
-export function migrate(db: Database.Database, directory = migrationsDirectory): number[] {
-  // SQLite table rebuilds require FK enforcement off outside the transaction.
-  // Check all references before commit, then restore the caller's enforcement.
-  const foreignKeys = db.pragma('foreign_keys', { simple: true }) === 1
-  if (foreignKeys && db.inTransaction) throw new ArtiumError('STORE_SCHEMA_INVALID')
-  if (foreignKeys) db.pragma('foreign_keys = OFF')
+export function migrate(db: Database.Database, directory?: string): number[] {
+  const fk = db.pragma('foreign_keys', { simple: true }) === 1; if (fk && db.inTransaction) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  if (fk) db.pragma('foreign_keys = OFF')
   try {
     return db.transaction(() => {
       db.exec('CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY)')
-      const applied = new Set(db.prepare('SELECT version FROM migrations').all().map(row => (row as { version: number }).version))
-      const files = readdirSync(directory).filter(file => /^\d+-.+\.sql$/.test(file)).sort()
-      const supported = new Set(files.map(file => Number(file.split('-')[0])))
-      if ([...applied].some(version => !supported.has(version))) throw new ArtiumError('STORE_SCHEMA_INVALID')
-      const upgraded: number[] = []
-      for (const file of files) {
-        const version = Number(file.split('-')[0])
-        if (applied.has(version)) continue
-        db.exec(readFileSync(join(directory, file), 'utf8'))
-        if (file === '021-ca-trust.sql') {
-          const pins = db.prepare(`SELECT t.id, t.pem, t.fingerprint, t.leaf_fingerprint, c.tool FROM trusted_certificates t
-            JOIN credentials c ON c.id = t.credential_id WHERE t.mode = 'pin'`).all() as
-            { id: string, pem: string, fingerprint: string, leaf_fingerprint: string, tool: string }[]
-          for (const pin of pins) {
-            const anchor = new X509Certificate(pin.pem)
-            const convert = anchor.ca && anchor.fingerprint256 !== pin.leaf_fingerprint
-            const selfSigned = anchor.subject === anchor.issuer && anchor.verify(anchor.publicKey)
-            if (convert) db.prepare("UPDATE trusted_certificates SET mode = 'ca' WHERE id = ?").run(pin.id)
-            db.prepare(`INSERT INTO audit (occurred_at, event, tool, request_id, outcome, action, target_id, subject)
-              VALUES (?, 'admin-change', ?, ?, 'success', ?, ?, ?)`).run(Date.now(), pin.tool, randomUUID(),
-              convert ? 'migrate-certificate-to-ca-trust' : selfSigned ? 'keep-self-signed-certificate-pin'
-                : 'keep-certificate-pin-no-issuing-ca-stored', pin.fingerprint, anchor.subject)
-            db.prepare('DELETE FROM tool_health WHERE tool = ?').run(pin.tool)
-          }
+      const applied = new Set((stmt(db, 'SELECT version FROM migrations').all() as { version: number }[]).map(r => r.version)), upgraded: number[] = []
+      if (!directory) {
+        const supported = new Set<number>(BASELINE_VERSIONS); if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')
+        if (applied.size === 0) { db.exec(BASELINE_SCHEMA); upgraded.push(...BASELINE_VERSIONS) }
+        else {
+          if (!applied.has(41)) throw new ArtiumError('STORE_SCHEMA_INVALID')
+          if (!applied.has(42)) { db.exec(PERF_INDEXES_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (42)').run(); upgraded.push(42) }
         }
-        db.prepare('INSERT INTO migrations (version) VALUES (?)').run(version)
-        upgraded.push(version)
+      } else {
+        const files = loadDirMigrations(directory), supported = new Set(files.map(m => m.version))
+        if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')
+        for (const { version, sql } of files) if (!applied.has(version)) { db.exec(sql); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(version); upgraded.push(version) }
       }
       if ((db.pragma('foreign_key_check') as unknown[]).length) throw new ArtiumError('STORE_SCHEMA_INVALID')
       return upgraded
     }).immediate()
-  } finally {
-    if (foreignKeys) db.pragma('foreign_keys = ON')
-  }
+  } finally { if (fk) db.pragma('foreign_keys = ON') }
 }
 
-function reconcileConfirmedLeaf(db: Database.Database, { id, tool }: EncryptedCredential, plaintext: Buffer) {
-  if (tool !== 'unifi-axi' && tool !== 'proxmox-axi') return
-  let value: Record<string, unknown>
-  let endpoint: string
-  try {
-    value = JSON.parse(plaintext.toString('utf8'))
-    endpoint = certificateEndpoint(toolEndpoints(tool, value)[0]!).href
-  } catch (error) {
-    if (error instanceof TypeError || error instanceof SyntaxError) return
-    throw error
-  }
-  const { fingerprint } = savedCertificateTrust(tool, value)
-  if (typeof fingerprint === 'string' && fingerprint) syncConfirmedLeaf(db, id, endpoint, fingerprint)
-}
-
-// The returned connection is ready only after every stored credential authenticates.
 export function openStore(file: string, provider: KeyProvider = new EnvironmentKeyProvider()): Database.Database {
-  const key = provider.getKey()
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-  chmodSync(dirname(file), 0o700)
+  const key = provider.getKey(); mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); chmodSync(dirname(file), 0o700)
   const db = new Database(file)
   try {
     chmodSync(file, 0o600)
-    db.pragma('busy_timeout = 5000')
-    // Keep schema upgrades and key validation in one rollback boundary.
-    db.pragma('foreign_keys = OFF')
-    db.pragma('journal_mode = WAL')
-    db.pragma('synchronous = FULL')
+    for (const p of ['busy_timeout=5000', 'foreign_keys=OFF', 'journal_mode=WAL', 'synchronous=NORMAL', 'cache_size=-64000', 'temp_store=MEMORY', 'mmap_size=268435456']) db.pragma(p)
     db.transaction(() => {
-      const existingStore = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get()
-      const upgraded = migrate(db)
-      const metadata = db.prepare('SELECT master_key_id FROM store_metadata WHERE id = 1').get() as { master_key_id: string } | undefined
-      const rotation = db.prepare('SELECT new_key_id FROM key_rotations ORDER BY rowid DESC LIMIT 1').get() as { new_key_id: string } | undefined
-      if (metadata && metadata.master_key_id !== key.id) {
-        throw new MasterKeyMismatch(metadata.master_key_id)
+      const existingStore = stmt(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get(); migrate(db)
+      const metadata = stmt(db, 'SELECT master_key_id FROM store_metadata WHERE id = 1').get() as { master_key_id: string } | undefined
+      const rotation = stmt(db, 'SELECT new_key_id FROM key_rotations ORDER BY rowid DESC LIMIT 1').get() as { new_key_id: string } | undefined
+      if (metadata && metadata.master_key_id !== key.id) throw new MasterKeyMismatch(metadata.master_key_id)
+      if (rotation && rotation.new_key_id !== key.id) throw new MasterKeyMismatch(rotation.new_key_id)
+      let totalRows = 0
+      for (const table of ENCRYPTED_TABLES) {
+        const rows = stmt(db, `SELECT id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag FROM ${table}`).all() as EncryptedCredential[]
+        totalRows += rows.length
+        for (const row of rows) { const pt = decryptCredential(row, key); try { if (table === 'credentials') migrateNativeSettingsRow(db, row, pt, key) } finally { pt.fill(0) } }
       }
-      if (rotation && rotation.new_key_id !== key.id) {
-        throw new MasterKeyMismatch(rotation.new_key_id)
-      }
-      const rows = ['credentials', 'provider_credentials', 'ssh_credentials', 'ssh_execution_results', 'key_vaults'].flatMap(table =>
-        db.prepare(`SELECT id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag FROM ${table}`).all() as EncryptedCredential[])
-      if (!metadata && existingStore && !rotation && rows.length === 0) throw new ArtiumError('MASTER_KEY_INVALID')
-      const caCredentials = new Set(upgraded.includes(39)
-        ? db.prepare("SELECT DISTINCT credential_id FROM trusted_certificates WHERE mode = 'ca'").pluck().all() : [])
-      for (const row of rows) {
-        const plaintext = decryptCredential(row, key)
-        try {
-          if (caCredentials.has(row.id)) reconcileConfirmedLeaf(db, row, plaintext)
-        } finally { plaintext.fill(0) }
-      }
-      if (!metadata) db.prepare('INSERT INTO store_metadata (id, master_key_id) VALUES (1, ?)').run(key.id)
-      const insertTool = db.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 0, '') ON CONFLICT(name) DO NOTHING")
+      if (!metadata && existingStore && !rotation && totalRows === 0) throw new ArtiumError('MASTER_KEY_INVALID')
+      if (!metadata) stmt(db, 'INSERT INTO store_metadata (id, master_key_id) VALUES (1, ?)').run(key.id)
+      const insertTool = stmt(db, "INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 0, '') ON CONFLICT(name) DO NOTHING")
       for (const tool of toolSchema.options) insertTool.run(tool)
     }).immediate()
-    db.pragma('foreign_keys = ON')
-    return db
-  } catch (error) {
-    db.close()
-    throw error
-  }
+    nativeSettingsMigrated.add(db); db.pragma('foreign_keys = ON'); return db
+  } catch (error) { db.close(); throw error }
 }

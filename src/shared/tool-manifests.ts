@@ -20,24 +20,12 @@ import ssh from '../../tools/inventories/ssh-axi.json' with { type: 'json' }
 import ha from '../../tools/inventories/ha-axi.json' with { type: 'json' }
 
 const rest = {
-  tool: 'rest-axi',
-  version: '0.1.0',
-  sources: [] as { path: string, sha256: string }[],
-  adapterBoundary: {
-    inputFileFlags: ['file'],
-    unsafeOverrides: [] as string[],
-  },
-  discovery: {
-    commands: ['list', 'describe', 'doctor', 'call'],
-    example: ['list'],
-    help: 'Built-in multi-instance REST client. Run artium-axi rest-axi list, describe <instance>, doctor <instance> or call <instance> <METHOD> <path>.',
-  },
+  tool: 'rest-axi', version: '0.1.0', sources: [] as { path: string, sha256: string }[],
+  adapterBoundary: { inputFileFlags: ['file'], unsafeOverrides: [] as string[] },
+  discovery: { commands: ['list', 'describe', 'doctor', 'call'], example: ['list'], help: 'Built-in multi-instance REST client. Run artium-axi rest-axi list, describe <instance>, doctor <instance> or call <instance> <METHOD> <path>.' },
   commands: [
-    { command: 'list', effect: 'read', flags: {} },
-    { command: 'describe', effect: 'read', flags: {} },
-    { command: 'doctor', effect: 'read', flags: {} },
+    { command: 'list', effect: 'read', flags: {} }, { command: 'describe', effect: 'read', flags: {} }, { command: 'doctor', effect: 'read', flags: {} },
     { command: 'call', effect: 'write', flags: { query: 'value', header: 'value', body: 'value', json: 'value', file: 'value', stdin: 'boolean', timeout: 'value', 'max-bytes': 'value', 'include-headers': 'boolean' } },
   ],
 }
-
 export const toolManifests = { 'gh-axi': gh, 'falcon-axi': falcon, 'vectra-axi': vectra, 'az-axi': az, 'mg-axi': mg, 'ldap-axi': ldap, 'ado-axi': ado, 'awx-axi': awx, 'tenable-axi': tenable, 'hybrid-axi': hybrid, 'checkpoint-axi': checkpoint, 'beyondtrust-axi': beyondtrust, 'unifi-axi': unifi, 'proxmox-axi': proxmox, 'technitium-axi': technitium, 'shodan-axi': shodan, 'gitea-axi': gitea, 'kubernetes-axi': kubernetes, 'ssh-axi': ssh, 'ha-axi': ha, 'rest-axi': rest }

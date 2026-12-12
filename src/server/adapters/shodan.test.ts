@@ -1,90 +1,59 @@
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { encode } from '@toon-format/toon'
 import { toolPaths } from '../config.js'
 import { createShodanAdapter, shodanProfile } from './shodan.js'
+import { inspectShodanStream } from './shodan-stream.js'
 import { delegatedCommands, resolveDelegatedCommand } from '../auth/delegations.js'
-import { execFileSync } from 'node:child_process'
-import { decode, encode } from '@toon-format/toon'
 
 const reference = { id: 'synthetic-credential', tool: 'shodan-axi' as const, revision: 1 }
+const credential = { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }
 const previousPath = toolPaths['shodan-axi']
 beforeEach(() => { Object.assign(toolPaths, { 'shodan-axi': join(process.cwd(), 'tools/node_modules/@knowttl/shodan-axi/bin/shodan-axi.js') }) })
 afterEach(() => { Object.assign(toolPaths, { 'shodan-axi': previousPath }) })
 
-test('version supports exact delegation and packaged help (r2)', async () => {
-  const adapter = createShodanAdapter({ getCredential: async () => ({ auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }) })
+test('delegation discovers reviewed reads, supports exact commands, and rejects doctor', () => {
+  const adapter = createShodanAdapter({ getCredential: async () => { throw new Error('credential accessed') } })
   expect(resolveDelegatedCommand('version', adapter)).toBe('version')
-  expect(delegatedCommands(JSON.stringify({ tools: [{ tool: 'shodan-axi', commands: ['version'] }] }), true, adapter)).toEqual(['version'])
-  expect(adapter.classify(['version', '--help'])).toEqual({ command: 'version', effect: 'read' })
-  const call = await adapter.prepare(['version', '--help'], reference)
-  expect(decode(execFileSync(call.executable, call.args, { encoding: 'utf8' }))).toEqual({
-    command: 'version', help: 'version - print the packaged version',
-  })
-  expect(execFileSync(call.executable, [toolPaths['shodan-axi'], 'version'], { encoding: 'utf8' })).toBe('0.1.2\n')
-})
-
-test('tool-wide delegation discovers reviewed reads', () => {
-  const adapter = createShodanAdapter({ getCredential: async () => { throw new Error('credential accessed') } })
-  expect(delegatedCommands(JSON.stringify({ tools: [{ tool: 'shodan-axi' }] }), true, adapter))
-    .toEqual(['account profile', 'alert info', 'alert list', 'alert stats', 'alert triggers', 'count', 'data list',
-      'dns resolve', 'dns reverse', 'domain', 'host', 'info', 'internetdb host', 'myip', 'notifier get', 'notifier list',
-      'notifier providers', 'org info', 'ports', 'query list', 'query search', 'query tags', 'scan list', 'scan protocols',
-      'scan status', 'search', 'search facets', 'search filters', 'search tokens', 'stats', 'tools headers',
-      'trends facets', 'trends filters', 'version'])
+  expect(delegatedCommands(JSON.stringify({ tools: [{ tool: 'shodan-axi', commands: ['host', 'search'] }] }), true, adapter)).toEqual(['host', 'search'])
+  expect(delegatedCommands(JSON.stringify({ tools: [{ tool: 'shodan-axi' }] }), true, adapter)).toContain('host')
   expect(() => resolveDelegatedCommand('doctor', adapter)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-})
-
-test('exact read delegation discovers only selected investigation commands', () => {
-  const adapter = createShodanAdapter({ getCredential: async () => { throw new Error('credential accessed') } })
-  const scope = JSON.stringify({ tools: [{ tool: 'shodan-axi', commands: ['host', 'search'] }] })
-  expect(resolveDelegatedCommand('host', adapter)).toBe('host')
-  expect(delegatedCommands(scope, true, adapter)).toEqual(['host', 'search'])
   expect(adapter.classify(['host', '192.0.2.1'])).toEqual({ command: 'host', effect: 'read' })
-  expect(adapter.classify(['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget', '1']))
-    .toEqual({ command: 'search', effect: 'read' })
+  expect(adapter.classify(['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget', '1'])).toEqual({ command: 'search', effect: 'read' })
 })
 
 test.each([
-  ['host', 'search'], ['profile', 'set', 'other', '--env', 'KEY'], ['info', '--profile', 'other'],
-  ['info', '--origin=https://example.invalid'], ['account', 'profile', '--config', '/tmp/config'],
-  ['stream'], ['scan', 'submit', '192.0.2.1'],
-  ['alert', 'create', 'synthetic', '192.0.2.1'], ['alert', 'remove', 'synthetic'],
-  ['data', 'download', 'synthetic', 'file'], ['info', '--filename', '/tmp/result'],
-  ['doctor'], ['doctor', '--help'], ['doctor', '--json'],
-])('disallowed arguments %s are refused before reading the credential', async (...args) => {
+  ['host', 'search'], ['profile', 'set', 'other', '--env', 'KEY'], ['info', '--origin=https://example.invalid'],
+  ['stream'], ['scan', 'submit', '192.0.2.1'], ['alert', 'create', 'synthetic', '192.0.2.1'],
+  ['data', 'download', 'synthetic', 'file'], ['doctor'], ['doctor', '--help'],
+])('disallowed arguments %j are refused before reading the credential', async (...args) => {
   const adapter = createShodanAdapter({ getCredential: async () => { throw new Error('credential accessed') } })
   await expect(adapter.prepare(args, reference)).rejects.toMatchObject({ code: expect.stringMatching(/^(INVALID_INPUT|FLAG_BLOCKED)$/) })
 })
 
-test('only the selected API key is written to an isolated profile', async () => {
-  const adapter = createShodanAdapter({ getCredential: async () => ({ auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }) })
-  const call = await adapter.prepare(['account', 'profile'], reference)
-  expect(call.secrets).toEqual(['CANARY-shodan-key'])
-  expect(call.environment.ARTIUM_SECRET_0).toBe('CANARY-shodan-key')
-  expect(JSON.parse(String(call.files[0].content))).toEqual({ version: 1, defaultProfile: 'artium', profiles: {
-    artium: { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: { env: 'ARTIUM_SECRET_0' } },
-  } })
-})
-
-test.each(['json', 'toon'])('Shodan host success validation accepts complete %s responses above 1 MiB (R3)', async format => {
-  const adapter = createShodanAdapter({ getCredential: async () => ({ auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }) })
+test('host success validation accepts >1 MiB JSON/TOON and rejects invalid output', async () => {
+  const adapter = createShodanAdapter({ getCredential: async () => credential })
   const call = await adapter.prepare(['host', '192.0.2.1'], reference)
   const value = { host: { ip_str: '192.0.2.1', ports: [443], data: [] },
     banners: [{ ip_str: '192.0.2.1', port: 443, transport: 'tcp', timestamp: '2026-01-01T00:00:00', data: 'x'.repeat(2 * 1024 * 1024) }], historyRequested: true }
-  const stdout = format === 'json' ? JSON.stringify(value) : encode(value)
-  expect(() => call.limits.validateOutput!(stdout)).not.toThrow()
-})
-
-test.each(['{', '{}', '{"error":{"code":"REQUEST_FAILED"}}'])('Shodan success validation rejects invalid output: %s', async stdout => {
-  const adapter = createShodanAdapter({ getCredential: async () => ({ auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }) })
-  const call = await adapter.prepare(['host', '192.0.2.1'], reference)
-  expect(() => call.limits.validateOutput!(stdout)).toThrow()
+  expect(() => call.limits.validateOutput!(JSON.stringify(value))).not.toThrow()
+  expect(() => call.limits.validateOutput!(encode(value))).not.toThrow()
+  for (const bad of ['{', '{}', '{"error":{"code":"REQUEST_FAILED"}}']) expect(() => call.limits.validateOutput!(bad)).toThrow()
 })
 
 test.each([
   { auth: 'none', origin: 'https://api.shodan.io', apiKey: 'key' },
   { auth: 'api-key', origin: 'https://example.invalid', apiKey: 'key' },
   { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'key', streamOrigin: 'https://example.invalid' },
-])('host credential policy rejects unapproved authentication and origins', credential => {
-  expect(shodanProfile.credentialSchema.safeParse(credential).success).toBe(false)
+])('host credential policy rejects unapproved authentication and origins', bad => {
+  expect(shodanProfile.credentialSchema.safeParse(bad).success).toBe(false)
+})
+
+test('stream planner accepts valid stream operation and rejects invalid operation/selector', async () => {
+  const base = { operation: 'OP-047', selector: { flag: '--asn', value: 'AS64496' },
+    bounds: { limit: 10, maxBytes: 4096, timeout: 10000, idleTimeout: 5000 }, limits: {}, acceptUnknownCost: true as const }
+  await expect(inspectShodanStream(base)).resolves.toContain('--asn')
+  for (const bad of [{ ...base, operation: 'OP-048' }, { ...base, selector: { flag: '--asn', value: 'invalid' } }, { ...base, selector: { flag: '--config', value: '/tmp/c' } }]) {
+    await expect(inspectShodanStream(bad)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  }
 })

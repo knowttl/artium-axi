@@ -21,8 +21,8 @@
     "test:packages": "vitest run --config vitest.packages.config.ts",
     "test:axi": "node scripts/axi-check.ts",
     "test:walking-skeleton": "pnpm build && node scripts/walking-skeleton.mjs",
-    "test": "node scripts/upstream-inventory.mjs && node scripts/mg-headless-schema.ts && vitest run",
-    "test:plan": "vitest run test/plan-nfr3-regressions.test.ts",
+    "test": "vitest run",
+    "inventory:check": "node scripts/upstream-inventory.mjs && node scripts/mg-headless-schema.ts",
     "test:node-extra": "node --test test/host-update.test.mjs test/key-vault-memory.mjs",
     "test:gate": "node scripts/test-gate.ts --fast",
     "test:selective": "pnpm test:gate",
@@ -36,7 +36,7 @@
     "errors:generate": "node scripts/errors-reference.ts --write",
     "offered:generate": "node scripts/offered-commands.mjs",
     "pin:freshness": "node scripts/pin-freshness.mjs",
-    "check": "node scripts/errors-reference.ts && pnpm lint && pnpm test && pnpm test:packages && pnpm build && pnpm test:axi",
+    "check": "node scripts/errors-reference.ts && pnpm inventory:check && pnpm lint && pnpm test && pnpm test:packages && pnpm build && pnpm test:axi",
     "hygiene:check": "node scripts/hygiene-check.ts"
   },
   "devDependencies": {
