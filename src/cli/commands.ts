@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { encode } from '@toon-format/toon'
-import { instanceNameSchema, loginResponseSchema, meResponseSchema, runSuccessSchema, toolsResponseSchema, toolSchema, transferSelectionSchema, transferTool, transferWarningFor } from '../shared/api.js'
+import { instanceNameSchema, loginResponseSchema, meResponseSchema, runSuccessSchema, toolsResponseSchema, toolSchema, transferSelectionSchema, transferTool, transferWarningFor } from '../shared/cli-api.js'
 import { ArtiumError, errorResponse, errors, isArtiumError } from '../shared/errors.js'
 import { Client } from './http.js'
 import { readPassword } from './password.js'

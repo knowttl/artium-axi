@@ -1,12 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, fstatSync, readFileSync } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
-import { request as httpsRequest } from 'node:https'
-import { request as httpRequest } from 'node:http'
 import { Socket } from 'node:net'
 import { isAbsolute } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { rootCertificates } from 'node:tls'
 import { encode, decode } from '@toon-format/toon'
 import { z } from 'zod'
 import { ArtiumError, errors } from '../shared/errors.js'
@@ -15,7 +12,7 @@ import { ProxmoxFrameMeter, ProxmoxStreamWire } from '../shared/proxmox-stream.j
 import { resolveProxmoxStream } from '../shared/proxmox-commands.js'
 import { privateDescriptor, deliverPrivateResult } from './private-result.js'
 import { toolInput } from './input.js'
-import type { Client } from './http.js'
+import { httpClientRequest, tlsRootCertificates, type Client } from './http.js'
 
 const limitSchema = z.object({ bytes: z.number().int().positive().max(8 * 1024 ** 3), streamMs: z.number().int().positive().max(1800000),
   duplexBytes: z.number().int().positive().max(64 * 1024 ** 2), uploadBytes: z.number().int().positive().max(250 * 1024 ** 2),
@@ -27,8 +24,8 @@ export async function openProxmoxStream(client: Client, id: string, token: strin
   const url = new URL(`${client.serverUrl}/v1/tools/proxmox-axi/streams/${id}/pipe`)
   const key = randomBytes(16).toString('base64')
   return await new Promise<{ socket: Duplex, head: Buffer }>((resolve, reject) => {
-    const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, { signal, rejectUnauthorized: true,
-      ca: client.caFile ? [...rootCertificates, readFileSync(client.caFile, 'utf8')] : undefined,
+    const request = httpClientRequest(url.protocol)(url, { signal, rejectUnauthorized: true,
+      ca: client.caFile ? [...tlsRootCertificates(), readFileSync(client.caFile, 'utf8')] : undefined,
       headers: { authorization: `Bearer ${token}`, connection: 'Upgrade', upgrade: 'websocket',
         'sec-websocket-version': '13', 'sec-websocket-key': key, 'x-artium-cli-version': cliVersion } })
     const deadline = setTimeout(() => request.destroy(new ArtiumError('SERVER_UNAVAILABLE')), 10000)

@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { expect, test } from 'vitest'
 
-const guard = new URL('./falcon-loopback-guard.ts', import.meta.url).href
+const guard = new URL('./fake-service/falcon-loopback-guard.ts', import.meta.url).href
 function child(source: string) {
   return new Promise<{ code: number | null, stdout: string, stderr: string }>((resolve, reject) => {
     const process = spawn(globalThis.process.execPath, ['--input-type=module', '-e', source], { env: { PATH: globalThis.process.env.PATH } })

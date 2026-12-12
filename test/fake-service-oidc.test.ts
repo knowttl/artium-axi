@@ -1,7 +1,7 @@
 import { createHash, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { ClientSecretBasic } from 'openid-client'
-import { createFakeOidcProvider } from './oidc.js'
+import { createFakeOidcProvider } from './fake-service/oidc.js'
 
 let provider: Awaited<ReturnType<typeof createFakeOidcProvider>>
 let now: number

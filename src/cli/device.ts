@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises'
-import { devicePollResponseSchema, deviceStartResponseSchema } from '../shared/api.js'
+import { devicePollResponseSchema, deviceStartResponseSchema } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import type { Client } from './http.js'
 import type { ManagedSession } from './managed-session.js'

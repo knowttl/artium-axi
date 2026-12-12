@@ -1,4 +1,4 @@
-import { toolsResponseSchema } from '../shared/api.js'
+import { toolsResponseSchema } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { Client } from './http.js'
 import { instanceAdvice } from './views.js'

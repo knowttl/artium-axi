@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { Duplex } from 'node:stream'
 import { WebSocketWire } from './websocket.js'
 import { createHash } from 'node:crypto'
-import { instanceNameSchema } from './api.js'
+import { instanceNameSchema } from './instance.js'
 
 export const proxmoxStreamStart = z.strictObject({ instance: instanceNameSchema.optional(), args: z.array(z.string().max(8192)).min(3).max(64)
   .refine(args => args.reduce((size, arg) => size + Buffer.byteLength(arg), 0) <= 65536),

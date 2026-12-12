@@ -1,5 +1,4 @@
 import { closeSync, constants, createReadStream, fstatSync, openSync, readSync } from 'node:fs'
-import { emitKeypressEvents } from 'node:readline'
 import { ArtiumError } from '../shared/errors.js'
 import { SecretScanner } from '../server/runner/scan.js'
 
@@ -300,6 +299,7 @@ export async function promptSecret(
   if (!stdin.isTTY || !stderr.isTTY) {
     throw new ArtiumError('INVALID_INPUT', 'Interactive secret prompting requires terminal stdin and stderr.', 'Use --secret-file, --secret-stdin, or --secret-fd.')
   }
+  const { emitKeypressEvents } = process.getBuiltinModule('node:readline')
   emitKeypressEvents(stdin)
   stdin.setRawMode?.(true)
   stdin.resume?.()

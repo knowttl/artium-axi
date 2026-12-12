@@ -1,18 +1,25 @@
 import { readFileSync } from 'node:fs'
-import { request as httpsRequest } from 'node:https'
-import { rootCertificates } from 'node:tls'
 import { dirname, resolve } from 'node:path'
 import type { TLSSocket } from 'node:tls'
 import type { IncomingMessage } from 'node:http'
-import { errorResponseSchema, loginResponseSchema } from '../shared/api.js'
+import { errorResponseSchema, loginResponseSchema } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { cliVersion } from '../shared/version.js'
 import { SessionStore, sessionPath, readClientConfig } from './session.js'
 import type { StoredSession } from './session.js'
 import type { ManagedSession } from './managed-session.js'
 
-// Avoid the ESM facade, which evaluates node:http's lazy undici getters.
-const { request: httpRequest } = process.getBuiltinModule('node:http')
+// Avoid top-level node:http/https/tls imports so CLI startup does not load
+// network stacks or evaluate node:http's lazy undici getters.
+export function httpClientRequest(protocol: string) {
+  return protocol === 'https:'
+    ? process.getBuiltinModule('node:https').request
+    : process.getBuiltinModule('node:http').request
+}
+
+export function tlsRootCertificates() {
+  return process.getBuiltinModule('node:tls').rootCertificates
+}
 const ACCESS_EXPIRY_SKEW_MS = 30_000
 export const DEFAULT_REQUEST_DEADLINE_MS = 90_000
 
@@ -57,14 +64,14 @@ export class Client {
     this.requestId = undefined
     this.certificateVerified = false
     let ca: string[] | undefined
-    try { if (this.caFile) ca = [...rootCertificates, readFileSync(this.caFile, 'utf8')] }
+    try { if (this.caFile) ca = [...tlsRootCertificates(), readFileSync(this.caFile, 'utf8')] }
     catch { throw new ArtiumError('CLIENT_CONFIG_INVALID') }
     const body = input === undefined ? undefined : Buffer.isBuffer(input) ? input : JSON.stringify(input)
     const controller = new AbortController()
     const deadline = setTimeout(() => controller.abort(), deadlineMs)
     const url = new URL(`${this.serverUrl}${path}`)
     const result = await new Promise<{ status: number, body: unknown, serverVersion?: string }>((resolve, reject) => {
-      const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
+      const request = httpClientRequest(url.protocol)(url, {
         method, ca, rejectUnauthorized: true, signal: AbortSignal.any([controller.signal, this.cancellation.signal]),
         headers: { ...headers, 'x-artium-cli-version': cliVersion, ...(token ? { authorization: `Bearer ${token}` } : {}),
           ...(body !== undefined ? { 'content-type': Buffer.isBuffer(body) ? 'application/octet-stream' : 'application/json', 'content-length': Buffer.byteLength(body) } : {}) },
@@ -152,7 +159,7 @@ export class Client {
   async artifact(path: string, input: unknown, token: string, ticket: string, expiresAt: number,
     consume: (response: IncomingMessage, signal: AbortSignal) => Promise<void>, method: 'POST' | 'GET' = 'POST'): Promise<void> {
     let ca: string[] | undefined
-    try { if (this.caFile) ca = [...rootCertificates, readFileSync(this.caFile, 'utf8')] }
+    try { if (this.caFile) ca = [...tlsRootCertificates(), readFileSync(this.caFile, 'utf8')] }
     catch { throw new ArtiumError('CLIENT_CONFIG_INVALID') }
     const url = new URL(`${this.serverUrl}${path}`)
     const controller = new AbortController()
@@ -161,7 +168,7 @@ export class Client {
     try {
       await new Promise<void>((resolve, reject) => {
         let incoming: IncomingMessage | undefined
-        const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
+        const request = httpClientRequest(url.protocol)(url, {
           method, ca, rejectUnauthorized: true, signal,
           headers: { authorization: `Bearer ${token}`, 'x-artium-cli-version': cliVersion,
             ...(ticket ? { 'x-artium-reauth-ticket': ticket } : {}), 'accept-encoding': 'identity', 'content-type': 'application/json' },
