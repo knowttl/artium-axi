@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.0.67](https://github.com/knowttl/artium-axi/compare/v0.0.66...v0.0.67) (2026-12-12)
+
+
+### Features
+
+* **admin:** Stage 1 agent-driven CLI configuration foundation ([#718](https://github.com/knowttl/artium-axi/issues/718)) ([a72bf41](https://github.com/knowttl/artium-axi/commit/a72bf41531ec637d303ed7bdb7469e247f56305e))
+* **admin:** Stage 2 agent-driven CLI tools, instances, credentials, and certs ([#719](https://github.com/knowttl/artium-axi/issues/719)) ([9e3b7f8](https://github.com/knowttl/artium-axi/commit/9e3b7f824ef744a6593c7832d98dc8b30f81258a))
+
+
+### Bug Fixes
+
+* **host-update:** preserve supplementary groups and redact stderr tail ([#717](https://github.com/knowttl/artium-axi/issues/717)) ([4ea7aec](https://github.com/knowttl/artium-axi/commit/4ea7aec4cc0970a2434889259433b643de254e69))
+
+
+### Performance Improvements
+
+* 100x hot-path & build speedups and 56% codebase / 69% test reduction ([#716](https://github.com/knowttl/artium-axi/issues/716)) ([311a8ed](https://github.com/knowttl/artium-axi/commit/311a8ed354db9878d61bbbab0383fe3f6f488071))
+* **cli:** shrink single-file bundle with projected lazy inventories and lazy builtins ([#712](https://github.com/knowttl/artium-axi/issues/712)) ([b4943d9](https://github.com/knowttl/artium-axi/commit/b4943d9a8298222977ea8a3352c58ca50d399014))
+
 ## [0.0.66](https://github.com/knowttl/artium-axi/compare/v0.0.65...v0.0.66) (2026-12-10)
 
 
