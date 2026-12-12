@@ -205,8 +205,8 @@ test('instance lifecycle: create read-only, edit retaining secret, toggle flags,
   expect(tested.status).toBe(200)
 
   // Delete removes instance and audits
-  await failure(await request('DELETE', '/falcon-axi/instances/lab', { expectedId: instance.id, expectedRevision: 2 }), 'REVISION_CONFLICT')
-  expect((await request('DELETE', '/falcon-axi/instances/lab', { expectedId: instance.id, expectedRevision: 3 })).status).toBe(200)
+  await failure(await request('DELETE', '/falcon-axi/instances/lab', { expectedId: instance.id, expectedRevision: 2 }, { ...headers, 'x-artium-confirm-name': 'lab' }), 'REVISION_CONFLICT')
+  expect((await request('DELETE', '/falcon-axi/instances/lab', { expectedId: instance.id, expectedRevision: 3 }, { ...headers, 'x-artium-confirm-name': 'lab' })).status).toBe(200)
   expect(store.findInstance('falcon-axi', 'lab')).toBeUndefined()
 })
 

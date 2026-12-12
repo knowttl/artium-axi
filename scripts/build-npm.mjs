@@ -14,7 +14,7 @@ writeFileSync(`${directory}/package.json`, JSON.stringify({
   description: 'Client CLI and embedded skill for the Artium managed tools server.',
   license: metadata.license, type: 'module', engines: metadata.engines,
   bin: { 'artium-axi': 'bin/artium-axi.mjs' },
-  files: ['bin/artium-axi.mjs', 'skill/artium-axi/SKILL.md', 'README.md', 'LICENSE', 'NOTICE'],
+  files: ['bin/artium-axi.mjs', 'bin/admin.mjs', 'bin/account.mjs', 'skill/artium-axi/SKILL.md', 'README.md', 'LICENSE', 'NOTICE'],
   repository: { type: 'git', url: 'git+https://github.com/knowttl/artium-axi.git' },
   publishConfig: { access: 'public' },
 }, null, 2) + '\n')

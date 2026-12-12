@@ -15,7 +15,7 @@ import { readThemeMode, registerThemeRoute } from '../admin/theme-mode.js'
 import type { Audit } from '../audit/audit.js'
 import { authDefaults, deviceDefaults } from '../config.js'
 import { bearerToken, parseInput, stmt, verifiedAccessToken, type BrowserSessionProof, type BrowserShell } from '../shell.js'
-import { AuthRateLimits, LocalAuthProvider, browserCookie, browserIdentity, browserReauthRemainingMs, createBrowserSession, hashToken, issueLoginTokens, issueRecentAuthTicket, listUserSessions, localAuthenticationMethod, recentBrowserAuth, requireRecentAuth, revokeUserSession, revokeUserSessions, type AuthAttempts, type BrowserSession } from './tokens.js'
+import { AuthRateLimits, LocalAuthProvider, browserCookie, browserIdentity, browserReauthRemainingMs, createBrowserSession, hashToken, issueLoginTokens, issueRecentAuthTicket, listUserSessions, localAuthenticationMethod, recentBrowserAuth, requireRecentAuth, revokeUserSession, revokeUserSessions, verifyAccessSession, type AuthAttempts, type BrowserSession } from './tokens.js'
 
 export { browserCookie }
 export type AuthorizeAdmin = (request: FastifyRequest) => string
@@ -97,10 +97,24 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
       `${cur.display_name} (${cur.username}) · ${cur.source === 'sso' ? 'SSO sign-in' : 'Local password sign-in'} · ${roles.length === 1 ? 'Role' : 'Roles'}: ${roles.join(', ') || 'None'}`,
       cur.source === 'local' ? [{ label: 'Change password', href: '/password', variant: 'secondary', icon: 'key' }] : undefined, undefined, undefined, 'Account')
   })
-  app.route({ method: accountSessionRoutes.list.method, url: accountSessionRoutes.list.path, handler: async req => { const cur = session(req); if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED'); parseInput(accountSessionRoutes.list.input, req.query); return listUserSessions(db, cur.user_id, cur.family_id) } })
+  function accountSessionCaller(req: FastifyRequest): { user_id: string, family_id: string, must_change: number } {
+    if (req.headers.authorization || !req.cookies[browserCookie]) {
+      const token = shell.services.bearer(req.headers.authorization)
+      try {
+        const { userId, familyId } = verifyAccessSession(db, token)
+        const user = stmt(db, 'SELECT must_change FROM users WHERE id = ?').get(userId) as { must_change: number } | undefined
+        return { user_id: userId, family_id: familyId, must_change: user?.must_change ?? 0 }
+      } catch (e) {
+        if (!db.inTransaction && e instanceof ArtiumError) audit.record({ ...ctx(req), event: 'denial', userId: null, tool: null, outcome: e.code })
+        throw e
+      }
+    }
+    return session(req)
+  }
+  app.route({ method: accountSessionRoutes.list.method, url: accountSessionRoutes.list.path, handler: async req => { const cur = accountSessionCaller(req); if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED'); parseInput(accountSessionRoutes.list.input, req.query); return listUserSessions(db, cur.user_id, cur.family_id) } })
   for (const route of [accountSessionRoutes.revoke, accountSessionRoutes.revokeAll]) {
     app.route({ method: route.method, url: route.path, handler: async req => {
-      const cur = session(req); if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED'); parseInput(route.input, req.body ?? {})
+      const cur = accountSessionCaller(req); if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED'); parseInput(route.input, req.body ?? {})
       const params = sessionIdParams.safeParse(req.params); if (route === accountSessionRoutes.revoke && !params.success) throw new ArtiumError('INVALID_INPUT')
       const familyId = params.success ? params.data.sessionId : null
       audit.change({ ...ctx(req), event: 'sign-out', action: familyId ? 'revoke-session' : 'revoke-sessions', targetId: familyId ?? cur.user_id, userId: cur.user_id, tool: null, outcome: 'success' }, () => { if (familyId) revokeUserSession(db, cur.user_id, familyId, Date.now()); else revokeUserSessions(db, cur.user_id, Date.now()) })

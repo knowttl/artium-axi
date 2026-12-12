@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { encode } from '@toon-format/toon'
 import { meResponseSchema, toolsResponseSchema, transferSelectionSchema, transferTool, transferWarningFor, type RunSuccess } from '../shared/cli-api.js'
-import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
+import { ArtiumError, errorResponse, errors, isArtiumError } from '../shared/errors.js'
 import { kubernetesHostedRoutes, resolveKubernetesHostedCommand } from '../shared/kubernetes.js'
 import { resolveProxmoxStream } from '../shared/proxmox-commands.js'
 import { hasRestHelpFlag } from '../shared/rest-axi.js'
@@ -73,8 +73,8 @@ async function main(args: string[]) {
   const scopedHelp = toolDiscovery || Boolean(help && ['home', 'tools', 'tools show', 'download'].includes(help))
   if (help && !scopedHelp) { output('stdout', commandHelp(help)); return }
   if (managedMode) {
-    if (['passwd', 'logout', 'setup', 'update', 'session-context'].includes(args[0])) throw new ArtiumError('INVALID_INPUT', 'This command is unavailable in managed session mode.', 'The caller manages session persistence, password changes and revocation.')
-    try { managed = await ManagedSession.read(args[0] === 'login') } catch (e) { if (help !== 'download' || !(e instanceof ArtiumError) || e.code !== 'INVALID_INPUT') throw e; output('stdout', commandHelp(help)); return }
+    if (['passwd', 'logout', 'setup', 'update', 'session-context', 'admin', 'account'].includes(args[0])) throw new ArtiumError('INVALID_INPUT', 'This command is unavailable in managed session mode.', 'The caller manages session persistence, password changes and revocation.')
+    try { managed = await ManagedSession.read(args[0] === 'login') } catch (e) { if (help !== 'download' || !isArtiumError(e) || e.code !== 'INVALID_INPUT') throw e; output('stdout', commandHelp(help)); return }
   }
   if (scopedHelp && (managed || readStoredSession()?.session.delegated)) {
     const client = createClient(), delegated = managed ? 'delegation' in meResponseSchema.parse(await client.authenticated('/v1/me', 'GET')) : client.sessions.read()?.delegated
@@ -112,6 +112,8 @@ async function main(args: string[]) {
   if (command === 'update') { output('stdout', await (await import('./update.js')).update()); return }
   if (command === 'download') { await (await import('./download.js')).download(args.slice(1), t => output('stdout', t), managed); return }
   if (command === 'token') { await (await import('./token.js')).tokenCommand(args.slice(1), t => output('stdout', t), managed); return }
+  if (command === 'admin') { await (await import('./admin/index.js')).adminCommand(args.slice(1), output, managed); return }
+  if (command === 'account') { await (await import('./account.js')).accountCommand(args.slice(1), output, managed); return }
   if (command === 'setup') { output('stdout', await (await import('./setup.js')).setup(args.slice(1))); return }
   if (command === 'doctor') { if (args.length !== 1) throw new ArtiumError('INVALID_INPUT', undefined, 'Use artium-axi doctor.'); const { doctor } = await import('./doctor.js'); await (managed ? doctor(d => new Client(process.env, managed, d), t => output('stdout', t)) : doctor()); return }
   if (command === 'login' || command === 'passwd') { await handleAuth(command, args.slice(1), createClient); return }
@@ -150,25 +152,35 @@ async function handleAuth(command: 'login' | 'passwd', rem: string[], createClie
   }
   if (managed && process.env.ARTIUM_AXI_PASSWORD !== undefined) throw new ArtiumError('INVALID_INPUT', 'Password environment values are refused in managed mode.', 'Unset ARTIUM_AXI_PASSWORD; use --password-stdin for local sign-in or --sso.')
   if (command === 'login' && rem.length === 1 && rem[0] === '--sso') { await (await import('./device.js')).ssoLogin(createClient(), managed); return }
-  let stdin = false, username: string | undefined, invalid = false
-  for (let i = 0; i < rem.length; i++) { if (rem[i] === '--username' && command === 'login' && username === undefined) username = rem[++i]; else if (rem[i] === '--password-stdin' && !stdin) stdin = true; else invalid = true }
-  if (invalid || (command === 'login' && !username)) throw new ArtiumError('INVALID_INPUT', 'Invalid sign-in arguments. Password arguments are refused.', command === 'login' ? 'Use artium-axi login --sso or artium-axi login --username <username> --password-stdin.' : 'Use artium-axi passwd --password-stdin.')
+  let stdin = false, passwordFile: string | undefined, username: string | undefined, invalid = false
+  for (let i = 0; i < rem.length; i++) {
+    if (rem[i] === '--username' && command === 'login' && username === undefined) username = rem[++i]
+    else if (rem[i] === '--password-stdin' && !stdin && passwordFile === undefined) stdin = true
+    else if (rem[i] === '--password-file' && !stdin && passwordFile === undefined) passwordFile = rem[++i]
+    else invalid = true
+  }
+  if (invalid || (command === 'login' && !username) || (rem.includes('--password-file') && !passwordFile)) throw new ArtiumError('INVALID_INPUT', 'Invalid sign-in arguments. Password arguments are refused.', command === 'login' ? 'Use artium-axi login --sso or artium-axi login --username <username> --password-stdin|--password-file <path>.' : 'Use artium-axi passwd --password-stdin|--password-file <path>.')
   const client = createClient()
   if (command === 'login') {
-    if (managed && !stdin) throw new ArtiumError('INVALID_INPUT', 'Managed login requires protected password input.', 'Use --password-stdin with inherited stdin; unset ARTIUM_AXI_PASSWORD. Password arguments and environment values are refused.')
-    const password = await readPassword(stdin, 'ARTIUM_AXI_PASSWORD'); managed?.protect(password)
+    if (managed && !stdin && passwordFile === undefined) throw new ArtiumError('INVALID_INPUT', 'Managed login requires protected password input.', 'Use --password-stdin with inherited stdin; unset ARTIUM_AXI_PASSWORD. Password arguments and environment values are refused.')
+    const password = passwordFile !== undefined ? (await import('./secrets.js')).readPrivateSecretFile(passwordFile) : await readPassword(stdin, 'ARTIUM_AXI_PASSWORD')
+    managed?.protect(password)
     const signIn = async () => { const data = parseLoginResponse(await client.request('/v1/auth/login', 'POST', { username, password })); if (!data) throw new ArtiumError('INVALID_RESPONSE'); if (managed) await managed.emit(client.serverUrl, data); else { client.sessions.write(data); client.sessions.writeClientConfig(client.caFile) }; return data }
     if ((await (managed ? signIn() : client.sessions.locked(signIn))).status === 'password-change-required') throw new ArtiumError('PASSWORD_CHANGE_REQUIRED')
     output('stdout', 'status: authenticated\nnext: artium-axi tools\n')
   } else {
-    await client.changePassword(async s => { const newPassword = await readPassword(stdin), currentPassword = s.status === 'authenticated' ? await readPassword(false, 'ARTIUM_AXI_CURRENT_PASSWORD') : undefined; return { newPassword, ...(currentPassword === undefined ? {} : { currentPassword }) } })
+    await client.changePassword(async s => {
+      const newPassword = passwordFile !== undefined ? (await import('./secrets.js')).readPrivateSecretFile(passwordFile) : await readPassword(stdin)
+      const currentPassword = s.status === 'authenticated' ? await readPassword(false, 'ARTIUM_AXI_CURRENT_PASSWORD') : undefined
+      return { newPassword, ...(currentPassword === undefined ? {} : { currentPassword }) }
+    })
     output('stdout', 'status: password-changed\nnext: artium-axi login --username <username> --password-stdin\n')
   }
 }
 
 function printError(error: unknown, args: string[]) {
   const cls = [TypeError, SyntaxError, RangeError, ReferenceError, URIError, EvalError, Error].find(c => error instanceof c)?.name ?? 'NonError'
-  const res = errorResponse(error instanceof ArtiumError ? error : new ArtiumError('INTERNAL_ERROR', `The CLI failed locally (${cls} in ${failureContext}).`, 'Report the error class and function to the CLI maintainer. Check the previous call outcome before retrying.'), '')
+  const res = errorResponse(isArtiumError(error) ? error : new ArtiumError('INTERNAL_ERROR', `The CLI failed locally (${cls} in ${failureContext}).`, 'Report the error class and function to the CLI maintainer. Check the previous call outcome before retrying.'), '')
   if (args[0] === 'download' || (args[0] === '--managed-session' && args[1] === 'download')) { const op = args.indexOf('--operation'); output('stdout', `warning: ${JSON.stringify(transferWarningFor(op >= 0 ? args[op + 1] ?? '' : ''))}\n`) }
   output('stdout', `error:\n${Object.entries(res.error).filter(([k, v]) => k !== 'requestId' || v).map(([k, v]) => k === 'recovery' ? `  recovery:\n${encode(v).split('\n').map(l => '    ' + l).join('\n')}` : `  ${k}: ${JSON.stringify(v)}`).join('\n')}\n`)
   process.exitCode = errors[res.error.code].exitCode

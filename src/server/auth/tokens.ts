@@ -74,6 +74,7 @@ function verifyToken(db: Database.Database, token: string, types: readonly strin
 const verifyUndelegated = (db: Database.Database, token: string, types: readonly string[], now: number) => { const r = verifyToken(db, token, types, now); if (r.delegation_id !== null) throw new ArtiumError('DELEGATED_SCOPE_DENIED'); return r }
 export const verifyAccessToken = (db: Database.Database, token: string, now = Date.now()): string => verifyUndelegated(db, token, ['access'], now).user_id
 export const verifyAccessFamily = (db: Database.Database, token: string): string => verifyUndelegated(db, token, ['access'], Date.now()).family_id
+export const verifyAccessSession = (db: Database.Database, token: string, now = Date.now()): { userId: string, familyId: string } => { const r = verifyUndelegated(db, token, ['access'], now); return { userId: r.user_id, familyId: r.family_id } }
 export const verifyPasswordToken = (db: Database.Database, token: string, now = Date.now()) => verifyUndelegated(db, token, ['access', 'password-change'], now)
 export function verifyPrincipal(db: Database.Database, token: string, now = Date.now()) {
   const r = verifyToken(db, token, ['access'], now)

@@ -59,9 +59,9 @@ export class Client {
   private resolveCa(): string[] | undefined { if (!this.caFile) return undefined; try { return this.cachedCa ??= [...tlsRootCertificates(), readFileSync(this.caFile, 'utf8')] } catch { throw new ArtiumError('CLIENT_CONFIG_INVALID') } }
   private resolveAgent(protocol: string, ca?: string[]) { return this.agent ??= new (process.getBuiltinModule(protocol === 'https:' ? 'node:https' : 'node:http')).Agent({ keepAlive: true, keepAliveMsecs: 1000, maxSockets: 6, ...(ca ? { ca, rejectUnauthorized: true } : {}) }) }
 
-  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input: undefined, token: undefined, bytes: true): Promise<Buffer>
-  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input?: unknown, token?: string, bytes?: false, headers?: Record<string, string>, deadlineMs?: number): Promise<unknown>
-  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', input?: unknown, token?: string, bytes = false, headers: Record<string, string> = {}, deadlineMs = this.requestDeadlineMs): Promise<unknown> {
+  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input: undefined, token: undefined, bytes: true): Promise<Buffer>
+  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input?: unknown, token?: string, bytes?: false, headers?: Record<string, string>, deadlineMs?: number): Promise<unknown>
+  async request(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input?: unknown, token?: string, bytes = false, headers: Record<string, string> = {}, deadlineMs = this.requestDeadlineMs): Promise<unknown> {
     this.requestId = undefined; this.certificateVerified = false
     const ca = this.resolveCa(), body = input === undefined ? undefined : Buffer.isBuffer(input) ? input : JSON.stringify(input)
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), deadlineMs), url = new URL(`${this.serverUrl}${path}`), agent = this.resolveAgent(url.protocol, ca)
@@ -77,7 +77,7 @@ export class Client {
     }).finally(() => clearTimeout(timer))
     const failure = parseErrorBody(result.body)
     if (failure) throw Object.assign(new ArtiumError(failure.code, failure.message, failure.next, failure.requestId), { recovery: failure.recovery })
-    if (result.status !== 200 && result.status !== 204) throw new ArtiumError('INVALID_RESPONSE')
+    if (result.status !== 200 && result.status !== 201 && result.status !== 204) throw new ArtiumError('INVALID_RESPONSE')
     if ((path === '/v1/auth/login' || path === '/v1/auth/device') && result.serverVersion && result.serverVersion !== cliVersion) {
       const v = result.serverVersion.replace(/[\x00-\x1f\x7f]/g, ''), w = `warning: CLI ${cliVersion} differs from server ${v}; run artium-axi update, or run npm install -g @knowttl/artium-axi@${v}.\n`
       this.managed ? this.managed.write('stderr', w) : process.stderr.write(w)
@@ -85,11 +85,11 @@ export class Client {
     return result.body
   }
 
-  async authenticated(path: string, method: 'GET' | 'POST' | 'DELETE', input?: unknown, previous?: StoredSession): Promise<unknown> {
-    if (this.managed) return this.managed.authenticated(t => this.request(path, method, input, t), rt => this.request('/v1/auth/refresh', 'POST', { refreshToken: rt }))
+  async authenticated(path: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', input?: unknown, previous?: StoredSession, headers?: Record<string, string>): Promise<unknown> {
+    if (this.managed) return this.managed.authenticated(t => this.request(path, method, input, t, false, headers), rt => this.request('/v1/auth/refresh', 'POST', { refreshToken: rt }))
     const session = await this.freshSession(previous); let result: unknown
-    try { result = await this.request(path, method, input, session.accessToken) }
-    catch (e) { if (!(e instanceof ArtiumError) || e.code !== 'TOKEN_EXPIRED' || e.recovery) throw e; result = await this.request(path, method, input, (await this.sessions.locked(() => this.refresh(session), this.cancellation.signal)).accessToken) }
+    try { result = await this.request(path, method, input, session.accessToken, false, headers) }
+    catch (e) { if (!(e instanceof ArtiumError) || e.code !== 'TOKEN_EXPIRED' || e.recovery) throw e; result = await this.request(path, method, input, (await this.sessions.locked(() => this.refresh(session), this.cancellation.signal)).accessToken, false, headers) }
     if (previous) this.reload(previous)
     return result
   }

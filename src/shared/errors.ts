@@ -51,7 +51,12 @@ const defs = {
 export type ErrorCode = keyof typeof defs
 const usageErrors: readonly ErrorCode[] = ['INVALID_INPUT', 'UNSUPPORTED_INPUT', 'FLAG_BLOCKED', 'CLIENT_CONFIG_INVALID']
 export const errors = Object.fromEntries(Object.entries(defs).map(([c, [status, message, next]]) => [c, { status, message, next, source: 'artium-axi', exitCode: usageErrors.includes(c as ErrorCode) ? 2 : 1 }])) as { [C in ErrorCode]: { status: typeof defs[C][0], message: typeof defs[C][1], next: typeof defs[C][2], source: 'artium-axi', exitCode: 1 | 2 } }
+const artiumErrorBrand = Symbol.for('artium-axi.ArtiumError')
+export function isArtiumError(value: unknown): value is ArtiumError {
+  return value instanceof ArtiumError || (typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[artiumErrorBrand] === true)
+}
 export class ArtiumError extends Error {
+  readonly [artiumErrorBrand] = true
   recovery?: import('./mutation-outcome.js').CompletedMutation; diagnostic?: Diagnostic; readonly source: 'artium-axi'; readonly next: string
   constructor(readonly code: ErrorCode, message: string = errors[code].message, next: string = errors[code].next, readonly requestId?: string) { super(message); this.source = errors[code].source; this.next = next }
 }
