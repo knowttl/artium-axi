@@ -448,3 +448,29 @@ test('the configured gh path is used for checks and verification', slow, async (
   assert.equal(await exitStatus(), 0)
   assert.equal(world.running, newRef)
 })
+
+test('the runbook prerequisite check enables the timer when node and gh pass', slow, async () => {
+  const runbook = readFileSync(resolve('docs/runbook.md'), 'utf8')
+  const blocks = [...runbook.matchAll(/```sh\n([\s\S]*?)\n```/g)].map(match => match[1])
+  const snippet = blocks.find(block => block.includes('systemctl enable --now artium-axi-update.timer'))
+  assert.ok(snippet)
+  writeFileSync(path('update.env'), `\nARTIUM_UPDATE_NODE=${process.execPath}\n`, { flag: 'a' })
+  writeFileSync(path('bin', 'sudo'), '#!/bin/sh\nexec "$@"\n')
+  chmodSync(path('bin', 'sudo'), 0o755)
+  writeFileSync(path('bin', 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" > "$SYSTEMCTL_LOG"\n')
+  chmodSync(path('bin', 'systemctl'), 0o755)
+  const command = snippet.replaceAll('/etc/artium-axi/update.env', path('update.env'))
+  const child = spawn('sh', ['-c', command], {
+    env: { PATH: `${path('bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, FAKE_URL: url, SYSTEMCTL_LOG: path('systemctl.log') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let stderr = ''
+  child.stderr.on('data', chunk => { stderr += chunk })
+  const status = await new Promise(done => child.on('close', done))
+  assert.equal(status, 0, stderr)
+  assert.equal(readFileSync(path('systemctl.log'), 'utf8').trim(), 'enable --now artium-axi-update.timer')
+  assert.deepEqual(world.calls, [
+    ['gh', 'attestation', 'verify', '--help'],
+    ['gh', 'auth', 'status', '--hostname', 'github.com'],
+  ])
+})
