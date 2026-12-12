@@ -1172,9 +1172,9 @@ If the host passes `-f` or sets `COMPOSE_FILE`, add the override to `COMPOSE_FIL
 
 Each run first compares the latest release with the version the running server reports.
 Newer releases are deployed one per run in version order.
-For the next one it verifies and pulls the recorded digest, stops the service, takes a [container backup](#backup-restore-and-upgrade-rollback) with the running image, starts the new digest, waits for readiness and checks the reported version.
+For the next one it verifies and pulls the recorded digest, stops the service, takes a [container backup](#backup-restore-and-upgrade-rollback) with the running image using the service container's user and supplementary groups (`HostConfig.GroupAdd`), starts the new digest, waits for readiness and checks the reported version.
 If the backup fails, it restarts the previous image on the unchanged volume.
-If the new image fails to start, become ready or report its version, the updater follows [restore and rollback](#backup-restore-and-upgrade-rollback): it restores that backup into a new volume with the previous image and matching key, points the service at the new volume and starts the previous image.
+If the new image fails to start, become ready or report its version, the updater follows [restore and rollback](#backup-restore-and-upgrade-rollback): it restores that backup into a new volume with the previous image, matching key, and the service container's user and supplementary groups, points the service at the new volume and starts the previous image.
 That restore removes saved sessions and delegated tokens, so users sign in again, and loses changes made since the backup.
 The upgraded volume is kept; dispose of it, and of older restored volumes, once the owner approves.
 A first deploy from a locally built image keeps that image under an `artium-axi-previous:` tag.
@@ -1186,7 +1186,7 @@ Releases older than the first one with an image record cannot be deployed and ar
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.
 A rollback that restored the backup also names its `restored_volume`.
 Results are `current`, `deployed`, `skipped`, `failed`, `rolled_back` and `rollback_failed`; the last three exit non-zero and call the notify command.
-Causes name the failed step without command output; rerun that step by hand to see its error.
+Causes name the failed step and include a redacted tail of stderr from failed commands; rerun that step by hand if more output is needed.
 Backups are never deleted by the updater, so apply the retention policy above to the backup directory.
 
 #### Manual rollback

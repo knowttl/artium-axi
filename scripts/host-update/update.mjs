@@ -63,14 +63,55 @@ function writeAtomically(file, content, mode) {
   renameSync(`${file}.tmp`, file)
 }
 
+const maxStderrBytes = 32_768
+const stderrTailLines = 5
+const maxStderrChars = 500
+const secretPatterns = [
+  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[redacted]'],
+  [/-----BEGIN [A-Z0-9 ]*(?:PRIVATE KEY|KEY|SECRET)-----.*/g, '[redacted]'],
+  [/\x1b\[[0-9;]*[A-Za-z]/g, ''],
+  [/[\x00-\x08\x0b-\x1f\x7f-\x9f\ufffd]+/g, '[redacted]'],
+  [/(https?:\/\/)([^:@\s/]+:[^@\s/]+)@/g, '$1[redacted]@'],
+  [/\b(?:gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,}|artd_[A-Za-z0-9_-]{16,})\b/g, '[redacted]'],
+  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[redacted]'],
+  [/\b([A-Z][A-Z0-9_]{2,})=([^\s"'`]+|"[^"]*"|'[^']*')/g, '$1=[redacted]'],
+  [/(\b(?:token|secret|password|passwd|pwd|api[_-]?key|access[_-]?key|private[_-]?key|master[_-]?key|client[_-]?secret|auth(?:orization)?|bearer|cookie|session(?:[_-]?id)?|credential)\b\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1[redacted]'],
+  [/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]'],
+  [/(?<![A-Za-z0-9_/@:.-])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])(?=[A-Za-z0-9+/]*[0-9])[A-Za-z0-9+/]{32,}={0,2}(?![A-Za-z0-9+/=])/g, '[redacted]'],
+  [/(?<![A-Za-z0-9_/@:.-])[A-Za-z0-9+/]{32,}={1,2}(?![A-Za-z0-9+/=])/g, '[redacted]'],
+  [/(?<!sha256:)\b[0-9a-fA-F]{32,}\b/g, '[redacted]'],
+]
+
+function redactStderr(text) {
+  let cleaned = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n')
+  for (const [pattern, replacement] of secretPatterns) cleaned = cleaned.replace(pattern, replacement)
+  return cleaned
+}
+
+function stderrTail(text) {
+  const lines = redactStderr(text).split('\n').map(line => line.trim()).filter(Boolean).slice(-stderrTailLines)
+  if (!lines.length) return ''
+  const joined = lines.join(' | ')
+  return joined.length > maxStderrChars ? `...${joined.slice(-(maxStderrChars - 3))}` : joined
+}
+
 function run(step, command, args) {
   return new Promise((done, fail) => {
-    const child = spawn(command, args, { cwd: composeDirectory, stdio: ['ignore', 'pipe', 'ignore'], timeout: 900_000 })
+    const child = spawn(command, args, { cwd: composeDirectory, stdio: ['ignore', 'pipe', 'pipe'], timeout: 900_000 })
     const chunks = []
+    let stderr = Buffer.alloc(0)
     child.stdout.on('data', chunk => chunks.push(chunk))
+    child.stderr.on('data', chunk => {
+      stderr = Buffer.concat([stderr, chunk])
+      if (stderr.length > maxStderrBytes) stderr = stderr.subarray(stderr.length - maxStderrBytes)
+    })
     child.on('error', () => fail(new UpdateError(`${step} could not start ${command}`)))
-    child.on('close', status => status === 0 ? done(Buffer.concat(chunks).toString('utf8').trim())
-      : fail(new UpdateError(`${step} failed with exit status ${status ?? 'signal'}`)))
+    child.on('close', status => {
+      if (status === 0) return done(Buffer.concat(chunks).toString('utf8').trim())
+      const tail = stderrTail(stderr.toString('utf8'))
+      const message = `${step} failed with exit status ${status ?? 'signal'}`
+      fail(new UpdateError(tail ? `${message}: ${tail}` : message))
+    })
   })
 }
 
@@ -144,11 +185,13 @@ async function currentContainer() {
   if (!id) throw new UpdateError('container lookup found no container for the configured service')
   const imageId = await run('container inspection', 'docker', ['inspect', '--format', '{{.Image}}', id])
   const user = await run('container inspection', 'docker', ['inspect', '--format', '{{.Config.User}}', id])
+  const rawGroups = JSON.parse(await run('container inspection', 'docker', ['inspect', '--format', '{{json .HostConfig.GroupAdd}}', id]))
+  const groups = Array.isArray(rawGroups) ? rawGroups.map(String).filter(Boolean) : []
   const digests = JSON.parse(await run('image inspection', 'docker', ['image', 'inspect', '--format', '{{json .RepoDigests}}', imageId]))
   const ref = digests?.find(candidate => candidate.startsWith(`${imageName}@`))
   const mounts = JSON.parse(await run('container inspection', 'docker', ['inspect', '--format', '{{json .Mounts}}', id]))
   const key = mounts.find(mount => mount.Destination === masterKeyFile)
-  return { id, imageId, user, ref, digest: ref ? ref.slice(imageName.length + 1) : imageId,
+  return { id, imageId, user, groups, ref, digest: ref ? ref.slice(imageName.length + 1) : imageId,
     keyMount: key && { type: key.Type, source: key.Type === 'volume' ? key.Name : key.Source } }
 }
 
@@ -206,13 +249,24 @@ async function pin(image, volume) {
 
 const start = step => compose(step, 'up', '--detach', '--no-build', '--no-deps', '--pull', 'never', service)
 
+function identityArgs({ user, groups }) {
+  return [
+    ...(user ? ['--user', user] : []),
+    ...(Array.isArray(groups) ? groups.flatMap(group => ['--group-add', String(group)]) : []),
+  ]
+}
+
+function runOneShot(step, identity, args, image, command) {
+  return run(step, 'docker', ['run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
+    ...args, ...identityArgs(identity), image, ...command])
+}
+
 async function backUp(container, tag) {
   const name = `pre-${tag}-${startedAt.replaceAll(':', '-')}.db`
-  const output = await run('backup', 'docker', ['run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp',
+  const output = await runOneShot('backup', container, [
     '--volumes-from', container.id, '--volume', `${backupDirectory}:/backups`,
-    ...(container.user ? ['--user', container.user] : []),
     '--env', `ARTIUM_AXI_MASTER_KEY_FILE=${masterKeyFile}`,
-    container.imageId, 'artium-axi-server', 'backup', '--out', `/backups/${name}`])
+  ], container.imageId, ['artium-axi-server', 'backup', '--out', `/backups/${name}`])
   return { backup: join(backupDirectory, name), keyId: /key_id: "([0-9a-f]+)"/.exec(output)?.[1] }
 }
 
@@ -221,9 +275,9 @@ const savePending = pending => writeAtomically(pendingFile, JSON.stringify(pendi
 async function restoreBackup(pending) {
   const volume = `artium-axi-restored-${pending.release}-${startedAt.replaceAll(':', '-')}`
   await run('restore volume creation', 'docker', ['volume', 'create', volume])
-  const oneShot = (mounts, command) => run('backup restore', 'docker', ['run', '--rm', '--network', 'none', '--read-only',
-    '--tmpfs', '/tmp', ...(pending.user ? ['--user', pending.user] : []),
-    '--mount', `type=volume,source=${volume},target=/data`, ...mounts, pending.previousRef, ...command])
+  const oneShot = (mounts, command) => runOneShot('backup restore', pending, [
+    '--mount', `type=volume,source=${volume},target=/data`, ...mounts,
+  ], pending.previousRef, command)
   await oneShot([], ['chmod', '700', '/data'])
   await oneShot(['--mount', `type=bind,source=${backupDirectory},target=/backups,readonly`,
     '--mount', `type=${pending.keyMount.type},source=${pending.keyMount.source},target=${masterKeyFile},readonly`,
@@ -308,7 +362,7 @@ async function swap(tag, running, container, volume, image, event) {
     await run('previous image retention', 'docker', ['image', 'tag', container.imageId, previousRef])
   }
   const pending = { release: tag, digest: image.digest, previousRef, previousDigest: container.digest, previousVersion: running,
-    previousVolume: volume, user: container.user, keyMount: container.keyMount }
+    previousVolume: volume, user: container.user, groups: container.groups, keyMount: container.keyMount }
   savePending(pending)
   try {
     await pin(image.ref, volume)
