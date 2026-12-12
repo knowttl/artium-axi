@@ -100,6 +100,25 @@ describe('test discovery guard', () => {
     ])
   })
 
+  it('fails naming a test-named file inside conventional helper folders even when selected', () => {
+    const files = [
+      'test/helpers/scratch.test.ts',
+      'test/mocks/client.test.ts',
+      'test/fakes/server.test.ts',
+      'test/stubs/clock.test.ts',
+      'test/utils/format.test.ts',
+      'test/integration/helpers/nested.spec.ts',
+    ]
+    expect(discoveryFailures({ files, gateSelects: () => true, referenceText: '' })).toEqual([
+      'test/helpers/scratch.test.ts: helper folder file is named like a test',
+      'test/mocks/client.test.ts: helper folder file is named like a test',
+      'test/fakes/server.test.ts: helper folder file is named like a test',
+      'test/stubs/clock.test.ts: helper folder file is named like a test',
+      'test/utils/format.test.ts: helper folder file is named like a test',
+      'test/integration/helpers/nested.spec.ts: helper folder file is named like a test',
+    ])
+  })
+
   it('fails naming a test-named file inside the snapshot folder', () => {
     expect(discoveryFailures(fixtureInput(['test/__snapshots__/cli.test.ts', 'test/__snapshots__/cli.test.ts.snap']))).toEqual([
       'test/__snapshots__/cli.test.ts: helper folder file is named like a test',
