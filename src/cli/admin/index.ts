@@ -3,18 +3,24 @@ import { Client } from '../http.js'
 import type { ManagedSession } from '../managed-session.js'
 import { adminReauthCommand, requireCachedReauthTicket } from '../reauth.js'
 import { createAdminOutputGuard, rejectArgvSecrets } from '../secrets.js'
+import { adminCertsCommand } from './certs.js'
+import { adminInstancesCommand } from './instances.js'
 import { emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 import { adminRolesCommand } from './roles.js'
+import { adminToolsCommand } from './tools.js'
 import { adminUsersCommand } from './users.js'
 
 const adminHelpText = [
-  'purpose: Administer Artium users, roles, and settings through audited APIs.',
-  'usage: artium-axi admin [overview|reauth|users|roles] [options]',
-  'commands[4]{command,purpose}:',
+  'purpose: Administer Artium tools, instances, certificates, users, roles, and settings through audited APIs.',
+  'usage: artium-axi admin [overview|reauth|users|roles|tools|instances|certs] [options]',
+  'commands[7]{command,purpose}:',
   '  overview,"Show admin summary counts, attention items, and next steps."',
   '  reauth,"Confirm administrator identity and manage the cached 15-minute reauth ticket."',
   '  users,"List, inspect, create, update, archive, unlock, and manage user roles and sessions."',
   '  roles,"List, inspect, create, rename, delete, and scope role grants."',
+  '  tools,"List, inspect, discover schema, enable, configure writes, grants, raw API, and test tools."',
+  '  instances,"List, inspect, create, update, save credentials, delete, and test tool instances."',
+  '  certs,"List, inspect, trust, adopt hostnames for, and remove trusted TLS certificates."',
   'flags[2]:',
   '  - "--help (show help)"',
   '  - "--json (emit JSON output)"',
@@ -57,7 +63,7 @@ export async function adminCommand(
 
   if (handleGroupHelp(args, {
     helpText: adminHelpText,
-    usage: 'artium-axi admin [overview|reauth|users|roles] [options]',
+    usage: 'artium-axi admin [overview|reauth|users|roles|tools|instances|certs] [options]',
     allowEmpty: false,
   }, guard)) return
 
@@ -116,11 +122,26 @@ export async function adminCommand(
       return
     }
 
+    if (first === 'tools') {
+      await adminToolsCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
+    if (first === 'instances') {
+      await adminInstancesCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
+    if (first === 'certs') {
+      await adminCertsCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
     const flag = first.split('=')[0]
     throw new ArtiumError(
       'INVALID_INPUT',
       `Unknown admin subcommand or flag ${JSON.stringify(flag)}.`,
-      'Valid subcommands: overview, reauth, users, roles. Valid flags: --help, --json.',
+      'Valid subcommands: overview, reauth, users, roles, tools, instances, certs. Valid flags: --help, --json.',
     )
   } catch (error) {
     if (error instanceof ArtiumError && (guard.containsSecret(error.message) || guard.containsSecret(error.next))) {

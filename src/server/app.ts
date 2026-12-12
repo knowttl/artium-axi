@@ -250,7 +250,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
 
   const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
-  registerAdminParityApi(browserShell, db, authorizeAdmin)
+  registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
   app.patch('/v1/admin/token-settings', async req => {
     const userId = authorizeAdmin(req), input = parseInput(tokenSettingsPatchSchema, req.body)
     audit.change({ event: 'admin-change', action: 'token-settings', targetId: 'delegation-settings', userId, tool: null, requestId: req.id, clientAddress: req.ip, outcome: 'success' }, () => { stmt(db, 'UPDATE delegation_settings SET minting_enabled = ?, max_lifetime_ms = ?, sso_window_ms = coalesce(?, sso_window_ms) WHERE id = 1').run(Number(input.mintingEnabled), input.maxLifetimeMs, input.ssoWindowMs ?? null) })
