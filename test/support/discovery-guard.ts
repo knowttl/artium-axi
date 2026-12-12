@@ -9,11 +9,38 @@ export const helperDirectories = new Set([
   'test/walking-skeleton',
 ])
 
+export const helperFolderSegments = new Set([
+  'support',
+  'fixtures',
+  'fixture',
+  'helpers',
+  'helper',
+  'mocks',
+  'mock',
+  '__mocks__',
+  'fakes',
+  'fake',
+  'stubs',
+  'stub',
+  'utils',
+  'util',
+  'factories',
+  'factory',
+  'harness',
+  'harnesses',
+  'testdata',
+  'test-data',
+  'setup',
+  'shared',
+])
+
 const testLikeName = /\.(?:test|spec|node)\./
 const vitestFile = /\.test\.ts$/
 
 export function isHelperPath(path: string) {
-  return [...helperDirectories].some(directory => path.startsWith(`${directory}/`))
+  if ([...helperDirectories].some(directory => path.startsWith(`${directory}/`))) return true
+  if (!path.startsWith('test/')) return false
+  return path.split('/').slice(1, -1).some(segment => helperFolderSegments.has(segment))
 }
 
 export function isTestLikeName(path: string) {
