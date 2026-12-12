@@ -22,6 +22,8 @@
     "test:axi": "node scripts/axi-check.ts",
     "test:walking-skeleton": "pnpm build && node scripts/walking-skeleton.mjs",
     "test": "node scripts/upstream-inventory.mjs && node scripts/mg-headless-schema.ts && vitest run",
+    "test:plan": "vitest run test/plan-nfr3-regressions.test.ts",
+    "test:node-extra": "node --test test/host-update.test.mjs test/key-vault-memory.mjs",
     "test:gate": "node scripts/test-gate.ts --fast",
     "test:selective": "pnpm test:gate",
     "test:full": "node scripts/test-gate.ts --full",
