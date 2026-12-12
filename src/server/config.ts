@@ -68,6 +68,7 @@ export const toolCredentialSchemaPaths = {
   'rest-axi': undefined,
 } as const
 export const runtimePath = '/opt/tools/node_modules/.bin:/usr/local/bin:/usr/bin:/bin'
+export const toolCompileCachePath = '/opt/tools/.compile-cache'
 export const adoPathPrefix = '/opt/artium/libexec/ado-axi'
 export const serverDefaults = { host: '0.0.0.0', port: 8080, database: '/data/artium.db', temporaryDirectory: '/tmp/artium-calls' } as const
 export const passwordDefaults = { memoryCost: 65536, timeCost: 3, parallelism: 1, concurrentHashes: 2 } as const

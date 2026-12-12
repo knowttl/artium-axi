@@ -178,9 +178,30 @@ test('changing one Proxmox instance invalidates only its protected results', asy
   }
   const [labResult, productionResult] = [lab, production].map(instance => results.reserve(scope(instance)).commit(Buffer.from('CANARY-result')).id)
   try {
+    expect(access.hasEntries()).toBe(true)
     store.replaceInstance('proxmox-axi', 'lab', { ...value, token: 'CANARY-rotated' }, lab.id, lab.revision, userId, Date.now())
     await access.reconcile()
     expect(() => results.take(labResult!, scope(lab))).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
     expect(results.take(productionResult!, scope(production)).toString()).toBe('CANARY-result')
+    expect(access.hasEntries()).toBe(false)
+  } finally { await access.close(); results.clear(); db.close() }
+})
+
+test('ProxmoxAccess reports idle state when no sessions, pending, active, or Proxmox results exist', async () => {
+  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
+  const db = openStore(join(root, 'idle.db'), provider)
+  const store = createCredentialStore(db, provider)
+  const results = new ProtectedResults()
+  const access = new ProxmoxAccess(db, new SharedIdentityResolver(store, db), runner, results)
+  try {
+    expect(access.hasEntries()).toBe(false)
+    const other = results.reserve({
+      userId: 'synthetic-development-user',
+      operation: 'status',
+      credential: { id: 'non-proxmox-id', tool: 'technitium-axi', revision: 1 },
+    })
+    other.commit(Buffer.from('ok'))
+    expect(access.hasEntries()).toBe(false)
+    await access.reconcile()
   } finally { await access.close(); results.clear(); db.close() }
 })

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { FastifyReply, FastifyRequest } from 'fastify'
+import type { DoneFuncWithErrOrRes, FastifyReply, FastifyRequest } from 'fastify'
 import { runRequestSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter } from '../adapters/types.js'
@@ -19,7 +19,7 @@ import type { MountedShell, RoutePlugin } from '../shell.js'
 export interface ToolRunHooks {
   readonly delegatedReads: Map<AbortController, string>
   readonly resultTakes: WeakMap<object, ResultTake>
-  readonly onSend: () => Promise<void>
+  readonly onSend: (request: FastifyRequest, reply: FastifyReply, payload: unknown, done: DoneFuncWithErrOrRes) => void
   readonly onError: (request: FastifyRequest, reply: FastifyReply, error: Error) => Promise<void>
 }
 
@@ -52,10 +52,13 @@ export function createToolRunHooks(db: Database.Database, audit: Audit): ToolRun
   return {
     delegatedReads,
     resultTakes,
-    async onSend() {
-      for (const [controller, token] of delegatedReads) {
-        try { verifyPrincipal(db, token) } catch { controller.abort() }
+    onSend(_request, _reply, payload, done) {
+      if (delegatedReads.size > 0) {
+        for (const [controller, token] of delegatedReads) {
+          try { verifyPrincipal(db, token) } catch { controller.abort() }
+        }
       }
+      done(null, payload)
     },
     async onError(request, _reply, error) {
       const attempt = resultTakes.get(request)

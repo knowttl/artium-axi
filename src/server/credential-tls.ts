@@ -54,9 +54,19 @@ export function observeCertificate(connectTls: typeof connect, options: Connecti
   })
 }
 
+let cachedDefaultCaCertificates = getCACertificates('default')
+
+function defaultCaCertificates(): string[] {
+  const current = getCACertificates('default')
+  if (current !== cachedDefaultCaCertificates) cachedDefaultCaCertificates = current
+  return cachedDefaultCaCertificates
+}
+
+const defaultCredentialTls = { checkServerIdentity, getCACertificates: defaultCaCertificates }
+
 export function credentialTlsOptions(trust: readonly CredentialTrust[], ca?: string, verifyHostname = true): ConnectionOptions {
-  return buildCredentialTlsOptions({ checkServerIdentity, getCACertificates }, trust,
-    ca ? [...getCACertificates('default'), ca] : undefined, verifyHostname)
+  return buildCredentialTlsOptions(defaultCredentialTls, trust,
+    ca && trust.length === 0 ? [...defaultCaCertificates(), ca] : undefined, verifyHostname)
 }
 
 // Serialized with its mismatch message so runner Node injection uses the server's TLS policy.

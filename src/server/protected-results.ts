@@ -21,6 +21,12 @@ export class ProtectedResults {
 
   clear(): void { for (const id of this.entries.keys()) this.remove(id) }
 
+  hasTool(tool: CredentialReference['tool']): boolean {
+    if (this.entries.size === 0) return false
+    for (const entry of this.entries.values()) if (entry.scope.credential.tool === tool) return true
+    return false
+  }
+
   invalidate(refused: (scope: ResultScope) => boolean): void {
     for (const [id, entry] of this.entries) if (refused(entry.scope)) this.remove(id)
   }
