@@ -53,13 +53,17 @@ export class SessionStore {
     catch { throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE') } finally { rmSync(tmp, { force: true }) }
   }
   read(): StoredSession | undefined { const s = readStoredSession(this.file, this.platform, this.acl); if (!s) return undefined; if (s.serverUrl !== this.serverUrl) throw new ArtiumError('SESSION_SERVER_MISMATCH'); return s.session }
-  write(session: LoginResponse, loginGeneration: string = randomUUID(), delegated?: boolean): StoredSession {
-    const parsed = parseLoginResponse(session); if (!parsed || !isUuid(loginGeneration)) throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE')
-    const stored: StoredSession = { ...parsed, loginGeneration, ...(delegated === undefined ? {} : { delegated }) }
-    this.writeAtomic(this.file, JSON.stringify({ serverUrl: this.serverUrl, ...stored })); return stored
+  write(session: LoginResponse, loginGeneration?: string, delegated?: boolean): StoredSession {
+    const isNewLogin = loginGeneration === undefined
+    const generation = loginGeneration ?? randomUUID()
+    const parsed = parseLoginResponse(session); if (!parsed || !isUuid(generation)) throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE')
+    const stored: StoredSession = { ...parsed, loginGeneration: generation, ...(delegated === undefined ? {} : { delegated }) }
+    this.writeAtomic(this.file, JSON.stringify({ serverUrl: this.serverUrl, ...stored }))
+    if (isNewLogin) rmSync(join(this.directory, 'reauth.json'), { force: true })
+    return stored
   }
   writeClientConfig(caFile?: string) { this.writeAtomic(join(this.directory, 'config.json'), JSON.stringify({ serverUrl: this.serverUrl, caFile })) }
-  remove() { try { rmSync(this.file, { force: true }) } catch { throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE') } }
+  remove() { try { rmSync(this.file, { force: true }); rmSync(join(this.directory, 'reauth.json'), { force: true }) } catch { throw new ArtiumError('SESSION_STORAGE_UNAVAILABLE') } }
   async locked<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     this.secureDirectory(); const lock = join(this.directory, 'session.lock'), deadline = Date.now() + 100_000
     while (true) {

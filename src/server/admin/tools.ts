@@ -281,7 +281,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     if (result.enabled) await health.refresh(tool, true, result.id); return result
   })
   on(adminInstanceRoutes.remove, async req => {
-    const tool = toolName(req), name = instanceName(req)!, input = parse(adminInstanceRoutes.remove.input, req.body); requireInstance(tool, name)
+    authorize(req); const tool = toolName(req), name = instanceName(req)!, input = parse(adminInstanceRoutes.remove.input, req.body); requireInstance(tool, name)
     auditAdminChange(audit, authorize, req, adminInstanceRoutes.remove.auditEvent, tool, () => { credentialStore().deleteInstance(tool, name, input.expectedId, input.expectedRevision) }, { tool, instance: name, credentialId: input.expectedId })
     invalidate({ id: input.expectedId, tool, revision: input.expectedRevision }); return { removed: true as const }
   })

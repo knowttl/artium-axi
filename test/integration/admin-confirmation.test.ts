@@ -123,7 +123,7 @@ test('lapsed confirmation returns a fresh confirmation token for the same action
   expect(revoked()).toEqual(['token-live'])
 })
 
-test('bearer-authenticated calls need no confirmation, and native post to script-required route is rejected with 409', async () => {
+test('bearer-authenticated revoke-all requires x-artium-confirm-name, and native post to script-required route is rejected with 409', async () => {
   mint('token-live')
   const archive = `/v1/admin/users/${owner}/archive`
   const archivePage = (await app.inject({ url: `/admin/users/${owner}`, headers })).body
@@ -132,7 +132,9 @@ test('bearer-authenticated calls need no confirmation, and native post to script
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   const bearer = { authorization: `Bearer ${login.json().accessToken}` }
   const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: bearer, payload: { password: 'CANARY-local-password' } })
-  const res = await app.inject({ method: 'POST', url: revokeAll, headers: { ...bearer, 'x-artium-reauth-ticket': reauth.json().ticket }, payload: {} })
+  const authHeaders = { ...bearer, 'x-artium-reauth-ticket': reauth.json().ticket }
+  expect((await app.inject({ method: 'POST', url: revokeAll, headers: authHeaders, payload: {} })).statusCode).toBe(428)
+  const res = await app.inject({ method: 'POST', url: revokeAll, headers: { ...authHeaders, 'x-artium-confirm-name': 'revoke-all' }, payload: {} })
   expect(res.statusCode).toBe(204)
   expect(revoked()).toEqual(['token-live'])
 })

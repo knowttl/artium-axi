@@ -16,11 +16,13 @@ export function registerKeyVaultAdmin(shell: BrowserShell, audit: Audit, authori
 
   app.get(adminKeyVaultRoutes.list.path, async req => { authorize(req); parse(adminKeyVaultRoutes.list.input, req.query); return adminKeyVaultRoutes.list.response.parse({ vaults: secrets().vaults.list() }) })
   app.put(adminKeyVaultRoutes.save.path, async req => {
+    authorize(req)
     const { name, expectedRevision, ...settings } = parse(adminKeyVaultRoutes.save.input, req.body)
     const res = auditAdminChange(audit, authorize, req, adminKeyVaultRoutes.save.auditEvent, name, actor => adminKeyVaultRoutes.save.response.parse({ status: secrets().vaults.save(name, settings, actor, expectedRevision), vault: secrets().vaults.list().find(v => v.name === name) }))
     secrets().clear(); return res
   })
   app.delete(adminKeyVaultRoutes.remove.path, async req => {
+    authorize(req)
     const name = vaultName(req), { expectedRevision } = parse(adminKeyVaultRoutes.remove.input, req.body)
     auditAdminChange(audit, authorize, req, adminKeyVaultRoutes.remove.auditEvent, name, () => { secrets().vaults.remove(name, expectedRevision) })
     secrets().clear(); return { removed: true as const }

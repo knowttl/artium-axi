@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
+import { registerAdminParityApi } from './admin/parity-api.js'
 import { toolManifests } from '../shared/tool-manifests.js'
 import { loadCredentialProfile, type CredentialProfile } from './adapters/credential-profile.js'
 import type { ProxmoxAdapter } from './adapters/proxmox.js'
@@ -249,6 +250,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
 
   const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
+  registerAdminParityApi(browserShell, db, authorizeAdmin)
   app.patch('/v1/admin/token-settings', async req => {
     const userId = authorizeAdmin(req), input = parseInput(tokenSettingsPatchSchema, req.body)
     audit.change({ event: 'admin-change', action: 'token-settings', targetId: 'delegation-settings', userId, tool: null, requestId: req.id, clientAddress: req.ip, outcome: 'success' }, () => { stmt(db, 'UPDATE delegation_settings SET minting_enabled = ?, max_lifetime_ms = ?, sso_window_ms = coalesce(?, sso_window_ms) WHERE id = 1').run(Number(input.mintingEnabled), input.maxLifetimeMs, input.ssoWindowMs ?? null) })

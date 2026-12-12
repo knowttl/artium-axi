@@ -41,6 +41,7 @@ export function registerProviderAdmin(shell: BrowserShell, db: Database.Database
   const usableBreakGlass = () => (stmt(db, "SELECT count(*) AS count FROM users WHERE source = 'local' AND administrator = 1 AND break_glass = 1 AND disabled = 0 AND archived_at IS NULL AND must_change = 0 AND password_hash LIKE '$argon2%' AND (locked_until IS NULL OR locked_until <= ?)").get(Date.now()) as { count: number }).count
 
   app.patch(adminProviderRoutes.activation.path, async req => {
+    authorize(req)
     const id = idFor(req), input = parseBody(adminProviderRoutes.activation.input, req.body)
     return auditAdminChange(audit, authorize, req, adminProviderRoutes.activation.auditEvent, id, (actor, now) => {
       requireExpectedRevision(read(id).revision, input.expectedRevision); if (input.enabled) { checkCredential(id); if (!usableBreakGlass()) throw breakGlassMissing() }
@@ -49,6 +50,7 @@ export function registerProviderAdmin(shell: BrowserShell, db: Database.Database
   })
   app.get(adminProviderRoutes.list.path, async req => { authorize(req); parseBody(adminProviderRoutes.list.input, req.query); return adminProviderRoutes.list.response.parse({ providers: listProviders() }) })
   for (const route of [adminProviderRoutes.create, adminProviderRoutes.patch]) app.route({ method: route.method, url: route.path, handler: async req => {
+    authorize(req)
     const creating = route === adminProviderRoutes.create, input = parseBody(route.input, req.body), id = creating ? randomUUID() : idFor(req)
     return auditAdminChange(audit, authorize, req, route.auditEvent, id, (actor, now) => {
       const issuer = input.kind === 'entra' ? `https://login.microsoftonline.com/${input.tenantId}/v2.0` : input.issuer
@@ -64,6 +66,7 @@ export function registerProviderAdmin(shell: BrowserShell, db: Database.Database
   } })
   app.get(adminProviderRoutes.credential.path, async req => { authorize(req); parseBody(adminProviderRoutes.credential.input, req.query); return readCredential(idFor(req)) })
   app.patch(adminProviderRoutes.save.path, async req => {
+    authorize(req)
     const id = idFor(req), input = parseBody(adminProviderRoutes.save.input, req.body); let value = input.value
     if (Object.hasOwn(value, 'certificatePem')) { if (value.auth !== 'certificate') throw new ArtiumError('INVALID_INPUT'); const { certificatePem, ...fields } = value; value = { ...fields, ...certificateFields(certificatePem, true) } }
     return auditAdminChange(audit, authorize, req, adminProviderRoutes.save.auditEvent, id, (actor, now) => {

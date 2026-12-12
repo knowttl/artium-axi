@@ -322,6 +322,14 @@ export function cliInventoryPlugin() {
   }
 }
 
+const externalLazyChunks = {
+  name: 'external-lazy-cli-chunks',
+  setup(pluginBuild) {
+    pluginBuild.onResolve({ filter: /^\.\/admin\/index\.js$/ }, () => ({ path: './admin.mjs', external: true }))
+    pluginBuild.onResolve({ filter: /^\.\/account\.js$/ }, () => ({ path: './account.mjs', external: true }))
+  },
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const cliArgs = process.argv.slice(2)
   let entry = 'src/cli/main.ts'
@@ -330,15 +338,33 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (cliArgs[index] === '--entry') entry = cliArgs[++index]
     else output = cliArgs[index]
   }
-  const temporary = join(dirname(output), `.artium-axi-${randomUUID()}.mjs`)
+  const outDir = dirname(output)
   const banner = entry === 'src/cli/main.ts'
     ? { js: `#!/usr/bin/env node\n/* Bundled @knowttl/ssh-axi argument parser\n${readFileSync('tools/node_modules/@knowttl/ssh-axi/LICENSE', 'utf8')}*/` }
     : undefined
-  try {
-    await build({
-      entryPoints: [entry], outfile: temporary, bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node24.11',
-      loader: { '.md': 'text' }, plugins: [cliInventoryPlugin()], ...(banner ? { banner } : {}),
-    })
-    renameSync(temporary, output)
-  } finally { rmSync(temporary, { force: true }) }
+  const includeLazyChunks = entry === 'src/cli/main.ts' || entry === 'src/cli/commands.ts'
+  const bundles = [
+    {
+      entry,
+      dest: output,
+      plugins: includeLazyChunks ? [cliInventoryPlugin(), externalLazyChunks] : [cliInventoryPlugin()],
+      banner,
+    },
+    ...(includeLazyChunks
+      ? [
+        { entry: 'src/cli/admin/index.ts', dest: join(outDir, 'admin.mjs'), plugins: [] },
+        { entry: 'src/cli/account.ts', dest: join(outDir, 'account.mjs'), plugins: [] },
+      ]
+      : []),
+  ]
+  for (const item of bundles) {
+    const temporary = join(outDir, `.artium-axi-${randomUUID()}.mjs`)
+    try {
+      await build({
+        entryPoints: [item.entry], outfile: temporary, bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node24.11',
+        loader: { '.md': 'text' }, plugins: item.plugins, ...(item.banner ? { banner: item.banner } : {}),
+      })
+      renameSync(temporary, item.dest)
+    } finally { rmSync(temporary, { force: true }) }
+  }
 }

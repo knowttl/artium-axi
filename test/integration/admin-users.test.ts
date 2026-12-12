@@ -188,12 +188,12 @@ test('role CRUD, raw API grant preservation, pagination, archive rules, and revi
   await failure(await roleRequest('GET', '?limit=101'), 'INVALID_INPUT')
 
   // Role assignment shares revision and archived users cannot gain new roles
-  await request('POST', '/synthetic-ordinary/archive', { expectedRevision: 1 })
+  await request('POST', '/synthetic-ordinary/archive', { expectedRevision: 1 }, { ...headers, 'x-artium-confirm-name': 'synthetic-ordinary' })
   await failure(await request('PUT', '/synthetic-ordinary/roles', { roleIds: [created.id], expectedRevision: 2 }), 'INVALID_INPUT')
   expect(adminUserRoutes.get.response.parse(await (await request('GET', '/synthetic-ordinary')).json()).roleIds).toEqual(['synthetic-role'])
 
   // Deleting empty role succeeds; deleting role with members is refused
-  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 2 }), 'INVALID_INPUT')
-  expect((await roleRequest('DELETE', `/${created.id}`, { expectedRevision: 3 })).status).toBe(200)
+  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 2 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }), 'INVALID_INPUT')
+  expect((await roleRequest('DELETE', `/${created.id}`, { expectedRevision: 3 }, { ...headers, 'x-artium-confirm-name': 'Renamed' })).status).toBe(200)
   expect(db.prepare('SELECT id FROM roles WHERE id = ?').get(created.id)).toBeUndefined()
 })
