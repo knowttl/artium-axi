@@ -37,6 +37,7 @@ export const tokenDefaults = { accessMs: 3_600_000, familyMs: 43_200_000, ssoFam
 export const authDefaults = { windowMs: 900_000, usernameAttempts: 5, addressAttempts: 30, counterKeys: 4096, recentAuthMs: 900_000 } as const
 export const browserDefaults = { idleMs: 1_800_000, absoluteMs: 43_200_000 } as const
 export const ssoDefaults = { transactionMs: 600_000, pendingLimit: 4096 } as const
+export const intakeDefaults = { lifetimeMs: 300_000, intervalMs: 2000, pendingLimit: 50, submitAttempts: 5 } as const
 export const deviceDefaults = { lifetimeMs: 600_000, intervalMs: 5000, pendingLimit: 4096 } as const
 export const healthDefaults = { intervalMs: 900_000, retryMs: 60_000, tickMs: 10_000, backgroundCalls: 2, actor: 'system:tool-health' } as const
 export const protectedResultLimits = { bytes: 4 * 1024 * 1024, perUser: 4, total: 16, lifetimeMs: 5 * 60 * 1000 } as const

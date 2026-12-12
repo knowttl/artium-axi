@@ -4,6 +4,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { accountSessionRoutes, devicePollSchema, deviceUserCodeSchema, loginSchema, passwordChangeSchema, reauthSchema, sessionParamsSchema, ssoReauthSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { intakeReturnSchema } from '../../shared/secret-intake.js'
 import type { AuthBlock, AuthButton, AuthField } from '../../views/auth.js'
 import { reauthCompleteMessage } from '../../views/reauth.js'
 import type { Adapter } from '../adapters/types.js'
@@ -21,7 +22,8 @@ export { browserCookie }
 export type AuthorizeAdmin = (request: FastifyRequest) => string
 export const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'strict' } as const
 const logoutBody = z.strictObject({ providerLogout: z.literal('true').optional() })
-const reauthQuery = z.strictObject({ complete: z.literal('1').optional(), status: z.literal('1').optional() })
+const reauthQuery = z.strictObject({ complete: z.literal('1').optional(), status: z.literal('1').optional(), returnTo: intakeReturnSchema.optional() })
+const returnQuery = z.object({ returnTo: intakeReturnSchema.optional() }), loginBody = loginSchema.extend(returnQuery.shape), reauthBody = reauthSchema.extend(returnQuery.shape)
 const sessionIdParams = sessionParamsSchema.omit({ id: true })
 const emptyBody = z.strictObject({}), deviceQuery = z.strictObject({ code: deviceUserCodeSchema.optional() }), deviceDecision = z.strictObject({ code: deviceUserCodeSchema, decision: z.enum(['approve', 'deny']) })
 
@@ -51,7 +53,7 @@ export function browserDocument(reply: FastifyReply, title: string, body: string
 export function registerBrowser(shell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts, providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
   const { app, services: { readBrowserSession } } = shell, provider = new LocalAuthProvider(db)
   const ctx = (req: FastifyRequest) => ({ requestId: req.id, clientAddress: req.ip }), session = (req: FastifyRequest) => readBrowserSession(req)
-  const pwForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[]): AuthBlock => ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf() }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })
+  const pwForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[], hidden?: Record<string, string>): AuthBlock => ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf(), hidden }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })
   const pwField = (id: string, label: string, autoComplete: string, hint?: string): AuthField => ({ id, name: id, label, type: 'password', autoComplete, hint })
   const signedOut = { icon: 'check', tone: 'ok' } as const, signInAgain: AuthButton = { label: 'Sign in again', tone: 'primary', href: '/login' }
   const home = (c: BrowserSession) => c.must_change ? '/password' : c.administrator ? '/admin' : '/account', cancel = (c: BrowserSession): AuthButton => ({ label: 'Cancel', tone: 'ghost', href: home(c) })
@@ -60,25 +62,26 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   app.get('/admin/assets/reauth-complete.js', async (_req, reply) => reply.type('application/javascript').send(`window.opener?.postMessage('${reauthCompleteMessage}', location.origin);`))
   app.get('/', async (_req, reply) => reply.redirect('/admin'))
   app.get('/login', async (req, reply) => {
-    if (req.cookies[browserCookie]) { try { return reply.redirect(home(session(req))) } catch (e) { if (!(e instanceof ArtiumError)) throw e; reply.clearCookie(browserCookie, cookieOptions) } }
+    const { returnTo } = parseInput(returnQuery, req.query), hidden = returnTo ? { returnTo } : undefined, ssoReturn = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''
+    if (req.cookies[browserCookie]) { try { const cur = session(req); return reply.redirect(cur.must_change ? home(cur) : returnTo ?? home(cur)) } catch (e) { if (!(e instanceof ArtiumError)) throw e; reply.clearCookie(browserCookie, cookieOptions) } }
     const providers = stmt(db, 'SELECT id, name, kind FROM sso_providers WHERE enabled = 1 ORDER BY name, id').all() as { id: string; name: string; kind: string }[]
-    const password = pwForm(reply, '/login', [{ id: 'username', name: 'username', label: 'Username', type: 'text', autoComplete: 'username' }, pwField('password', 'Password', 'current-password')], [{ label: providers.length ? 'Sign in with password' : 'Sign in', tone: providers.length ? 'secondary' : 'primary' }])
+    const password = pwForm(reply, '/login', [{ id: 'username', name: 'username', label: 'Username', type: 'text', autoComplete: 'username' }, pwField('password', 'Password', 'current-password')], [{ label: providers.length ? 'Sign in with password' : 'Sign in', tone: providers.length ? 'secondary' : 'primary' }], hidden)
     const blocks: AuthBlock[] = providers.length ? [
-      { kind: 'buttons', buttons: providers.map((p, i) => ({ label: `Continue with ${p.kind === 'entra' ? `Microsoft (${p.name})` : p.name}`, tone: i ? 'secondary' : 'primary', href: `/auth/sso/${encodeURIComponent(p.id)}/start` })) },
+      { kind: 'buttons', buttons: providers.map((p, i) => ({ label: `Continue with ${p.kind === 'entra' ? `Microsoft (${p.name})` : p.name}`, tone: i ? 'secondary' : 'primary', href: `/auth/sso/${encodeURIComponent(p.id)}/start${ssoReturn}` })) },
       { kind: 'divider', label: 'Break-glass admins only' }, password,
       { kind: 'text', hint: true, parts: ['Local password sign-in is limited to designated break-glass administrators. Every break-glass sign-in and password confirmation is flagged in the audit log.'] },
     ] : [password]
     return renderAuthPage(reply, { title: 'Sign in', description: providers.length ? 'Use your organisation account.' : 'Use the username and password from your administrator.', blocks, footnote: 'Locked out? Wait 15 minutes or ask an administrator to unlock your account.' })
   })
   app.post('/login', async (req, reply) => {
-    const input = parseInput(loginSchema, req.body); let identity
+    const { returnTo, ...input } = parseInput(loginBody, req.body); let identity
     try { identity = await attempts.signIn(input.username, input.password, ctx(req)) }
     catch (e) { if (e instanceof ArtiumError && e.code === 'SIGN_IN_FAILED') audit.record({ ...ctx(req), event: 'sign-in', userId: null, tool: null, outcome: 'SIGN_IN_FAILED' }); throw e }
     const res = audit.change({ ...ctx(req), event: 'sign-in', userId: identity.userId, tool: null, outcome: 'success', authenticationMethod: localAuthenticationMethod(db, identity.userId) }, () => {
       if (req.cookies[browserCookie]) stmt(db, 'UPDATE sessions SET revoked_at = ? WHERE id = ?').run(Date.now(), session(req).id)
       return createBrowserSession(db, identity.userId, req.cookies._csrf!)
     }).value
-    return reply.setCookie(browserCookie, res.id, cookieOptions).redirect(res.mustChange ? '/password' : res.administrator ? '/admin' : '/account', 303)
+    return reply.setCookie(browserCookie, res.id, cookieOptions).redirect(res.mustChange ? '/password' : returnTo ?? (res.administrator ? '/admin' : '/account'), 303)
   })
   app.post('/logout', async (req, reply) => {
     const cur = session(req), input = parseInput(logoutBody, req.body ?? {})
@@ -142,19 +145,19 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
         return renderAuthPage(reply, { title: 'Identity confirmed', mark: signedOut, blocks: [{ kind: 'text', parts: ['Confirmation complete. You can close this window and return to your pending action.'] }, { kind: 'buttons', buttons: [{ label: 'Continue to Artium', tone: 'secondary', href: home(cur) }] }] }, cur)
       }
       return renderAuthPage(reply, { title: 'Confirm identity', mark: { icon: 'lock', tone: 'neutral' }, description: 'Admin changes need a confirmation every 15 minutes. Confirm your identity with your provider, then submit your change again.',
-        blocks: [{ kind: 'buttons', row: true, buttons: [cancel(cur), { label: 'Confirm with your provider', tone: 'primary', marker: 'data-sso-reauth-start', href: `/auth/sso/${encodeURIComponent(id.provider_id)}/start?reauth=1` }] }] }, cur)
+        blocks: [{ kind: 'buttons', row: true, buttons: [cancel(cur), { label: 'Confirm with your provider', tone: 'primary', marker: 'data-sso-reauth-start', href: `/auth/sso/${encodeURIComponent(id.provider_id)}/start?reauth=1${q.returnTo ? `&returnTo=${encodeURIComponent(q.returnTo)}` : ''}` }] }] }, cur)
     }
     return renderAuthPage(reply, { title: 'Confirm password', mark: { icon: 'lock', tone: 'neutral' }, description: 'Admin changes need a confirmation every 15 minutes. Confirm your password, then submit your change again.',
-      blocks: [pwForm(reply, '/reauth', [pwField('password', 'Password', 'current-password')], [cancel(cur), { label: 'Confirm password', tone: 'primary' }])] }, cur)
+      blocks: [pwForm(reply, '/reauth', [pwField('password', 'Password', 'current-password')], [cancel(cur), { label: 'Confirm password', tone: 'primary' }], q.returnTo ? { returnTo: q.returnTo } : undefined)] }, cur)
   })
   async function reauthenticate(req: FastifyRequest) {
     const cur = session(req); if (cur.must_change) throw new ArtiumError('PASSWORD_CHANGE_REQUIRED'); if (cur.source === 'sso') throw new ArtiumError('REAUTH_REQUIRED')
-    await attempts.signIn(cur.username, parseInput(reauthSchema, req.body).password, ctx(req))
+    await attempts.signIn(cur.username, parseInput(reauthBody, req.body).password, ctx(req))
     const latest = session(req), now = Date.now()
     audit.change({ ...ctx(req), event: 'reauth', userId: latest.user_id, tool: null, outcome: 'success', authenticationMethod: localAuthenticationMethod(db, latest.user_id) }, () => { stmt(db, 'UPDATE sessions SET reauthenticated_at = ? WHERE id = ?').run(now, latest.id) })
     return now + authDefaults.recentAuthMs
   }
-  app.post('/reauth', async (req, reply) => { await reauthenticate(req); return reply.redirect(session(req).administrator ? '/admin' : '/account', 303) })
+  app.post('/reauth', async (req, reply) => { await reauthenticate(req); return reply.redirect(parseInput(returnQuery, req.body).returnTo ?? (session(req).administrator ? '/admin' : '/account'), 303) })
   return { reauthenticate }
 }
 

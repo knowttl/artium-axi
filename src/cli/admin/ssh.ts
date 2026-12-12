@@ -1,3 +1,4 @@
+import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
 import type { SshAdminHost } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -360,19 +361,21 @@ async function handleCredentials(
     const parsed = parseCommandArgs(subArgs, {
       flags: {
         ...sshSecretFlags,
+        ...browserIntakeFlag,
         '--expected-revision': 'string',
         '--dry-run': 'boolean',
       },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin ssh credentials save <id> --secret-file privateKey=<path> [--secret-file passphrase=<path>] | --secret-file password=<path> [--dry-run] [--json]',
+      usage: 'artium-axi admin ssh credentials save <id> --secret-file privateKey=<path> [--secret-file passphrase=<path>] | --secret-file password=<path> | --browser-secret-intake [--dry-run] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin ssh credentials save <id> --secret-file privateKey=<path> [--secret-file passphrase=<path>] | --secret-file password=<path> [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin ssh credentials save <id> --secret-file privateKey=<path> [--secret-file passphrase=<path>] | --secret-file password=<path> | --browser-secret-intake [--dry-run] [--json]\n')
       return
     }
     const id = parsed.positionals[0]!
     const dryRun = parsed.booleans.has('--dry-run')
+    const browser = usesBrowserIntake(parsed)
     const expRevRaw = parsed.strings.get('--expected-revision')
     const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
 
@@ -394,7 +397,7 @@ async function handleCredentials(
     if (hasPassword && (hasPrivateKey || hasPassphrase)) {
       throw new ArtiumError('INVALID_INPUT', 'Provide either privateKey (+ optional passphrase) or password, not both.', 'Supply either a key credential or a password credential.')
     }
-    if (!dryRun && !hasPrivateKey && !hasPassword) {
+    if (!dryRun && !browser && !hasPrivateKey && !hasPassword) {
       throw new ArtiumError('INVALID_INPUT', 'An SSH credential requires privateKey or password.', 'Pass --secret-file privateKey=<path> or --secret-file password=<path>.')
     }
 
@@ -413,13 +416,13 @@ async function handleCredentials(
         action: 'ssh-credential-save',
         target: id,
         changes: computeChanges({}, {}, markers),
-        next: `artium-axi admin ssh credentials save ${id} --secret-file privateKey=<path>`,
+        next: `artium-axi admin ssh credentials save ${id} ${browser ? '--browser-secret-intake' : '--secret-file privateKey=<path>'}`,
         json: parsed.json,
       })
       return
     }
 
-    const saved = await client.authenticated(
+    const saved = browser ? await browserSecretIntake(client, { 'x-artium-reauth-ticket': ticket }, guard, { target: { kind: 'ssh-credential', id }, nonSecretFields: {}, expectedRevision: overrideRev ?? existing?.revision ?? 0 }) as { id: string, revision: number } : await client.authenticated(
       '/v1/admin/ssh/credential',
       'POST',
       {

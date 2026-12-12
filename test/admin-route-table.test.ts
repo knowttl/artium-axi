@@ -94,6 +94,10 @@ test('every /v1/admin/* route enforces administrator, undelegated session, and r
   expect(adminRoutes.some(route => route.method === 'GET' && route.url === '/v1/admin/sso/providers/schema')).toBe(true)
   expect(adminRoutes.some(route => route.method === 'GET' && route.url === '/v1/admin/sso/role-rules/:id/matches')).toBe(true)
 
+  for (const url of ['/v1/admin/secret-intake', '/v1/admin/secret-intake/poll', '/v1/admin/secret-intake/cancel']) {
+    expect(adminRoutes.some(route => route.method === 'POST' && route.url === url), url).toBe(true)
+  }
+
   for (const forbidden of ['backup', 'restore', 'rotate-key', 'recover-admin']) {
     expect(registeredRoutes.some(route => route.url.includes(forbidden)), forbidden).toBe(false)
   }
@@ -132,4 +136,15 @@ test('every /v1/admin/* route enforces administrator, undelegated session, and r
     })
     expect([ticketlessRes.statusCode, ticketlessRes.json().error.code], `ticketless ${route.method} ${route.url}`).toEqual([401, 'REAUTH_REQUIRED'])
   }
+})
+
+test('the browser secret intake routes require a signed-in browser and a CSRF token', async () => {
+  expect(registeredRoutes.filter(route => route.url === '/admin/secret-intake').map(route => route.method).sort()).toEqual(['GET', 'POST'])
+
+  const page = await app.inject({ url: '/admin/secret-intake?code=AAAA-AAAA', headers: { authorization: `Bearer ${adminToken}` } })
+  expect([page.statusCode, page.headers.location]).toEqual([303, `/login?returnTo=${encodeURIComponent('/admin/secret-intake?code=AAAA-AAAA')}`])
+
+  const submitted = await app.inject({ method: 'POST', url: '/admin/secret-intake', headers: { authorization: `Bearer ${adminToken}` }, payload: { code: 'AAAA-AAAA' } })
+  expect(submitted.statusCode).toBe(403)
+  expect(submitted.body).toContain('form token or request origin is invalid')
 })

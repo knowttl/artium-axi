@@ -58,7 +58,7 @@ export type AuditEvent = Context & (
   | { event: 'device-approve' | 'device-deny'; outcome: Outcome; requestingAddress: string }
   | { event: 'sign-out'; outcome: Outcome; action?: string; targetId?: string }
   | ({ event: 'credential-test' | 'health-check'; outcome: Outcome; action?: string } & TestEv)
-  | { event: 'admin-change'; outcome: Outcome; action: string; targetId: string; subject?: string; settingsChanges?: SettingChange[] }
+  | { event: 'admin-change'; outcome: Outcome; action: string; targetId: string; subject?: string; settingsChanges?: SettingChange[]; requestingAddress?: string }
   | { event: 'tool-write-access'; outcome: Outcome; enabled: boolean; allowDeletes?: boolean; allowSecurityAdministration?: boolean; operations: string[]; unsupportedOperationCount: number }
   | { event: 'invite-create' | 'invite-resend' | 'invite-revoke'; outcome: Outcome; targetId: string }
   | { event: 'invite-claim' | 'identity-link'; outcome: Outcome; targetId: string; providerId: string; subject: string }
@@ -83,7 +83,7 @@ function serializeArgs(e: AuditEvent): string | null {
     case 'run-start': return JSON.stringify(redactArguments(e.args, e.sensitive))
     case 'tool-write-access': return JSON.stringify({ enabled: e.enabled, operations: e.operations, ...(e.allowDeletes !== undefined ? { allowDeletes: e.allowDeletes } : {}), ...(e.allowSecurityAdministration !== undefined ? { allowSecurityAdministration: e.allowSecurityAdministration } : {}), unsupportedOperationCount: e.unsupportedOperationCount })
     case 'role-sync': return JSON.stringify({ added: e.added, removed: e.removed })
-    case 'admin-change': return e.settingsChanges?.length ? JSON.stringify({ settings: e.settingsChanges }) : null
+    case 'admin-change': return e.settingsChanges?.length ? JSON.stringify({ settings: e.settingsChanges }) : e.requestingAddress ? JSON.stringify({ requestingAddress: e.requestingAddress }) : null
     case 'device-approve': case 'device-deny': return JSON.stringify({ requestingAddress: e.requestingAddress })
     default: return null
   }

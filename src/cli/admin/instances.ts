@@ -6,6 +6,7 @@ import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
+import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput } from './fields.js'
 import { computeChanges, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 
@@ -144,18 +145,20 @@ export async function adminInstancesCommand(
     const parsed = parseCommandArgs(rest, {
       flags: {
         ...credentialInputFlags,
+        ...browserIntakeFlag,
         '--description': 'string',
         '--dry-run': 'boolean',
       },
       minPositionals: 2,
       maxPositionals: 2,
-      usage: 'artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--dry-run] [--json]',
+      usage: 'artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
     parseOfflineNonSecretInput(parsed)
     const dryRun = parsed.booleans.has('--dry-run')
+    const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
     const schema = await readToolSchema(client, headers, tool)
@@ -171,19 +174,21 @@ export async function adminInstancesCommand(
         action: 'instances.create',
         target: `${tool}/${name}`,
         changes,
-        next: `artium-axi admin instances create ${tool} ${name}`,
+        next: `artium-axi admin instances create ${tool} ${name}${browser ? ' --browser-secret-intake' : ''}`,
         json: parsed.json,
       })
       return
     }
     const adminTool = await readTool(client, headers, tool)
     const created = adminInstanceRoutes.create.response.parse(
-      await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances`, 'POST', {
-        name,
-        description,
-        value: assembled.payload,
-        expectedToolRevision: adminTool.revision,
-      }, undefined, headers),
+      browser
+        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'tool-instance-create', tool, name }, nonSecretFields: assembled.nonSecretFields, description, expectedToolRevision: adminTool.revision })
+        : await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances`, 'POST', {
+          name,
+          description,
+          value: assembled.payload,
+          expectedToolRevision: adminTool.revision,
+        }, undefined, headers),
     )
     emitStructured(guard, {
       status: 'created',
@@ -275,19 +280,21 @@ export async function adminInstancesCommand(
     const parsed = parseCommandArgs(rest, {
       flags: {
         ...credentialInputFlags,
+        ...browserIntakeFlag,
         '--replace': 'boolean',
         '--dry-run': 'boolean',
       },
       minPositionals: 2,
       maxPositionals: 2,
-      usage: 'artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--dry-run] [--json]',
+      usage: 'artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
     parseOfflineNonSecretInput(parsed)
     const replace = parsed.booleans.has('--replace')
     const dryRun = parsed.booleans.has('--dry-run')
+    const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()
     const [schema, current] = await Promise.all([
       readToolSchema(client, headers, tool),
@@ -312,7 +319,7 @@ export async function adminInstancesCommand(
         action: replace ? 'instances.credential.replace' : 'instances.credential.save',
         target: `${tool}/${name}`,
         changes,
-        next: `artium-axi admin instances credential ${tool} ${name}${replace ? ' --replace' : ''}`,
+        next: `artium-axi admin instances credential ${tool} ${name}${replace ? ' --replace' : ''}${browser ? ' --browser-secret-intake' : ''}`,
         json: parsed.json,
       })
       return
@@ -320,12 +327,14 @@ export async function adminInstancesCommand(
     const adminTool = await readTool(client, headers, tool)
     const method = replace ? 'PUT' : 'PATCH'
     const updated = adminInstanceRoutes.save.response.parse(
-      await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances/${encodeURIComponent(name)}/credential`, method, {
-        expectedId: current.id,
-        expectedRevision: current.revision,
-        expectedToolRevision: adminTool.revision,
-        value: payloadValue,
-      }, undefined, headers),
+      browser
+        ? await browserSecretIntake(client, headers, guard, { target: { kind: replace ? 'tool-instance-replace' : 'tool-instance-save', tool, name }, nonSecretFields: mergedNonSecrets, expectedId: current.id, expectedRevision: current.revision, expectedToolRevision: adminTool.revision })
+        : await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances/${encodeURIComponent(name)}/credential`, method, {
+          expectedId: current.id,
+          expectedRevision: current.revision,
+          expectedToolRevision: adminTool.revision,
+          value: payloadValue,
+        }, undefined, headers),
     )
     emitStructured(guard, {
       status: replace ? 'replaced' : 'saved',

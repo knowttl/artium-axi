@@ -1,6 +1,6 @@
 import { attrs, html, type HtmlPart, type RawHtml } from './html.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth, type ReauthState } from './reauth.js'
-import { banner, btn, hid, icon, metaList, sheetTriggerAttrs, textInput, themeSwitch, timeEl, type IconName, type ThemeMode, type ThemeSwitchProps } from './ui.js'
+import { banner, btn, hid, icon, metaList, sheetTriggerAttrs, textArea, textInput, themeSwitch, timeEl, type IconName, type ThemeMode, type ThemeSwitchProps } from './ui.js'
 export { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth, type ReauthState }
 
 export function reauthPill(remainingMs: number): RawHtml {
@@ -57,7 +57,7 @@ export function renderFrame({ title, description, actions, crumbs, brand, naviga
 }
 
 export interface AuthButton { label: string, tone: 'primary' | 'secondary' | 'ghost' | 'destructive', href?: string, name?: string, value?: string, marker?: string, back?: true }
-export interface AuthField { id: string, name: string, label: string, type: 'text' | 'password', autoComplete: string, hint?: string, maxLength?: number, mono?: true }
+export interface AuthField { id: string, name: string, label: string, type: 'text' | 'password' | 'textarea', autoComplete: string, hint?: string, maxLength?: number, mono?: true, optional?: true }
 export type AuthBlock =
   | { kind: 'text', parts: (string | { code: string })[], hint?: true }
   | { kind: 'divider', label: string }
@@ -83,7 +83,9 @@ function renderAuthBlock(b: AuthBlock): RawHtml {
     case 'buttons': return html`<div class="${b.row ? 'row gap-2' : 'stack gap-2'}">${b.buttons.map(({ label, tone, href, name, value, marker, back }) => back
       ? btn({ label, variant: tone, fullWidth: true, type: 'button', hidden: true, attrs: { 'data-history-back': '' } })
       : btn({ label, variant: tone, fullWidth: true, href, name, value, type: href ? undefined : 'submit', attrs: marker ? { [marker]: '' } : undefined }))}</div>`
-    case 'form': return html`<form method="${b.post ? 'post' : 'get'}" action="${b.action}"><div class="stack gap-3">${b.post ? hid('_csrf', b.post.csrf) : ''}${Object.entries(b.post?.hidden ?? {}).map(([k, v]) => hid(k, v))}${b.fields.map(f => textInput({ label: f.label, id: f.id, name: f.name, type: f.type, autoComplete: f.autoComplete, description: f.hint, controlClassName: f.mono ? 'mono' : undefined, required: true, maxLength: f.maxLength }))}${b.blocks.map(renderAuthBlock)}</div></form>`
+    case 'form': return html`<form method="${b.post ? 'post' : 'get'}" action="${b.action}"><div class="stack gap-3">${b.post ? hid('_csrf', b.post.csrf) : ''}${Object.entries(b.post?.hidden ?? {}).map(([k, v]) => hid(k, v))}${b.fields.map(f => f.type === 'textarea'
+      ? textArea({ label: f.label, id: f.id, name: f.name, rows: 8, autoComplete: f.autoComplete, spellCheck: false, description: f.hint, controlClassName: 'mono', required: !f.optional, maxLength: f.maxLength })
+      : textInput({ label: f.label, id: f.id, name: f.name, type: f.type, autoComplete: f.autoComplete, description: f.hint, controlClassName: f.mono ? 'mono' : undefined, required: !f.optional, maxLength: f.maxLength }))}${b.blocks.map(renderAuthBlock)}</div></form>`
   }
 }
 

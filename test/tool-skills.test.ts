@@ -106,7 +106,12 @@ test('admin skill documents supported CLI flags and safe secret intake', async (
   execFileSync(process.execPath, ['scripts/build-cli.mjs', bundle])
   const cases: [string[], string[]][] = [
     [['admin', 'reauth'], ['--status', '--clear', '--prompt-secrets']],
-    [['admin', 'instances', 'create'], ['--dry-run', '--secret-file']],
+    [['admin', 'instances', 'create'], ['--dry-run', '--secret-file', '--browser-secret-intake']],
+    [['admin', 'instances', 'credential'], ['--browser-secret-intake']],
+    [['admin', 'sso', 'providers', 'credential'], ['--browser-secret-intake']],
+    [['admin', 'ssh', 'credentials', 'save'], ['--browser-secret-intake']],
+    [['admin', 'users', 'create'], ['--browser-secret-intake']],
+    [['admin', 'users', 'reset-password'], ['--browser-secret-intake']],
     [['admin', 'tools', 'schema'], []],
     [['admin', 'instances', 'test'], []],
     [['whoami'], []],
@@ -117,6 +122,6 @@ test('admin skill documents supported CLI flags and safe secret intake', async (
     for (const flag of flags) expect(help).toContain(flag)
   }
   rmSync(directory, { recursive: true, force: true })
-  expect([...new Set(skill.match(/--[a-z][a-z-]*/g))].sort()).toEqual(['--clear', '--dry-run', '--prompt-secrets', '--secret-file', '--status'])
+  expect([...new Set(skill.match(/--[a-z][a-z-]*/g))].sort()).toEqual(['--browser-secret-intake', '--clear', '--dry-run', '--prompt-secrets', '--secret-file', '--status'])
   expect(skill).not.toMatch(/(?:--(?:password|secret|token)(?:=|\s+)(?!<)|(?:echo|printf)\s+[^\n]*(?:password|secret|token)|(?:send|paste|put) (?:the )?(?:secret|password|token) (?:in|into) (?:chat|argv))/i)
 })

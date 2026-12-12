@@ -125,6 +125,7 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | `/admin/settings/sign-in/:id` | Provider Setup checklist, Credential, Role rules and Settings tabs, and the Enable sign-in control. |
 | `/admin/settings/sign-in/:id/matches/:ruleId` | Who matches a role rule, from saved sign-in claims. |
 | `/device` | Approve or deny a CLI sign-in or identity confirmation code. |
+| `/admin/secret-intake` | Enter the secrets an administrator's CLI requested with `--browser-secret-intake`; see [Browser secret intake](#browser-secret-intake). |
 
 The filter fields on People, Audit and Tools require JavaScript.
 Changing a dropdown applies the current filters automatically once the fields are enabled.
@@ -330,6 +331,21 @@ New check times are shown in your browser's locale and time zone.
 For failed tests, follow the [credential diagnostic guidance](runbook.md#scripted-administrator-sessions) and the [error reference](errors.md).
 Graph tests read at most one user through `entra user list --limit 1`.
 For a new installation, follow [Graph credential setup](tool-credentials.md#microsoft-graph), verify the required permissions against your intended operations and obtain maintainer approval before enabling Graph on a running installation.
+
+### Browser secret intake
+
+`artium-axi admin` commands run with `--browser-secret-intake` print a URL and an eight-character code.
+Open the URL, sign in as the same administrator who ran the command, confirm your identity if asked, check the operation, target and requesting IP address, and submit the secrets.
+The values go directly to the server, are stored by the same routes the other administration pages use, and are never returned to the CLI.
+Never enter a secret for a code someone sent you.
+
+An intake lasts five minutes and can be submitted once.
+A rejected value keeps the intake open for up to five attempts.
+A change to the record after the command ran fails the intake and saves nothing.
+Pending intakes are held in memory, so a server restart discards them and the CLI reports that the intake expired.
+Run the command again to start a new one.
+Another user who opens the code is refused and audited.
+Creating intakes and entering codes are rate limited per IP address, and the server holds at most 50 pending intakes.
 
 ### Key Vaults
 
