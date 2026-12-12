@@ -89,6 +89,7 @@ test('every /v1/admin/* route enforces administrator, undelegated session, and r
   const adminRoutes = registeredRoutes.filter(route => route.url.startsWith('/v1/admin/'))
   expect(adminRoutes.length).toBeGreaterThan(20)
   expect(adminRoutes.some(route => route.method === 'GET' && route.url === '/v1/admin/overview')).toBe(true)
+  expect(adminRoutes.some(route => route.method === 'GET' && route.url === '/v1/admin/tools/:tool/schema')).toBe(true)
 
   for (const forbidden of ['backup', 'restore', 'rotate-key', 'recover-admin']) {
     expect(registeredRoutes.some(route => route.url.includes(forbidden)), forbidden).toBe(false)
