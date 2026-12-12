@@ -69,3 +69,37 @@ test('parseCommandArgs rejects unknown flags, duplicate flags, and inline secret
   expect(() => parseCommandArgs([`--password=${canary}`], { flags: {}, usage: 'test' })).toThrowError(ArtiumError)
   expect(() => parseCommandArgs(['--name', 'a', '--name', 'b'], { flags: { '--name': 'string' }, usage: 'test' })).toThrowError(ArtiumError)
 })
+
+test('parseCommandArgs rejects following flag tokens for string and repeatable options while allowing --flag=value', () => {
+  for (const [argv, flags] of [
+    [['--q', '--bogus'], { '--q': 'string' as const }],
+    [['--q', '-x'], { '--q': 'string' as const }],
+    [['--q', '--json'], { '--q': 'string' as const }],
+    [['--add', '--bogus'], { '--add': 'repeatable' as const }],
+    [['--add', '--json'], { '--add': 'repeatable' as const }],
+    [['--q='], { '--q': 'string' as const }],
+    [['--add='], { '--add': 'repeatable' as const }],
+  ] as const) {
+    let caught: unknown
+    try {
+      parseCommandArgs(argv, { flags, usage: 'artium-axi admin test' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught, argv.join(' ')).toBeInstanceOf(ArtiumError)
+    const err = caught as ArtiumError
+    expect(err.code, argv.join(' ')).toBe('INVALID_INPUT')
+    expect(errors[err.code].exitCode, argv.join(' ')).toBe(2)
+    expect(err.next, argv.join(' ')).toContain('Valid flags:')
+    for (const flag of Object.keys(flags)) {
+      expect(err.next, argv.join(' ')).toContain(flag)
+    }
+  }
+
+  const parsed = parseCommandArgs(
+    ['--q=--bogus', '--add=--custom-one', '--add=-custom-two'],
+    { flags: { '--q': 'string', '--add': 'repeatable' }, usage: 'artium-axi admin test' },
+  )
+  expect(parsed.strings.get('--q')).toBe('--bogus')
+  expect(parsed.repeatables.get('--add')).toEqual(['--custom-one', '-custom-two'])
+})

@@ -163,3 +163,27 @@ test('group --help rejects trailing unknown flags and extra arguments with exit 
 
   expect(requestCount).toBe(0)
 })
+
+test('admin subcommands reject missing flag values followed by another flag offline with empty config', async () => {
+  const emptyConfig = mkdtempSync(join(tmpdir(), 'artium-empty-config-'))
+  try {
+    const emptyEnv: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: emptyConfig }
+    for (const argv of [
+      ['users', 'list', '--q', '--bogus'],
+      ['users', 'roles', 'alice', '--add', '--bogus'],
+      ['reauth', '--password-file', '--bogus'],
+    ]) {
+      let caught: unknown
+      try { await adminCommand(argv, () => {}, undefined, emptyEnv) }
+      catch (error) { caught = error }
+      expect(caught, argv.join(' ')).toBeInstanceOf(ArtiumError)
+      const err = caught as ArtiumError
+      expect(err.code, argv.join(' ')).toBe('INVALID_INPUT')
+      expect(errors[err.code].exitCode, argv.join(' ')).toBe(2)
+      expect(err.next, argv.join(' ')).toContain('Valid flags:')
+    }
+  } finally {
+    rmSync(emptyConfig, { recursive: true, force: true })
+  }
+  expect(requestCount).toBe(0)
+})
