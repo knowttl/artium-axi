@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -31,20 +31,23 @@ async function createHarness(t) {
   writeFileSync(path('volume', 'artium.db'), 'synthetic settings')
   for (const command of ['docker', 'gh']) {
     writeFileSync(path('bin', command), `#!/bin/sh
-nl='
-'
+rs=$(printf '\\036')
 res=$(printf '%s\\0' '${command}' "$@" | curl -sS --data-binary @- "$FAKE_URL/exec")
-case "$res" in
-  *"$nl"*) code=\${res%%"$nl"*}; printf '%s' "\${res#*"$nl"}" ;;
-  *) code=$res ;;
-esac
+code=\${res%%"$rs"*}
+rest=\${res#*"$rs"}
+out=\${rest%%"$rs"*}
+err=\${rest#*"$rs"}
+[ -n "$out" ] && printf '%s' "$out"
+[ -n "$err" ] && printf '%s' "$err" >&2
 exit "\${code:-1}"
 `)
     chmodSync(path('bin', command), 0o755)
   }
+  writeFileSync(path('key'), Buffer.alloc(32, 0x42), { mode: 0o644 })
   const world = {
     releases: [2], unrecorded: new Set(), running: oldRef, volume: 'data', schemas: new Map([['data', 1]]),
     backups: new Map(), container: true, up: true, migrates: false, faults: new Set(), startFails: false, calls: [],
+    groups: [], keyGroup: null, stderrByFault: new Map(),
   }
 
   function override() {
@@ -58,15 +61,34 @@ exit "\${code:-1}"
   const serving = () => world.container && world.up && world.schemas.get(world.volume) <= supportedSchema() &&
     !(world.faults.has('health') && world.running !== oldRef)
 
+  function addedGroups(args) {
+    const groups = []
+    for (let i = 0; i < args.length - 1; i += 1) {
+      if (args[i] === '--group-add') groups.push(args[i + 1])
+    }
+    return groups
+  }
+
+  function canReadKey(args) {
+    if (!world.keyGroup) return true
+    const mode = statSync(path('key')).mode & 0o777
+    if ((mode & 0o004) !== 0) return true
+    return (mode & 0o040) !== 0 && addedGroups(args).includes(world.keyGroup)
+  }
+
   function oneShot(args) {
     if (args.includes('chmod')) return {}
     const backup = basename(args.at(-1))
     if (args.includes('restore')) {
-      if (world.faults.has('restore')) return { status: 1 }
+      if (world.faults.has('restore')) return { status: 1, stderr: world.stderrByFault.get('restore') }
+      if (!canReadKey(args)) return { status: 1, stderr: "Error: EACCES: permission denied, open '/run/secrets/artium_master_key'\n" }
+      readFileSync(path('key'))
       world.schemas.set(mountedVolume(args), world.backups.get(backup))
       return {}
     }
-    if (world.faults.has('backup')) return { status: 1 }
+    if (world.faults.has('backup')) return { status: 1, stderr: world.stderrByFault.get('backup') }
+    if (!canReadKey(args)) return { status: 1, stderr: "Error: EACCES: permission denied, open '/run/secrets/artium_master_key'\n" }
+    readFileSync(path('key'))
     world.backups.set(backup, world.schemas.get(world.volume))
     writeFileSync(path('backups', backup), `${world.up ? 'live' : 'stopped'}:${readFileSync(path('volume', 'artium.db'), 'utf8')}`)
     return { stdout: 'backup:\n  status: completed\n  key_id: "0123abcd"\n' }
@@ -90,6 +112,7 @@ exit "\${code:-1}"
     if (first === 'inspect') {
       if (!world.container) return { status: 1 }
       if (args[2] === '{{.Config.Image}}') return { stdout: world.running }
+      if (args[2] === '{{json .HostConfig.GroupAdd}}') return { stdout: world.groups.length ? JSON.stringify(world.groups) : 'null' }
       if (args[2] === '{{json .Mounts}}') {
         return { stdout: JSON.stringify([{ Type: 'volume', Name: world.volume, Destination: '/data' },
           { Type: 'bind', Source: path('key'), Destination: '/run/secrets/artium_master_key' }]) }
@@ -104,7 +127,7 @@ exit "\${code:-1}"
         'org.opencontainers.image.source': `https://github.com/${repository}`, 'org.opencontainers.image.revision': commitOf(patch) }) }
     }
     if (first === 'buildx') return { stdout: `${digestOf(patchOf(args[3].split(':v')[1]))}\n` }
-    if (first === 'pull') return {}
+    if (first === 'pull') return world.faults.has('pull') ? { status: 1, stderr: world.stderrByFault.get('pull') } : {}
     if (first === 'volume' && second === 'create') { world.schemas.set(args[2], 0); return { stdout: args[2] } }
     if (first === 'run') return oneShot(args)
     return { status: 64 }
@@ -132,8 +155,8 @@ exit "\${code:-1}"
         hold.reached()
         await hold.released
       }
-      if (body.endsWith('\0')) return send(200, `${result.status ?? 0}\n${result.stdout ?? ''}`)
-      return send(200, { status: result.status ?? 0, stdout: result.stdout ?? '' })
+      if (body.endsWith('\0')) return send(200, `${result.status ?? 0}\x1e${result.stdout ?? ''}\x1e${result.stderr ?? ''}`)
+      return send(200, { status: result.status ?? 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '' })
     }
     if (pathname === '/api/releases/latest') return send(200, releaseOf(world.releases.at(-1)))
     if (pathname === '/api/releases') return send(200, [...world.releases].reverse().map(releaseOf))
@@ -506,5 +529,130 @@ describe('host-update', { concurrency: true }, () => {
       ['gh', 'attestation', 'verify', '--help'],
       ['gh', 'auth', 'status', '--hostname', 'github.com'],
     ])
+  })
+
+  test('backup one-shot keeps the service container supplementary groups to read a group-only key', opts, async t => {
+    const { path, world, exitStatus, events, backups } = await createHarness(t)
+    chmodSync(path('key'), 0o640)
+    world.groups = ['999', '10002']
+    world.keyGroup = '999'
+
+    assert.equal(await exitStatus(), 0)
+    assert.equal(world.running, newRef)
+    assert.equal(backups().length, 1)
+    assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', result: 'deployed', key_id: '0123abcd' })
+    const backup = world.calls.find(call => call[0] === 'docker' && call[1] === 'run')
+    assert.ok(backup)
+    assert.match(backup.join(' '), /--user 10001/)
+    assert.match(backup.join(' '), /--group-add 999/)
+    assert.match(backup.join(' '), /--group-add 10002/)
+  })
+
+  test('rollback and crash recovery one-shots keep the service container user and supplementary groups', opts, async t => {
+    const { path, world, exitStatus, events } = await createHarness(t)
+    chmodSync(path('key'), 0o640)
+    world.groups = ['999', '10002']
+    world.keyGroup = '999'
+    world.migrates = true
+    world.faults.add('version')
+
+    assert.equal(await exitStatus(), 1)
+    assert.equal(world.running, oldRef)
+    assert.equal(world.schemas.get(world.volume), 1)
+    assert.partialDeepStrictEqual(events()[0], { result: 'rolled_back', restored_volume: world.volume })
+    const oneShots = world.calls.filter(call => call[0] === 'docker' && call[1] === 'run')
+    assert.equal(oneShots.length, 3)
+    for (const call of oneShots) {
+      assert.match(call.join(' '), /--user 10001/)
+      assert.match(call.join(' '), /--group-add 999/)
+      assert.match(call.join(' '), /--group-add 10002/)
+    }
+  })
+
+  test('interrupted run recovery keeps supplementary groups for restore', opts, async t => {
+    const { path, world, exitStatus, killAt, events } = await createHarness(t)
+    chmodSync(path('key'), 0o640)
+    world.groups = ['999']
+    world.keyGroup = '999'
+    world.migrates = true
+    world.faults.add('health')
+    await killAt('compose up')
+
+    assert.equal(await exitStatus(), 1)
+    assert.equal(world.running, oldRef)
+    assert.equal(world.schemas.get(world.volume), 1)
+    assert.partialDeepStrictEqual(events()[0], { result: 'rolled_back', restored_volume: world.volume })
+  })
+
+  test('a failed docker step records a redacted stderr tail in deploy.jsonl and retries cleanly', opts, async t => {
+    const { world, exitStatus, events, notified } = await createHarness(t)
+    world.faults.add('backup')
+    world.stderrByFault.set('backup', [
+      'earlier line outside tail 1',
+      'earlier line outside tail 2',
+      'earlier line outside tail 3',
+      '-----BEGIN PRIVATE KEY-----',
+      'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7',
+      '-----END PRIVATE KEY-----',
+      'ARTIUM_AXI_MASTER_KEY=synthetic-master-key-env-secret',
+      'Authorization: Bearer ghp_1234567890abcdefghijklmnopqrstuvwxyz',
+      'key material k7X9pQ2mR5vW8yZ1bN4cF6hJ0lM3nP7qS9tV2wX5yZ8= rejected',
+      "Error: EACCES: permission denied, open '/run/secrets/artium_master_key'",
+    ].join('\n') + '\n')
+
+    assert.equal(await exitStatus(), 1)
+    assert.equal(world.running, oldRef)
+    assert.equal(world.up, true)
+    assert.equal(events()[0].result, 'failed')
+    const cause = events()[0].cause
+    assert.match(cause, /^backup failed with exit status 1: /)
+    assert.ok(cause.includes("EACCES: permission denied, open '/run/secrets/artium_master_key'"), cause)
+    assert.ok(cause.includes('[redacted]'), cause)
+    assert.ok(!cause.includes('earlier line outside tail 1'), cause)
+    assert.ok(!cause.includes('MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7'), cause)
+    assert.ok(!cause.includes('synthetic-master-key-env-secret'), cause)
+    assert.ok(!cause.includes('ghp_1234567890abcdefghijklmnopqrstuvwxyz'), cause)
+    assert.ok(!cause.includes('k7X9pQ2mR5vW8yZ1bN4cF6hJ0lM3nP7qS9tV2wX5yZ8='), cause)
+    assert.deepEqual(notified(), [cause])
+
+    world.faults.clear()
+    world.stderrByFault.clear()
+    assert.equal(await exitStatus(), 0)
+    assert.equal(world.running, newRef)
+  })
+
+  test('any failed docker step includes its redacted stderr tail in deploy.jsonl', opts, async t => {
+    const { world, exitStatus, events } = await createHarness(t)
+    world.faults.add('pull')
+    world.stderrByFault.set('pull', 'Error response from daemon: Get "https://ops:registrysecret99@ghcr.io/v2/": unauthorized\n')
+
+    assert.equal(await exitStatus(), 1)
+    assert.equal(events()[0].result, 'failed')
+    const cause = events()[0].cause
+    assert.match(cause, /^image pull failed with exit status 1: /)
+    assert.ok(cause.includes('unauthorized'), cause)
+    assert.ok(cause.includes('[redacted]'), cause)
+    assert.ok(!cause.includes('registrysecret99'), cause)
+  })
+
+  test('JSON credentials in docker stderr are redacted before logging and notifying', opts, async t => {
+    const { world, exitStatus, events, notified } = await createHarness(t)
+    world.faults.add('pull')
+    world.stderrByFault.set('pull', [
+      'registry error: {"user":"ops","password":"json-secret-password","access_token":"json-access-token","auth":"dXNlcjpwYXNz"}',
+      "registry detail: {'client_secret': 'single-quoted-secret'}",
+      'wrapped error: "{\\"registry_password\\":\\"escaped-json-secret\\"}"',
+    ].join('\n') + '\n')
+
+    assert.equal(await exitStatus(), 1)
+    assert.equal(events()[0].result, 'failed')
+    const cause = events()[0].cause
+    assert.match(cause, /^image pull failed with exit status 1: /)
+    assert.ok(cause.includes('registry error:'), cause)
+    assert.ok(cause.includes('[redacted]'), cause)
+    for (const secret of ['json-secret-password', 'json-access-token', 'dXNlcjpwYXNz', 'single-quoted-secret', 'escaped-json-secret']) {
+      assert.ok(!cause.includes(secret), cause)
+    }
+    assert.deepEqual(notified(), [cause])
   })
 })
