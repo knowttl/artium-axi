@@ -135,8 +135,12 @@ test('alert downloads select the monitored networks', async () => {
 
 test.each([
   { name: 'a grant for the other download command', exports: { ...policy, grants: { [user]: ['CLI-020'] } }, input: download, status: 403, code: 'TOOL_NOT_GRANTED' },
+  { name: 'a record limit above the ceiling', exports: { ...policy, maxRecords: 50 }, input: download, status: 400, code: 'INVALID_INPUT' },
+  { name: 'a byte limit above the ceiling', exports: { ...policy, maxBytes: 1024 }, input: download, status: 400, code: 'INVALID_INPUT' },
   { name: 'a credit budget above the ceiling', exports: { ...policy, maxQueryCredits: 1 }, input: download, status: 400, code: 'INVALID_INPUT' },
+  { name: 'a request bound above the ceiling', exports: { ...policy, maxRequests: 5 }, input: download, status: 400, code: 'INVALID_INPUT' },
   { name: 'a credit budget below the limit minimum', exports: policy, input: { ...download, limit: 500, queryCreditBudget: 2 }, status: 400, code: 'INVALID_INPUT' },
+  { name: 'a request bound below the minimum', exports: policy, input: { ...download, maxRequests: 2 }, status: 400, code: 'INVALID_INPUT' },
   { name: 'a destination override', exports: policy, input: { ...download, filename: '/tmp/export' }, status: 400, code: 'INVALID_INPUT' },
 ])('preview refuses $name before any native call', async ({ exports, input, status, code }) => {
   await exportFixture(async ({ post, exportRoot }) => {

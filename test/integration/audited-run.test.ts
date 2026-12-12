@@ -508,8 +508,11 @@ test.each([
     cause: { cause: { code: 'EIO' } }, format: 'json' },
   { failure: 'token revocation', code: 'TOKEN_INVALID', revoke: () => { db.exec('UPDATE tokens SET revoked_at = 1') }, cause: { code: 'TOKEN_INVALID' }, format: 'json' },
   { failure: 'token expiry', code: 'TOKEN_EXPIRED', revoke: () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + tokenDefaults.accessMs) }, cause: { code: 'TOKEN_EXPIRED' }, format: 'toon' },
+  { failure: 'tool revocation', code: 'TOOL_DISABLED', revoke: () => { db.exec("UPDATE tools SET enabled = 0 WHERE name = 'technitium-axi'") }, cause: { code: 'TOOL_DISABLED' }, format: 'json' },
   { failure: 'role revocation', code: 'TOOL_NOT_GRANTED', revoke: () => { db.exec("DELETE FROM role_tools WHERE tool = 'technitium-axi'") }, cause: { code: 'TOOL_NOT_GRANTED' }, format: 'json' },
+  { failure: 'user revocation', code: 'USER_DISABLED', revoke: () => { db.exec("UPDATE users SET disabled = 1 WHERE id = 'synthetic-user'") }, cause: { code: 'USER_DISABLED' }, format: 'toon' },
   { failure: 'credential rotation', code: 'NOT_FOUND', revoke: () => { db.exec("UPDATE credentials SET revision = revision + 1 WHERE tool = 'technitium-axi'") }, cause: { code: 'NOT_FOUND' }, format: 'toon' },
+  { failure: 'credential removal', code: 'CREDENTIAL_INVALID', revoke: () => { db.exec("DELETE FROM credentials WHERE tool = 'technitium-axi'") }, cause: { code: 'CREDENTIAL_INVALID' }, format: 'json' },
   { failure: 'reservation invalidation', code: 'NOT_FOUND', revoke: (results: ProtectedResults) => { results.clear() }, cause: { code: 'NOT_FOUND' }, format: 'json' },
 ])(
   'Technitium retains one safe completed outcome after $failure ($format, R4/R5/R6)', async point => {

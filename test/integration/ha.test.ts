@@ -371,8 +371,15 @@ test('dedicated writes keep preview, execute, intent journal and refuse read-onl
     ]
     const samples: { args: string[], files?: { name: string, contentBase64: string }[], outcome: string }[] = [
       { args: ['states', 'set', 'light.synthetic', 'on', '--payload-file', 'payload.json'], files: [jsonUpload({ brightness: 120 })], outcome: 'executed_verified' },
+      { args: ['actions', 'call', 'light.turn_off', '--payload-file', 'payload.json'], files: [jsonUpload({ target: { entity_id: 'light.synthetic' } })], outcome: 'executed_verified' },
       { args: ['events', 'fire', 'synthetic_event', '--payload-file', 'payload.json'], files: [jsonUpload({ source: 'synthetic' })], outcome: 'executed_unverified' },
+      { args: ['automations', 'create', 'new_auto', '--payload-file', 'payload.json'], files: [jsonUpload({ alias: 'New Auto', triggers: [], conditions: [], actions: [] })], outcome: 'executed_verified' },
+      { args: ['scripts', 'create', 'new_script', '--payload-file', 'payload.json'], files: [jsonUpload({ alias: 'New Script', sequence: [] })], outcome: 'executed_verified' },
+      { args: ['scenes', 'create', 'new_scene', '--payload-file', 'payload.json'], files: [jsonUpload({ name: 'New Scene', entities: {} })], outcome: 'executed_verified' },
+      { args: ['registries', 'areas', 'create', '--payload-file', 'payload.json'], files: [jsonUpload({ name: 'New Area' })], outcome: 'executed_verified' },
+      { args: ['helpers', 'create', 'input_boolean', '--payload-file', 'payload.json'], files: [jsonUpload({ name: 'New Flag' })], outcome: 'executed_verified' },
       { args: ['helpers', 'update', 'input_boolean', 'synthetic_flag', '--clear-icon'], outcome: 'executed_verified' },
+      { args: ['dashboards', 'create', '--payload-file', 'payload.json'], files: [jsonUpload({ url_path: 'new-dash', title: 'New Dashboard' })], outcome: 'executed_verified' },
     ]
     const refusedNoGrant = await run(headers, { args: [...samples[0].args, '--execute', '--confirm', '1.0'], files: samples[0].files })
     expect(refusedNoGrant.json().error?.code, refusedNoGrant.body).toBe('FLAG_BLOCKED')

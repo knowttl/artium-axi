@@ -18,9 +18,17 @@ const rule = JSON.stringify({ displayName: 'Reviewed', sequence: 1, isEnabled: t
 const upload = (text = rule): RunnerInput => ({ files: [{ name: 'rule.json', contentBase64: Buffer.from(text).toString('base64') }] })
 const writes = [
   { command: 'mail message tag', flags: ['--ids', 'synthetic-message', '--add', 'Reviewed'], confirm: 'synthetic-message' },
+  { command: 'mail message flag', flags: ['--ids', 'synthetic-message', '--status', 'flagged'], confirm: 'synthetic-message' },
+  { command: 'mail message mark', flags: ['--ids', 'synthetic-message', '--state', 'read'], confirm: 'synthetic-message' },
+  { command: 'mail message move', flags: ['--ids', 'synthetic-message', '--destination', 'archive'], confirm: 'synthetic-message' },
+  { command: 'mail message copy', flags: ['--ids', 'synthetic-message', '--destination', 'archive'], confirm: 'synthetic-message' },
   { command: 'mail message trash', flags: ['--ids', 'synthetic-message'], confirm: 'synthetic-message' },
+  { command: 'mail folder create', flags: ['--name', 'Reviewed'], confirm: 'Reviewed' },
   { command: 'mail folder delete', flags: ['--ids', 'custom-folder'], confirm: 'custom-folder' },
+  { command: 'mail category create', flags: ['--name', 'Reviewed', '--color', 'preset4'], confirm: 'Reviewed' },
   { command: 'mail rule create', flags: ['--file', 'rule.json'], confirm: 'Reviewed', input: upload() },
+  { command: 'mail rule update', flags: ['--ids', 'synthetic-rule', '--file=rule.json'], confirm: 'synthetic-rule', input: upload() },
+  { command: 'mail rule delete', flags: ['--ids', 'synthetic-rule'], confirm: 'synthetic-rule' },
 ]
 
 async function withMail(check: (run: (args: string[], input?: RunnerInput, settings?: object) => Promise<Record<string, any>>,

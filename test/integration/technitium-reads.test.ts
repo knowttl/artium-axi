@@ -95,8 +95,16 @@ async function withTechnitium(check: (fixture: {
 }
 
 test.each([
+  { failure: 'destination', format: 'JSON', flags: ['--json'], parse: JSON.parse },
+  { failure: 'open', format: 'TOON', flags: [], parse: decode },
+  { failure: 'writeFile', format: 'JSON', flags: ['--json'], parse: JSON.parse },
+  { failure: 'sync', format: 'TOON', flags: [], parse: decode },
+  { failure: 'close', format: 'JSON', flags: ['--json'], parse: JSON.parse },
   { failure: 'rename', format: 'JSON', flags: ['--json'], parse: JSON.parse },
   { failure: 'rename', format: 'TOON', flags: [], parse: decode },
+  { failure: 'parent-open', format: 'JSON', flags: ['--json'], parse: JSON.parse },
+  { failure: 'parent-sync', format: 'TOON', flags: [], parse: decode },
+  { failure: 'parent-close', format: 'JSON', flags: ['--json'], parse: JSON.parse },
   { failure: 'journal-close', format: 'JSON', flags: ['--json'], parse: JSON.parse },
 ])(
   'native $failure publication failure retains completed journal recovery ($format, R7)', async item => {
