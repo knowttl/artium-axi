@@ -145,6 +145,16 @@ test('certificatePem secret file creates az-axi instance and derives thumbprintS
   expect(res.stderr).not.toContain('PRIVATE KEY')
 })
 
+test('gh-connect --cancel --dry-run previews cancellation without sending a POST request', async () => {
+  requestCount = 0
+  const cancelId = '00000000-0000-4000-8000-000000000099'
+  const res = await runAdmin(['instances', 'gh-connect', '--cancel', cancelId, '--dry-run'])
+  expect(requestCount).toBe(0)
+  expect(res.stdout).toContain('status: dry-run')
+  expect(res.stdout).toContain('action: instances.gh-connect.cancel')
+  expect(res.stdout).toContain(cancelId)
+})
+
 test('gh-connect supports --dry-run and --cancel and rejects unknown flags offline', async () => {
   const dry = await runAdmin(['instances', 'gh-connect', 'gh-prod', '--origin', 'https://github.com', '--dry-run'])
   expect(dry.stdout).toContain('status: dry-run')
