@@ -144,7 +144,7 @@ function toSecretSpecs(secretFields: readonly ToolSchemaSecretField[]): SecretFi
 }
 
 export async function assembleCredentialInput(
-  schema: ToolSchemaResponse,
+  schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>,
   parsed: ParsedCommandArgs,
   guard: AdminOutputGuard,
   options: {
