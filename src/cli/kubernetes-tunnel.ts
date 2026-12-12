@@ -1,14 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { request as httpsRequest } from 'node:https'
-import { request as httpRequest } from 'node:http'
 import { createServer, type Server, type Socket } from 'node:net'
-import { rootCertificates } from 'node:tls'
 import type { Duplex } from 'node:stream'
 import { encode } from '@toon-format/toon'
 import { ArtiumError } from '../shared/errors.js'
 import { KubernetesTunnelWire, type TunnelFrame } from '../shared/kubernetes-tunnel.js'
-import { DEFAULT_REQUEST_DEADLINE_MS, type Client } from './http.js'
+import { DEFAULT_REQUEST_DEADLINE_MS, httpClientRequest, tlsRootCertificates, type Client } from './http.js'
 import { kubernetesSessionView } from '../shared/kubernetes.js'
 import { cliVersion } from '../shared/version.js'
 import { z } from 'zod'
@@ -20,11 +17,11 @@ export async function openKubernetesTunnel(options: { serverUrl: string, session
   const key = randomBytes(16).toString('base64')
   const expected = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
   const { socket, head } = await new Promise<{ socket: Duplex, head: Buffer }>((resolve, reject) => {
-    const request = (url.protocol === 'https:' ? httpsRequest : httpRequest)(url, {
+    const request = httpClientRequest(url.protocol)(url, {
       headers: { authorization: `Bearer ${options.accessToken}`, connection: 'Upgrade', upgrade: 'websocket',
         'sec-websocket-version': '13', 'sec-websocket-key': key, 'x-artium-cli-version': cliVersion },
       signal: options.signal, rejectUnauthorized: true,
-      ca: options.caFile ? [...rootCertificates, readFileSync(options.caFile, 'utf8')] : undefined,
+      ca: options.caFile ? [...tlsRootCertificates(), readFileSync(options.caFile, 'utf8')] : undefined,
     })
     const deadline = setTimeout(() => request.destroy(new ArtiumError('SERVER_UNAVAILABLE')), 10000)
     request.once('upgrade', (reply, socket, head) => {

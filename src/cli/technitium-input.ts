@@ -1,8 +1,8 @@
 import { constants } from 'node:fs'
 import { open, lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
-import { inputLimits, parseRunRequest } from '../shared/api.js'
-import type { RunInput } from '../shared/api.js'
+import { inputLimits, parseRunRequest } from '../shared/cli-api.js'
+import type { RunInput } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { technitiumInput, technitiumObject, technitiumSecretNames } from '../shared/technitium-input.js'
 import inventory from '../../tools/inventories/technitium-axi.json' with { type: 'json' }
@@ -59,7 +59,7 @@ export async function technitiumToolInput(original: string[]) {
   let nextSecret = 0
   const visit = async (node: unknown, materialize: boolean, key = '', depth = 0): Promise<void> => {
     if (depth > 24) throw new ArtiumError('INVALID_INPUT')
-    if (technitiumSecretNames.has(key)) {
+    if (technitiumSecretNames().has(key)) {
       if (!technitiumObject(node) || Object.keys(node).length !== 1) throw new ArtiumError('FLAG_BLOCKED')
       if (typeof node.env === 'string' && /^TECHNITIUM_INPUT_[A-Z0-9_]+$/.test(node.env)) {
         reserved.add(node.env)

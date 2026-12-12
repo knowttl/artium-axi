@@ -4,7 +4,7 @@ import { encode } from '@toon-format/toon'
 import { ZodError } from 'zod'
 import { deviceStartResponseSchema, meResponseSchema, reauthResponseSchema, ssoReauthResponseSchema,
   transferExecuteSchema, transferLimits, transferPrepareSchema, transferPreviewSchema, transferRoutesFor,
-  transferTool, transferStatusSchema, transferWarningFor } from '../shared/api.js'
+  transferTool, transferStatusSchema, transferWarningFor } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { artifactDestination, assertArtifactPlatform } from './artifact-save.js'
 import { Client } from './http.js'

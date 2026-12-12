@@ -1,8 +1,8 @@
 import { fstatSync, writeSync } from 'node:fs'
 import { Socket } from 'node:net'
 import { z } from 'zod'
-import { loginResponseSchema } from '../shared/api.js'
-import type { LoginResponse } from '../shared/api.js'
+import { loginResponseSchema } from '../shared/cli-api.js'
+import type { LoginResponse } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { SecretScanner } from '../server/runner/scan.js'
 

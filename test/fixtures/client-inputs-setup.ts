@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { build } from 'esbuild'
 import type { TestProject } from 'vitest/node'
 
 export default async function setup(project: TestProject) {
@@ -19,15 +18,7 @@ export default async function setup(project: TestProject) {
     const bundle = join(staging, 'bin/artium-axi.mjs')
     const tarball = join(directory, packed.filename)
     const commands = join(directory, 'artium-axi-commands.mjs')
-    await build({
-      entryPoints: ['src/cli/commands.ts'],
-      outfile: commands,
-      bundle: true,
-      platform: 'node',
-      format: 'esm',
-      target: 'node24.11',
-      loader: { '.md': 'text' },
-    })
+    execFileSync(process.execPath, ['scripts/build-cli.mjs', '--entry', 'src/cli/commands.ts', commands], { stdio: 'inherit' })
     chmodSync(bundle, 0o444)
     chmodSync(tarball, 0o444)
     chmodSync(commands, 0o444)

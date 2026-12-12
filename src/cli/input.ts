@@ -5,8 +5,8 @@ import type { Readable } from 'node:stream'
 import az from '../../tools/inventories/az-axi.json' with { type: 'json' }
 import awx from '../../tools/inventories/awx-axi.json' with { type: 'json' }
 import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
-import { inputLimits, parseRunRequest } from '../shared/api.js'
-import type { RunInput } from '../shared/api.js'
+import { inputLimits, parseRunRequest } from '../shared/cli-api.js'
+import type { RunInput } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, hasHaHelpOption, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
 import { technitiumToolInput } from './technitium-input.js'
