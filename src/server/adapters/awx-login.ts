@@ -6,133 +6,55 @@ import { SecretScanner } from '../runner/scan.js'
 import type { CredentialTrust } from '../store/trusted-certificates.js'
 import { isCanonicalHttpsOrigin } from './credential-input.js'
 
-// Same token request as awx-axi auth login. The password exists only for this call.
-const tokenRequest = { description: 'awx-axi', scope: 'write' }
+const entered = (v: unknown) => typeof v === 'string' ? v.length > 0 : v !== undefined && v !== null
+export const awxPasswordRequested = (v: Record<string, unknown>) => v.signIn === 'password' || entered(v.username) || entered(v.password)
+const withoutSignIn = ({ signIn: _, username: __, password: ___, ...rest }: Record<string, unknown>) => rest
 
-function entered(value: unknown): boolean {
-  if (typeof value === 'string') return value.length > 0
-  return value !== undefined && value !== null
+function failure(code: ErrorCode, msg: string, next: string, secrets: readonly string[], diag?: Diagnostic): ArtiumError {
+  const known = secrets.filter(s => s.length > 0), detail = diag ? safeDiagnostic(diag, known) : undefined
+  if (known.length && new SecretScanner(known).scan('stderr', Buffer.from(`${msg}\n${next}\n${detail ? JSON.stringify(detail) : ''}`))) return new ArtiumError(code)
+  const err = new ArtiumError(code, msg, next); if (detail) err.diagnostic = detail; return err
 }
 
-export function awxPasswordRequested(value: Record<string, unknown>): boolean {
-  return value.signIn === 'password' || entered(value.username) || entered(value.password)
-}
-
-function withoutSignIn(value: Record<string, unknown>): Record<string, unknown> {
-  const next = { ...value }
-  delete next.signIn
-  delete next.username
-  delete next.password
-  return next
-}
-
-function failure(code: ErrorCode, message: string, next: string, secrets: readonly string[], diagnostic?: Diagnostic): ArtiumError {
-  const known = secrets.filter(secret => secret.length > 0)
-  const detail = diagnostic ? safeDiagnostic(diagnostic, known) : undefined
-  const rendered = Buffer.from(`${message}\n${next}\n${detail ? JSON.stringify(detail) : ''}`)
-  if (known.length > 0 && new SecretScanner(known).scan('stderr', rendered)) return new ArtiumError(code)
-  const error = new ArtiumError(code, message, next)
-  if (detail) error.diagnostic = detail
-  return error
-}
-
-function statusFailure(status: number, secrets: readonly string[], host: string): ArtiumError {
-  const diagnostic = { stage: 'token acquisition' as const, ...(host ? { host } : {}) }
-  if (status === 401) return failure('UPSTREAM_AUTH_FAILED',
-    'Controller authentication failed. The credentials may be incorrect or the authentication configuration may not support password sign-in.',
-    'Check the credentials and controller authentication configuration, or paste an existing personal access token.', secrets,
-    { ...diagnostic, message: 'The controller rejected authentication.' })
-  if (status === 403) return failure('UPSTREAM_AUTH_FAILED',
-    'The controller refused to mint a personal access token.',
-    'Check that this account may create tokens, or paste an existing personal access token.', secrets,
-    { ...diagnostic, message: 'The controller refused to mint a personal access token.' })
-  if (status === 400) return failure('INVALID_INPUT',
-    'The controller rejected the token request.',
-    'Check the controller token settings, or paste an existing personal access token.', secrets,
-    { ...diagnostic, message: 'The controller rejected the token request.' })
-  if (status === 502 || status === 503 || status === 504) return failure('UPSTREAM_NETWORK_FAILED',
-    'The controller is not accepting token requests right now.',
-    'Try again later.', secrets,
-    { ...diagnostic, message: 'The controller is not accepting token requests right now.' })
-  return failure('TOOL_FAILED', 'The controller failed to mint a token.', 'Try again later.', secrets,
-    { ...diagnostic, message: 'The controller failed to mint a token.' })
+const statusMap: Record<number, [ErrorCode, string, string, string]> = {
+  401: ['UPSTREAM_AUTH_FAILED', 'Controller authentication failed. The credentials may be incorrect or the authentication configuration may not support password sign-in.', 'Check the credentials and controller authentication configuration, or paste an existing personal access token.', 'The controller rejected authentication.'],
+  403: ['UPSTREAM_AUTH_FAILED', 'The controller refused to mint a personal access token.', 'Check that this account may create tokens, or paste an existing personal access token.', 'The controller refused to mint a personal access token.'],
+  400: ['INVALID_INPUT', 'The controller rejected the token request.', 'Check the controller token settings, or paste an existing personal access token.', 'The controller rejected the token request.'],
 }
 
 function transportFailure(error: unknown, secrets: readonly string[], host: string): ArtiumError {
-  const fields = error as { code?: unknown, cause?: { code?: unknown }, name?: unknown }
-  const code = typeof fields.code === 'string' ? fields.code : typeof fields.cause?.code === 'string' ? fields.cause.code : ''
-  const name = typeof fields.name === 'string' ? fields.name : ''
-  const where = host ? { host } : {}
-  if (code === 'CERTIFICATE_PIN_MISMATCH') return failure('UPSTREAM_TLS_FAILED',
-    certificatePinMismatchMessage, 'Re-inspect the certificate on the tool page.', secrets,
-    { stage: 'TLS', ...where, message: certificatePinMismatchMessage, toolCode: code })
-  if (certificateErrorCodePattern.test(code) || code.startsWith('ERR_TLS_')) return failure('UPSTREAM_TLS_FAILED',
-    'The controller certificate could not be verified.',
-    'Inspect and trust the controller certificate, or paste an existing personal access token.', secrets,
-    { stage: 'TLS', ...where, message: 'TLS certificate verification failed contacting the controller.',
-      ...(code ? { toolCode: code.slice(0, 80) } : {}) })
-  if (name === 'AbortError' || name === 'TimeoutError' || code === 'ABORT_ERR'
-    || /^(?:ECONN|ENOTFOUND|EAI_|ETIMEDOUT|EHOST|ENETUNREACH|EPIPE)/.test(code)) return failure('UPSTREAM_NETWORK_FAILED',
-    'The controller could not be reached.',
-    'Check DNS, routing and firewall rules, then try again.', secrets,
-    { stage: 'TCP', ...where, message: 'Token acquisition could not reach the controller.' })
-  return failure('TOOL_FAILED', 'The controller failed to mint a token.', 'Try again later.', secrets,
-    { stage: 'token acquisition', ...where, message: 'The controller failed to mint a token.' })
+  const f = error as { code?: unknown, cause?: { code?: unknown }, name?: unknown }, code = typeof f.code === 'string' ? f.code : typeof f.cause?.code === 'string' ? f.cause.code : '', name = typeof f.name === 'string' ? f.name : '', where = host ? { host } : {}
+  if (code === 'CERTIFICATE_PIN_MISMATCH') return failure('UPSTREAM_TLS_FAILED', certificatePinMismatchMessage, 'Re-inspect the certificate on the tool page.', secrets, { stage: 'TLS', ...where, message: certificatePinMismatchMessage, toolCode: code })
+  if (certificateErrorCodePattern.test(code) || code.startsWith('ERR_TLS_')) return failure('UPSTREAM_TLS_FAILED', 'The controller certificate could not be verified.', 'Inspect and trust the controller certificate, or paste an existing personal access token.', secrets, { stage: 'TLS', ...where, message: 'TLS certificate verification failed contacting the controller.', ...(code ? { toolCode: code.slice(0, 80) } : {}) })
+  if (name === 'AbortError' || name === 'TimeoutError' || code === 'ABORT_ERR' || /^(?:ECONN|ENOTFOUND|EAI_|ETIMEDOUT|EHOST|ENETUNREACH|EPIPE)/.test(code)) return failure('UPSTREAM_NETWORK_FAILED', 'The controller could not be reached.', 'Check DNS, routing and firewall rules, then try again.', secrets, { stage: 'TCP', ...where, message: 'Token acquisition could not reach the controller.' })
+  return failure('TOOL_FAILED', 'The controller failed to mint a token.', 'Try again later.', secrets, { stage: 'token acquisition', ...where, message: 'The controller failed to mint a token.' })
 }
 
 export async function exchangeAwxPassword(value: Record<string, unknown>, trust: readonly CredentialTrust[], validateInput: () => void): Promise<Record<string, unknown>> {
-  const username = value.username
-  const password = value.password
-  const secrets: string[] = []
-  if (typeof password === 'string' && password.length > 0) {
-    secrets.push(password)
-    if (typeof username === 'string') secrets.push(Buffer.from(`${username}:${password}`).toString('base64'))
-  }
+  const { username, password } = value, secrets: string[] = []
+  if (typeof password === 'string' && password.length) { secrets.push(password); if (typeof username === 'string') secrets.push(Buffer.from(`${username}:${password}`).toString('base64')) }
   const requested = awxPasswordRequested(value)
-  if ((value.signIn === 'token' && (entered(username) || entered(password))) || (requested && entered(value.token))) {
-    throw failure('INVALID_INPUT', 'Choose either a personal access token or a username and password.',
-      'Clear one sign-in method and save again.', secrets)
-  }
+  if ((value.signIn === 'token' && (entered(username) || entered(password))) || (requested && entered(value.token))) throw failure('INVALID_INPUT', 'Choose either a personal access token or a username and password.', 'Clear one sign-in method and save again.', secrets)
   if (!requested) return withoutSignIn(value)
-  if (typeof username !== 'string' || username.length === 0 || typeof password !== 'string' || !/\S/.test(password)) {
-    throw failure('INVALID_INPUT', 'Username and password are both required to mint a token.',
-      'Enter both, or clear them and paste a token.', secrets)
-  }
-  if (typeof value.origin !== 'string' || !isCanonicalHttpsOrigin(value.origin)) {
-    throw failure('INVALID_INPUT', 'origin must be an HTTPS origin without a path, query, fragment or embedded credentials.',
-      'Enter the controller HTTPS origin, for example https://controller.example.', secrets)
-  }
+  if (typeof username !== 'string' || !username || typeof password !== 'string' || !/\S/.test(password)) throw failure('INVALID_INPUT', 'Username and password are both required to mint a token.', 'Enter both, or clear them and paste a token.', secrets)
+  if (typeof value.origin !== 'string' || !isCanonicalHttpsOrigin(value.origin)) throw failure('INVALID_INPUT', 'origin must be an HTTPS origin without a path, query, fragment or embedded credentials.', 'Enter the controller HTTPS origin, for example https://controller.example.', secrets)
   validateInput()
-  const origin = value.origin
-  const host = new URL(origin).hostname
-  const basic = Buffer.from(`${username}:${password}`).toString('base64')
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), runnerLimits.timeoutMs)
+  const host = new URL(value.origin).hostname, ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), runnerLimits.timeoutMs)
   try {
-    const response = await credentialFetch(new URL('/api/v2/tokens/', origin).href, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Basic ${basic}` },
-      body: JSON.stringify(tokenRequest),
-      signal: controller.signal,
-    }, trust)
-    const text = await response.text()
-    if (response.status !== 201) throw statusFailure(response.status, secrets, host)
-    let parsed: unknown
-    try { parsed = JSON.parse(text) } catch { parsed = undefined }
-    const record = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
-    const token = record.token
-    if (typeof token !== 'string' || token.length === 0) throw failure('UPSTREAM_AUTH_FAILED',
-      'The controller returned no token.', 'Paste an existing personal access token instead.', secrets,
-      { stage: 'token acquisition', host, message: 'The controller returned no token.' })
-    secrets.push(token)
-    const id = record.id
-    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw failure('UPSTREAM_AUTH_FAILED',
-      'The controller returned no personal access token id, so the token was not stored.',
-      'Paste an existing personal access token instead.', secrets,
-      { stage: 'token acquisition', host, message: 'The controller returned no personal access token id.' })
-    return { ...withoutSignIn(value), token }
-  } catch (error) {
-    if (error instanceof ArtiumError) throw error
-    throw transportFailure(error, secrets, host)
-  } finally { clearTimeout(timer) }
+    const res = await credentialFetch(new URL('/api/v2/tokens/', value.origin).href, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` }, body: JSON.stringify({ description: 'awx-axi', scope: 'write' }), signal: ctrl.signal }, trust)
+    const text = await res.text()
+    if (res.status !== 201) {
+      const diag = { stage: 'token acquisition' as const, ...(host ? { host } : {}) }, hit = statusMap[res.status]
+      if (hit) throw failure(hit[0], hit[1], hit[2], secrets, { ...diag, message: hit[3] })
+      if ([502, 503, 504].includes(res.status)) throw failure('UPSTREAM_NETWORK_FAILED', 'The controller is not accepting token requests right now.', 'Try again later.', secrets, { ...diag, message: 'The controller is not accepting token requests right now.' })
+      throw failure('TOOL_FAILED', 'The controller failed to mint a token.', 'Try again later.', secrets, { ...diag, message: 'The controller failed to mint a token.' })
+    }
+    let parsed: unknown; try { parsed = JSON.parse(text) } catch {}
+    const rec = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
+    if (typeof rec.token !== 'string' || !rec.token) throw failure('UPSTREAM_AUTH_FAILED', 'The controller returned no token.', 'Paste an existing personal access token instead.', secrets, { stage: 'token acquisition', host, message: 'The controller returned no token.' })
+    secrets.push(rec.token)
+    if (typeof rec.id !== 'number' || !Number.isSafeInteger(rec.id) || rec.id <= 0) throw failure('UPSTREAM_AUTH_FAILED', 'The controller returned no personal access token id, so the token was not stored.', 'Paste an existing personal access token instead.', secrets, { stage: 'token acquisition', host, message: 'The controller returned no personal access token id.' })
+    return { ...withoutSignIn(value), token: rec.token }
+  } catch (e) { if (e instanceof ArtiumError) throw e; throw transportFailure(e, secrets, host) }
+  finally { clearTimeout(timer) }
 }

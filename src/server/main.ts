@@ -48,90 +48,49 @@ import { toolManifests } from '../shared/tool-manifests.js'
 import { installTrustedCa, loadTrustedCa } from './trusted-ca.js'
 
 async function main() {
-  log('info', 'startup', { version: cliVersion, port: serverDefaults.port,
-    adapterCount: Object.keys(toolManifests).length, auditStream: process.env.ARTIUM_AXI_AUDIT_STDOUT === '1' })
+  log('info', 'startup', { version: cliVersion, port: serverDefaults.port, adapterCount: Object.keys(toolManifests).length, auditStream: process.env.ARTIUM_AXI_AUDIT_STDOUT === '1' })
   checkAuthSettings(process.env)
-  const trustedCa = loadTrustedCa()
-  installTrustedCa(trustedCa)
-  const database = resolve(process.env.ARTIUM_AXI_DATABASE_FILE ?? serverDefaults.database)
-  const release = acquireMaintenanceLock(database)
-  let db: ReturnType<typeof openStore> | undefined
-  let runner: Runner | undefined
+  const trustedCa = loadTrustedCa(); installTrustedCa(trustedCa)
+  const database = resolve(process.env.ARTIUM_AXI_DATABASE_FILE ?? serverDefaults.database), release = acquireMaintenanceLock(database)
+  let db: ReturnType<typeof openStore> | undefined, runner: Runner | undefined
   try {
-    const key = new EnvironmentKeyProvider().getKey()
-    const provider = { getKey: () => key }
-    db = openStore(database, provider)
-    saveMasterKey(database, key)
-    await bootstrapAdministrator(db)
-    const connection = db
-    const store = createCredentialStore(db, provider)
+    const key = new EnvironmentKeyProvider().getKey(), provider = { getKey: () => key }
+    db = openStore(database, provider); saveMasterKey(database, key); await bootstrapAdministrator(db)
+    const connection = db, store = createCredentialStore(db, provider), audit = new Audit(db)
     runner = await Runner.create(serverDefaults.temporaryDirectory, trustedCa)
-    const audit = new Audit(db)
     if (migrateAdoApiWritePaths(db, audit)) log('info', 'migrated-ado-api-write-paths')
-    const keyVaults = new KeyVaultSecrets(new KeyVaults(db, provider))
-    const source = new EmbeddedSecretSource(store, keyVaults)
-    const kubernetesRequests = join(dirname(database), 'tool-logs', 'kubernetes-axi', 'workflow')
-    const azureTokens = new AzureTokenCache()
-    const writeLog = join(dirname(database), 'tool-logs', 'vectra-axi', 'writes.log')
-    try { initializeNativeWriteLog(writeLog) }
-    catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: 'vectra-axi-initialize' }) }
+    const keyVaults = new KeyVaultSecrets(new KeyVaults(db, provider)), source = new EmbeddedSecretSource(store, keyVaults)
+    const toolLog = (tool: string, file = 'writes.log') => join(dirname(database), 'tool-logs', tool, file)
+    const kubernetesRequests = toolLog('kubernetes-axi', 'workflow'), azureTokens = new AzureTokenCache(), writeLog = toolLog('vectra-axi')
+    try { initializeNativeWriteLog(writeLog) } catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: 'vectra-axi-initialize' }) }
     const sshHosts = new SshHosts(db, provider)
-    const app = createApp({ db, audit, runner, credentialStore: store, sshHosts, keyVaults,
-      sshExecution: { provider, writeLog: join(dirname(database), 'tool-logs', 'ssh-axi', 'writes.log') },
-      providerCredentials: new ProviderCredentials(db, provider), resolver: new SharedIdentityResolver(store, db),
-      adapters: [createSshAdapter(sshHosts, join(dirname(database), 'tool-logs', 'ssh-axi', 'writes.log')),
-        createFalconAdapter(source, join(dirname(database), 'tool-logs', 'falcon-axi', 'writes.log')),
-        createVectraAdapter(source, writeLog),
-        createAzAdapter(source, join(dirname(database), 'tool-logs', 'az-axi', 'writes.log'), azureTokens),
-        createMgAdapter(source, join(dirname(database), 'tool-logs', 'mg-axi', 'writes.log')),
-        createLdapAdapter(source), createAdoAdapter(source, azureTokens), createGhAdapter(source),
-        createTechnitiumAdapter(source, join(dirname(database), 'tool-logs', 'technitium-axi', 'writes.log')),
-        createHaAdapter(source, join(dirname(database), 'tool-logs', 'ha-axi', 'writes.log')),
-        createRestAdapter(db, store, process.env, source),
-        createShodanAdapter(source),
-        createAwxAdapter(source), createTenableAdapter(source, join(dirname(database), 'tool-logs', 'tenable-axi', 'writes.log')),
-        createHybridAdapter(source, join(dirname(database), 'tool-logs', 'hybrid-axi', 'writes.log')),
-        createBeyondtrustAdapter(source, join(dirname(database), 'tool-logs', 'beyondtrust-axi', 'writes.log')),
-        createCheckpointAdapter(source, join(dirname(database), 'tool-logs', 'checkpoint-axi', 'writes.log')),
-        createUnifiAdapter(source, join(dirname(database), 'tool-logs', 'unifi-axi', 'writes.log')),
-        createProxmoxAdapter(source, join(dirname(database), 'tool-logs', 'proxmox-axi', 'writes.log')),
-        createGiteaAdapter(source, join(dirname(database), 'tool-logs', 'gitea-axi', 'writes.log')), await createKubernetesAdapter(source, undefined, kubernetesRequests)] })
+    const app = createApp({
+      db, audit, runner, credentialStore: store, sshHosts, keyVaults,
+      sshExecution: { provider, writeLog: toolLog('ssh-axi') }, providerCredentials: new ProviderCredentials(db, provider), resolver: new SharedIdentityResolver(store, db),
+      adapters: [createSshAdapter(sshHosts, toolLog('ssh-axi')), createFalconAdapter(source, toolLog('falcon-axi')), createVectraAdapter(source, writeLog),
+        createAzAdapter(source, toolLog('az-axi'), azureTokens), createMgAdapter(source, toolLog('mg-axi')), createLdapAdapter(source),
+        createAdoAdapter(source, azureTokens), createGhAdapter(source), createTechnitiumAdapter(source, toolLog('technitium-axi')),
+        createHaAdapter(source, toolLog('ha-axi')), createRestAdapter(db, store, process.env, source), createShodanAdapter(source),
+        createAwxAdapter(source), createTenableAdapter(source, toolLog('tenable-axi')), createHybridAdapter(source, toolLog('hybrid-axi')),
+        createBeyondtrustAdapter(source, toolLog('beyondtrust-axi')), createCheckpointAdapter(source, toolLog('checkpoint-axi')),
+        createUnifiAdapter(source, toolLog('unifi-axi')), createProxmoxAdapter(source, toolLog('proxmox-axi')),
+        createGiteaAdapter(source, toolLog('gitea-axi')), await createKubernetesAdapter(source, undefined, kubernetesRequests)],
+    })
+    const safe = async (target: string, fn: () => unknown) => { try { await fn() } catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target }) } }
     const maintain = async () => {
-      try { await retainKubernetesRequests(kubernetesRequests) }
-      catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: 'kubernetes-axi' }) }
-      try { audit.maintain() }
-      catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: 'audit' }) }
-      try { retainNativeWriteLog(writeLog) }
-      catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: 'vectra-axi-writes' }) }
-      for (const tool of ['az-axi', 'mg-axi', 'vectra-axi', 'falcon-axi', 'beyondtrust-axi'] as const) {
-        try { await retainRunJournals(join(dirname(database), 'tool-logs', tool, 'writes.log'), tool) }
-        catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target: tool }) }
-      }
+      await safe('kubernetes-axi', () => retainKubernetesRequests(kubernetesRequests))
+      await safe('audit', () => audit.maintain())
+      await safe('vectra-axi-writes', () => retainNativeWriteLog(writeLog))
+      for (const tool of ['az-axi', 'mg-axi', 'vectra-axi', 'falcon-axi', 'beyondtrust-axi'] as const) await safe(tool, () => retainRunJournals(toolLog(tool), tool))
     }
     await maintain()
-    const retention = setInterval(() => { void maintain() }, 24 * 60 * 60 * 1000)
-    retention.unref()
-    app.addHook('onClose', async () => {
-      clearInterval(retention); connection.close(); release()
-      log('info', 'shutdown')
-    })
+    const retention = setInterval(() => { void maintain() }, 24 * 60 * 60 * 1000).unref()
+    app.addHook('onClose', async () => { clearInterval(retention); connection.close(); release(); log('info', 'shutdown') })
     await app.listen({ host: serverDefaults.host, port: serverDefaults.port })
     log('info', 'listening', { port: serverDefaults.port })
-    const shutdown = () => { void app.close().catch(error => {
-      log('error', 'shutdown', { code: 'INTERNAL_ERROR', ...errorDiagnostic(error) })
-      process.exitCode = 1
-    }) }
-    process.once('SIGTERM', shutdown)
-    process.once('SIGINT', shutdown)
-  } catch (error) {
-    await runner?.shutdown()
-    if (db?.open) db.close()
-    release()
-    throw error
-  }
+    const shutdown = () => { void app.close().catch(error => { log('error', 'shutdown', { code: 'INTERNAL_ERROR', ...errorDiagnostic(error) }); process.exitCode = 1 }) }
+    process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown)
+  } catch (error) { await runner?.shutdown(); if (db?.open) db.close(); release(); throw error }
 }
 
-main().catch(error => {
-  log('error', 'startup', { code: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR', ...errorDiagnostic(error) })
-  process.exitCode = 1
-})
+main().catch(error => { log('error', 'startup', { code: error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR', ...errorDiagnostic(error) }); process.exitCode = 1 })

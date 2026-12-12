@@ -15,559 +15,158 @@ import haInventory from '../../tools/inventories/ha-axi.json' with { type: 'json
 
 export * from './cli-api.js'
 
-export const transferAuditSchema = z.strictObject({
-  transfer_id: transferIdSchema, session_family_id: transferOwnerIdSchema,
-  transfer_operation: z.enum(transferSelectionSchema.options.map(option => option.shape.operation.value)),
-  artifact_type: z.enum(['bin', 'dropped-files', 'memory', 'email', 'original', 'attachment', 'zip', 'mime', 'content', 'yaml']),
-  artifact_selector: z.string().min(1).max(513), requested_target_digest: sha256Schema,
-  archive_bytes: z.number().int().nonnegative().max(transferLimits.artifactBytes).nullable(),
-  archive_sha256: sha256Schema.nullable(), native_audit_id: z.uuid().nullable(),
-  native_journal_result: z.enum(['SUCCESS', 'FAILED', 'NOT_SENT', 'OUTCOME_UNKNOWN']).nullable(),
-  client_save_outcome: transferSaveOutcomeSchema,
-}).refine(fields => (fields.archive_bytes === null) === (fields.archive_sha256 === null))
-  .refine(fields => fields.transfer_operation.startsWith('mail.')
-    ? sha256Schema.safeParse(fields.artifact_selector).success
-      && fields.artifact_type === (fields.transfer_operation === 'mail.message.export' ? 'mime' : 'attachment')
-    : transferSelectionSchema.safeParse({ operation: fields.transfer_operation,
-    type: fields.artifact_type, selector: fields.artifact_selector }).success)
+const obj = z.strictObject, str = z.string, bool = z.boolean, int = () => z.number().int(), posInt = () => int().positive(), nonNegInt = () => int().nonnegative(), accountId = str().min(1)
+const nullStr = str().nullable(), nullInt = int().nullable(), emptyInput = obj({}), revInput = obj({ expectedRevision: posInt() }), revokedSchema = obj({ revoked: z.literal(true) })
+const uniqueArr = <T extends z.ZodTypeAny>(item: T) => z.array(item).refine(a => new Set(a).size === a.length), revMeta = { revision: posInt(), updatedAt: nullInt, updatedBy: accountId.nullable() }
+const adminRoute = <M extends string, P extends string, I, R, A extends string | null>(method: M, path: P, input: I, response: R, auditEvent: A) => ({ method, path, input, response, authorization: 'administrator-and-recent-auth' as const, auditEvent })
+const plainRoute = <M extends string, P extends string, I, R>(method: M, path: P, input: I, response: R) => ({ method, path, input, response })
+const auditRoute = <M extends string, P extends string, I, R, A extends string | null>(method: M, path: P, input: I, response: R, auditEvent: A) => ({ method, path, input, response, auditEvent })
+const writesObj = <T extends z.ZodTypeAny>(operations: T, allowDeletes?: boolean) => obj({ allowWrites: bool(), ...(allowDeletes ? { allowDeletes: bool().optional() } : {}), operations })
+const writesSchema = (ops: readonly [string, ...string[]], min = 1) => obj({ writes: writesObj(z.array(z.enum(ops)).min(min).max(ops.length)).optional() })
 
-// Bound input passed to native hashing without imposing password complexity rules.
-export const passwordSchema = z.string().min(1).refine(value => byteLength(value) <= 512, 'Expected at most 512 UTF-8 bytes')
-export const passwordChangeSchema = z.strictObject({ newPassword: z.string(), currentPassword: z.string().optional() })
-// /v1/auth/login, /v1/auth/device and /v1/auth/device/poll return the server's
-// X-Artium-Cli-Version and bypass minimum CLI version enforcement so sign-in can proceed.
-// Other /v1/ requests with an incompatible X-Artium-Cli-Version receive CLI_OUTDATED,
-// except browser-session requests; an absent header does not trigger the version gate.
-export const loginSchema = z.strictObject({ username: z.string(), password: z.string() })
-export const refreshSchema = z.strictObject({ refreshToken: z.string().min(1) })
-export const reauthSchema = z.strictObject({ password: z.string() })
-// Bearer callers receive a session-family ticket; local cookie callers require same-origin CSRF
-// proof and receive 204 after updating their browser session's password-confirmation time.
-// Cookie responses include x-artium-reauth-until (Unix milliseconds) and
-// x-artium-reauth-remaining-ms (milliseconds remaining when the server sends the response).
-// Browser API calls requesting application/json receive REAUTH_REQUIRED as JSON;
-// ordinary page/form requests retain the /reauth redirect.
-// SSO browser confirmation uses the provider round trip from /reauth.
-// GET /reauth?status=1 returns the browser sessionId, its expiry until (Unix milliseconds),
-// and remainingMs sampled on the server. Both time fields are zero when confirmation has expired or is absent.
-const accountId = z.string().min(1)
-export const createDelegationSchema = z.strictObject({
-  label: z.string().trim().min(1).max(100),
-  scope: delegationScopeSchema.extend({ tools: z.array(delegationScopeSchema.shape.tools.element.extend({
-    instances: z.array(instanceNameSchema).min(1).max(20).optional() })).min(1).max(36) }),
-  readOnly: z.boolean(), reusable: z.boolean(), expiresAt: z.number().int().positive(),
-})
-export const delegatedExchangeSchema = z.strictObject({ token: z.string().regex(/^artd_[A-Za-z0-9_-]{43}$/) })
-// roleIds includes each effective role once; roleGrants retains overlapping origins.
-// An origin is 'direct' for administrator assignments, otherwise the role rule's id.
-export const adminUserSchema = z.strictObject({
-  id: accountId, username: z.string(), displayName: z.string(), source: z.enum(['local', 'sso']),
-  enabled: z.boolean(), administrator: z.boolean(), breakGlass: z.boolean(), mustChange: z.boolean(),
-  failedAttempts: z.number().int().nonnegative(), lockedUntil: z.number().int().nullable(),
-  revision: z.number().int().positive(), updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable(),
-  roleIds: z.array(accountId),
-  roleGrants: z.array(z.strictObject({ roleId: accountId, origin: z.string().min(1) })),
-  archivedAt: z.number().int().nullable(),
-})
-const adminPageQuerySchema = z.strictObject({ cursor: accountId.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) })
-export const adminUsersQuerySchema = adminPageQuerySchema.extend({
-  q: z.string().min(1).max(256).optional(), source: z.enum(['local', 'sso']).optional(),
-  status: z.enum(['enabled', 'disabled']).optional(), role: accountId.optional(),
-})
-// Archived users are excluded from list results and totalCount, but remain readable by id.
-// totalCount counts all matching users, independent of cursor; pagination keeps the same filters.
-export const adminUsersResponseSchema = z.strictObject({ users: z.array(adminUserSchema), nextCursor: accountId.nullable(),
-  totalCount: z.number().int().nonnegative() })
-// directRoleIds is the editable subset of roleIds.
-// Grants are deduplicated by tool and role; enabled requires both an enabled user and enabled tool.
-export const adminUserDetailSchema = adminUserSchema.extend({ directRoleIds: z.array(accountId), effectiveTools: z.array(z.strictObject({
-  name: toolSchema, enabled: z.boolean(), roleIds: z.array(accountId),
-})) })
-export const adminUserCreateSchema = z.strictObject({ username: z.string().min(1), displayName: z.string().min(1),
-  temporaryPassword: z.string(), administrator: z.boolean(), roleIds: z.array(accountId).refine(ids => new Set(ids).size === ids.length) })
-export const adminUserPatchSchema = z.strictObject({ displayName: z.string().min(1).optional(), enabled: z.boolean().optional(),
-  administrator: z.boolean().optional(), breakGlass: z.boolean().optional(), expectedRevision: z.number().int().positive() })
-  .refine(input => input.displayName !== undefined || input.enabled !== undefined || input.administrator !== undefined || input.breakGlass !== undefined)
-export const adminUserUnlockSchema = z.strictObject({})
-export const adminUserResetSchema = z.strictObject({ temporaryPassword: z.string() })
-export const adminUserParamsSchema = z.strictObject({ id: accountId })
+export const transferAuditSchema = obj({
+  transfer_id: transferIdSchema, session_family_id: transferOwnerIdSchema, transfer_operation: z.enum(transferSelectionSchema.options.map(o => o.shape.operation.value)), artifact_type: z.enum(['bin', 'dropped-files', 'memory', 'email', 'original', 'attachment', 'zip', 'mime', 'content', 'yaml']), artifact_selector: str().min(1).max(513),
+  requested_target_digest: sha256Schema, archive_bytes: nonNegInt().max(transferLimits.artifactBytes).nullable(), archive_sha256: sha256Schema.nullable(), native_audit_id: z.uuid().nullable(), native_journal_result: z.enum(['SUCCESS', 'FAILED', 'NOT_SENT', 'OUTCOME_UNKNOWN']).nullable(), client_save_outcome: transferSaveOutcomeSchema,
+}).refine(f => (f.archive_bytes === null) === (f.archive_sha256 === null)).refine(f => f.transfer_operation.startsWith('mail.') ? sha256Schema.safeParse(f.artifact_selector).success && f.artifact_type === (f.transfer_operation === 'mail.message.export' ? 'mime' : 'attachment') : transferSelectionSchema.safeParse({ operation: f.transfer_operation, type: f.artifact_type, selector: f.artifact_selector }).success)
 
-// Session ids identify families, never cookies or bearer tokens. Only active families
-// are listed; browser expiry includes the idle limit, and CLI expiry is capped by the
-// latest unconsumed, unrevoked token and the family deadline. Revocation ends the whole family.
-export const userSessionsSchema = z.strictObject({ sessions: z.array(z.strictObject({
-  id: accountId, kind: z.enum(['browser', 'cli']), createdAt: z.number().int(),
-  lastSeenAt: z.number().int().nullable(), expiresAt: z.number().int(), current: z.boolean(),
-})) })
-export const sessionParamsSchema = z.strictObject({ id: accountId, sessionId: accountId })
-const emptyInputSchema = z.strictObject({})
-const revokedSchema = z.strictObject({ revoked: z.literal(true) })
-// Personal session routes use a browser cookie and same-origin CSRF on mutations;
-// administrator capability and recent identity confirmation are not required.
-export const accountSessionRoutes = {
-  list: { method: 'GET', path: '/v1/account/sessions', input: emptyInputSchema, response: userSessionsSchema },
-  revoke: { method: 'POST', path: '/v1/account/sessions/:sessionId/revoke', input: emptyInputSchema, response: revokedSchema },
-  revokeAll: { method: 'POST', path: '/v1/account/sessions/revoke', input: emptyInputSchema, response: revokedSchema },
-} as const
+export const passwordSchema = str().min(1).refine(v => byteLength(v) <= 512, 'Expected at most 512 UTF-8 bytes'), passwordChangeSchema = obj({ newPassword: str(), currentPassword: str().optional() })
+export const loginSchema = obj({ username: str(), password: str() }), refreshSchema = obj({ refreshToken: str().min(1) }), reauthSchema = obj({ password: str() })
+export const createDelegationSchema = obj({ label: str().trim().min(1).max(100), readOnly: bool(), reusable: bool(), expiresAt: posInt(), scope: delegationScopeSchema.extend({ tools: z.array(delegationScopeSchema.shape.tools.element.extend({ instances: z.array(instanceNameSchema).min(1).max(20).optional() })).min(1).max(36) }) })
+export const delegatedExchangeSchema = obj({ token: str().regex(/^artd_[A-Za-z0-9_-]{43}$/) })
 
-// Bearer administration requires both the current capability and a session-family recent-auth ticket.
-// Cookie administration requires the current capability, with recent identity confirmation
-// and same-origin CSRF proof on mutations; GET and HEAD do not require recent confirmation.
+export const adminUserSchema = obj({ id: accountId, username: str(), displayName: str(), source: z.enum(['local', 'sso']), enabled: bool(), administrator: bool(), breakGlass: bool(), mustChange: bool(), failedAttempts: nonNegInt(), lockedUntil: nullInt, ...revMeta, roleIds: z.array(accountId), roleGrants: z.array(obj({ roleId: accountId, origin: str().min(1) })), archivedAt: nullInt })
+const adminPageQuerySchema = obj({ cursor: accountId.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) })
+export const adminUsersQuerySchema = adminPageQuerySchema.extend({ q: str().min(1).max(256).optional(), source: z.enum(['local', 'sso']).optional(), status: z.enum(['enabled', 'disabled']).optional(), role: accountId.optional() })
+export const adminUsersResponseSchema = obj({ users: z.array(adminUserSchema), nextCursor: accountId.nullable(), totalCount: nonNegInt() })
+export const adminUserDetailSchema = adminUserSchema.extend({ directRoleIds: z.array(accountId), effectiveTools: z.array(obj({ name: toolSchema, enabled: bool(), roleIds: z.array(accountId) })) })
+export const adminUserCreateSchema = obj({ username: str().min(1), displayName: str().min(1), temporaryPassword: str(), administrator: bool(), roleIds: uniqueArr(accountId) })
+export const adminUserPatchSchema = obj({ displayName: str().min(1).optional(), enabled: bool().optional(), administrator: bool().optional(), breakGlass: bool().optional(), expectedRevision: posInt() }).refine(i => i.displayName !== undefined || i.enabled !== undefined || i.administrator !== undefined || i.breakGlass !== undefined)
+export const adminUserUnlockSchema = obj({}), adminUserResetSchema = obj({ temporaryPassword: str() }), adminUserParamsSchema = obj({ id: accountId })
+export const userSessionsSchema = obj({ sessions: z.array(obj({ id: accountId, kind: z.enum(['browser', 'cli']), createdAt: int(), lastSeenAt: nullInt, expiresAt: int(), current: bool() })) }), sessionParamsSchema = obj({ id: accountId, sessionId: accountId })
+export const accountSessionRoutes = { list: plainRoute('GET', '/v1/account/sessions', emptyInput, userSessionsSchema), revoke: plainRoute('POST', '/v1/account/sessions/:sessionId/revoke', emptyInput, revokedSchema), revokeAll: plainRoute('POST', '/v1/account/sessions/revoke', emptyInput, revokedSchema) } as const
 export const adminUserRoutes = {
-  sessions: { method: 'GET', path: '/v1/admin/users/:id/sessions', input: emptyInputSchema,
-    response: userSessionsSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  revokeSession: { method: 'POST', path: '/v1/admin/users/:id/sessions/:sessionId/revoke', input: emptyInputSchema,
-    response: revokedSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'revoke-user-session' },
-  revokeSessions: { method: 'POST', path: '/v1/admin/users/:id/sessions/revoke', input: emptyInputSchema,
-    response: revokedSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'revoke-user-sessions' },
-  archive: { method: 'POST', path: '/v1/admin/users/:id/archive',
-    input: z.strictObject({ expectedRevision: z.number().int().positive() }), response: adminUserSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'archive-user' },
-  list: { method: 'GET', path: '/v1/admin/users', input: adminUsersQuerySchema, response: adminUsersResponseSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: null },
-  get: { method: 'GET', path: '/v1/admin/users/:id', input: z.strictObject({}), response: adminUserDetailSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: null },
-  create: { method: 'POST', path: '/v1/admin/users', input: adminUserCreateSchema, response: adminUserSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'create-user' },
-  patch: { method: 'PATCH', path: '/v1/admin/users/:id', input: adminUserPatchSchema, response: adminUserSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'update-user' },
-  unlock: { method: 'POST', path: '/v1/admin/users/:id/unlock', input: adminUserUnlockSchema, response: adminUserSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'unlock-user' },
-  // Local accounts only; SSO accounts return INVALID_INPUT without changing credentials.
-  reset: { method: 'POST', path: '/v1/admin/users/:id/password-reset', input: adminUserResetSchema, response: adminUserSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'reset-user-password' },
-  // Replaces direct grants only; rule grants are retained. Archived users cannot gain direct grants.
-  roles: { method: 'PUT', path: '/v1/admin/users/:id/roles',
-    input: z.strictObject({ roleIds: z.array(accountId).refine(ids => new Set(ids).size === ids.length), expectedRevision: z.number().int().positive() }),
-    response: adminUserSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'assign-user-roles' },
+  sessions: adminRoute('GET', '/v1/admin/users/:id/sessions', emptyInput, userSessionsSchema, null), revokeSession: adminRoute('POST', '/v1/admin/users/:id/sessions/:sessionId/revoke', emptyInput, revokedSchema, 'revoke-user-session'),
+  revokeSessions: adminRoute('POST', '/v1/admin/users/:id/sessions/revoke', emptyInput, revokedSchema, 'revoke-user-sessions'), archive: adminRoute('POST', '/v1/admin/users/:id/archive', revInput, adminUserSchema, 'archive-user'),
+  list: adminRoute('GET', '/v1/admin/users', adminUsersQuerySchema, adminUsersResponseSchema, null), get: adminRoute('GET', '/v1/admin/users/:id', emptyInput, adminUserDetailSchema, null),
+  create: adminRoute('POST', '/v1/admin/users', adminUserCreateSchema, adminUserSchema, 'create-user'), patch: adminRoute('PATCH', '/v1/admin/users/:id', adminUserPatchSchema, adminUserSchema, 'update-user'),
+  unlock: adminRoute('POST', '/v1/admin/users/:id/unlock', adminUserUnlockSchema, adminUserSchema, 'unlock-user'), reset: adminRoute('POST', '/v1/admin/users/:id/password-reset', adminUserResetSchema, adminUserSchema, 'reset-user-password'),
+  roles: adminRoute('PUT', '/v1/admin/users/:id/roles', obj({ roleIds: uniqueArr(accountId), expectedRevision: posInt() }), adminUserSchema, 'assign-user-roles'),
 } as const
-// The ceiling excludes inserts after the first page, including backdated events.
-const auditCursorSchema = z.string().max(50).regex(/^\d{1,16}:\d{1,16}:\d{1,16}$/)
-  .refine(value => {
-    const [ceiling, time, id] = value.split(':').map(Number) as [number, number, number]
-    return [ceiling, time, id].every(Number.isSafeInteger) && ceiling > 0 && id > 0 && id <= ceiling && time <= 8_640_000_000_000_000
-  })
-const auditFiltersSchema = z.strictObject({
-  delegationId: z.string().min(1).max(100).optional(),
-  requestId: z.string().min(1).max(100).optional(),
-  failed: z.enum(['0', '1']).optional(),
-  user: z.string().min(1).max(256).optional(), tool: toolSchema.optional(), instance: instanceNameSchema.optional(),
-  event: z.string().min(1).max(100).optional(),
-  outcome: z.string().min(1).max(100).optional(), from: z.iso.datetime().optional(), to: z.iso.datetime().optional(),
-  errorCode: z.string().min(1).max(100).optional(),
-})
-const orderedAuditRange = (input: { from?: string, to?: string }) => !input.from || !input.to || Date.parse(input.from) <= Date.parse(input.to)
-export const adminAuditQuerySchema = auditFiltersSchema.extend({
-  cursor: auditCursorSchema.optional(), limit: z.coerce.number().int().min(1).max(100).default(50),
-}).refine(orderedAuditRange)
-export const adminAuditExportRoute = { method: 'GET', path: '/v1/admin/audit/export',
-  input: auditFiltersSchema.extend({ format: z.enum(['csv', 'jsonl']) }).refine(orderedAuditRange),
-  response: z.string(), authorization: 'administrator-and-recent-auth', auditEvent: null } as const
-// raw-api events (ado-api before raw-api covered every tool) store method, normalized path (null if unsafe),
-// query names with SHA-256 value hashes, decision, matched route pattern, bodySha256 and bodyBytes in arguments.
-// raw-api-result events store the upstream HTTP status when the native tool reports it, and the exit code.
-// Body and query value content is never part of that journal.
-export const adminAuditRecordSchema = z.strictObject({
-  id: z.number().int().positive(), occurred_at: z.number().int(), event: z.string(), user_id: z.string().nullable(),
-  delegation_id: z.string().nullable(),
-  tool: toolSchema.nullable(), arguments: z.string().nullable(), request_id: z.string(),
-  exit_code: z.number().int().nullable(), duration_ms: z.number().int().nullable(),
-  stdout_bytes: z.number().int().nullable(), stderr_bytes: z.number().int().nullable(),
-  client_address: z.string().nullable(), outcome: z.string(), action: z.string().nullable(), target_id: z.string().nullable(),
-  cutoff: z.number().int().nullable(), deleted_count: z.number().int().nullable(), checked_at: z.number().int().nullable(),
-  credential_revision: z.number().int().nullable(), error_code: z.string().nullable(),
-  authentication_method: z.string().nullable(), provider_id: z.string().nullable(), subject: z.string().nullable(),
-  transfer_id: transferIdSchema.nullable(), session_family_id: z.string().nullable(),
-  transfer_operation: z.string().nullable(), artifact_type: z.string().nullable(), artifact_selector: z.string().nullable(),
-  requested_target_digest: sha256Schema.nullable(), archive_bytes: z.number().int().nullable(), archive_sha256: sha256Schema.nullable(),
-  native_audit_id: z.string().nullable(), native_journal_result: z.string().nullable(), client_save_outcome: transferSaveOutcomeSchema.nullable(),
-  credential_id: z.string().nullable(), instance: z.string().nullable(),
-})
-export const adminAuditRoute = { method: 'GET', path: '/v1/admin/audit', input: adminAuditQuerySchema,
-  response: z.strictObject({ records: z.array(adminAuditRecordSchema).max(100), nextCursor: auditCursorSchema.nullable() }),
-  authorization: 'administrator-and-recent-auth', auditEvent: null } as const
-export const falconRtrSettingsSchema = z.strictObject({ enabled: z.boolean(),
-  commands: z.array(z.enum(['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid',
-    'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users'])).optional() })
-export const ghWriteOperations = ghInventory.commands.filter(route => route.effect === 'write').map(route => route.command)
-export const falconWriteOperations = falconInventory.commands.filter(route => route.effect === 'write').map(route => route.command)
-export const unifiWriteOperations = unifiInventory.writeOperations
-export const proxmoxWriteOperations = proxmoxInventory.writeOperations
-export const technitiumWriteOperations = technitiumInventory.writeOperations
-export const haWriteOperations = haInventory.writeOperations
-export const nativeSettingsSchemas = {
-  'ssh-axi': z.strictObject({ allowWrites: z.boolean().optional() }),
-  'gitea-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.enum(giteaWriteOperations)).min(1).max(giteaWriteOperations.length) }).optional() }),
-  'kubernetes-axi': z.strictObject({ allowWrites: z.boolean().optional(), collectionDelete: z.boolean().optional(), acquireCredential: z.boolean().optional(),
-    sessions: kubernetesSessionPolicy.optional() }),
-  'unifi-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.enum(unifiWriteOperations)).min(1).max(unifiWriteOperations.length) }).optional() }),
-  'proxmox-axi': z.strictObject({
-    writes: z.strictObject({ operations: z.array(z.enum(proxmoxWriteOperations)).max(proxmoxWriteOperations.length) }).optional(),
-    hostWrites: z.strictObject({ allowWrites: z.boolean(),
-      operations: z.array(z.enum(proxmoxWriteOperations)).max(proxmoxWriteOperations.length) }).optional(),
-  }),
-  'gh-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.enum(ghWriteOperations)).min(1).max(ghWriteOperations.length) }).optional() }),
-  'beyondtrust-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(), allowDeletes: z.boolean().optional(),
-    operations: z.array(z.string().regex(/^[a-z][A-Za-z0-9_.-]{0,255}$/)) }).optional() }),
-  'checkpoint-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.string().regex(/^[a-z][A-Za-z0-9_.-]{0,255}$/)).min(1).max(126) }).optional() }),
-  'hybrid-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.string()) }).optional() }),
-  'tenable-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/)).min(1).max(64) }).optional() }),
-  'awx-axi': z.strictObject({ allowWrites: z.boolean().optional(), allowDeletes: z.boolean().optional(), allowSecurityAdministration: z.boolean().optional(), allowConfigurationWrites: z.boolean().optional() }),
-  'ldap-axi': z.strictObject({}),
-  'ha-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.enum(haWriteOperations)).min(1).max(haWriteOperations.length) }).optional() }),
-  'rest-axi': z.strictObject({}),
-  'technitium-axi': z.strictObject({
-    writes: z.strictObject({ allowWrites: z.boolean(), operations: z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length) }).optional(),
-    hostWrites: z.strictObject({ allowWrites: z.boolean(),
-      operations: z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length) }).optional(),
-  }),
-  'shodan-axi': z.strictObject({ sessions: shodanStreamPolicy.optional(), scans: shodanScanPolicy.optional(),
-    writes: shodanWritePolicy.optional(), exports: shodanExportPolicy.optional(), queries: shodanQueryPolicy.optional() }),
-  'ado-axi': z.strictObject({ allowWrites: z.boolean().optional() }),
-  'mg-axi': z.strictObject({ enabledPacks: z.array(z.enum(['entra', 'security', 'mail'])).min(1).max(3)
-    .refine(packs => packs.includes('entra') && new Set(packs).size === packs.length).optional(),
-    preview: z.boolean().optional(), writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.string().min(1).max(256)).min(1).max(64) }).optional() }),
-  'falcon-axi': z.strictObject({ allowWrites: z.boolean().optional(), rtr: falconRtrSettingsSchema.optional(),
-    writes: z.strictObject({ allowWrites: z.boolean(), operations: z.array(z.enum(falconWriteOperations)).min(1).max(falconWriteOperations.length) }).optional() }),
-  'vectra-axi': z.strictObject({ writes: z.strictObject({ allowWrites: z.boolean(),
-    operations: z.array(z.string().min(1).refine(value => value.trim().length > 0)).min(1) }).optional() }),
-  'az-axi': z.strictObject({ subscriptions: z.array(z.string().min(1)).optional(),
-    managementGroup: z.string().min(1).optional(), workspaces: z.record(z.string().min(1), z.uuid()).optional(),
-    description: z.string().optional(), allowWrites: z.boolean().optional(),
-    tlsDestinations: z.strictObject({
-      storageAccounts: z.array(z.string().regex(/^[a-z0-9]{3,24}$/)).optional(),
-      keyVaults: z.array(z.string().regex(/^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$/).refine(name => !name.includes('--'))).optional(),
-      registries: z.array(z.string().regex(/^[a-zA-Z0-9]{5,50}$/)).optional(),
-    }).optional() }),
-} as const
-export function tenableWriteSettings(settings: Record<string, unknown>): Record<string, unknown> {
-  const writes = settings.writes as { operations?: string[] } | undefined
-  if (!writes?.operations?.includes('raw-write')) return settings
-  const operations = writes.operations.filter(operation => operation !== 'raw-write')
-  if (operations.length) return { ...settings, writes: { ...writes, operations } }
-  const { writes: _, ...rest } = settings
-  return rest
-}
 
+const auditCursorSchema = str().max(50).regex(/^\d{1,16}:\d{1,16}:\d{1,16}$/).refine(v => { const [c, t, id] = v.split(':').map(Number) as [number, number, number]; return [c, t, id].every(Number.isSafeInteger) && c > 0 && id > 0 && id <= c && t <= 8_640_000_000_000_000 }), auditStr = str().min(1).max(100).optional()
+const auditFiltersSchema = obj({ delegationId: auditStr, requestId: auditStr, failed: z.enum(['0', '1']).optional(), user: str().min(1).max(256).optional(), tool: toolSchema.optional(), instance: instanceNameSchema.optional(), event: auditStr, outcome: auditStr, from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), errorCode: auditStr })
+const orderedAuditRange = (i: { from?: string, to?: string }) => !i.from || !i.to || Date.parse(i.from) <= Date.parse(i.to)
+export const adminAuditQuerySchema = auditFiltersSchema.extend({ cursor: auditCursorSchema.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).refine(orderedAuditRange)
+export const adminAuditExportRoute = adminRoute('GET', '/v1/admin/audit/export', auditFiltersSchema.extend({ format: z.enum(['csv', 'jsonl']) }).refine(orderedAuditRange), str(), null)
+export const adminAuditRecordSchema = obj({ id: posInt(), occurred_at: int(), event: str(), user_id: nullStr, delegation_id: nullStr, tool: toolSchema.nullable(), arguments: nullStr, request_id: str(), exit_code: nullInt, duration_ms: nullInt, stdout_bytes: nullInt, stderr_bytes: nullInt, client_address: nullStr, outcome: str(), action: nullStr, target_id: nullStr, cutoff: nullInt, deleted_count: nullInt, checked_at: nullInt, credential_revision: nullInt, error_code: nullStr, authentication_method: nullStr, provider_id: nullStr, subject: nullStr, transfer_id: transferIdSchema.nullable(), session_family_id: nullStr, transfer_operation: nullStr, artifact_type: nullStr, artifact_selector: nullStr, requested_target_digest: sha256Schema.nullable(), archive_bytes: nullInt, archive_sha256: sha256Schema.nullable(), native_audit_id: nullStr, native_journal_result: nullStr, client_save_outcome: transferSaveOutcomeSchema.nullable(), credential_id: nullStr, instance: nullStr })
+export const adminAuditRoute = adminRoute('GET', '/v1/admin/audit', adminAuditQuerySchema, obj({ records: z.array(adminAuditRecordSchema).max(100), nextCursor: auditCursorSchema.nullable() }), null)
+
+export const falconRtrSettingsSchema = obj({ enabled: bool(), commands: z.array(z.enum(['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid', 'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users'])).optional() })
+export const ghWriteOperations = ghInventory.commands.filter(r => r.effect === 'write').map(r => r.command), falconWriteOperations = falconInventory.commands.filter(r => r.effect === 'write').map(r => r.command)
+export const unifiWriteOperations = unifiInventory.writeOperations, proxmoxWriteOperations = proxmoxInventory.writeOperations, technitiumWriteOperations = technitiumInventory.writeOperations, haWriteOperations = haInventory.writeOperations
+const opRegex = /^[a-z][A-Za-z0-9_.-]{0,255}$/
+export const nativeSettingsSchemas = {
+  'ssh-axi': obj({ allowWrites: bool().optional() }), 'gitea-axi': writesSchema(giteaWriteOperations as [string, ...string[]]), 'kubernetes-axi': obj({ allowWrites: bool().optional(), collectionDelete: bool().optional(), acquireCredential: bool().optional(), sessions: kubernetesSessionPolicy.optional() }),
+  'unifi-axi': writesSchema(unifiWriteOperations as [string, ...string[]]), 'gh-axi': writesSchema(ghWriteOperations as [string, ...string[]]), 'ha-axi': writesSchema(haWriteOperations as [string, ...string[]]),
+  'proxmox-axi': obj({ writes: obj({ operations: z.array(z.enum(proxmoxWriteOperations)).max(proxmoxWriteOperations.length) }).optional(), hostWrites: writesObj(z.array(z.enum(proxmoxWriteOperations)).max(proxmoxWriteOperations.length)).optional() }),
+  'beyondtrust-axi': obj({ writes: writesObj(z.array(str().regex(opRegex)), true).optional() }), 'checkpoint-axi': obj({ writes: writesObj(z.array(str().regex(opRegex)).min(1).max(126)).optional() }),
+  'hybrid-axi': obj({ writes: writesObj(z.array(str())).optional() }), 'tenable-axi': obj({ writes: writesObj(z.array(str().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/)).min(1).max(64)).optional() }),
+  'awx-axi': obj({ allowWrites: bool().optional(), allowDeletes: bool().optional(), allowSecurityAdministration: bool().optional(), allowConfigurationWrites: bool().optional() }), 'ldap-axi': obj({}), 'rest-axi': obj({}), 'ado-axi': obj({ allowWrites: bool().optional() }),
+  'technitium-axi': obj({ writes: writesObj(z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length)).optional(), hostWrites: writesObj(z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length)).optional() }),
+  'shodan-axi': obj({ sessions: shodanStreamPolicy.optional(), scans: shodanScanPolicy.optional(), writes: shodanWritePolicy.optional(), exports: shodanExportPolicy.optional(), queries: shodanQueryPolicy.optional() }),
+  'mg-axi': obj({ enabledPacks: z.array(z.enum(['entra', 'security', 'mail'])).min(1).max(3).refine(p => p.includes('entra') && new Set(p).size === p.length).optional(), preview: bool().optional(), writes: writesObj(z.array(str().min(1).max(256)).min(1).max(64)).optional() }),
+  'falcon-axi': obj({ allowWrites: bool().optional(), rtr: falconRtrSettingsSchema.optional(), writes: writesObj(z.array(z.enum(falconWriteOperations)).min(1).max(falconWriteOperations.length)).optional() }),
+  'vectra-axi': obj({ writes: writesObj(z.array(str().min(1).refine(v => v.trim().length > 0)).min(1)).optional() }),
+  'az-axi': obj({ subscriptions: z.array(str().min(1)).optional(), managementGroup: str().min(1).optional(), workspaces: z.record(str().min(1), z.uuid()).optional(), description: str().optional(), allowWrites: bool().optional(), tlsDestinations: obj({ storageAccounts: z.array(str().regex(/^[a-z0-9]{3,24}$/)).optional(), keyVaults: z.array(str().regex(/^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$/).refine(n => !n.includes('--'))).optional(), registries: z.array(str().regex(/^[a-zA-Z0-9]{5,50}$/)).optional() }).optional() }),
+} as const
+
+export function tenableWriteSettings(settings: Record<string, unknown>): Record<string, unknown> {
+  const writes = settings.writes as { operations?: string[] } | undefined; if (!writes?.operations?.includes('raw-write')) return settings
+  const operations = writes.operations.filter(op => op !== 'raw-write'); if (operations.length) return { ...settings, writes: { ...writes, operations } }
+  const { writes: _, ...rest } = settings; return rest
+}
+const writePolicyMode: Partial<Record<z.infer<typeof toolSchema>, 'writes' | 'hostWrites' | 'none' | 'falcon'>> = { 'gitea-axi': 'writes', 'unifi-axi': 'writes', 'ha-axi': 'writes', 'gh-axi': 'writes', 'mg-axi': 'writes', 'vectra-axi': 'writes', 'tenable-axi': 'writes', 'hybrid-axi': 'writes', 'checkpoint-axi': 'writes', 'beyondtrust-axi': 'writes', 'proxmox-axi': 'hostWrites', 'technitium-axi': 'hostWrites', 'ldap-axi': 'none', 'rest-axi': 'none', 'falcon-axi': 'falcon' }
 export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): boolean {
   if (!settings || typeof settings !== 'object') return false
   if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)
-  if (tool === 'gitea-axi' || tool === 'unifi-axi' || tool === 'ha-axi') return (settings.writes as { allowWrites?: unknown } | undefined)?.allowWrites === true
-  if (tool === 'ssh-axi') return settings.allowWrites === true
-  if (tool === 'proxmox-axi' || tool === 'technitium-axi') return (settings.hostWrites as { allowWrites?: unknown } | undefined)?.allowWrites === true
-  if (tool === 'ldap-axi' || tool === 'rest-axi') return false
-  if (tool === 'falcon-axi') return settings.writes === undefined ? settings.allowWrites === true
-    : (settings.writes as { allowWrites?: unknown }).allowWrites === true
-  if (tool === 'gh-axi' || tool === 'mg-axi' || tool === 'vectra-axi' || tool === 'tenable-axi' || tool === 'hybrid-axi' || tool === 'checkpoint-axi' || tool === 'beyondtrust-axi') {
-    return (settings.writes as { allowWrites?: unknown } | undefined)?.allowWrites === true
-  }
-  return settings.allowWrites === true
+  const mode = writePolicyMode[tool]
+  if (mode === 'none') return false
+  if (mode === 'writes' || mode === 'hostWrites') return (settings[mode] as { allowWrites?: unknown } | undefined)?.allowWrites === true
+  return mode === 'falcon' && settings.writes !== undefined ? (settings.writes as { allowWrites?: unknown }).allowWrites === true : settings.allowWrites === true
 }
-export const toolWriteStateSchema = z.strictObject({ capable: z.boolean(), enabled: z.boolean(), reason: z.string().nullable(),
-  supportedOperations: z.array(z.string()).nullable(), allowedOperations: z.array(z.string()), unlocks: z.string(), blocked: z.string() })
-// AWX uses allowWrites for every mutation. Legacy allowConfigurationWrites settings grant no access.
-// tool-write-access audit arguments contain enabled, optional allowDeletes, catalogue operation identities and
-// unsupportedOperationCount. Arbitrary legacy allow-list strings are counted, never logged.
-export const writeAccessInputSchema = z.strictObject({ allowDeletes: z.boolean().optional(), allowSecurityAdministration: z.boolean().optional(), enabled: z.boolean(),
-  operations: z.array(z.string().min(1).max(256)).max(Math.max(126, giteaWriteOperations.length)).refine(operations => new Set(operations).size === operations.length).optional(),
-  expectedRevision: z.number().int().positive() })
+
+export const toolWriteStateSchema = obj({ capable: bool(), enabled: bool(), reason: nullStr, supportedOperations: z.array(str()).nullable(), allowedOperations: z.array(str()), unlocks: str(), blocked: str() })
+export const writeAccessInputSchema = obj({ allowDeletes: bool().optional(), allowSecurityAdministration: bool().optional(), enabled: bool(), operations: uniqueArr(str().min(1).max(256)).refine(a => a.length <= Math.max(126, giteaWriteOperations.length)).optional(), expectedRevision: posInt() })
 export const rawApiModeSchema = z.enum(['off', 'read', 'read-writes'])
-const rawApiRoutePatterns = z.array(z.string().min(1).max(256)).max(50)
-export const rawApiRoutesSchema = z.strictObject({ get: rawApiRoutePatterns, write: rawApiRoutePatterns })
-export const toolRawApiSchema = z.strictObject({ mode: rawApiModeSchema, modes: z.array(rawApiModeSchema), writes: z.boolean(), openWrites: z.boolean(), routes: rawApiRoutesSchema })
-// Tool versions in adminToolSchema and toolsResponseSchema identify the server's bundled inventory,
-// independent of a retained store's pinned_version value.
-export const adminToolSchema = z.strictObject({ name: toolSchema, enabled: z.boolean(), version: z.string(),
-  writeAccess: toolWriteStateSchema, rawApi: toolRawApiSchema,
-  readOnly: z.boolean().default(true),
-  nativeSettings: z.record(z.string(), z.unknown()), revision: z.number().int().positive(),
-  updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable(), health: healthSchema })
-export const adminCredentialSchema = z.strictObject({ tool: toolSchema, configured: z.boolean(),
-  metadata: z.record(z.string(), z.unknown()), revision: z.number().int().nonnegative(),
-  updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable(),
-  // Save/replacement reports name fields and changes, never submitted values.
-  normalizations: z.array(z.strictObject({ field: z.string(), reason: z.string() })).optional() })
-export const adminToolParamsSchema = z.strictObject({ tool: toolSchema })
-export const adminInstanceParamsSchema = adminToolParamsSchema.extend({ name: instanceNameSchema })
-export const adminInstanceSchema = z.strictObject({ id: z.string(), tool: toolSchema, name: instanceNameSchema,
-  description: z.string().max(500), enabled: z.boolean(), readOnly: z.boolean(), configured: z.boolean(),
-  metadata: z.record(z.string(), z.unknown()), revision: z.number().int().positive(),
-  updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable(), health: healthSchema,
-  normalizations: adminCredentialSchema.shape.normalizations })
-export const certificateDetailsSchema = z.strictObject({
-  subject: z.string(), issuer: z.string(), subjectAlternativeNames: z.string(),
-  validFrom: z.string(), expiresAt: z.string(), fingerprint: z.string(),
-  matchesHostname: z.boolean(), expired: z.boolean(), notYetValid: z.boolean(), weakKey: z.boolean(),
-  keyType: z.string(), keyBits: z.number().nullable(), signatureAlgorithm: z.string(), selfSigned: z.boolean(), ca: z.boolean(),
-})
-export const certificateInspectionSchema = z.strictObject({
-  inspectionId: z.string(), credentialRevision: z.number().int(), hostname: z.string(), endpoint: z.string(),
-  chain: z.array(certificateDetailsSchema), anchor: certificateDetailsSchema, warnings: z.array(z.string()),
-  reason: z.string(), verificationError: z.string().nullable(),
-  previousFingerprints: z.array(z.string()),
-  trustMode: z.enum(['ca', 'pin']).nullable(), rotation: z.boolean(), pinRequired: z.boolean(),
-  nameChange: z.strictObject({ certificateName: z.string().nullable(), connectAddress: z.string(), refusalReason: z.string().nullable() }).nullable(),
-})
-export const trustedCredentialCertificateSchema = z.strictObject({
-  id: z.string(), endpoint: z.string(), certificate: certificateDetailsSchema, leaf: certificateDetailsSchema.nullable(),
-  leafFingerprint: z.string().nullable(), mode: z.enum(['ca', 'pin']), createdAt: z.number().int(),
-})
-// Inspection accepts only an inventory endpoint index, never a host or URL.
-// Trust accepts an actor-bound, five-minute inspection handle, never PEM or keys.
+const rawApiRoutePatterns = z.array(str().min(1).max(256)).max(50)
+export const rawApiRoutesSchema = obj({ get: rawApiRoutePatterns, write: rawApiRoutePatterns }), toolRawApiSchema = obj({ mode: rawApiModeSchema, modes: z.array(rawApiModeSchema), writes: bool(), openWrites: bool(), routes: rawApiRoutesSchema })
+export const adminToolSchema = obj({ name: toolSchema, enabled: bool(), version: str(), writeAccess: toolWriteStateSchema, rawApi: toolRawApiSchema, readOnly: bool().default(true), nativeSettings: z.record(str(), z.unknown()), ...revMeta, health: healthSchema })
+export const adminCredentialSchema = obj({ tool: toolSchema, configured: bool(), metadata: z.record(str(), z.unknown()), revision: nonNegInt(), updatedAt: nullInt, updatedBy: accountId.nullable(), normalizations: z.array(obj({ field: str(), reason: str() })).optional() })
+export const adminToolParamsSchema = obj({ tool: toolSchema }), adminInstanceParamsSchema = adminToolParamsSchema.extend({ name: instanceNameSchema })
+export const adminInstanceSchema = obj({ id: str(), tool: toolSchema, name: instanceNameSchema, description: str().max(500), enabled: bool(), readOnly: bool(), configured: bool(), metadata: z.record(str(), z.unknown()), ...revMeta, health: healthSchema, normalizations: adminCredentialSchema.shape.normalizations })
+export const certificateDetailsSchema = obj({ subject: str(), issuer: str(), subjectAlternativeNames: str(), validFrom: str(), expiresAt: str(), fingerprint: str(), matchesHostname: bool(), expired: bool(), notYetValid: bool(), weakKey: bool(), keyType: str(), keyBits: z.number().nullable(), signatureAlgorithm: str(), selfSigned: bool(), ca: bool() })
+export const certificateInspectionSchema = obj({ inspectionId: str(), credentialRevision: int(), hostname: str(), endpoint: str(), chain: z.array(certificateDetailsSchema), anchor: certificateDetailsSchema, warnings: z.array(str()), reason: str(), verificationError: nullStr, previousFingerprints: z.array(str()), trustMode: z.enum(['ca', 'pin']).nullable(), rotation: bool(), pinRequired: bool(), nameChange: obj({ certificateName: nullStr, connectAddress: str(), refusalReason: nullStr }).nullable() })
+export const trustedCredentialCertificateSchema = obj({ id: str(), endpoint: str(), certificate: certificateDetailsSchema, leaf: certificateDetailsSchema.nullable(), leafFingerprint: nullStr, mode: z.enum(['ca', 'pin']), createdAt: int() })
 export const adminCertificateRoutes = {
-  list: { method: 'GET', path: '/v1/admin/tools/:tool/certificates', input: z.strictObject({}),
-    response: z.strictObject({ certificates: z.array(trustedCredentialCertificateSchema) }) },
-  inspect: { method: 'POST', path: '/v1/admin/tools/:tool/certificates/inspect',
-    input: z.strictObject({ endpointIndex: z.number().int().nonnegative().default(0) }), response: certificateInspectionSchema },
-  trust: { method: 'POST', path: '/v1/admin/tools/:tool/certificates/trust',
-    input: z.strictObject({ inspectionId: z.string(), mode: z.enum(['ca', 'pin']).default('ca'), confirmedFingerprint: z.string(), fillFields: z.boolean().default(false), replace: z.boolean().default(false) }), response: z.strictObject({ trusted: z.literal(true) }) },
-  useName: { method: 'POST', path: '/v1/admin/tools/:tool/certificates/use-name',
-    input: z.strictObject({ inspectionId: z.string() }), response: z.strictObject({ updated: z.literal(true) }) },
-  remove: { method: 'DELETE', path: '/v1/admin/tools/:tool/certificates',
-    input: z.strictObject({ id: z.string() }), response: z.strictObject({ removed: z.literal(true) }) },
+  list: plainRoute('GET', '/v1/admin/tools/:tool/certificates', emptyInput, obj({ certificates: z.array(trustedCredentialCertificateSchema) })), inspect: plainRoute('POST', '/v1/admin/tools/:tool/certificates/inspect', obj({ endpointIndex: nonNegInt().default(0) }), certificateInspectionSchema),
+  trust: plainRoute('POST', '/v1/admin/tools/:tool/certificates/trust', obj({ inspectionId: str(), mode: z.enum(['ca', 'pin']).default('ca'), confirmedFingerprint: str(), fillFields: bool().default(false), replace: bool().default(false) }), obj({ trusted: z.literal(true) })),
+  useName: plainRoute('POST', '/v1/admin/tools/:tool/certificates/use-name', obj({ inspectionId: str() }), obj({ updated: z.literal(true) })), remove: plainRoute('DELETE', '/v1/admin/tools/:tool/certificates', obj({ id: str() }), obj({ removed: z.literal(true) })),
 } as const
-const githubConnectionInput = z.strictObject({ connectionId: z.uuid() })
+const githubConnectionInput = obj({ connectionId: z.uuid() }), originInput = obj({ origin: str(), expectedRevision: nonNegInt(), expectedToolRevision: posInt(), instance: instanceNameSchema.optional(), expectedId: str().optional() })
 export const githubDeviceRoutes = {
-  start: { method: 'POST', path: '/v1/admin/tools/gh-axi/device',
-    input: z.strictObject({ origin: z.string(), expectedRevision: z.number().int().nonnegative(),
-      expectedToolRevision: z.number().int().positive(), instance: instanceNameSchema.optional(), expectedId: z.string().optional() }),
-    response: z.strictObject({ connectionId: z.uuid(), userCode: z.string(), verificationUri: z.url(),
-      expiresAt: z.number().int(), interval: z.number().int().positive() }) },
-  poll: { method: 'POST', path: '/v1/admin/tools/gh-axi/device/poll', input: githubConnectionInput,
-    response: z.union([z.strictObject({ status: z.literal('pending'), interval: z.number().int().positive() }),
-      z.strictObject({ status: z.literal('connected'), credential: z.union([adminCredentialSchema, adminInstanceSchema]) })]) },
-  cancel: { method: 'POST', path: '/v1/admin/tools/gh-axi/device/cancel', input: githubConnectionInput,
-    response: z.strictObject({ status: z.literal('cancelled') }) },
+  start: plainRoute('POST', '/v1/admin/tools/gh-axi/device', originInput, obj({ connectionId: z.uuid(), userCode: str(), verificationUri: z.url(), expiresAt: int(), interval: posInt() })),
+  poll: plainRoute('POST', '/v1/admin/tools/gh-axi/device/poll', githubConnectionInput, z.union([obj({ status: z.literal('pending'), interval: posInt() }), obj({ status: z.literal('connected'), credential: z.union([adminCredentialSchema, adminInstanceSchema]) })])),
+  cancel: plainRoute('POST', '/v1/admin/tools/gh-axi/device/cancel', githubConnectionInput, obj({ status: z.literal('cancelled') })),
 } as const
-
 export const adminToolRoutes = {
-  get: { method: 'GET', path: '/v1/admin/tools/:tool', input: z.strictObject({}),
-    response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  // Changes only write policy. Omitted operations retain the current allow-list; an empty
-  // list clears it while disabling. Graph and Vectra require a supported nonempty allow-list
-  // when enabling; tools without an allow-list reject operations input.
-  // Other native settings and credentials are preserved. Revision conflicts never mutate.
-  writeAccess: { method: 'PATCH', path: '/v1/admin/tools/:tool/write-access', input: writeAccessInputSchema,
-    response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'tool-write-access' },
-  // Replaces one person's operations inside a per-user grant policy; an empty list removes the person.
-  // Saved operations may be retained or removed; additions require a catalogue operation and an enabled, unarchived person.
-  userGrants: { method: 'PUT', path: '/v1/admin/tools/:tool/user-grants',
-    input: z.strictObject({ policy: userGrantPolicyNameSchema, userId: z.string().min(1).max(128),
-      operations: z.array(z.string().min(1).max(32)).max(32), expectedRevision: z.number().int().positive() }),
-    response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'update-tool-user-grants' },
-  rawApi: { method: 'PATCH', path: '/v1/admin/tools/:tool/raw-api',
-    input: z.strictObject({ mode: rawApiModeSchema, expectedRevision: z.number().int().positive() }),
-    response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  // A "*" segment matches one segment and a final "**" matches any deeper path.
-  rawApiRoutes: { method: 'PUT', path: '/v1/admin/tools/:tool/raw-api/routes',
-    input: rawApiRoutesSchema.extend({ expectedRevision: z.number().int().positive() }),
-    response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'set-tool-raw-api-routes' },
-  list: { method: 'GET', path: '/v1/admin/tools', input: z.strictObject({}),
-    response: z.strictObject({ tools: z.array(adminToolSchema) }), authorization: 'administrator-and-recent-auth', auditEvent: null },
-  patch: { method: 'PATCH', path: '/v1/admin/tools/:tool',
-    input: z.strictObject({ enabled: z.boolean().optional(), nativeSettings: z.record(z.string(), z.unknown()).optional(),
-      expectedRevision: z.number().int().positive() }).refine(input => input.enabled !== undefined || input.nativeSettings !== undefined),
-    response: adminToolSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'update-tool' },
-  credential: { method: 'GET', path: '/v1/admin/tools/:tool/credential', input: z.strictObject({}),
-    response: adminCredentialSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  // Save a canonical HTTPS origin before AWX password sign-in, without sending secrets.
-  // A changed origin removes the token and scoped trust; the same origin retains both.
-  // An origin-only record permits certificate inspection but remains unconfigured for calls and tests.
-  // Both current revisions are required; saving advances both and clears cached health.
-  saveOrigin: { method: 'PUT', path: '/v1/admin/tools/awx-axi/origin',
-    input: z.strictObject({ origin: z.string(), expectedRevision: z.number().int().nonnegative(),
-      expectedToolRevision: z.number().int().positive(), instance: instanceNameSchema.optional(), expectedId: z.string().optional() }),
-    response: z.union([adminCredentialSchema, adminInstanceSchema]), authorization: 'administrator-and-recent-auth', auditEvent: 'save-awx-origin' },
-  replace: { method: 'PUT', path: '/v1/admin/tools/:tool/credential',
-    input: z.strictObject({ value: z.unknown(), expectedRevision: z.number().int().nonnegative(),
-      expectedToolRevision: z.number().int().positive() }),
-    response: adminCredentialSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'replace-credential' },
-  // Save replaces non-secret fields and retains omitted secrets only for the same identity.
-  // Certificate auth for Azure/Graph also accepts value.certificatePem containing one
-  // certificate and matching unencrypted private key; the host derives the fingerprint.
-  // Omitted optional non-secret fields are removed; explicit empty or null secrets are invalid.
-  // Changing mode, kind, auth, tenantId, clientId, origin or org requires new secrets.
-  // AWX PUT/PATCH accept signIn: 'password', username and password instead of token.
-  // Password sign-in requires origin to match the saved origin, exchanges the username and password
-  // for a token before storage and does not retain either. Token input and password input are exclusive.
-  // Native settings are retained; edits belong to patch above and are rejected inside value here.
-  // Both current revisions are required (credential revision 0 before first save);
-  // stale edits fail with REVISION_CONFLICT without mutation.
-  // PUT remains a complete replacement of credentials and native settings.
-  // Profile-backed saves and replacements normalize rejected input using schema
-  // rules before validation. Already valid values remain byte for byte unchanged.
-  // INVALID_INPUT names invalid fields and rules without echoing their values.
-  save: { method: 'PATCH', path: '/v1/admin/tools/:tool/credential',
-    input: z.strictObject({ value: z.record(z.string(), z.unknown()), expectedRevision: z.number().int().nonnegative(),
-      expectedToolRevision: z.number().int().positive() }),
-    response: adminCredentialSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'replace-credential' },
-  test: { method: 'POST', path: '/v1/admin/tools/:tool/test', input: z.strictObject({}), response: healthSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'credential-test' },
+  get: adminRoute('GET', '/v1/admin/tools/:tool', emptyInput, adminToolSchema, null), writeAccess: adminRoute('PATCH', '/v1/admin/tools/:tool/write-access', writeAccessInputSchema, adminToolSchema, 'tool-write-access'),
+  userGrants: adminRoute('PUT', '/v1/admin/tools/:tool/user-grants', obj({ policy: userGrantPolicyNameSchema, userId: str().min(1).max(128), operations: z.array(str().min(1).max(32)).max(32), expectedRevision: posInt() }), adminToolSchema, 'update-tool-user-grants'),
+  rawApi: adminRoute('PATCH', '/v1/admin/tools/:tool/raw-api', obj({ mode: rawApiModeSchema, expectedRevision: posInt() }), adminToolSchema, null), rawApiRoutes: adminRoute('PUT', '/v1/admin/tools/:tool/raw-api/routes', rawApiRoutesSchema.extend({ expectedRevision: posInt() }), adminToolSchema, 'set-tool-raw-api-routes'),
+  list: adminRoute('GET', '/v1/admin/tools', emptyInput, obj({ tools: z.array(adminToolSchema) }), null), patch: adminRoute('PATCH', '/v1/admin/tools/:tool', obj({ enabled: bool().optional(), nativeSettings: z.record(str(), z.unknown()).optional(), expectedRevision: posInt() }).refine(i => i.enabled !== undefined || i.nativeSettings !== undefined), adminToolSchema, 'update-tool'),
+  credential: adminRoute('GET', '/v1/admin/tools/:tool/credential', emptyInput, adminCredentialSchema, null), saveOrigin: adminRoute('PUT', '/v1/admin/tools/awx-axi/origin', originInput, z.union([adminCredentialSchema, adminInstanceSchema]), 'save-awx-origin'),
+  replace: adminRoute('PUT', '/v1/admin/tools/:tool/credential', obj({ value: z.unknown(), expectedRevision: nonNegInt(), expectedToolRevision: posInt() }), adminCredentialSchema, 'replace-credential'), save: adminRoute('PATCH', '/v1/admin/tools/:tool/credential', obj({ value: z.record(str(), z.unknown()), expectedRevision: nonNegInt(), expectedToolRevision: posInt() }), adminCredentialSchema, 'replace-credential'),
+  test: adminRoute('POST', '/v1/admin/tools/:tool/test', emptyInput, healthSchema, 'credential-test'),
 } as const
-const instanceBase = '/v1/admin/tools/:tool/instances'
-const instanceRevisions = { expectedId: z.string(), expectedRevision: z.number().int().positive() }
-// Instance mutations name the instance id and revision the administrator observed; a stale or recreated instance
-// fails with REVISION_CONFLICT without mutation. Create starts read-only and enabled. Credential saves follow the
-// tool credential rules; instance credential routes do not change shared tool settings.
+const instanceBase = '/v1/admin/tools/:tool/instances', instanceRevisions = { expectedId: str(), expectedRevision: posInt() }
 export const adminInstanceRoutes = {
-  list: { method: 'GET', path: instanceBase, input: z.strictObject({}),
-    response: z.strictObject({ instances: z.array(adminInstanceSchema) }) },
-  create: { method: 'POST', path: instanceBase,
-    input: z.strictObject({ name: instanceNameSchema, description: z.string().max(500).default(''),
-      value: z.record(z.string(), z.unknown()), expectedToolRevision: z.number().int().positive() }),
-    response: adminInstanceSchema, auditEvent: 'create-instance' },
-  get: { method: 'GET', path: `${instanceBase}/:name`, input: z.strictObject({}), response: adminInstanceSchema },
-  update: { method: 'PATCH', path: `${instanceBase}/:name`,
-    input: z.strictObject({ ...instanceRevisions, enabled: z.boolean().optional(), readOnly: z.boolean().optional(),
-      description: z.string().max(500).optional() })
-      .refine(input => input.enabled !== undefined || input.readOnly !== undefined || input.description !== undefined),
-    response: adminInstanceSchema },
-  remove: { method: 'DELETE', path: `${instanceBase}/:name`, input: z.strictObject(instanceRevisions),
-    response: z.strictObject({ removed: z.literal(true) }), auditEvent: 'delete-instance' },
-  replace: { method: 'PUT', path: `${instanceBase}/:name/credential`,
-    input: z.strictObject({ ...instanceRevisions, value: z.unknown(), expectedToolRevision: z.number().int().positive() }),
-    response: adminInstanceSchema, auditEvent: 'replace-credential' },
-  save: { method: 'PATCH', path: `${instanceBase}/:name/credential`,
-    input: z.strictObject({ ...instanceRevisions, value: z.record(z.string(), z.unknown()), expectedToolRevision: z.number().int().positive() }),
-    response: adminInstanceSchema, auditEvent: 'replace-credential' },
-  test: { method: 'POST', path: `${instanceBase}/:name/test`, input: z.strictObject({}), response: healthSchema },
-  certificates: Object.fromEntries(Object.entries(adminCertificateRoutes).map(([name, route]) =>
-    [name, { ...route, path: route.path.replace('/:tool/', '/:tool/instances/:name/') }])) as typeof adminCertificateRoutes,
+  list: plainRoute('GET', instanceBase, emptyInput, obj({ instances: z.array(adminInstanceSchema) })), create: auditRoute('POST', instanceBase, obj({ name: instanceNameSchema, description: str().max(500).default(''), value: z.record(str(), z.unknown()), expectedToolRevision: posInt() }), adminInstanceSchema, 'create-instance'),
+  get: plainRoute('GET', `${instanceBase}/:name`, emptyInput, adminInstanceSchema), update: plainRoute('PATCH', `${instanceBase}/:name`, obj({ ...instanceRevisions, enabled: bool().optional(), readOnly: bool().optional(), description: str().max(500).optional() }).refine(i => i.enabled !== undefined || i.readOnly !== undefined || i.description !== undefined), adminInstanceSchema),
+  remove: auditRoute('DELETE', `${instanceBase}/:name`, obj(instanceRevisions), obj({ removed: z.literal(true) }), 'delete-instance'), replace: auditRoute('PUT', `${instanceBase}/:name/credential`, obj({ ...instanceRevisions, value: z.unknown(), expectedToolRevision: posInt() }), adminInstanceSchema, 'replace-credential'),
+  save: auditRoute('PATCH', `${instanceBase}/:name/credential`, obj({ ...instanceRevisions, value: z.record(str(), z.unknown()), expectedToolRevision: posInt() }), adminInstanceSchema, 'replace-credential'), test: plainRoute('POST', `${instanceBase}/:name/test`, emptyInput, healthSchema),
+  certificates: Object.fromEntries(Object.entries(adminCertificateRoutes).map(([n, r]) => [n, { ...r, path: r.path.replace('/:tool/', '/:tool/instances/:name/') }])) as typeof adminCertificateRoutes,
 } as const
-// Settings never contact the identity service. Issuer changes clear credentials.
-export const oidcIssuerSchema = z.url().refine(value => {
-  const url = new URL(value)
-  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
-})
-const providerSettings = { name: z.string().trim().min(1).max(256) }
-const entraSettings = z.strictObject({ ...providerSettings, kind: z.literal('entra').default('entra'), tenantId: z.uuid() })
-const oidcSettings = z.strictObject({ ...providerSettings, kind: z.literal('oidc'), issuer: oidcIssuerSchema })
-const providerSettingsSchema = z.union([entraSettings, oidcSettings])
-const providerFields = { id: accountId, name: z.string(), issuer: z.string(), enabled: z.boolean(),
-  revision: z.number().int().positive(), updatedAt: z.number().nullable(), updatedBy: accountId.nullable() }
-export const adminProviderSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ ...providerFields, kind: z.literal('entra'), tenantId: z.uuid() }),
-  z.strictObject({ ...providerFields, kind: z.literal('oidc') }),
-])
+export const oidcIssuerSchema = z.url().refine(v => { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password && !u.search && !u.hash })
+const providerSettings = { name: str().trim().min(1).max(256) }, entraSettings = obj({ ...providerSettings, kind: z.literal('entra').default('entra'), tenantId: z.uuid() }), oidcSettings = obj({ ...providerSettings, kind: z.literal('oidc'), issuer: oidcIssuerSchema })
+const providerFields = { id: accountId, name: str(), issuer: str(), enabled: bool(), revision: posInt(), updatedAt: z.number().nullable(), updatedBy: accountId.nullable() }
+export const adminProviderSchema = z.discriminatedUnion('kind', [obj({ ...providerFields, kind: z.literal('entra'), tenantId: z.uuid() }), obj({ ...providerFields, kind: z.literal('oidc') })]), adminProviderCredentialSchema = adminCredentialSchema.omit({ tool: true })
 export const adminKeyVaultRoutes = {
-  list: { method: 'GET', path: '/v1/admin/key-vaults', input: z.strictObject({}),
-    response: z.strictObject({ vaults: z.array(keyVaultSchema) }), auditEvent: null },
-  save: { method: 'PUT', path: '/v1/admin/key-vaults',
-    input: keyVaultInputSchema.extend({ name: instanceNameSchema, expectedRevision: z.number().int().min(0) }),
-    response: z.strictObject({ status: z.enum(['created', 'updated', 'unchanged']), vault: keyVaultSchema }), auditEvent: 'save-key-vault' },
-  remove: { method: 'DELETE', path: '/v1/admin/key-vaults/:name', input: z.strictObject({ expectedRevision: z.number().int().positive() }),
-    response: z.strictObject({ removed: z.literal(true) }), auditEvent: 'delete-key-vault' },
-  check: { method: 'POST', path: '/v1/admin/key-vaults/:name/check', input: z.strictObject({}),
-    response: z.strictObject({ status: z.literal('ok') }), auditEvent: 'check-key-vault' },
+  list: auditRoute('GET', '/v1/admin/key-vaults', emptyInput, obj({ vaults: z.array(keyVaultSchema) }), null), save: auditRoute('PUT', '/v1/admin/key-vaults', keyVaultInputSchema.extend({ name: instanceNameSchema, expectedRevision: nonNegInt() }), obj({ status: z.enum(['created', 'updated', 'unchanged']), vault: keyVaultSchema }), 'save-key-vault'),
+  remove: auditRoute('DELETE', '/v1/admin/key-vaults/:name', revInput, obj({ removed: z.literal(true) }), 'delete-key-vault'), check: auditRoute('POST', '/v1/admin/key-vaults/:name/check', emptyInput, obj({ status: z.literal('ok') }), 'check-key-vault'),
 } as const
-export const adminProviderCredentialSchema = adminCredentialSchema.omit({ tool: true })
 export const adminProviderRoutes = {
-  list: { method: 'GET', path: '/v1/admin/sso/providers', input: z.strictObject({}),
-    response: z.strictObject({ providers: z.array(adminProviderSchema) }), auditEvent: null },
-  create: { method: 'POST', path: '/v1/admin/sso/providers', input: providerSettingsSchema,
-    response: adminProviderSchema, auditEvent: 'create-provider' },
-  patch: { method: 'PATCH', path: '/v1/admin/sso/providers/:id',
-    input: z.union([entraSettings.extend({ expectedRevision: z.number().int().positive() }),
-      oidcSettings.extend({ expectedRevision: z.number().int().positive() })]),
-    response: adminProviderSchema, auditEvent: 'update-provider' },
-  credential: { method: 'GET', path: '/v1/admin/sso/providers/:id/credential', input: z.strictObject({}),
-    response: adminProviderCredentialSchema, auditEvent: null },
-  // Retain omitted secrets only for the same tenant/client/auth. Non-secret fields
-  // replace metadata. Combined certificatePem derives the key and SHA-256 fingerprint.
-  // Both current revisions are required; saving advances the provider revision too.
-  save: { method: 'PATCH', path: '/v1/admin/sso/providers/:id/credential',
-    input: z.strictObject({ value: z.record(z.string(), z.unknown()), expectedRevision: z.number().int().nonnegative(),
-      expectedProviderRevision: z.number().int().positive() }), response: adminProviderCredentialSchema,
-    auditEvent: 'replace-provider-credential' },
-  activation: { method: 'PATCH', path: '/v1/admin/sso/providers/:id/activation',
-    input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
-    response: adminProviderSchema, auditEvent: 'update-local-policy' },
+  list: auditRoute('GET', '/v1/admin/sso/providers', emptyInput, obj({ providers: z.array(adminProviderSchema) }), null), create: auditRoute('POST', '/v1/admin/sso/providers', z.union([entraSettings, oidcSettings]), adminProviderSchema, 'create-provider'),
+  patch: auditRoute('PATCH', '/v1/admin/sso/providers/:id', z.union([entraSettings.extend({ expectedRevision: posInt() }), oidcSettings.extend({ expectedRevision: posInt() })]), adminProviderSchema, 'update-provider'), credential: auditRoute('GET', '/v1/admin/sso/providers/:id/credential', emptyInput, adminProviderCredentialSchema, null),
+  save: auditRoute('PATCH', '/v1/admin/sso/providers/:id/credential', obj({ value: z.record(str(), z.unknown()), expectedRevision: nonNegInt(), expectedProviderRevision: posInt() }), adminProviderCredentialSchema, 'replace-provider-credential'), activation: auditRoute('PATCH', '/v1/admin/sso/providers/:id/activation', obj({ enabled: bool(), expectedRevision: posInt() }), adminProviderSchema, 'update-local-policy'),
 } as const
-
-// Deletion or changes to mapping fields atomically clear only that rule's grants,
-// including archived users' grants. Direct grants and other rule origins survive.
-const roleRuleSettingsSchema = z.strictObject({ providerId: accountId, claim: z.string().min(1).max(256),
-  value: z.string().trim().min(1).max(256), roleId: accountId })
-export const adminRoleRuleSchema = roleRuleSettingsSchema.extend({ id: accountId,
-  revision: z.number().int().positive(), updatedAt: z.number().nullable(), updatedBy: accountId.nullable() })
+const roleRuleSettingsSchema = obj({ providerId: accountId, claim: str().min(1).max(256), value: str().trim().min(1).max(256), roleId: accountId })
+export const adminRoleRuleSchema = roleRuleSettingsSchema.extend({ id: accountId, revision: posInt(), updatedAt: z.number().nullable(), updatedBy: accountId.nullable() })
 export const adminRoleRuleRoutes = {
-  list: { method: 'GET', path: '/v1/admin/sso/role-rules', input: z.strictObject({ providerId: accountId }),
-    response: z.strictObject({ rules: z.array(adminRoleRuleSchema) }), auditEvent: null },
-  create: { method: 'POST', path: '/v1/admin/sso/role-rules', input: roleRuleSettingsSchema,
-    response: adminRoleRuleSchema, auditEvent: 'create-role-rule' },
-  patch: { method: 'PATCH', path: '/v1/admin/sso/role-rules/:id',
-    input: roleRuleSettingsSchema.extend({ expectedRevision: z.number().int().positive() }),
-    response: adminRoleRuleSchema, auditEvent: 'update-role-rule' },
-  delete: { method: 'DELETE', path: '/v1/admin/sso/role-rules/:id',
-    input: z.strictObject({ expectedRevision: z.number().int().positive() }),
-    response: z.strictObject({ id: accountId, deleted: z.literal(true) }), auditEvent: 'delete-role-rule' },
+  list: auditRoute('GET', '/v1/admin/sso/role-rules', obj({ providerId: accountId }), obj({ rules: z.array(adminRoleRuleSchema) }), null), create: auditRoute('POST', '/v1/admin/sso/role-rules', roleRuleSettingsSchema, adminRoleRuleSchema, 'create-role-rule'),
+  patch: auditRoute('PATCH', '/v1/admin/sso/role-rules/:id', roleRuleSettingsSchema.extend({ expectedRevision: posInt() }), adminRoleRuleSchema, 'update-role-rule'), delete: auditRoute('DELETE', '/v1/admin/sso/role-rules/:id', revInput, obj({ id: accountId, deleted: z.literal(true) }), 'delete-role-rule'),
 } as const
-
-// Only create and resend return the bearer link. Lists never expose its token or hash.
-const invitationLifetimeSchema = z.number().int().min(1).max(30).default(7)
-export const adminInvitationSchema = z.strictObject({ id: accountId, providerId: accountId,
-  expectedUsername: z.string(), displayName: z.string(), userId: accountId.nullable(), roleIds: z.array(accountId),
-  createdAt: z.number().int(), createdBy: accountId, expiresAt: z.number().int(),
-  claimedAt: z.number().int().nullable(), revokedAt: z.number().int().nullable(),
-  status: z.enum(['pending', 'expired', 'claimed', 'revoked']), revision: z.number().int().positive() })
-const invitationLinkSchema = z.strictObject({ invitation: adminInvitationSchema, claimPath: z.string().min(1) })
+const invitationLifetimeSchema = int().min(1).max(30).default(7)
+export const adminInvitationSchema = obj({ id: accountId, providerId: accountId, expectedUsername: str(), displayName: str(), userId: accountId.nullable(), roleIds: z.array(accountId), createdAt: int(), createdBy: accountId, expiresAt: int(), claimedAt: nullInt, revokedAt: nullInt, status: z.enum(['pending', 'expired', 'claimed', 'revoked']), revision: posInt() })
+const invitationLinkSchema = obj({ invitation: adminInvitationSchema, claimPath: str().min(1) })
 export const adminInvitationRoutes = {
-  list: { method: 'GET', path: '/v1/admin/sso/invitations', input: adminPageQuerySchema,
-    response: z.strictObject({ invitations: z.array(adminInvitationSchema), nextCursor: accountId.nullable() }), auditEvent: null },
-  create: { method: 'POST', path: '/v1/admin/sso/invitations', input: z.strictObject({ providerId: accountId,
-    expectedUsername: z.string().trim().min(1).max(256), displayName: z.string().trim().min(1).max(256),
-    userId: accountId.optional(), roleIds: z.array(accountId).max(100).refine(ids => new Set(ids).size === ids.length),
-    expiresInDays: invitationLifetimeSchema }), response: invitationLinkSchema, auditEvent: 'invite-create' },
-  resend: { method: 'POST', path: '/v1/admin/sso/invitations/:id/resend',
-    input: z.strictObject({ expectedRevision: z.number().int().positive(), expiresInDays: invitationLifetimeSchema }),
-    response: invitationLinkSchema, auditEvent: 'invite-resend' },
-  revoke: { method: 'POST', path: '/v1/admin/sso/invitations/:id/revoke',
-    input: z.strictObject({ expectedRevision: z.number().int().positive() }),
-    response: adminInvitationSchema, auditEvent: 'invite-revoke' },
+  list: auditRoute('GET', '/v1/admin/sso/invitations', adminPageQuerySchema, obj({ invitations: z.array(adminInvitationSchema), nextCursor: accountId.nullable() }), null), create: auditRoute('POST', '/v1/admin/sso/invitations', obj({ providerId: accountId, expectedUsername: str().trim().min(1).max(256), displayName: str().trim().min(1).max(256), userId: accountId.optional(), roleIds: uniqueArr(accountId).refine(a => a.length <= 100), expiresInDays: invitationLifetimeSchema }), invitationLinkSchema, 'invite-create'),
+  resend: auditRoute('POST', '/v1/admin/sso/invitations/:id/resend', obj({ expectedRevision: posInt(), expiresInDays: invitationLifetimeSchema }), invitationLinkSchema, 'invite-resend'), revoke: auditRoute('POST', '/v1/admin/sso/invitations/:id/revoke', revInput, adminInvitationSchema, 'invite-revoke'),
 } as const
-
-export const adminRoleSchema = z.strictObject({ id: accountId, name: z.string().min(1), tools: z.array(toolSchema),
-  instanceGrants: z.array(z.strictObject({ tool: toolSchema, instances: z.array(instanceNameSchema) })),
-  rawApiTools: z.array(toolSchema),
-  writeTools: z.array(toolSchema),
-  revision: z.number().int().positive(), updatedAt: z.number().int().nullable(), updatedBy: accountId.nullable() })
-export const adminRolesResponseSchema = z.strictObject({ roles: z.array(adminRoleSchema), nextCursor: accountId.nullable() })
+export const adminRoleSchema = obj({ id: accountId, name: str().min(1), tools: z.array(toolSchema), instanceGrants: z.array(obj({ tool: toolSchema, instances: z.array(instanceNameSchema) })), rawApiTools: z.array(toolSchema), writeTools: z.array(toolSchema), ...revMeta }), adminRolesResponseSchema = obj({ roles: z.array(adminRoleSchema), nextCursor: accountId.nullable() })
+const toggleRev = obj({ enabled: bool(), expectedRevision: posInt() })
 export const adminRoleRoutes = {
-  list: { method: 'GET', path: '/v1/admin/roles', input: adminPageQuerySchema, response: adminRolesResponseSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: null },
-  get: { method: 'GET', path: '/v1/admin/roles/:id', input: z.strictObject({}), response: adminRoleSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: null },
-  members: { method: 'GET', path: '/v1/admin/roles/:id/members', input: adminPageQuerySchema,
-    response: adminUsersResponseSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  delete: { method: 'DELETE', path: '/v1/admin/roles/:id',
-    input: z.strictObject({ expectedRevision: z.number().int().positive() }),
-    response: z.strictObject({ id: accountId, deleted: z.literal(true) }),
-    authorization: 'administrator-and-recent-auth', auditEvent: 'delete-role' },
-  create: { method: 'POST', path: '/v1/admin/roles', input: z.strictObject({ name: z.string().min(1) }), response: adminRoleSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'create-role' },
-  patch: { method: 'PATCH', path: '/v1/admin/roles/:id',
-    input: z.strictObject({ name: z.string().min(1), expectedRevision: z.number().int().positive() }), response: adminRoleSchema,
-    authorization: 'administrator-and-recent-auth', auditEvent: 'rename-role' },
-  tools: { method: 'PUT', path: '/v1/admin/roles/:id/tools',
-    input: z.strictObject({ tools: z.array(toolSchema).refine(tools => new Set(tools).size === tools.length), expectedRevision: z.number().int().positive() }),
-    response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'replace-role-tools' },
-  instances: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/instances',
-    input: z.strictObject({ scope: z.enum(['all', 'selected']), instances: z.array(instanceNameSchema).refine(names => new Set(names).size === names.length).default([]),
-      expectedRevision: z.number().int().positive() }).refine(input => input.scope === 'all' || input.instances.length > 0),
-    response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: 'replace-role-tool-instances' },
-  rawApi: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/raw-api',
-    input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
-    response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
-  writes: { method: 'PUT', path: '/v1/admin/roles/:id/tools/:tool/writes',
-    input: z.strictObject({ enabled: z.boolean(), expectedRevision: z.number().int().positive() }),
-    response: adminRoleSchema, authorization: 'administrator-and-recent-auth', auditEvent: null },
+  list: adminRoute('GET', '/v1/admin/roles', adminPageQuerySchema, adminRolesResponseSchema, null), get: adminRoute('GET', '/v1/admin/roles/:id', emptyInput, adminRoleSchema, null), members: adminRoute('GET', '/v1/admin/roles/:id/members', adminPageQuerySchema, adminUsersResponseSchema, null),
+  delete: adminRoute('DELETE', '/v1/admin/roles/:id', revInput, obj({ id: accountId, deleted: z.literal(true) }), 'delete-role'), create: adminRoute('POST', '/v1/admin/roles', obj({ name: str().min(1) }), adminRoleSchema, 'create-role'), patch: adminRoute('PATCH', '/v1/admin/roles/:id', obj({ name: str().min(1), expectedRevision: posInt() }), adminRoleSchema, 'rename-role'),
+  tools: adminRoute('PUT', '/v1/admin/roles/:id/tools', obj({ tools: uniqueArr(toolSchema), expectedRevision: posInt() }), adminRoleSchema, 'replace-role-tools'), instances: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/instances', obj({ scope: z.enum(['all', 'selected']), instances: uniqueArr(instanceNameSchema).default([]), expectedRevision: posInt() }).refine(i => i.scope === 'all' || i.instances.length > 0), adminRoleSchema, 'replace-role-tool-instances'),
+  rawApi: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/raw-api', toggleRev, adminRoleSchema, null), writes: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/writes', toggleRev, adminRoleSchema, null),
 } as const
 export const adminRoleToolParamsSchema = adminUserParamsSchema.extend({ tool: toolSchema })

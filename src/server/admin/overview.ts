@@ -1,30 +1,19 @@
 import type { z } from 'zod'
 import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
-import { adminToolRoutes } from '../../shared/api.js'
 import type { OverviewProps } from '../../views/overview.js'
 import { credentialCertificates } from '../store/trusted-certificates.js'
 import { describe, toolProducts, toolState, toolWrites } from './design/status.js'
 import { initials } from './chrome.js'
-import { adminRead } from './forms.js'
+import type { AdminReaders } from './forms.js'
+import { getAdminReaders, iso, plural, stmt } from './forms.js'
 import { renderPage } from './render-page.js'
 
 const changeWords: Record<string, string> = {
-  'create-user': 'Added a user', 'update-user': 'Updated a person', 'assign-user-roles': 'Changed a person’s roles', 'archive-user': 'Archived a person',
-  'unlock-user': 'Unlocked a person', 'reset-user-password': 'Reset a password', 'revoke-user-session': 'Revoked a session', 'revoke-user-sessions': 'Signed a person out everywhere',
-  'create-role': 'Created a role', 'rename-role': 'Renamed a role', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access',
-  'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role',
-  'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role',
-  'set-tool-raw-api-off': 'Turned Raw API off for a tool', 'set-tool-raw-api-read': 'Set a tool’s Raw API to read', 'set-tool-raw-api-read-writes': 'Set a tool’s Raw API to read and writes',
-'delete-role': 'Deleted a role',
-  'update-tool': 'Updated a tool', 'replace-credential': 'Saved a tool credential', 'save-awx-origin': 'Saved the AWX address', 'connect-github-device': 'Connected GitHub',
-  'trust-certificate': 'Trusted a certificate', 'remove-trusted-certificate': 'Removed a trusted certificate', 'tool-write-access': 'Changed write access', 'update-tool-user-grants': 'Changed a person’s tool grants',
-  'create-provider': 'Added an SSO provider', 'update-provider': 'Updated an SSO provider', 'replace-provider-credential': 'Saved an SSO credential',
-  'create-role-rule': 'Added an SSO role rule', 'update-role-rule': 'Updated an SSO role rule', 'delete-role-rule': 'Removed an SSO role rule', 'update-local-policy': 'Changed sign-in policy',
-  'invite-create': 'Created an invitation', 'invite-resend': 'Resent an invitation', 'invite-revoke': 'Revoked an invitation',
+  'create-user': 'Added a user', 'update-user': 'Updated a person', 'assign-user-roles': 'Changed a person’s roles', 'archive-user': 'Archived a person', 'unlock-user': 'Unlocked a person', 'reset-user-password': 'Reset a password', 'revoke-user-session': 'Revoked a session', 'revoke-user-sessions': 'Signed a person out everywhere', 'create-role': 'Created a role', 'rename-role': 'Renamed a role', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access', 'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role', 'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role', 'set-tool-raw-api-off': 'Turned Raw API off for a tool', 'set-tool-raw-api-read': 'Set a tool’s Raw API to read', 'set-tool-raw-api-read-writes': 'Set a tool’s Raw API to read and writes', 'delete-role': 'Deleted a role', 'update-tool': 'Updated a tool', 'replace-credential': 'Saved a tool credential', 'save-awx-origin': 'Saved the AWX address', 'connect-github-device': 'Connected GitHub', 'trust-certificate': 'Trusted a certificate', 'remove-trusted-certificate': 'Removed a trusted certificate', 'tool-write-access': 'Changed write access', 'update-tool-user-grants': 'Changed a person’s tool grants', 'create-provider': 'Added an SSO provider', 'update-provider': 'Updated an SSO provider', 'replace-provider-credential': 'Saved an SSO credential', 'create-role-rule': 'Added an SSO role rule', 'update-role-rule': 'Updated an SSO role rule', 'delete-role-rule': 'Removed an SSO role rule', 'update-local-policy': 'Changed sign-in policy', 'invite-create': 'Created an invitation', 'invite-resend': 'Resent an invitation', 'invite-revoke': 'Revoked an invitation',
 }
 
-type AdminToolList = z.infer<typeof adminToolRoutes.list.response>['tools']
+type AdminToolList = ReturnType<AdminReaders['listTools']>
 
 export interface AdminOverviewData extends OverviewProps {
   summary: string
@@ -134,12 +123,10 @@ export function computeAdminOverview(db: Database.Database, tools: AdminToolList
 
 export function registerOverviewPage(shell: BrowserShell, db: Database.Database): void {
   const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
-  app.get('/admin', async (request, reply) => {
-    const query = request.url.indexOf('?')
-    if (query !== -1) return reply.redirect('/admin/users' + request.url.slice(query), 301)
-    requireBrowserAdmin(request, false)
-    const current = readBrowserSession(request)
-    const { tools } = await adminRead(app, request, '/v1/admin/tools', adminToolRoutes.list.response)
+  app.get('/admin', async (req, reply) => {
+    const q = req.url.indexOf('?'); if (q !== -1) return reply.redirect('/admin/users' + req.url.slice(q), 301)
+    requireBrowserAdmin(req, false)
+    const current = readBrowserSession(req), tools = getAdminReaders(app).listTools()
     const { summary, stats, attention, attentionEmpty, tools: toolRows, setupSummary, steps, changes } = computeAdminOverview(db, tools)
     return renderPage(reply, 'Overview', 'overview', { stats, attention, attentionEmpty, tools: toolRows, setupSummary, steps, changes }, current, summary)
   })

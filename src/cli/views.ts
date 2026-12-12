@@ -5,42 +5,27 @@ import { ArtiumError } from '../shared/errors.js'
 import { rewriteDiscoveryHelp } from './rewrite.js'
 
 type Tools = z.input<typeof toolsResponseSchema>['tools']
-
-export function identityView(user: z.infer<typeof meResponseSchema>, server: string): string {
-  const scope = 'roles' in user ? `roles[${user.roles.length}]: ${user.roles.map(role => JSON.stringify(role)).join(',')}\n`
-    : `delegation: ${JSON.stringify(user.delegation.label)}\n`
-  return `user: ${JSON.stringify(user.username)}\nserver: ${JSON.stringify(server)}\n${scope}sessionExpiresAt: ${sessionExpiryView(user.sessionExpiresAt)}\naccessExpiresAt: ${sessionExpiryView(user.accessExpiresAt)}\nnote: Access tokens refresh automatically when a refresh token is available.\n`
-}
+export const identityView = (u: z.infer<typeof meResponseSchema>, server: string): string =>
+  `user: ${JSON.stringify(u.username)}\nserver: ${JSON.stringify(server)}\n${'roles' in u ? `roles[${u.roles.length}]: ${u.roles.map(r => JSON.stringify(r)).join(',')}\n` : `delegation: ${JSON.stringify(u.delegation.label)}\n`}sessionExpiresAt: ${sessionExpiryView(u.sessionExpiresAt)}\naccessExpiresAt: ${sessionExpiryView(u.accessExpiresAt)}\nnote: Access tokens refresh automatically when a refresh token is available.\n`
 
 export function sessionExpiryView(expiresAt: number, now = Date.now()): string {
-  const minutes = Math.max(0, Math.floor((expiresAt - now) / 60_000))
-  const remaining = expiresAt <= now ? 'expired' : `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`
-  return `${new Date(expiresAt).toISOString().replace('.000Z', 'Z')} (${remaining})`
+  const m = Math.max(0, Math.floor((expiresAt - now) / 60_000))
+  return `${new Date(expiresAt).toISOString().replace('.000Z', 'Z')} (${expiresAt <= now ? 'expired' : `in ${Math.floor(m / 60)}h ${m % 60}m`})`
 }
-
 export function toolsView(tools: Tools): string {
   if (!tools.length) return 'tools: 0 available\nreason: No enabled runtime tool is available through your assigned roles.\ncontact: Ask an administrator to check your role assignments and enabled tools.\nnext[1]:\n  - artium-axi whoami\n'
-  const example = tools[0].commands || tools[0].instances.length > 1 ? '' : `  - artium-axi ${tools[0].name} ${manifests[tools[0].name].discovery.example.join(' ')}\n`
-  return `tools[${tools.length}]{name,status,version,readOnly,instances}:\n${tools.map(tool => `  ${tool.name},${tool.status},${JSON.stringify(tool.version)},${tool.readOnly ?? true},${tool.instances.length}`).join('\n')}\nnext[${example ? 2 : 1}]:\n  - artium-axi tools show ${tools[0].name}\n${example}`
+  const ex = tools[0].commands || tools[0].instances.length > 1 ? '' : `  - artium-axi ${tools[0].name} ${manifests[tools[0].name].discovery.example.join(' ')}\n`
+  return `tools[${tools.length}]{name,status,version,readOnly,instances}:\n${tools.map(t => `  ${t.name},${t.status},${JSON.stringify(t.version)},${t.readOnly ?? true},${t.instances.length}`).join('\n')}\nnext[${ex ? 2 : 1}]:\n  - artium-axi tools show ${tools[0].name}\n${ex}`
 }
-
 export function instanceAdvice(tools: Tools): string | undefined {
-  const several = tools.filter(tool => tool.instances.length > 1).map(tool => tool.name)
-  return several.length ? `${several.join(', ')} ${several.length > 1 ? 'have' : 'has'} several instances. Run artium-axi tools show <tool> for descriptions. When the user has not named an instance, ask which one to use, reading back the descriptions. Then run artium-axi --instance <name> <tool> ...` : undefined
+  const s = tools.filter(t => t.instances.length > 1).map(t => t.name)
+  return s.length ? `${s.join(', ')} ${s.length > 1 ? 'have' : 'has'} several instances. Run artium-axi tools show <tool> for descriptions. When the user has not named an instance, ask which one to use, reading back the descriptions. Then run artium-axi --instance <name> <tool> ...` : undefined
 }
-
-function instancesView(tool: Tools[number]): string {
-  const instances = tool.instances
-  return `instances[${instances.length}]{name,status,readOnly,description}:\n${instances.map(instance =>
-    `  ${instance.name},${instance.status},${instance.readOnly},${JSON.stringify(instance.description)}\n`).join('')}`
-}
-
+const instancesView = (t: Tools[number]) => `instances[${t.instances.length}]{name,status,readOnly,description}:\n${t.instances.map(i => `  ${i.name},${i.status},${i.readOnly},${JSON.stringify(i.description)}\n`).join('')}`
 export function toolView(tool: Tools[number]): string {
-  const manifest = manifests[tool.name]
-  if (tool.version !== manifest.version) throw new ArtiumError('INVALID_RESPONSE', 'The server tool version differs from the bundled manifest.', 'Download the current CLI from /cli/artium-axi.mjs.')
-  const selector = tool.name === 'ssh-axi' ? '' : '--instance <name> '
-  if (tool.commands) return `tool: ${tool.name}\nversion: ${JSON.stringify(tool.version)}\nstatus: ${tool.status}\nreadOnly: ${tool.readOnly ?? true}\n${instancesView(tool)}commands[${tool.commands.length}]: ${tool.commands.map(command => JSON.stringify(command)).join(',')}\nexample: artium-axi ${selector}${tool.name} ...\n`
-  const commands = manifest.discovery.commands
-  const help = rewriteDiscoveryHelp(manifest.discovery.help, tool.name)
-  return `tool: ${tool.name}\nversion: ${JSON.stringify(tool.version)}\nstatus: ${tool.status}\nreadOnly: ${tool.readOnly ?? true}\n${instancesView(tool)}commands[${commands.length}]: ${commands.join(',')}\nexample: artium-axi ${selector}${tool.name} ${manifest.discovery.example.join(' ')}\nupstreamHelp: ${JSON.stringify(help)}\n`
+  const m = manifests[tool.name]
+  if (tool.version !== m.version) throw new ArtiumError('INVALID_RESPONSE', 'The server tool version differs from the bundled manifest.', 'Download the current CLI from /cli/artium-axi.mjs.')
+  const sel = tool.name === 'ssh-axi' ? '' : '--instance <name> ', head = `tool: ${tool.name}\nversion: ${JSON.stringify(tool.version)}\nstatus: ${tool.status}\nreadOnly: ${tool.readOnly ?? true}\n${instancesView(tool)}`
+  if (tool.commands) return `${head}commands[${tool.commands.length}]: ${tool.commands.map(c => JSON.stringify(c)).join(',')}\nexample: artium-axi ${sel}${tool.name} ...\n`
+  return `${head}commands[${m.discovery.commands.length}]: ${m.discovery.commands.join(',')}\nexample: artium-axi ${sel}${tool.name} ${m.discovery.example.join(' ')}\nupstreamHelp: ${JSON.stringify(rewriteDiscoveryHelp(m.discovery.help, tool.name))}\n`
 }

@@ -20,414 +20,223 @@ export { isCanonicalHttpsOrigin } from './credential-input.js'
 type Schema = Record<string, any>
 export interface ProfileField { name: string, schema: Schema, required: boolean }
 
-export function withCredentialProfile<Credential>(adapter: Adapter<Credential>, source: SecretSource,
-  writeLog: string, profile: CredentialProfile | undefined,
-  argumentsForCall: (args: readonly string[], input?: RunnerInput) => Pick<PreparedCall, 'args' | 'fileArguments' | 'invocation'>,
-  limits: PreparedCall['limits'] = { timeoutMs: adapter.timeoutMs }): Adapter<unknown> {
-  if (!profile) return adapter
-  return { ...adapter, credentialSchema: profile.credentialSchema, credentialProfile: profile,
-    async prepare(args, reference, input) {
-      adapter.validateArgs(args, input)
-      const normalized = argumentsForCall(args, input)
-      if (reference.tool !== adapter.name) throw new ArtiumError('CREDENTIAL_INVALID')
-      const value = await source.getCredential(reference)
-      return { executable: adapter.executable, ...normalized,
-        ...profile.prepare(adapter.name, value, writeLog, !toolAllowsWrites(adapter.name, value as Record<string, unknown>)), limits }
-    } }
+let activeSecrets: Set<string> | undefined
+const sharedAjv: { draft07?: Ajv, draft2020?: Ajv } = {}
+function getSharedAjv(is2020: boolean): Ajv {
+  const key = is2020 ? 'draft2020' : 'draft07'
+  if (!sharedAjv[key]) {
+    const opts = { strict: false, validateFormats: true, allErrors: true }, ajv = is2020 ? new Ajv2020(opts) : new Ajv(opts)
+    addFormats.default(ajv, { formats: Object.keys(standardCredentialFormats) as FormatName[] })
+    for (const [n, f] of Object.entries(credentialFormats)) ajv.addFormat(n, { type: 'string', validate: f.validate })
+    ajv.addKeyword({ keyword: 'x-secret', schemaType: 'boolean', errors: false, validate: (sec: boolean, v: unknown, _s: unknown, ctx?: { instancePath: string }) => { if (activeSecrets && sec && typeof v === 'string' && ctx) activeSecrets.add(ctx.instancePath); return true } })
+    sharedAjv[key] = ajv
+  }
+  return sharedAjv[key]!
 }
 
-// Only the pinned package is consulted. Missing schemas retain the legacy adapter;
-// invalid schemas fail startup rather than silently downgrading credential handling.
+const hostWritesSchema = (ops: readonly string[]) => ({ type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', maxItems: ops.length, items: { type: 'string', enum: ops } } } })
+const canonicalOrigin = { type: 'string', format: 'canonical-https-origin' }
+const noWriteLogTools = new Set<ToolName>(['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'])
+const dlDesc = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download with Allow writes on and the exact download operation selected.'
+
+interface ToolProfilePatch { patch?: (s: Schema) => void; strip?: readonly string[]; extraEnv?: Record<string, string>; caFile?: { field: string, file: string, value: string, always?: boolean }; appendTrustedCaAt?: readonly string[] }
+const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
+  'kubernetes-axi': { strip: ['allowWrites', 'collectionDelete', 'tlsServerName', 'sessions', 'acquireCredential'], appendTrustedCaAt: ['profiles', 'artium', 'certificateAuthority'], patch: s => {
+    Object.assign(s.properties, { allowWrites: { type: 'boolean', title: 'Allow Kubernetes mutation workflows' }, acquireCredential: { type: 'boolean', title: 'Allow private Kubernetes token acquisition' }, sessions: z.toJSONSchema(kubernetesSessionPolicy),
+      collectionDelete: { type: 'boolean', title: 'Allow Kubernetes bulk deletion', description: 'Requires Allow writes and native frozen-target confirmation. Off by default.' },
+      tlsServerName: { type: 'string', format: 'hostname', description: 'Certificate DNS name verified by the managed relay. Requires a saved exact certificate pin for this endpoint.' } })
+    s.properties.origin.format = 'canonical-https-origin'
+    s.properties.certificateAuthority.description = 'Paste the cluster issuing CA PEM. Managed tokens and client certificates also support strict leaf pins for reads and mutation workflows. Hosted byte sessions require issuing CA trust.'
+    s.properties.clientCertificate.description = 'Paste the client certificate PEM for certificate authentication. Changing it requires a new private key.'
+  } },
+  'technitium-axi': { strip: ['hostWrites'], caFile: { field: 'caFile', file: 'technitium-axi/technitium-ca.pem', value: 'technitium-ca.pem' }, patch: s => {
+    s.required = ['origin', 'auth', 'tokenKind', 'token']; s.properties.origin.format = 'canonical-https-origin'
+    s.properties.caFile = { type: 'string', minLength: 1, title: 'Trusted CA PEM', description: 'PEM certificate contents, not a file path.' }
+    s.properties.writes.properties.operations.items.enum = technitiumWriteOperations; s.properties.writes.properties.operations.maxItems = technitiumWriteOperations.length; s.properties.hostWrites = hostWritesSchema(technitiumWriteOperations)
+  } },
+  'shodan-axi': { strip: ['sessions', 'scans', 'writes', 'exports', 'queries'], patch: s => {
+    Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })
+    s.required = ['auth', 'origin', 'apiKey']; delete s.properties.streamOrigin
+  } },
+  'gitea-axi': { patch: s => { delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin } } },
+  'ha-axi': { patch: s => { s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$' } },
+  'unifi-axi': { patch: s => { s.properties.origin = { ...canonicalOrigin }; s.required = ['origin', 'apiKey']; delete s.properties.allowSecretExport } },
+  'proxmox-axi': { strip: ['hostWrites'], caFile: { field: 'caBundle', file: 'proxmox-axi/ca.pem', value: '/proc/self/cwd/proxmox-axi/ca.pem' }, patch: s => {
+    s.properties.origin = { ...canonicalOrigin }; s.properties.writes.properties.operations.items.enum = proxmoxWriteOperations; s.properties.writes.properties.operations.maxItems = proxmoxWriteOperations.length
+    s.properties.hostWrites = hostWritesSchema(proxmoxWriteOperations); s.properties.auth = { enum: ['api-token', 'password'] }; s.required = ['origin', 'auth']
+    s.oneOf = [{ ...s.oneOf[0], required: ['tokenId', 'token'] }, { ...s.oneOf[2], required: ['userId', 'password'] }]
+    for (const n of ['ticket', 'csrfPreventionToken', 'otp']) delete s.properties[n]
+    s.properties.caBundle.description = 'Trusted CA certificate PEM contents, materialized privately for each call. Do not enter a server file path.'
+  } },
+  'gh-axi': { patch: s => { s.properties.token.not = { pattern: '^(gho_|ghu_|ghs_|ghr_)' } } },
+  'beyondtrust-axi': { extraEnv: { BEYONDTRUST_AXI_CONFIG: '/proc/self/cwd/beyondtrust-axi/config.json' }, patch: s => {
+    s.required = ['host', 'clientId', 'clientSecret']; s.properties.clientSecret.description = 'Enter the API account client secret itself. Leave blank to keep a stored secret for the same identity.'
+    s.properties.downloads.description = dlDesc; s.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. Writes and deletes are disabled by default.'
+  } },
+  'checkpoint-axi': { patch: s => {
+    s.required = ['region', 'clientId', 'clientSecret']; s.properties.clientSecret.title = 'Client secret'; s.properties.clientSecret.description = 'Enter the API client secret itself. Leave blank to keep a stored secret for the same identity.'; s.properties.downloads.description = dlDesc
+    s.properties.scope.description = 'Download scope supplied by your tenant administrator or Check Point support. Use printable ASCII with no spaces (characters ! through ~); comma-separated values are sent verbatim. Email downloads require this value as the scopes header. Attachment downloads use it as the scope query when set, and omit that query when unset. Artium uses this stored value for hosted transfers; there is no per-download scope override. Tenant scope authorization and the relationship between these selectors remain unverified; do not guess a value.'
+  } },
+  'mg-axi': { patch: s => {
+    delete s.properties.rawWrites; delete s.properties.rawBatch; s.properties.sensitiveAreas = { type: 'array', maxItems: 0, default: [] }; s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.properties.operations.minItems = 1
+    s.properties.enabledPacks = { ...s.properties.enabledPacks, items: { enum: ['entra', 'security', 'mail'] }, minItems: 1, maxItems: 3, contains: { const: 'entra' } }
+    s.allOf = [...s.allOf ?? [], { if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } }, then: applicationMode }]
+  } },
+  'hybrid-axi': { patch: s => { s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' } } },
+  'tenable-axi': { patch: s => { s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' } } },
+  'awx-axi': { strip: ['allowWrites', 'allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], patch: s => {
+    s.required = ['origin']
+    Object.assign(s.properties, {
+      origin: { ...canonicalOrigin, title: 'Controller origin' }, token: { ...s.properties.token, title: 'Personal access token', description: 'Paste an existing personal access token. Leave blank to keep the stored token.' },
+      signIn: { type: 'string', enum: ['token', 'password'], title: 'Sign-in', description: 'Choose password to sign in with a username and password. Artium mints one personal access token and stores only that token. Choose token, or leave this blank, to paste or keep a token.' },
+      username: { type: 'string', minLength: 1, title: 'Username', description: 'Controller username. Used once to mint a token and not stored.' },
+      password: { type: 'string', minLength: 1, pattern: '\\S', 'x-secret': true, 'x-ephemeral': true, title: 'Password', description: 'Controller password. Used once to mint a token, then discarded. It is not stored or logged.' },
+      allowWrites: { type: 'boolean', title: 'Allow AWX writes' },
+      allowDeletes: { type: 'boolean', title: 'Allow destructive deletes', description: 'Off by default. Deletes and bulk host operations also require Allow writes, --dry-run preview and --confirm.' },
+      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Off by default. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' },
+      allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. Only administrator allowWrites grants mutation access.' },
+    })
+    delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.if; delete s.else
+    s.allOf = [...s.allOf ?? [], { if: { required: ['signIn'], properties: { signIn: { const: 'password' } } }, then: { required: ['username', 'password'], not: { anyOf: [{ required: ['token'] }] } }, else: { required: ['token'], not: { anyOf: [{ required: ['username'] }, { required: ['password'] }] } } }]
+  } },
+  'falcon-axi': { strip: ['allowWrites', 'writes'], patch: s => {
+    s.required = ['clientId', 'clientSecret', 'region']; s.properties.allowWrites = { type: 'boolean', title: 'Allow RTR execution' }
+    s.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', minItems: 1, maxItems: falconWriteOperations.length, items: { enum: falconWriteOperations } } } }
+  } },
+  'ldap-axi': { caFile: { field: 'caFile', file: 'ldap-axi/ldap-ca.pem', value: 'ldap-axi/ldap-ca.pem', always: true }, patch: s => {
+    s.required = [...new Set([...s.required ?? [], 'auth', 'bindDn', 'bindPassword'])]; s.properties.auth = { const: 'simple', title: 'Authentication' }; s.properties.url = { ...s.properties.url, format: 'ldap-url' }
+    s.properties.caFile = { type: 'string', minLength: 1, description: 'Trusted CA PEM contents, not a server file path' }
+    for (const n of ['gssapiService', 'gssapiProtection', 'flavor']) delete s.properties[n]
+    s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^ldap://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^ldaps://' } } }, then: { properties: { startTls: { const: false } } } }]
+  } },
+  'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => { if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] } } },
+}
+
+export function withCredentialProfile<Credential>(adapter: Adapter<Credential>, source: SecretSource, writeLog: string, profile: CredentialProfile | undefined,
+  argumentsForCall: (args: readonly string[], input?: RunnerInput) => Pick<PreparedCall, 'args' | 'fileArguments' | 'invocation'>, limits: PreparedCall['limits'] = { timeoutMs: adapter.timeoutMs }): Adapter<unknown> {
+  if (!profile) return adapter
+  return { ...adapter, credentialSchema: profile.credentialSchema, credentialProfile: profile, async prepare(args, reference, input) {
+    adapter.validateArgs(args, input); const norm = argumentsForCall(args, input)
+    if (reference.tool !== adapter.name) throw new ArtiumError('CREDENTIAL_INVALID')
+    const val = await source.getCredential(reference)
+    return { executable: adapter.executable, ...norm, ...profile.prepare(adapter.name, val, writeLog, !toolAllowsWrites(adapter.name, val as Record<string, unknown>)), limits }
+  } }
+}
+
 export function loadCredentialProfile(tool: ToolName, file: string | undefined = toolCredentialSchemaPaths[tool]): CredentialProfile | undefined {
   if (file === undefined) return
-  let content: string
-  try { content = readFileSync(file, 'utf8') }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw new ArtiumError('CREDENTIAL_INVALID') }
-  try { return new CredentialProfile(JSON.parse(content), tool) }
-  catch { throw new ArtiumError('CREDENTIAL_INVALID') }
+  let content: string; try { content = readFileSync(file, 'utf8') } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; throw new ArtiumError('CREDENTIAL_INVALID') }
+  try { return new CredentialProfile(JSON.parse(content), tool) } catch { throw new ArtiumError('CREDENTIAL_INVALID') }
 }
 
-// Host inputs contain secret values. The package schema describes SecretRefs.
-// Keep every non-secret constraint and validate both sides of that conversion.
+const unescPtr = (s: string) => s.replace(/~1/g, '/').replace(/~0/g, '~')
+
 export class CredentialProfile {
   readonly credentialSchema: z.ZodType<Record<string, unknown>>
   readonly inputSchema: Schema
-  private readonly secrets = new Set<string>()
-  private readonly validateInput: ValidateFunction
-  private readonly validateProfile: (value: unknown) => boolean
+  private readonly is2020: boolean
   private readonly input: CredentialInput
+  private readonly validatedObjects = new WeakMap<object, string[]>()
+  private readonly profileCache = new Map<string, { paths: string[], valid: boolean }>()
+  private _validateProfile: ValidateFunction | undefined
 
   constructor(readonly schema: Schema, tool?: ToolName) {
     if (!schema || typeof schema !== 'object' || Array.isArray(schema)) throw new Error('Expected a profile schema')
-    this.inputSchema = this.hostSchema(schema)
-    if (tool === 'kubernetes-axi') {
-      this.inputSchema.properties.allowWrites = { type: 'boolean', title: 'Allow Kubernetes mutation workflows' }
-      this.inputSchema.properties.acquireCredential = { type: 'boolean', title: 'Allow private Kubernetes token acquisition' }
-      this.inputSchema.properties.sessions = z.toJSONSchema(kubernetesSessionPolicy)
-      this.inputSchema.properties.collectionDelete = { type: 'boolean', title: 'Allow Kubernetes bulk deletion',
-        description: 'Requires Allow writes and native frozen-target confirmation. Off by default.' }
-      this.inputSchema.properties.origin.format = 'canonical-https-origin'
-      this.inputSchema.properties.tlsServerName = { type: 'string', format: 'hostname',
-        description: 'Certificate DNS name verified by the managed relay. Requires a saved exact certificate pin for this endpoint.' }
-      this.inputSchema.properties.certificateAuthority.description = 'Paste the cluster issuing CA PEM. Managed tokens and client certificates also support strict leaf pins for reads and mutation workflows. Hosted byte sessions require issuing CA trust.'
-      this.inputSchema.properties.clientCertificate.description = 'Paste the client certificate PEM for certificate authentication. Changing it requires a new private key.'
-    }
-    if (tool === 'technitium-axi') {
-      this.inputSchema.required = ['origin', 'auth', 'tokenKind', 'token']
-      this.inputSchema.properties.origin.format = 'canonical-https-origin'
-      this.inputSchema.properties.caFile = { type: 'string', minLength: 1, title: 'Trusted CA PEM', description: 'PEM certificate contents, not a file path.' }
-      this.inputSchema.properties.writes.properties.operations.items.enum = technitiumWriteOperations
-      this.inputSchema.properties.writes.properties.operations.maxItems = technitiumWriteOperations.length
-      this.inputSchema.properties.hostWrites = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'],
-        properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', maxItems: technitiumWriteOperations.length,
-          items: { type: 'string', enum: technitiumWriteOperations } } } }
-    }
-    if (tool === 'shodan-axi') {
-      this.inputSchema.properties.sessions = z.toJSONSchema(shodanStreamPolicy)
-      this.inputSchema.properties.scans = z.toJSONSchema(shodanScanPolicy)
-      this.inputSchema.properties.writes = z.toJSONSchema(shodanWritePolicy)
-      this.inputSchema.properties.exports = z.toJSONSchema(shodanExportPolicy)
-      this.inputSchema.properties.queries = z.toJSONSchema(shodanQueryPolicy)
-      this.inputSchema.required = ['auth', 'origin', 'apiKey']
-      this.inputSchema.properties.auth = { const: 'api-key' }
-      this.inputSchema.properties.origin = { type: 'string', const: 'https://api.shodan.io' }
-      delete this.inputSchema.properties.streamOrigin
-    }
-    if (tool === 'gitea-axi') {
-      delete this.inputSchema.properties.allowInsecureHttp
-      delete this.inputSchema.if
-      delete this.inputSchema.then
-      for (const name of ['origin', 'tokenOrigin']) this.inputSchema.properties[name] = { type: 'string', format: 'canonical-https-origin' }
-    }
-    if (tool === 'ha-axi') {
-      this.inputSchema.required = ['origin', 'token']
-      this.inputSchema.properties.origin.format = 'canonical-https-origin'
-      this.inputSchema.properties.token.pattern = '^[\\x21-\\x7e]+$'
-    }
-    if (tool === 'unifi-axi' || tool === 'proxmox-axi') {
-      this.inputSchema.properties.origin = { type: 'string', format: 'canonical-https-origin' }
-      if (tool === 'unifi-axi') {
-        this.inputSchema.required = ['origin', 'apiKey']
-        delete this.inputSchema.properties.allowSecretExport
-      } else {
-        this.inputSchema.properties.writes.properties.operations.items.enum = proxmoxWriteOperations
-        this.inputSchema.properties.writes.properties.operations.maxItems = proxmoxWriteOperations.length
-        this.inputSchema.properties.hostWrites = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'],
-          properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', maxItems: proxmoxWriteOperations.length,
-            items: { type: 'string', enum: proxmoxWriteOperations } } } }
-        this.inputSchema.properties.auth = { enum: ['api-token', 'password'] }
-        this.inputSchema.required = ['origin', 'auth']
-        this.inputSchema.oneOf = [
-          { ...this.inputSchema.oneOf[0], required: ['tokenId', 'token'] },
-          { ...this.inputSchema.oneOf[2], required: ['userId', 'password'] },
-        ]
-        for (const name of ['ticket', 'csrfPreventionToken', 'otp']) delete this.inputSchema.properties[name]
-        this.inputSchema.properties.caBundle.description = 'Trusted CA certificate PEM contents, materialized privately for each call. Do not enter a server file path.'
-      }
-    }
-    if (tool === 'gh-axi') {
-      this.inputSchema.properties.token.not = { pattern: '^(gho_|ghu_|ghs_|ghr_)' }
-    }
-    if (tool === 'beyondtrust-axi') {
-      this.inputSchema.required = ['host', 'clientId', 'clientSecret']
-      this.inputSchema.properties.clientSecret.description = 'Enter the API account client secret itself. Leave blank to keep a stored secret for the same identity.'
-      this.inputSchema.properties.downloads.description = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download with Allow writes on and the exact download operation selected.'
-      this.inputSchema.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. Writes and deletes are disabled by default.'
-    }
-    if (tool === 'checkpoint-axi') {
-      this.inputSchema.required = ['region', 'clientId', 'clientSecret']
-      this.inputSchema.properties.clientSecret.title = 'Client secret'
-      this.inputSchema.properties.clientSecret.description = 'Enter the API client secret itself. Leave blank to keep a stored secret for the same identity.'
-      this.inputSchema.properties.downloads.description = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download with Allow writes on and the exact download operation selected.'
-      this.inputSchema.properties.scope.description = 'Download scope supplied by your tenant administrator or Check Point support. Use printable ASCII with no spaces (characters ! through ~); comma-separated values are sent verbatim. Email downloads require this value as the scopes header. Attachment downloads use it as the scope query when set, and omit that query when unset. Artium uses this stored value for hosted transfers; there is no per-download scope override. Tenant scope authorization and the relationship between these selectors remain unverified; do not guess a value.'
-    }
-    if (tool === 'mg-axi') {
-      delete this.inputSchema.properties.rawWrites
-      delete this.inputSchema.properties.rawBatch
-      this.inputSchema.properties.sensitiveAreas = { type: 'array', maxItems: 0, default: [] }
-      this.inputSchema.properties.writes.required = ['allowWrites', 'operations']
-      this.inputSchema.properties.writes.properties.operations.minItems = 1
-      this.inputSchema.properties.enabledPacks = { ...this.inputSchema.properties.enabledPacks,
-        items: { enum: ['entra', 'security', 'mail'] }, minItems: 1, maxItems: 3, contains: { const: 'entra' } }
-      this.inputSchema.allOf = [...this.inputSchema.allOf ?? [], {
-        if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } },
-        then: applicationMode,
-      }]
-    }
-    if (tool === 'hybrid-axi') {
-      this.inputSchema.required = ['apiKey']
-      this.inputSchema.properties.apiKey = { ...this.inputSchema.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' }
-    }
-    if (tool === 'tenable-axi') {
-      this.inputSchema.required = ['accessKey', 'secretKey']
-      for (const name of ['accessKey', 'secretKey']) this.inputSchema.properties[name] = {
-        ...this.inputSchema.properties[name], pattern: '^[^;=,\\s\\p{Cc}]+$',
-      }
-    }
-    if (tool === 'awx-axi') {
-      // A usable credential still requires origin plus token. Password sign-in is host-only input.
-      this.inputSchema.required = ['origin']
-      this.inputSchema.properties.origin = { type: 'string', format: 'canonical-https-origin', title: 'Controller origin' }
-      this.inputSchema.properties.token = { ...this.inputSchema.properties.token, title: 'Personal access token',
-        description: 'Paste an existing personal access token. Leave blank to keep the stored token.' }
-      this.inputSchema.properties.signIn = { type: 'string', enum: ['token', 'password'], title: 'Sign-in',
-        description: 'Choose password to sign in with a username and password. Artium mints one personal access token and stores only that token. Choose token, or leave this blank, to paste or keep a token.' }
-      this.inputSchema.properties.username = { type: 'string', minLength: 1, title: 'Username',
-        description: 'Controller username. Used once to mint a token and not stored.' }
-      this.inputSchema.properties.password = { type: 'string', minLength: 1, pattern: '\\S', 'x-secret': true, 'x-ephemeral': true,
-        title: 'Password', description: 'Controller password. Used once to mint a token, then discarded. It is not stored or logged.' }
-      delete this.inputSchema.properties.verifySsl
-      delete this.inputSchema.properties.allowHttp
-      delete this.inputSchema.if
-      delete this.inputSchema.else
-      this.inputSchema.properties.allowWrites = { type: 'boolean', title: 'Allow AWX writes' }
-      this.inputSchema.properties.allowDeletes = { type: 'boolean', title: 'Allow destructive deletes',
-        description: 'Off by default. Deletes and bulk host operations also require Allow writes, --dry-run preview and --confirm.' }
-      this.inputSchema.properties.allowSecurityAdministration = { type: 'boolean', title: 'Allow security administration',
-        description: 'Off by default. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' }
-      this.inputSchema.properties.allowConfigurationWrites = { type: 'boolean', deprecated: true,
-        description: 'Legacy setting, ignored. Only administrator allowWrites grants mutation access.' }
-      this.inputSchema.allOf = [...this.inputSchema.allOf ?? [], {
-        if: { required: ['signIn'], properties: { signIn: { const: 'password' } } },
-        then: { required: ['username', 'password'], not: { anyOf: [{ required: ['token'] }] } },
-        else: { required: ['token'], not: { anyOf: [{ required: ['username'] }, { required: ['password'] }] } },
-      }]
-    }
-    if (tool === 'falcon-axi') {
-      this.inputSchema.required = ['clientId', 'clientSecret', 'region']
-      this.inputSchema.properties.allowWrites = { type: 'boolean', title: 'Allow RTR execution' }
-      this.inputSchema.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'],
-        properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', minItems: 1, maxItems: falconWriteOperations.length,
-          items: { enum: falconWriteOperations } } } }
-    }
-    if (tool === 'ldap-axi') {
-      this.inputSchema.required = [...new Set([...this.inputSchema.required ?? [], 'auth', 'bindDn', 'bindPassword'])]
-      this.inputSchema.properties.auth = { const: 'simple', title: 'Authentication' }
-      this.inputSchema.properties.url = { ...this.inputSchema.properties.url, format: 'ldap-url' }
-      this.inputSchema.properties.caFile = { type: 'string', minLength: 1, description: 'Trusted CA PEM contents, not a server file path' }
-      delete this.inputSchema.properties.gssapiService
-      delete this.inputSchema.properties.gssapiProtection
-      delete this.inputSchema.properties.flavor
-      this.inputSchema.allOf = [...this.inputSchema.allOf ?? [], {
-        if: { properties: { url: { pattern: '^ldap://' } } },
-        then: { required: ['startTls'], properties: { startTls: { const: true } } },
-      }, {
-        if: { properties: { url: { pattern: '^ldaps://' } } },
-        then: { properties: { startTls: { const: false } } },
-      }]
-    }
-    if (tool === 'vectra-axi' && this.inputSchema.properties?.origin) {
-      const origin = this.inputSchema.properties.origin
-      this.inputSchema.properties.origin = { ...origin,
-        allOf: [...(origin.allOf ?? []), { format: 'canonical-https-origin' }] }
-    }
-    for (const [selector, kind, field] of [['auth', 'token', 'token'], ['auth', 'oauth', 'clientSecret'],
-      ['auth', 'client-secret', 'clientSecret'], ['auth', 'certificate', 'privateKey'],
-      ['auth', 'federated', 'token'], ['mode', 'delegated', 'token']]) {
+    this.is2020 = String(schema.$schema).includes('2020-12'); this.inputSchema = this.hostSchema(schema)
+    if (tool) toolProfilePatches[tool]?.patch?.(this.inputSchema)
+    for (const [sel, kind, field] of [['auth', 'token', 'token'], ['auth', 'oauth', 'clientSecret'], ['auth', 'client-secret', 'clientSecret'], ['auth', 'certificate', 'privateKey'], ['auth', 'federated', 'token'], ['mode', 'delegated', 'token']]) {
       if (schema.properties?.[field]?.['x-secret'] !== true) continue
-      this.inputSchema.allOf = [...(this.inputSchema.allOf ?? []), {
-        if: { required: [selector], properties: { [selector]: { const: kind } } },
-        then: { required: [field], ...(selector === 'auth' && kind === 'token'
-          ? { properties: { [field]: { not: { pattern: '\\s' } } } } : {}) },
-      }]
+      this.inputSchema.allOf = [...(this.inputSchema.allOf ?? []), { if: { required: [sel], properties: { [sel]: { const: kind } } }, then: { required: [field], ...(sel === 'auth' && kind === 'token' ? { properties: { [field]: { not: { pattern: '\\s' } } } } : {}) } }]
     }
-    const options = { strict: false, validateFormats: true, allErrors: true }
-    const create = () => {
-      const ajv = String(schema.$schema).includes('2020-12') ? new Ajv2020(options) : new Ajv(options)
-      addFormats.default(ajv, { formats: Object.keys(standardCredentialFormats) as FormatName[] })
-      for (const [name, format] of Object.entries(credentialFormats)) ajv.addFormat(name, { type: 'string', validate: format.validate })
-      return ajv
-    }
-    const host = create()
-    host.addKeyword({ keyword: 'x-secret', schemaType: 'boolean', errors: false,
-      validate: (secret: boolean, value: unknown, _schema: unknown, context?: { instancePath: string }) => {
-        if (secret && typeof value === 'string' && context) this.secrets.add(context.instancePath)
-        return true
-      } })
-    this.input = new CredentialInput(this.inputSchema, host)
-    this.validateInput = this.input.validate
-    this.validateProfile = create().compile(schema)
-    this.credentialSchema = z.custom<Record<string, unknown>>(value => {
-      return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-    }, 'Invalid credential profile').superRefine((value, context) => {
-      if (tool === 'gitea-axi' && value.origin !== value.tokenOrigin) context.addIssue({ code: 'custom', path: ['tokenOrigin'], message: 'tokenOrigin must match origin.' })
-      this.secrets.clear()
-      if (this.validateInput(value)) return
-      for (const issue of this.input.reasons(value)) context.addIssue({ code: 'custom', ...issue })
+    this.input = new CredentialInput(this.inputSchema, () => getSharedAjv(this.is2020))
+    this.credentialSchema = z.custom<Record<string, unknown>>(v => Boolean(v && typeof v === 'object' && !Array.isArray(v)), 'Invalid credential profile').superRefine((value, ctx) => {
+      if (tool === 'gitea-axi' && value.origin !== value.tokenOrigin) ctx.addIssue({ code: 'custom', path: ['tokenOrigin'], message: 'tokenOrigin must match origin.' })
+      const secrets = new Set<string>(), prev = activeSecrets; activeSecrets = secrets; let valid: boolean
+      try { valid = this.input.validate(value) } finally { activeSecrets = prev }
+      if (valid) { this.validatedObjects.set(value, [...secrets]); return }
+      for (const issue of this.input.reasons(value)) ctx.addIssue({ code: 'custom', ...issue })
     })
   }
 
-  normalizeInput(value: Record<string, unknown>) {
-    return this.input.normalize(value)
+  private get validateProfile(): ValidateFunction {
+    if (!this._validateProfile) { const { $id: _, id: __, ...body } = this.schema; this._validateProfile = getSharedAjv(this.is2020).compile(body) }
+    return this._validateProfile
   }
 
-  parseInput(value: Record<string, unknown>) {
-    const normalized = this.normalizeInput(value)
-    const result = this.credentialSchema.safeParse(normalized.value)
-    if (!result.success) throw new ArtiumError('INVALID_INPUT', result.error.issues.map(issue => issue.message).join(' '))
-    return { value: result.data, normalizations: normalized.normalizations }
+  normalizeInput(v: Record<string, unknown>) { return this.input.normalize(v) }
+  parseInput(v: Record<string, unknown>) {
+    const norm = this.normalizeInput(v), res = this.credentialSchema.safeParse(norm.value)
+    if (!res.success) throw new ArtiumError('INVALID_INPUT', res.error.issues.map(i => i.message).join(' '))
+    return { value: res.data, normalizations: norm.normalizations }
   }
 
-  private hostSchema(schema: Schema, secretProperties: Schema = schema?.properties ?? {}): Schema {
-    if (typeof schema !== 'object' || schema === null) return schema
-    if (schema['x-secret'] === true) return { type: 'string', minLength: 1, pattern: '\\S',
-      'x-secret': true, title: schema.title, description: schema.description }
-    const result = { ...schema }
-    for (const key of ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas', 'dependencies']) {
-      if (schema[key]) result[key] = Object.fromEntries(Object.entries(schema[key]).map(([name, value]) => {
-        if (Array.isArray(value)) return [name, value]
-        const field = key === 'properties' && secretProperties[name]?.['x-secret'] === true
-          ? { ...(value as Schema), 'x-secret': true } : value as Schema
-        const inherited = ['dependentSchemas', 'dependencies'].includes(key)
-          ? { ...field?.properties, ...secretProperties } : undefined
-        return [name, this.hostSchema(field, inherited)]
-      }))
-    }
-    for (const key of ['oneOf', 'anyOf', 'allOf', 'prefixItems']) {
-      if (schema[key]) result[key] = schema[key].map((value: Schema) => this.hostSchema(value,
-        key === 'prefixItems' ? value?.properties ?? {} : { ...value.properties, ...secretProperties }))
-    }
-    for (const key of ['items', 'additionalProperties', 'additionalItems', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames']) {
-      if (schema[key] !== undefined) result[key] = Array.isArray(schema[key])
-        ? schema[key].map((value: Schema) => this.hostSchema(value)) : this.hostSchema(schema[key],
-          ['not', 'if', 'then', 'else'].includes(key) ? { ...schema[key]?.properties, ...secretProperties } : schema[key]?.properties ?? {})
-    }
-    return result
+  private hostSchema(s: Schema, secProps: Schema = s?.properties ?? {}): Schema {
+    if (typeof s !== 'object' || s === null) return s
+    if (s['x-secret'] === true) return { type: 'string', minLength: 1, pattern: '\\S', 'x-secret': true, title: s.title, description: s.description }
+    const out = { ...s }
+    for (const k of ['properties', 'patternProperties', '$defs', 'definitions', 'dependentSchemas', 'dependencies']) if (s[k]) out[k] = Object.fromEntries(Object.entries(s[k]).map(([n, v]) => {
+      if (Array.isArray(v)) return [n, v]
+      const f = k === 'properties' && secProps[n]?.['x-secret'] === true ? { ...(v as Schema), 'x-secret': true } : v as Schema
+      return [n, this.hostSchema(f, ['dependentSchemas', 'dependencies'].includes(k) ? { ...f?.properties, ...secProps } : undefined)]
+    }))
+    for (const k of ['oneOf', 'anyOf', 'allOf', 'prefixItems']) if (s[k]) out[k] = s[k].map((v: Schema) => this.hostSchema(v, k === 'prefixItems' ? v?.properties ?? {} : { ...v.properties, ...secProps }))
+    for (const k of ['items', 'additionalProperties', 'additionalItems', 'unevaluatedProperties', 'contains', 'not', 'if', 'then', 'else', 'propertyNames']) if (s[k] !== undefined) out[k] = Array.isArray(s[k]) ? s[k].map((v: Schema) => this.hostSchema(v)) : this.hostSchema(s[k], ['not', 'if', 'then', 'else'].includes(k) ? { ...s[k]?.properties, ...secProps } : s[k]?.properties ?? {})
+    return out
   }
 
-  private parsed(value: unknown) {
-    const parsed = this.credentialSchema.safeParse(value)
-    if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
-    return { value: structuredClone(parsed.data), paths: [...this.secrets] }
+  private parsed(value: unknown): { value: Record<string, unknown>, paths: string[] } {
+    if (value && typeof value === 'object' && !Array.isArray(value)) { const c = this.validatedObjects.get(value); if (c) return { value: structuredClone(value as Record<string, unknown>), paths: c } }
+    const p = this.credentialSchema.safeParse(value); if (!p.success) throw new ArtiumError('CREDENTIAL_INVALID')
+    return { value: structuredClone(p.data), paths: this.validatedObjects.get(p.data) ?? [] }
   }
 
-  private location(value: Record<string, unknown>, pointer: string) {
-    const keys = pointer.slice(1).split('/').map(key => key.replace(/~1/g, '/').replace(/~0/g, '~'))
-    const key = keys.pop()!
-    let parent: any = value
-    for (const part of keys) parent = parent[part]
-    return { parent, key }
-  }
-
+  private location(v: Record<string, unknown>, ptr: string) { const keys = ptr.slice(1).split('/').map(unescPtr), key = keys.pop()!; return { parent: keys.reduce((p: any, k) => p[k], v), key } }
   metadata(value: unknown): Record<string, unknown> {
-    const parsed = this.credentialSchema.safeParse(value)
-    if (!parsed.success) return {}
-    const metadata = structuredClone(parsed.data)
-    for (const path of this.secrets) {
-      const { parent, key } = this.location(metadata, path)
-      delete parent[key]
-    }
-    return metadata
+    const p = this.credentialSchema.safeParse(value); if (!p.success) return {}
+    const m = structuredClone(p.data); for (const path of this.validatedObjects.get(p.data) ?? []) { const { parent, key } = this.location(m, path); delete parent[key] }
+    return m
   }
 
-  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean,
-    hostFields: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
-    if (!['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'].includes(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
-    const parsed = this.parsed(value)
-    // These administrator switches are host policy, not upstream profile fields.
-    if (tool === 'falcon-axi' || tool === 'awx-axi' || tool === 'kubernetes-axi') delete parsed.value.allowWrites
-    if (tool === 'kubernetes-axi') delete parsed.value.collectionDelete
-    if (tool === 'kubernetes-axi') delete parsed.value.tlsServerName
-    if (tool === 'shodan-axi') delete parsed.value.sessions
-    if (tool === 'shodan-axi') delete parsed.value.scans
-    if (tool === 'shodan-axi') delete parsed.value.writes
-    if (tool === 'shodan-axi') delete parsed.value.exports
-    if (tool === 'shodan-axi') delete parsed.value.queries
-    if (tool === 'kubernetes-axi') delete parsed.value.sessions
-    if (tool === 'kubernetes-axi') delete parsed.value.acquireCredential
-    if (tool === 'awx-axi') delete parsed.value.allowConfigurationWrites
-    if (tool === 'awx-axi') delete parsed.value.allowDeletes
-    if (tool === 'awx-axi') delete parsed.value.allowSecurityAdministration
-    if (tool === 'falcon-axi') delete parsed.value.writes
-    if (tool === 'proxmox-axi' || tool === 'technitium-axi') delete parsed.value.hostWrites
+  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
+    if (!noWriteLogTools.has(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
+    const patch = toolProfilePatches[tool], ck = value && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify([tool, value, hostFields]) : undefined
+    const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
+    for (const f of patch?.strip ?? []) delete parsed.value[f]
     Object.assign(parsed.value, hostFields)
-    const environment: Record<string, string> = {}
-    if (tool === 'beyondtrust-axi') environment.BEYONDTRUST_AXI_CONFIG = '/proc/self/cwd/beyondtrust-axi/config.json'
-    const secrets: string[] = []
-    for (const path of parsed.paths) {
-      const { parent, key } = this.location(parsed.value, path)
-      const name = `ARTIUM_SECRET_${secrets.length}`
-      const secret = parent[key] as string
-      secrets.push(secret)
-      environment[name] = secret
-      parent[key] = { env: name }
-    }
-    if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID')
-    if (tool !== 'ldap-axi') {
-      const prefix = tool.toUpperCase().replaceAll('-', '_')
-      environment[`${prefix}_READ_ONLY`] = String(readOnly)
-      if (writeLog) environment[`${prefix}_WRITE_LOG`] = writeLog
-    }
-    // Vectra's CA bundle is a file path upstream; the host stores its PEM contents.
+    const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
+    for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }
+    if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
+    if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
     const files: PreparedCall['files'] = []
-    if (tool === 'technitium-axi' && typeof parsed.value.caFile === 'string') {
-      files.push({ name: 'technitium-axi/technitium-ca.pem', content: parsed.value.caFile, appendTrustedCa: true })
-      parsed.value.caFile = 'technitium-ca.pem'
+    if (patch?.caFile && (patch.caFile.always || typeof parsed.value[patch.caFile.field] === 'string')) {
+      files.push({ name: patch.caFile.file, content: typeof parsed.value[patch.caFile.field] === 'string' ? parsed.value[patch.caFile.field] as string : '', appendTrustedCa: true })
+      parsed.value[patch.caFile.field] = patch.caFile.value
     }
-    if (tool === 'proxmox-axi' && typeof parsed.value.caBundle === 'string') {
-      files.push({ name: 'proxmox-axi/ca.pem', content: parsed.value.caBundle, appendTrustedCa: true })
-      parsed.value.caBundle = '/proc/self/cwd/proxmox-axi/ca.pem'
-    }
-    if (tool === 'vectra-axi' && typeof parsed.value.caBundle === 'string') {
-      files.push({ name: 'vectra-axi/vectra-ca.pem', content: parsed.value.caBundle, appendTrustedCa: true })
-      parsed.value.caBundle = 'vectra-ca.pem'
-    }
-    if (tool === 'ldap-axi') {
-      files.push({ name: 'ldap-axi/ldap-ca.pem', content: typeof parsed.value.caFile === 'string' ? parsed.value.caFile : '', appendTrustedCa: true })
-      parsed.value.caFile = 'ldap-axi/ldap-ca.pem'
-    }
-    return { environment, secrets, files: [...files, { name: `${tool}/config.json`,
-      ...(tool === 'kubernetes-axi' ? { appendTrustedCaAt: ['profiles', 'artium', 'certificateAuthority'] } : {}), content: JSON.stringify({
-      version: 1, defaultProfile: 'artium', profiles: { artium: parsed.value },
-    }) }] }
+    return { environment, secrets, files: [...files, { name: `${tool}/config.json`, ...(patch?.appendTrustedCaAt ? { appendTrustedCaAt: patch.appendTrustedCaAt } : {}), content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: parsed.value } }) }] }
   }
 
-  // Only the approved host broker may derive a per-call ticket profile from its selected password profile.
   proxmoxTicket(prepared: Pick<PreparedCall, 'environment' | 'files' | 'secrets'>, ticket: string, csrf: string): void {
-    const file = prepared.files.find(file => file.name === 'proxmox-axi/config.json')!
-    const configuration = JSON.parse(String(file.content))
-    const profile = configuration.profiles.artium
-    if (profile.auth !== 'password') throw new ArtiumError('CREDENTIAL_INVALID')
-    const reference = profile.password
-    profile.auth = 'ticket'
-    profile.ticket = reference
-    profile.csrfPreventionToken = { env: 'ARTIUM_SECRET_1' }
-    delete profile.password
-    if (!this.validateProfile(profile)) throw new ArtiumError('CREDENTIAL_INVALID')
-    prepared.environment[reference.env] = ticket
-    prepared.environment.ARTIUM_SECRET_1 = csrf
-    prepared.secrets.push(ticket, csrf)
-    file.content = JSON.stringify(configuration)
+    const file = prepared.files.find(f => f.name === 'proxmox-axi/config.json')!, cfg = JSON.parse(String(file.content)), prof = cfg.profiles.artium
+    if (prof.auth !== 'password') throw new ArtiumError('CREDENTIAL_INVALID')
+    const ref = prof.password; prof.auth = 'ticket'; prof.ticket = ref; prof.csrfPreventionToken = { env: 'ARTIUM_SECRET_1' }; delete prof.password
+    if (!this.validateProfile(prof)) throw new ArtiumError('CREDENTIAL_INVALID')
+    prepared.environment[ref.env] = ticket; prepared.environment.ARTIUM_SECRET_1 = csrf; prepared.secrets.push(ticket, csrf); file.content = JSON.stringify(cfg)
   }
 
-  // The editor shows all possible fields. Conditional requirements remain owned
-  // by the full schema, which is also available beside the blank form.
   fields(): ProfileField[] {
-    const fields = new Map<string, ProfileField>()
-    const seen = new Set<Schema>()
-    const visit = (schema: Schema) => {
-      if (!schema || typeof schema !== 'object' || seen.has(schema)) return
-      seen.add(schema)
-      if (schema.$ref?.startsWith('#/')) {
-        const target = schema.$ref.slice(2).split('/').reduce((node: any, key: string) => node?.[key.replace(/~1/g, '/').replace(/~0/g, '~')], this.inputSchema)
-        visit(target)
+    const fields = new Map<string, ProfileField>(), seen = new Set<Schema>(), resRef = (ref: string) => ref.slice(2).split('/').reduce((n: any, k: string) => n?.[unescPtr(k)], this.inputSchema)
+    const visit = (s: Schema) => {
+      if (!s || typeof s !== 'object' || seen.has(s)) return
+      seen.add(s); if (s.$ref?.startsWith('#/')) visit(resRef(s.$ref))
+      for (const [n, val] of Object.entries(s.properties ?? {})) {
+        const ex = fields.get(n), raw = val as Schema, f = raw.$ref?.startsWith('#/') ? { ...resRef(raw.$ref), ...raw } : raw
+        const choices = [...new Set([...(ex?.schema.enum ?? []), ...(f.enum ?? []), ...(Object.hasOwn(f, 'const') ? [f.const] : [])])]
+        fields.set(n, { name: n, required: false, schema: { ...ex?.schema, ...f, ...(choices.length ? { enum: choices } : {}) } })
       }
-      for (const [name, value] of Object.entries(schema.properties ?? {})) {
-        const existing = fields.get(name)
-        let field = value as Schema
-        if (field.$ref?.startsWith('#/')) {
-          const target = field.$ref.slice(2).split('/').reduce((node: any, key: string) => node?.[key.replace(/~1/g, '/').replace(/~0/g, '~')], this.inputSchema)
-          field = { ...target, ...field }
-        }
-        const choices = [...new Set([...(existing?.schema.enum ?? []), ...(field.enum ?? []),
-          ...(Object.hasOwn(field, 'const') ? [field.const] : [])])]
-        fields.set(name, { name, required: false, schema: { ...existing?.schema, ...field,
-          ...(choices.length ? { enum: choices } : {}) } })
-      }
-      for (const key of ['allOf', 'oneOf', 'anyOf']) for (const branch of schema[key] ?? []) visit(branch)
-      for (const key of ['then', 'else']) visit(schema[key])
+      for (const k of ['allOf', 'oneOf', 'anyOf']) for (const b of s[k] ?? []) visit(b)
+      for (const k of ['then', 'else']) visit(s[k])
     }
     visit(this.inputSchema)
-    return [...fields.values()].map(field => ({ ...field, required: this.inputSchema.required?.includes(field.name) ?? false }))
+    return [...fields.values()].map(f => ({ ...f, required: this.inputSchema.required?.includes(f.name) ?? false }))
   }
 }

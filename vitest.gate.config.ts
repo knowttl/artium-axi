@@ -1,16 +1,16 @@
+import { availableParallelism } from 'node:os'
 import { configDefaults, defineConfig } from 'vitest/config'
-import { fastIntegration, fastUnit } from './scripts/test-gate.js'
+import { resolveMaxWorkers } from './vitest.config.js'
 
 export default defineConfig({
   test: {
-    maxWorkers: 2,
-    pool: 'threads',
+    environment: 'node',
+    maxWorkers: resolveMaxWorkers(availableParallelism(), process.env.ARTIUM_AXI_VITEST_MAX_WORKERS),
+    pool: 'forks',
     testTimeout: 30_000,
     hookTimeout: 30_000,
     globalSetup: ['test/fixtures/fixture-environment-setup.ts'],
-    projects: [
-      { extends: true, test: { ...fastUnit, name: 'unit', exclude: [...configDefaults.exclude, ...fastUnit.exclude] } },
-      { extends: true, test: { ...fastIntegration, name: 'integration', exclude: [...configDefaults.exclude, ...fastIntegration.exclude], setupFiles: ['test/fixtures/integration-setup.ts'] } },
-    ],
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    exclude: [...configDefaults.exclude, 'test/browser/**', 'test/integration/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'],
   },
 })
