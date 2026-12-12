@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -103,7 +103,9 @@ async function handle(request, response) {
     for await (const chunk of request) body += chunk
     const [command, ...args] = JSON.parse(body)
     world.calls.push([command, ...args])
-    const result = command === 'gh' ? { status: world.faults.has('attestation') ? 1 : 0 } : docker(args)
+    const result = command === 'gh' ? (args.includes('--help') ? { stdout: '--source-digest' } :
+      args[0] === 'auth' ? { status: world.faults.has('signed-out') ? 1 : 0 } :
+        { status: world.faults.has('attestation') ? 1 : 0 }) : docker(args)
     const hold = world.hold
     if (hold && args.slice(0, 2).join(' ').startsWith(hold.command)) {
       world.hold = undefined
@@ -147,6 +149,7 @@ fetch(process.env.FAKE_URL + '/exec', { method: 'POST', body: JSON.stringify(['$
   await new Promise(done => server.listen(0, '127.0.0.1', done))
   url = `http://127.0.0.1:${server.address().port}`
   writeFileSync(path('update.env'), [
+    `ARTIUM_UPDATE_GH=${path('bin', 'gh')}`,
     `ARTIUM_UPDATE_COMPOSE_DIR=${path('compose')}`,
     'ARTIUM_UPDATE_SERVICE=artium',
     `ARTIUM_UPDATE_HEALTH_URL=${url}/health/ready`,
@@ -208,7 +211,7 @@ test('a newer release is backed up while stopped, verified, pinned by digest and
   assert.partialDeepStrictEqual(events()[0], { release: 'v0.0.2', digest: newDigest, previous_digest: oldDigest,
     result: 'deployed', key_id: '0123abcd', backup: path('backups', backups()[0]) })
   assert.ok(Date.parse(events()[0].finished_at) >= Date.parse(events()[0].started_at))
-  assert.deepEqual(world.calls.find(call => call[0] === 'gh'), ['gh', 'attestation', 'verify', `oci://${newRef}`, '--repo', repository,
+  assert.deepEqual(world.calls.find(call => call[0] === 'gh' && call[1] === 'attestation' && call[2] === 'verify' && !call.includes('--help')), ['gh', 'attestation', 'verify', `oci://${newRef}`, '--repo', repository,
     '--signer-workflow', `${repository}/.github/workflows/release-please.yml`, '--source-digest', commitOf(2)])
   const backup = world.calls.find(call => call.includes('backup'))
   assert.match(backup.join(' '), /--network none --read-only --tmpfs \/tmp --volumes-from container-1/)
@@ -415,4 +418,59 @@ test('an upgrade after a restored rollback keeps the service on the restored vol
   assert.equal(await exitStatus(), 0)
   assert.equal(world.running, refOf(3))
   assert.equal(world.volume, restored)
+})
+
+test('an old Node reports the required version before loading the updater', () => {
+  const preload = path('old-node.cjs')
+  writeFileSync(preload, "Object.defineProperty(process, 'version', { value: 'v18.19.1' })")
+  const result = spawnSync(process.execPath, ['--require', preload, updater, '--config', path('update.env')], { encoding: 'utf8', timeout: 2000 })
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /^artium-axi-update:.*v18\.19\.1.*Node 24.*ARTIUM_UPDATE_NODE.*\n$/)
+})
+
+for (const [fault, message] of [['missing', /gh.*install/i], ['signed-out', /gh.*sign/i]]) {
+  test(`gh ${fault} stops before deployment`, slow, async () => {
+    if (fault === 'missing') writeFileSync(path('update.env'), `\nARTIUM_UPDATE_GH=${path('missing-gh')}\n`, { flag: 'a' })
+    else world.faults.add('signed-out')
+    const result = await start().finished
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, message)
+    assert.deepEqual(swaps(), [])
+  })
+}
+
+test('the configured gh path is used for checks and verification', slow, async () => {
+  const gh = path('custom-gh')
+  writeFileSync(gh, readFileSync(path('bin', 'gh')))
+  chmodSync(gh, 0o755)
+  rmSync(path('bin', 'gh'))
+  writeFileSync(path('update.env'), `\nARTIUM_UPDATE_GH=${gh}\n`, { flag: 'a' })
+  assert.equal(await exitStatus(), 0)
+  assert.equal(world.running, newRef)
+})
+
+test('the runbook prerequisite check enables the timer when node and gh pass', slow, async () => {
+  const runbook = readFileSync(resolve('docs/runbook.md'), 'utf8')
+  const blocks = [...runbook.matchAll(/```sh\n([\s\S]*?)\n```/g)].map(match => match[1])
+  const snippet = blocks.find(block => block.includes('systemctl enable --now artium-axi-update.timer'))
+  assert.ok(snippet)
+  writeFileSync(path('update.env'), `\nARTIUM_UPDATE_NODE=${process.execPath}\n`, { flag: 'a' })
+  writeFileSync(path('bin', 'sudo'), '#!/bin/sh\nexec "$@"\n')
+  chmodSync(path('bin', 'sudo'), 0o755)
+  writeFileSync(path('bin', 'systemctl'), '#!/bin/sh\nprintf \'%s\\n\' "$*" > "$SYSTEMCTL_LOG"\n')
+  chmodSync(path('bin', 'systemctl'), 0o755)
+  const command = snippet.replaceAll('/etc/artium-axi/update.env', path('update.env'))
+  const child = spawn('sh', ['-c', command], {
+    env: { PATH: `${path('bin')}:${dirname(process.execPath)}:/usr/bin:/bin`, FAKE_URL: url, SYSTEMCTL_LOG: path('systemctl.log') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let stderr = ''
+  child.stderr.on('data', chunk => { stderr += chunk })
+  const status = await new Promise(done => child.on('close', done))
+  assert.equal(status, 0, stderr)
+  assert.equal(readFileSync(path('systemctl.log'), 'utf8').trim(), 'enable --now artium-axi-update.timer')
+  assert.deepEqual(world.calls, [
+    ['gh', 'attestation', 'verify', '--help'],
+    ['gh', 'auth', 'status', '--hostname', 'github.com'],
+  ])
 })

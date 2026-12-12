@@ -3,7 +3,13 @@ import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { parseArgs, parseEnv } from 'node:util'
+
+if (Number(process.version.slice(1).split('.')[0]) < 24) {
+  console.error(`artium-axi-update: found ${process.version}; Node 24 is required; set ARTIUM_UPDATE_NODE to the Node 24 executable`)
+  process.exit(1)
+}
+
+const { parseArgs, parseEnv } = await import('node:util')
 
 const repository = 'knowttl/artium-axi'
 const imageName = `ghcr.io/${repository}`
@@ -26,6 +32,7 @@ const composeDirectory = resolve(required('ARTIUM_UPDATE_COMPOSE_DIR'))
 const service = required('ARTIUM_UPDATE_SERVICE')
 const healthUrl = required('ARTIUM_UPDATE_HEALTH_URL')
 const versionUrl = new URL('/cli/artium-axi.mjs.sha256', healthUrl)
+const gh = settings.ARTIUM_UPDATE_GH || '/usr/bin/gh'
 const notifyCommand = settings.ARTIUM_UPDATE_NOTIFY_COMMAND
 const stateDirectory = resolve(settings.ARTIUM_UPDATE_STATE_DIR || '/var/lib/artium-axi-update')
 const backupDirectory = resolve(settings.ARTIUM_UPDATE_BACKUP_DIR || '/var/backups/artium-axi')
@@ -164,7 +171,7 @@ async function verifiedImage(release) {
     labels['org.opencontainers.image.revision'] !== commit.sha) {
     throw new UpdateError('image labels do not match the release')
   }
-  await run('attestation verification', 'gh', ['attestation', 'verify', `oci://${ref}`, '--repo', repository,
+  await run('attestation verification', gh, ['attestation', 'verify', `oci://${ref}`, '--repo', repository,
     '--signer-workflow', `${repository}/.github/workflows/release-please.yml`, '--source-digest', commit.sha])
   return { ref, digest: published.digest }
 }
@@ -318,6 +325,19 @@ async function swap(tag, running, container, volume, image, event) {
   }
   rmSync(pendingFile)
   record('deployed', event)
+}
+
+try {
+  const help = await run('gh capability check', gh, ['attestation', 'verify', '--help'])
+  if (!help.includes('--source-digest')) throw new Error()
+} catch {
+  console.error('artium-axi-update: gh is missing or too old; install a GitHub CLI with attestation verify --source-digest support and set ARTIUM_UPDATE_GH')
+  process.exit(1)
+}
+try { await run('gh authentication check', gh, ['auth', 'status', '--hostname', 'github.com']) }
+catch {
+  console.error('artium-axi-update: gh is not signed in for the service user; run gh auth login as that user')
+  process.exit(1)
 }
 
 mkdirSync(stateDirectory, { recursive: true, mode: 0o700 })
