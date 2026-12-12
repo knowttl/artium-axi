@@ -4,6 +4,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import { type AdminOutputGuard, readSecrets } from '../secrets.js'
+import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { computeChanges, computeListDelta, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 
 type AdminUserDetail = z.infer<typeof adminUserRoutes.get.response>
@@ -211,18 +212,20 @@ export async function adminUsersCommand(
         '--role': 'repeatable',
         '--dry-run': 'boolean',
         ...secretFlagSpec,
+        ...browserIntakeFlag,
       },
-      usage: 'artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>]... (--secret-file temporaryPassword=<path> | --secret-stdin temporaryPassword | --secret-fd temporaryPassword=<fd> | --prompt-secrets) [--dry-run] [--json]',
+      usage: 'artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>]... (--secret-file temporaryPassword=<path> | --secret-stdin temporaryPassword | --secret-fd temporaryPassword=<fd> | --prompt-secrets | --browser-secret-intake) [--dry-run] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>]... [--secret-file temporaryPassword=<path>] [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>]... [--secret-file temporaryPassword=<path>] [--browser-secret-intake] [--dry-run] [--json]\n'); return }
     const username = parsed.strings.get('--username')
     const displayName = parsed.strings.get('--display-name')
     if (!username || !displayName) {
       throw new ArtiumError('INVALID_INPUT', '--username and --display-name are required.', 'Use artium-axi admin users create --username <username> --display-name <name> --secret-file temporaryPassword=<path>.')
     }
     const dryRun = parsed.booleans.has('--dry-run')
+    const browser = usesBrowserIntake(parsed)
     const password = await readTemporaryPassword(parsed, dryRun, guard)
-    if (!dryRun && !password) {
+    if (!dryRun && !browser && !password) {
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
     }
     const { client, ticket, headers } = authed()
@@ -240,19 +243,21 @@ export async function adminUsersCommand(
         action: 'create-user',
         target: username,
         changes,
-        next: `artium-axi admin users create --username ${username} --display-name ${JSON.stringify(displayName)}${administrator ? ' --administrator' : ''}${roleSelectors.map(r => ` --role ${r}`).join('')} --secret-file temporaryPassword=<path>`,
+        next: `artium-axi admin users create --username ${username} --display-name ${JSON.stringify(displayName)}${administrator ? ' --administrator' : ''}${roleSelectors.map(r => ` --role ${r}`).join('')} ${browser ? '--browser-secret-intake' : '--secret-file temporaryPassword=<path>'}`,
         json: parsed.json,
       })
       return
     }
     const created = adminUserRoutes.create.response.parse(
-      await client.authenticated('/v1/admin/users', 'POST', {
-        username,
-        displayName,
-        temporaryPassword: password,
-        administrator,
-        roleIds: resolvedRoles,
-      }, undefined, headers),
+      browser
+        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-create' }, nonSecretFields: { username, displayName, administrator, roleIds: resolvedRoles } })
+        : await client.authenticated('/v1/admin/users', 'POST', {
+          username,
+          displayName,
+          temporaryPassword: password,
+          administrator,
+          roleIds: resolvedRoles,
+        }, undefined, headers),
     )
     emitStructured(guard, { status: 'created', user: created }, parsed.json)
     return
@@ -402,15 +407,16 @@ export async function adminUsersCommand(
 
   if (action === 'reset-password') {
     const parsed = parseCommandArgs(rest, {
-      flags: { '--dry-run': 'boolean', ...secretFlagSpec },
+      flags: { '--dry-run': 'boolean', ...secretFlagSpec, ...browserIntakeFlag },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin users reset-password <user> (--secret-file temporaryPassword=<path> | --secret-stdin temporaryPassword | --secret-fd temporaryPassword=<fd> | --prompt-secrets) [--dry-run] [--json]',
+      usage: 'artium-axi admin users reset-password <user> (--secret-file temporaryPassword=<path> | --secret-stdin temporaryPassword | --secret-fd temporaryPassword=<fd> | --prompt-secrets | --browser-secret-intake) [--dry-run] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users reset-password <user> [--secret-file temporaryPassword=<path>] [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users reset-password <user> [--secret-file temporaryPassword=<path>] [--browser-secret-intake] [--dry-run] [--json]\n'); return }
     const dryRun = parsed.booleans.has('--dry-run')
+    const browser = usesBrowserIntake(parsed)
     const password = await readTemporaryPassword(parsed, dryRun, guard)
-    if (!dryRun && !password) {
+    if (!dryRun && !browser && !password) {
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
     }
     const { client, ticket, headers } = authed()
@@ -420,13 +426,15 @@ export async function adminUsersCommand(
         action: 'reset-user-password',
         target: current.username,
         changes: computeChanges({}, { mustChange: true }, { temporaryPassword: password ? '[provided]' : '[required]' }),
-        next: `artium-axi admin users reset-password ${current.username} --secret-file temporaryPassword=<path>`,
+        next: `artium-axi admin users reset-password ${current.username} ${browser ? '--browser-secret-intake' : '--secret-file temporaryPassword=<path>'}`,
         json: parsed.json,
       })
       return
     }
     const updated = adminUserRoutes.reset.response.parse(
-      await client.authenticated(`/v1/admin/users/${encodeURIComponent(current.id)}/password-reset`, 'POST', { temporaryPassword: password }, undefined, headers),
+      browser
+        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-reset', userId: current.id }, nonSecretFields: {} })
+        : await client.authenticated(`/v1/admin/users/${encodeURIComponent(current.id)}/password-reset`, 'POST', { temporaryPassword: password }, undefined, headers),
     )
     emitStructured(guard, { status: 'reset', user: updated }, parsed.json)
     return

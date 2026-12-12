@@ -194,5 +194,6 @@ See [SECURITY.md](SECURITY.md) for security boundaries and handling sensitive re
 [MIT](LICENSE).
 
 Administrators can manage users, roles, tools, instances, certificates, SSO, tokens, SSH and audit records with `artium-axi admin`; use `artium-axi admin --help` to discover commands.
+Add `--browser-secret-intake` to enter a secret in your browser instead of handing it to the agent host.
 Use `artium-axi account sessions --help` to manage your own sessions.
 Login and password changes support protected `--password-file` input; see the [command reference](docs/commands.md#administration-and-account-sessions).

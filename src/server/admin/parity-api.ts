@@ -56,7 +56,7 @@ export interface ToolSchemaResponse {
   nativeSettingsKeys: string[]
 }
 
-function buildToolSchema(
+export function buildToolSchema(
   tool: ToolName,
   profile: CredentialProfile,
   readers: ReturnType<typeof getAdminReaders>,
@@ -167,7 +167,7 @@ export interface RoleRuleMatchesResponse {
   matches: { id: string, username: string, claimsAt: string }[]
 }
 
-function buildSsoProviderKindSchema(kind: 'entra' | 'oidc'): SsoProviderKindSchema {
+export function buildSsoProviderKindSchema(kind: 'entra' | 'oidc'): SsoProviderKindSchema {
   const profile = providerCredentialProfile(kind)
   const editor = credentialEditor(undefined, profile, {}, false)
   const rawFields = new Map(profile.fields().map(f => [f.name, f]))

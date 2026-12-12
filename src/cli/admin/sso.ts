@@ -1,3 +1,4 @@
+import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
 import { lstatSync, writeSync } from 'node:fs'
 import type { RoleRuleMatchesResponse, SsoProvidersSchemaResponse } from '../../server/admin/parity-api.js'
@@ -452,14 +453,15 @@ async function handleProviders(
     const parsed = parseCommandArgs(subArgs, {
       flags: {
         ...credentialInputFlags,
+        ...browserIntakeFlag,
         '--dry-run': 'boolean',
       },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin sso providers credential <provider> [--field k=v]... [--secret-file k=path]... [--dry-run] [--json]',
+      usage: 'artium-axi admin sso providers credential <provider> [--field k=v]... [--secret-file k=path]... [--browser-secret-intake] [--dry-run] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso providers credential <provider> [--field k=v]... [--secret-file k=path]... [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso providers credential <provider> [--field k=v]... [--secret-file k=path]... [--browser-secret-intake] [--dry-run] [--json]\n')
       return
     }
     const selector = parsed.positionals[0]!
@@ -475,6 +477,8 @@ async function handleProviders(
       || (parsed.repeatables.get('--secret-fd')?.length ?? 0) > 0
       || parsed.booleans.has('--prompt-secrets')
       || parsed.booleans.has('--raw-secret')
+      || parsed.booleans.has('--browser-secret-intake')
+    const browser = usesBrowserIntake(parsed)
 
     if (hasWriteInput) parseOfflineNonSecretInput(parsed)
 
@@ -516,13 +520,13 @@ async function handleProviders(
         action: 'sso-provider-credential',
         target: provider.name,
         changes: computeChanges(currentCred.metadata, nonSecretTarget, assembled.secretMarkers),
-        next: `artium-axi admin sso providers credential ${selector}`,
+        next: `artium-axi admin sso providers credential ${selector}${browser ? ' --browser-secret-intake' : ''}`,
         json: parsed.json,
       })
       return
     }
 
-    const saved = await client.authenticated(
+    const saved = browser ? await browserSecretIntake(client, { 'x-artium-reauth-ticket': ticket }, guard, { target: { kind: 'sso-provider-credential', provider: provider.id }, nonSecretFields: value, expectedRevision: currentCred.revision, expectedProviderRevision: provider.revision }) as ProviderCredentialResponse : await client.authenticated(
       `/v1/admin/sso/providers/${encodeURIComponent(provider.id)}/credential`,
       'PATCH',
       {

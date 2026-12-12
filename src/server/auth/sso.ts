@@ -5,6 +5,7 @@ import * as oidc from 'openid-client'
 import { z } from 'zod'
 import { deviceUserCodeSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { intakeReturnSchema } from '../../shared/secret-intake.js'
 import { renderAuthPage } from '../admin/render-page.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { ssoDefaults } from '../config.js'
@@ -32,9 +33,9 @@ export function oidcCredential(input: unknown) {
 
 const preauthCookie = 'artium-sso', preauthOptions = { ...cookieOptions, path: '/auth/sso/', sameSite: 'lax' } as const
 type Provider = { id: string; kind: 'entra' | 'oidc'; issuer: string; revision: number }
-type Pending = { provider: Provider; credentialRevision: number; config: oidc.Configuration; state: string; nonce: string; verifier: string; redirectUri: string; expiresAt: number; invitationHash?: string; device?: { code: string; startedAt: number }; reauth?: { session: BrowserSessionProof; userId: string; identityId: string; subject: string; startedAt: number } }
+type Pending = { provider: Provider; credentialRevision: number; config: oidc.Configuration; state: string; nonce: string; verifier: string; redirectUri: string; expiresAt: number; invitationHash?: string; returnTo?: string; device?: { code: string; startedAt: number }; reauth?: { session: BrowserSessionProof; userId: string; identityId: string; subject: string; startedAt: number } }
 type Invitation = { id: string; expected_username: string; display_name: string; user_id: string | null }
-const startQuery = z.strictObject({ invitation: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(), reauth: z.literal('1').optional(), device: deviceUserCodeSchema.optional() })
+const startQuery = z.strictObject({ invitation: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(), reauth: z.literal('1').optional(), device: deviceUserCodeSchema.optional(), returnTo: intakeReturnSchema.optional() })
 const idClaimsSchema = z.object({ sub: z.string().min(1), iat: z.number().finite(), preferred_username: z.string().min(1).max(256).optional() }), entraClaimsSchema = z.object({ tid: z.uuid(), oid: z.uuid(), roles: z.array(z.string()).optional() })
 
 export function registerSso(shell: BrowserShell, db: Database.Database, audit: Audit, credentials?: ProviderCredentials, transport?: SsoFetch, devices?: ReturnType<typeof registerDevice>) {
@@ -79,7 +80,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
       const invitationHash = q.invitation ? hashToken(q.invitation) : undefined; if (invitationHash) invitation(invitationHash, cur.id)
       if (req.protocol !== 'https') throw new ArtiumError('SSO_PROVIDER_ERROR')
       const { config, credentialRevision } = await configuration(cur), verifier = oidc.randomPKCECodeVerifier()
-      const tx: Pending = { provider: cur, credentialRevision, config, state: oidc.randomState(), nonce: oidc.randomNonce(), verifier, redirectUri: `https://${req.host}/auth/sso/${encodeURIComponent(cur.id)}/callback`, expiresAt: Date.now() + ssoDefaults.transactionMs, invitationHash, reauth, ...(q.device ? { device: { code: q.device, startedAt: Math.floor(Date.now() / 1000) } } : {}) }
+      const tx: Pending = { provider: cur, credentialRevision, config, state: oidc.randomState(), nonce: oidc.randomNonce(), verifier, redirectUri: `https://${req.host}/auth/sso/${encodeURIComponent(cur.id)}/callback`, expiresAt: Date.now() + ssoDefaults.transactionMs, invitationHash, reauth, returnTo: q.returnTo, ...(q.device ? { device: { code: q.device, startedAt: Math.floor(Date.now() / 1000) } } : {}) }
       unchanged(tx)
       const url = oidc.buildAuthorizationUrl(config, { response_type: 'code', response_mode: 'query', scope: 'openid profile', redirect_uri: tx.redirectUri, state: tx.state, nonce: tx.nonce, code_challenge_method: 'S256', code_challenge: await oidc.calculatePKCECodeChallenge(verifier), ...(reauth || tx.device ? { prompt: 'login', ...(cur.kind === 'oidc' ? { max_age: '0' } : {}) } : {}) })
       const handle = randomBytes(32).toString('base64url')
@@ -118,7 +119,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
           stmt(db, 'UPDATE sessions SET reauthenticated_at = ? WHERE id = ?').run(authTime.data * 1000, s.id)
           stmt(db, 'UPDATE users SET last_sso_sign_in_at = ? WHERE id = ?').run(Date.now(), s.user_id)
         })
-        return renderAuthPage(reply, { title: 'Identity confirmed', description: 'You can close this window and return to your pending action.', mark: { icon: 'check', tone: 'ok' }, notifiesOpener: true, blocks: [{ kind: 'buttons', buttons: [{ label: 'Continue to Artium', tone: 'primary', href: '/reauth?complete=1' }] }] })
+        return renderAuthPage(reply, { title: 'Identity confirmed', description: 'You can close this window and return to your pending action.', mark: { icon: 'check', tone: 'ok' }, notifiesOpener: true, blocks: [{ kind: 'buttons', buttons: [{ label: 'Continue to Artium', tone: 'primary', href: tx.returnTo ?? '/reauth?complete=1' }] }] })
       }
       const csrfSecret = randomBytes(32).toString('base64url'), events: AuditEvent[] = []
       const session = audit.change(events, () => {
@@ -158,7 +159,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
       }).value
       reply.setCookie(browserCookie, session.id, cookieOptions).setCookie('_csrf', csrfSecret, cookieOptions)
       if (tx.device) devices!.signedIn(tx.device.code, userId!, tx.provider.id, session.id)
-      return renderAuthPage(reply, { title: 'Sign-in complete', description: 'Your identity has been verified.', mark: { icon: 'check', tone: 'ok' }, blocks: [{ kind: 'buttons', buttons: [{ label: 'Continue to Artium', tone: 'primary', href: tx.device ? '/device?code=' + encodeURIComponent(tx.device.code) : session.administrator ? '/admin' : '/account' }] }] })
+      return renderAuthPage(reply, { title: 'Sign-in complete', description: 'Your identity has been verified.', mark: { icon: 'check', tone: 'ok' }, blocks: [{ kind: 'buttons', buttons: [{ label: 'Continue to Artium', tone: 'primary', href: tx.device ? '/device?code=' + encodeURIComponent(tx.device.code) : tx.returnTo ?? (session.administrator ? '/admin' : '/account') }] }] })
     } catch (e) { const f = e instanceof ArtiumError ? e : new ArtiumError('SSO_PROVIDER_ERROR'); audit.record({ ...ev, userId, subject, outcome: f.code }); throw f }
   })
   app.addHook('onClose', async () => { pending.clear() })

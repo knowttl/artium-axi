@@ -36,6 +36,9 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | DEVICE_CODE_EXPIRED | artium-axi | 400 | 1 | The device request expired. | Run artium-axi login --sso to start a new request. |
 | DEVICE_DENIED | artium-axi | 403 | 1 | The device request was denied. | Start a new sign-in only if you requested it. |
 | DEVICE_POLL_LIMITED | artium-axi | 429 | 1 | The device request was polled too quickly. | Wait for the requested polling interval before polling again. |
+| INTAKE_CODE_INVALID | artium-axi | 400 | 1 | The secret intake code is invalid or was already used. | Start a new intake from your CLI. |
+| INTAKE_CODE_EXPIRED | artium-axi | 400 | 1 | The secret intake request expired. | Start a new intake from your CLI. |
+| INTAKE_POLL_LIMITED | artium-axi | 429 | 1 | The secret intake was polled too quickly. | Wait for the requested polling interval before polling again. |
 | AUTH_RATE_LIMITED | artium-axi | 429 | 1 | The authentication attempt limit was reached. | Wait 15 minutes before trying again. |
 | ACCOUNT_LOCKED | artium-axi | 429 | 1 | The account is temporarily locked. | Wait 15 minutes or ask an administrator to unlock the account. |
 | REAUTH_REQUIRED | artium-axi | 401 | 1 | Recent identity confirmation is required. | In the browser, confirm at /reauth using Microsoft for SSO or your local password. Local CLI users confirm their password through /v1/auth/reauth. |
