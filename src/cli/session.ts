@@ -1,11 +1,10 @@
 import { chmodSync, existsSync, mkdirSync, openSync, closeSync, fchmodSync, readFileSync, renameSync, rmSync, statSync, fsyncSync, writeFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, win32 } from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { loginResponseSchema } from '../shared/api.js'
-import type { LoginResponse } from '../shared/api.js'
+import { loginResponseSchema } from '../shared/cli-api.js'
+import type { LoginResponse } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 
 export type StoredSession = LoginResponse & { loginGeneration: string, delegated?: boolean }
@@ -41,6 +40,7 @@ export function restrictWindowsAcl(path: string, directory: boolean) {
     `$acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl',$inherit,'None','Allow')) }; ` +
     `$item=if ($directory) { [System.IO.DirectoryInfo]::new($path) } else { [System.IO.FileInfo]::new($path) }; ` +
     `$item.SetAccessControl($acl)`
+  const { execFileSync } = process.getBuiltinModule('node:child_process')
   execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
     stdio: 'ignore', env: { ...process.env, ARTIUM_AXI_SESSION_ACL_PATH: path, ARTIUM_AXI_SESSION_ACL_KIND: directory ? 'directory' : 'file' },
   })

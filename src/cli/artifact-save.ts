@@ -5,7 +5,7 @@ import type { FileHandle } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { ArtiumError } from '../shared/errors.js'
-import type { transferArchiveSchema } from '../shared/api.js'
+import type { transferArchiveSchema } from '../shared/cli-api.js'
 import type { z } from 'zod'
 
 export function assertArtifactPlatform(platform: NodeJS.Platform = process.platform) {
