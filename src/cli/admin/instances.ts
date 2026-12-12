@@ -461,6 +461,16 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances gh-connect [name] [--origin <https-origin>] [--cancel <connection-id>] [--dry-run] [--json]\n'); return }
     const cancelId = parsed.strings.get('--cancel')
     if (cancelId) {
+      if (parsed.booleans.has('--dry-run')) {
+        emitDryRun(guard, {
+          action: 'instances.gh-connect.cancel',
+          target: 'gh-axi',
+          changes: computeChanges({ connectionId: cancelId, status: 'pending' }, { connectionId: cancelId, status: 'cancelled' }),
+          next: `artium-axi admin instances gh-connect --cancel ${cancelId}`,
+          json: parsed.json,
+        })
+        return
+      }
       const { client, headers } = authed()
       const cancelled = githubDeviceRoutes.cancel.response.parse(
         await client.authenticated('/v1/admin/tools/gh-axi/device/cancel', 'POST', { connectionId: cancelId }, undefined, headers),
