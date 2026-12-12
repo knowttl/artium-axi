@@ -1,3 +1,4 @@
+import { closeSync, constants, openSync, writeFileSync } from 'node:fs'
 import { encode } from '@toon-format/toon'
 import { ArtiumError } from '../../shared/errors.js'
 import { type AdminOutputGuard, rejectArgvSecrets } from '../secrets.js'
@@ -216,4 +217,32 @@ export function computeListDelta(
   }
   const changed = currentSet.size !== nextSet.size || [...nextSet].some(item => !currentSet.has(item))
   return { next: [...nextSet].sort(), changed }
+}
+
+export function openPrivateNewFile(path: string, label = 'Output file'): number {
+  if (!path) {
+    throw new ArtiumError('INVALID_INPUT', `${label} path is required.`, 'Provide a path to a new file.')
+  }
+  const flags = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0)
+  try {
+    return openSync(path, flags, 0o600)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EEXIST') {
+      throw new ArtiumError('INVALID_INPUT', `${label} ${JSON.stringify(path)} already exists.`, 'Choose a new file path that does not exist yet.')
+    }
+    if (code === 'ELOOP') {
+      throw new ArtiumError('INVALID_INPUT', `${label} ${JSON.stringify(path)} must not be a symbolic link.`, 'Choose a new regular file path.')
+    }
+    throw new ArtiumError('INVALID_INPUT', `Could not create ${label.toLowerCase()} ${JSON.stringify(path)}.`, 'Verify the parent directory exists and is writable.')
+  }
+}
+
+export function writePrivateNewFile(path: string, content: string, label = 'Output file'): void {
+  const fd = openPrivateNewFile(path, label)
+  try {
+    writeFileSync(fd, content, 'utf8')
+  } finally {
+    closeSync(fd)
+  }
 }
