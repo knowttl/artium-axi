@@ -3,17 +3,21 @@ import { Client } from '../http.js'
 import type { ManagedSession } from '../managed-session.js'
 import { adminReauthCommand, requireCachedReauthTicket } from '../reauth.js'
 import { createAdminOutputGuard, rejectArgvSecrets } from '../secrets.js'
+import { adminAuditCommand } from './audit.js'
 import { adminCertsCommand } from './certs.js'
 import { adminInstancesCommand } from './instances.js'
 import { emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 import { adminRolesCommand } from './roles.js'
+import { adminSshCommand } from './ssh.js'
+import { adminSsoCommand } from './sso.js'
+import { adminTokensCommand } from './tokens.js'
 import { adminToolsCommand } from './tools.js'
 import { adminUsersCommand } from './users.js'
 
 const adminHelpText = [
-  'purpose: Administer Artium tools, instances, certificates, users, roles, and settings through audited APIs.',
-  'usage: artium-axi admin [overview|reauth|users|roles|tools|instances|certs] [options]',
-  'commands[7]{command,purpose}:',
+  'purpose: Administer Artium tools, instances, certificates, users, roles, SSO, tokens, SSH, and audit logs through audited APIs.',
+  'usage: artium-axi admin [overview|reauth|users|roles|tools|instances|certs|sso|tokens|ssh|audit] [options]',
+  'commands[11]{command,purpose}:',
   '  overview,"Show admin summary counts, attention items, and next steps."',
   '  reauth,"Confirm administrator identity and manage the cached 15-minute reauth ticket."',
   '  users,"List, inspect, create, update, archive, unlock, and manage user roles and sessions."',
@@ -21,6 +25,10 @@ const adminHelpText = [
   '  tools,"List, inspect, discover schema, enable, configure writes, grants, raw API, and test tools."',
   '  instances,"List, inspect, create, update, save credentials, delete, and test tool instances."',
   '  certs,"List, inspect, trust, adopt hostnames for, and remove trusted TLS certificates."',
+  '  sso,"Manage SSO providers, role rules, and invitations."',
+  '  tokens,"Manage delegated token policy and active delegated tokens."',
+  '  ssh,"Manage SSH hosts, credentials, bindings, grants, and SSH audit logs."',
+  '  audit,"Query and export the global audit log."',
   'flags[2]:',
   '  - "--help (show help)"',
   '  - "--json (emit JSON output)"',
@@ -63,7 +71,7 @@ export async function adminCommand(
 
   if (handleGroupHelp(args, {
     helpText: adminHelpText,
-    usage: 'artium-axi admin [overview|reauth|users|roles|tools|instances|certs] [options]',
+    usage: 'artium-axi admin [overview|reauth|users|roles|tools|instances|certs|sso|tokens|ssh|audit] [options]',
     allowEmpty: false,
   }, guard)) return
 
@@ -137,11 +145,31 @@ export async function adminCommand(
       return
     }
 
+    if (first === 'sso') {
+      await adminSsoCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
+    if (first === 'tokens') {
+      await adminTokensCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
+    if (first === 'ssh') {
+      await adminSshCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
+    if (first === 'audit') {
+      await adminAuditCommand(args.slice(1), createClient, guard, environment)
+      return
+    }
+
     const flag = first.split('=')[0]
     throw new ArtiumError(
       'INVALID_INPUT',
       `Unknown admin subcommand or flag ${JSON.stringify(flag)}.`,
-      'Valid subcommands: overview, reauth, users, roles, tools, instances, certs. Valid flags: --help, --json.',
+      'Valid subcommands: overview, reauth, users, roles, tools, instances, certs, sso, tokens, ssh, audit. Valid flags: --help, --json.',
     )
   } catch (error) {
     if (error instanceof ArtiumError && (guard.containsSecret(error.message) || guard.containsSecret(error.next))) {

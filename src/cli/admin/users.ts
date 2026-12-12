@@ -63,7 +63,7 @@ function resolveRoleId(roles: readonly AdminRole[], selector: string): string {
   return match.id
 }
 
-async function resolveUser(client: Client, ticket: string, selector: string): Promise<AdminUserDetail> {
+export async function resolveUser(client: Client, ticket: string, selector: string): Promise<AdminUserDetail> {
   const headers = { 'x-artium-reauth-ticket': ticket }
   if (z.uuid().safeParse(selector).success) {
     return adminUserRoutes.get.response.parse(

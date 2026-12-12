@@ -1,6 +1,7 @@
+import { resolveUser } from './users.js'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
-import { adminToolRoutes, adminUserRoutes, rawApiModeSchema, toolSchema } from '../../shared/api.js'
+import { adminToolRoutes, rawApiModeSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { userGrantPolicyNameSchema } from '../../shared/user-grants.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
@@ -64,23 +65,7 @@ function readJsonObjectFlag(jsonText: string | undefined, filePath: string | und
   return parsed as Record<string, unknown>
 }
 
-async function resolveUserId(client: Client, ticket: string, selector: string): Promise<{ id: string, username: string }> {
-  const headers = { 'x-artium-reauth-ticket': ticket }
-  if (z.uuid().safeParse(selector).success) {
-    const user = adminUserRoutes.get.response.parse(
-      await client.authenticated(`/v1/admin/users/${encodeURIComponent(selector)}`, 'GET', undefined, undefined, headers),
-    )
-    return { id: user.id, username: user.username }
-  }
-  const page = adminUserRoutes.list.response.parse(
-    await client.authenticated(`/v1/admin/users?q=${encodeURIComponent(selector)}&limit=100`, 'GET', undefined, undefined, headers),
-  )
-  const match = page.users.find(user => user.username === selector)
-  if (!match) {
-    throw new ArtiumError('NOT_FOUND', `User ${JSON.stringify(selector)} was not found.`, 'Run artium-axi admin users list to see existing users.')
-  }
-  return { id: match.id, username: match.username }
-}
+
 
 async function readAdminTool(client: Client, headers: Record<string, string>, tool: ToolName): Promise<AdminTool> {
   return adminToolRoutes.get.response.parse(
@@ -410,7 +395,7 @@ export async function adminToolsCommand(
     const { client, ticket, headers } = authed()
     const [current, user] = await Promise.all([
       readAdminTool(client, headers, tool),
-      resolveUserId(client, ticket, userSelector),
+      resolveUser(client, ticket, userSelector),
     ])
     const savedPolicy = current.nativeSettings[policy] as { grants?: Record<string, string[]> } | undefined
     const existingOps = savedPolicy?.grants?.[user.id] ?? []
