@@ -29,6 +29,7 @@ function clientInputHash() {
   for (const file of ['package.json', 'scripts/build-cli.mjs', 'scripts/build-npm.mjs']) {
     if (existsSync(file)) hash.update(file).update('\0').update(readFileSync(file))
   }
+  hashDir(hash, 'skill')
   hashDir(hash, 'src/cli')
   hashDir(hash, 'src/shared')
   hashDir(hash, 'tools/inventories')
