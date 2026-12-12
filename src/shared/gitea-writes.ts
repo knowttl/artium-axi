@@ -1,6 +1,6 @@
 import inventory from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
+import { giteaTransferOperations, giteaTransferBytes } from './cli-api.js'
 
-export const giteaTransferOperations = ['gitea.issue.download', 'gitea.pr.download', 'gitea.release.download'] as const
-export const giteaTransferBytes = 10_000_000
+export { giteaTransferOperations, giteaTransferBytes }
 export const giteaWriteOperations = [...inventory.apiRoutes.filter(route => route.effect === 'write').map(route => route.operation),
   ...giteaTransferOperations]

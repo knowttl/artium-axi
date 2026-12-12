@@ -10,7 +10,7 @@ export default defineConfig({
     globalSetup: ['test/fixtures/fixture-environment-setup.ts'],
     projects: [
       { extends: true, test: { ...fastUnit, name: 'unit', exclude: [...configDefaults.exclude, ...fastUnit.exclude] } },
-      { extends: true, test: { ...fastIntegration, name: 'integration', setupFiles: ['test/fixtures/integration-setup.ts'] } },
+      { extends: true, test: { ...fastIntegration, name: 'integration', exclude: [...configDefaults.exclude, ...fastIntegration.exclude], setupFiles: ['test/fixtures/integration-setup.ts'] } },
     ],
   },
 })
