@@ -15,19 +15,19 @@ const execute = promisify(execFile)
 test('npm tarball installs an offline client and sets up its embedded skill with authentication without server assets', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'artium-npm-'))
   const server = createServer((request, reply) => {
-    if (request.url !== '/v1/skills' || request.headers.authorization !== 'Bearer CANARY-access') {
+    if (!['/v1/skills', '/v1/me'].includes(request.url ?? '') || request.headers.authorization !== 'Bearer CANARY-access') {
       reply.writeHead(401).end()
       return
     }
     reply.setHeader('content-type', 'application/json')
-    reply.end(JSON.stringify({ skills: [] }))
+    reply.end(JSON.stringify(request.url === '/v1/me' ? { username: 'test', displayName: 'Test', administrator: false, roles: [], accessExpiresAt: 2000000000000, sessionExpiresAt: 2000000000000 } : { skills: [] }))
   })
   try {
     const tarball = copyClientInput('tarball', join(directory, 'client.tgz'))
     const files = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })
       .trim().split('\n').map(path => path.replace(/^package\//, '')).sort()
     expect(files).toEqual([
-      'LICENSE', 'NOTICE', 'README.md', 'bin/account.mjs', 'bin/admin.mjs', 'bin/artium-axi.mjs', 'package.json', 'skill/artium-axi/SKILL.md',
+      'LICENSE', 'NOTICE', 'README.md', 'bin/account.mjs', 'bin/admin.mjs', 'bin/artium-axi.mjs', 'package.json', 'skill/artium-axi-admin/SKILL.md', 'skill/artium-axi/SKILL.md',
     ])
     execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', directory,
       '--cache', join(directory, 'cache'), tarball],

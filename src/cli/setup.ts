@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, 
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import skill from '../../skill/artium-axi/SKILL.md'
+import adminSkill from '../../skill/artium-axi-admin/SKILL.md'
 import { ArtiumError } from '../shared/errors.js'
-import { skillsResponseSchema, toolSchema } from '../shared/cli-api.js'
+import { meResponseSchema, skillsResponseSchema, toolSchema } from '../shared/cli-api.js'
 import { Client } from './http.js'
 import { encode } from '@toon-format/toon'
 
@@ -63,14 +64,17 @@ export async function setup(args: string[]): Promise<string> {
   const executableBlock = `<!-- artium-axi executable -->\n\n${invocation}\n\n<!-- /artium-axi executable -->`
   const content = skill.replace(/<!-- artium-axi executable -->[\s\S]*?<!-- \/artium-axi executable -->/, () => executableBlock)
   const hostDir = host === 'claude' && process.env.CLAUDE_CONFIG_DIR ? resolve(process.env.CLAUDE_CONFIG_DIR) : host === 'pi' && process.env.PI_CODING_AGENT_DIR ? resolve(process.env.PI_CODING_AGENT_DIR.replace(/^~(?=\/|$)/, () => homedir())) : host === 'opencode' ? (process.env.OPENCODE_CONFIG_DIR ? resolve(process.env.OPENCODE_CONFIG_DIR) : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode')) : join(homedir(), ...hosts[host])
-  const resp = skillsResponseSchema.safeParse(await new Client().authenticated('/v1/skills', 'GET')); if (!resp.success) throw new ArtiumError('INVALID_RESPONSE')
-  const skills = [{ name: 'artium-axi', content }, ...resp.data.skills].map(({ name, content: raw }) => {
+  const client = new Client(), me = meResponseSchema.safeParse(await client.authenticated('/v1/me', 'GET')); if (!me.success) throw new ArtiumError('INVALID_RESPONSE')
+  const admin = 'administrator' in me.data && me.data.administrator === true
+  const resp = skillsResponseSchema.safeParse(await client.authenticated('/v1/skills', 'GET')); if (!resp.success) throw new ArtiumError('INVALID_RESPONSE')
+  const skills = [{ name: 'artium-axi', content }, ...(admin ? [{ name: 'artium-axi-admin', content: adminSkill }] : []), ...resp.data.skills].map(({ name, content: raw }) => {
     const body = name === 'artium-axi' ? raw : raw.replace(/^(---\n[\s\S]*?\n---\n)/, fm => `${fm}\nIf artium-axi is absent from PATH, use the installed command below in place of \`artium-axi\` in every example:\n\n${executableBlock}\n`)
     const path = join(hostDir, 'skills', name, 'SKILL.md'), installed = `${body}\n<!-- artium-axi sha256:${checksum(body)} -->\n`, previous = readOptional(path)
     checkUnmanaged(previous, installed, force, /^([\s\S]*)\n<!-- artium-axi sha256:([a-f0-9]{64}) -->\n$/, 'skill', host!, hook, path)
     return { name, path, installed, previous }
   })
   const retained = toolSchema.options.filter(n => !resp.data.skills.some(s => s.name === n) && /^<!-- artium-axi sha256:[a-f0-9]{64} -->$/m.test(readOptional(join(hostDir, 'skills', n, 'SKILL.md')) ?? ''))
+  if (!admin && /^<!-- artium-axi sha256:[a-f0-9]{64} -->$/m.test(readOptional(join(hostDir, 'skills', 'artium-axi-admin', 'SKILL.md')) ?? '')) retained.push('artium-axi-admin' as typeof retained[number])
   const changes = skills.filter(s => s.previous !== s.installed).map(s => ({ path: s.path, content: s.installed }))
   if (hook) {
     if (host === 'opencode') {
