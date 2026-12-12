@@ -102,10 +102,16 @@ test('SSH admin host and credential CRUD hide secrets and check revisions', asyn
       independentVerification: 'Synthetic offline key verification', enabled: true, readOnly: true, commandSeconds: 600, outputBytes: 65536, idleMinutes: 60, expectedRevision: 0, confirm: true } })
   expect(savedHost.statusCode, savedHost.body).toBe(200)
 
-  const staleDelete = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers,
+  const unconfirmed = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers,
+    payload: { id: 'host-1', expectedRevision: 99, confirm: true } })
+  expect(unconfirmed.statusCode).toBe(428)
+  expect(unconfirmed.json().error.code).toBe('CONFIRMATION_REQUIRED')
+  const confirmedHeaders = { ...headers, 'x-artium-confirm-name': 'host-1' }
+  const staleDelete = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers: confirmedHeaders,
     payload: { id: 'host-1', expectedRevision: 99, confirm: true } })
   expect(staleDelete.statusCode).toBe(409)
-  const deleted = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers,
+  expect(staleDelete.json().error.code).toBe('REVISION_CONFLICT')
+  const deleted = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers: confirmedHeaders,
     payload: { id: 'host-1', expectedRevision: 1, confirm: true } })
   expect(deleted.statusCode).toBe(200)
 })

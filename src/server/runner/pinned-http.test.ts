@@ -18,6 +18,7 @@ import { preflight } from '../health/preflight.js'
 const directory = mkdtempSync(join(tmpdir(), 'artium-go-pin-'))
 const gh = join(directory, 'gh')
 const linuxX64 = process.platform === 'linux' && process.arch === 'x64'
+const runnerRoot = linuxX64 ? mkdtempSync('/tmp/artium-pin-') : join(directory, 'calls')
 const nativeTest = linuxX64 ? test : test.skip
 const pem = (name: string) => readFileSync(join(directory, name + '.crt'), 'utf8')
 let endpoint: string
@@ -70,6 +71,7 @@ beforeEach(() => { applicationRequests = []; methods = []; kubernetes = false; s
 afterAll(async () => {
   server.closeAllConnections()
   await new Promise<void>(resolve => server.close(() => resolve()))
+  rmSync(runnerRoot, { recursive: true, force: true })
   rmSync(directory, { recursive: true, force: true })
 })
 
@@ -146,7 +148,7 @@ test('mutual TLS enforces client identity, leaf pin, malformed identity refusal,
 nativeTest('native gh and bundled gh-axi enforce saved pin and cancel cleanly', async () => {
   const call = await createGhAdapter({ getCredential: async () => ({ origin: endpoint, auth: 'token', token: 'CANARY-managed-token' }) })
     .prepare(['api', '/rate_limit'], { id: 'synthetic-credential', tool: 'gh-axi', revision: 1 })
-  const runner = await Runner.create(join(directory, 'calls'))
+  const runner = await Runner.create(runnerRoot)
   try {
     const runBundled = () => runner.run('synthetic-user', process.execPath,
       [join(process.cwd(), 'tools/node_modules/gh-axi/dist/bin/gh-axi.js'), ...call.args],
@@ -167,7 +169,7 @@ nativeTest('native gh and bundled gh-axi enforce saved pin and cancel cleanly', 
     const closed = once(inc.socket, 'close')
     controller.abort()
     await cancelled; await closed
-    expect(readdirSync(join(directory, 'calls'))).toEqual([])
+    expect(readdirSync(runnerRoot)).toEqual([])
   } finally { await runner.shutdown() }
 })
 
@@ -182,7 +184,7 @@ async function kubernetesCall(runner: Runner, args: string[], saved = trust(), t
 
 nativeTest('pinned kubectl enforces pins, tlsServerName guard, workflow identity binding, byte-session refusal, and cancellation', async () => {
   kubernetes = true
-  const runner = await Runner.create(join(directory, 'calls'))
+  const runner = await Runner.create(runnerRoot)
   try {
     expect(() => runner.caBundleFor({ endpoint, transport: 'kubectl' }, trust())).toThrow('hosted byte sessions require issuing CA trust')
     const cred = { origin: endpoint, auth: 'token', token: 'CANARY-kubernetes-token', certificateAuthority: pem('ca'), tlsServerName: 'localhost' }
@@ -215,6 +217,6 @@ nativeTest('pinned kubectl enforces pins, tlsServerName guard, workflow identity
       controller.abort()
       await cancelled; await closed
     } finally { controller.abort(); server.off('request', onReq) }
-    expect(readdirSync(join(directory, 'calls'))).toEqual([])
+    expect(readdirSync(runnerRoot)).toEqual([])
   } finally { await runner.shutdown() }
 })
