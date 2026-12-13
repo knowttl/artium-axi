@@ -2,9 +2,23 @@ import { expect, test } from 'vitest'
 import { errorDiagnostic } from '../src/server/error-diagnostic.js'
 import { readTestResponse } from '../src/shared/diagnostic.js'
 
+const validSuccessHealth = { status: 'ok', checkedAt: 1_700_000_000_000, credentialRevision: 1, errorCode: null }
+
 test.each([Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER])('connection success rejects an unformattable timestamp %s', async checkedAt => {
-  const response = Response.json({ status: 'ok', checkedAt, credentialRevision: 1, errorCode: null })
+  const response = Response.json({ ...validSuccessHealth, checkedAt })
   await expect(readTestResponse(response)).rejects.toThrow()
+})
+
+test.each([
+  ['checkedAt', '1700000000000'],
+  ['checkedAt', Number.MAX_SAFE_INTEGER],
+  ['credentialRevision', null],
+  ['credentialRevision', '1'],
+  ['errorCode', 'TOOL_FAILED'],
+  ['errorCode', undefined],
+] as const)('connection success rejects invalid %s value %s', async (field, value) => {
+  const payload = { ...validSuccessHealth, [field]: value }
+  await expect(readTestResponse(Response.json(payload))).rejects.toThrow()
 })
 
 test.each([8_640_000_000_000_000, -8_640_000_000_000_000])('connection success accepts the date boundary %s', async checkedAt => {
