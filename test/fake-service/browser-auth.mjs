@@ -52,9 +52,9 @@ server.post('/test/clock', async request => {
   offset += request.body.advanceMs
   return { now: Date.now() }
 })
-server.post('/test/github-deny', async () => {
-  denyGithub = true
-  return { denied: true }
+server.post('/test/github-deny', async request => {
+  denyGithub = request.body?.denied ?? true
+  return { denied: denyGithub }
 })
 server.post('/login/device/code', async request => ({
   device_code: 'CANARY-browser-device', user_code: 'ABCD-EFGH',
