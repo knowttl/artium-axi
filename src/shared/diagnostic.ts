@@ -16,6 +16,10 @@ export const validStructuredDiagnosticCode = (v: unknown): v is ValidatedDiagnos
 export interface StructuredDiagnostic { stage: Diagnostic['stage']; message: 'Details unavailable.'; toolCode?: ValidatedDiagnosticCode; providerCode?: `AADSTS${number}`; transportCode?: ValidatedDiagnosticCode; upstreamStatus?: number; trust?: 'self-signed' | 'untrusted'; checkedAt?: number; credentialRevision?: number | null }
 export const diagnosticCode = (v: unknown): string | null => validDiagnosticCode(v) || typeof v === 'string' && Object.hasOwn(errors, v) ? v : null
 
+function isDateTimestamp(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 8_640_000_000_000_000
+}
+
 export function structuredDiagnostic(input: unknown, source?: 'structured'): StructuredDiagnostic | undefined {
   if (!input || typeof input !== 'object') return
   const d = input as Record<PropertyKey, unknown>
@@ -27,14 +31,14 @@ export function structuredDiagnostic(input: unknown, source?: 'structured'): Str
     ...(ok(d.transportCode) ? { transportCode: d.transportCode } : {}),
     ...(typeof d.upstreamStatus === 'number' && Number.isInteger(d.upstreamStatus) && d.upstreamStatus >= 100 && d.upstreamStatus <= 599 ? { upstreamStatus: d.upstreamStatus } : {}),
     ...(d.trust === 'self-signed' || d.trust === 'untrusted' ? { trust: d.trust } : {}),
-    ...(Number.isSafeInteger(d.checkedAt) ? { checkedAt: d.checkedAt as number } : {}),
+    ...(isDateTimestamp(d.checkedAt) ? { checkedAt: d.checkedAt } : {}),
     ...(d.credentialRevision === null || Number.isSafeInteger(d.credentialRevision) ? { credentialRevision: d.credentialRevision as number | null } : {}),
   }
 }
 export const diagnosticText = (detail: unknown): string => { const s = structuredDiagnostic(detail, 'structured'); return s ? [s.stage, s.toolCode, s.transportCode, s.providerCode, s.upstreamStatus, s.trust].filter(v => v !== undefined).join('\n') : 'Details unavailable.' }
 export const leavesCachedHealth = (code: string | null | undefined): boolean => ['TOO_MANY_CALLS', 'RUNNER_CLOSED', 'TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED', 'ADMIN_REQUIRED', 'REAUTH_REQUIRED'].includes(code ?? '')
 export const readSuccessfulTestHealth = (r: { status?: unknown, checkedAt?: unknown, credentialRevision?: unknown, errorCode?: unknown } | null) =>
-  r?.status === 'ok' && Number.isSafeInteger(r.checkedAt) && Number.isSafeInteger(r.credentialRevision) && r.errorCode === null ? { status: 'ok', checkedAt: r.checkedAt as number, credentialRevision: r.credentialRevision as number, errorCode: null } : undefined
+  r?.status === 'ok' && isDateTimestamp(r.checkedAt) && Number.isSafeInteger(r.credentialRevision) && r.errorCode === null ? { status: 'ok', checkedAt: r.checkedAt, credentialRevision: r.credentialRevision as number, errorCode: null } : undefined
 export async function readTestResponse(response: Response) {
   const result = await response.json()
   if (!response.ok) {

@@ -3,7 +3,8 @@ import type { CertificateInspection, GithubDeviceStart } from '../views/credenti
 import { esc } from '../views/html.js'
 import { readPem } from '../views/pem.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth } from '../views/reauth.js'
-import { claimLinkEvent, confirmationEvent, diagnosticText, leavesCachedHealth, submitForm, successKey, testOutcomeKey, toastEvent, type ConfirmationRequest, type Report, type TestOutcome } from '../views/submit.js'
+import { diagnosticText, leavesCachedHealth } from '../shared/diagnostic.js'
+import { claimLinkEvent, confirmationEvent, submitForm, successKey, testOutcomeKey, toastEvent, type ConfirmationRequest, type Report, type TestOutcome } from '../views/submit.js'
 import type { Status } from '../views/ui.js'
 
 const badgeVariants = { ok: 'success', warn: 'warning', err: 'error', info: 'info', off: 'neutral', neutral: 'neutral', solid: 'neutral' } as const
