@@ -1,11 +1,10 @@
+import { readSuccessfulTestHealth, readTestResponse, structuredDiagnostic } from '../shared/diagnostic.js'
+import { errors } from '../shared/errors.js'
 import type { CertificateInspection, GithubDeviceStart } from './credentials.js'
 import { completePemFields } from './pem.js'
 import { requestReauth } from './reauth.js'
 import type { Confirmation } from './ui.js'
 
-const stages = new Set(['configuration', 'token acquisition', 'DNS', 'TCP', 'TLS', 'authentication', 'response', 'tool run'])
-const cachePreserving = new Set(['TOO_MANY_CALLS', 'RUNNER_CLOSED', 'TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED', 'ADMIN_REQUIRED', 'REAUTH_REQUIRED'])
-export const leavesCachedHealth = (code: string | null | undefined) => cachePreserving.has(code ?? '')
 export const confirmationEvent = 'artium-confirm', claimLinkEvent = 'artium-claim-link', toastEvent = 'artium-toast', successKey = 'artium-toast'
 export const testOutcomeKey = () => 'credential-test:' + location.pathname
 
@@ -22,39 +21,8 @@ export interface SubmitRequest {
   showDevice?: (c: GithubDeviceStart, report: Report) => Promise<void>, report: Report
 }
 
-export function structuredDiagnostic(input: unknown) {
-  if (!input || typeof input !== 'object') return undefined
-  const d = input as Record<string, unknown>
-  if (typeof d.stage !== 'string' || !stages.has(d.stage)) return undefined
-  return {
-    stage: d.stage, toolCode: typeof d.toolCode === 'string' ? d.toolCode : undefined, providerCode: typeof d.providerCode === 'string' ? d.providerCode : undefined,
-    transportCode: typeof d.transportCode === 'string' ? d.transportCode : undefined, upstreamStatus: typeof d.upstreamStatus === 'number' ? d.upstreamStatus : undefined,
-    trust: d.trust === 'self-signed' || d.trust === 'untrusted' ? d.trust : undefined,
-    checkedAt: typeof d.checkedAt === 'number' && Number.isSafeInteger(d.checkedAt) ? d.checkedAt : undefined,
-  }
-}
-
-export const diagnosticText = (detail: unknown) => {
-  const s = structuredDiagnostic(detail)
-  return s ? [s.stage, s.toolCode, s.transportCode, s.providerCode, s.upstreamStatus, s.trust].filter(v => v !== undefined).join('\n') : 'Details unavailable.'
-}
 export const storeTestOutcome = (o: TestOutcome) => sessionStorage.setItem(testOutcomeKey(), JSON.stringify({ diagnosticVersion: 1, ...o }))
 const jsonHeaders = { 'Content-Type': 'application/json', Accept: 'application/json' }
-const okHealth = (r: { status?: unknown, checkedAt?: unknown, credentialRevision?: unknown, errorCode?: unknown } | null) =>
-  r?.status === 'ok' && typeof r.checkedAt === 'number' && Number.isSafeInteger(r.checkedAt) && typeof r.credentialRevision === 'number' && Number.isSafeInteger(r.credentialRevision) && r.errorCode === null
-    ? { status: 'ok', checkedAt: r.checkedAt, credentialRevision: r.credentialRevision, errorCode: null } : undefined
-
-async function readTestResponse(response: Response) {
-  const r = await response.json() as { status?: unknown, checkedAt?: unknown, credentialRevision?: unknown, errorCode?: unknown, error?: { code?: string, message?: string, next?: string, diagnostic?: unknown } }
-  if (!response.ok) {
-    const code = typeof r?.error?.code === 'string' ? r.error.code : 'INTERNAL_ERROR'
-    const error = { code, message: r?.error?.message || 'Request failed.', next: r?.error?.next || 'Try again.' }
-    if (code === 'CSRF_INVALID') return { error }
-    const diagnostic = structuredDiagnostic(r?.error?.diagnostic)
-    return { error, health: { status: 'error', checkedAt: diagnostic?.checkedAt ?? null, errorCode: code, diagnostic } }
-  }
-  const health = okHealth(r); if (!health) throw new Error(); return { health }
-}
 
 const wasEdited = (i: HTMLInputElement) => { const c = i.cloneNode() as HTMLInputElement; c.defaultValue = `${c.value} `; return c.value !== c.defaultValue }
 
@@ -87,9 +55,9 @@ async function retestConnection(url: string, csrf: unknown): Promise<TestOutcome
     return { message: e instanceof SyntaxError ? `Connection test: response was not valid JSON.${st} Check the server or proxy response format. Run Test connection again.`
       : `Connection test: response body could not be read.${st} Check the connection for an interrupted response. Run Test connection again.` }
   }
-  if (res.ok) { const health = okHealth(result); return health ? { message: 'Connected', health } : { message: `Connection test: response did not match the connection-test format.${st} Check server and client version compatibility. Run Test connection again.` } }
-  const code = typeof result?.error?.code === 'string' ? result.error.code : undefined, errMsg = typeof result?.error?.message === 'string' ? result.error.message : undefined, d = structuredDiagnostic(result?.error?.diagnostic)
-  return { message: `Connection test:${st}` + (code && errMsg ? ` ${errMsg} (${code}).` : ' Server error code unavailable.') + (d?.stage ? ` Failed step: ${d.stage}.` : '') + (d?.toolCode ? ` Code: ${d.toolCode}.` : '') + (d?.transportCode ? ` Transport: ${d.transportCode}.` : '') + (d?.providerCode ? ` Provider: ${d.providerCode}.` : '') + (d?.upstreamStatus === undefined ? '' : ` Upstream HTTP ${d.upstreamStatus}.`) + (d?.trust ? ` Certificate trust: ${d.trust}.` : '') + ' Run Test connection again.' }
+  if (res.ok) { const health = readSuccessfulTestHealth(result); return health ? { message: 'Connected', health } : { message: `Connection test: response did not match the connection-test format.${st} Check server and client version compatibility. Run Test connection again.` } }
+  const raw = result?.error?.code, code = typeof raw === 'string' && Object.hasOwn(errors, raw) ? raw as keyof typeof errors : undefined, d = structuredDiagnostic(result?.error?.diagnostic, 'structured')
+  return { message: `Connection test:${st}` + (code ? ` ${errors[code].message} (${code}).` : ' Server error code unavailable.') + (d?.stage ? ` Failed step: ${d.stage}.` : '') + (d?.toolCode ? ` Code: ${d.toolCode}.` : '') + (d?.transportCode ? ` Transport: ${d.transportCode}.` : '') + (d?.providerCode ? ` Provider: ${d.providerCode}.` : '') + (d?.upstreamStatus === undefined ? '' : ` Upstream HTTP ${d.upstreamStatus}.`) + (d?.trust ? ` Certificate trust: ${d.trust}.` : '') + ' Run Test connection again.' }
 }
 
 export async function submitForm(req: SubmitRequest) {

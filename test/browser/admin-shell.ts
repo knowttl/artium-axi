@@ -159,8 +159,9 @@ test('malformed connection-test success responses never report success across di
       }).toString() + ')(...' + JSON.stringify([payload, savePath, testPath]) + ')');
       await page.click('form[data-save-tool] button');
       await page.wait('#confirmation[open]');
+      await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
       await page.click('#confirmation button[value=confirmed]');
-      await page.wait('[data-test-result]:not(:empty)');
+      await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
       const note = await page.eval(() => document.querySelector('[data-test-result]')?.textContent ?? '');
       check(note === 'Saved. Test could not complete. Run Test connection again.', 'Save-and-test reported wrong result for ' + label + ': ' + note);
     }
@@ -200,8 +201,9 @@ test('malformed connection-test success responses never report success across di
       await page.click('[data-inspect-certificate] button');
       await page.wait('#certificate-inspection[open] [data-trust-certificate]');
       await page.click('[data-trust-certificate] [name=confirmedFingerprint]');
+      await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
       await page.click('[data-trust-certificate] button[type=submit]');
-      await page.wait('[data-test-result]:not(:empty)');
+      await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
       return page.eval(() => ({
         note: document.querySelector('[data-test-result]')?.textContent ?? '',
         body: document.body.innerText,
