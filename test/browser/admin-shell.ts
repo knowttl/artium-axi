@@ -92,141 +92,6 @@ test('a connection check runs the synthetic Vectra tool and shows a passing resu
   `)
 })
 
-test('malformed connection-test success responses never report success across direct, save-and-test and retest flows, and retest errors never log to console', () => {
-  const validSuccess = { status: 'ok', checkedAt: 1_700_000_000_000, credentialRevision: 1, errorCode: null }
-  const invalidPayloads = [
-    ['out-of-range checkedAt', { ...validSuccess, checkedAt: 9007199254740991 }],
-    ['negative out-of-range checkedAt', { ...validSuccess, checkedAt: -9007199254740991 }],
-    ['non-number checkedAt', { ...validSuccess, checkedAt: '1700000000000' }],
-    ['invalid credentialRevision', { ...validSuccess, credentialRevision: null }],
-    ['invalid errorCode', { ...validSuccess, errorCode: 'TOOL_FAILED' }],
-  ] as const
-  const inspection = {
-    inspectionId: '00000000-0000-4000-8000-000000000565',
-    hostname: 'controller.example',
-    reason: 'Self-signed test certificate.',
-    warnings: [],
-    previousFingerprints: [],
-    trustMode: null,
-    rotation: false,
-    pinRequired: true,
-    verificationError: 'DEPTH_ZERO_SELF_SIGNED_CERT',
-    anchor: { subject: 'CN=controller.example', issuer: 'CN=controller.example', subjectAlternativeNames: 'DNS:controller.example', matchesHostname: true, validFrom: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', expired: false, notYetValid: false, keyType: 'ec', keyBits: 256, signatureAlgorithm: 'ecdsa-with-SHA256', selfSigned: true, ca: false, fingerprint: 'aa'.repeat(32) },
-    chain: [{ subject: 'CN=controller.example', issuer: 'CN=controller.example', subjectAlternativeNames: 'DNS:controller.example', matchesHostname: true, validFrom: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', expired: false, notYetValid: false, keyType: 'ec', keyBits: 256, signatureAlgorithm: 'ecdsa-with-SHA256', selfSigned: true, ca: false, fingerprint: 'aa'.repeat(32) }],
-  }
-  browser(`
-    ${createInstance}
-    await createInstance('vectra-axi', { kind: 'qux', apiVersion: '2.5', origin: base, auth: 'token', token: 'CANARY-validation-token' }, 'validation');
-    const invalidPayloads = ${JSON.stringify(invalidPayloads)};
-    const testPath = '/v1/admin/tools/vectra-axi/instances/validation/test';
-    const savePath = '/v1/admin/tools/vectra-axi/instances/validation/credential';
-    const inspectPath = '/v1/admin/tools/vectra-axi/instances/validation/certificates/inspect';
-    const trustPath = '/v1/admin/tools/vectra-axi/instances/validation/certificates/trust';
-    const inspection = ${JSON.stringify(inspection)};
-
-    for (const [label, payload] of invalidPayloads) {
-      await page.open(base + '/admin/tools/vectra-axi/instances/validation');
-      await page.wait('fieldset[data-hydration-gate]:not([disabled])');
-      await page.eval('() => (' + ((p, testPath) => {
-        window.__pageErrors = [];
-        window.addEventListener('error', e => window.__pageErrors.push(String(e.message)));
-        window.addEventListener('unhandledrejection', e => window.__pageErrors.push(String(e.reason)));
-        const orig = window.fetch.bind(window);
-        window.fetch = async (url, opts) => url === testPath ? Response.json(p) : orig(url, opts);
-      }).toString() + ')(...' + JSON.stringify([payload, testPath]) + ')');
-      await page.click('form[data-test-tool] button');
-      await page.wait('[data-toast-region] .toast-error');
-      const result = await page.eval(() => ({
-        note: document.querySelector('[data-test-result]')?.textContent ?? '',
-        toast: document.querySelector('[data-toast-region] .toast-error')?.textContent ?? '',
-        errors: window.__pageErrors,
-      }));
-      check(result.note !== 'Test passed.', 'Direct test reported success for ' + label + ': ' + JSON.stringify(result));
-      check(result.toast.includes('Request could not complete.'), 'Direct test missing error toast for ' + label + ': ' + JSON.stringify(result));
-      check(result.errors.length === 0, 'Direct test threw uncaught error for ' + label + ': ' + JSON.stringify(result.errors));
-    }
-
-    for (const [label, payload] of invalidPayloads) {
-      await page.open(base + '/admin/tools/vectra-axi/instances/validation');
-      await page.wait('fieldset[data-hydration-gate]:not([disabled]) [data-save-and-test]');
-      await page.eval('() => (' + ((p, savePath, testPath) => {
-        const orig = window.fetch.bind(window);
-        window.fetch = async (url, opts) => {
-          if (url === savePath) return Response.json({ normalizations: [] });
-          if (url === testPath) return Response.json(p);
-          return orig(url, opts);
-        };
-      }).toString() + ')(...' + JSON.stringify([payload, savePath, testPath]) + ')');
-      await page.click('form[data-save-tool] button');
-      await page.wait('#confirmation[open]');
-      await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
-      await page.click('#confirmation button[value=confirmed]');
-      await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
-      const note = await page.eval(() => document.querySelector('[data-test-result]')?.textContent ?? '');
-      check(note === 'Saved. Test could not complete. Run Test connection again.', 'Save-and-test reported wrong result for ' + label + ': ' + note);
-    }
-
-    const triggerRetest = async (mode, payload) => {
-      await page.open(base + '/admin/tools/vectra-axi/instances/validation');
-      await page.wait('fieldset[data-hydration-gate]:not([disabled])');
-      await page.eval('() => (' + ((mode, p, testPath, inspectPath, trustPath, inspection) => {
-        sessionStorage.setItem('__canaryConsole', '[]');
-        for (const fn of ['error', 'warn', 'log', 'info', 'debug']) {
-          const origLog = console[fn].bind(console);
-          console[fn] = (...args) => {
-            const list = JSON.parse(sessionStorage.getItem('__canaryConsole') || '[]');
-            list.push([fn, ...args.map(String)]);
-            sessionStorage.setItem('__canaryConsole', JSON.stringify(list));
-            origLog(...args);
-          };
-        }
-        const orig = window.fetch.bind(window);
-        window.fetch = async (url, opts) => {
-          if (url === testPath && (!opts?.headers || opts.headers['X-Artium-Retest'] !== '1')) {
-            return Response.json({ error: { code: 'UPSTREAM_TLS_FAILED', message: 'TLS failed.', next: 'Inspect.', diagnostic: { stage: 'TLS', message: 'Details unavailable.' } } }, { status: 503 });
-          }
-          if (url === inspectPath) return Response.json(inspection);
-          if (url === trustPath) return Response.json({});
-          if (url === testPath && opts?.headers?.['X-Artium-Retest'] === '1') {
-            if (mode === 'json') return Response.json(p);
-            if (mode === 'reject') return Promise.reject(new Error('CANARY-retest-reject'));
-            if (mode === 'nonjson') return new Response('CANARY-retest-nonjson', { status: 200 });
-            if (mode === 'error') return Response.json({ error: { code: 'TOOL_FAILED', message: 'CANARY-retest-message', next: 'CANARY-retest-next', diagnostic: { stage: 'tool run', message: 'CANARY-retest-diagnostic' } } }, { status: 503 });
-          }
-          return orig(url, opts);
-        };
-      }).toString() + ')(...' + JSON.stringify([mode, payload, testPath, inspectPath, trustPath, inspection]) + ')');
-      await page.click('form[data-test-tool] button');
-      await page.wait('[data-inspect-certificate]:not([hidden])');
-      await page.click('[data-inspect-certificate] button');
-      await page.wait('#certificate-inspection[open] [data-trust-certificate]');
-      await page.click('[data-trust-certificate] [name=confirmedFingerprint]');
-      await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
-      await page.click('[data-trust-certificate] button[type=submit]');
-      await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
-      return page.eval(() => ({
-        note: document.querySelector('[data-test-result]')?.textContent ?? '',
-        body: document.body.innerText,
-        consoleCalls: JSON.parse(sessionStorage.getItem('__canaryConsole') || '[]'),
-        storage: JSON.stringify(Object.entries(sessionStorage)),
-      }));
-    };
-
-    for (const [label, payload] of invalidPayloads) {
-      const outcome = await triggerRetest('json', payload);
-      check(outcome.note.includes('response did not match the connection-test format.'), 'Retest reported wrong result for ' + label + ': ' + outcome.note);
-      check(!outcome.note.includes('Connected'), 'Retest reported Connected for ' + label + ': ' + outcome.note);
-    }
-
-    for (const mode of ['reject', 'nonjson', 'error']) {
-      const outcome = await triggerRetest(mode, null);
-      check(outcome.consoleCalls.length === 0, 'Retest ' + mode + ' wrote to console: ' + JSON.stringify(outcome.consoleCalls));
-      check(!outcome.note.includes('CANARY-retest') && !outcome.body.includes('CANARY-retest') && !outcome.storage.includes('CANARY-retest'),
-        'Retest ' + mode + ' leaked canary: ' + JSON.stringify(outcome));
-    }
-  `)
-})
-
 const createInstance = `
     const createInstance = async (tool, value, name = 'default') => {
       await page.open(base + '/admin/tools/' + tool);
@@ -648,4 +513,141 @@ test('GitHub Connect unlocks at expiry and sends no later poll', async () => {
       check(await page.eval(() => document.querySelector('[data-github-status]').textContent === 'Code expired. Start a new connection.'), 'The expiry message was missing');
     `)
   } finally { socket.close() }
+})
+
+test('malformed connection-test success responses never report success across direct, save-and-test and retest flows, and retest errors never log to console', () => {
+  const validSuccess = { status: 'ok', checkedAt: 1_700_000_000_000, credentialRevision: 1, errorCode: null }
+  const invalidPayloads = [
+    ['out-of-range checkedAt', { ...validSuccess, checkedAt: 9007199254740991 }],
+    ['negative out-of-range checkedAt', { ...validSuccess, checkedAt: -9007199254740991 }],
+    ['non-number checkedAt', { ...validSuccess, checkedAt: '1700000000000' }],
+    ['invalid credentialRevision', { ...validSuccess, credentialRevision: null }],
+    ['invalid errorCode', { ...validSuccess, errorCode: 'TOOL_FAILED' }],
+  ] as const
+  const inspection = {
+    inspectionId: '00000000-0000-4000-8000-000000000565',
+    hostname: 'controller.example',
+    reason: 'Self-signed test certificate.',
+    warnings: [],
+    previousFingerprints: [],
+    trustMode: null,
+    rotation: false,
+    pinRequired: true,
+    verificationError: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+    anchor: { subject: 'CN=controller.example', issuer: 'CN=controller.example', subjectAlternativeNames: 'DNS:controller.example', matchesHostname: true, validFrom: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', expired: false, notYetValid: false, keyType: 'ec', keyBits: 256, signatureAlgorithm: 'ecdsa-with-SHA256', selfSigned: true, ca: false, fingerprint: 'aa'.repeat(32) },
+    chain: [{ subject: 'CN=controller.example', issuer: 'CN=controller.example', subjectAlternativeNames: 'DNS:controller.example', matchesHostname: true, validFrom: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z', expired: false, notYetValid: false, keyType: 'ec', keyBits: 256, signatureAlgorithm: 'ecdsa-with-SHA256', selfSigned: true, ca: false, fingerprint: 'aa'.repeat(32) }],
+  }
+  browser(`
+    ${createInstance}
+    await createInstance('vectra-axi', { kind: 'qux', apiVersion: '2.5', origin: base, auth: 'token', token: 'CANARY-validation-token' }, 'validation');
+    await page.wait('fieldset[data-hydration-gate]:not([disabled])');
+    const invalidPayloads = ${JSON.stringify(invalidPayloads)};
+    const testPath = '/v1/admin/tools/vectra-axi/instances/validation/test';
+    const savePath = '/v1/admin/tools/vectra-axi/instances/validation/credential';
+    const inspectPath = '/v1/admin/tools/vectra-axi/instances/validation/certificates/inspect';
+    const trustPath = '/v1/admin/tools/vectra-axi/instances/validation/certificates/trust';
+    const inspection = ${JSON.stringify(inspection)};
+
+    await page.eval('() => (' + (testPath => {
+      window.__pageErrors = [];
+      window.addEventListener('error', e => window.__pageErrors.push(String(e.message)));
+      window.addEventListener('unhandledrejection', e => window.__pageErrors.push(String(e.reason)));
+      const orig = window.fetch.bind(window);
+      window.fetch = async (url, opts) => url === testPath ? Response.json(window.__testPayload) : orig(url, opts);
+    }).toString() + ')(' + JSON.stringify(testPath) + ')');
+
+    for (const [label, payload] of invalidPayloads) {
+      await page.eval('() => (' + (p => {
+        window.__testPayload = p;
+        document.querySelector('[data-toast-region] .toast-error')?.remove();
+      }).toString() + ')(' + JSON.stringify(payload) + ')');
+      await page.click('form[data-test-tool] button');
+      await page.wait('[data-toast-region] .toast-error');
+      const result = await page.eval(() => ({
+        note: document.querySelector('[data-test-result]')?.textContent ?? '',
+        toast: document.querySelector('[data-toast-region] .toast-error')?.textContent ?? '',
+        errors: window.__pageErrors,
+      }));
+      check(result.note !== 'Test passed.', 'Direct test reported success for ' + label + ': ' + JSON.stringify(result));
+      check(result.toast.includes('Request could not complete.'), 'Direct test missing error toast for ' + label + ': ' + JSON.stringify(result));
+      check(result.errors.length === 0, 'Direct test threw uncaught error for ' + label + ': ' + JSON.stringify(result.errors));
+    }
+
+    for (const [label, payload] of invalidPayloads) {
+      await page.wait('fieldset[data-hydration-gate]:not([disabled]) [data-save-and-test]');
+      await page.eval('() => (' + ((p, savePath, testPath) => {
+        const orig = window.fetch.bind(window);
+        window.fetch = async (url, opts) => {
+          if (url === savePath) return Response.json({ normalizations: [] });
+          if (url === testPath) return Response.json(p);
+          return orig(url, opts);
+        };
+      }).toString() + ')(...' + JSON.stringify([payload, savePath, testPath]) + ')');
+      await page.click('form[data-save-tool] button');
+      await page.wait('#confirmation[open]');
+      await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
+      await page.click('#confirmation button[value=confirmed]');
+      await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
+      const note = await page.eval(() => document.querySelector('[data-test-result]')?.textContent ?? '');
+      check(note === 'Saved. Test could not complete. Run Test connection again.', 'Save-and-test reported wrong result for ' + label + ': ' + note);
+    }
+
+    const triggerRetest = async (mode, payload) => {
+      await page.wait('fieldset[data-hydration-gate]:not([disabled])');
+      await page.eval('() => (' + ((mode, p, testPath, inspectPath, trustPath, inspection) => {
+        sessionStorage.setItem('__canaryConsole', '[]');
+        for (const fn of ['error', 'warn', 'log', 'info', 'debug']) {
+          const origLog = console[fn].bind(console);
+          console[fn] = (...args) => {
+            const list = JSON.parse(sessionStorage.getItem('__canaryConsole') || '[]');
+            list.push([fn, ...args.map(String)]);
+            sessionStorage.setItem('__canaryConsole', JSON.stringify(list));
+            origLog(...args);
+          };
+        }
+        const orig = window.fetch.bind(window);
+        window.fetch = async (url, opts) => {
+          if (url === testPath && (!opts?.headers || opts.headers['X-Artium-Retest'] !== '1')) {
+            return Response.json({ error: { code: 'UPSTREAM_TLS_FAILED', message: 'TLS failed.', next: 'Inspect.', diagnostic: { stage: 'TLS', message: 'Details unavailable.' } } }, { status: 503 });
+          }
+          if (url === inspectPath) return Response.json(inspection);
+          if (url === trustPath) return Response.json({});
+          if (url === testPath && opts?.headers?.['X-Artium-Retest'] === '1') {
+            if (mode === 'json') return Response.json(p);
+            if (mode === 'reject') return Promise.reject(new Error('CANARY-retest-reject'));
+            if (mode === 'nonjson') return new Response('CANARY-retest-nonjson', { status: 200 });
+            if (mode === 'error') return Response.json({ error: { code: 'TOOL_FAILED', message: 'CANARY-retest-message', next: 'CANARY-retest-next', diagnostic: { stage: 'tool run', message: 'CANARY-retest-diagnostic' } } }, { status: 503 });
+          }
+          return orig(url, opts);
+        };
+      }).toString() + ')(...' + JSON.stringify([mode, payload, testPath, inspectPath, trustPath, inspection]) + ')');
+      await page.click('form[data-test-tool] button');
+      await page.wait('[data-inspect-certificate]:not([hidden])');
+      await page.click('[data-inspect-certificate] button');
+      await page.wait('#certificate-inspection[open] [data-trust-certificate]');
+      await page.click('[data-trust-certificate] [name=confirmedFingerprint]');
+      await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
+      await page.click('[data-trust-certificate] button[type=submit]');
+      await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
+      return page.eval(() => ({
+        note: document.querySelector('[data-test-result]')?.textContent ?? '',
+        body: document.body.innerText,
+        consoleCalls: JSON.parse(sessionStorage.getItem('__canaryConsole') || '[]'),
+        storage: JSON.stringify(Object.entries(sessionStorage)),
+      }));
+    };
+
+    for (const [label, payload] of invalidPayloads) {
+      const outcome = await triggerRetest('json', payload);
+      check(outcome.note.includes('response did not match the connection-test format.'), 'Retest reported wrong result for ' + label + ': ' + outcome.note);
+      check(!outcome.note.includes('Connected'), 'Retest reported Connected for ' + label + ': ' + outcome.note);
+    }
+
+    for (const mode of ['reject', 'nonjson', 'error']) {
+      const outcome = await triggerRetest(mode, null);
+      check(outcome.consoleCalls.length === 0, 'Retest ' + mode + ' wrote to console: ' + JSON.stringify(outcome.consoleCalls));
+      check(!outcome.note.includes('CANARY-retest') && !outcome.body.includes('CANARY-retest') && !outcome.storage.includes('CANARY-retest'),
+        'Retest ' + mode + ' leaked canary: ' + JSON.stringify(outcome));
+    }
+  `)
 })
