@@ -4,14 +4,16 @@ import { join, relative, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 
 const root = resolve(import.meta.dirname, '..')
-const retiredName = /(?<![.\w/-])no-mistakes(?![\w-])/i
+const retiredName = /(?<![\w/-])no-mistakes(?![\w-])/i
 const rootFiles = ['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md']
+const markdownFile = /\.(mdx?|markdown)$/i
+const changelogFile = /^CHANGELOG(\.[^.]+)?$/i
 
 function docFilesUnder(directory: string, baseRoot = root): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = join(directory, entry.name)
     if (entry.isDirectory()) return path === join(baseRoot, 'docs', 'design') ? [] : docFilesUnder(path, baseRoot)
-    return /^CHANGELOG/i.test(entry.name) ? [] : [path]
+    return markdownFile.test(entry.name) && !changelogFile.test(entry.name) ? [path] : []
   })
 }
 
