@@ -9,7 +9,7 @@ type UniFiRoute = { command: string, effect: string, status: string, vendorOpera
   contracts: { version: string, parameters: { name: string }[], requestBody?: { content: { 'application/json': { schema: { $ref: string } } } } }[] }
 const root = new URL('../tools/', import.meta.url)
 const read = (tool: string, path: string): string => readFileSync(new URL(`node_modules/@knowttl/${tool}/${path}`, root), 'utf8')
-const { catalogue } = await import(new URL('node_modules/@knowttl/unifi-axi/dist/catalogue.js', root).href) as { catalogue: UniFiRoute[] }
+const { catalogue, versions: unifiVersions } = await import(new URL('node_modules/@knowttl/unifi-axi/dist/catalogue.js', root).href) as { catalogue: UniFiRoute[], versions: string[] }
 const proxmox = JSON.parse(read('proxmox-axi', 'artium-invocations.json')) as { commands: Route[] }
 const proxmoxContracts = (JSON.parse(read('proxmox-axi', 'dist/contracts.json')) as { contracts: ProxmoxContract[] }).contracts
 const reviewedWrites = JSON.parse(readFileSync(new URL('inventories/write-operations.json', root), 'utf8')) as {
@@ -56,7 +56,7 @@ const specifications = {
   'unifi-axi': { schema: 'dist/axi-credential.schema.json', example: ['info'],
     sources: ['package.json', ...readdirSync(new URL('node_modules/@knowttl/unifi-axi/dist/', root))
       .filter(path => /\.(js|json)$/.test(path)).map(path => `dist/${path}`), 'dist/SKILL.md',
-      'evidence/sources/network-10.6.109-openapi.json', 'evidence/sources/network-11.0.97-openapi.json'],
+      ...unifiVersions.map(version => `evidence/sources/network-${version}-openapi.json`)],
     commands: [{ command: '', flags: { help: 'boolean', site: 'value', full: 'boolean' }, effect: 'read' },
       { command: 'commands', flags: { help: 'boolean' }, effect: 'read' },
       { command: 'doctor', flags: { help: 'boolean', full: 'boolean' }, effect: 'read' },

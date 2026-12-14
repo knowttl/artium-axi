@@ -2,12 +2,12 @@
   "generatedBy": "scripts/network-read-inventory.ts",
   "tool": "unifi-axi",
   "package": "@knowttl/unifi-axi",
-  "version": "0.1.3",
-  "integrity": "sha512-XkGWH4kPfZ8+bnMhoUEk4FxA+yVUb0DM+V+yCyGtw42JSqbC/NYhqz/3HCNHNRK6easZigdIWFoMXmKcoPdZRg==",
+  "version": "0.1.4",
+  "integrity": "sha512-/09wbMYF/WZcgSZMXwikhw38lTOVD3tFP/0b1W3rDXu2DWF3I72BIC+l1JmSCMwPyB3yqHr+zF5Z8HtLbTXigw==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "eb32e08ed35de38126061da8ab82a90e327a3b026b647a16ef6a8419c9df5359"
+      "sha256": "8038549af8f6c06e1fa67a90d2a57dfc39c5f2c76f6a7c928cab11b47dc9488f"
     },
     {
       "path": "dist/application.js",
@@ -15,7 +15,7 @@
     },
     {
       "path": "dist/axi-credential.schema.json",
-      "sha256": "9749138d64ad25ee96873fc351b7a5cb013f632c401e472c49a620f2aa821552"
+      "sha256": "5f3abc35632ed9af9fe07fad03609459148a22b735d4c8a2f88062ad2c676090"
     },
     {
       "path": "dist/bin.js",
@@ -23,11 +23,11 @@
     },
     {
       "path": "dist/capabilities.json",
-      "sha256": "6f2c3292f4e75fe2bec0810af49e30cc621e12e3596a11c056b8def3fc1e6aab"
+      "sha256": "003965bfe3f478d7ee2b671918753cba8081da04a50a64e7558afa50a7d2e83d"
     },
     {
       "path": "dist/catalogue.js",
-      "sha256": "1a8ed5feaf964ee6e5c10e41fda9a6baee02f6c49b167c301f53d841968d6aed"
+      "sha256": "3d76e2af883e674934217348bc2a9a235dbcce200efb997d6a05b2dc610686ab"
     },
     {
       "path": "dist/cli.js",
@@ -39,7 +39,11 @@
     },
     {
       "path": "dist/contract-conflicts.json",
-      "sha256": "0de0c327aa9b15ee437e50a9859ced7c04f40d196c73f861671cd188e87f71bb"
+      "sha256": "9c3971271197150564ed5b4525c566900298babfed049812084932ba362e89d6"
+    },
+    {
+      "path": "dist/contract-versions.json",
+      "sha256": "0e4ae3d008d49642106246e010ef48bb2e4b71f508a257bf9a036dc443cba845"
     },
     {
       "path": "dist/effects.js",
@@ -51,7 +55,7 @@
     },
     {
       "path": "dist/normalization-ledger.json",
-      "sha256": "d390270db8c099d884d0511fa51ddd21c41eb221a49cd020ffbaddeccd42e2cb"
+      "sha256": "9c6db00dba2d4c81115e86bf144ad0415837633446e2e1d00001ff93a3d6fe1c"
     },
     {
       "path": "dist/paging.js",
@@ -63,7 +67,7 @@
     },
     {
       "path": "dist/profiles.js",
-      "sha256": "81ffb60bd1989933d37a085d4074cfefe05d5b956495b7c14442380ed2e79891"
+      "sha256": "0afbb0d575cb73ec0a6e30a375afb2dbc59aa3ff3d758611b230d6a7fb9755dc"
     },
     {
       "path": "dist/reads.js",
@@ -83,7 +87,7 @@
     },
     {
       "path": "dist/validation.js",
-      "sha256": "c59ae0b34215e3eeec097008adc3e8ad620a155d1aa0059fd32f547b722df914"
+      "sha256": "9d0c293e85b1ab39bbc815a1da62aadb23102deac829b3e1ab17eb8a3ed215eb"
     },
     {
       "path": "dist/version.js",
@@ -95,11 +99,11 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "83704067865fc4e3ae033d9fb3fb767a69b4111f929efce810ca05de918abbfb"
+      "sha256": "d5d237849209e4460217965a38bddcd02cabfbb2355c851c63b1651cb1780f9d"
     },
     {
       "path": "dist/SKILL.md",
-      "sha256": "5306b0157e3a8909be29504920efbc4495035350485c9222de5cd82265bc6212"
+      "sha256": "82c7554bbabaf4ba7da3c08f32afca8c49a530dd492896e4f900d67808ea9552"
     },
     {
       "path": "evidence/sources/network-10.6.109-openapi.json",
@@ -110,8 +114,12 @@
       "sha256": "0828aa9f017cce92cd035429c7e19c933d0b3387c561aac17c468b4c2ca8be66"
     },
     {
+      "path": "evidence/sources/network-11.1.61-openapi.json",
+      "sha256": "70092bb6fe5f8a3e7c9628ffa31eecf309efdc9a6d5e793142ce3f32a342f587"
+    },
+    {
       "path": "dist/axi-credential.schema.json",
-      "sha256": "9749138d64ad25ee96873fc351b7a5cb013f632c401e472c49a620f2aa821552"
+      "sha256": "5f3abc35632ed9af9fe07fad03609459148a22b735d4c8a2f88062ad2c676090"
     }
   ],
   "credentialSchema": {
@@ -169,7 +177,8 @@
       "apiContract": {
         "enum": [
           "10.6.109",
-          "11.0.97"
+          "11.0.97",
+          "11.1.61"
         ]
       },
       "allowSecretExport": {
