@@ -96,7 +96,8 @@ test('UniFi 0.1.4 inventory and adapter support Network 11.1.61 non-device write
   expect(unifiInventory.version).toBe('0.1.4')
   expect(unifiInventory.sources.some(entry => entry.path === 'evidence/sources/network-11.1.61-openapi.json')).toBe(true)
   expect(unifiInventory.credentialSchema.properties.apiContract.enum).toContain('11.1.61')
-  expect(unifiProfile.credentialSchema.safeParse({ origin: 'https://synthetic.invalid', apiKey: 'CANARY-unifi-key', apiContract: '11.1.61' }).success).toBe(true)
+  const baseCredential = await source.getCredential()
+  expect(unifiProfile.credentialSchema.safeParse({ ...baseCredential, apiContract: '11.1.61' }).success).toBe(true)
 
   const pem = readFileSync(join(directory, 'self-signed.crt'), 'utf8')
   const events: { method: string, path: string, canaryReceived: boolean }[] = []
@@ -118,7 +119,7 @@ test('UniFi 0.1.4 inventory and adapter support Network 11.1.61 non-device write
     const port = (server.address() as { port: number }).port
     const writes = { allowWrites: true, operations: ['createNetwork', 'createNetwork:UNMANAGED'] }
     const credential = {
-      origin: `https://localhost:${port}`, apiKey: 'CANARY-unifi-key', apiContract: '11.1.61', writes,
+      ...baseCredential, origin: `https://localhost:${port}`, apiContract: '11.1.61', writes,
       tls: { connectAddress: '127.0.0.1', trustedCertificatePem: pem, peerFingerprintSha256: new X509Certificate(pem).fingerprint256.replaceAll(':', '') },
     }
     const adapter = createUnifiAdapter({
