@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:tls'
@@ -37,8 +38,11 @@ vi.mock('node:tls', async importOriginal => {
 let directory: string
 let server: ReturnType<typeof createServer>
 beforeAll(async () => {
+  if (!existsSync('src/server/admin/client/hydrate.js')) {
+    execFileSync(process.execPath, ['scripts/build-admin-client.mjs'], { stdio: 'inherit' })
+  }
   directory = mkdtempSync(join(tmpdir(), 'artium-preflight-transport-'))
-  if (process.env.ARTIUM_TEST_PREBUILT_CERTS) cpSync(process.env.ARTIUM_TEST_PREBUILT_CERTS, directory, { recursive: true })
+  if (process.env.ARTIUM_TEST_PREBUILT_CERTS) cpSync(process.env.ARTIUM_TEST_PREBUILT_CERTS, directory, { recursive: true, filter: p => !p.endsWith('.ready') })
   else createTestCertificates(directory, ['localhost'])
   transport.ca = readFileSync(join(directory, 'ca.crt'), 'utf8')
   server = createServer({ key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) })

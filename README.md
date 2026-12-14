@@ -59,7 +59,7 @@ Claude Code and Codex use `SessionStart`; OpenCode 1.19.x uses a local plugin to
 Codex requires hooks enabled and host approval of the installed hook; setup preserves those trust and administrator controls.
 Ambient context contains current tool names, status, read/write posture and instance counts, with explicit authentication or connectivity failure disclosure and no identity or session metadata.
 Skills teach managed command discovery and grant no permissions.
-Artium's authenticated setup fetches granted tools' adapted skills; a standalone skill installer does not configure this server account.
+Artium's authenticated setup installs the bundled administrator skill for administrators and fetches granted tools' adapted skills; a standalone skill installer does not configure this server account.
 Start with the [compact investigation guide](skill/artium-axi/SKILL.md#investigation-quick-guide) in the base skill.
 See the [command reference](docs/commands.md) and authenticated `artium-axi tools show <tool>` for commands.
 Re-run setup after moving the executable or changing grants.
@@ -192,3 +192,8 @@ See [SECURITY.md](SECURITY.md) for security boundaries and handling sensitive re
 ## License
 
 [MIT](LICENSE).
+
+Administrators can manage users, roles, tools, instances, certificates, SSO, tokens, SSH and audit records with `artium-axi admin`; use `artium-axi admin --help` to discover commands.
+Add `--browser-secret-intake` to enter a secret in your browser instead of handing it to the agent host.
+Use `artium-axi account sessions --help` to manage your own sessions.
+Login and password changes support protected `--password-file` input; see the [command reference](docs/commands.md#administration-and-account-sessions).

@@ -1,1 +1,4 @@
-export function useAdminBrowser(name: string): { browser: (script: string) => string }
+export function useAdminBrowser(name: string): {
+  browser: (script: string) => string
+  browserTarget: (path: string) => Promise<string>
+}

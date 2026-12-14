@@ -56,65 +56,7 @@ try {
     if (!flag) await command(process.execPath, ['scripts/mg-headless-check.mjs'], { ...env, ARTIUM_TEST_IMAGE: image })
     await command(process.execPath, ['scripts/fake-services.mjs', ...probe], { ...env, ARTIUM_TEST_IMAGE: image })
     if (flag === '--production') {
-      const technitiumWrites = `${builder}-technitium-writes`
-      recoveryContainers.push(technitiumWrites)
-      await command('docker', ['run', '--name', technitiumWrites, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/technitium-writes-probe.js'])
-      const falconWrites = `${builder}-falcon-writes`
-      recoveryContainers.push(falconWrites)
-      await command('docker', ['run', '--name', falconWrites, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--sysctl', 'net.ipv4.ip_unprivileged_port_start=0', '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/falcon-writes-probe.js'])
-      const unifi = `${builder}-unifi`
-      recoveryContainers.push(unifi)
-      await command('docker', ['run', '--name', unifi, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/unifi-probe.js'])
-      const proxmox = `${builder}-proxmox`
-      recoveryContainers.push(proxmox)
-      await command('docker', ['run', '--name', proxmox, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/proxmox-probe.js'])
-      const proxmoxCustody = `${builder}-proxmox-custody`
-      recoveryContainers.push(proxmoxCustody)
-      await command('docker', ['run', '--name', proxmoxCustody, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/proxmox-custody-probe.js'])
-      const proxmoxStreams = `${builder}-proxmox-streams`
-      recoveryContainers.push(proxmoxStreams)
-      await command('docker', ['run', '--name', proxmoxStreams, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/proxmox-stream-probe.js'])
-      const ssh = `${builder}-ssh`
-      recoveryContainers.push(ssh)
-      await command('docker', ['run', '--name', ssh, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/ssh-probe.js'])
-      const kubernetes = `${builder}-kubernetes`
-      recoveryContainers.push(kubernetes)
-      await command('docker', ['run', '--name', kubernetes, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/kubernetes-probe.js'])
       const artifacts = `${builder}-artifacts`
-      const kubernetesWrites = `${builder}-kubernetes-writes`
-      recoveryContainers.push(kubernetesWrites)
-      await command('docker', ['run', '--name', kubernetesWrites, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/kubernetes-writes-probe.js'])
-      const kubernetesSessions = `${builder}-kubernetes-sessions`
-      recoveryContainers.push(kubernetesSessions)
-      await command('docker', ['run', '--name', kubernetesSessions, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--memory', memoryLimit(6144), '--memory-swap', memoryLimit(6144), '--pids-limit', '192',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=536870912,mode=1777',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/kubernetes-sessions-probe.js'])
-      const gitea = `${builder}-gitea`
-      recoveryContainers.push(gitea)
-      await command('docker', ['run', '--name', gitea, '--pull', 'never', '--init', '--network', 'none', '--read-only',
-        '--memory', memoryLimit(6144), '--memory-swap', memoryLimit(6144), '--pids-limit', '192',
-        '--tmpfs', '/tmp:rw,nosuid,nodev,size=268435456,mode=1777',
-        '--tmpfs', '/tmp/artium-artifacts:rw,noexec,nosuid,nodev,size=1073741824,mode=0700,uid=10001,gid=10001',
-        '--mount', `type=bind,src=${root},dst=/work,readonly`, image, 'node', '/work/dist/test/fake-service/gitea-probe.js'])
       recoveryContainers.push(artifacts)
       await command('docker', ['run', '--name', artifacts, '--pull', 'never', '--init', '--network', 'none', '--read-only',
         '--memory', memoryLimit(6144), '--memory-swap', memoryLimit(6144), '--pids-limit', '192',

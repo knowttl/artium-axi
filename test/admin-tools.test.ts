@@ -1,0 +1,247 @@
+import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import type Database from 'better-sqlite3'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { z } from 'zod'
+import { adminCommand } from '../src/cli/admin/index.js'
+
+vi.mock('../src/server/health/preflight.js', () => ({
+  preflight: async () => {},
+  inspectEndpoint: async () => ({ chain: [] }),
+  preflightEndpoint: async () => {},
+}))
+import { writeReauthTicket } from '../src/cli/reauth.js'
+import { SessionStore } from '../src/cli/session.js'
+import { createAppShell } from '../src/server/app.js'
+import { createFalconAdapter } from '../src/server/adapters/falcon.js'
+import { Audit } from '../src/server/audit/audit.js'
+import { issueLoginTokens, issueRecentAuthTicket } from '../src/server/auth/tokens.js'
+import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
+import { Runner } from '../src/server/runner/runner.js'
+import { createCredentialStore, openStore } from '../src/server/store/db.js'
+import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
+import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
+import type { Adapter } from '../src/server/adapters/types.js'
+import { ArtiumError, errors } from '../src/shared/errors.js'
+import { fakeTool } from './fake-tool/tool.js'
+import { seedToolUser } from './fixtures/tokens.js'
+
+let directory: string
+let db: Database.Database
+let app: ReturnType<typeof createAppShell>['app']
+let server: ReturnType<typeof createServer>
+let url: string
+let adminEnv: NodeJS.ProcessEnv
+let requestCount: number
+
+const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 13).toString('base64') })
+const canarySecret = 'CANARY-tools-cli-secret-value'
+
+function fakeAdapter(name: Adapter<unknown>['name'], rawApiWrites = false): Adapter<unknown> {
+  return {
+    name,
+    executable: process.execPath,
+    credentialSchema: z.record(z.string(), z.unknown()),
+    timeoutMs: 5_000,
+    blockedFlags: [],
+    allowedFlagValues: {},
+    sensitiveArguments: () => ({ flags: [], positions: [] }),
+    classify: () => ({ command: 'health', effect: 'read' }),
+    validateArgs: () => {},
+    rawApi: { commands: ['api'], writes: rawApiWrites, help: () => false },
+    prepare: async () => ({
+      executable: process.execPath,
+      args: ['-e', 'process.stdout.write(JSON.stringify({ok:true}))'],
+      environment: {},
+      files: [],
+      secrets: [],
+      limits: { timeoutMs: 5_000 },
+    }),
+  } as unknown as Adapter<unknown>
+}
+
+async function runAdmin(args: string[], env = adminEnv): Promise<{ stdout: string, stderr: string }> {
+  let stdout = ''
+  let stderr = ''
+  await adminCommand(args, (stream, text) => {
+    if (stream === 'stdout') stdout += text
+    else stderr += text
+  }, undefined, env)
+  return { stdout, stderr }
+}
+
+beforeEach(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'artium-admin-tools-cli-'))
+  db = openStore(join(directory, 'artium.db'), key)
+  await seedToolUser(db)
+  db.exec(`
+    UPDATE users SET administrator = 1 WHERE id = 'synthetic-development-user';
+    UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';
+    INSERT INTO users (id, username, display_name, password_hash, administrator, must_change, updated_at, updated_by)
+      VALUES ('00000000-0000-4000-8000-000000000010', 'alice', 'Alice', 'x', 0, 0, 0, 'synthetic-development-user');
+  `)
+  const store = createCredentialStore(db, key)
+  store.replaceCredential('falcon-axi', { clientId: 'CANARY-id', clientSecret: canarySecret, region: 'us-1' }, 0, 'synthetic-development-user', Date.now())
+  const falcon = createFalconAdapter(new EmbeddedSecretSource(store))
+  const falconPrepare = falcon.prepare.bind(falcon)
+  falcon.prepare = async (args, ref, input) => {
+    const call = await falconPrepare(args, ref, input)
+    return { ...call, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'healthy'], limits: { timeoutMs: 5_000 } }
+  }
+  const shell = createAppShell({
+    db,
+    runner: await Runner.create(join(directory, 'calls')),
+    audit: new Audit(db),
+    adapters: [falcon, fakeAdapter('shodan-axi', false), fakeAdapter('kubernetes-axi', true)],
+    credentialStore: store,
+    resolver: new SharedIdentityResolver(store, db),
+    environment: {},
+  })
+  app = shell.app
+  await app.ready()
+
+  requestCount = 0
+  server = createServer(async (req, res) => {
+    requestCount++
+    const chunks: Buffer[] = []
+    for await (const chunk of req) chunks.push(Buffer.from(chunk))
+    const response = await app.inject({
+      method: req.method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+      url: req.url!,
+      headers: req.headers,
+      payload: chunks.length ? Buffer.concat(chunks) : undefined,
+    })
+    res.writeHead(response.statusCode, response.headers as Record<string, string | string[]>)
+    res.end(response.rawPayload)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  const login = issueLoginTokens(db, 'synthetic-development-user')
+  if (login.status !== 'authenticated') throw new Error('expected authenticated')
+  const ticket = issueRecentAuthTicket(db, login.accessToken).ticket
+  const cfg = join(directory, 'cfg-admin')
+  adminEnv = { ...process.env, XDG_CONFIG_HOME: cfg, ARTIUM_AXI_URL: url, ARTIUM_AXI_TEST_HTTP: '1' }
+  const session = new SessionStore(url, join(cfg, 'artium-axi', 'session.json')).write({
+    status: 'authenticated',
+    accessToken: login.accessToken,
+    refreshToken: login.refreshToken,
+    accessExpiresAt: Date.now() + 3_600_000,
+    familyExpiresAt: Date.now() + 43_200_000,
+  })
+  writeReauthTicket({ ticket, expiresAt: Date.now() + 900_000, serverUrl: url, loginGeneration: session.loginGeneration }, adminEnv)
+})
+
+afterEach(async () => {
+  if (server.listening) await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()))
+  await app.close()
+  db.close()
+  rmSync(directory, { recursive: true, force: true })
+})
+
+test('admin tools list, show, schema, enable no-op, disable, settings, write-access, user-grants, raw-api, raw-api-routes, and test work end to end', async () => {
+  const captured: string[] = []
+  const run = async (args: string[]) => {
+    const res = await runAdmin(args)
+    captured.push(res.stdout, res.stderr)
+    return res
+  }
+
+  const list = await run(['tools', 'list'])
+  expect(list.stdout).toContain('falcon-axi')
+  expect(list.stdout).toContain('total')
+
+  const show = await run(['tools', 'show', 'falcon-axi'])
+  expect(show.stdout).toContain('name: falcon-axi')
+
+  const schema = await run(['tools', 'schema', 'falcon-axi'])
+  expect(schema.stdout).toContain('clientId')
+  expect(schema.stdout).toContain('clientSecret')
+  expect(schema.stdout).toContain('supportedOperations')
+
+  const revBefore = (db.prepare("SELECT revision FROM tools WHERE name = 'falcon-axi'").get() as { revision: number }).revision
+  const enableNoop = await run(['tools', 'enable', 'falcon-axi'])
+  expect(enableNoop.stdout).toContain('status: no-op')
+  const revAfterNoop = (db.prepare("SELECT revision FROM tools WHERE name = 'falcon-axi'").get() as { revision: number }).revision
+  expect(revAfterNoop).toBe(revBefore)
+
+  const disableDry = await run(['tools', 'disable', 'falcon-axi', '--dry-run'])
+  expect(disableDry.stdout).toContain('status: dry-run')
+  expect((db.prepare("SELECT enabled FROM tools WHERE name = 'falcon-axi'").get() as { enabled: number }).enabled).toBe(1)
+
+  const disable = await run(['tools', 'disable', 'falcon-axi'])
+  expect(disable.stdout).toContain('enabled: false')
+  expect((db.prepare("SELECT enabled FROM tools WHERE name = 'falcon-axi'").get() as { enabled: number }).enabled).toBe(0)
+
+  const enable = await run(['tools', 'enable', 'falcon-axi'])
+  expect(enable.stdout).toContain('enabled: true')
+
+  const settingsDry = await run(['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}', '--dry-run'])
+  expect(settingsDry.stdout).toContain('status: dry-run')
+
+  const settings = await run(['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}'])
+  expect(settings.stdout).toContain('status: updated')
+  const settingsNoop = await run(['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}'])
+  expect(settingsNoop.stdout).toContain('status: no-op')
+
+  const writeAccess = await run(['tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'])
+  expect(writeAccess.stdout).toContain('enabled: true')
+  const writeNoop = await run(['tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'])
+  expect(writeNoop.stdout).toContain('status: no-op')
+
+  await run(['tools', 'settings', 'kubernetes-axi', '--config-json', '{"sessions":{"lifetimeSeconds":60,"outputBytes":1024}}'])
+  const grantsDry = await run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs', '--dry-run'])
+  expect(grantsDry.stdout).toContain('status: dry-run')
+  const grants = await run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs'])
+  expect(grants.stdout).toContain('status: updated')
+  const grantsNoop = await run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs'])
+  expect(grantsNoop.stdout).toContain('status: no-op')
+
+  const rawApiDry = await run(['tools', 'raw-api', 'falcon-axi', '--mode', 'read', '--dry-run'])
+  expect(rawApiDry.stdout).toContain('status: dry-run')
+  const rawApi = await run(['tools', 'raw-api', 'falcon-axi', '--mode', 'read'])
+  expect(rawApi.stdout).toContain('mode: read')
+  const rawApiNoop = await run(['tools', 'raw-api', 'falcon-axi', '--mode', 'read'])
+  expect(rawApiNoop.stdout).toContain('status: no-op')
+
+  const routesDry = await run(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*', '--dry-run'])
+  expect(routesDry.stdout).toContain('status: dry-run')
+  const routes = await run(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*'])
+  expect(routes.stdout).toContain('devices/queries/*')
+  const routesNoop = await run(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*'])
+  expect(routesNoop.stdout).toContain('status: no-op')
+
+  const tested = await run(['tools', 'test', 'falcon-axi', '--retest'])
+  expect(tested.stdout).toContain('falcon-axi')
+
+  expect(captured.join('\n')).not.toContain(canarySecret)
+})
+
+test('admin tools subcommands reject unknown flags offline with exit code 2 and zero HTTP calls', async () => {
+  const cases = [
+    ['tools', 'list', '--bogus'],
+    ['tools', 'show', 'falcon-axi', '--bogus'],
+    ['tools', 'schema', 'falcon-axi', '--bogus'],
+    ['tools', 'enable', 'falcon-axi', '--bogus'],
+    ['tools', 'disable', 'falcon-axi', '--bogus'],
+    ['tools', 'settings', 'falcon-axi', '--bogus'],
+    ['tools', 'write-access', 'falcon-axi', '--bogus'],
+    ['tools', 'user-grants', 'kubernetes-axi', 'alice', '--bogus'],
+    ['tools', 'raw-api', 'falcon-axi', '--bogus'],
+    ['tools', 'raw-api-routes', 'falcon-axi', '--bogus'],
+    ['tools', 'test', 'falcon-axi', '--bogus'],
+  ]
+  for (const args of cases) {
+    requestCount = 0
+    let caught: unknown
+    try { await runAdmin(args) } catch (err) { caught = err }
+    expect(caught, args.join(' ')).toBeInstanceOf(ArtiumError)
+    expect(errors[(caught as ArtiumError).code].exitCode, args.join(' ')).toBe(2)
+    expect(requestCount, args.join(' ')).toBe(0)
+  }
+})

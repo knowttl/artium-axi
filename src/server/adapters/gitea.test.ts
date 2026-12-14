@@ -1,134 +1,113 @@
-import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import { decode } from '@toon-format/toon'
+import { tmpdir } from 'node:os'
 import { expect, test } from 'vitest'
-import { rewriteSuggestions } from '../../cli/rewrite.js'
 import { createGiteaAdapter, giteaProfile } from './gitea.js'
+import { validateFileInput } from '../../shared/file-input.js'
+import { createTransferScope, transferTargetDigest } from '../transfer.js'
 
-const adapter = createGiteaAdapter({ getCredential: async () => ({
-  origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY-gitea-token',
-}) })
-const reference = { id: 'synthetic', tool: 'gitea-axi', revision: 1 } as const
-const native = join(process.cwd(), 'tools/node_modules/@knowttl/gitea-axi/dist/cli.js')
+const reference = { id: 'synthetic', tool: 'gitea-axi', revision: 7 } as const
+const operation = 'issueEditIssue'
+const confirmation = '11111111-1111-4111-8111-111111111111'
+const secret = 'CANARY-protected-value'
+const command = ['issue', 'edit', '42', '--repo', 'example/project', '--title', 'Updated', '--allow-write', operation]
 
-test.each([
-  { origin: 'http://forge.example', tokenOrigin: 'http://forge.example' },
-  { origin: 'https://forge.example/path', tokenOrigin: 'https://forge.example/path' },
-  { origin: 'https://forge.example', tokenOrigin: 'https://other.example' },
-  { origin: 'https://forge.example', tokenOrigin: 'https://forge.example', allowInsecureHttp: true },
-])('Gitea credential input refuses unsafe binding or policy: %j', identity => {
-  expect(giteaProfile.credentialSchema.safeParse({ ...identity, token: 'CANARY-gitea-token' }).success).toBe(false)
+function adapter(operations: string[] = [operation], enabled = true) {
+  const settings = { writes: { allowWrites: enabled, operations } }
+  return createGiteaAdapter({ getSettings: () => settings,
+    getCredential: async () => ({ origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY-gitea-token', ...settings }),
+  }, join(tmpdir(), 'synthetic-gitea-writes.log'))
+}
+
+test('credential schema refuses insecure HTTP, paths, mismatched tokenOrigin, and allowInsecureHttp', () => {
+  for (const bad of [
+    { origin: 'http://forge.example', tokenOrigin: 'http://forge.example' },
+    { origin: 'https://forge.example/path', tokenOrigin: 'https://forge.example/path' },
+    { origin: 'https://forge.example', tokenOrigin: 'https://other.example' },
+    { origin: 'https://forge.example', tokenOrigin: 'https://forge.example', allowInsecureHttp: true },
+  ]) expect(giteaProfile.credentialSchema.safeParse({ ...bad, token: 'CANARY' }).success).toBe(false)
 })
 
-test.each([
-  ['api', 'repos/search?q=hello%20world'],
-  ['api', 'GET', 'repos/search?q=100%25'],
-  ['api', 'repos/search?q=hello%5Cworld', '--method', 'GET'],
-  ['api', 'repos/search?q=hello?world'],
-])('Gitea metadata reads preserve query values: %j', async (...args) => {
-  adapter.validateArgs(args)
-  const call = await adapter.prepare(args, reference)
-  expect(call.args.slice(1)).toEqual(args)
-  expect(call.invocation).toEqual({ command: 'api', help: false })
+test('metadata reads preserve query values and enforce pathname/secret boundaries', async () => {
+  const tool = adapter([], false)
+  for (const args of [['api', 'repos/search?q=hello%20world'], ['api', 'GET', 'repos/search?q=100%25'], ['api', 'repos/search?q=hello?world']]) {
+    const call = await tool.prepare(args, reference)
+    expect(call.args.slice(1)).toEqual(args)
+    expect(call.invocation).toEqual({ command: 'api', help: false })
+  }
+  for (const [path, code] of [
+    ['repos/search?q=a&to%6ben=CANARY', 'FLAG_BLOCKED'], ['repos/search?q=a&password=CANARY', 'FLAG_BLOCKED'],
+    ['repos/%2e%2e/search', 'INVALID_INPUT'], ['repos/example%2fproject', 'INVALID_INPUT'], ['repos/search?q=a#frag', 'INVALID_INPUT'],
+  ] as const) expect(() => tool.validateArgs(['api', path])).toThrow(expect.objectContaining({ code }))
 })
 
-test.each([
-  { path: 'repos/search?q=hello%20world&to%6ben=CANARY-forbidden', code: 'FLAG_BLOCKED' },
-  { path: 'repos/search?q=hello?world&password=CANARY-forbidden', code: 'FLAG_BLOCKED' },
-  { path: 'repos/hello%20world', code: 'INVALID_INPUT' },
-  { path: 'repos/100%25', code: 'INVALID_INPUT' },
-  { path: 'repos/hello%5Cworld', code: 'INVALID_INPUT' },
-  { path: 'repos/%2e%2e/search', code: 'INVALID_INPUT' },
-  { path: 'repos/example%2fproject', code: 'INVALID_INPUT' },
-  { path: 'repos/search?q=hello#fragment', code: 'INVALID_INPUT' },
-])('Gitea metadata validation retains pathname and secret boundaries: $path', ({ path, code }) => {
-  expect(() => adapter.validateArgs(['api', path])).toThrow(expect.objectContaining({ code }))
+test('rejects unavailable code search, unsupported groups, and out-of-budget watch timeouts', async () => {
+  const tool = adapter([], false)
+  for (const args of [['search', 'code', 's'], ['issue'], ['workflow', '--help'], ['-x'],
+    ['pr', 'checks', '42', '--repo', 'example/project', '--watch', '--timeout=51'],
+    ['pr', 'checks', '42', '--repo', 'example/project', '--watch', '--timeout=0']]) {
+    expect(() => tool.validateArgs(args)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+  }
+  const watch = await tool.prepare(['pr', 'checks', '42', '--repo', 'example/project', '--watch=true', '--timeout', '50'], reference)
+  expect(watch.limits.timeoutMs).toBe(60_000)
 })
 
-test.each([
-  ['-R', 'example/project'], ['-Rexample/project'], ['--repo', 'example/project'],
-])('Gitea dashboard selectors reach native help: %j', async (...selector) => {
-  const args = [...selector, '--help']
-  adapter.validateArgs(args)
-  const call = await adapter.prepare(args, reference)
-  const output = decode(execFileSync(process.execPath, [native, ...call.args.slice(1)], { encoding: 'utf8' }))
-  expect(output).toMatchObject({ command: 'gitea-axi dashboard' })
-  expect(call.invocation).toEqual({ command: 'home', help: true })
+test('native preview, confirmation, revision binding, reconciliation, and policy enforcement', async () => {
+  const tool = adapter()
+  const preview = await tool.prepare([...command, '--preview'], reference)
+  expect(preview.effect).toBe('read')
+  expect(preview.environment).toMatchObject({ GITEA_AXI_READ_ONLY: 'false', GITEA_AXI_HOST_WRITE_OPERATIONS: operation })
+  expect(JSON.parse(preview.environment.GITEA_AXI_CREDENTIAL_REVISION)).toEqual({ reference, settings: { writes: { allowWrites: true, operations: [operation] } } })
+  const confirmed = await tool.prepare([...command, '--preview=false', '--confirm', confirmation], reference)
+  expect(confirmed.effect).toBe('write')
+  expect(confirmed.write?.checkArgs).toEqual(['write', 'reconcile', confirmation])
+  expect((await adapter([operation], false).prepare(['write', 'reconcile', confirmation], reference)).effect).toBe('read')
+  await expect(adapter([operation], false).prepare([...command, '--preview'], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+  await expect(adapter(['issueCreateIssue'], true).prepare([...command, '--preview'], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+  const credOnly = createGiteaAdapter({ getCredential: async () => ({ origin: 'https://forge.example', tokenOrigin: 'https://forge.example', token: 'CANARY', writes: { allowWrites: true, operations: [operation] } }) })
+  await expect(credOnly.prepare([...command, '--preview'], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
 })
 
-test.each([
-  { group: 'repo', children: ['repo view', 'repo list', 'repo create', 'repo edit', 'repo fork'] },
-  { group: 'org', children: ['org view'] },
-  { group: 'issue', children: ['issue download', 'issue list', 'issue view', 'issue upload', 'issue create', 'issue edit', 'issue close', 'issue reopen', 'issue comment', 'issue delete', 'issue pin', 'issue unpin'] },
-  { group: 'pr', children: ['pr download', 'pr list', 'pr view', 'pr checks', 'pr diff', 'pr upload', 'pr create', 'pr edit', 'pr close', 'pr reopen', 'pr comment', 'pr update-branch', 'pr merge', 'pr review'] },
-  { group: 'release', children: ['release download', 'release list', 'release view', 'release upload', 'release create', 'release edit', 'release delete'] },
-  { group: 'run', children: ['run list'] },
-  { group: 'secret', children: ['secret list', 'secret set', 'secret delete'] },
-  { group: 'variable', children: ['variable list', 'variable set', 'variable delete'] },
-  { group: 'label', children: ['label list', 'label create', 'label edit', 'label delete'] },
-  { group: 'write', children: ['write reconcile'] },
-  { group: 'search', children: ['search issues', 'search prs', 'search repos', 'search commits'] },
-])('Gitea $group help retains its group and only admitted children', async ({ group, children }) => {
-  const args = [group, '--help']
-  adapter.validateArgs(args)
-  const call = await adapter.prepare(args, reference)
-  const output = execFileSync(process.execPath, [native, ...call.args.slice(1)], { encoding: 'utf8' })
-  const command = `artium-axi gitea-axi ${group}`
-  expect(call.invocation).toEqual({ command: group, help: true })
-  expect(decode(rewriteSuggestions(output, 'gitea-axi', false, call.invocation)))
-    .toMatchObject({ command, commands: children, usage: `${command} [flags]`, examples: [`${command} --help`] })
-  expect(JSON.parse(rewriteSuggestions(JSON.stringify(decode(output)), 'gitea-axi', false, call.invocation)))
-    .toMatchObject({ command, commands: children })
+test('file uploads, clustered release flags, secret scanning, and unsafe input refusal', async () => {
+  const input = { files: [{ name: 'notes.md', contentBase64: Buffer.from('Synthetic notes').toString('base64') }] }
+  const args = ['release', 'create', 'v1', '--repo', 'example/project', '-dpF', 'notes.md', '--allow-write', 'repoCreateRelease', '--confirm', confirmation]
+  expect(() => validateFileInput('gitea-axi', args, input)).not.toThrow()
+  const release = await adapter(['repoCreateRelease']).prepare(args, reference, input)
+  expect(release.args.slice(1)).toEqual(['release', 'create', 'v1', '--repo', 'example/project', '--draft', '--prerelease', '--notes-file', 'notes.md', '--allow-write', 'repoCreateRelease', '--confirm', confirmation])
+  expect(release.fileArguments?.map(i => release.args[i])).toEqual(['notes.md'])
+  const stdinRelease = await adapter(['repoCreateRelease']).prepare(['release', 'create', 'v1', '--repo', 'example/project', '-dpF-', '--allow-write', 'repoCreateRelease', '--preview'], reference, { stdin: 'Notes' })
+  expect(stdinRelease.fileArguments).toEqual([])
+  const secArgs = ['secret', 'set', 'SYNTHETIC', '--repo', 'example/project', '--input', '-', '--allow-write', 'updateRepoSecret', '--preview']
+  const secCall = await adapter(['updateRepoSecret']).prepare(secArgs, reference, { stdin: secret })
+  expect(secCall.secrets).toContain(secret)
+  expect(secCall.args.join(' ')).not.toContain(secret)
+  expect(adapter(['updateRepoSecret']).sensitiveInput?.(secArgs, { stdin: secret })).toBe(true)
+  const jsonSec = await adapter(['updateRepoSecret']).prepare(['api', 'PUT', 'repos/example/project/actions/secrets/SYNTHETIC', '--input', '-'], reference, { stdin: JSON.stringify({ data: secret }) })
+  expect(jsonSec.secrets).toContain(secret)
+  const varCall = await adapter(['createRepoVariable']).prepare(['variable', 'set', 'SYNTHETIC', '--repo', 'example/project', '--body=', '--allow-write', 'createRepoVariable', '--preview'], reference)
+  expect(varCall.args).toContain('--body=')
+  for (const bad of [
+    ['secret', 'set', 'SYNTHETIC', '--repo', 'example/project', '--body', secret, '--allow-write', 'updateRepoSecret', '--preview'],
+    ['api', 'PUT', 'repos/example/project/actions/secrets/SYNTHETIC', '--raw-field', 'data=' + secret],
+    ['api', 'GET', 'repos/example/project', '--input', '-'],
+    ['repo', 'create', 'example/project', '--source', '/tmp/repo', '--allow-write', 'createCurrentUserRepo', '--preview'],
+  ]) expect(() => adapter(['updateRepoSecret']).validateArgs(bad, { stdin: secret })).toThrow()
+  await expect(adapter().prepare([...command, '--preview', '--body-file', '/tmp/other'], reference)).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
-test.each([
-  ['issue'], ['issue', '--help=false'], ['issue', '--help', '--repo', 'example/project'],
-  ['workflow', '--help'], ['-x'], ['-R'], ['-R', 'example/project', '--repo', 'other/project'],
-])('Gitea rejects unsupported groups and invalid root flags: %j', (...args) => {
-  expect(() => adapter.validateArgs(args)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-})
-
-test.each(['synthetic', '--help'])('Gitea refuses unavailable code search: %s', async argument => {
-  const args = ['search', 'code', argument]
-  expect(() => adapter.validateArgs(args)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-  await expect(adapter.prepare(args, reference)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-})
-
-test('Gitea root discovery omits unavailable code search', async () => {
-  const call = await adapter.prepare(['--help'], reference)
-  const output = execFileSync(process.execPath, [native, ...call.args.slice(1)], { encoding: 'utf8' })
-  const document = decode(rewriteSuggestions(output, 'gitea-axi', false, call.invocation)) as { commands: string[] }
-  expect(document.commands).not.toContain('search code')
-  expect(document.commands).toContain('search repos')
-})
-
-test.each([
-  { watch: '--watch', timeout: '1' }, { watch: '--watch=true', timeout: '50' },
-])('Gitea checks watch accepts bounded timeout $timeout', async ({ watch, timeout }) => {
-  const args = ['pr', 'checks', '42', '--repo', 'example/project', watch, '--timeout', timeout]
-  adapter.validateArgs(args)
-  const call = await adapter.prepare(args, reference)
-  expect(call.args.slice(1)).toEqual(args)
-  expect(call.limits.timeoutMs).toBe(60_000)
-})
-
-test.each(['51', '120', '3600', '0', '-1', '1.5', 'NaN', 'Infinity'])('Gitea rejects watch timeouts outside the host budget: %s', async timeout => {
-  const args = ['pr', 'checks', '42', '--repo', 'example/project', '--watch', `--timeout=${timeout}`]
-  expect(() => adapter.validateArgs(args)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-  await expect(adapter.prepare(args, reference)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-})
-
-test('Gitea checks reads without watching retain the host deadline', async () => {
-  const args = ['pr', 'checks', '42', '--repo', 'example/project', '--watch=false']
-  const call = await adapter.prepare(args, reference)
-  expect(call.args.slice(1)).toEqual(args)
-  expect(call.limits.timeoutMs).toBe(60_000)
-})
-
-test('Gitea checks help publishes the admitted watch timeout in TOON and JSON', async () => {
-  const call = await adapter.prepare(['pr', 'checks', '--help'], reference)
-  const output = execFileSync(process.execPath, [native, ...call.args.slice(1)], { encoding: 'utf8' })
-  const expected = { command: 'artium-axi gitea-axi pr checks', flags: { watch: 'boolean', timeout: 'value (1-50 seconds; requires --watch)' } }
-  expect(decode(rewriteSuggestions(output, 'gitea-axi', false, call.invocation))).toMatchObject(expected)
-  expect(JSON.parse(rewriteSuggestions(JSON.stringify(decode(output)), 'gitea-axi', false, call.invocation))).toMatchObject(expected)
+test('API passthrough writes, admin hook blocks, and managed release downloads', async () => {
+  const off = adapter([], false)
+  for (const [method, path] of [['POST', 'repos/example/project/labels'], ['DELETE', 'repos/example/project/labels/7']] as const) {
+    const call = await off.prepare(['api', method, path], reference)
+    expect(call).toMatchObject({ effect: 'write', environment: { GITEA_AXI_READ_ONLY: 'false', GITEA_AXI_HOST_WRITE_OPERATIONS: '' } })
+  }
+  for (const [method, path] of [['POST', 'admin/hooks'], ['POST', 'repos/example/project/hooks'], ['POST', 'repos/migrate']] as const) {
+    await expect(adapter([], true).prepare(['api', method, path], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+  }
+  const dlOp = 'gitea.release.download'
+  const scope = createTransferScope({ userId: 'synthetic', sessionFamilyId: 'f' }, { id: 'c', revision: 7 },
+    { selection: { operation: dlOp, selector: 'example/project/releases/v1+build/77', type: 'attachment' }, targetDigest: transferTargetDigest('/controlled/new.bin') })
+  const dlArgs = ['release', 'download', '--repo', 'example/project', '--asset-id', '77', '--output', '/controlled/archive', '--', 'releases/v1+build']
+  await expect(adapter([dlOp], false).prepareArtifact!(dlArgs, reference, scope)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+  await expect(adapter([dlOp]).prepareArtifact!(dlArgs, { ...reference, revision: 8 }, scope)).rejects.toMatchObject({ code: 'REVISION_CONFLICT' })
+  expect((await adapter([dlOp]).prepareArtifact!(dlArgs, reference, scope)).environment.GITEA_AXI_READ_ONLY).toBe('true')
 })

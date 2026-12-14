@@ -1,21 +1,43 @@
-import { execFileSync } from 'node:child_process'
 import { decode, encode } from '@toon-format/toon'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { rewriteSuggestions } from './rewrite.js'
+import { main as unifiMain } from '../../tools/node_modules/@knowttl/unifi-axi/dist/cli.js'
+import { main as proxmoxMain } from '../../tools/node_modules/@knowttl/proxmox-axi/dist/cli.js'
+
+async function runUpstream(tool: 'unifi-axi' | 'proxmox-axi', args: string[]): Promise<string> {
+  let out = ''
+  const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    out += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8')
+    return true
+  })
+  const logSpy = vi.spyOn(console, 'log').mockImplementation((...parts: unknown[]) => {
+    out += parts.map(String).join(' ') + '\n'
+  })
+  const prevExit = process.exitCode
+  try {
+    if (tool === 'unifi-axi') await unifiMain(args)
+    else await proxmoxMain(args)
+  } finally {
+    writeSpy.mockRestore()
+    logSpy.mockRestore()
+    process.exitCode = prevExit
+  }
+  return out
+}
 
 test.each([
-  { tool: 'unifi-axi', bin: 'dist/bin.js', args: ['info', '--help'], command: 'info', flags: ['full', 'help'] },
-  { tool: 'unifi-axi', bin: 'dist/bin.js', args: ['--help'], command: '', flags: ['full', 'help', 'site'] },
-  { tool: 'unifi-axi', bin: 'dist/bin.js', args: ['commands'], command: '', flags: ['full', 'help', 'site'] },
-  { tool: 'unifi-axi', bin: 'dist/bin.js', args: ['network', '--help'], command: 'network', flags: ['help'] },
-  { tool: 'unifi-axi', bin: 'dist/bin.js', args: ['network', 'create', '--help'], command: 'network create',
+  { tool: 'unifi-axi' as const, args: ['info', '--help'], command: 'info', flags: ['full', 'help'] },
+  { tool: 'unifi-axi' as const, args: ['--help'], command: '', flags: ['full', 'help', 'site'] },
+  { tool: 'unifi-axi' as const, args: ['commands'], command: '', flags: ['full', 'help', 'site'] },
+  { tool: 'unifi-axi' as const, args: ['network', '--help'], command: 'network', flags: ['help'] },
+  { tool: 'unifi-axi' as const, args: ['network', 'create', '--help'], command: 'network create',
     flags: ['body-file', 'confirm', 'execute', 'help', 'request-id', 'site'] },
-  { tool: 'proxmox-axi', bin: 'bin/proxmox-axi.mjs', args: ['get', '/version', '--help'], command: 'get /version',
+  { tool: 'proxmox-axi' as const, args: ['get', '/version', '--help'], command: 'get /version',
     flags: ['catalogue', 'fields', 'format', 'full', 'help', 'limit'] },
-  { tool: 'proxmox-axi', bin: 'bin/proxmox-axi.mjs', args: ['get', '/version', '--help', '--format', 'json'], command: 'get /version',
+  { tool: 'proxmox-axi' as const, args: ['get', '/version', '--help', '--format', 'json'], command: 'get /version',
     flags: ['catalogue', 'fields', 'format', 'full', 'help', 'limit'] },
-])('$tool normalizes published help $args against admitted commands', ({ tool, bin, args, command, flags }) => {
-  const native = execFileSync(process.execPath, [`tools/node_modules/@knowttl/${tool}/${bin}`, ...args], { encoding: 'utf8' })
+])('$tool normalizes published help $args against admitted commands', async ({ tool, args, command, flags }) => {
+  const native = await runUpstream(tool, args)
   const output = rewriteSuggestions(native, tool)
   const document = (output.trimStart().startsWith('{') ? JSON.parse(output) : decode(output)) as {
     command: string, usage: string, flags: Record<string, string>, examples: string[], commands?: string[], help: string[] }
@@ -31,9 +53,8 @@ test.each([
   expect(rewriteSuggestions(output, tool)).toBe(output)
 })
 
-test.each(['status', 'log', 'wait'])('Proxmox task %s help includes owned journal recovery', action => {
-  const native = execFileSync(process.execPath, ['tools/node_modules/@knowttl/proxmox-axi/bin/proxmox-axi.mjs',
-    'task', action, '--help'], { encoding: 'utf8' })
+test.each(['status', 'log', 'wait'])('Proxmox task %s help includes owned journal recovery', async action => {
+  const native = await runUpstream('proxmox-axi', ['task', action, '--help'])
   const document = decode(rewriteSuggestions(native, 'proxmox-axi')) as { command: string, flags: Record<string, string> }
   expect(document.command).toBe(`artium-axi proxmox-axi task ${action}`)
   expect(document.flags).toHaveProperty('journal', 'value')

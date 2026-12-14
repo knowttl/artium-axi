@@ -527,7 +527,8 @@ Dedicated writes preview without `--execute` (running with `HA_AXI_READ_ONLY=tru
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
 Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
 Raw passthrough writes need Raw API `read-writes` mode and a role raw grant for the instance.
-They send once without administrator Allow writes, preview, confirmation or a native journal.
+They send once without administrator Allow writes, preview or confirmation.
+The pinned tool logs each raw write in the private per-call state directory, which Artium discards after the call, so the returned `entryId` cannot be looked up later and `--request-id` is not admitted.
 A read-only instance refuses dedicated and passthrough writes with `FLAG_BLOCKED`.
 Delegated `api` and `ws` passthrough calls require an exact command pick. Tool-wide delegated grants cover managed commands, including dedicated writes when the token is writable, the operation is enabled and the caller's role grants writes for the instance.
 A read-only token, a read grant or a passthrough pick without API writes refuses writes with `DELEGATED_SCOPE_DENIED`.

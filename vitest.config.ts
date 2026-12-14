@@ -9,7 +9,7 @@ export function resolveMaxWorkers(cores = availableParallelism(), override?: str
     }
     return Number(trimmed)
   }
-  return cores >= 24 ? 6 : Math.min(4, Math.max(1, cores))
+  return Math.min(8, Math.max(1, cores))
 }
 
 export default defineConfig({
@@ -19,10 +19,10 @@ export default defineConfig({
     // Real password hashing and child processes need headroom under concurrent load.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    globalSetup: ['test/fixtures/fixture-environment-setup.ts', 'test/fixtures/client-inputs-setup.ts', 'test/fixtures/admin-client-setup.ts', 'test/fixtures/server-bundle-setup.ts'],
+    globalSetup: ['test/fixtures/fixture-environment-setup.ts'],
     projects: [
       { extends: true, test: { name: 'unit', include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-        exclude: [...configDefaults.exclude, 'test/integration/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'] } },
+        exclude: [...configDefaults.exclude, 'test/integration/**', 'test/browser/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'] } },
       { extends: true, test: { name: 'integration', include: ['test/integration/**/*.test.ts'],
         setupFiles: ['test/fixtures/integration-setup.ts'] } },
     ],

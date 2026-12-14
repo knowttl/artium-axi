@@ -15,19 +15,19 @@ const execute = promisify(execFile)
 test('npm tarball installs an offline client and sets up its embedded skill with authentication without server assets', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'artium-npm-'))
   const server = createServer((request, reply) => {
-    if (request.url !== '/v1/skills' || request.headers.authorization !== 'Bearer CANARY-access') {
+    if (!['/v1/skills', '/v1/me'].includes(request.url ?? '') || request.headers.authorization !== 'Bearer CANARY-access') {
       reply.writeHead(401).end()
       return
     }
     reply.setHeader('content-type', 'application/json')
-    reply.end(JSON.stringify({ skills: [] }))
+    reply.end(JSON.stringify(request.url === '/v1/me' ? { username: 'test', displayName: 'Test', administrator: false, roles: [], accessExpiresAt: 2000000000000, sessionExpiresAt: 2000000000000 } : { skills: [] }))
   })
   try {
     const tarball = copyClientInput('tarball', join(directory, 'client.tgz'))
     const files = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8' })
       .trim().split('\n').map(path => path.replace(/^package\//, '')).sort()
     expect(files).toEqual([
-      'LICENSE', 'NOTICE', 'README.md', 'bin/artium-axi.mjs', 'package.json', 'skill/artium-axi/SKILL.md',
+      'LICENSE', 'NOTICE', 'README.md', 'bin/account.mjs', 'bin/admin.mjs', 'bin/artium-axi.mjs', 'package.json', 'skill/artium-axi-admin/SKILL.md', 'skill/artium-axi/SKILL.md',
     ])
     execFileSync('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--prefix', directory,
       '--cache', join(directory, 'cache'), tarball],
@@ -46,6 +46,9 @@ test('npm tarball installs an offline client and sets up its embedded skill with
     expect(result.stdout).toBe('skills[1]{name,status}:\n  artium-axi,installed\n')
     const skill = readFileSync(join(directory, '.claude', 'skills', 'artium-axi', 'SKILL.md'), 'utf8')
     expect(skill).toContain('artium-axi')
+    const adminHelp = await execute(executable, ['admin', '--help'], { cwd: directory, env, timeout: 10_000 })
+    expect(adminHelp.stderr).toBe('')
+    expect(adminHelp.stdout).toContain('artium-axi admin')
     const metadata = JSON.parse(readFileSync(join(directory, 'node_modules', '@knowttl', 'artium-axi', 'package.json'), 'utf8'))
     expect(metadata).toMatchObject({ name: '@knowttl/artium-axi', version: cliVersion, license: 'MIT',
       bin: { 'artium-axi': 'bin/artium-axi.mjs' } })

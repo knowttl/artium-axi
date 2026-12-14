@@ -1,158 +1,21 @@
 import { buildCredentialTlsOptions, certificatePinError, certificatePinMismatchMessage, classifyCertificateFailure, observeCertificate } from '../credential-tls.js'
 import { ldapStartTlsRequest, startLdapTls } from '../ldap-starttls.js'
 
-// Both runtimes keep native chain, hostname and date verification. The extra
-// fingerprint check runs before a verified socket can carry application data.
-export const nodeTrustBootstrap = String.raw`
-const tls = require('node:tls');
-const connectTcp = require('node:net').connect;
-const ldapStartTlsRequest = ${JSON.stringify(ldapStartTlsRequest)};
-const startLdapTls = ${startLdapTls.toString()};
-const { syncBuiltinESMExports } = require('node:module');
-const pins = JSON.parse(require('node:fs').readFileSync(process.env.ARTIUM_CERTIFICATE_PINS, 'utf8'));
-const original = tls.connect;
-const certificatePinMismatchMessage = ${JSON.stringify(certificatePinMismatchMessage)};
-const certificatePinError = ${certificatePinError.toString()};
-const classifyCertificateFailure = ${classifyCertificateFailure.toString()};
-const observeCertificate = ${observeCertificate.toString()};
-const buildOptions = ${buildCredentialTlsOptions.toString()};
-tls.connect = function (...args) {
-  const options = typeof args[0] === 'object' ? { ...args[0] } : {
-    port: args[0], ...(typeof args[1] === 'string' ? { host: args[1] } : {}),
-    ...args.find((value, index) => index > 0 && value && typeof value === 'object')
-  };
-  const host = (options.host || 'localhost').replace(/^\[|\]$/g, '').toLowerCase();
-  const port = Number(options.port || options.socket?.remotePort || 443);
-  const expected = pins.filter(pin => pin.hostname === host && pin.port === port);
-  const scoped = buildOptions(tls, expected, options.ca, !expected.some(pin => pin.replaceHostname));
-  const check = options.checkServerIdentity;
-  const socket = original.call(this, { ...options, ...scoped,
-    session: undefined,
-    checkServerIdentity(hostname, peer) {
-      return scoped.checkServerIdentity(hostname, peer) || check?.(hostname, peer);
-    }
-  }, args.find(value => typeof value === 'function'));
-  if (!expected.some(pin => pin.mode === 'pin')) return socket;
-  const emit = socket.emit;
-  let failure;
-  socket.emit = function (event, ...values) {
-    if (event === 'close' && failure) {
-      void failure.then(() => emit.call(this, event, ...values));
-      return true;
-    }
-    if (event !== 'error') return emit.call(this, event, ...values);
-    failure = classifyCertificateFailure(values[0], expected, socket.getPeerCertificate()?.fingerprint256,
-      () => observeCertificate(original, { ...options, host, port }, expected[0]?.protocol)).then(error => emit.call(this, event, error));
-    return true;
-  };
-  return socket;
-};
-syncBuiltinESMExports();
-`
+export const nodeTrustBootstrap = [
+  `const tls = require('node:tls'), connectTcp = require('node:net').connect, { syncBuiltinESMExports } = require('node:module');`,
+  `const ldapStartTlsRequest = ${JSON.stringify(ldapStartTlsRequest)}, startLdapTls = ${startLdapTls.toString()};`,
+  `const pins = JSON.parse(require('node:fs').readFileSync(process.env.ARTIUM_CERTIFICATE_PINS, 'utf8')), original = tls.connect;`,
+  `const certificatePinMismatchMessage = ${JSON.stringify(certificatePinMismatchMessage)}, certificatePinError = ${certificatePinError.toString()};`,
+  `const classifyCertificateFailure = ${classifyCertificateFailure.toString()}, observeCertificate = ${observeCertificate.toString()}, buildOptions = ${buildCredentialTlsOptions.toString()};`,
+  `tls.connect = function (...args) { const options = typeof args[0] === 'object' ? { ...args[0] } : { port: args[0], ...(typeof args[1] === 'string' ? { host: args[1] } : {}), ...args.find((v, i) => i > 0 && v && typeof v === 'object') }; const host = (options.host || 'localhost').replace(/^\\[|\\]$/g, '').toLowerCase(), port = Number(options.port || options.socket?.remotePort || 443); const expected = pins.filter(p => p.hostname === host && p.port === port), scoped = buildOptions(tls, expected, options.ca, !expected.some(p => p.replaceHostname)), check = options.checkServerIdentity; const socket = original.call(this, { ...options, ...scoped, session: undefined, checkServerIdentity(h, p) { return scoped.checkServerIdentity(h, p) || check?.(h, p); } }, args.find(v => typeof v === 'function')); if (!expected.some(p => p.mode === 'pin')) return socket; const emit = socket.emit; let failure; socket.emit = function (ev, ...vals) { if (ev === 'close' && failure) { void failure.then(() => emit.call(this, ev, ...vals)); return true; } if (ev !== 'error') return emit.call(this, ev, ...vals); failure = classifyCertificateFailure(vals[0], expected, socket.getPeerCertificate()?.fingerprint256, () => observeCertificate(original, { ...options, host, port }, expected[0]?.protocol)).then(e => emit.call(this, ev, e)); return true; }; return socket; }; syncBuiltinESMExports();`,
+].join('\n') + '\n'
 
-export const pythonTrustBootstrap = String.raw`
-import hashlib, json, os, socket, ssl
-with open(os.environ['ARTIUM_CERTIFICATE_PINS']) as source:
-    _pins = json.load(source)
-_wrap_socket = ssl.SSLContext.wrap_socket
-_handshake = ssl.SSLSocket.do_handshake
-
-def _ldap_start_tls(raw):
-    raw.sendall(bytes.fromhex(${JSON.stringify(ldapStartTlsRequest)}))
-    with raw.makefile('rb') as response:
-        header = response.read(2)
-        if len(header) != 2:
-            raise OSError('StartTLS connection closed')
-        length_bytes = 0 if header[1] < 128 else header[1] & 127
-        if header[0] != 0x30 or length_bytes > 2 or header[1] == 128:
-            raise OSError('Invalid StartTLS response')
-        encoded_length = response.read(length_bytes)
-        if len(encoded_length) != length_bytes:
-            raise OSError('StartTLS connection closed')
-        length = int.from_bytes(encoded_length, 'big') if length_bytes else header[1]
-        if length > 4096:
-            raise OSError('Invalid StartTLS response')
-        body = response.read(length)
-        if len(body) != length:
-            raise OSError('StartTLS connection closed')
-    if len(body) < 5 or body[:4] != bytes([2, 1, 1, 0x78]):
-        raise OSError('Invalid StartTLS response')
-    application_length_bytes = 0 if body[4] < 128 else body[4] & 127
-    result = 5 + application_length_bytes
-    if application_length_bytes > 2 or body[result:result + 3] != bytes([0x0a, 1, 0]):
-        raise OSError('StartTLS was rejected')
-
-def _certificate_failure(expected, peer, host, failure=None, certificate=None):
-    fingerprints = [pin['leafFingerprint'].replace(':', '').upper() for pin in expected if pin['mode'] == 'pin']
-    if not fingerprints:
-        return failure
-    if certificate is None and failure is not None:
-        try:
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            context.check_hostname = False
-            context.verify_mode = ssl.CERT_NONE
-            with socket.create_connection(peer, timeout=3) as raw:
-                if expected[0]['protocol'] == 'ldap:':
-                    _ldap_start_tls(raw)
-                with _wrap_socket(context, raw, server_hostname=host, do_handshake_on_connect=False) as diagnostic:
-                    _handshake(diagnostic)
-                    certificate = diagnostic.getpeercert(binary_form=True)
-        except (OSError, ValueError):
-            return failure
-    if certificate and hashlib.sha256(certificate).hexdigest().upper() not in fingerprints:
-        return ssl.SSLCertVerificationError(${JSON.stringify(certificatePinMismatchMessage)})
-    return failure
-
-def _verified_wrap(self, sock, server_side=False, do_handshake_on_connect=True,
-                   suppress_ragged_eofs=True, server_hostname=None, session=None):
-    if not server_side:
-        host = (server_hostname or '').lower().strip('[]')
-        port = sock.getpeername()[1]
-        expected = [pin for pin in _pins if pin['hostname'] == host and pin['port'] == port]
-        if expected:
-            context = ssl.SSLContext(self.protocol)
-            context.options = self.options
-            context.minimum_version = self.minimum_version
-            context.maximum_version = self.maximum_version
-            context.verify_flags = self.verify_flags
-            context.set_ciphers(':'.join(cipher['name'] for cipher in self.get_ciphers()))
-            context.load_verify_locations(cadata=''.join(pin['pem'] for pin in expected))
-            self = context
-            session = None
-        self.verify_mode = ssl.CERT_REQUIRED
-        self.check_hostname = True
-        if expected:
-            self.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
-        else:
-            self.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
-    return _wrap_socket(self, sock, server_side=server_side,
-        do_handshake_on_connect=do_handshake_on_connect,
-        suppress_ragged_eofs=suppress_ragged_eofs, server_hostname=server_hostname, session=session)
-
-def _verified_handshake(self, *args, **kwargs):
-    if self.server_side:
-        return _handshake(self, *args, **kwargs)
-    host = (self.server_hostname or '').lower().strip('[]')
-    peer = self.getpeername()
-    expected = [pin for pin in _pins if pin['hostname'] == host and pin['port'] == peer[1]]
-    try:
-        result = _handshake(self, *args, **kwargs)
-    except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
-        raise
-    except OSError as error:
-        try:
-            certificate = self.getpeercert(binary_form=True)
-        except (OSError, ValueError):
-            certificate = None
-        failure = _certificate_failure(expected, peer[:2], host, error, certificate)
-        self.close()
-        raise failure from None
-    failure = _certificate_failure(expected, peer[:2], host, certificate=self.getpeercert(binary_form=True))
-    if failure:
-        self.close()
-        raise failure
-    return result
-
-ssl.SSLContext.wrap_socket = _verified_wrap
-ssl.SSLSocket.do_handshake = _verified_handshake
-`
+export const pythonTrustBootstrap = [
+  `import hashlib, json, os, socket, ssl`,
+  `with open(os.environ['ARTIUM_CERTIFICATE_PINS']) as _s: _pins = json.load(_s)`,
+  `_wrap, _hs = ssl.SSLContext.wrap_socket, ssl.SSLSocket.do_handshake`,
+  `def _ldap_start_tls(raw):\n    raw.sendall(bytes.fromhex(${JSON.stringify(ldapStartTlsRequest)}))\n    with raw.makefile('rb') as r:\n        h = r.read(2)\n        if len(h) != 2: raise OSError('StartTLS connection closed')\n        lb = 0 if h[1] < 128 else h[1] & 127\n        if h[0] != 0x30 or lb > 2 or h[1] == 128: raise OSError('Invalid StartTLS response')\n        el = r.read(lb)\n        if len(el) != lb: raise OSError('StartTLS connection closed')\n        n = int.from_bytes(el, 'big') if lb else h[1]\n        if n > 4096: raise OSError('Invalid StartTLS response')\n        body = r.read(n)\n        if len(body) != n: raise OSError('StartTLS connection closed')\n    if len(body) < 5 or body[:4] != bytes([2, 1, 1, 0x78]): raise OSError('Invalid StartTLS response')\n    alb = 0 if body[4] < 128 else body[4] & 127\n    if alb > 2 or body[5 + alb:8 + alb] != bytes([0x0a, 1, 0]): raise OSError('StartTLS was rejected')`,
+  `def _cert_fail(expected, peer, host, failure=None, cert=None):\n    fps = [p['leafFingerprint'].replace(':', '').upper() for p in expected if p['mode'] == 'pin']\n    if not fps: return failure\n    if cert is None and failure is not None:\n        try:\n            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE\n            with socket.create_connection(peer, timeout=3) as raw:\n                if expected[0]['protocol'] == 'ldap:': _ldap_start_tls(raw)\n                with _wrap(ctx, raw, server_hostname=host, do_handshake_on_connect=False) as d: _hs(d); cert = d.getpeercert(binary_form=True)\n        except (OSError, ValueError): return failure\n    if cert and hashlib.sha256(cert).hexdigest().upper() not in fps: return ssl.SSLCertVerificationError(${JSON.stringify(certificatePinMismatchMessage)})\n    return failure`,
+  `def _verified_wrap(self, sock, server_side=False, do_handshake_on_connect=True, suppress_ragged_eofs=True, server_hostname=None, session=None):\n    if not server_side:\n        host, port = (server_hostname or '').lower().strip('[]'), sock.getpeername()[1]\n        expected = [p for p in _pins if p['hostname'] == host and p['port'] == port]\n        if expected:\n            ctx = ssl.SSLContext(self.protocol); ctx.options = self.options; ctx.minimum_version = self.minimum_version; ctx.maximum_version = self.maximum_version; ctx.verify_flags = self.verify_flags\n            ctx.set_ciphers(':'.join(c['name'] for c in self.get_ciphers())); ctx.load_verify_locations(cadata=''.join(p['pem'] for p in expected))\n            self, session = ctx, None\n        self.verify_mode = ssl.CERT_REQUIRED; self.check_hostname = True\n        self.verify_flags = (self.verify_flags | ssl.VERIFY_X509_PARTIAL_CHAIN) if expected else (self.verify_flags & ~ssl.VERIFY_X509_PARTIAL_CHAIN)\n    return _wrap(self, sock, server_side=server_side, do_handshake_on_connect=do_handshake_on_connect, suppress_ragged_eofs=suppress_ragged_eofs, server_hostname=server_hostname, session=session)`,
+  `def _verified_hs(self, *a, **k):\n    if self.server_side: return _hs(self, *a, **k)\n    host, peer = (self.server_hostname or '').lower().strip('[]'), self.getpeername()\n    expected = [p for p in _pins if p['hostname'] == host and p['port'] == peer[1]]\n    try: res = _hs(self, *a, **k)\n    except (ssl.SSLWantReadError, ssl.SSLWantWriteError): raise\n    except OSError as err:\n        try: cert = self.getpeercert(binary_form=True)\n        except (OSError, ValueError): cert = None\n        f = _cert_fail(expected, peer[:2], host, err, cert); self.close(); raise f from None\n    f = _cert_fail(expected, peer[:2], host, cert=self.getpeercert(binary_form=True))\n    if f: self.close(); raise f\n    return res\nssl.SSLContext.wrap_socket = _verified_wrap\nssl.SSLSocket.do_handshake = _verified_hs`,
+].join('\n') + '\n'

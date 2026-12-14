@@ -8,7 +8,7 @@ export default defineConfig({
     maxWorkers: resolveMaxWorkers(availableParallelism(), process.env.ARTIUM_AXI_VITEST_MAX_WORKERS),
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    globalSetup: ['test/fixtures/client-inputs-setup.ts'],
+    globalSetup: ['test/fixtures/fixture-environment-setup.ts'],
     include: ['test/npm-package.test.ts', 'test/client-package.test.ts'],
   },
 })

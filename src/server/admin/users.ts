@@ -1,11 +1,11 @@
 import type Database from 'better-sqlite3'
-import type { FastifyRequest } from 'fastify'
 import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
-import { adminRoleRoutes, adminToolRoutes, adminUserParamsSchema, adminUserRoutes, type toolSchema } from '../../shared/api.js'
+import { adminUserParamsSchema, adminUserRoutes, type toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { listUserSessions } from '../auth/user-sessions.js'
 import { registerAdminClientAssets } from './client-assets.js'
-import { adminRead, lastChange } from './forms.js'
+import { getAdminReaders, lastChange, parseBody, stmt } from './forms.js'
 import { sessionsProps } from './session-card.js'
 import { describe, statusWord, toolProducts } from './design/status.js'
 import { initials } from './chrome.js'
@@ -14,113 +14,42 @@ import type { PersonProps } from '../../views/person.js'
 import type { Status } from '../../views/status.js'
 
 type Role = { id: string, name: string, tools: z.infer<typeof toolSchema>[] }
-
-export const roleTools = (role: Role) => role.tools.map(tool => toolProducts[tool].name).join(', ') || 'No tools yet'
-
-// A role chip naming where the person's grant comes from: Direct, SSO rule, or both.
-function roleLabel(user: { roleGrants: { roleId: string, origin: string }[] }, id: string, name: string, alwaysOrigin: boolean): string {
-  const origins = new Set(user.roleGrants.filter(grant => grant.roleId === id).map(grant => grant.origin === 'direct' ? statusWord('grant', 'direct') : statusWord('grant', 'rule')))
-  const show = alwaysOrigin || origins.has(statusWord('grant', 'rule'))
-  return `${name}${show ? ` · ${[...origins].sort().join(', ')}` : ''}`
+export const roleTools = (role: Role) => role.tools.map(t => toolProducts[t].name).join(', ') || 'No tools yet'
+const roleLink = (u: { roleGrants: { roleId: string, origin: string }[] }, id: string, name: string, alwaysOrigin: boolean) => {
+  const origins = new Set(u.roleGrants.filter(g => g.roleId === id).map(g => statusWord('grant', g.origin === 'direct' ? 'direct' : 'rule')))
+  return { href: '/admin/roles/' + encodeURIComponent(id), label: `${name}${alwaysOrigin || origins.has(statusWord('grant', 'rule')) ? ` · ${[...origins].sort().join(', ')}` : ''}` }
 }
-
-const roleLink = (user: { roleGrants: { roleId: string, origin: string }[] }, id: string, name: string, alwaysOrigin: boolean) =>
-  ({ href: '/admin/roles/' + encodeURIComponent(id), label: roleLabel(user, id, name, alwaysOrigin) })
-
-const signInState = (user: { source: string, breakGlass: boolean }) => user.source === 'sso' ? 'sso' : user.breakGlass ? 'break-glass' : 'password'
+const signInState = (u: { source: string, breakGlass: boolean }) => u.source === 'sso' ? 'sso' : u.breakGlass ? 'break-glass' : 'password'
+const locked = (u: { lockedUntil: number | null }) => u.lockedUntil !== null && u.lockedUntil > Date.now()
 
 export function registerUsersPage(shell: BrowserShell, db: Database.Database): void {
   const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   registerAdminClientAssets(app)
-
-  async function allRoles(request: FastifyRequest) {
-    const roles: ReturnType<typeof adminRoleRoutes.list.response.parse>['roles'] = []
-    let cursor: string | null = null
-    do {
-      const page: ReturnType<typeof adminRoleRoutes.list.response.parse> = await adminRead(app, request, '/v1/admin/roles?limit=100' +
-        (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), adminRoleRoutes.list.response)
-      roles.push(...page.roles)
-      cursor = page.nextCursor
-    } while (cursor)
-    return roles
-  }
-  const locked = (user: { lockedUntil: number | null }) => user.lockedUntil !== null && user.lockedUntil > Date.now()
-
-  app.get('/admin/users', async (request, reply) => {
-    requireBrowserAdmin(request, false)
-    const current = readBrowserSession(request)
-    // Empty filter fields mean no filter, so the GET form works without JavaScript.
-    const { sheet: open, ...filters } = Object.fromEntries(Object.entries(request.query as Record<string, unknown>).filter(([, value]) => value !== ''))
-    const query = adminUserRoutes.list.input.safeParse(filters)
-    if (!query.success || !z.enum(['add-user']).optional().safeParse(open).success) throw new ArtiumError('INVALID_INPUT')
-    const params = new URLSearchParams(Object.entries(query.data).map(([key, value]) => [key, String(value)]))
-    const users = await adminRead(app, request, '/v1/admin/users?' + params, adminUserRoutes.list.response)
-    const roles = await allRoles(request)
-    const csrf = reply.generateCsrf()
-    const roleName = (id: string) => roles.find(role => role.id === id)?.name ?? id
-    const link = (cursor?: string) => {
-      const next = new URLSearchParams(params)
-      next.delete('cursor')
-      if (cursor) next.set('cursor', cursor)
-      return '/admin/users?' + next.toString()
-    }
-    const filtered = Boolean(query.data.q || query.data.source || query.data.status || query.data.role)
-    const filterSelects: [name: 'source' | 'status' | 'role', label: string, options: [string, string][]][] = [
-      ['source', 'Sign-in', [['local', 'Password'], ['sso', 'SSO']]], ['status', 'Status', [['enabled', 'Enabled'], ['disabled', 'Disabled']]],
-      ['role', 'Role', roles.map(role => [role.id, role.name])]]
+  app.get('/admin/users', async (req, reply) => {
+    requireBrowserAdmin(req, false)
+    const current = readBrowserSession(req), { sheet: open, ...filters } = Object.fromEntries(Object.entries(req.query as Record<string, unknown>).filter(([, v]) => v !== '')), query = parseBody(adminUserRoutes.list.input, filters)
+    if (!z.enum(['add-user']).optional().safeParse(open).success) throw new ArtiumError('INVALID_INPUT')
+    const readers = getAdminReaders(app), users = readers.listUsers(query), roles = readers.allRoles(), roleNames = new Map(roles.map(r => [r.id, r.name])), params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))
+    const link = (cursor?: string) => { const n = new URLSearchParams(params); n.delete('cursor'); if (cursor) n.set('cursor', cursor); return '/admin/users?' + n }, filtered = Boolean(query.q || query.source || query.status || query.role)
+    const selects: [name: 'source' | 'status' | 'role', label: string, options: [string, string][]][] = [['source', 'Sign-in', [['local', 'Password'], ['sso', 'SSO']]], ['status', 'Status', [['enabled', 'Enabled'], ['disabled', 'Disabled']]], ['role', 'Role', roles.map(r => [r.id, r.name])]]
     return renderPage(reply, 'People', 'people', {
-      filters: { q: query.data.q ?? '', limit: query.data.limit, clear: filtered, count: `${users.totalCount} ${users.totalCount === 1 ? 'person' : 'people'}`,
-        selects: filterSelects.map(([name, label, options]) => ({ name, label, options, value: query.data[name] ?? '' })) },
-      people: users.users.map(user => ({ href: '/admin/users/' + encodeURIComponent(user.id), name: user.displayName, initials: initials(user.displayName), username: user.username, you: user.id === current.user_id,
-        signIn: describe('signIn', signInState(user)), administrator: user.administrator, status: describe('person', user.enabled ? locked(user) ? 'locked' : 'enabled' : 'disabled'),
-        enabled: user.enabled, roles: user.roleIds.map(id => ({ href: '/admin/roles/' + encodeURIComponent(id), label: roleLabel(user, id, roleName(id), false) })) })),
+      filters: { q: query.q ?? '', limit: query.limit, clear: filtered, count: `${users.totalCount} ${users.totalCount === 1 ? 'person' : 'people'}`, selects: selects.map(([name, label, options]) => ({ name, label, options, value: query[name] ?? '' })) },
+      people: users.users.map(u => ({ href: '/admin/users/' + encodeURIComponent(u.id), name: u.displayName, initials: initials(u.displayName), username: u.username, you: u.id === current.user_id, signIn: describe('signIn', signInState(u)), administrator: u.administrator, status: describe('person', u.enabled ? (locked(u) ? 'locked' : 'enabled') : 'disabled'), enabled: u.enabled, roles: u.roleIds.map(id => roleLink(u, id, roleNames.get(id) ?? id, false)) })),
       empty: filtered ? 'Nobody matches these filters. Clear the filters or add a user.' : 'Add a local user, or invite someone to sign in with SSO.',
-      pager: { summary: `Showing ${users.users.length} of ${users.totalCount}`, first: query.data.cursor ? link() : null, next: users.nextCursor ? link(users.nextCursor) : null },
-      addUser: { open: open === 'add-user', closeHref: link(query.data.cursor), csrf, roles: roles.map(role => ({ id: role.id, name: role.name, detail: roleTools(role) })) } }, current, 'Everyone who can sign in. Tool access comes from their roles.',
-    [{ label: 'Invite with SSO', href: '/admin/invitations?sheet=new-invitation', variant: 'secondary', icon: 'mail' },
-      { label: 'Add user', href: link(query.data.cursor).replace('?', '?sheet=add-user&'), variant: 'primary', icon: 'plus', sheet: 'sheet-add-user' }])
+      pager: { summary: `Showing ${users.users.length} of ${users.totalCount}`, first: query.cursor ? link() : null, next: users.nextCursor ? link(users.nextCursor) : null },
+      addUser: { open: open === 'add-user', closeHref: link(query.cursor), csrf: reply.generateCsrf(), roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })) },
+    }, current, 'Everyone who can sign in. Tool access comes from their roles.', [{ label: 'Invite with SSO', href: '/admin/invitations?sheet=new-invitation', variant: 'secondary', icon: 'mail' }, { label: 'Add user', href: link(query.cursor).replace('?', '?sheet=add-user&'), variant: 'primary', icon: 'plus', sheet: 'sheet-add-user' }])
   })
-
-  app.get('/admin/users/:id', async (request, reply) => {
-    requireBrowserAdmin(request, false)
-    const current = readBrowserSession(request)
-    const params = adminUserParamsSchema.safeParse(request.params)
-    const open = z.strictObject({ sheet: z.enum(['reset-password']).optional() }).safeParse(request.query)
-    if (!params.success || !open.success) throw new ArtiumError('INVALID_INPUT')
-    const page = '/admin/users/' + encodeURIComponent(params.data.id)
-    const path = '/v1/admin/users/' + encodeURIComponent(params.data.id)
-    const user = await adminRead(app, request, path, adminUserRoutes.get.response)
-    const roles = await allRoles(request)
-    const csrf = reply.generateCsrf()
-    const roleName = (id: string) => roles.find(role => role.id === id)?.name ?? id
-    const ruleGrants = user.roleGrants.filter(grant => grant.origin !== 'direct').map(grant => {
-      const provider = db.prepare('SELECT kind FROM sso_providers JOIN role_rules ON role_rules.provider_id = sso_providers.id WHERE role_rules.id = ?')
-        .get(grant.origin) as { kind: string }
-      return { role: roleName(grant.roleId), provider: provider.kind === 'entra' ? 'Entra ID' : 'OpenID Connect', rule: grant.origin }
-    })
-    const identity = (state: Status) => ({ initials: initials(user.displayName), username: user.username, signIn: describe('signIn', signInState(user)), state, administrator: user.administrator })
-    const respond = (props: PersonProps) => renderPage(reply, 'People', 'person', props, current, undefined, undefined, user.displayName)
-    const changed = lastChange(db, user)
-
-    if (user.archivedAt !== null) {
-      return respond({ identity: identity(describe('person', 'archived')), changed, ruleGrants, active: null,
-        archived: { at: new Date(user.archivedAt).toISOString(), roles: user.roleIds.map(id => roleLink(user, id, roleName(id), true)) } })
-    }
-
-    const sessions = await adminRead(app, request, path + '/sessions', adminUserRoutes.sessions.response)
-    const { tools } = await adminRead(app, request, '/v1/admin/tools', adminToolRoutes.list.response)
-    const isLocked = locked(user)
-    const menu = { auditHref: '/admin/audit?user=' + encodeURIComponent(user.id), breakGlass: user.source === 'local' && user.administrator ? { designated: user.breakGlass } : null }
-    return respond({ identity: identity(describe('person', user.enabled ? isLocked ? 'locked' : 'enabled' : 'disabled')), changed, ruleGrants, archived: null,
-      active: { csrf, path, revision: user.revision, displayName: user.displayName, administrator: user.administrator, enabled: user.enabled, menu,
-        linkToSso: user.source === 'local' && user.enabled ? `/admin/invitations?userId=${encodeURIComponent(user.id)}&sheet=new-invitation` : null,
-        roles: roles.map(role => ({ id: role.id, name: role.name, detail: roleTools(role) + (user.directRoleIds.includes(role.id) ? ' · Direct' : '') })), directRoleIds: user.directRoleIds,
-        tools: user.effectiveTools.map(tool => ({ name: tool.name, product: toolProducts[tool.name].name, mark: toolProducts[tool.name].mark,
-          access: describe('access', tool.enabled ? 'yes' : user.enabled ? 'tool-disabled' : 'person-disabled'),
-          failing: tool.enabled && tools.find(item => item.name === tool.name)?.health.status === 'error', grantedBy: tool.roleIds.map(id => roleLink(user, id, roleName(id), true)) })),
-        sessions: sessionsProps(csrf, path + '/sessions', sessions.sessions),
-        facts: { method: user.source === 'sso' ? 'SSO' : user.breakGlass ? 'Break-glass password' : 'Local password', failedAttempts: user.failedAttempts,
-          lockedUntil: isLocked ? new Date(user.lockedUntil!).toISOString() : null, password: user.source === 'local' ? user.mustChange ? 'Password change required' : 'Set by them' : null },
-        reset: user.source === 'local' ? { open: open.data.sheet === 'reset-password', closeHref: page } : null } })
+  app.get('/admin/users/:id', async (req, reply) => {
+    requireBrowserAdmin(req, false)
+    const current = readBrowserSession(req), { id } = parseBody(adminUserParamsSchema, req.params), open = parseBody(z.strictObject({ sheet: z.enum(['reset-password']).optional() }), req.query)
+    const readers = getAdminReaders(app), user = readers.readUserDetail(id), roles = readers.allRoles(), roleNames = new Map(roles.map(r => [r.id, r.name])), ruleOrigins = user.roleGrants.filter(g => g.origin !== 'direct')
+    const kindByRule = ruleOrigins.length ? new Map((stmt(db, 'SELECT role_rules.id, sso_providers.kind FROM role_rules JOIN sso_providers ON sso_providers.id = role_rules.provider_id WHERE role_rules.id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...new Set(ruleOrigins.map(g => g.origin))])) as { id: string, kind: string }[]).map(r => [r.id, r.kind])) : new Map<string, string>()
+    const ruleGrants = ruleOrigins.map(g => ({ role: roleNames.get(g.roleId) ?? g.roleId, provider: kindByRule.get(g.origin) === 'entra' ? 'Entra ID' : 'OpenID Connect', rule: g.origin }))
+    const identity = (state: Status) => ({ initials: initials(user.displayName), username: user.username, signIn: describe('signIn', signInState(user)), state, administrator: user.administrator }), respond = (props: PersonProps) => renderPage(reply, 'People', 'person', props, current, undefined, undefined, user.displayName), changed = lastChange(db, user)
+    if (user.archivedAt !== null) return respond({ identity: identity(describe('person', 'archived')), changed, ruleGrants, active: null, archived: { at: new Date(user.archivedAt).toISOString(), roles: user.roleIds.map(rid => roleLink(user, rid, roleNames.get(rid) ?? rid, true)) } })
+    const page = '/admin/users/' + encodeURIComponent(id), path = '/v1' + page, csrf = reply.generateCsrf(), sessions = listUserSessions(db, user.id, current.family_id), toolStatus = new Map(readers.listTools().map(t => [t.name, t.health.status])), isLocked = locked(user)
+    return respond({ identity: identity(describe('person', user.enabled ? (isLocked ? 'locked' : 'enabled') : 'disabled')), changed, ruleGrants, archived: null,
+      active: { csrf, path, revision: user.revision, displayName: user.displayName, administrator: user.administrator, enabled: user.enabled, menu: { auditHref: '/admin/audit?user=' + encodeURIComponent(user.id), breakGlass: user.source === 'local' && user.administrator ? { designated: user.breakGlass } : null }, linkToSso: user.source === 'local' && user.enabled ? `/admin/invitations?userId=${encodeURIComponent(user.id)}&sheet=new-invitation` : null, roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) + (user.directRoleIds.includes(r.id) ? ' · Direct' : '') })), directRoleIds: user.directRoleIds, tools: user.effectiveTools.map(t => ({ name: t.name, product: toolProducts[t.name].name, mark: toolProducts[t.name].mark, access: describe('access', t.enabled ? 'yes' : user.enabled ? 'tool-disabled' : 'person-disabled'), failing: t.enabled && toolStatus.get(t.name) === 'error', grantedBy: t.roleIds.map(rid => roleLink(user, rid, roleNames.get(rid) ?? rid, true)) })), sessions: sessionsProps(csrf, path + '/sessions', sessions.sessions), facts: { method: user.source === 'sso' ? 'SSO' : user.breakGlass ? 'Break-glass password' : 'Local password', failedAttempts: user.failedAttempts, lockedUntil: isLocked ? new Date(user.lockedUntil!).toISOString() : null, password: user.source === 'local' ? (user.mustChange ? 'Password change required' : 'Set by them') : null }, reset: user.source === 'local' ? { open: open.sheet === 'reset-password', closeHref: page } : null } })
   })
 }

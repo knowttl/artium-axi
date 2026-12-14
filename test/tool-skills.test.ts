@@ -97,3 +97,31 @@ test('unreviewed upstream skill content is refused before it is served', () => {
     expect(() => loadToolSkill('az-axi', join(directory, 'missing'))).toThrow('unavailable')
   } finally { rmSync(directory, { recursive: true, force: true }) }
 })
+
+test('admin skill documents supported CLI flags and safe secret intake', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const skill = readFileSync('skill/artium-axi-admin/SKILL.md', 'utf8')
+  const directory = mkdtempSync(join(tmpdir(), 'artium-admin-help-'))
+  const bundle = join(directory, 'artium-axi.mjs')
+  execFileSync(process.execPath, ['scripts/build-cli.mjs', bundle])
+  const cases: [string[], string[]][] = [
+    [['admin', 'reauth'], ['--status', '--clear', '--prompt-secrets']],
+    [['admin', 'instances', 'create'], ['--dry-run', '--secret-file', '--browser-secret-intake']],
+    [['admin', 'instances', 'credential'], ['--browser-secret-intake']],
+    [['admin', 'sso', 'providers', 'credential'], ['--browser-secret-intake']],
+    [['admin', 'ssh', 'credentials', 'save'], ['--browser-secret-intake']],
+    [['admin', 'users', 'create'], ['--browser-secret-intake']],
+    [['admin', 'users', 'reset-password'], ['--browser-secret-intake']],
+    [['admin', 'tools', 'schema'], []],
+    [['admin', 'instances', 'test'], []],
+    [['whoami'], []],
+  ]
+  for (const [command, flags] of cases) {
+    const help = execFileSync(process.execPath, [bundle, ...command, '--help'], { encoding: 'utf8' })
+    expect(help).toContain(command.join(' '))
+    for (const flag of flags) expect(help).toContain(flag)
+  }
+  rmSync(directory, { recursive: true, force: true })
+  expect([...new Set(skill.match(/--[a-z][a-z-]*/g))].sort()).toEqual(['--browser-secret-intake', '--clear', '--dry-run', '--prompt-secrets', '--secret-file', '--status'])
+  expect(skill).not.toMatch(/(?:--(?:password|secret|token)(?:=|\s+)(?!<)|(?:echo|printf)\s+[^\n]*(?:password|secret|token)|(?:send|paste|put) (?:the )?(?:secret|password|token) (?:in|into) (?:chat|argv))/i)
+})

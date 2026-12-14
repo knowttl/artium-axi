@@ -2,22 +2,50 @@ import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { PluginApp } from '../shell.js'
 import type { z } from 'zod'
-import { errorResponseSchema } from '../../shared/api.js'
+import type { adminInstanceRoutes, adminRoleRoutes, adminRoleRuleRoutes, adminToolRoutes, adminUserRoutes } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { Audit, AuditEvent } from '../audit/audit.js'
+import type { ToolName } from '../store/credential-store.js'
 
-export async function adminRead<T>(app: PluginApp, request: FastifyRequest, url: string, schema: z.ZodType<T>): Promise<T> {
-  const response = await app.inject({ method: 'GET', url, headers: { cookie: request.headers.cookie ?? '' } })
-  if (response.statusCode >= 400) {
-    const { error } = errorResponseSchema.parse(response.json())
-    throw new ArtiumError(error.code, error.message, error.next)
-  }
-  return schema.parse(response.json())
+export interface ToolSummary { tool: z.infer<typeof adminToolRoutes.get.response>; count: number; configured: boolean; failing: number }
+export interface AdminReaders {
+  listUsers: (q: z.infer<typeof adminUserRoutes.list.input>) => z.infer<typeof adminUserRoutes.list.response>; readUserDetail: (id: string) => z.infer<typeof adminUserRoutes.get.response>
+  listRoles: (q: z.infer<typeof adminRoleRoutes.list.input>) => z.infer<typeof adminRoleRoutes.list.response>; allRoles: () => z.infer<typeof adminRoleRoutes.list.response>['roles']
+  readRole: (id: string) => z.infer<typeof adminRoleRoutes.get.response>; listRoleMembers: (id: string, q: z.infer<typeof adminRoleRoutes.members.input>) => z.infer<typeof adminRoleRoutes.members.response>
+  listTools: () => z.infer<typeof adminToolRoutes.list.response>['tools']; listToolsWithSummary: () => ToolSummary[]; readTool: (tool: ToolName) => z.infer<typeof adminToolRoutes.get.response>
+  listInstances: (tool: ToolName) => z.infer<typeof adminInstanceRoutes.list.response>['instances']; readInstance: (tool: ToolName, name: string) => z.infer<typeof adminInstanceRoutes.get.response>
+  listRoleRules: (providerId: string) => z.infer<typeof adminRoleRuleRoutes.list.response>['rules']
 }
 
+const stmtCache = new WeakMap<Database.Database, Map<string, Database.Statement>>(), readersRegistry = new WeakMap<PluginApp, Partial<AdminReaders>>()
+export function stmt(db: Database.Database, sql: string): Database.Statement {
+  let map = stmtCache.get(db); if (!map) stmtCache.set(db, map = new Map())
+  let cached = map.get(sql); if (!cached) map.set(sql, cached = db.prepare(sql)); return cached
+}
+export const registerAdminReaders = (app: PluginApp, readers: Partial<AdminReaders>): void => { const e = readersRegistry.get(app); if (e) Object.assign(e, readers); else readersRegistry.set(app, { ...readers }) }
+export const getAdminReaders = (app: PluginApp): AdminReaders => { const r = readersRegistry.get(app); if (!r) throw new ArtiumError('INTERNAL_ERROR', 'Admin readers not registered.'); return r as AdminReaders }
+export const parseBody = <S extends z.ZodType>(schema: S, value: unknown, message?: (e: z.ZodError) => string | undefined): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('INVALID_INPUT', message?.(r.error)); return r.data }
+export const parseParam = <S extends z.ZodType>(schema: S, value: unknown): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('NOT_FOUND'); return r.data }
+export const requireExpectedRevision = (actual: number, expected: number, message?: string): void => { if (actual !== expected) throw new ArtiumError('REVISION_CONFLICT', message) }
+export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: string, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
+  const actor = authorize(req)
+  try { return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip, ...extra } as AuditEvent, () => { authorize(req); return fn(actor, Date.now()) }).value }
+  catch (e) {
+    if (e instanceof Error && e.message === 'LAST_ADMINISTRATOR') throw new ArtiumError('LAST_ADMINISTRATOR')
+    if (e instanceof Error && 'code' in e && ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(e.code))) throw new ArtiumError('INVALID_INPUT')
+    throw e
+  }
+}
+export const iso = (v: number | null): string | null => v === null ? null : new Date(v).toISOString()
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
+  const map = new Map<K, T[]>(); for (const item of items) { const k = key(item), list = map.get(k); if (list) list.push(item); else map.set(k, [item]) }; return map
+}
 export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): string[] {
   const help: Record<string, string[]> = {
     Overview: ['A person can run a tool only when every link in the access chain holds. Save a tool credential and pass its test, enable the tool, grant it to a role, then give people that role directly or through SSO role rules.', 'Writes are off by default and are turned on per operation on each tool page. Every administration change needs an identity confirmation from the last 15 minutes and is recorded in the audit log.'],
     'Sign-in & SSO': ['Add a single-tenant Entra ID provider using its directory tenant UUID, or an OpenID Connect provider using its exact HTTPS issuer. Open it to save an application credential. Certificate authentication is preferred; upload the public certificate to the application registration and paste a combined PEM certificate and private key here. A client secret is also accepted.', 'Secrets are encrypted and never redisplayed. Leave secret fields blank to keep them for the same tenant, client and authentication method. A changed tenant or issuer removes the credential; a changed client or authentication method requires a new secret. Every settings change is audited. Providers start disabled. Follow the setup guide on the provider page, prepare invitations, and test a designated local break-glass administrator before enabling sign-in. Enabling any provider restricts local password use to break-glass administrators.', 'Entra role rules map exact, case-sensitive app-role values in the roles claim to artium roles and their tool grants. Generic providers accept any named top-level claim, matching a string or strings in an array. Claim names and values are case-sensitive; dots in names are literal. Create roles and configure their tools on Roles first. Rules never set the administrator flag. Open a rule to edit or remove it; changes require recent identity confirmation and stale edits require a reload. Who matches lists enabled, unarchived users from their last successful sign-in claims, not a live directory query. Sign-in synchronizes rule grants. Deleting or retargeting a rule immediately removes only that rule’s grants, including grants retained by archived users. Direct and other-rule grants remain unchanged.'],
+    'Key Vaults': ['Add a vault with its URL, directory tenant ID, application client ID and either a client secret or a PEM certificate with its private key. Grant that application the Key Vault Secrets User role on the vault, then Check it. The default vault serves references that name no vault.', 'Set any tool secret or API key to keyvault:secret-name, keyvault:vault/secret-name or add #version. Values are fetched at call time, cached in memory for at most the cache seconds and never stored. Client secrets and certificates are encrypted and never redisplayed. Every change is audited.'],
     Invitations: ['Create an invitation for a new SSO user, or open an enabled local user and choose Link to SSO to retain their account history. Select a provider, enter the exact preferred_username claim, choose direct roles and an expiry. The username must match at claim time; it is a guard, not the permanent identity key.', 'Creation and Resend show a link once. Select and copy it, then send it securely yourself. Resend invalidates the old link and resets expiry; Revoke prevents claiming. Expired links can be resent. Claimed and revoked invitations cannot be resent. Actions require recent identity confirmation (your provider for SSO, a password for local accounts) and are audited. Claiming requires an enabled Entra ID or OpenID Connect provider. Enable it in Sign-in & SSO after configuring credentials and testing break-glass access.'],
     People: ['Search names or usernames, then filter by sign-in, status or role. Open a person to edit their profile, roles and sign-in controls. Add user creates a local account with a temporary password; share it securely. The person must change it before using tools. Invite with SSO creates a one-time invitation link instead.', 'Administrator capability allows managing all users, roles and credentials; tool access still comes from roles. Direct means an administrator assigned the role. Effective tools combine all assigned roles; disabled users or tools cannot run calls.', 'Disable blocks sign-in and revokes all browser and CLI sessions immediately. Enable permits sign-in again. Sign out everywhere revokes sessions but allows a new sign-in. Archive hides a user from this table and permanently disables sign-in here, retaining history and role membership. Unlock clears failed sign-in attempts. Reset password applies only to local accounts, revokes all sessions and requires a password change. Assign roles replaces direct grants, preserves rule grants and applies to the next tool call.'],
     Roles: ['Create a role, open its name, select its tools and assign the role on a user detail page. Tool grants apply on the next call, including calls using existing tokens. Renaming a role keeps its members and grants. Saving grants replaces the entire selection. For tools with raw API routes, Raw API access allows members to make raw calls up to the tool’s Raw API mode; a new grant starts without it.', 'Members lists everyone assigned this role, including disabled users. Direct means an administrator assigned it. A role can be deleted only when it has no members, SSO rule references or invitation role references. Remove or retarget SSO rules in Sign-in settings first. Invitation history retains role references, including after expiry, revocation or claim, and prevents deletion. Deletion also removes the role’s tool grants.'],
@@ -32,8 +60,4 @@ export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): stri
   }
   return Object.hasOwn(help, title) ? help[title]! : ['Use the navigation to return to your account or an administration screen.']
 }
-
-export function lastChange(db: Database.Database, item: { updatedBy: string | null, updatedAt: number | null, revision: number }) {
-  const actor = item.updatedBy ? (db.prepare('SELECT username FROM users WHERE id = ?').get(item.updatedBy) as { username: string } | undefined)?.username ?? item.updatedBy : 'System'
-  return { actor, at: item.updatedAt === null ? null : new Date(item.updatedAt).toISOString(), revision: item.revision }
-}
+export const lastChange = (db: Database.Database, item: { updatedBy: string | null, updatedAt: number | null, revision: number }) => ({ actor: item.updatedBy ? (stmt(db, 'SELECT username FROM users WHERE id = ?').get(item.updatedBy) as { username: string } | undefined)?.username ?? item.updatedBy : 'System', at: iso(item.updatedAt), revision: item.revision })

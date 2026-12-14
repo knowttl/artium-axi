@@ -1,7 +1,6 @@
 import type { z } from 'zod'
 import type { adminToolSchema, toolSchema } from '../../../shared/api.js'
 
-// The authoritative status vocabulary: one word and tone per server state.
 export type Tone = 'ok' | 'warn' | 'err' | 'info' | 'off' | 'neutral' | 'solid'
 
 const vocabulary = {
@@ -18,25 +17,14 @@ const vocabulary = {
 type Vocabulary = typeof vocabulary
 type StatusDomain = keyof Vocabulary
 
-export function describe<D extends StatusDomain>(domain: D, state: keyof Vocabulary[D]): { word: string, tone: Tone } {
+export const describe = <D extends StatusDomain>(domain: D, state: keyof Vocabulary[D]): { word: string, tone: Tone } => {
   const [word, tone] = vocabulary[domain][state] as readonly [string, Tone]
   return { word, tone }
 }
+export const statusWord = <D extends StatusDomain>(domain: D, state: keyof Vocabulary[D]) => describe(domain, state).word
 
-export function statusWord<D extends StatusDomain>(domain: D, state: keyof Vocabulary[D]): string {
-  return describe(domain, state).word
-}
-
-// Writes: Read-only, Always read-only, or how many operations are on.
-type WritesTool = { readOnly: boolean, writeAccess: { capable: boolean, enabled: boolean, allowedOperations: string[] } }
-
-export function toolWrites(tool: WritesTool): { word: string, tone: Tone } {
-  const count = tool.writeAccess.enabled ? tool.writeAccess.allowedOperations.length : 0
-  const { word, tone } = describeWrites(tool.readOnly, tool.writeAccess.capable, count || null)
-  return { word, tone }
-}
-
-type ToolName = z.infer<typeof toolSchema>
+export const toolWrites = (tool: { readOnly: boolean, writeAccess: { capable: boolean, enabled: boolean, allowedOperations: string[] } }) =>
+  describeWrites(tool.readOnly, tool.writeAccess.capable, (tool.writeAccess.enabled ? tool.writeAccess.allowedOperations.length : 0) || null)
 
 export const rawApiModeWords: Record<z.infer<typeof adminToolSchema>['rawApi']['mode'], { label: string, detail: string }> = {
   off: { label: 'Off', detail: 'Raw API calls are refused.' },
@@ -44,81 +32,38 @@ export const rawApiModeWords: Record<z.infer<typeof adminToolSchema>['rawApi']['
   'read-writes': { label: 'Read and writes', detail: 'Raw reads are allowed. Raw writes are allowed only for tools with writable raw routes; write gates, operation grants and native confirmation still apply unless the tool opens its raw writes.' },
 }
 
-// Product display names and their two-letter marks, the one place tools are named for people.
-export const toolProducts: Record<ToolName, { name: string, mark: string }> = {
-  'ssh-axi': { name: 'SSH', mark: 'SH' },
-  'technitium-axi': { name: 'Technitium DNS', mark: 'TD' },
-  'shodan-axi': { name: 'Shodan', mark: 'SD' },
-  'gitea-axi': { name: 'Gitea', mark: 'GT' },
-  'kubernetes-axi': { name: 'Kubernetes', mark: 'K8' },
-  'unifi-axi': { name: 'UniFi', mark: 'UN' },
-  'proxmox-axi': { name: 'Proxmox', mark: 'PX' },
-  'falcon-axi': { name: 'CrowdStrike Falcon', mark: 'FA' },
-  'vectra-axi': { name: 'Vectra', mark: 'VE' },
-  'mg-axi': { name: 'Microsoft Graph', mark: 'MG' },
-  'ldap-axi': { name: 'LDAP', mark: 'LD' },
-  'az-axi': { name: 'Azure', mark: 'AZ' },
-  'ado-axi': { name: 'Azure DevOps', mark: 'AD' },
-  'awx-axi': { name: 'AWX', mark: 'AW' },
-  'gh-axi': { name: 'GitHub', mark: 'GH' },
-  'tenable-axi': { name: 'Tenable One', mark: 'TE' },
-  'hybrid-axi': { name: 'Hybrid Analysis', mark: 'HA' },
-  'checkpoint-axi': { name: 'Check Point Email', mark: 'CP' },
-  'beyondtrust-axi': { name: 'BeyondTrust PM Cloud', mark: 'BT' },
-  'ha-axi': { name: 'Home Assistant', mark: 'HS' },
-  'rest-axi': { name: 'REST APIs', mark: 'RS' },
+export const toolProducts: Record<z.infer<typeof toolSchema>, { name: string, mark: string }> = {
+  'ssh-axi': { name: 'SSH', mark: 'SH' }, 'technitium-axi': { name: 'Technitium DNS', mark: 'TD' }, 'shodan-axi': { name: 'Shodan', mark: 'SD' },
+  'gitea-axi': { name: 'Gitea', mark: 'GT' }, 'kubernetes-axi': { name: 'Kubernetes', mark: 'K8' }, 'unifi-axi': { name: 'UniFi', mark: 'UN' },
+  'proxmox-axi': { name: 'Proxmox', mark: 'PX' }, 'falcon-axi': { name: 'CrowdStrike Falcon', mark: 'FA' }, 'vectra-axi': { name: 'Vectra', mark: 'VE' },
+  'mg-axi': { name: 'Microsoft Graph', mark: 'MG' }, 'ldap-axi': { name: 'LDAP', mark: 'LD' }, 'az-axi': { name: 'Azure', mark: 'AZ' },
+  'ado-axi': { name: 'Azure DevOps', mark: 'AD' }, 'awx-axi': { name: 'AWX', mark: 'AW' }, 'gh-axi': { name: 'GitHub', mark: 'GH' },
+  'tenable-axi': { name: 'Tenable One', mark: 'TE' }, 'hybrid-axi': { name: 'Hybrid Analysis', mark: 'HA' }, 'checkpoint-axi': { name: 'Check Point Email', mark: 'CP' },
+  'beyondtrust-axi': { name: 'BeyondTrust PM Cloud', mark: 'BT' }, 'ha-axi': { name: 'Home Assistant', mark: 'HS' }, 'rest-axi': { name: 'REST APIs', mark: 'RS' },
 }
 
-// A disabled tool blocks every call first, so it outranks health.
 export function toolState(tool: Pick<z.infer<typeof adminToolSchema>, 'enabled' | 'health'>): { word: string, tone: Tone } {
   if (!tool.enabled || tool.health.status === 'disabled') return describe('health', 'disabled')
-  if (tool.health.status === 'checking') return describe('health', 'checking')
-  if (tool.health.status === 'ok') return describe('health', 'healthy')
-  if (tool.health.status === 'error') return describe('health', 'failing')
-  if (tool.health.status === 'unconfigured') return describe('health', 'needs-credential')
-  return describe('health', 'unchecked')
+  const map = { checking: 'checking', ok: 'healthy', error: 'failing', unconfigured: 'needs-credential' } as const
+  return describe('health', map[tool.health.status as keyof typeof map] ?? 'unchecked')
 }
 
-// Outcomes stay exact codes; only their tone is derived.
-export function auditOutcome(record: { event: string, outcome: string, exit_code: number | null }): { word: string, tone: Tone } {
-  if (record.event === 'run-terminal') {
-    return record.outcome === 'completed' && record.exit_code === 0 ? { word: 'completed', tone: 'ok' }
-      : { word: record.outcome === 'completed' ? `completed · exit ${record.exit_code ?? 'unknown'}` : record.outcome, tone: 'err' }
-  }
-  if (record.event === 'raw-api' || record.event === 'ado-api') return { word: record.outcome, tone: record.outcome === 'allowed' ? 'ok' : 'err' }
-  if (record.event === 'transfer') {
-    const tone = record.outcome === 'ready' || record.outcome === 'delivery-completed' ? 'ok'
-      : ['preview', 'deleted', 'expired'].includes(record.outcome) ? 'neutral' : 'err'
-    return { word: record.outcome, tone }
-  }
-  if (record.outcome === 'success') return { word: record.outcome, tone: 'ok' }
-  if (record.event === 'run-start') return { word: record.outcome, tone: 'neutral' }
-  return { word: record.outcome, tone: 'err' }
+export function auditOutcome(r: { event: string, outcome: string, exit_code: number | null }): { word: string, tone: Tone } {
+  if (r.event === 'run-terminal') return r.outcome === 'completed' && r.exit_code === 0 ? { word: 'completed', tone: 'ok' } : { word: r.outcome === 'completed' ? `completed · exit ${r.exit_code ?? 'unknown'}` : r.outcome, tone: 'err' }
+  if (r.event === 'raw-api' || r.event === 'ado-api') return { word: r.outcome, tone: r.outcome === 'allowed' ? 'ok' : 'err' }
+  if (r.event === 'transfer') return { word: r.outcome, tone: r.outcome === 'ready' || r.outcome === 'delivery-completed' ? 'ok' : ['preview', 'deleted', 'expired'].includes(r.outcome) ? 'neutral' : 'err' }
+  if (r.outcome === 'success') return { word: r.outcome, tone: 'ok' }
+  return { word: r.outcome, tone: r.event === 'run-start' ? 'neutral' : 'err' }
 }
 
 const setupStates = {
-  healthy: { word: 'Healthy', tone: 'ok' },
-  failing: { word: 'Failing', tone: 'err' },
-  notSetUp: { word: 'Not set up', tone: 'neutral' },
-  needsCredential: { word: 'Needs credential', tone: 'warn' },
-  readyToTest: { word: 'Ready to test', tone: 'neutral' },
-  hostChecks: { word: 'Check per host', tone: 'neutral' },
+  healthy: { word: 'Healthy', tone: 'ok' }, failing: { word: 'Failing', tone: 'err' }, notSetUp: { word: 'Not set up', tone: 'neutral' },
+  needsCredential: { word: 'Needs credential', tone: 'warn' }, readyToTest: { word: 'Ready to test', tone: 'neutral' }, hostChecks: { word: 'Check per host', tone: 'neutral' },
 } as const satisfies Record<string, { word: string, tone: Tone }>
 type SetupState = keyof typeof setupStates
 
-// The next missing link of a tool's setup, then its cached test outcome; that outcome applies whether or not the tool is enabled.
-export function toolSetupState(tool: { enabled: boolean, configured: boolean, health: { errorCode: string | null, checkedAt: number | null } }): SetupState {
-  if (!tool.configured) return tool.enabled ? 'needsCredential' : 'notSetUp'
-  if (tool.health.errorCode) return 'failing'
-  if (tool.health.checkedAt !== null) return 'healthy'
-  return 'readyToTest'
-}
-
-export function setupStatus(name: SetupState): { word: string, tone: Tone } {
-  return setupStates[name]
-}
-
-export function describeWrites(readOnly: boolean, capable: boolean, operations: number | null): { word: string, tone: 'neutral' | 'warn' } {
-  if (readOnly) return capable ? { word: 'Read-only', tone: 'neutral' } : { word: 'Always read-only', tone: 'neutral' }
-  return { word: operations === null ? 'Writes on' : `${operations} operation${operations === 1 ? '' : 's'} on`, tone: 'warn' }
-}
+export const toolSetupState = (t: { enabled: boolean, configured: boolean, health: { errorCode: string | null, checkedAt: number | null } }): SetupState =>
+  !t.configured ? (t.enabled ? 'needsCredential' : 'notSetUp') : t.health.errorCode ? 'failing' : t.health.checkedAt !== null ? 'healthy' : 'readyToTest'
+export const setupStatus = (name: SetupState): { word: string, tone: Tone } => setupStates[name]
+export const describeWrites = (readOnly: boolean, capable: boolean, ops: number | null): { word: string, tone: 'neutral' | 'warn' } =>
+  readOnly ? { word: capable ? 'Read-only' : 'Always read-only', tone: 'neutral' } : { word: ops === null ? 'Writes on' : `${ops} operation${ops === 1 ? '' : 's'} on`, tone: 'warn' }

@@ -5,6 +5,7 @@ Contents:
 - [Set up a host](#set-up-a-host)
 - [Deploy a server with your agent](#deploy-a-server-with-your-agent)
 - [Browser administration](#browser-administration)
+- [Key Vaults](#key-vaults)
 - [Sign-in settings](#sign-in-settings)
 - [Audit screen and API](#audit-screen-and-api)
 - [Server settings and custody](#server-settings-and-custody)
@@ -124,6 +125,7 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | `/admin/settings/sign-in/:id` | Provider Setup checklist, Credential, Role rules and Settings tabs, and the Enable sign-in control. |
 | `/admin/settings/sign-in/:id/matches/:ruleId` | Who matches a role rule, from saved sign-in claims. |
 | `/device` | Approve or deny a CLI sign-in or identity confirmation code. |
+| `/admin/secret-intake` | Enter the secrets an administrator's CLI requested with `--browser-secret-intake`; see [Browser secret intake](#browser-secret-intake). |
 
 The filter fields on People, Audit and Tools require JavaScript.
 Changing a dropdown applies the current filters automatically once the fields are enabled.
@@ -329,6 +331,56 @@ New check times are shown in your browser's locale and time zone.
 For failed tests, follow the [credential diagnostic guidance](runbook.md#scripted-administrator-sessions) and the [error reference](errors.md).
 Graph tests read at most one user through `entra user list --limit 1`.
 For a new installation, follow [Graph credential setup](tool-credentials.md#microsoft-graph), verify the required permissions against your intended operations and obtain maintainer approval before enabling Graph on a running installation.
+
+### Browser secret intake
+
+`artium-axi admin` commands run with `--browser-secret-intake` print a URL and an eight-character code.
+Open the URL, sign in as the same administrator who ran the command, confirm your identity if asked, check the operation, target and requesting IP address, and submit the secrets.
+The values go directly to the server, are stored by the same routes the other administration pages use, and are never returned to the CLI.
+Never enter a secret for a code someone sent you.
+
+An intake lasts five minutes and can be submitted once.
+A rejected value keeps the intake open for up to five attempts.
+A change to the record after the command ran fails the intake and saves nothing.
+Pending intakes are held in memory, so a server restart discards them and the CLI reports that the intake expired.
+Run the command again to start a new one.
+Another user who opens the code is refused and audited.
+Creating intakes and entering codes are rate limited per IP address, and the server holds at most 50 pending intakes.
+
+### Key Vaults
+
+Artium reads tool secrets from Azure Key Vault only as an app identity: a service principal with a tenant ID, client ID and either a client secret or a certificate.
+Managed identity, workload identity, Azure CLI, browser and device code sign-in are not supported.
+
+Grant the service principal the `Key Vault Secrets User` role on each vault, as described in the [Key Vault RBAC guide](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide).
+Vault URLs must be `https://<vault>.vault.azure.net`, and the server needs outbound HTTPS to that host and to `login.microsoftonline.com`.
+
+Open **Security > Key Vaults** to add, edit, check and remove vaults, or use the setup command on the server.
+`set`, `set-default` and `remove` need the server stopped; `check` and `list` can run while it serves.
+Secrets are read from files, never from arguments.
+
+```sh
+artium-axi-server key-vault set main --url https://<vault>.vault.azure.net --tenant <tenant-id> --client <client-id> --client-secret-file /run/secrets/client_secret
+artium-axi-server key-vault set reports --url https://<vault>.vault.azure.net --tenant <tenant-id> --client <client-id> --certificate-file /run/secrets/identity.pem --certificate-password-file /run/secrets/identity_password
+artium-axi-server key-vault check main
+artium-axi-server key-vault set-default reports
+artium-axi-server key-vault list
+artium-axi-server key-vault remove reports
+```
+
+The certificate file holds one certificate and its matching RSA private key in PEM form; the password is needed only for an encrypted key.
+The first vault becomes the default, and `--default` moves it.
+`--cache-seconds` takes 0 to 300 and defaults to 300; 0 disables caching.
+Rerunning `set` with the same settings reports `unchanged`, and omitted flags keep their stored values for the same tenant, client and method.
+
+Check authenticates as the app identity and reads a probe secret that does not need to exist.
+It reports success or the cause: wrong tenant or client ID, rejected secret or certificate, missing role, blocking firewall or unreachable service.
+It confirms vault-level access, so an identity granted only on individual secrets reports denied access.
+
+Client secrets and private keys are encrypted with the master key like other credentials, so [backup, restore](runbook.md#backup-restore-and-upgrade-rollback) and [key rotation](runbook.md#offline-master-key-rotation) cover them.
+Point tool secrets at a vault with [Key Vault secret references](tool-credentials.md#azure-key-vault-secret-references).
+
+The same operations are available to scripts as `GET` and `PUT /v1/admin/key-vaults`, `DELETE /v1/admin/key-vaults/:name` and `POST /v1/admin/key-vaults/:name/check`, using a [scripted administrator session](runbook.md#scripted-administrator-sessions).
 
 ### Sign-in settings
 

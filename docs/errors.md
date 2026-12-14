@@ -36,6 +36,9 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | DEVICE_CODE_EXPIRED | artium-axi | 400 | 1 | The device request expired. | Run artium-axi login --sso to start a new request. |
 | DEVICE_DENIED | artium-axi | 403 | 1 | The device request was denied. | Start a new sign-in only if you requested it. |
 | DEVICE_POLL_LIMITED | artium-axi | 429 | 1 | The device request was polled too quickly. | Wait for the requested polling interval before polling again. |
+| INTAKE_CODE_INVALID | artium-axi | 400 | 1 | The secret intake code is invalid or was already used. | Start a new intake from your CLI. |
+| INTAKE_CODE_EXPIRED | artium-axi | 400 | 1 | The secret intake request expired. | Start a new intake from your CLI. |
+| INTAKE_POLL_LIMITED | artium-axi | 429 | 1 | The secret intake was polled too quickly. | Wait for the requested polling interval before polling again. |
 | AUTH_RATE_LIMITED | artium-axi | 429 | 1 | The authentication attempt limit was reached. | Wait 15 minutes before trying again. |
 | ACCOUNT_LOCKED | artium-axi | 429 | 1 | The account is temporarily locked. | Wait 15 minutes or ask an administrator to unlock the account. |
 | REAUTH_REQUIRED | artium-axi | 401 | 1 | Recent identity confirmation is required. | In the browser, confirm at /reauth using Microsoft for SSO or your local password. Local CLI users confirm their password through /v1/auth/reauth. |
@@ -98,4 +101,5 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | TOO_MANY_CALLS | artium-axi | 429 | 1 | The concurrent call limit was reached. | Wait for an active call to finish. |
 | RUNNER_CLOSED | artium-axi | 503 | 1 | The runner is shutting down. | Wait for the server to become available. |
 | TEMP_UNAVAILABLE | artium-axi | 503 | 1 | The private call inputs could not be created. | Check temporary storage capacity and permissions. |
+| KEY_VAULT_FAILED | artium-axi | 502 | 1 | The Key Vault secret could not be read. | Run the Key Vault check for the named vault, then verify the secret name and the Key Vault Secrets User role. |
 | INTERNAL_ERROR | artium-axi | 500 | 1 | The server could not complete the request. | Contact the administrator with the request ID. |

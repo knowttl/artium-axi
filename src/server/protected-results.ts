@@ -6,34 +6,21 @@ import { protectedResultLimits } from './config.js'
 export interface ResultScope { userId: string, credential: CredentialReference, operation: string, familyId?: string, familyOnly?: boolean, delegated?: boolean, trustRevision?: string }
 type ResultOwner = Pick<ResultScope, 'userId' | 'operation' | 'familyId' | 'familyOnly'> & { tool: CredentialReference['tool'] }
 
-// Confidential bytes stay in bounded process memory and require current access on retrieval.
 export class ProtectedResults {
   private readonly entries = new Map<string, { scope: ResultScope, bytes?: Buffer, expires: number, timer: NodeJS.Timeout }>()
-
-  private remove(id: string): void {
-    const entry = this.entries.get(id)
-    if (entry) {
-      clearTimeout(entry.timer)
-      entry.bytes = undefined
-      this.entries.delete(id)
-    }
-  }
-
-  clear(): void { for (const id of this.entries.keys()) this.remove(id) }
-
-  invalidate(refused: (scope: ResultScope) => boolean): void {
-    for (const [id, entry] of this.entries) if (refused(entry.scope)) this.remove(id)
-  }
+  private remove(id: string) { const e = this.entries.get(id); if (e) { clearTimeout(e.timer); e.bytes = undefined; this.entries.delete(id) } }
+  clear() { for (const id of this.entries.keys()) this.remove(id) }
+  invalidate(refused: (scope: ResultScope) => boolean) { for (const [id, e] of this.entries) if (refused(e.scope)) this.remove(id) }
 
   reserve(scope: ResultScope) {
-    for (const [id, entry] of this.entries) if (entry.expires <= Date.now()) this.remove(id)
-    if (this.entries.size >= protectedResultLimits.total || [...this.entries.values()].filter(entry => entry.scope.userId === scope.userId).length >= protectedResultLimits.perUser) {
-      throw new ArtiumError('TOO_MANY_CALLS')
-    }
-    if (scope.delegated && [...this.entries.values()].filter(entry => entry.scope.userId === scope.userId && entry.scope.delegated).length >= 2) throw new ArtiumError('TOO_MANY_CALLS')
+    const now = Date.now()
+    for (const [id, e] of this.entries) if (e.expires <= now) this.remove(id)
+    const vals = [...this.entries.values()]
+    if (this.entries.size >= protectedResultLimits.total || vals.filter(e => e.scope.userId === scope.userId).length >= protectedResultLimits.perUser
+      || scope.delegated && vals.filter(e => e.scope.userId === scope.userId && e.scope.delegated).length >= 2) throw new ArtiumError('TOO_MANY_CALLS')
     const id = randomUUID()
     const entry: { scope: ResultScope, bytes?: Buffer, expires: number, timer: NodeJS.Timeout } = {
-      scope: { ...scope, credential: { ...scope.credential } }, expires: Date.now() + protectedResultLimits.lifetimeMs,
+      scope: { ...scope, credential: { ...scope.credential } }, expires: now + protectedResultLimits.lifetimeMs,
       timer: setTimeout(() => this.remove(id), protectedResultLimits.lifetimeMs).unref(),
     }
     this.entries.set(id, entry)
@@ -50,28 +37,21 @@ export class ProtectedResults {
   }
 
   private owned(id: string, owner: ResultOwner) {
-    const entry = this.entries.get(id)
-    if (entry && entry.expires <= Date.now()) this.remove(id)
-    if (!entry?.bytes || entry.expires <= Date.now() || entry.scope.userId !== owner.userId
-      || owner.familyOnly && entry.scope.familyId !== owner.familyId
-      || entry.scope.familyId !== undefined && entry.scope.familyId !== owner.familyId
-      || entry.scope.operation !== owner.operation || entry.scope.credential.tool !== owner.tool) throw new ArtiumError('NOT_FOUND')
-    return entry
+    const e = this.entries.get(id)
+    if (e && e.expires <= Date.now()) this.remove(id)
+    if (!e?.bytes || e.expires <= Date.now() || e.scope.userId !== owner.userId
+      || owner.familyOnly && e.scope.familyId !== owner.familyId || e.scope.familyId !== undefined && e.scope.familyId !== owner.familyId
+      || e.scope.operation !== owner.operation || e.scope.credential.tool !== owner.tool) throw new ArtiumError('NOT_FOUND')
+    return e
   }
 
-  credential(id: string, owner: ResultOwner): CredentialReference {
-    return { ...this.owned(id, owner).scope.credential }
-  }
+  credential(id: string, owner: ResultOwner): CredentialReference { return { ...this.owned(id, owner).scope.credential } }
 
   take(id: string, scope: ResultScope, beforeTake?: () => void): Buffer {
-    const entry = this.owned(id, { ...scope, tool: scope.credential.tool })
-    if (entry.scope.trustRevision !== undefined && entry.scope.trustRevision !== scope.trustRevision
-      || entry.scope.credential.id !== scope.credential.id || entry.scope.credential.revision !== scope.credential.revision) {
-      throw new ArtiumError('NOT_FOUND')
-    }
-    const bytes = entry.bytes!
-    beforeTake?.()
-    this.remove(id)
-    return bytes
+    const e = this.owned(id, { ...scope, tool: scope.credential.tool })
+    if (e.scope.trustRevision !== undefined && e.scope.trustRevision !== scope.trustRevision
+      || e.scope.credential.id !== scope.credential.id || e.scope.credential.revision !== scope.credential.revision) throw new ArtiumError('NOT_FOUND')
+    const bytes = e.bytes!
+    beforeTake?.(); this.remove(id); return bytes
   }
 }

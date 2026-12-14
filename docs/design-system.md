@@ -123,19 +123,14 @@ Open each archive's `README.txt` for the revisions, stylesheet checksums, captur
 - [Cards CSS parity archive](cards-css-parity.zip)
 - [Dialogs CSS parity archive](dialogs-css-parity.zip)
 
-## Open follow-up
+## Browser support
 
-[Issue 591](https://github.com/knowttl/artium-axi/issues/591) tracks what the final extraction review left open.
-The decision that affects the stylesheets is the `light-dark()` browser floor.
-The palette pairs in `tokens.css` require `light-dark()` support in addition to `color-scheme`.
-The fixed values `--danger-fg` and `--transparent` work without `light-dark()`.
-In a browser without `light-dark()` support, untyped custom properties such as `--bg` retain the function tokens, so a `var()` fallback value is never selected for those properties.
-Declarations that consume those tokens, such as `background: var(--bg)` in `base.css`, become invalid at computed-value time.
-Affected declarations include the page background and focus outline in `base.css`, the header surface in `frame.css`, input borders in `forms.css`, row focus in `tables.css`, the card surface in `cards.css`, and the scrim, dialog, backdrop and sign-in surface in `dialogs.css`.
-The repository states no browser floor.
-The issue asks whether to revert to plain colours per theme, with two palette definitions, or to keep `light-dark()` and document the minimum browser versions.
-The issue also asks to tighten the bundle tests.
-The current link checks cover the presence of `astryx.css` and the absence of `style.css` in sampled responses, with stylesheet counts and bundle order outside that coverage.
+The minimum browser versions for the admin palette are Chrome 123, Edge 123, Firefox 120 and Safari 17.5.
+These are the first versions of those browsers to support CSS `light-dark()` for colours.
+See the [browser compatibility table for `light-dark()`](https://web-platform-dx.github.io/web-features-explorer/features/light-dark/).
+In older browsers, declarations that consume unsupported palette values, such as `background: var(--bg)`, become invalid at computed-value time.
+Those declarations use the property's inherited or initial value.
+The fixed values `--danger-fg` and `--transparent` still apply.
 
 ## Render seam
 
@@ -319,7 +314,7 @@ The guide receives text and `code` fragments rather than markup strings.
 The token card keeps the create form that `ActionForm` posts to `/v1/account/tokens`, the React one-time dialog `#created-token` ([`CreatedTokenDialog`](../src/views/created-token.tsx)), and the person's own token list with a Revoke form per token.
 The create form's `bodyFrom` builds the scope from the named tool, instance and command checkboxes and turns the duration or the chosen date into `expiresAt`, and `readOnly` and `reusable` are `data-type` booleans.
 The token value reaches the browser only in the response to the create request.
-`submitForm` emits it with the `artium-created-token` event and the dialog writes it directly into its read-only field, keeping the value out of the markup, hydration data and React state.
+The create form's success handler passes the token directly to its dialog, which writes it into its read-only field, keeping the value out of the markup, hydration data and React state.
 The dismissal handler clears the field before reloading the Account page, and the `pagehide` handler clears it on navigation away.
 The Sessions table sits in a `session-list` container and turns into stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every column and the Revoke action stay visible beside the sidebar.
 

@@ -1,8 +1,6 @@
 import { deepStrictEqual } from 'node:assert'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createElement } from 'react'
-import { renderToString } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { CredentialProfile, loadCredentialProfile } from '../src/server/adapters/credential-profile.js'
 import { CredentialEditor } from '../src/views/credential-editor.js'
@@ -60,7 +58,7 @@ test('the schema guard rejects a seeded unregistered TLS field in a configured p
 test.each(toolSchema.options)('%s explains supported certificate identity settings', tool => {
   const published = profiles.find(([name]) => name === tool)
   const profile = editorProfile(tool, published ? new CredentialProfile(published[1], tool) : undefined)
-  const html = renderToString(createElement(CredentialEditor, credentialEditor(tool, profile, {}, false)))
+  const html = CredentialEditor(credentialEditor(tool, profile, {}, false))
   if (tool === 'ssh-axi') { expect(html).not.toContain('Certificate verification'); return }
   const settings = { connectAddress: tool === 'unifi-axi' ? 'tls.connectAddress' : undefined,
     serverName: ['technitium-axi', 'kubernetes-axi'].includes(tool) ? 'tlsServerName' : undefined }
@@ -81,7 +79,7 @@ test.each([
 ] as const)('%s displays saved trust and offers supported replacement', (tool, metadata, certificate, fingerprint, entry, hidden) => {
   const published = profiles.find(([name]) => name === tool)
   const profile = editorProfile(tool, published ? new CredentialProfile(published[1], tool) : undefined)
-  const html = renderToString(createElement(CredentialEditor, credentialEditor(tool, profile, metadata, true)))
+  const html = CredentialEditor(credentialEditor(tool, profile, metadata, true))
   expect(html).toContain(`<pre>${certificate}</pre>`)
   if (fingerprint) expect(html).toContain(`<pre>${fingerprint}</pre>`)
   if (entry) expect(html).toContain(`data-profile-field="${entry}"`)
@@ -155,7 +153,7 @@ test.each(toolSchema.options.filter(tool => tool !== 'ssh-axi'))('%s editor mode
   expect(editor.controls.filter(control => control.secret).map(control => [control.name, control.kind, control.value])).toEqual(offered.map(name => [name, 'textarea', '']))
   for (const name of secrets) {
     expect(JSON.stringify(editor)).not.toContain(`CANARY-${tool}-${name}-END`)
-    expect(renderToString(createElement(CredentialEditor, editor))).not.toContain(`CANARY-${tool}-${name}-END`)
+    expect(CredentialEditor(editor)).not.toContain(`CANARY-${tool}-${name}-END`)
   }
 })
 
@@ -172,13 +170,13 @@ test.each([
   ['a saved secret credential with an unchanged identity', { auth: 'secret', tenantId: 'tenant-a' }, true, { clientSecret: 'shown-optional', privateKey: 'hidden-optional' }],
   ['a saved certificate credential', { auth: 'certificate', tenantId: 'tenant-a' }, true, { clientSecret: 'hidden-optional', privateKey: 'shown-optional' }],
 ] as const)('the editor renders %s with the fields its schema allows and requires', (_name, metadata, configured, expected) => {
-  const html = renderToString(createElement(CredentialEditor, credentialEditor(undefined, applicationProfile, metadata, configured)))
+  const html = CredentialEditor(credentialEditor(undefined, applicationProfile, metadata, configured))
   const rendered = Object.fromEntries(['clientSecret', 'privateKey'].map(name => {
     const wrapper = new RegExp(`<div data-credential-field="${name}"[^>]*>`).exec(html)![0]
     const field = new RegExp(`<textarea[^>]*data-profile-field="${name}"[^>]*>`).exec(html)![0]
-    return [name, `${wrapper.includes(' hidden=""') ? 'hidden' : 'shown'}-${field.includes(' required=""') ? 'required' : 'optional'}`]
+    return [name, `${/\bhidden\b/.test(wrapper) ? 'hidden' : 'shown'}-${/\brequired\b/.test(field) ? 'required' : 'optional'}`]
   }))
   const forbiddenFields = Object.entries(expected).filter(([, state]) => state.startsWith('hidden')).map(([name]) => name)
   expect(rendered).toEqual(expected)
-  for (const name of forbiddenFields) expect(new RegExp(`<textarea[^>]*data-profile-field="${name}"[^>]*disabled=""`).test(html)).toBe(true)
+  for (const name of forbiddenFields) expect(new RegExp(`<textarea[^>]*data-profile-field="${name}"[^>]*\\bdisabled\\b`).test(html)).toBe(true)
 })

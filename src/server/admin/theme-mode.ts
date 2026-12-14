@@ -5,20 +5,13 @@ import { ArtiumError } from '../../shared/errors.js'
 import { themeModes } from '../../views/theme-switch.js'
 
 const themeModeSchema = z.enum(themeModes)
-
 export const themeCookie = 'artium-theme'
-const themeCookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax', maxAge: 365 * 24 * 60 * 60 } as const
-const sameOriginPath = /^\/(?![/\\])[^\u0000-\u001f\u007f]*$/
-
-export function readThemeMode(request: FastifyRequest) {
-  return themeModeSchema.catch('system').parse(request.cookies?.[themeCookie])
-}
-
+const cookieOpts = { path: '/', secure: true, httpOnly: true, sameSite: 'lax', maxAge: 365 * 24 * 60 * 60 } as const
+export const readThemeMode = (req: FastifyRequest) => themeModeSchema.catch('system').parse(req.cookies?.[themeCookie])
 export function registerThemeRoute(shell: BrowserShell): void {
-  const { app } = shell
-  app.post('/theme', async (request, reply) => {
-    const input = z.object({ theme: themeModeSchema, next: z.string().regex(sameOriginPath).catch('/') }).safeParse(request.body)
+  shell.app.post('/theme', async (req, reply) => {
+    const input = z.object({ theme: themeModeSchema, next: z.string().regex(/^\/(?![/\\])[^\u0000-\u001f\u007f]*$/).catch('/') }).safeParse(req.body)
     if (!input.success) throw new ArtiumError('INVALID_INPUT')
-    return reply.setCookie(themeCookie, input.data.theme, themeCookieOptions).redirect(input.data.next, 303)
+    return reply.setCookie(themeCookie, input.data.theme, cookieOpts).redirect(input.data.next, 303)
   })
 }

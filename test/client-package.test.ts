@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createServer } from 'node:http'
@@ -284,4 +284,15 @@ test('OpenCode reports a missing relocated executable as unavailable context', a
   expect(await run(['setup', '--host', 'opencode', '--hook'], env, relocated)).toMatchObject({ code: 0 })
   rmSync(relocated)
   expect(await ambient('opencode', env)).toBe('artium: unavailable\nreason: CLIENT_START_FAILED\nnote: Current tool access could not be verified.\nnext: artium-axi doctor\n')
+})
+
+test('single-file CLI bundle stays within 1.3 MiB and avoids top-level network/readline/child_process imports', () => {
+  const maxBytes = Math.floor(1.3 * 1024 * 1024)
+  const forbiddenImport = /^import\s+(?:[^;]*?\bfrom\s+)?["']node:(?:http|https|tls|readline|child_process)["']/gm
+  const bundle = copyClientInput('bundle', join(directory, 'guardrail-artium-axi.mjs'))
+  const targets = existsSync('dist/cli/artium-axi.mjs') ? [bundle, 'dist/cli/artium-axi.mjs'] : [bundle]
+  for (const target of targets) {
+    expect(statSync(target).size).toBeLessThanOrEqual(maxBytes)
+    expect(read(target).match(forbiddenImport) ?? []).toEqual([])
+  }
 })

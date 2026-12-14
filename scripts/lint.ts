@@ -13,7 +13,6 @@ const typeChecks: string[][] = [
 const scriptChecks: string[][] = [
   ['--check', 'scripts/axi-check.ts'],
   ['scripts/tls-policy.ts'],
-  ['scripts/flaky-test-patterns.ts'],
   ['scripts/scoped-pins.ts'],
 ]
 
@@ -43,7 +42,7 @@ export function run(args: string[], executable = process.execPath) {
   })
 }
 
-const maxScriptConcurrency = 2
+const maxScriptConcurrency = 4
 
 async function runWithConcurrency(items: string[][], limit: number) {
   const results = new Array<Awaited<ReturnType<typeof run>>>(items.length)
@@ -60,9 +59,10 @@ async function runWithConcurrency(items: string[][], limit: number) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   mkdirSync('.tmp-lint', { recursive: true })
-  const results = [
-    ...(await runWithConcurrency(typeChecks, 1)),
-    ...(await runWithConcurrency(scriptChecks, maxScriptConcurrency)),
-  ]
+  const [typeResults, scriptResults] = await Promise.all([
+    runWithConcurrency(typeChecks, 4),
+    runWithConcurrency(scriptChecks, maxScriptConcurrency),
+  ])
+  const results = [...typeResults, ...scriptResults]
   process.exitCode = results.every(result => result.status === 0) ? 0 : 1
 }

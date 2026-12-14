@@ -9,13 +9,10 @@ export async function proxmoxPrivateResult(createClient: () => Client, supplied:
   const { json, args, help } = resolveProxmoxResult(supplied)
   if (help) {
     output((json ? JSON.stringify : encode)({ usage: 'artium-axi proxmox-axi result take <operation> <id>',
-      help: ['Set PROXMOX_AXI_RESULT_FD to an inherited private writable pipe descriptor of at least 5.',
-        'Retrieve once within five minutes using the same caller, sign-in family, operation, credential and trust binding.',
-        'The destination is checked before consumption. Framed protected bytes never enter routine output or files; interrupted delivery is not retried.'] }) + '\n')
+      help: ['Set PROXMOX_AXI_RESULT_FD to an inherited private writable pipe descriptor of at least 5.', 'Retrieve once within five minutes using the same caller, sign-in family, operation, credential and trust binding.', 'The destination is checked before consumption. Framed protected bytes never enter routine output or files; interrupted delivery is not retried.'] }) + '\n')
     return true
   }
-  await deliverPrivateResult(createClient, { tool: 'proxmox-axi', operation: args[2], id: args[3],
-    fd: process.env.PROXMOX_AXI_RESULT_FD, json,
-    ...(inventory.streamCommands.some(route => route.operationId === args[2] && /\/(spiceproxy|spiceshell)$/.test(route.path)) ? { maxBytes: 4 * 1024 * 1024 } : {}) }, output)
+  await deliverPrivateResult(createClient, { tool: 'proxmox-axi', operation: args[2], id: args[3], fd: process.env.PROXMOX_AXI_RESULT_FD, json,
+    ...(inventory.streamCommands.some(r => r.operationId === args[2] && /\/(spiceproxy|spiceshell)$/.test(r.path)) ? { maxBytes: 4 * 1024 * 1024 } : {}) }, output)
   return true
 }

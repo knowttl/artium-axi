@@ -7,6 +7,7 @@ rmSync(directory, { recursive: true, force: true })
 mkdirSync(`${directory}/bin`, { recursive: true })
 execFileSync(process.execPath, ['scripts/build-cli.mjs', `${directory}/bin/artium-axi.mjs`], { stdio: 'inherit' })
 chmodSync(`${directory}/bin/artium-axi.mjs`, 0o755)
+cpSync('skill/artium-axi-admin', `${directory}/skill/artium-axi-admin`, { recursive: true })
 cpSync('skill/artium-axi', `${directory}/skill/artium-axi`, { recursive: true })
 for (const file of ['README.md', 'LICENSE']) copyFileSync(file, `${directory}/${file}`)
 writeFileSync(`${directory}/package.json`, JSON.stringify({
@@ -14,7 +15,7 @@ writeFileSync(`${directory}/package.json`, JSON.stringify({
   description: 'Client CLI and embedded skill for the Artium managed tools server.',
   license: metadata.license, type: 'module', engines: metadata.engines,
   bin: { 'artium-axi': 'bin/artium-axi.mjs' },
-  files: ['bin/artium-axi.mjs', 'skill/artium-axi/SKILL.md', 'README.md', 'LICENSE', 'NOTICE'],
+  files: ['bin/artium-axi.mjs', 'bin/admin.mjs', 'bin/account.mjs', 'skill/artium-axi/SKILL.md', 'skill/artium-axi-admin/SKILL.md', 'README.md', 'LICENSE', 'NOTICE'],
   repository: { type: 'git', url: 'git+https://github.com/knowttl/artium-axi.git' },
   publishConfig: { access: 'public' },
 }, null, 2) + '\n')

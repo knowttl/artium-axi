@@ -9,11 +9,11 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi` | Show identity and available tools, with roles for full sessions or a delegation label for delegated sessions. |
 | `artium-axi --help [<command>]` | Show client or tool-entry help; delegated home, tool and download discovery require authentication. |
 | `artium-axi --version`, `-v`, `-V` | Print only the client package version without configuration or sign-in. |
-| `artium-axi login --username <username> [--password-stdin]` | Sign in with a local account using protected password input. |
+| `artium-axi login --username <username> [--password-stdin | --password-file <path>]` | Sign in with a local account using protected password input. |
 | `artium-axi login --sso` | Sign in through browser approval of the terminal code. |
 | `artium-axi login --token-stdin` | Exchange a delegated token using protected stdin. |
 | `artium-axi token create\|list\|revoke` | Manage delegated tokens. See [delegated tokens](client-reference.md#delegated-tokens) and [capability boundaries](safety.md#delegated-sessions). |
-| `artium-axi passwd [--password-stdin]` | Change the account password, then sign in again. |
+| `artium-axi passwd [--password-stdin | --password-file <path>]` | Change the account password, then sign in again. |
 | `artium-axi logout` | Remove local tokens and attempt server-session revocation. |
 | `artium-axi whoami` | Show identity, session expiry and server, with roles for full sessions or a delegation label for delegated sessions. |
 | `artium-axi tools` | List granted enabled tools with status, pinned versions and the number of instances you can use. |
@@ -500,3 +500,14 @@ Select a transport with `exec <host> --connection <id> --command <text> --confir
 `connection close <id>` closes an idle transport; active work additionally requires `--confirm`.
 Connections never reconnect automatically, and commands without `--connection` retain one-shot execution.
 See the [connection capability boundary](safety.md#ssh-reads) for idle-timeout bounds, expiry and capacity limits.
+
+## Administration and account sessions
+
+Use `artium-axi admin --help` and each subcommand's help for required arguments and flags.
+Administrator groups include `overview`, `reauth`, `users` (list, show, create, update, roles, unlock, reset-password, archive, sessions, revoke-session, revoke-sessions), `roles` (list, show, members, create, rename, delete, tools, instances, raw-api, writes), `tools` (list, show, schema, enable, disable, settings, write-access, user-grants, raw-api, raw-api-routes, test), and `instances` (list, show, create, update, credential, delete, test, awx-origin, gh-connect).
+The remaining groups are `certs` (list, inspect, trust, use-name, remove), `sso providers` (list, schema, create, update, credential, enable, disable), `sso rules` (list, create, update, delete, matches), `sso invitations` (list, create, resend, revoke), `tokens` (settings, list, revoke, revoke-all), `ssh hosts` and `ssh credentials` (list, save, delete), `ssh bindings save`, `ssh grants save`, `ssh audit` (list, export), and `audit` (list, export).
+`instances create` and `credential`, `sso providers credential`, `ssh credentials save`, and `users create` and `reset-password` accept `--browser-secret-intake`, which collects their secrets on the server's [one-time browser page](admin-guide.md#browser-secret-intake).
+The command prints `open:` and `code:` on stderr, waits for the submission and never receives the secret.
+It cannot be combined with another secret source, and `--dry-run` creates no intake.
+The `account sessions list`, `account sessions revoke` and `account sessions revoke-all` commands manage your own sessions.
+Administrators receive the bundled admin skill during setup, which describes safe secret intake and clearing reauthentication after each task.

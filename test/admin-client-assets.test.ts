@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -82,7 +82,7 @@ test('the served Astryx stylesheet declares the documented theme tokens', async 
   }
 })
 
-test('the build entry point works in a path containing spaces', () => {
+test('the build entry point supports paths with spaces and preserves the published font directory on rebuild', () => {
   const root = mkdtempSync(join(process.cwd(), '.tmp-admin client-'))
   try {
     mkdirSync(join(root, 'scripts'))
@@ -99,6 +99,15 @@ test('the build entry point works in a path containing spaces', () => {
       readFileSync('src/server/admin/client/astryx.css', 'utf8'))
     expect(readFileSync(join(root, 'src/server/admin/client/hydrate.js'), 'utf8')).toBe(
       readFileSync('src/server/admin/client/hydrate.js', 'utf8'))
+
+    const fonts = join(root, 'src/server/admin/client/fonts')
+    const published = openSync(fonts, 'r')
+    try {
+      execFileSync(process.execPath, [join(root, 'scripts/build-admin-client.mjs')], { cwd: root })
+      expect(statSync(fonts).ino, 'rebuilding must not remove the published font directory').toBe(fstatSync(published).ino)
+    } finally {
+      closeSync(published)
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

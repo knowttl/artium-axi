@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { PassThrough } from 'node:stream'
 import { pathToFileURL } from 'node:url'
-import { inject } from 'vitest'
+import { ensureClientInput } from './client-inputs.js'
 
 export interface InProcessCliOptions {
   env: NodeJS.ProcessEnv
@@ -139,7 +139,8 @@ export function executeInProcessCli(
 }
 
 export function runInProcessCli(args: string[], options: InProcessCliOptions): Promise<InProcessCliResult> {
-  const { commands, bundle } = inject('clientInputs')
+  const commands = ensureClientInput('commands')
+  const bundle = ensureClientInput('bundle')
   return executeInProcessCli(commands, bundle, args, options)
 }
 
