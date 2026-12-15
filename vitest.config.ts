@@ -1,5 +1,6 @@
 import { availableParallelism } from 'node:os'
 import { configDefaults, defineConfig } from 'vitest/config'
+import { ZeroSkipReporter } from './test/fixtures/zero-skip-reporter.js'
 
 export function resolveMaxWorkers(cores = availableParallelism(), override?: string) {
   if (override !== undefined && override.trim() !== '') {
@@ -12,9 +13,15 @@ export function resolveMaxWorkers(cores = availableParallelism(), override?: str
   return Math.min(8, Math.max(1, cores))
 }
 
+export const strictTestOptions = { allowOnly: false, reporters: ['default', new ZeroSkipReporter()] }
+
+// Windows-only suites are left out elsewhere because a skip would fail the zero-skip guard.
+export const windowsOnlyTests = process.platform === 'win32' ? [] : ['src/**/*.windows.test.ts']
+
 export default defineConfig({
   test: {
     environment: 'node',
+    ...strictTestOptions,
     maxWorkers: resolveMaxWorkers(availableParallelism(), process.env.ARTIUM_AXI_VITEST_MAX_WORKERS),
     // Real password hashing and child processes need headroom under concurrent load.
     testTimeout: 30_000,
@@ -22,7 +29,7 @@ export default defineConfig({
     globalSetup: ['test/fixtures/fixture-environment-setup.ts'],
     projects: [
       { extends: true, test: { name: 'unit', include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-        exclude: [...configDefaults.exclude, 'test/integration/**', 'test/browser/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'] } },
+        exclude: [...configDefaults.exclude, ...windowsOnlyTests, 'test/integration/**', 'test/browser/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'] } },
       { extends: true, test: { name: 'integration', include: ['test/integration/**/*.test.ts'],
         setupFiles: ['test/fixtures/integration-setup.ts'] } },
     ],

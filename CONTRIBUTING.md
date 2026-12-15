@@ -42,18 +42,8 @@ pnpm test:gate
 Run `pnpm lint` when checking types or lint rules directly during iteration.
 `pnpm test:full` includes lint and type checking.
 
-`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects one at a time followed by the script checks with at most 2 checks running concurrently and prints each check's duration; a failed check prints its diagnostics.
-`pnpm lint` runs `scripts/flaky-test-patterns.ts` on `*.test.ts` files under `src/` and `test/` and on `.ts` and `.mjs` files directly under `test/browser/`.
-With a baseline, findings on added or changed lines fail lint.
-The check covers the whole file for non-ignored untracked tests and for files renamed into scope.
-Standalone lint defaults to the unique merge base of `HEAD` and `origin/main`.
-When no baseline is available, the checker scans all tracked and non-ignored untracked test files in scope and reports findings without failing lint.
-
-The checker flags `waitForTimeout`, waits resolved by a real `setTimeout` (including imports from `node:timers/promises`), and call-count assertions such as checks on the length of `mock.calls`.
-It detects direct awaits and timer promises returned by tests, hooks and supported `page.eval` callbacks, including in statically resolved browser script fragments.
-Use an observable readiness signal and assert the outcome.
-Use failure deadlines to bound event-driven waits, or use fake timers that remain active for the timer being awaited.
-For a single-line output contract, use `toHaveBeenCalledExactlyOnceWith` on a spy of `process.stdout.write` or `process.stderr.write` with a newline-terminated string literal or a template using single-argument `JSON.stringify` interpolations.
+`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the three script checks concurrently and prints each check's duration.
+A failed check prints its diagnostics.
 
 `pnpm check` verifies generated references, types, inventory and schema freshness, the test suite, compilation and the AXI/distribution checklist (`pnpm test:axi`, or `node scripts/axi-check.ts`).
 It does not run container acceptance or the private hygiene check.
@@ -68,51 +58,68 @@ For web UI changes, follow the [design system](docs/design-system.md#changing-th
 Coordinate overlapping upstream pin or generated-inventory changes while an approved change awaits merge, and refresh the base before expensive validation where practical.
 Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already validating the PR head.
 
-`scripts/test-gate.ts` compares the working tree, staged changes and untracked inputs with the unique merge base of `HEAD` and `origin/main`.
-Use `pnpm test:gate --base <commit>` only with a known ancestor when the default base is unavailable.
-`pnpm test:gate --plan` prints the gate plan, commands, reasons, base, head and SHA-256 of repository input bytes and the Node version without executing checks.
-`pnpm test:gate` runs the fast merge suite, including checks for errors, upstream inventories, the headless schema, TLS policy, flaky test patterns and scoped package pins.
-Changes or deletions of `docs/awx-parity-matrix.md` also run `scripts/awx-parity.mjs`.
-The gate passes its selected baseline to the flaky test checker.
-`pnpm test:selective` runs the same complete fast gate.
-The gate runs one stage at a time and caps Vitest at two workers, preserving capacity for other work on the host.
-Every invocation runs its checks with fresh results and proceeds without taking the host-wide lock.
-The fast Vitest config uses local test certificates and skips the packaged client, admin asset and server bundle build fixtures.
+`scripts/test-gate.ts` runs each check once, in order, and stops at the first failure.
+Every invocation runs fresh and takes no host lock.
+`pnpm test:gate --plan` prints the mode, the Node version and the commands without executing them.
+`--base` and `--fresh` are accepted for compatibility and have no effect.
+
+`pnpm test:gate` (`--fast`) runs, in order:
+
+1. `scripts/errors-reference.ts`, which checks the generated error reference.
+2. `scripts/tls-policy.ts`.
+3. `scripts/scoped-pins.ts`.
+4. The fast Vitest set from `vitest.gate.config.ts`.
+
+The fast Vitest set covers the unit tests under `src/` and `test/`.
+It leaves out the integration tests, the browser journeys and the two package installation tests.
+`pnpm test:selective` is an alias for `pnpm test:gate`.
+The merge suite includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
+
+### No skipped or focused tests
+
+Every Vitest config sets `allowOnly: false`, so a `.only` fails the run.
+A reporter (`test/fixtures/zero-skip-reporter.ts`) also fails the run with a non-zero exit when any test is skipped, pending or todo, including a skip decided at run time.
+Run or delete such tests instead of leaving them behind.
+A run filtered by test name (`-t` or `--testNamePattern`) is exempt, because Vitest reports every filtered-out test as skipped.
+Files named `*.windows.test.ts` are excluded from Vitest outside Windows, so a clean Linux run reports zero skips.
+The `node:test` stages are not covered by this guard.
 
 ### On-demand full suite
 
-Run `pnpm test:full` for the fast Vitest suite plus lint and type checking, package installation, the CLI distribution checklist, three real browser journeys and container readiness.
+Run `pnpm test:full` for the complete local verification.
+It runs these stages in order and stops at the first failure:
+
+1. Generated reference, AWX parity, upstream inventory and headless schema checks.
+2. `pnpm lint`, which type checks the four projects.
+3. `pnpm test:node-extra` for the host updater and key-vault memory tests.
+4. `vitest run`, the whole default set including the integration tests.
+5. `pnpm test:packages` for the packaged client and npm package installation.
+6. `pnpm test:browser`, which builds and then drives the real admin browser journeys.
+7. `pnpm test:axi` for the AXI and distribution checklist.
+8. The container smoke (`scripts/container-smoke.mjs`).
+
 The browser signs in with a local password, changes the token policy through confirmation and runs a synthetic tool through the connection check.
+Install the browser driver used by `test/browser/harness.mjs` before running the suite.
+
 The container smoke boots the compiled server in the pinned Node image without external network access and checks readiness against a new SQLite database.
-Install the browser driver used by `test/browser/harness.mjs` and cache the pinned Node base image from the Dockerfile before running the suite.
-Stages and browser tests run serially, and each Vitest invocation is capped at two workers.
+It runs with `--pull=never`, so pull the pinned image first and repeat the pull whenever the Dockerfile pin changes:
 
-The full suite uses a per-user host lock and exits with status 1 if the lock wait reaches 300 seconds.
-Set `ARTIUM_AXI_TEST_LOCK_TIMEOUT_SECONDS` to a non-negative number of seconds to change the wait.
-The timeout diagnostic includes the holder PID and command when the holder is still visible.
-Time spent waiting for a busy host is additional to the measured suite runtime.
-`pnpm test:gate` remains lock-free.
+```sh
+docker pull "$(sed -n 's/^FROM \(\S*\) AS builder$/\1/p' Dockerfile)"
+```
 
-Run `pnpm test` for the remaining extended unit and integration coverage, or pass a file to `pnpm exec vitest run <file>` for a specific contract.
+The smoke checks for the image before starting and fails within seconds, printing the `docker pull` command, when the image is absent.
+
+Vitest runs with at most 8 workers.
+Set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to change the cap.
+Stages run serially.
+A clean run took about four minutes on a 12-core host.
+`pnpm test:gate` is much shorter and is the required check for each PR head.
+
+Run `pnpm test` for the default Vitest set alone, or pass a file to `pnpm exec vitest run <file>` for a specific contract.
+`pnpm test:full` already includes the default set.
 The release image and native runtime probes still run through `pnpm test:containers`.
-The focused runtime trades early detection of regressions in those extended paths for a shorter feedback loop.
-The merge suite includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
 The private hygiene requirements still apply.
-
-### Runtime measurements
-
-One baseline and one candidate run of each command were measured on the same host with at most two Vitest workers and one browser test running at a time.
-
-| Command | Baseline wall time and exit | Candidate wall time and exit | Coverage |
-| --- | --- | --- | --- |
-| `pnpm test:gate` | 47.00 s, exit 0 | 96.65 s, exit 0 | 3,567 passed and 1 skipped before. 3,959 passed and 1 skipped after. |
-| `pnpm test:full` | 304.72 s, exit 124 at the measurement cutoff | 267.60 s, exit 0 | The baseline was still running default Vitest. The candidate passed 3,985 Vitest tests, 3 browser tests, 1 container test and 10 distribution checks. |
-
-The baseline inventory was 14,514 default Vitest cases, 24 package tests, 210 browser cases, 10 distribution checks and 37 container commands including setup and image builds.
-The baseline did not reach a final test count within the measurement window. [Baseline inventory in PR #686](https://github.com/knowttl/artium-axi/pull/686)
-
-The held-lock regression exceeded its two-second failure deadline before the fix.
-With the fix, a second run exits 1 after a 0.2-second lock wait and identifies the gate process or external `flock` holder.
 
 ### Removed coverage and accepted risk
 

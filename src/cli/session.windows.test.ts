@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { SessionStore } from './session.js'
 
-test.skipIf(process.platform !== 'win32')('security PowerShell 5.1 persists sessions with protected directory and file ACLs', () => {
+test('security PowerShell 5.1 persists sessions with protected directory and file ACLs', () => {
   const directory = mkdtempSync(join(process.cwd(), 'artium-session-'))
   try {
     const store = new SessionStore('https://server.test', join(directory, "synthetic ' session", 'session.json'))
