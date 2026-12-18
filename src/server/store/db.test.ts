@@ -76,6 +76,19 @@ it('reopens a real database with WAL, FK, strict file modes, revision binding, a
   expect(readFileSync(file).includes(Buffer.from('{"synthetic":true}'))).toBe(false)
 })
 
+it('migrates legacy native settings written via replaceCredential when createCredentialStore runs again on the same db (#716 regression)', () => {
+  const db = openStore(file, provider)
+  try {
+    db.exec("INSERT INTO users (id, username, display_name, password_hash) VALUES ('actor', 'actor', 'Actor', 'h')")
+    createCredentialStore(db, provider).replaceCredential('falcon-axi', {
+      clientId: 'CANARY-id', clientSecret: 'CANARY-secret', region: 'us-2',
+      writes: { allowWrites: false, operations: ['rtr run', 'malquery search'] },
+    }, 0, 'actor', 1000)
+    const store = createCredentialStore(db, provider)
+    expect(store.readToolSettings?.('falcon-axi')).toEqual({ writes: { allowWrites: false, operations: ['rtr run', 'malquery search'] } })
+  } finally { db.close() }
+})
+
 it.each(['ciphertext', 'id'] as const)('refuses startup after persisted %s corruption', field => {
   seed()
   const db = new Database(file)
