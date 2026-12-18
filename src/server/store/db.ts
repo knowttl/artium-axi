@@ -200,7 +200,7 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
     replaceCredential(tool, value, expectedRevision, actor, now, expectedId) {
       const rows = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as { id: string, revision: number }[]; if (rows.length > 1) throw new ArtiumError('INVALID_INPUT')
       const cur = rows[0]; if ((cur?.revision ?? 0) !== expectedRevision || (expectedId !== undefined && cur?.id !== expectedId)) throw new ArtiumError('REVISION_CONFLICT')
-      const id = cur?.id ?? randomUUID(), revision = (cur?.revision ?? 0) + 1; upsertEncryptedRow(db, 'credentials', id, tool, value, key, revision, now, actor); return { id, tool, revision }
+      const id = cur?.id ?? randomUUID(), revision = (cur?.revision ?? 0) + 1; upsertEncryptedRow(db, 'credentials', id, tool, value, key, revision, now, actor); nativeSettingsMigrated.delete(db); return { id, tool, revision }
     },
     listInstances: tool => (stmt(db, `${instanceSelect} WHERE tool = ? ORDER BY name`).all(tool) as InstanceRow[]).map(toInstance),
     findInstance,
@@ -208,11 +208,13 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
       if (!instanceNameSchema.safeParse(name).success || description.length > 500) throw new ArtiumError('INVALID_INPUT')
       if (findInstance(tool, name)) throw new ArtiumError('REVISION_CONFLICT')
       stmt(db, 'INSERT INTO credentials (id, tool, name, description, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at, updated_by) VALUES (@id, @tool, @name, @description, 1, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @now, @actor)').run({ ...encryptJson(randomUUID(), tool, value, key), name, description, now, actor })
+      nativeSettingsMigrated.delete(db)
       return findInstance(tool, name)!
     },
     replaceInstance(tool, name, value, expectedId, expectedRevision, actor, now) {
       const cur = requireInstance(tool, name, expectedId, expectedRevision)
       stmt(db, 'UPDATE credentials SET schema_version=@schema_version, key_id=@key_id, nonce=@nonce, ciphertext=@ciphertext, authentication_tag=@authentication_tag, revision=revision+1, updated_at=@now, updated_by=@actor WHERE id=@id').run({ ...encryptJson(cur.id, tool, value, key), now, actor })
+      nativeSettingsMigrated.delete(db)
       return findInstance(tool, name)!
     },
     deleteInstance(tool, name, expectedId, expectedRevision) { stmt(db, 'DELETE FROM credentials WHERE id = ?').run(requireInstance(tool, name, expectedId, expectedRevision).id) },
