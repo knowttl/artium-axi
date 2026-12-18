@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.68](https://github.com/knowttl/artium-axi/compare/v0.0.67...v0.0.68) (2026-12-18)
+
+
+### Bug Fixes
+
+* **store:** invalidate native settings migration cache on credential writes ([#728](https://github.com/knowttl/artium-axi/issues/728)) ([015cd67](https://github.com/knowttl/artium-axi/commit/015cd67594d68701070f22d3e0899d3593f03a08))
+
 ## [0.0.67](https://github.com/knowttl/artium-axi/compare/v0.0.66...v0.0.67) (2026-12-15)
 
 
