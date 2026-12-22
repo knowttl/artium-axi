@@ -39,6 +39,7 @@ default_ca = synthetic
 [synthetic]
 database = index
 serial = serial
+unique_subject = no
 new_certs_dir = .
 private_key = ca.key
 certificate = ca.crt
@@ -84,8 +85,8 @@ export function createTestCertificates(directory: string, hosts: string[], valid
 function generateInspectionBase(directory: string) {
   generateTestCertificates(directory, ['localhost', 'login.synthetic.test', 'graph.synthetic.test', 'graph.microsoft.com', 'login.microsoftonline.com'])
   const openssl = (args: string[]) => execFileSync('openssl', args, { cwd: directory, stdio: 'pipe', timeout: 10_000 })
-  openssl(['x509', '-req', '-in', 'ca.csr', '-signkey', 'ca.key', '-days', '-1',
-    '-extfile', 'authority.cnf', '-extensions', 'root', '-out', 'expired-ca.crt'])
+  openssl(['ca', '-batch', '-notext', '-rand_serial', '-selfsign', '-config', 'authority.cnf', '-extensions', 'root',
+    '-in', 'ca.csr', '-out', 'expired-ca.crt', '-startdate', '20200101000000Z', '-enddate', '20210101000000Z'])
   const baseCnf = readFileSync(join(directory, 'authority.cnf'), 'utf8') + `
 [mismatch-server]
 subjectAltName = DNS:other.synthetic.test
@@ -160,7 +161,7 @@ authorityInfoAccess = caIssuers;URI:${issuerUrl}
 }
 
 export function createInspectionCertificates(directory: string, issuerUrl: string) {
-  const baseKey = 'inspection-base-v1-' + new Date().toISOString().slice(0, 10)
+  const baseKey = 'inspection-base-v2-' + new Date().toISOString().slice(0, 10)
   const baseDir = populateCached(baseKey, generateInspectionBase)
   // Cache static issuerUrls completely; dynamic localhost ports reuse the base and only sign 3 leaves.
   const isDynamicPort = /^http:\/\/127\.0\.0\.1:\d{4,5}\//.test(issuerUrl)

@@ -13,7 +13,7 @@ import { createKubernetesAdapter } from '../adapters/kubernetes.js'
 import type { CredentialTrust } from '../store/trusted-certificates.js'
 import { pinnedHttp, type PinnedHttpUpstream } from './pinned-http.js'
 import { Runner } from './runner.js'
-import { preflight } from '../health/preflight.js'
+import { preflight, preflightEndpoint } from '../health/preflight.js'
 
 const directory = mkdtempSync(join(tmpdir(), 'artium-go-pin-'))
 const gh = join(directory, 'gh')
@@ -115,6 +115,15 @@ test('pinned relay enforces exact leaf, rejects rotated/expired/mismatch/unrelat
   serve('mismatch')
   const saved = [{ ...trust()[0], pem: pem('ca'), leafFingerprint: new X509Certificate(pem('mismatch')).fingerprint256 }]
   expect(await relayRequest(saved, undefined, { endpoint, serverName: 'other.synthetic.test' })).toEqual({ status: 200, body: '{"remaining":4999}' })
+})
+
+test('an expired CA or leaf is rejected for expiry while its valid counterpart is accepted', async () => {
+  const target = new URL(endpoint), expired = { code: 'UPSTREAM_TLS_FAILED', diagnostic: { toolCode: 'CERT_HAS_EXPIRED' } }
+  serve('server')
+  await expect(preflightEndpoint(target, pem('ca'))).resolves.toBeUndefined()
+  await expect(preflightEndpoint(target, pem('expired-ca'))).rejects.toMatchObject(expired)
+  serve('expired')
+  await expect(preflightEndpoint(target, pem('ca'))).rejects.toMatchObject(expired)
 })
 
 test('mutual TLS enforces client identity, leaf pin, malformed identity refusal, and header isolation', async () => {
