@@ -34,7 +34,10 @@ export interface AccessEffectGroup {
   role: { before: string | null; after: string | null }; targets: TargetEffect[]; later: LaterLevelEffect[]
 }
 export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string; roleName: string }
-/** What a change does to access. `laterInstances` is the per-role "instances added later" level that changed. The fingerprint covers everything except names. */
+/**
+ * What a change does to access. `laterInstances` is the per-role "instances added later" level that changed.
+ * The fingerprint covers everything except people's and roles' display names, and names a target by tool and name, because an instance a preview creates gets a new id in the save.
+ */
 export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; fingerprint: string }
 
 interface PersonState { role: string | null; targets: Map<string, RoleTarget>; later: Map<ToolName, AccessLevel> }
@@ -68,7 +71,9 @@ function personState(db: Database.Database, userId: string, tools: ReadonlySet<T
   return { role: user.role_id, targets, later }
 }
 const roleLaterLevels = (db: Database.Database) => new Map((stmt(db, 'SELECT a.role_id, r.name, a.tool, a.later_level FROM role_tool_access a JOIN roles r ON r.id = a.role_id').all() as { role_id: string; name: string; tool: ToolName; later_level: AccessLevel }[]).map(r => [`${r.role_id}\0${r.tool}`, r]))
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+// Sorted keys, so grouping and fingerprints never depend on the order fields were built in.
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v)
+const same = (a: unknown, b: unknown) => canonical(a) === canonical(b)
 
 function personEffect(before: PersonState, after: PersonState): Omit<AccessEffectGroup, 'count' | 'people'> | undefined {
   const targets = [...new Set([...before.targets.keys(), ...after.targets.keys()])].flatMap(key => {
@@ -81,12 +86,12 @@ function personEffect(before: PersonState, after: PersonState): Omit<AccessEffec
   return targets.length || later.length || before.role !== after.role ? { role: { before: before.role, after: after.role }, targets, later } : undefined
 }
 function fingerprintOf(kind: AccessChangeKind, model: AccessModel, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[]): string {
-  const canonical = { kind, model, groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => p.id), targets: targets.map(({ targetName: _n, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
-  return createHash('sha256').update(JSON.stringify(canonical)).digest('base64url')
+  const fields = { kind, model, groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => p.id), targets: targets.map(({ targetId: _id, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
+  return createHash('sha256').update(canonical(fields)).digest('base64url')
 }
 function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessModel, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>): AccessEffect {
   const byEffect = new Map<string, { effect: Omit<AccessEffectGroup, 'count' | 'people'>; ids: string[] }>()
-  for (const [id, effect] of people) { const key = JSON.stringify(effect), group = byEffect.get(key); if (group) group.ids.push(id); else byEffect.set(key, { effect, ids: [id] }) }
+  for (const [id, effect] of people) { const key = canonical(effect), group = byEffect.get(key); if (group) group.ids.push(id); else byEffect.set(key, { effect, ids: [id] }) }
   const names = new Map((stmt(db, 'SELECT id, username, display_name AS displayName FROM users WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...people.keys()])) as { id: string; username: string; displayName: string }[]).map(u => [u.id, u]))
   const groups = [...byEffect.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, { effect, ids }]) => ({ count: ids.length, people: ids.sort().map(id => names.get(id) ?? { id, username: id, displayName: id }), ...effect }))
   const laterInstances = [...new Set([...laterBefore.keys(), ...laterAfter.keys()])].sort().flatMap(key => {
