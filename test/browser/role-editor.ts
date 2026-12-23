@@ -11,10 +11,21 @@ const radios = `
   const radioName = instance => page.eval('[...document.querySelectorAll(' + q('[data-tool="gh-axi"] [data-target]') + ')].find(r => r.querySelector("strong").textContent === ' + q(instance) + ').querySelector("input[type=radio]").name');
   const level = async instance => page.eval('document.querySelector(' + q('input[name="' + await radioName(instance) + '"]:checked') + ')?.value');
   const press = async (instance, from, key) => { await page.eval('document.querySelector(' + q('input[name="' + await radioName(instance) + '"][value="' + from + '"]') + ').focus()'); await page.press(key); };
+  const post = async (path, body) => { const status = await page.eval('fetch(' + q(path) + ', { method: "POST", headers: { "content-type": "application/json" }, body: ' + q(JSON.stringify(body)) + ' }).then(r => r.status)'); check(status === 200, path + ' answered ' + status); };
+  const member = (userId, roleId) => post('/test/role-member', { userId, roleId });
+  const socStart = async () => {
+    await post('/test/role-access', { roleId: 'soc-analyst', tools: { 'gh-axi': { instances: { production: 'read', lab: 'read', 'eu-prod': 'read' } } } });
+    for (const id of ['maya', 'tessa', 'lee']) await member(id, 'soc-analyst');
+    await member('noor', null);
+  };
+  const hydrated = '[data-tool="gh-axi"] [data-tool-toggle]:not([hidden])';
+  const openTool = () => page.eval(() => { if (document.querySelector('#tool-gh-axi-body').hidden) document.querySelector('[data-tool="gh-axi"] [data-tool-toggle]').click(); });
+  const barText = () => page.eval(() => document.querySelector('[data-save-bar]').hidden ? '' : document.querySelector('[data-save-count]').textContent);
 `
 
 test('the keyboard sets Read/write, Read only and No access on three instances, and the review saves them for the three people', () => {
   browser(`${radios}
+    await socStart();
     await page.open(base + '${page}');
     await page.wait('[data-tool="gh-axi"] [data-tool-toggle]:not([hidden])');
     check(await page.eval(() => document.querySelector('[data-save-bar]').hidden), 'The save bar shows before anything changed');
@@ -56,6 +67,7 @@ test('the keyboard sets Read/write, Read only and No access on three instances, 
 
 test('a change to the role’s people after the preview reopens the review with the new effect, and saving it then works', () => {
   browser(`${radios}
+    await socStart();
     await page.open(base + '${page}');
     await page.wait('[data-tool="gh-axi"] [data-tool-toggle]:not([hidden])');
     await page.eval(() => { if (document.querySelector('#tool-gh-axi-body').hidden) document.querySelector('[data-tool="gh-axi"] [data-tool-toggle]').click(); });
@@ -101,4 +113,124 @@ test('the role page fits 390px in light and dark themes, with every level contro
       `)
     }
   } finally { resize(1280, 900) }
+})
+
+test('All instances sets every instance at once, and Undo changes to this tool puts the tool back', () => {
+  browser(`${radios}
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { production: 'read', lab: 'read' } } } });
+    await page.open(base + '/admin/roles/night-shift');
+    await page.wait(hydrated); await openTool();
+    check([await level('production'), await level('lab'), await level('eu-prod')].join(',') === 'read,read,none', 'The role did not start at read,read,none');
+    await page.click('input[name="all.gh-axi"][value="write"]');
+    const all = [await level('production'), await level('lab'), await level('eu-prod')].join(',');
+    check(all === 'write,write,write', 'All instances left ' + all);
+    check(await barText() === '3 unsaved changes to Night Shift', 'Save bar: ' + await barText());
+    check(await page.eval(() => document.querySelector('[data-tool="gh-axi"] [data-per-instance]').hidden), 'Per instance shows when every instance has one level');
+    await page.click('[data-tool="gh-axi"] [data-tool-undo]');
+    const back = [await level('production'), await level('lab'), await level('eu-prod')].join(',');
+    check(back === 'read,read,none', 'Undo left ' + back);
+    check(await barText() === '', 'The save bar stays after Undo');
+    check(await page.eval(() => document.activeElement.matches('[data-tool="gh-axi"] input:checked') && document.querySelector('[data-tool="gh-axi"] [data-tool-undo]').hidden), 'Undo did not move focus into the tool and hide itself');
+  `)
+})
+
+test('a role with sudo on a host that has no sudo account opens with nothing unsaved and keeps that sudo through an unrelated save', () => {
+  browser(`${radios}
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { production: 'read' } } }, sshHosts: { 'build-02': { sudo: true } } });
+    await page.open(base + '/admin/roles/night-shift');
+    await page.wait(hydrated);
+    check(await barText() === '', 'Opening the role shows unsaved changes: ' + await barText());
+    const sudo = () => page.eval(() => { const s = document.querySelector('input[name="sudo.build-02"]'); return [s.checked, s.disabled]; });
+    check(JSON.stringify(await sudo()) === '[true,true]', 'The stored sudo is not shown ticked and disabled: ' + await sudo());
+    await openTool(); await press('production', 'read', 'ArrowRight');
+    await page.click('[data-review]'); await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
+    check(!review.includes('sudo'), 'The review lists a sudo change nobody made: ' + review);
+    await page.click('[data-review-save]'); await page.wait('.toast');
+    check(JSON.stringify(await sudo()) === '[true,true]', 'The unrelated save dropped the sudo: ' + await sudo());
+  `)
+})
+
+test('Restore this version loads it as a draft for the one review, and Discard drops the draft and its banner', () => {
+  browser(`${radios}
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { production: 'write' } } } });
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { production: 'read' } } } });
+    await page.open(base + '/admin/roles/night-shift?tab=history');
+    await page.wait('.versions');
+    await page.eval(() => [...document.querySelectorAll('.versions > li')][1].querySelector('a[href*="restore="]').click());
+    await page.wait('[data-restore-banner]'); await page.wait(hydrated);
+    check(await barText() === '1 unsaved change to Night Shift', 'The restored draft shows: ' + await barText());
+    check(await level('production') === 'write', 'The draft does not hold the restored level');
+    await page.click('[data-review]'); await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
+    check(review.includes('GitHub production') && review.includes('Read/write'), 'The review does not list the restored level: ' + review);
+    await page.press('Escape');
+    check(await page.eval(() => document.activeElement.id === 'review-and-save'), 'Escape did not return focus to Review and save');
+    await page.click('[data-discard]');
+    check(await barText() === '' && await level('production') === 'read', 'Discard left the draft');
+    check(await page.eval(() => !document.querySelector('[data-restore-banner]') && !location.search.includes('restore')), 'Discard left the draft banner or the restore address');
+  `)
+})
+
+test('Add people shows what each chosen person gains, asks again when that changed, and adds them', () => {
+  browser(`${radios}
+    await post('/test/role-access', { roleId: 'soc-analyst', tools: {} });
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { lab: 'read' } } } });
+    await member('maya', 'soc-analyst'); await member('noor', null);
+    await page.open(base + '/admin/roles/night-shift?tab=people');
+    await page.wait('a[data-sheet-trigger], a[href*="sheet=add-people"]');
+    await page.eval(() => [...document.querySelectorAll('a, button')].find(b => b.textContent.trim() === 'Add people').click());
+    await page.wait('#sheet-add-people[open] [data-candidate] input:enabled');
+    await page.fill('[data-candidate-filter]', 'may');
+    const visible = () => page.eval(() => [...document.querySelectorAll('[data-candidate]')].filter(c => !c.hidden).map(c => c.dataset.candidate).join(','));
+    check(await visible() === 'maya', 'Search shows ' + await visible());
+    await page.click('[data-candidate=maya] input');
+    await page.wait('[data-candidate=maya] [data-candidate-effect] li');
+    const effect = () => page.eval(() => document.querySelector('[data-candidate=maya]').innerText);
+    check((await effect()).includes('Leaves SOC Analyst') && (await effect()).includes('read access to GitHub lab'), 'Maya: ' + await effect());
+    await page.fill('[data-candidate-filter]', 'noor');
+    check(await visible() === 'maya,noor', 'Search hid the chosen person: ' + await visible());
+    await page.wait('[data-add-submit]:not([aria-disabled])');
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { lab: 'write' } } } });
+    await page.click('[data-add-submit]');
+    await page.wait('[data-candidate=maya] [data-candidate-effect] li.effect-gain');
+    await page.wait(300);
+    const stale = await page.eval(() => [document.querySelector('#sheet-add-people [data-sheet-message]').textContent, document.querySelector('[data-candidate=maya]').innerText]);
+    check(stale[0].includes('changed since the preview') && stale[1].includes('read/write on GitHub lab'), 'The stale add: ' + JSON.stringify(stale));
+    await page.click('[data-add-submit]');
+    await page.wait('.toast');
+    check(await page.eval(() => [...document.querySelectorAll('tbody tr strong')].some(s => s.textContent === 'Maya Okafor')), 'Maya is not listed after adding');
+  `)
+})
+
+test('Remove reviews who leaves the role, Escape returns focus to that Remove, and removing saves', () => {
+  browser(`${radios}
+    await member('maya', 'night-shift');
+    await page.open(base + '/admin/roles/night-shift?tab=people');
+    await page.wait('fieldset.inline-gate:enabled [data-remove-member=maya]');
+    await page.click('[data-remove-member=maya]');
+    await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
+    check(review.includes('Maya Okafor') && review.includes('1 person affected'), 'The remove review: ' + review);
+    await page.press('Escape');
+    check(await page.eval(() => document.activeElement.matches('[data-remove-member=maya]')), 'Escape did not return focus to Remove');
+    await page.click('[data-remove-member=maya]');
+    await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    await page.click('[data-review-save]');
+    await page.wait('.toast');
+    check(await page.eval(() => ![...document.querySelectorAll('tbody tr strong')].some(s => s.textContent === 'Maya Okafor')), 'Maya is still listed after removing');
+  `)
+})
+
+test('in shadow the After the move preview still filters its tools once scripts load', () => {
+  browser(`${radios}
+    await post('/test/access-model', { model: 'shadow' });
+    try {
+      await page.open(base + '/admin/roles/soc-analyst?view=after-move&show=all');
+      await page.wait('form[data-role-filter] [data-hide-on-hydrate][hidden]');
+      await page.fill('[data-tool-filter]', 'ssh');
+      const shown = await page.eval(() => [[...document.querySelectorAll('section[data-tool]')].filter(t => !t.hidden).map(t => t.dataset.tool).join(','), document.querySelector('[data-tools-shown]').textContent]);
+      check(shown[0] === 'ssh-axi' && shown[1].startsWith('1 of '), 'The preview filter shows ' + JSON.stringify(shown));
+    } finally { await post('/test/access-model', { model: 'trial' }); }
+  `)
 })
