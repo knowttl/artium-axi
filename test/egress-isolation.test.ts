@@ -104,3 +104,34 @@ test('an unmodified Node child is refused every public route before sending, but
     https: 'ENETUNREACH', loopbackIpv4: 'reached', loopbackIpv6: 'reached',
   })
 })
+
+const launcher = ['-I', 'scripts/egress-isolation.py']
+async function run(args: string[]) {
+  const child = spawn('python3', args, { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH } })
+  let stdout = '', stderr = ''
+  child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+  const [code] = await once(child, 'close')
+  return { code, stdout, stderr }
+}
+
+test('the launched command gets default SIGPIPE and SIGXFSZ handling, so a closed pipe ends a writer quietly', async () => {
+  const r = await run([...launcher, 'sh', '-c', 'yes x | head -n 1; grep "^SigIgn:" /proc/self/status'])
+  expect(r.stderr).toBe('')
+  expect(r.code).toBe(0)
+  const [first, ignored] = r.stdout.split('\n')
+  expect(first).toBe('x')
+  const mask = BigInt(`0x${ignored!.split(/\s+/)[1]}`), bit = (signal: number) => (mask >> BigInt(signal - 1)) & 1n
+  expect({ SIGPIPE: bit(13), SIGXFSZ: bit(25) }).toEqual({ SIGPIPE: 0n, SIGXFSZ: 0n })
+})
+
+test.each(['pipe', 'fork'])('an os.%s failure stops through the refusal message before the command runs', async name => {
+  const r = await run(['-I', '-c', `import os, runpy, sys
+def fail(*args): raise OSError(11, os.strerror(11))
+os.${name} = fail
+sys.argv = ['egress-isolation.py', 'sh', '-c', 'echo command-ran']
+runpy.run_path('scripts/egress-isolation.py', run_name='__main__')`])
+  expect(r.code).toBe(1)
+  expect(r.stdout).not.toContain('command-ran')
+  expect(r.stderr).toMatch(/^egress-isolation: cannot start the namespace holder: .+\.\negress-isolation: tests and acceptance refuse to run without non-loopback egress isolation\.\n$/)
+})

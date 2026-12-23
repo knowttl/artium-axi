@@ -5,12 +5,14 @@ Usage: python3 -I scripts/egress-isolation.py <command> [args...]
 AppArmor on Ubuntu confines a process that creates a user namespace and denies
 it the capability to raise loopback. A forked child therefore creates and holds
 the namespaces while this unconfined process maps its own ids, joins them as
-their owner, raises loopback and then executes the command with no capabilities.
-Any failure stops before the command runs.
+their owner, raises loopback and then executes the command. For a caller that
+is not root, exec drops every capability. A root caller keeps its capabilities
+inside the new namespaces. Any failure stops before the command runs.
 """
 
 import fcntl
 import os
+import signal
 import socket
 import struct
 import sys
@@ -26,9 +28,12 @@ def fail(reason):
 
 
 def hold_namespaces():
-    ready_read, ready_write = os.pipe()
-    release_read, release_write = os.pipe()
-    pid = os.fork()
+    try:
+        ready_read, ready_write = os.pipe()
+        release_read, release_write = os.pipe()
+        pid = os.fork()
+    except OSError as error:
+        fail(f'cannot start the namespace holder: {error}')
     if pid == 0:
         os.close(ready_read)
         os.close(release_write)
@@ -71,14 +76,16 @@ def main(command):
     pid, release, status = hold_namespaces()
     try:
         if status != 'ok':
-            fail(f'cannot create an unprivileged user and network namespace ({status or "no status"}); '
-                 'this host must allow unprivileged user namespaces for the current user')
+            fail(f'cannot create an unprivileged user and network namespace ({status or "no status"}). '
+                 'This host must allow unprivileged user namespaces for the current user')
         join_namespaces(pid)
     except OSError as error:
         fail(f'cannot prepare the loopback-only network namespace: {error}')
     finally:
         os.close(release)
         os.waitpid(pid, 0)
+    for number in (signal.SIGPIPE, signal.SIGXFSZ):
+        signal.signal(number, signal.SIG_DFL)
     try:
         os.execvp(command[0], command)
     except OSError as error:
