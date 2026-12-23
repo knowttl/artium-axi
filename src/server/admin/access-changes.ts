@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { toolAllowsWrites, toolWriteAllowList } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { scheduleShadowRebuild } from '../access-migration/rebuild.js'
@@ -143,10 +143,10 @@ function measureRolledBack(db: Database.Database, change: AccessChange, environm
  */
 export function applyAccessChange<T>(db: Database.Database, change: AccessChange, fingerprint: string | undefined, environment: NodeJS.ProcessEnv, write: () => T, rule: FingerprintRule = 'always'): T {
   if (!db.inTransaction) throw new ArtiumError('INTERNAL_ERROR', 'An access change must run inside its save transaction.')
-  const held = heldStep(db) !== undefined, limitsBefore = held ? toolLimitParts(db) : null
+  const held = heldStep(db) !== undefined, limitsBefore = held ? toolLimits(db) : null
   const measured = measure(db, change, environment, rule, write)
   requirePreviewed(measured, fingerprint)
-  if (held && (givesAccess(measured.effect) || widens(limitsBefore!, toolLimitParts(db)))) throw new ArtiumError('ACCESS_CHANGE_HELD')
+  if (held && (givesAccess(measured.effect) || widens(limitsBefore!, toolLimits(db)))) throw new ArtiumError('ACCESS_CHANGE_HELD')
   afterAccessChange(db, change, measured.effect)
   return measured.value
 }
@@ -164,27 +164,36 @@ function allowedParts(a: TargetAnswer | null): Set<string> {
 }
 const rawModeRank: Record<string, number> = { off: 0, read: 1, 'read-writes': 2 }
 const listed = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 /**
- * Everything the tool-wide limits allow: the write switch, each listed named change, Shodan operation and Kubernetes session kind, the Raw API mode and each Raw API route.
- * A part is a name, not a set of calls, so replacing a route with a narrower one still counts as new. That holds more than needed and never less.
- * An answer can stay the same while these widen, for example a new operation on a tool whose named changes were already usable, so a held step compares them too.
+ * Whether tool settings changed in any way other than dropping items from a list. Each tool's write policy reads its own flags and caps from these settings,
+ * and a flag may allow or restrict, so every other difference counts: a switch either way, a cap raised, lowered or removed, a new item or key.
+ * That holds some saves that only take access away, and never misses one that widens.
  */
-function toolLimitParts(db: Database.Database): Set<string> {
-  const parts = new Set<string>()
-  for (const t of stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[]) {
-    const settings = JSON.parse(t.native_settings) as Record<string, unknown>, add = (...p: string[]) => parts.add([t.name, ...p].join('\0'))
-    if (toolAllowsWrites(t.name, settings)) add('writes')
-    for (const op of toolWriteAllowList(t.name, settings) ?? []) add('named', op)
-    for (const [category, ops] of Object.entries((settings.allowedOperations ?? {}) as Record<string, unknown>)) for (const op of listed(ops)) add('shodan', category, op)
-    for (const kind of listed(settings.allowedSessionKinds)) add('kubernetes', kind)
-    for (let r = 1; r <= (rawModeRank[t.raw_api_mode] ?? 0); r++) add('raw', String(r))
-    const routes = t.raw_api_routes === null ? {} : JSON.parse(t.raw_api_routes) as Record<string, unknown>
-    // An empty route list lets every read through, and every write through an open passthrough, so it counts as the widest list.
-    for (const kind of ['get', 'write']) { const patterns = listed(routes[kind]); if (!patterns.length) add('route', kind, '*'); for (const pattern of patterns) add('route', kind, pattern) }
-  }
-  return parts
+function settingsWiden(before: unknown, after: unknown): boolean {
+  if (Array.isArray(before) && Array.isArray(after)) return after.some(a => !before.some(b => isDeepStrictEqual(a, b)))
+  if (isRecord(before) && isRecord(after)) return [...new Set([...Object.keys(before), ...Object.keys(after)])].some(k => !(k in before) || !(k in after) || settingsWiden(before[k], after[k]))
+  return !isDeepStrictEqual(before, after)
 }
-const widens = (before: ReadonlySet<string>, after: ReadonlySet<string>): boolean => [...after].some(p => !before.has(p))
+interface ToolLimits { settings: unknown; rawMode: number; routes: Set<string> }
+/**
+ * The tool-wide limits a held step compares before and after a save: the native settings, the Raw API mode and each Raw API route.
+ * An answer can stay the same while these widen, for example a new operation on a tool whose named changes were already usable.
+ * A route is a name, not a set of calls, so replacing a route with a narrower one still counts as new. That holds more than needed and never less.
+ */
+function toolLimits(db: Database.Database): Map<string, ToolLimits> {
+  const out = new Map<string, ToolLimits>()
+  for (const t of stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[]) {
+    const routes = t.raw_api_routes === null ? {} : JSON.parse(t.raw_api_routes) as Record<string, unknown>, parts = new Set<string>()
+    // An empty route list lets every read through, and every write through an open passthrough, so it counts as the widest list.
+    for (const kind of ['get', 'write']) { const patterns = listed(routes[kind]); if (!patterns.length) parts.add(`${kind}\0*`); for (const pattern of patterns) parts.add(`${kind}\0${pattern}`) }
+    out.set(t.name, { settings: JSON.parse(t.native_settings), rawMode: rawModeRank[t.raw_api_mode] ?? 0, routes: parts })
+  }
+  return out
+}
+const widens = (before: ReadonlyMap<string, ToolLimits>, after: ReadonlyMap<string, ToolLimits>): boolean => [...after].some(([name, a]) => {
+  const b = before.get(name); return !b || settingsWiden(b.settings, a.settings) || a.rawMode > b.rawMode || [...a.routes].some(r => !b.routes.has(r))
+})
 /** Whether a change gives anyone something they could not do before, now or on instances added later. Such changes are held while a step of section 7.3 runs. */
 export function givesAccess(effect: AccessEffect): boolean {
   const rank = { none: 0, read: 1, write: 2 } as const
@@ -203,9 +212,10 @@ function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, finge
  * The whole copy is rewritten, which covers the people in `effect` and keeps the copy a function of the role model alone.
  */
 function afterAccessChange(db: Database.Database, _change: AccessChange, effect: AccessEffect): void {
-  noteAccessChange(db)
   if (accessModel(db) === 'shadow') scheduleShadowRebuild(db)
   else if (effect.accessModel === 'trial' || effect.accessModel === 'trial-paused') writeCheckedOldModelCopy(db, undefined, 'This save would let the old model copy give someone more than the role model. Nothing was saved.')
+  // Counted only once nothing can refuse the save, so a refused save does not make a held step start over.
+  noteAccessChange(db)
 }
 
 export const previewPath = (route: { method: string; path: string }): string => `${route.path}/preview/${route.method.toLowerCase()}`
