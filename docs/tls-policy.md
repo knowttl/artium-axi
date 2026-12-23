@@ -32,7 +32,7 @@ Repository fixtures, fake-service seeds and migration test data were inspected r
   The pinned root-issued leaf remains accepted; another leaf remains rejected.
 - Kubernetes certificate-administration fixtures retain credential `certificateAuthority` with endpoint pin records, and managed Kubernetes relay fixtures explicitly combine CA and pin records.
   These are intentional matching-pin setups; a stale pin must fail.
-- `src/server/store/credential-instances.test.ts` and `multi-instance-migration.test.ts` contain only synthetic CA rows with observed leaf metadata, not an additional exact pin.
+- `src/server/store/credential-instances.test.ts` contains only synthetic CA rows with observed leaf metadata, not an additional exact pin.
 - Fake-service Gitea, UniFi, Kubernetes and Kubernetes-session seeds contain CA-only records; an observed `leaf_fingerprint` on a CA row does not itself make an exact pin.
 
 The focused mixed-trust transport and Proxmox regressions add only temporary loopback credentials.
