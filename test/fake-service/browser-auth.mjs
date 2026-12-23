@@ -19,7 +19,6 @@ import { createMgAdapter } from '../../dist/src/server/adapters/mg.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
 import { loadCredentialProfile } from '../../dist/src/server/adapters/credential-profile.js'
 import { createTestCertificates } from './certificates.ts'
-import { replaceRoleAccess, setPersonRole } from '../../dist/src/server/store/role-access.js'
 
 const directory = mkdtempSync(join(tmpdir(), 'artium-browser-'))
 createTestCertificates(directory, ['localhost'], 1)
