@@ -151,6 +151,22 @@ test('a role with sudo on a host that has no sudo account opens with nothing uns
   `)
 })
 
+test('on a host with no sudo account, moving the host to No access and back to Read/write restores the saved sudo and leaves nothing unsaved', () => {
+  browser(`${radios}
+    await post('/test/role-access', { roleId: 'night-shift', tools: {}, sshHosts: { 'build-02': { sudo: true } } });
+    await page.open(base + '/admin/roles/night-shift');
+    await page.wait('[data-tool="ssh-axi"] [data-tool-toggle]:not([hidden])');
+    const sudo = () => page.eval(() => { const s = document.querySelector('input[name="sudo.build-02"]'); return JSON.stringify([s.checked, s.disabled]); });
+    const host = level => page.eval('document.querySelector(' + q('input[name="host.build-02"][value="' + level + '"]') + ').click()');
+    await host('none');
+    check(await sudo() === '[false,true]', 'No access leaves sudo ticked or enabled: ' + await sudo());
+    check(await barText() !== '', 'No access on the host shows nothing unsaved');
+    await host('write');
+    check(await sudo() === '[true,true]', 'Back at its saved level the host lost its saved sudo: ' + await sudo());
+    check(await barText() === '', 'Back at the saved level the page still shows unsaved changes: ' + await barText());
+  `)
+})
+
 test('Restore this version loads it as a draft for the one review, and Discard drops the draft and its banner', () => {
   browser(`${radios}
     await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { production: 'write' } } } });
