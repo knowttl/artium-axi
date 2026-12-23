@@ -58,8 +58,13 @@ test('Vectra: the same four tabs, an instance unlocked from its More menu by key
     check(await page.eval(() => !document.querySelector('main form[action^="/v1/admin/roles"]')), 'The grid edits a role');
     await tabTo('Check a call');
     await page.press('Enter');
+    await page.wait('#sheet-check-readers[open]');
+    const picked = await page.eval(() => [...document.querySelectorAll('#sheet-check-readers select')].map(s => [s.name, [...s.options].map(o => o.textContent.trim())]));
+    check(JSON.stringify(picked) === q([['checkPerson', ['Lee Tanaka (lee)']], ['check', ['lab']]]), 'The picker does not list the people and instances of Readers: ' + JSON.stringify(picked));
+    await tabTo('Open Check a call', 8);
+    await page.press('Enter');
     await page.wait('#check-a-call');
-    check(await page.eval(() => location.pathname.startsWith('/admin/users/') && new URLSearchParams(location.search).get('check')?.startsWith('vectra-axi:') && document.querySelector('#check-a-call select[name=target]').value === new URLSearchParams(location.search).get('check')), 'Check a call did not open the person with the tool chosen');
+    check(await page.eval(() => location.pathname === '/admin/users/lee' && new URLSearchParams(location.search).get('check')?.startsWith('vectra-axi:') && document.querySelector('#check-a-call select[name=target]').value === new URLSearchParams(location.search).get('check')), 'Check a call did not open the person with the tool chosen');
   `)
 })
 

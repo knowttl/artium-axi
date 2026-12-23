@@ -138,8 +138,29 @@ describe('an ordinary tool', () => {
     const grid = p.table('Who can use Hybrid Analysis')!
     expect(grid.slice(1).map(r => r.slice(0, 5))).toEqual([['Analyst', '1', 'Read only', 'Read/write', 'No access'], ['Responder', '0', 'Read/write', 'Read/write', 'No access']])
     expect(p.all.filter(e => e.tagName === 'a' && attribute(e, 'class')?.includes('row-link')).map(e => attribute(e, 'href'))).toEqual(['/admin/roles/analyst', '/admin/roles/responder'])
-    expect(p.all.filter(e => e.tagName === 'a' && words(e) === 'Check a call').map(e => attribute(e, 'href'))).toEqual([`/admin/users/${maya}?check=hybrid-axi%3A${ids.lab}#check-a-call`])
+    expect(p.all.filter(e => e.tagName === 'a' && words(e) === 'Check a call').map(e => attribute(e, 'href'))).toEqual(['/admin/tools/hybrid-axi?tab=access&sheet=check-analyst'])
     expect(p.all.filter(e => e.tagName === 'form' && attribute(e, 'action')?.includes('/v1/admin/roles'))).toEqual([])
+  })
+
+  test('Check a call opens a picker of the role\'s people and the instances it reaches, which works as a plain GET form and opens that person\'s Check a call', async () => {
+    db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-ari', 'ari.mendes', 'Ari Mendes', 'CANARY-hash', 0)").run()
+    setPersonRole(db, 'synthetic-ari', { roleId: 'analyst', ruleId: null })
+    const p = await toolPage('/admin/tools/hybrid-axi?tab=access&sheet=check-analyst')
+    const sheet = p.all.find(e => attribute(e, 'id') === 'sheet-check-analyst')!
+    expect(attribute(sheet, 'open')).toBe('')
+    const picker = nodes(sheet).find(e => e.tagName === 'form')!
+    expect([attribute(picker, 'method'), attribute(picker, 'action'), nodes(picker).some(e => attribute(e, 'disabled') !== undefined)]).toEqual(['get', '/admin/tools/hybrid-axi', false])
+    const options = (name: string) => nodes(nodes(picker).find(e => attribute(e, 'name') === name)!).filter(e => e.tagName === 'option').map(o => [attribute(o, 'value'), words(o)])
+    expect(options('checkPerson')).toEqual([['synthetic-ari', 'Ari Mendes (ari.mendes)'], [maya, 'Maya Okafor (maya.okafor)']])
+    expect(options('check')).toEqual([[`hybrid-axi:${ids.lab}`, 'lab'], [`hybrid-axi:${ids.production}`, 'production']])
+    const query = new URLSearchParams({ tab: 'access', checkPerson: maya, check: `hybrid-axi:${ids.production}` })
+    const opened = await app.inject({ url: `/admin/tools/hybrid-axi?${query}`, headers: p.headers })
+    expect([opened.statusCode, opened.headers.location]).toEqual([302, `/admin/users/${maya}?check=${encodeURIComponent(`hybrid-axi:${ids.production}`)}#check-a-call`])
+    const person = nodes(parse((await app.inject({ url: opened.headers.location as string, headers: p.headers })).body))
+    const target = person.find(e => e.tagName === 'select' && attribute(e, 'name') === 'target')!
+    expect(attribute(nodes(target).find(o => o.tagName === 'option' && attribute(o, 'selected') !== undefined)!, 'value')).toBe(`hybrid-axi:${ids.production}`)
+    for (const bad of [{ checkPerson: 'synthetic-nobody', check: `hybrid-axi:${ids.lab}` }, { checkPerson: maya, check: `falcon-axi:${ids.lab}` }])
+      expect((await app.inject({ url: `/admin/tools/hybrid-axi?${new URLSearchParams(bad)}`, headers: p.headers })).statusCode).toBe(400)
   })
 
   test('the Add instance sheet names the roles that get the new instance and at what level before saving', async () => {

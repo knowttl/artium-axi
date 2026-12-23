@@ -19,12 +19,12 @@ export const toolTargets = (db: Database.Database, tool: ToolName): ToolTarget[]
 export function accessGrid(db: Database.Database, tool: ToolName, targets: readonly ToolTarget[], roleHref: (id: string) => string, environment: NodeJS.ProcessEnv): AccessGridRole[] {
   const roles = stmt(db, 'SELECT id, name FROM roles ORDER BY name, id').all() as { id: string; name: string }[], rawOnly = toolRawChangesOnly(db, tool)
   return roles.flatMap(role => {
-    const access = targets.map(t => roleEffectiveAccess(db, role.id, tool, t.id, environment)!), reached = targets.find((_, i) => access[i]!.roleLevel !== 'none')
-    if (!reached) return []
+    const access = targets.map(t => roleEffectiveAccess(db, role.id, tool, t.id, environment)!)
+    if (access.every(a => a.roleLevel === 'none')) return []
     const { people } = stmt(db, 'SELECT COUNT(*) AS people FROM users WHERE role_id = ? AND archived_at IS NULL').get(role.id) as { people: number }
-    const member = stmt(db, 'SELECT id FROM users WHERE role_id = ? AND archived_at IS NULL AND disabled = 0 ORDER BY lower(display_name), id LIMIT 1').get(role.id) as { id: string } | undefined
-    return [{ name: role.name, href: roleHref(role.id), people, cells: access.map(a => roleCell(a, rawOnly)),
-      check: member ? `/admin/users/${encodeURIComponent(member.id)}?check=${encodeURIComponent(`${tool}:${reached.id}`)}#check-a-call` : null }]
+    const members = stmt(db, 'SELECT id, display_name AS name, username FROM users WHERE role_id = ? AND archived_at IS NULL AND disabled = 0 ORDER BY lower(display_name), id').all(role.id) as AccessGridRole['members']
+    return [{ id: role.id, name: role.name, href: roleHref(role.id), people, cells: access.map(a => roleCell(a, rawOnly)), members,
+      targets: targets.filter((_, i) => access[i]!.roleLevel !== 'none').map(t => ({ value: `${tool}:${t.id}`, label: t.name })) }]
   })
 }
 

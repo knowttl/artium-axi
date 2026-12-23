@@ -1,7 +1,7 @@
 import { renderCertificateInspectionDialog, renderCredentialEditor, renderGithubConnection, type CredentialEditorProps, type GithubConnectionProps, type TrustOptions } from './credentials.js'
 import { attrs, html, raw, type RawHtml } from './html.js'
 import { takesInstanceFlag } from '../shared/instance-flag.js'
-import { actionForm, asSwitch, badge, banner, btn, chk, emptyCard, emptyState, fieldWrap, filterForm, hid, icon, lastChange, metaList, moreMenu, panel, revisionInput, sheet, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textArea, textInput, timeEl, trackedForm, type IconName, type Status, type TabLink } from './ui.js'
+import { actionForm, asSwitch, badge, banner, btn, chk, emptyCard, emptyState, fieldWrap, filterForm, hid, icon, lastChange, metaList, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textArea, textInput, timeEl, trackedForm, type IconName, type Status, type TabLink } from './ui.js'
 
 export interface ToolsProps {
   filters: { show: 'all' | 'enabled' | 'attention', q: string, links: { label: string, count: number, href: string, current: boolean }[] }
@@ -246,14 +246,14 @@ export function renderAccess({ csrf, api, name, product, revision, panel: a }: {
   </div>`
 }
 
-export interface AccessGridRole { name: string, href: string, people: number, check: string | null, cells: { level: Status, sudo: string | null, limit: string | null }[] }
+export interface AccessGridRole { id: string, name: string, href: string, people: number, members: { id: string, name: string, username: string }[], targets: { value: string, label: string }[], cells: { level: Status, sudo: string | null, limit: string | null }[] }
 /**
  * `live`: the role model decides. `paused`: a paused trial, where the old model decides from its copy. `preview`: the shadow "After the move" preview.
  * `shadow`: the old model decides and its access is still edited here, with a link to the preview.
  */
 /** The old model's per-person SSH host grants, edited here in shadow only. */
 export interface SshGrantsProps { hosts: { id: string, revision: number }[], users: { id: string, username: string }[], grants: { host: string, user: string, username: string | null, shell: boolean, sudo: boolean }[] }
-export interface ToolAccessProps { mode: 'live' | 'paused' | 'preview' | 'shadow', noun: 'instance' | 'host', targets: string[], roles: AccessGridRole[], previewHref: string, currentHref: string, legacy: AccessProps | null, sshGrants: SshGrantsProps | null }
+export interface ToolAccessProps { mode: 'live' | 'paused' | 'preview' | 'shadow', noun: 'instance' | 'host', targets: string[], roles: AccessGridRole[], previewHref: string, currentHref: string, toolPath: string, sheet: string | null, legacy: AccessProps | null, sshGrants: SshGrantsProps | null }
 
 function renderSshGrants({ csrf, panel: g }: { csrf: string, panel: SshGrantsProps }): RawHtml {
   return panel({ title: 'SSH hosts by person', description: 'Who may use each host and its sudo account. A role that gives the SSH tool is required too.', children: html`<div class="stack gap-4">
@@ -268,7 +268,13 @@ export function renderToolAccess({ csrf, api, name, product, revision, panel: a 
     ${a.legacy ? renderAccess({ csrf, api, name, product, revision, panel: a.legacy }) : ''}
     ${a.sshGrants ? renderSshGrants({ csrf, panel: a.sshGrants }) : ''}
   </div>`
-  const nouns = a.noun === 'host' ? 'hosts' : 'instances'
+  const nouns = a.noun === 'host' ? 'hosts' : 'instances', here = a.mode === 'preview' ? a.previewHref : a.currentHref
+  // A plain GET form, so the person can be picked before scripts load. The tool page answers it with a redirect to that person's Check a call.
+  const checkSheet = (r: AccessGridRole) => sheetFrame({ name: `check-${r.id}`, open: a.sheet === `check-${r.id}`, closeHref: here, title: `Check a call for ${r.name}`, description: 'Pick a person with this role and the instance. Nothing is run.',
+    children: html`<form method="get" action="${a.toolPath}" data-check-picker=""><input type="hidden" name="tab" value="access" /><div class="sheet-body stack gap-3">
+      ${fieldWrap({ label: 'Person', inputId: `check-${r.id}-person`, children: html`<select class="select" id="check-${r.id}-person" name="checkPerson" required>${r.members.map(m => html`<option value="${m.id}">${m.name} (${m.username})</option>`)}</select>` })}
+      ${fieldWrap({ label: a.noun === 'host' ? 'Host' : 'Instance', inputId: `check-${r.id}-target`, children: html`<select class="select" id="check-${r.id}-target" name="check" required>${r.targets.map(t => html`<option value="${t.value}">${t.label}</option>`)}</select>` })}
+    </div><div class="sheet-foot">${sheetCancel(here)}${btn({ type: 'submit', label: 'Open Check a call', variant: 'primary' })}</div></form>` })
   return html`<div class="stack gap-4">
     ${a.mode === 'preview' ? banner({ status: 'info', role: 'status', title: 'After the move', description: 'A preview of the new access model. The current access model still decides, so nothing here is enforced yet.', endContent: btn({ href: a.currentHref, label: 'Back to current access', variant: 'secondary', size: 'sm' }) }) : ''}
     ${a.mode === 'paused' ? banner({ status: 'warning', role: 'status', title: 'The trial is paused', description: 'The old access model decides from its copy, so some people have less than their role gives. Each person’s page shows what is enforced now.' }) : ''}
@@ -276,9 +282,10 @@ export function renderToolAccess({ csrf, api, name, product, revision, panel: a 
     ${a.roles.length && a.targets.length ? tbl(`Who can use ${product}`, ['Role', { label: 'People', cls: 'num' }, ...a.targets.map(t => ({ label: t, cls: 'mono' })), { label: 'Actions', srOnly: true }], a.roles.map(r => html`<tr>
       <th scope="row"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a></th><td data-label="People" class="num">${r.people}</td>
       ${r.cells.map((c, i) => html`<td data-label="${a.targets[i]!}"><div class="stack gap-1"><span>${statusBadge(c.level)}</span>${c.sudo ? html`<span class="supporting">${c.sudo}</span>` : ''}${c.limit ? html`<span class="supporting">${icon('lock')} ${c.limit}</span>` : ''}</div></td>`)}
-      <td class="actions-cell">${r.check ? btn({ href: r.check, label: 'Check a call', variant: 'ghost', size: 'sm' }) : ''}</td>
+      <td class="actions-cell">${r.members.length ? btn({ href: `${here}&sheet=check-${r.id}`, label: 'Check a call', variant: 'ghost', size: 'sm', attrs: { ...sheetTriggerAttrs(`sheet-check-${r.id}`), 'aria-label': `Check a call for ${r.name}` } }) : ''}</td>
     </tr>`), 'link-rows access-grid') : html`<div class="card-body">${emptyState({ title: a.targets.length ? 'No role gives access yet' : `No ${nouns} yet`, headingLevel: 3, description: a.targets.length ? `Open a role and choose a level for ${product}.` : `Add one on the ${a.noun === 'host' ? 'Hosts' : 'Instances'} tab, then give it a level on a role.`, actions: btn({ href: '/admin/roles', label: 'Open roles', variant: 'secondary' }) })}</div>`}
     <div class="card-foot"><span class="supporting">Access is edited only on the role page. Check a call asks the server for one person with the role.</span></div></section>
+    ${a.roles.filter(r => r.members.length).map(r => checkSheet(r))}
   </div>`
 }
 

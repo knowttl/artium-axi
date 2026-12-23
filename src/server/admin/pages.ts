@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
 import { nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
+import { ArtiumError } from '../../shared/errors.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
 import operationCatalogue from '../../../tools/inventories/write-operations.json' with { type: 'json' }
 import { getAdminReaders, groupBy, iso, parseParam, plural, stmt } from './forms.js'
@@ -75,7 +76,12 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
 
   app.get('/admin/tools/:tool', async (req, reply) => {
     requireBrowserAdmin(req, false)
-    const current = readBrowserSession(req), toolId = parseParam(toolSchema, (req.params as { tool: string }).tool), query = req.query as { tab?: string, q?: unknown, show?: string, sheet?: string, view?: string }
+    const current = readBrowserSession(req), toolId = parseParam(toolSchema, (req.params as { tool: string }).tool), query = req.query as { tab?: string, q?: unknown, show?: string, sheet?: string, view?: string, checkPerson?: unknown, check?: unknown }
+    if (query.checkPerson !== undefined) {
+      const person = typeof query.checkPerson === 'string' && stmt(db, 'SELECT id FROM users WHERE id = ? AND archived_at IS NULL').get(query.checkPerson) as { id: string } | undefined
+      if (!person || typeof query.check !== 'string' || !query.check.startsWith(`${toolId}:`) || query.check.length > 300) throw new ArtiumError('INVALID_INPUT')
+      return reply.redirect(`/admin/users/${encodeURIComponent(person.id)}?check=${encodeURIComponent(query.check)}#check-a-call`)
+    }
     const api = '/v1/admin/tools/' + toolId, tool = getAdminReaders(app).readTool(toolId), passthrough = Boolean(adapterMap.get(tool.name)?.openPassthroughs?.length), rawCapable = tool.rawApi.modes.length > 0
     const tab = tabNames.find(n => n === query.tab) ?? tabAliases[query.tab ?? ''] ?? 'instances', instanceRows = readInstanceRows(app, db, tool), model = accessModel(db), ssh = tool.name === 'ssh-axi'
     const configured = ssh ? hasSshConfiguration(db) : instanceRows.some(r => r.instance!.configured), product = toolProducts[tool.name].name, writes = tool.writeAccess, awx = tool.name === 'awx-axi'
@@ -122,7 +128,7 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
         hosts: stmt(db, 'SELECT id, revision FROM ssh_hosts ORDER BY id').all() as { id: string, revision: number }[], users: stmt(db, 'SELECT id, username FROM users WHERE archived_at IS NULL ORDER BY username').all() as { id: string, username: string }[],
         grants: (stmt(db, 'SELECT g.host_id AS host, g.user_id AS user, u.username, g.shell, g.sudo FROM ssh_grants g LEFT JOIN users u ON u.id = g.user_id AND u.archived_at IS NULL ORDER BY g.host_id, g.user_id').all() as { host: string, user: string, username: string | null, shell: number, sudo: number }[]).map(g => ({ ...g, shell: Boolean(g.shell), sudo: Boolean(g.sudo) })),
       } : null
-      panel = { tab, access: { mode: model === 'shadow' ? preview ? 'preview' : 'shadow' : model === 'trial-paused' ? 'paused' : 'live', noun: ssh ? 'host' : 'instance', targets: targets.map(t => t.name), roles: grid ?? [], previewHref: `${page}&view=after-move`, currentHref: page, legacy, sshGrants } }
+      panel = { tab, access: { mode: model === 'shadow' ? preview ? 'preview' : 'shadow' : model === 'trial-paused' ? 'paused' : 'live', noun: ssh ? 'host' : 'instance', targets: targets.map(t => t.name), roles: grid ?? [], previewHref: `${page}&view=after-move`, currentHref: page, toolPath: `/admin/tools/${tool.name}`, sheet: query.sheet ?? null, legacy, sshGrants } }
     } else {
       const policies = userGrantPolicies[tool.name] ?? {}, settings = { ...tool.nativeSettings }
       for (const k of Object.keys(policies)) if (settings[k] !== undefined) { const { grants: _, ...rest } = settings[k] as Record<string, unknown>; settings[k] = rest }
