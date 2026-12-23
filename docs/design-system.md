@@ -287,19 +287,21 @@ The records table uses an inline-size container on `.audit-list`.
 Below the container threshold in [Layout breakpoints](#layout-breakpoints), each row becomes a stacked card that wraps its values, so no column is clipped or scrolled.
 
 The SSH audit (`SshAudit` in `src/views/ssh-audit.tsx`, route `/admin/ssh/audit`) is the fifteenth page on the seam.
-The header actions link to Hosts, bindings and grants and to the metadata-only export, which keeps the page's query.
+The header actions link to the SSH tool page's Hosts and to the metadata-only export, which keeps the page's query.
 Each retained execution is an article with its outcome and Sudo badges, its facts (host, account, start, finish, remote exit, termination, request ID and output sample state), the command, the diagnostic, the retained standard output and error as text blocks with byte counts, and a native `details` disclosure with the rest of the stored record.
 Output is untrusted: it is rendered as text only and its markup characters are escaped in the page and in the hydration data.
-Connection events and denials, and the bindings and grants tables of the SSH hosts page, use the `ssh-events` container and set column minimums to keep short values on one line in the table layout.
+Connection events and denials use the `ssh-events` container and set column minimums to keep short values on one line in the table layout.
 The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
 Identifiers wrap at their separators and break mid-word only when no other room remains.
 The page keeps the SSH help topic Tools, which `renderPage` takes as its last argument.
 
-The SSH hosts page (`SshHosts` in `src/views/ssh-hosts.tsx`, route `/admin/ssh`) is the sixteenth page on the seam.
-Each host is a panel with its revision and Enabled and read-only state, a native `details` disclosure "Edit trust and policy" holding the host form, the Account binding and Caller grant forms, and Delete host with its typed-name confirmation; Register host and the Current bindings and grants tables follow.
-Every form keeps its URL, method, `confirm` and `expectedRevision` fields, field names, ids, `data-type` values, defaults (a new host starts disabled and read only) and confirmation text; the integration test compares them with a recorded copy of the previous forms.
-The port and three numeric host limits are native number inputs; the client converts them to numbers before sending.
-The credential and person selects and the sudo checkboxes stay native.
+SSH hosts are managed on the Hosts tab of the SSH tool page (`renderSshToolHosts` in `src/views/pages-tools.ts`, route `/admin/tools/ssh-axi`), and `/admin/ssh` redirects there.
+The hosts use the same instance table as every tool, with status, lock, roles with access, Edit and a More menu holding Accounts, Lock, Turn off and Delete.
+The Edit and Add host sheets keep the address, port, server keys, allowed addresses, verification reference and limits in a collapsed Connection details group.
+Keys and addresses are one per line and the client sends them as lists. The port and the three limits are native number inputs that the client sends as numbers.
+A new host starts turned off and locked.
+The Accounts sheet saves the ordinary or sudo account with a native credential select.
+`test/tool-template-forms.test.ts` posts each of these forms to its route and checks the saved host.
 
 The SSH credentials page (`SshCredentials` in `src/views/ssh-credentials.tsx`, route `/admin/ssh/credentials`) is the seventeenth page on the seam and the last SSH page to move there.
 Each stored credential is a panel with its revision, the two exclusive native `details` choices "Use a private key" and "Use a password" with their forms, and Delete credential with its typed-name confirmation; New encrypted credential follows with the same two forms and a Credential ID field.

@@ -594,7 +594,7 @@ Any credential revision change fences its bindings, closes their live connection
 For server-key rotation, independently verify the replacement, save it alongside the old key in the host's Edit sheet on the SSH tool page, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
 At most two approved server keys may overlap, and all resolved addresses must remain approved.
 Reload after each save to obtain the current revision; a stale edit must be reviewed against the latest state before resubmission.
-Deleting a credential removes all its account bindings; deleting a host removes its bindings and caller grants.
+Deleting a credential removes every host account that uses it. Deleting a host removes its accounts and every level a role gives it.
 Recreating either ID advances its retired revision, so old drafts remain stale.
 Local fake-service checks do not establish live host acceptance; upstream key installation and retirement remain owner operations.
 

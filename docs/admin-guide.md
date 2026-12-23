@@ -109,7 +109,7 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | --- | --- |
 | `/admin` | Overview: enabled tools, health, people with access and write state; items that need attention, each with the action that fixes it; the setup checklist; enabled tools and recent administration changes. Older `/admin?…` users-list links redirect to `/admin/users`. |
 | `/admin/users` | People: search and filter by sign-in, status or role; add local users from the Add user sheet (`?sheet=add-user` opens it without JavaScript; submission requires JavaScript). |
-| `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call; the **…** menu resets local passwords, signs out everywhere and sets break-glass designation; unlock appears while locked; disable and archive are in the danger zone. |
+| `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call. The **…** menu resets local passwords, signs out everywhere and sets break-glass designation. Unlock appears while locked. Disable and archive are in the danger zone. |
 | `/admin/invitations` | Prepare and resend SSO invitations from sheets (`?sheet=new-invitation` opens creation without JavaScript; submission requires JavaScript); revoke from the table; a banner explains when no enabled provider can accept claims; see [Sign-in settings](admin-guide.md#sign-in-settings). |
 | `/account` | Review your roles and tools, set up the CLI, manage temporary access tokens and sessions, and change your local-account password. |
 | `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, granting roles and last checked time; filter by All, Enabled or Needs attention or by name; the server-wide trusted CA bundle appears as a read-only card at the bottom. |
@@ -767,7 +767,7 @@ Credentials are encrypted with AES-256-GCM and retrieved only after authorizatio
 Tools use shared credentials; external secret sources and per-user credentials are unsupported.
 See [instance administration](runbook.md#backup-restore-and-upgrade-rollback) for named instance and command execution limitations.
 See [credential instance boundaries](safety.md#credential-instances) for shared identities and selection limits.
-SSH uses [dedicated host bindings and caller grants](safety.md#ssh-reads).
+SSH uses [dedicated host accounts and access to each host](safety.md#ssh-reads).
 Audit excludes injected credentials, request bodies, stdin, uploaded contents and output streams, and redacts Azure query arguments, including positional KQL.
 Failure to persist admission prevents execution; failure to persist the terminal event withholds the result.
 Startup recovery records interrupted calls without replay.
