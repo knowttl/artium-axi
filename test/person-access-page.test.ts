@@ -187,6 +187,14 @@ describe('Check a call as a plain form post', () => {
     expect(c.sentence).toBe('Maya Okafor, Hybrid Analysis lab, a change: Denied. Your role gives Read only on this instance. Ask an administrator for Read/write on this instance through your role.')
   })
 
+  test('sudo on a host the role gives without the sudo tick is denied by the role, and says the role gives the host without sudo', async () => {
+    replaceRoleAccess(db, 'analyst', { tools: {}, sshHosts: { 'build-host': { sudo: false } } }, null, 1000)
+    const c = await check({ target: 'ssh-axi:build-host', call: 'sudo-command' })
+    expect(c.answer).toContain('What decided: The role')
+    expect(c.answer).not.toContain('gives no access here')
+    expect(c.sentence).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. Your role gives this host without sudo. Ask an administrator for sudo on this host through your role.')
+  })
+
   test('a kind of change on a Read/write instance is allowed for listed actions, with a link to the Safety limits', async () => {
     const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'change' })
     expect(c.answer).toContain('Allowed for listed actions')

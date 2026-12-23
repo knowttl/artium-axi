@@ -6,7 +6,7 @@ import { ArtiumError, type ErrorCode } from '../../shared/errors.js'
 import { isRestAdapter } from '../adapters/rest.js'
 import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { answeringFrom, changesAllowed, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
+import { answeringFrom, changesAllowed, effectiveAccess, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
 import { rawApiTargetCall } from '../policy/raw-api.js'
 import { prepareLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestsWrite, roleWriteRefusal, runAuthorization } from '../runner/run.js'
@@ -103,20 +103,30 @@ async function kindAnswer({ db, resolver }: AccessCheckContext, adapter: Adapter
 }
 
 // SSH kinds are complete: a host command's access never depends on the command, only on the host, the account and the limits.
-function sshAnswer({ db, sshHosts, environment }: AccessCheckContext, userId: string, hostId: string, kind: typeof sshAccessCheckKinds[number]): Answer {
+function sshAnswer({ db, sshHosts, environment }: AccessCheckContext, model: AnsweringModel, userId: string, hostId: string, kind: typeof sshAccessCheckKinds[number]): Answer {
   checkToolPolicy(db, userId, 'ssh-axi')
   if (!sshHosts) throw new ArtiumError('NOT_FOUND')
   if (kind === 'list' || kind === 'connect') { sshHosts.executionBinding(userId, hostId); return allowed() }
   const sudo = kind === 'sudo-command'
-  decideSshCommand(db, userId, hostId, sudo, environment, () => ({ selected: sshHosts.executionBinding(userId, hostId, sudo) }))
+  try { decideSshCommand(db, userId, hostId, sudo, environment, () => ({ selected: sshHosts.executionBinding(userId, hostId, sudo) })) }
+  catch (error) { const refused = sudo && model === 'role-model' ? roleSudoDenial(db, userId, hostId, environment, error) : undefined; if (refused) return refused; throw error }
   return allowed()
+}
+// With no sudo binding the call is refused as not found, which hides the host from the person. The check says what the role model decided instead.
+function roleSudoDenial(db: Database.Database, userId: string, hostId: string, environment: NodeJS.ProcessEnv, error: unknown): Answer | undefined {
+  const access = effectiveAccess(db, userId, 'ssh-axi', hostId, environment)
+  if (!(error instanceof ArtiumError) || error.code !== 'NOT_FOUND' || access?.target !== 'ssh-host' || access.roleLevel === 'none' || access.sudo.command.allowed) return undefined
+  const decidedBy = access.sudo.command.decidedBy
+  return { answer: 'denied', title: 'Denied', decidedBy, reason: decidedBy === 'role'
+    ? { code: error.code, message: 'Your role gives this host without sudo.', next: 'Ask an administrator for sudo on this host through your role.' }
+    : { code: error.code, message: error.message, next: error.next } }
 }
 
 async function answerFrom(ctx: AccessCheckContext, model: AnsweringModel, adapter: Adapter<unknown> | undefined, input: Input, instance: string): Promise<Answer> {
   return answeringFrom(model, async () => {
     try {
       const { userId, target, call } = input
-      if (!adapter) return sshAnswer(ctx, userId, target, (call as { kind: typeof sshAccessCheckKinds[number] }).kind)
+      if (!adapter) return sshAnswer(ctx, model, userId, target, (call as { kind: typeof sshAccessCheckKinds[number] }).kind)
       if ('kind' in call) return await kindAnswer(ctx, adapter, userId, instance, call.kind as typeof accessCheckKinds[number])
       if ('method' in call) return await rawAnswer(ctx, adapter, userId, instance, call)
       return await commandAnswer(ctx, adapter, userId, instance, call)
