@@ -136,3 +136,20 @@ test('role rules CRUD and deletion are revision-checked and audited', async () =
   expect((await app.inject({ method: 'DELETE', url: `/v1/admin/sso/role-rules/${rule.id}`, headers: { ...headers, 'x-artium-confirm-name': 'Synthetic.Readers' }, payload: { expectedRevision: rule.revision } })).statusCode).toBe(200)
   expect(db.prepare('SELECT id FROM role_rules WHERE id = ?').get(rule.id)).toBeUndefined()
 })
+
+test('moving a role rule to another provider gives it the next free position there', async () => {
+  const from = await createProvider({ name: 'From', kind: 'oidc', issuer: 'https://identity.example' }), to = await createProvider({ name: 'To', kind: 'oidc', issuer: 'https://second.example' })
+  const create = async (providerId: string, claimValue: string) => {
+    const res = await app.inject({ method: 'POST', url: '/v1/admin/sso/role-rules', headers, payload: { providerId, claim: 'groups', value: claimValue, roleId: 'synthetic-role' } })
+    expect(res.statusCode).toBe(200)
+    return res.json()
+  }
+  const moved = await create(from.id, 'Synthetic.Movers'), first = await create(to.id, 'Synthetic.First'), second = await create(to.id, 'Synthetic.Second')
+  const res = await app.inject({ method: 'PATCH', url: `/v1/admin/sso/role-rules/${moved.id}`, headers, payload: { providerId: to.id, claim: 'groups', value: 'Synthetic.Movers', roleId: 'synthetic-role', expectedRevision: moved.revision } })
+  expect(res.statusCode).toBe(200)
+  expect(res.json()).toMatchObject({ providerId: to.id, revision: moved.revision + 1 })
+  expect(db.prepare('SELECT id, position FROM role_rules WHERE provider_id = ? ORDER BY position').all(to.id)).toEqual([{ id: first.id, position: 1 }, { id: second.id, position: 2 }, { id: moved.id, position: 3 }])
+  const same = await app.inject({ method: 'PATCH', url: `/v1/admin/sso/role-rules/${first.id}`, headers, payload: { providerId: to.id, claim: 'groups', value: 'Synthetic.Renamed', roleId: 'synthetic-role', expectedRevision: first.revision } })
+  expect(same.statusCode).toBe(200)
+  expect(db.prepare('SELECT position FROM role_rules WHERE id = ?').get(first.id)).toEqual({ position: 1 })
+})

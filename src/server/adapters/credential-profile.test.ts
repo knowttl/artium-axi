@@ -141,3 +141,15 @@ test('connection worker custody: private 0600 profile, crash/restart cleanup, no
     expect(await readdir(callsRoot)).toEqual([])
   } finally { await runner.shutdown() }
 })
+
+test('tool-wide session and operation lists merged into the credential are not handed to the native profile', () => {
+  const published = (tool: 'shodan-axi' | 'kubernetes-axi') => loadCredentialProfile(tool, join(process.cwd(), `tools/node_modules/@knowttl/${tool}/axi-credential.schema.json`))!
+  const shodan = { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }
+  const kubernetes = { origin: 'https://127.0.0.1:1', auth: 'token', namespace: 'synthetic', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-token' }
+  for (const [tool, credential, setting] of [['shodan-axi', shodan, { allowedOperations: { streams: ['OP-046'] } }], ['kubernetes-axi', kubernetes, { allowedSessionKinds: ['logs'] }]] as const) {
+    const profile = published(tool), key = Object.keys(setting)[0]
+    expect(() => profile.prepare(tool, credential, undefined, true)).not.toThrow()
+    const prepared = profile.prepare(tool, { ...credential, ...setting }, undefined, true)
+    expect(JSON.parse(String(prepared.files.find(f => f.name.endsWith('.json'))!.content)).profiles.artium).not.toHaveProperty(key)
+  }
+})

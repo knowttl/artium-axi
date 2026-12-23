@@ -1082,8 +1082,11 @@ If migration or acceptance fails, stop the candidate, restore the pre-upgrade ba
 Rollback loses changes made since the pre-upgrade backup; keep the failed-upgrade volume for investigation until the owner approves its disposal.
 Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
-Releases from 0.0.67 onward ship migrations 1 to 41 as one baseline schema and upgrade only stores that already applied migration 41, which shipped in 0.0.66.
-They refuse an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+The current image ships migrations 1 to 42 as one baseline schema and upgrades stores that already applied migration 41, which shipped in 0.0.66.
+It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
+It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
+Keep one linked identity per person using the previous image before retrying the upgrade.
 The SSO identity migration preserves local accounts, credentials, grants, sessions and audit history, and marks existing role grants as direct.
 Table rebuilds and master-key validation share one transaction; a failure rolls back the schema and migration version records.
 The migration checks foreign keys before committing and enables enforcement before exposing the connection.

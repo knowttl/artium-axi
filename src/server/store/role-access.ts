@@ -1,0 +1,89 @@
+import type Database from 'better-sqlite3'
+import { z } from 'zod'
+import { toolSchema } from '../../shared/api.js'
+import { ArtiumError } from '../../shared/errors.js'
+import { stmt, type ToolName } from './db.js'
+
+// The only module that writes the role access tables and a person's role.
+// Writes here are for tests and the mutation-contract slice until every admin change goes through that contract.
+
+export const accessLevels = ['none', 'read', 'write'] as const
+export type AccessLevel = typeof accessLevels[number]
+export type InstanceLevel = Exclude<AccessLevel, 'none'>
+export const accessModels = ['shadow', 'trial', 'trial-paused', 'final'] as const
+export type AccessModel = typeof accessModels[number]
+export type InstanceTool = Exclude<ToolName, 'ssh-axi'>
+
+const id = z.string().min(1)
+export const roleToolAccessSchema = z.strictObject({
+  laterLevel: z.enum(accessLevels),
+  rawApi: z.boolean(),
+  instances: z.record(id, z.enum(['read', 'write'])),
+})
+export const roleAccessSchema = z.strictObject({
+  tools: z.partialRecord(toolSchema.exclude(['ssh-axi']), roleToolAccessSchema),
+  sshHosts: z.record(id, z.strictObject({ sudo: z.boolean() })),
+})
+/** A role's whole access. Instances are keyed by credential id and hosts by SSH host id. A missing instance or host means No access, and a host entry means Read/write. */
+export type RoleAccess = z.infer<typeof roleAccessSchema>
+export type RoleToolAccess = z.infer<typeof roleToolAccessSchema>
+/** `ruleId` is the SSO rule that set the role, or null when an admin set it by hand. */
+export interface PersonRole { roleId: string; ruleId: string | null }
+export interface AccessSettings { accessModel: AccessModel; backupDirectory: string | null; revision: number }
+
+export function readRoleAccess(db: Database.Database, roleId: string): RoleAccess {
+  const access: RoleAccess = { tools: {}, sshHosts: {} }
+  for (const r of stmt(db, 'SELECT tool, later_level, raw_api FROM role_tool_access WHERE role_id = ? ORDER BY tool').all(roleId) as { tool: InstanceTool; later_level: AccessLevel; raw_api: number }[])
+    access.tools[r.tool] = { laterLevel: r.later_level, rawApi: r.raw_api === 1, instances: {} }
+  for (const r of stmt(db, 'SELECT tool, credential_id, level FROM role_instance_levels WHERE role_id = ? ORDER BY tool, credential_id').all(roleId) as { tool: InstanceTool; credential_id: string; level: InstanceLevel }[])
+    (access.tools[r.tool] ??= { laterLevel: 'none', rawApi: false, instances: {} }).instances[r.credential_id] = r.level
+  for (const r of stmt(db, 'SELECT host_id, sudo FROM role_ssh_hosts WHERE role_id = ? ORDER BY host_id').all(roleId) as { host_id: string; sudo: number }[])
+    access.sshHosts[r.host_id] = { sudo: r.sudo === 1 }
+  return access
+}
+
+/** Replaces the role's whole access and records it as the next saved version. Returns that version's revision. */
+export function replaceRoleAccess(db: Database.Database, roleId: string, access: RoleAccess, actor: string | null, now: number): number {
+  const parsed = roleAccessSchema.safeParse(access); if (!parsed.success) throw new ArtiumError('INVALID_INPUT')
+  return db.transaction(() => {
+    if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(roleId)) throw new ArtiumError('NOT_FOUND')
+    for (const table of ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']) stmt(db, `DELETE FROM ${table} WHERE role_id = ?`).run(roleId)
+    for (const [tool, t] of Object.entries(parsed.data.tools) as [InstanceTool, RoleToolAccess][]) {
+      stmt(db, 'INSERT INTO role_tool_access (role_id, tool, later_level, raw_api) VALUES (?, ?, ?, ?)').run(roleId, tool, t.laterLevel, Number(t.rawApi))
+      for (const [credentialId, level] of Object.entries(t.instances)) insertInstanceLevel(db, roleId, tool, credentialId, level)
+    }
+    for (const [hostId, h] of Object.entries(parsed.data.sshHosts)) insertSshHost(db, roleId, hostId, h.sudo)
+    const { revision } = stmt(db, 'SELECT COALESCE(MAX(revision), 0) + 1 AS revision FROM role_access_versions WHERE role_id = ?').get(roleId) as { revision: number }
+    stmt(db, 'INSERT INTO role_access_versions (role_id, revision, actor, saved_at, access) VALUES (?, ?, ?, ?, ?)').run(roleId, revision, actor, now, JSON.stringify(parsed.data))
+    return revision
+  }).immediate()
+}
+const sqliteRefused = (e: unknown) => e instanceof Error && /FOREIGN KEY|INSTANCE_TOOL_MISMATCH|ROLE_RULE_MISMATCH/.test(e.message)
+function insertInstanceLevel(db: Database.Database, roleId: string, tool: InstanceTool, credentialId: string, level: InstanceLevel) {
+  try { stmt(db, 'INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES (?, ?, ?, ?)').run(roleId, tool, credentialId, level) }
+  catch (e) { throw sqliteRefused(e) ? new ArtiumError('INSTANCE_NOT_FOUND') : e }
+}
+function insertSshHost(db: Database.Database, roleId: string, hostId: string, sudo: boolean) {
+  if (!stmt(db, 'SELECT 1 FROM ssh_hosts WHERE id = ?').get(hostId)) throw new ArtiumError('NOT_FOUND')
+  stmt(db, 'INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES (?, ?, ?)').run(roleId, hostId, Number(sudo))
+}
+
+/** Undefined when the person does not exist. Null when they have no role. */
+export function readPersonRole(db: Database.Database, userId: string): PersonRole | null | undefined {
+  const r = stmt(db, 'SELECT role_id, role_rule_id FROM users WHERE id = ?').get(userId) as { role_id: string | null; role_rule_id: string | null } | undefined
+  return r && (r.role_id === null ? null : { roleId: r.role_id, ruleId: r.role_rule_id })
+}
+/** Sets or clears a person's one role. A rule id must name a rule that gives that role. */
+export function setPersonRole(db: Database.Database, userId: string, role: PersonRole | null): void {
+  let changes: number
+  try { changes = stmt(db, 'UPDATE users SET role_id = ?, role_rule_id = ? WHERE id = ?').run(role?.roleId ?? null, role?.ruleId ?? null, userId).changes }
+  catch (e) { throw sqliteRefused(e) ? new ArtiumError('INVALID_INPUT') : e }
+  if (!changes) throw new ArtiumError('NOT_FOUND')
+}
+
+export function readAccessSettings(db: Database.Database): AccessSettings {
+  const r = stmt(db, 'SELECT access_model, backup_directory, revision FROM access_settings WHERE id = 1').get() as { access_model: AccessModel; backup_directory: string | null; revision: number }
+  return { accessModel: r.access_model, backupDirectory: r.backup_directory, revision: r.revision }
+}
+export const accessModel = (db: Database.Database): AccessModel => readAccessSettings(db).accessModel
+export const accessBackupDirectory = (db: Database.Database): string | null => readAccessSettings(db).backupDirectory
