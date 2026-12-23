@@ -163,7 +163,8 @@ const tablePattern = `
       label: t.getAttribute('aria-label'), width: t.getBoundingClientRect().right <= innerWidth, header: getComputedStyle(t.tHead).position,
       cards: rows.every(r => getComputedStyle(r).display === 'flex'),
       named: cells.filter(c => c.dataset.label).every(c => getComputedStyle(c, '::before').content === JSON.stringify(c.dataset.label + ' ')),
-      unnamed: cells.filter(c => c.tagName === 'TD' && !c.dataset.label && !c.classList.contains('actions-cell') && c.textContent.trim()).length,
+      unnamed: cells.filter(c => c.tagName === 'TD' && c.cellIndex > 0 && !c.dataset.label && !c.classList.contains('actions-cell') && c.textContent.trim()).length,
+      titled: rows.every(r => getComputedStyle(r.cells[0], '::before').content === 'none' && r.cells[0].getBoundingClientRect().width >= r.getBoundingClientRect().width - 40),
       numbers: cells.filter(c => c.classList.contains('num')).map(c => getComputedStyle(c).textAlign),
       actions: rows.map(r => [...r.cells].findIndex(c => c.classList.contains('actions-cell'))).filter(i => i >= 0).every((i, n) => i === rows[n].cells.length - 1),
     }
@@ -180,6 +181,7 @@ test('at desktop width the lists share one table pattern: numbers right, actions
         check(t.numbers.every(a => a === 'right') && t.actions, path + ' ' + t.label + ' breaks the table pattern: ' + JSON.stringify(t));
       }
       check(await page.eval(() => [...document.querySelectorAll('main table.tbl a.row-link')].every(a => a.closest('tr').cells[0].contains(a))), path + ' has a detail link outside its first cell');
+      check(await page.eval(() => [...document.querySelectorAll('main table.access-grid tr')].every(r => getComputedStyle(r.cells[0]).position === 'sticky')), path + ' scrolls the role column away');
     }
   `)
 })
@@ -188,7 +190,7 @@ test('at 390px every list is stacked cards that name their columns, in both them
   for (const theme of ['light', 'dark']) {
     resize(390, 844)
     browser(`${helpers}${tablePattern}
-      for (const path of ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/users/maya', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi', '/admin/tools/kubernetes-axi?tab=limits']) {
+      for (const path of ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/users/maya', '/admin/roles/soc-analyst?tab=people', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi', '/admin/tools/kubernetes-axi?tab=limits']) {
         await page.open(base + path);
         await page.wait('main');
         if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
@@ -197,7 +199,7 @@ test('at 390px every list is stacked cards that name their columns, in both them
         }
         await page.wait('main table.tbl');
         check(await fitsWidth(), path + ' overflows 390px in ${theme}');
-        for (const t of await tables()) check(t.width && t.header === 'absolute' && t.cards && t.named && t.unnamed === 0, path + ' ' + t.label + ' is not stacked cards in ${theme}: ' + JSON.stringify(t));
+        for (const t of await tables()) check(t.width && t.header === 'absolute' && t.cards && t.named && t.unnamed === 0 && t.titled, path + ' ' + t.label + ' is not stacked cards in ${theme}: ' + JSON.stringify(t));
       }
     `)
     resize(1280, 800)
@@ -271,4 +273,13 @@ test('the filter row fits 390px on every list in both themes', () => {
     `)
     resize(1280, 800)
   }
+})
+
+test('a check that runs while the page reloads reads the new page instead of failing', () => {
+  browser(`
+    await page.open(base + '/admin/tools/vectra-axi');
+    await page.eval(() => { sessionStorage.setItem('reloads', '0'); setTimeout(() => { sessionStorage.setItem('reloads', '1'); location.reload(); }, 300); });
+    const read = await page.eval(() => new Promise(resolve => setTimeout(() => resolve(sessionStorage.getItem('reloads')), 1500)));
+    check(read === '1', 'The check did not read the reloaded page: ' + read);
+  `)
 })

@@ -33,6 +33,17 @@ export function useAdminBrowser(name, fixture = '') {
         await wait(...args);
       }
     };
+    // A confirmed change reloads the page, so a check that runs during the reload loses its document. It is read again on the new one.
+    const evaluate = page.eval.bind(page);
+    page.eval = async (...args) => {
+      for (let attempt = 0; ; attempt++) {
+        try { return await evaluate(...args); }
+        catch (error) {
+          if (attempt === 20 || !error.message.includes('Execution context was destroyed')) throw error;
+          await wait(100);
+        }
+      }
+    };
     ${script}`)
 
   before(async () => {
