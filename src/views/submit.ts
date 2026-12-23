@@ -67,12 +67,12 @@ async function retestConnection(url: string, csrf: unknown): Promise<TestOutcome
   return { message: `Connection test:${st}` + (code ? ` ${errors[code].message}` : ' Server error code unavailable.') + (d?.stage ? ` Failed step: ${d.stage}.` : '') + (d?.upstreamStatus === undefined ? '' : ` Upstream HTTP ${d.upstreamStatus}.`) + (d?.trust ? ` Certificate trust: ${d.trust}.` : '') + ' Run Test connection again.', detail: detail || undefined }
 }
 
-async function deliver(action: string, method: string, body: Body): Promise<Response | null> {
-  const go = () => fetch(action, { method, headers: jsonHeaders, body: JSON.stringify(body) })
+async function deliver(action: string, method: string, body: Body, signal?: AbortSignal): Promise<Response | null> {
+  const go = () => fetch(action, { method, headers: jsonHeaders, body: JSON.stringify(body), signal })
   let response = await go()
   if (response.status === 428 && response.headers.get('x-artium-confirmation')) { body._confirm = response.headers.get('x-artium-confirmation'); response = await go() }
   if (response.status === 401 && !response.redirected && (await response.clone().json() as { error: { code: string } }).error.code === 'REAUTH_REQUIRED') {
-    if (!await requestReauth(body._csrf)) return null
+    if (signal?.aborted || !await requestReauth(body._csrf)) return null
     response = await go()
   }
   return response
@@ -81,11 +81,14 @@ async function deliver(action: string, method: string, body: Body): Promise<Resp
 type Preview = { effect: AccessEffectShape } | { failure: Response } | { redirect: string } | null
 const confirmFields = ['_confirm', '_confirmName', '_confirmTitle', '_confirmAction', '_confirmText']
 // The twin takes the save's own input. It is not a confirmation route and its input is strict, so the confirmation fields stay out.
-async function previewAccess(url: string, body: Body): Promise<Preview> {
-  const response = await deliver(url, 'POST', Object.fromEntries(Object.entries(body).filter(([k]) => !confirmFields.includes(k))))
-  if (!response) return null
-  if (response.redirected) return { redirect: response.url }
-  return response.ok ? { effect: await response.json() as AccessEffectShape } : { failure: response }
+// Cancelling the confirmation aborts the preview, which then answers null and shows nothing.
+async function previewAccess(url: string, body: Body, signal: AbortSignal): Promise<Preview> {
+  try {
+    const response = await deliver(url, 'POST', Object.fromEntries(Object.entries(body).filter(([k]) => !confirmFields.includes(k))), signal)
+    if (!response || signal.aborted) return null
+    if (response.redirected) return { redirect: response.url }
+    return response.ok ? { effect: await response.json() as AccessEffectShape } : { failure: response }
+  } catch (e) { if (signal.aborted) return null; throw e }
 }
 const staleEffect = async (response: Response) => response.status === 409 ? (await response.clone().json() as { error: { code: string, accessEffect?: AccessEffectShape } }).error : undefined
 
@@ -170,7 +173,7 @@ export async function submitForm(req: SubmitRequest) {
       leave = confirmed
     }
     for (const el of parts.flatMap(p => Array.from(p.querySelectorAll<Control>('[name]')))) delete body[el.name]
-    const previewUrl = form.dataset.accessPreview, preview = previewUrl ? previewAccess(previewUrl, body) : undefined
+    const previewing = new AbortController(), previewUrl = form.dataset.accessPreview, preview = previewUrl ? previewAccess(previewUrl, body, previewing.signal) : undefined
     const cancelled = async () => {
       const dlg = document.getElementById('confirmation') as HTMLDialogElement
       if (dlg.open) await new Promise(r => dlg.addEventListener('close', r, { once: true }))
@@ -178,6 +181,7 @@ export async function submitForm(req: SubmitRequest) {
     }
     if (confirmation) {
       const typedName = await askConfirmation(confirmation, preview && { effect: preview.then(p => p && 'effect' in p ? p.effect : null, () => null), stale: false })
+      if (typedName === null) previewing.abort()
       const previewed = await preview
       if (previewed && 'redirect' in previewed) return location.assign(previewed.redirect)
       if (previewed && 'failure' in previewed) { await cancelled(); return await reportFailure(previewed.failure, report) }
