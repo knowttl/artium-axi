@@ -11,14 +11,14 @@ const rewriteAfterMs = 60_000, lastWritten = new WeakMap<Database.Database, Map<
 // Session re-checks ask the same question every second, so a repeat within a minute is not written again.
 // The throttle map is kept in write order, so expired entries and, at the limit, the oldest key are at its front.
 export function recordAccessMismatch(db: Database.Database, m: Pick<AccessMismatch, 'userId' | 'tool' | 'targetId' | 'kind' | 'oldAnswer' | 'newAnswer'>, now = Date.now()): void {
-  const key = JSON.stringify([m.userId, m.tool, m.targetId ?? '', m.kind, m.oldAnswer, m.newAnswer])
+  const kind = m.kind.slice(0, 200), key = JSON.stringify([m.userId, m.tool, m.targetId ?? '', kind, m.oldAnswer, m.newAnswer])
   let written = lastWritten.get(db); if (!written) lastWritten.set(db, written = new Map())
   const last = written.get(key); if (last !== undefined && now - last < rewriteAfterMs) return
   written.delete(key)
   for (const [k, t] of written) { if (now - t < rewriteAfterMs && written.size < accessMismatchLimit) break; written.delete(k) }
   written.set(key, now)
   stmt(db, `INSERT INTO access_mismatches (user_id, tool, target_id, kind, old_answer, new_answer, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (user_id, tool, target_id, kind, old_answer, new_answer) DO UPDATE SET last_seen_at = excluded.last_seen_at, count = count + 1`).run(m.userId, m.tool, m.targetId ?? '', m.kind.slice(0, 200), m.oldAnswer, m.newAnswer, now, now)
+    ON CONFLICT (user_id, tool, target_id, kind, old_answer, new_answer) DO UPDATE SET last_seen_at = excluded.last_seen_at, count = count + 1`).run(m.userId, m.tool, m.targetId ?? '', kind, m.oldAnswer, m.newAnswer, now, now)
   stmt(db, 'DELETE FROM access_mismatches WHERE rowid IN (SELECT rowid FROM access_mismatches ORDER BY last_seen_at DESC, rowid DESC LIMIT -1 OFFSET ?)').run(accessMismatchLimit)
 }
 

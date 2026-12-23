@@ -202,6 +202,14 @@ describe('the token page', () => {
     expect(choice().instanceCommands.lab).not.toContain('submit url')
   })
 
+  test('in trial Raw API changes do not bring back named change commands that Safety limits turn off', () => {
+    model('trial'); settings({ writes: { allowWrites: false, operations: ['submitUrl'] } })
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run()
+    replaceRoleAccess(db, 'new-role', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
+    expect(choice().commands).not.toContain('submit url')
+    expect(choice().instanceCommands.lab).not.toContain('submit url')
+  })
+
   test('in shadow every granted instance offers every command, as today', () => {
     model('shadow'); levels({ lab: 'read', production: 'read' })
     expect(choice().commands).toContain('submit url')

@@ -140,6 +140,8 @@ export function checkInstanceChange(db: Database.Database, userId: string, tool:
 }
 /** Whether the person can make any change on the instance right now, named or through Raw API, after every limit. For listings. */
 export const instanceChangeable = (db: Database.Database, userId: string, tool: ToolName, credentialId: string): boolean => { const a = instanceAccessOf(db, userId, tool, credentialId); return !!a && (a.level === 'write' || a.rawApi.level === 'write') }
+/** Whether the person can make a named change on the instance right now, after every limit. Raw API writes do not count. */
+export const instanceNamedChangeable = (db: Database.Database, userId: string, tool: ToolName, credentialId: string): boolean => instanceAccessOf(db, userId, tool, credentialId)?.level === 'write'
 /** The tools the person has in the role model, in name order. */
 export const roleModelTools = (db: Database.Database, userId: string): ToolName[] => (stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: ToolName }[]).map(r => r.name).filter(t => hasTool(db, userId, t))
 /** Per tool, the instances the role reaches, gives Raw API on and gives Read/write on. The SSH tool has an entry with no instances when the role gives any host. */
@@ -164,7 +166,11 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
   if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write', list = rawApiRouteList(stored, effect)
   if (write && credentialId !== undefined) decideAccess(db, { userId, tool: adapter.name, target: credentialId, kind: 'raw-write' }, () => {},
-    () => { const a = instanceAccessOf(db, userId, adapter.name, credentialId); if (a && a.rawApi.level !== 'write' && (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock')) throw accessRefusal(a.rawApi.decidedBy) })
+    () => {
+      // Raw API not given is answered by rawApiGranted above. In shadow the old lock refusal comes later from checkInstanceChange, so a lock here is no disagreement.
+      const a = instanceAccessOf(db, userId, adapter.name, credentialId); if (!a || !rawApiGiven(a) || a.rawApi.level === 'write') return
+      if (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock' && accessModel(db) !== 'shadow') throw accessRefusal(a.rawApi.decidedBy)
+    })
   if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
   if (request === 'defer-route') return { readWrites: mode === 'read-writes', route: null }
   const req = request ?? readRawApiCall(adapter, args, input), route = list.length ? req && matchRawApiRoute(list, write, req) : undefined
@@ -232,9 +238,9 @@ export function authorizeKubernetesOwner(db: Database.Database, owner: { user: s
   checkToolPolicy(db, owner.user, 'kubernetes-axi')
   const route = kubernetesHostedRoutes.find(r => r.command === command); if (!route) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
   if (owner.delegation) checkDelegation(owner.delegation.scopeJson, owner.delegation.readOnly, adapter, command, route.effect === 'read' ? 'read' : 'write', false, instanceId)
-  if (command.startsWith('session start ')) decideAccess(db, { userId: owner.user, tool: 'kubernetes-axi', kind: `kubernetes-session:${command.slice('session start '.length)}` },
+  if (command.startsWith('session start ')) decideAccess(db, { userId: owner.user, tool: 'kubernetes-axi', ...(instanceId === undefined ? {} : { target: instanceId }), kind: `kubernetes-session:${command.slice('session start '.length)}` },
     () => authK8sKind(nativeSettingsSchemas['kubernetes-axi'].parse(JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name='kubernetes-axi'").get() as { native_settings: string }).native_settings)), owner.user, kubernetesSessionKind.parse(command.slice('session start '.length))),
-    () => roleKubernetesKind(db, owner.user, kubernetesSessionKind.parse(command.slice('session start '.length))))
+    () => roleKubernetesKind(db, owner.user, kubernetesSessionKind.parse(command.slice('session start '.length)), instanceId))
 }
 // The tool-wide list and write switch limit the session kind for everyone. With an instance, the role's level there must allow the kind too.
 function roleKubernetesKind(db: Database.Database, userId: string, kind: z.infer<typeof kubernetesSessionKind>, credentialId?: string) {

@@ -27,7 +27,6 @@ import { RunnerError, kubernetesRequestCommand, logRun, type Runner, type Runner
 import { hasDelegationToken } from './scan.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
-// In the role model a tool limit refusal with the bare boundary text says which limit decided. An adapter's own message is kept.
 const passthroughUncertainty: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = { 'ado-axi': ['NETWORK_ERROR'], 'az-axi': ['UNKNOWN_OUTCOME'], 'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'], 'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'] }
 export interface RunContext { requestId: string; clientAddress: string | null; signal?: AbortSignal; protectedResults?: ProtectedResults; proxmox?: ProxmoxAccess }
 const unknownWriteResult = (auditId: string, durationMs: number, outputBytes: RunnerResult['outputBytes']): RunnerResult => ({

@@ -163,6 +163,19 @@ describe('Raw API', () => {
     expect(() => checkRawApiPolicy(db, 'person', tenable, write, undefined, 'lab')).toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))
   })
 
+  test('in shadow a raw change on a locked instance records no Raw API mismatch, as the old lock refuses it later', () => {
+    model('shadow'); db.prepare("UPDATE credentials SET read_only = 1 WHERE id = 'lab'").run()
+    newGrant({ tools: { 'tenable-axi': { laterLevel: 'none', rawApi: true, instances: { lab: 'write' } } } })
+    expect(checkRawApiPolicy(db, 'person', tenable, write, undefined, 'lab')).toEqual({ readWrites: true, route: 'POST **' })
+    expect(mismatches().filter(m => m.kind === 'raw-write')).toEqual([])
+  })
+
+  test('in shadow a role without the Raw API checkbox records the Raw API mismatch once, not a raw change mismatch too', () => {
+    model('shadow'); newGrant({ tools: { 'tenable-axi': { laterLevel: 'none', rawApi: false, instances: { lab: 'write' } } } })
+    expect(checkRawApiPolicy(db, 'person', tenable, write, undefined, 'lab')).toEqual({ readWrites: true, route: 'POST **' })
+    expect(mismatches().map(m => m.kind)).not.toContain('raw-write')
+  })
+
   test('in shadow the old role flag decides', () => {
     model('shadow'); newGrant({ tools: { 'tenable-axi': { laterLevel: 'none', rawApi: true, instances: { lab: 'read' } } } })
     expect(checkRawApiPolicy(db, 'person', tenable, write, undefined, 'lab')).toEqual({ readWrites: true, route: 'POST **' })
