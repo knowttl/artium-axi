@@ -184,7 +184,7 @@ See the [release runbook](docs/runbook.md#npm-client-releases) for release evide
 ## Upstream pin freshness
 
 The scheduled [pin-freshness workflow](.github/workflows/pin-freshness.yml) runs `node scripts/pin-freshness.mjs` (also available locally as `pnpm pin:freshness`) every Monday and on demand.
-It compares each pin in `tools/package.json` with the registry's dist-tags and fails while any pin is behind or the registry cannot be read.
+It compares each pin in `tools/package.json` with the registry's dist-tags and fails while any pin is behind, the registry cannot be read, or its dist-tags are not an object of valid versions that includes `latest`.
 A stable pin is behind when the `latest` tag is a newer version.
 A prerelease pin is behind when any tag, such as `next`, is a newer version, so a prerelease ahead of an older `latest` is current.
 It never changes a pin.

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const parse = version => {
@@ -21,18 +21,24 @@ export const compareVersions = (a, b) => {
   }
   return 0
 }
+export const parseDistTags = text => {
+  const tags = JSON.parse(text)
+  if (tags === null || typeof tags !== 'object' || Object.getPrototypeOf(tags) !== Object.prototype || typeof tags.latest !== 'string'
+    || !Object.values(tags).every(v => typeof v === 'string' && parse(v))) throw new Error(`pin freshness: unexpected dist-tags ${JSON.stringify(tags)}`)
+  return tags
+}
 export const newerRelease = (pinned, distTags) => {
   const candidates = parse(pinned).pre.length ? Object.values(distTags) : [distTags.latest]
-  return candidates.filter(v => typeof v === 'string' && compareVersions(v, pinned) > 0).sort(compareVersions).at(-1)
+  return candidates.filter(v => compareVersions(v, pinned) > 0).sort(compareVersions).at(-1)
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   const pins = JSON.parse(readFileSync(new URL('../tools/package.json', import.meta.url), 'utf8')).dependencies
   const stale = []
   let failed = false
   for (const [name, pinned] of Object.entries(pins)) {
     try {
-      const latest = newerRelease(pinned, JSON.parse(execFileSync('npm', ['view', name, 'dist-tags', '--json'], { encoding: 'utf8', timeout: 60_000 })))
+      const latest = newerRelease(pinned, parseDistTags(execFileSync('npm', ['view', name, 'dist-tags', '--json'], { encoding: 'utf8', timeout: 60_000 })))
       if (latest) stale.push({ name, pinned, latest })
     } catch (error) {
       console.error(`pin freshness: registry lookup failed for ${name}: ${error instanceof Error ? error.message : String(error)}`)
