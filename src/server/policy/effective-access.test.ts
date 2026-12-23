@@ -62,6 +62,8 @@ const instanceGrid: InstanceCase[] = [
   { name: 'GitHub offers raw reads only', tool: 'gh-axi', toolSettings: { writes: { allowWrites: true, operations: ['issue create'] } }, expect: ['write', 'role', 'read', 'tool-limit'] },
   { name: 'A tool with no change actions offers Read only and no raw calls', tool: 'ldap-axi', toolSettings: {}, mode: 'off', expect: ['read', 'tool-limit', 'none', 'tool-limit'] },
   { name: 'Writes on with an empty Safety limits list allow no change', tool: 'proxmox-axi', toolSettings: { hostWrites: { allowWrites: true, operations: [] } }, mode: 'off', expect: ['read', 'tool-limit', 'none', 'tool-limit'] },
+  { name: 'A tool with no Raw API names the tool limit for raw calls, not the role', tool: 'shodan-axi', role: 'none', toolSettings: {}, expect: ['none', 'role', 'none', 'tool-limit'] },
+  { name: 'Falcon raw write alone is not a named change', tool: 'falcon-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw write'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
   { name: 'Tenable raw-write alone is not a named change', tool: 'tenable-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw-write'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
 ]
 
@@ -82,7 +84,7 @@ describe('instance levels', () => {
   })
 
   test('"instances added later" never counts at enforcement time', () => {
-    instance('target', 'gitea-axi'); settings('gitea-axi', giteaWrites)
+    instance('target', 'gitea-axi'); settings('gitea-axi', giteaWrites); rawApiMode('gitea-axi', 'read-writes')
     grant({ tools: { 'gitea-axi': { laterLevel: 'write', rawApi: true, instances: {} } } })
     expect(effectiveAccess(db, 'person', 'gitea-axi', 'target')).toMatchObject({ level: 'none', roleLevel: 'none', decidedBy: 'role', rawApi: { level: 'none', decidedBy: 'role' } })
   })
@@ -152,14 +154,15 @@ describe('SSH hosts', () => {
     { name: 'A lock blocks commands, not listing or connections', locked: true, expect: ['+role', '+role', '-instance-lock', '+role', '+role', '-instance-lock'] },
     { name: 'SSH_AXI_READ_ONLY blocks commands as a tool limit', env: { SSH_AXI_READ_ONLY: '1' }, expect: ['+role', '+role', '-tool-limit', '+role', '+role', '-tool-limit'] },
     { name: 'SSH_AXI_READ_ONLY=false blocks nothing', env: { SSH_AXI_READ_ONLY: 'false' }, expect: all('+role') },
-    { name: 'The SSH tool write switch blocks commands', allowWrites: false, expect: ['+role', '+role', '-tool-limit', '+role', '+role', '-tool-limit'] },
+    { name: 'The SSH tool write switch does not block commands, as today', allowWrites: false, expect: all('+role') },
+    { name: 'Unset tool settings block nothing', allowWrites: undefined, expect: all('+role') },
     { name: 'A sudo tick without a sudo account on the host gives no sudo', accounts: 'ordinary', expect: ['+role', '+role', '+role', '-no-sudo-account', '-no-sudo-account', '-no-sudo-account'] },
     { name: 'No sudo tick is decided by the role even without a sudo account', row: 'plain', accounts: 'ordinary', expect: ['+role', '+role', '+role', '-role', '-role', '-role'] },
     { name: 'A host turned off reaches nobody', hostOn: false, expect: all('-instance-off') },
     { name: 'The SSH tool turned off reaches nobody', toolOn: false, expect: all('-tool-off') },
     { name: 'A disabled person has nothing', person: 'disabled', expect: all('-person-disabled') },
     { name: 'A missing sudo account is named before the lock', locked: true, accounts: 'ordinary', expect: ['+role', '+role', '-instance-lock', '-no-sudo-account', '-no-sudo-account', '-no-sudo-account'] },
-    { name: 'A host with only a sudo account offers sudo only', accounts: 'sudo', expect: ['-instance-off', '-instance-off', '-instance-off', '+role', '+role', '+role'] },
+    { name: 'A host with only a sudo account is not listed but offers sudo', accounts: 'sudo', expect: ['-no-ordinary-account', '-no-ordinary-account', '-no-ordinary-account', '-no-ordinary-account', '+role', '+role'] },
   ]
   const host = ({ enabled = true, locked = false, accounts = 'both' as SshCase['accounts'] } = {}) => {
     db.prepare("INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('host', '192.0.2.10', 22, '[]', '[]', ?, ?)").run(Number(enabled), Number(locked))
@@ -169,7 +172,7 @@ describe('SSH hosts', () => {
   }
   test.each(grid)('$name', c => {
     host({ enabled: c.hostOn ?? true, locked: c.locked ?? false, accounts: c.accounts ?? 'both' })
-    settings('ssh-axi', { allowWrites: c.allowWrites ?? true })
+    settings('ssh-axi', c.allowWrites === undefined ? {} : { allowWrites: c.allowWrites })
     if (c.toolOn === false) db.exec("UPDATE tools SET enabled = 0 WHERE name = 'ssh-axi'")
     if (c.person === 'disabled') db.exec("UPDATE users SET disabled = 1 WHERE id = 'person'")
     const row = c.row ?? 'sudo'

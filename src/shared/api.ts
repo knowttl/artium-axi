@@ -94,12 +94,14 @@ export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Rec
   if (mode === 'writes' || mode === 'hostWrites') return (settings[mode] as { allowWrites?: unknown } | undefined)?.allowWrites === true
   return mode === 'falcon' && settings.writes !== undefined ? (settings.writes as { allowWrites?: unknown }).allowWrites === true : settings.allowWrites === true
 }
+/** Falcon commands that the adapter always lets through outside the write allow-list, so they never count as a named change. */
+export const falconOpenOperations: readonly string[] = ['raw write', 'identity graphql']
 export function toolWriteAllowList(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): readonly string[] | null {
   if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)
   const mode = writePolicyMode[tool], key = mode === 'writes' || mode === 'hostWrites' ? mode : mode === 'falcon' && settings.writes !== undefined ? 'writes' : undefined
   if (!key) return null
   const operations = (settings[key] as { operations?: unknown } | undefined)?.operations
-  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string') : []
+  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string' && !(tool === 'falcon-axi' && falconOpenOperations.includes(o))) : []
 }
 
 export const toolWriteStateSchema = obj({ capable: bool(), enabled: bool(), reason: nullStr, supportedOperations: z.array(str()).nullable(), allowedOperations: z.array(str()), unlocks: str(), blocked: str() })

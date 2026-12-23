@@ -92,6 +92,8 @@ test('new rules get the next position per provider, and settings and levels reje
   migrate(db)
   db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('new-p2', 'p2', 'groups', 'z', 'reader'), ('new-p1', 'p1', 'groups', 'z', 'reader')")
   expect(db.prepare("SELECT id, position FROM role_rules WHERE id LIKE 'new-%' ORDER BY id").all()).toEqual([{ id: 'new-p1', position: 4 }, { id: 'new-p2', position: 2 }])
+  expect(() => db.exec("UPDATE role_rules SET position = 1 WHERE id = 'new-p1'")).toThrow(/UNIQUE/)
+  expect(() => db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id, position) VALUES ('taken', 'p2', 'groups', 'y', 'reader', 2)")).toThrow(/UNIQUE/)
   for (const bad of [
     "UPDATE access_settings SET access_model = 'paused'",
     "UPDATE access_settings SET backup_directory = 'relative/path'",

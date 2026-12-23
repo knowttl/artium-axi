@@ -21,7 +21,7 @@ export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
 ALTER TABLE roles ADD COLUMN description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500); ALTER TABLE roles ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1));
-ALTER TABLE role_rules ADD COLUMN position INTEGER CHECK (position IS NULL OR position > 0);
+ALTER TABLE role_rules ADD COLUMN position INTEGER CHECK (position IS NULL OR position > 0); CREATE UNIQUE INDEX role_rules_provider_position ON role_rules (provider_id, position);
 ALTER TABLE invitations ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE invitations ADD COLUMN role_names TEXT CHECK (role_names IS NULL OR (json_valid(role_names) AND json_type(role_names) = 'array'));`,
   `CREATE TABLE generated_role_sources ( role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE, source_role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE, PRIMARY KEY (role_id, source_role_id), CHECK (role_id != source_role_id) );
 CREATE TABLE role_tool_access ( role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE, tool TEXT NOT NULL REFERENCES tools(name), later_level TEXT NOT NULL DEFAULT 'none' CHECK (later_level IN ('none', 'read', 'write') AND (tool != 'ssh-axi' OR later_level = 'none')), raw_api INTEGER NOT NULL DEFAULT 0 CHECK (raw_api IN (0, 1)), PRIMARY KEY (role_id, tool) );

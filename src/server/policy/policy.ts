@@ -171,7 +171,7 @@ export function checkShodanQueryCredits(db: Database.Database, args: readonly st
   if (!/^[1-9]\d*$/.test(val ?? '') || Number(val) > ceiling) throw new ArtiumError('INVALID_INPUT')
 }
 
-export type AccessDecider = 'role' | 'instance-lock' | 'tool-limit' | 'instance-off' | 'tool-off' | 'no-role' | 'person-disabled' | 'no-sudo-account' | 'trial-paused'
+export type AccessDecider = 'role' | 'instance-lock' | 'tool-limit' | 'instance-off' | 'tool-off' | 'no-role' | 'person-disabled' | 'no-sudo-account' | 'no-ordinary-account' | 'trial-paused'
 export interface AccessAnswer { level: AccessLevel; decidedBy: AccessDecider }
 export interface ShodanOperations { streams: readonly string[]; scans: readonly string[]; writes: readonly string[]; exports: readonly string[] }
 export interface InstanceAccess extends AccessAnswer {
@@ -216,12 +216,14 @@ const sshReadOnlyProcess = (environment: NodeJS.ProcessEnv) => !!environment.SSH
  *   `later_level` is never read, because it applies only when an instance or host is created.
  * - The usable level is the lowest of the role's own level and every limit.
  *   `decidedBy` is `role` (or `no-role`) when the role alone gives that level.
- *   Otherwise it is the first limit that brings the level there, in the order person-disabled, tool-off, instance-off, no-sudo-account, instance-lock, tool-limit.
+ *   Otherwise it is the first limit that brings the level there, in the order person-disabled, tool-off, instance-off, no-ordinary-account, no-sudo-account, instance-lock, tool-limit.
+ *   A tool with no Raw API, or with its Raw API mode off, reports `rawApi` as decided by `tool-limit`, because the role checkbox cannot change it.
  * - For an instance, Read only allows reads and Read/write also allows the tool's listed change actions.
  *   `rawApi` follows the role's Raw API checkbox, capped by the instance level, the lock and the tool's Raw API mode and routes, independently of the named-write switch.
  *   `kubernetesSessions` and `shodanOperations` are what the tool-wide lists allow at the usable level.
  * - For an SSH host the role gives No access or Read/write. `list`, `connect` and `command` are answered with the ordinary account and with sudo.
- *   A host lock, `SSH_AXI_READ_ONLY` and the SSH tool's write switch block commands, never listing or connections.
+ *   A host lock and `SSH_AXI_READ_ONLY` block commands, never listing or connections. The SSH tool's write switch does not, as today (commands are open passthroughs).
+ *   A host is listed only when it has an ordinary account, as `SshHosts.list` does today, so a sudo-only host offers sudo connections and commands but is not listed.
  * - Returns undefined when the person or the target does not exist, or the target belongs to another tool. Callers report that as not found.
  * - Never returns `trial-paused`. Callers in a paused trial answer from the old model and use that decider themselves.
  */
@@ -241,7 +243,8 @@ function instanceAccess(db: Database.Database, userId: string, tool: InstanceToo
   const settings = parseSettings(r.native_settings), roleLevel: AccessLevel = r.level ?? 'none', roleDecider = r.role_id === null ? 'no-role' : 'role'
   const off: Cap[] = [['person-disabled', (r.disabled === 1 || r.archived_at !== null) && 'none'], ['tool-off', r.tool_enabled !== 1 && 'none'], ['instance-off', r.enabled !== 1 && 'none'], ['instance-lock', r.read_only === 1 && 'read']]
   const named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !namedWritesAllowed(tool, settings) && 'read']])
-  const rawLimit = rawApiLimit(tool, r.raw_api_mode, r.raw_api_routes), rawApi = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
+  const rawLimit = rawApiLimit(tool, r.raw_api_mode, r.raw_api_routes), rawDecision = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
+  const rawApi: AccessAnswer = rawLimit === 'none' && rawDecision.decidedBy === roleDecider ? { level: 'none', decidedBy: 'tool-limit' } : rawDecision
   const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, roleLevel, rawApi }
   if (tool === 'kubernetes-axi') access.kubernetesSessions = (listOrEmpty(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds, settings.allowedSessionKinds) ?? [])
     .filter(k => named.level === 'write' || (named.level === 'read' && kubernetesReadKinds.includes(k)))
@@ -253,19 +256,20 @@ function instanceAccess(db: Database.Database, userId: string, tool: InstanceToo
 }
 
 function sshHostAccess(db: Database.Database, userId: string, hostId: string, environment: NodeJS.ProcessEnv): SshHostAccess | undefined {
-  const r = stmt(db, `SELECT u.disabled, u.archived_at, u.role_id, t.enabled AS tool_enabled, t.native_settings, h.enabled, h.read_only, g.sudo AS role_sudo,
+  const r = stmt(db, `SELECT u.disabled, u.archived_at, u.role_id, t.enabled AS tool_enabled, h.enabled, h.read_only, g.sudo AS role_sudo,
     EXISTS (SELECT 1 FROM ssh_bindings b WHERE b.host_id = h.id AND b.sudo = 0) AS ordinary_account, EXISTS (SELECT 1 FROM ssh_bindings b WHERE b.host_id = h.id AND b.sudo = 1) AS sudo_account
     FROM users u JOIN ssh_hosts h ON h.id = ? JOIN tools t ON t.name = 'ssh-axi' LEFT JOIN role_ssh_hosts g ON g.role_id = u.role_id AND g.host_id = h.id WHERE u.id = ?`).get(hostId, userId) as
-    { disabled: number; archived_at: number | null; role_id: string | null; tool_enabled: number; native_settings: string; enabled: number; read_only: number; role_sudo: number | null; ordinary_account: number; sudo_account: number } | undefined
+    { disabled: number; archived_at: number | null; role_id: string | null; tool_enabled: number; enabled: number; read_only: number; role_sudo: number | null; ordinary_account: number; sudo_account: number } | undefined
   if (!r) return undefined
   const roleDecider = r.role_id === null ? 'no-role' : 'role', roleLevel = r.role_sudo === null ? 'none' : 'write', roleSudo = r.role_sudo === 1
-  const commandLimits: Cap[] = [['instance-lock', r.read_only === 1 && 'none'], ['tool-limit', (sshReadOnlyProcess(environment) || !toolAllowsWrites('ssh-axi', parseSettings(r.native_settings))) && 'none']]
-  const actions = (level: AccessLevel, reach: Cap[]): SshActions => ({ list: sshAnswer(decide(level, roleDecider, reach)), connect: sshAnswer(decide(level, roleDecider, reach)), command: sshAnswer(decide(level, roleDecider, [...reach, ...commandLimits])) })
-  const base: Cap[] = [['person-disabled', (r.disabled === 1 || r.archived_at !== null) && 'none'], ['tool-off', r.tool_enabled !== 1 && 'none']]
+  const commandLimits: Cap[] = [['instance-lock', r.read_only === 1 && 'none'], ['tool-limit', sshReadOnlyProcess(environment) && 'none']]
+  const noOrdinary: Cap = ['no-ordinary-account', r.ordinary_account !== 1 && 'none']
+  const actions = (level: AccessLevel, reach: Cap[], listing: Cap[]): SshActions => ({ list: sshAnswer(decide(level, roleDecider, [...reach, ...listing])), connect: sshAnswer(decide(level, roleDecider, reach)), command: sshAnswer(decide(level, roleDecider, [...reach, ...commandLimits])) })
+  const base: Cap[] = [['person-disabled', (r.disabled === 1 || r.archived_at !== null) && 'none'], ['tool-off', r.tool_enabled !== 1 && 'none'], ['instance-off', r.enabled !== 1 && 'none']]
   return {
     target: 'ssh-host', hostId, roleLevel, roleSudo,
-    ordinary: actions(roleLevel, [...base, ['instance-off', (r.enabled !== 1 || r.ordinary_account !== 1) && 'none']]),
-    sudo: actions(roleSudo ? 'write' : 'none', [...base, ['instance-off', r.enabled !== 1 && 'none'], ['no-sudo-account', r.sudo_account !== 1 && 'none']]),
+    ordinary: actions(roleLevel, [...base, noOrdinary], []),
+    sudo: actions(roleSudo ? 'write' : 'none', [...base, ['no-sudo-account', r.sudo_account !== 1 && 'none']], [noOrdinary]),
   }
 }
 
