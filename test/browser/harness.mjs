@@ -4,12 +4,16 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { after, before } from 'node:test'
+import { ensureClientInput } from '../fixtures/client-inputs.ts'
 import { assertEgressIsolated } from '../fixtures/egress-isolation.ts'
 
-export function useAdminBrowser(name) {
-  const environment = { ...process.env, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
+export const clientBundle = () => ensureClientInput('bundle')
+
+export function useAdminBrowser(name, fixture = '') {
+  const environment = { ...process.env, ARTIUM_BROWSER_FIXTURE: fixture, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
   let server
   let base = ''
+  const served = {}
   let debugPort
 
   const chrome = (args, input) => {
@@ -44,11 +48,11 @@ export function useAdminBrowser(name) {
     await new Promise((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
     environment.CHROME_DEVTOOLS_AXI_CHROME_ARGS += ` --remote-debugging-port=${debugPort}`
 
-    server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], { stdio: ['ignore', 'pipe', 'inherit'], env: environment })
     const lines = createInterface({ input: server.stdout })
     try {
       const [line] = await once(lines, 'line', { signal: AbortSignal.timeout(15_000) })
-      base = JSON.parse(line).url
+      Object.assign(served, JSON.parse(line)); base = served.url
     } finally { lines.close() }
     browser(`
       await page.open(base + '/login');
@@ -84,5 +88,7 @@ export function useAdminBrowser(name) {
     return target.webSocketDebuggerUrl
   }
 
-  return { browser, browserTarget }
+  const resize = (width, height) => chrome(['resize', String(width), String(height)])
+
+  return { browser, browserTarget, resize, chrome, served, fixture: () => ({ base, ca: served.ca }) }
 }

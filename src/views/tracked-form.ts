@@ -49,20 +49,26 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
     // A select with no selected option shows its first one, so that shown option is the saved choice.
     for (const select of Array.from(form.querySelectorAll('select'))) if (!Array.from(select.options).some(o => o.defaultSelected)) for (const o of Array.from(select.options)) o.defaultSelected = o.selected
     const bar = form.querySelector<HTMLElement>('[data-save-bar]'), count = bar?.querySelector<HTMLElement>('[data-save-count]'), submit = form.querySelector<HTMLButtonElement>('[data-dirty-submit]')
+    const countWords = () => { const changed = unsavedCount(form); return changed ? `${changed} unsaved ${changed === 1 ? 'change' : 'changes'}` : '' }
+    // One edit sends both input and change, so until the frame after the bar appears no sync writes the count, which a screen reader announces only once its region is shown.
+    let appearing = false
     const sync = () => {
-      const changed = unsavedCount(form), words = changed ? `${changed} unsaved ${changed === 1 ? 'change' : 'changes'}` : ''
+      const changed = unsavedCount(form)
       if (submit) changed ? submit.removeAttribute('aria-disabled') : submit.setAttribute('aria-disabled', 'true')
       if (bar && count) {
-        const appearing = bar.hidden && changed > 0
+        const appears = bar.hidden && changed > 0
         bar.hidden = !changed
-        if (appearing) requestAnimationFrame(() => {
-          if (bar.hidden) return
-          count.textContent = words
-          // The bar can appear over the control that was just edited, and scroll padding moves only later focus.
-          const focused = document.activeElement
-          if (focused instanceof HTMLElement && form.contains(focused) && !bar.contains(focused) && focused.getBoundingClientRect().bottom > bar.getBoundingClientRect().top) focused.scrollIntoView({ block: 'nearest' })
-        })
-        else count.textContent = words
+        if (appears) {
+          appearing = true
+          requestAnimationFrame(() => {
+            appearing = false
+            if (bar.hidden) return
+            count.textContent = countWords()
+            // The bar can appear over the control that was just edited, and scroll padding moves only later focus.
+            const focused = document.activeElement
+            if (focused instanceof HTMLElement && form.contains(focused) && !bar.contains(focused) && focused.getBoundingClientRect().bottom > bar.getBoundingClientRect().top) focused.scrollIntoView({ block: 'nearest' })
+          })
+        } else if (!appearing) count.textContent = countWords()
       }
       for (const text of Array.from(form.querySelectorAll<HTMLElement>('[data-checked-text]'))) {
         const box = form.querySelector<HTMLInputElement>(`[aria-describedby~="${CSS.escape(text.id)}"]`)

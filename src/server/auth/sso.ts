@@ -12,6 +12,7 @@ import { ssoDefaults } from '../config.js'
 import { parseInput, stmt, type BrowserSessionProof, type BrowserShell } from '../shell.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
 import { accessModel } from '../store/role-access.js'
+import { heldStep } from '../access-migration/hold.js'
 import { browserCookie, cookieOptions, type registerDevice } from './browser.js'
 import { AuthRateLimits, browserIdentity, createBrowserSession, hashToken, revokeUserSessions, type BrowserSession } from './tokens.js'
 
@@ -127,6 +128,7 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
         unchanged(tx); const oldModel = accessModel(db) === 'shadow'
         const linked = stmt(db, 'SELECT users.id, users.disabled FROM identities JOIN users ON users.id = identities.user_id WHERE provider_id=? AND issuer=? AND subject=?').get(tx.provider.id, tx.provider.issuer, subject) as { id: string; disabled: number } | undefined
         if (tx.invitationHash) {
+          if (oldModel && heldStep(db)) throw new ArtiumError('ACCESS_CHANGE_HELD')
           const invite = invitation(tx.invitationHash, tx.provider.id); if (linked || identity.data.preferred_username !== invite.expected_username) throw new ArtiumError('SSO_INVITE_INVALID')
           const now = Date.now()
           if (invite.user_id) {
@@ -147,7 +149,8 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
         if (oldModel) {
           const rules = stmt(db, 'SELECT id, role_id, claim, value FROM role_rules WHERE provider_id = ? ORDER BY id').all(tx.provider.id) as { id: string; role_id: string; claim: string; value: string }[]
           const prev = stmt(db, 'SELECT origin FROM user_roles JOIN role_rules ON role_rules.id = user_roles.origin WHERE user_id = ? AND provider_id = ?').all(userId, tx.provider.id) as { origin: string }[]
-          const matching = rules.filter(r => (tx.provider.kind !== 'entra' || r.claim === 'roles') && matchesClaim(savedClaims, r))
+          // While a step of proposal section 7.3 holds changes, a sign-in removes roles but gives none. The role is applied at the next sign-in.
+          const held = heldStep(db) !== undefined, matching = rules.filter(r => (tx.provider.kind !== 'entra' || r.claim === 'roles') && matchesClaim(savedClaims, r) && (!held || prev.some(p => p.origin === r.id)))
           const removed = prev.filter(r => !matching.some(m => m.id === r.origin)).map(r => r.origin), added = matching.filter(m => !prev.some(r => r.origin === m.id)).map(m => m.id)
           for (const o of removed) stmt(db, 'DELETE FROM user_roles WHERE user_id = ? AND origin = ?').run(userId, o)
           for (const r of matching) stmt(db, 'INSERT OR IGNORE INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run(userId, r.role_id, r.id)

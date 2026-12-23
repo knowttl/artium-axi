@@ -48,6 +48,13 @@ export function replaceRoleAccess(db: Database.Database, roleId: string, access:
     return revision
   }).immediate()
 }
+export interface RoleAccessVersion { revision: number; actor: string | null; savedAt: number; access: RoleAccess }
+/** Saved versions, newest first, below `beforeRevision`. One more than `limit` is read so the caller knows whether an older page exists. */
+export function readRoleAccessVersions(db: Database.Database, roleId: string, beforeRevision: number | undefined, limit: number): { versions: RoleAccessVersion[]; nextBeforeRevision: number | null } {
+  const rows = stmt(db, 'SELECT revision, actor, saved_at AS savedAt, access FROM role_access_versions WHERE role_id = ? AND revision < ? ORDER BY revision DESC LIMIT ?').all(roleId, beforeRevision ?? Number.MAX_SAFE_INTEGER, limit + 1) as { revision: number; actor: string | null; savedAt: number; access: string }[]
+  const page = rows.slice(0, limit)
+  return { versions: page.map(r => ({ ...r, access: JSON.parse(r.access) as RoleAccess })), nextBeforeRevision: rows.length > limit ? page.at(-1)!.revision : null }
+}
 const sqliteRefused = (e: unknown) => e instanceof Error && /FOREIGN KEY|INSTANCE_TOOL_MISMATCH|ROLE_RULE_MISMATCH/.test(e.message)
 function insertInstanceLevel(db: Database.Database, roleId: string, tool: InstanceTool, credentialId: string, level: InstanceLevel) {
   try { stmt(db, 'INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES (?, ?, ?, ?)').run(roleId, tool, credentialId, level) }

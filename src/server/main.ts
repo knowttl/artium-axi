@@ -1,28 +1,8 @@
 import { dirname, join, resolve } from 'node:path'
 import { createApp } from './app.js'
 import { errorDiagnostic } from './error-diagnostic.js'
-import { createFalconAdapter } from './adapters/falcon.js'
-import { createVectraAdapter } from './adapters/vectra.js'
-import { createAzAdapter } from './adapters/az.js'
-import { createMgAdapter } from './adapters/mg.js'
-import { createLdapAdapter } from './adapters/ldap.js'
-import { createAdoAdapter } from './adapters/ado.js'
-import { createGhAdapter } from './adapters/gh.js'
-import { createAwxAdapter } from './adapters/awx.js'
-import { createTenableAdapter } from './adapters/tenable.js'
-import { createHybridAdapter } from './adapters/hybrid.js'
-import { createBeyondtrustAdapter } from './adapters/beyondtrust.js'
-import { createCheckpointAdapter } from './adapters/checkpoint.js'
-import { createTechnitiumAdapter } from './adapters/technitium.js'
-import { createHaAdapter } from './adapters/ha.js'
-import { createRestAdapter } from './adapters/rest.js'
-import { createShodanAdapter } from './adapters/shodan.js'
-import { createProxmoxAdapter } from './adapters/proxmox.js'
-import { createUnifiAdapter } from './adapters/unifi.js'
-import { createGiteaAdapter } from './adapters/gitea.js'
-import { createKubernetesAdapter } from './adapters/kubernetes.js'
+import { createServerAdapters } from './adapters/all.js'
 import { retainKubernetesRequests } from './runner/kubernetes-requests.js'
-import { createSshAdapter } from './adapters/ssh.js'
 import { SshHosts } from './store/ssh-hosts.js'
 import { AzureTokenCache } from './adapters/azure-token-cache.js'
 import { initializeNativeWriteLog, retainNativeWriteLog } from './adapters/native-log.js'
@@ -67,14 +47,8 @@ async function main() {
     const app = createApp({
       db, audit, runner, credentialStore: store, sshHosts, keyVaults,
       sshExecution: { provider, writeLog: toolLog('ssh-axi') }, providerCredentials: new ProviderCredentials(db, provider), resolver: new SharedIdentityResolver(store, db),
-      adapters: [createSshAdapter(sshHosts, toolLog('ssh-axi')), createFalconAdapter(source, toolLog('falcon-axi')), createVectraAdapter(source, writeLog),
-        createAzAdapter(source, toolLog('az-axi'), azureTokens), createMgAdapter(source, toolLog('mg-axi')), createLdapAdapter(source),
-        createAdoAdapter(source, azureTokens), createGhAdapter(source), createTechnitiumAdapter(source, toolLog('technitium-axi')),
-        createHaAdapter(source, toolLog('ha-axi')), createRestAdapter(db, store, process.env, source), createShodanAdapter(source),
-        createAwxAdapter(source), createTenableAdapter(source, toolLog('tenable-axi')), createHybridAdapter(source, toolLog('hybrid-axi')),
-        createBeyondtrustAdapter(source, toolLog('beyondtrust-axi')), createCheckpointAdapter(source, toolLog('checkpoint-axi')),
-        createUnifiAdapter(source, toolLog('unifi-axi')), createProxmoxAdapter(source, toolLog('proxmox-axi')),
-        createGiteaAdapter(source, toolLog('gitea-axi')), await createKubernetesAdapter(source, undefined, kubernetesRequests)],
+      adapters: await createServerAdapters({ db, store, sshHosts, source, environment: process.env, azureTokens, toolLog, vectraWriteLog: writeLog, kubernetesRequests }),
+      accessBackup: { databaseFile: database, keyProvider: provider },
     })
     const safe = async (target: string, fn: () => unknown) => { try { await fn() } catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target }) } }
     const maintain = async () => {

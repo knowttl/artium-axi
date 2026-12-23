@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { holdAccessChanges } from '../../src/server/access-migration/hold.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
@@ -85,12 +86,12 @@ test('local password login is refused for ordinary users while SSO is active, bu
   expect(allowed.statusCode).toBe(200)
 })
 
-async function ssoCallback(start: string) {
-  const started = await app.inject({ url: start, headers })
+async function ssoCallback(start: string, from = headers) {
+  const started = await app.inject({ url: start, headers: from })
   const flowCookie = [started.headers['set-cookie']].flat().map(c => String(c).split(';')[0]).join('; ')
   const authorize = await fake.fetch(String(started.headers.location), { method: 'GET', headers: {}, body: undefined, redirect: 'manual' } as never)
   const callbackUrl = new URL(authorize.headers.get('location')!)
-  const callback = await app.inject({ url: callbackUrl.pathname + callbackUrl.search, headers: { ...headers, cookie: flowCookie } })
+  const callback = await app.inject({ url: callbackUrl.pathname + callbackUrl.search, headers: { ...from, cookie: flowCookie } })
   expect(cookieOf(callback, browserCookie), callback.body).toBeTruthy()
 }
 const roleState = (userId: string) => ({
@@ -133,4 +134,29 @@ test('in shadow, SSO sign-in still syncs rule roles and an invitation claim stil
   await ssoCallback(invite.claimPath)
   expect(roleState(claimedBy(invite.id)).roles).toEqual([{ roleId: 'synthetic-role', origin: 'direct' }, { roleId: 'synthetic-role', origin: 'synthetic-overlap-rule' }, { roleId: 'synthetic-rule-role', origin: 'synthetic-reader-rule' }])
   expect(roleSyncs()).toBe(3)
+})
+
+// Proposal section 7.3: while starting the trial or finishing holds changes that could give access, sign-in still removes rule roles but adds none, and an invitation claim waits.
+test('in shadow while a move holds access changes, SSO sign-in adds no rule role and an invitation claim is refused', async () => {
+  seedSsoRules(db)
+  db.prepare("INSERT INTO user_roles (user_id, role_id, origin) VALUES ('synthetic-browser-sso', 'synthetic-rule-role', 'synthetic-reader-rule')").run()
+  // Sign-in attempts are limited per address across this file's one app, so this test signs in from its own.
+  const from = { ...headers, 'x-forwarded-for': '192.0.2.77' }, hold = holdAccessChanges(db, 'trial', 60_000)
+  try {
+    await ssoCallback(ssoStart, from)
+    expect(roleState('synthetic-browser-sso').roles).toEqual([{ roleId: 'synthetic-rule-role', origin: 'synthetic-reader-rule' }])
+    fake.token.claims = { roles: [] }
+    await ssoCallback(ssoStart, from)
+    expect(roleState('synthetic-browser-sso').roles).toEqual([])
+
+    const invite = seedSsoInvitation(db, { expectedUsername: 'synthetic-claimer' })
+    fake.token.claims = claimerClaims
+    const started = await app.inject({ url: invite.claimPath, headers: from })
+    const flowCookie = [started.headers['set-cookie']].flat().map(c => String(c).split(';')[0]).join('; ')
+    const authorize = await fake.fetch(String(started.headers.location), { method: 'GET', headers: {}, body: undefined, redirect: 'manual' } as never)
+    const callbackUrl = new URL(authorize.headers.get('location')!)
+    const callback = await app.inject({ url: callbackUrl.pathname + callbackUrl.search, headers: { ...from, cookie: flowCookie } })
+    expect(cookieOf(callback, browserCookie)).toBeFalsy()
+    expect(db.prepare('SELECT user_id AS userId, claimed_at AS claimedAt FROM invitations WHERE id = ?').get(invite.id)).toEqual({ userId: null, claimedAt: null })
+  } finally { hold.release() }
 })

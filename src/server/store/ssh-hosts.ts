@@ -4,7 +4,7 @@ import { decryptJson, type EncryptedCredential } from './crypto.js'
 import { stmt, upsertEncryptedRow } from './db.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { sshCredentialValue, type SshCredentialValue } from '../../shared/ssh-admin.js'
-import { decideAccessList, roleModelDecides, sshHostListed } from '../policy/policy.js'
+import { decideAccessList, roleModelDecides, sshHostReached } from '../policy/policy.js'
 
 export interface SshHost { id: string; address: string; port: number; username: string }
 interface Binding extends SshHost { approved_host_keys: string; allowed_addresses: string; credential_id: string; host_revision: number; binding_revision: number; credential_revision: number; read_only: number; command_seconds: number; output_bytes: number; idle_minutes: number }
@@ -19,7 +19,7 @@ export function nextSshRevision(db: Database.Database, table: 'ssh_hosts' | 'ssh
 
 const bindingColumns = 'h.id, h.address, h.port, h.approved_host_keys, h.allowed_addresses, b.username, b.credential_id, h.revision AS host_revision, b.revision AS binding_revision, c.revision AS credential_revision, h.read_only, h.command_seconds, h.output_bytes, h.idle_minutes'
 const usableHosts = (db: Database.Database, sudo: boolean) => stmt(db, `SELECT ${bindingColumns} FROM ssh_hosts h JOIN ssh_bindings b ON b.host_id = h.id JOIN ssh_credentials c ON c.id = b.credential_id WHERE h.enabled = 1 AND b.sudo = ? ORDER BY h.id`).all(Number(sudo)) as Binding[]
-export const hasSshConfiguration = (db: Database.Database, userId: string | null = null): boolean => userId !== null && roleModelDecides(db) ? usableHosts(db, false).some(h => sshHostListed(db, userId, h.id, false)) : Boolean(stmt(db,
+export const hasSshConfiguration = (db: Database.Database, userId: string | null = null): boolean => userId !== null && roleModelDecides(db) ? usableHosts(db, false).some(h => sshHostReached(db, userId, h.id, false)) : Boolean(stmt(db,
   'SELECT 1 FROM ssh_hosts h JOIN ssh_bindings b ON b.host_id = h.id WHERE h.enabled = 1 AND b.sudo = 0 AND (? IS NULL OR EXISTS (SELECT 1 FROM ssh_grants g WHERE g.host_id = h.id AND g.user_id = ? AND g.shell = 1)) LIMIT 1').get(userId, userId))
 
 export class SshHosts {
@@ -32,7 +32,7 @@ export class SshHosts {
   private bindings(userId: string, sudo = false): Binding[] {
     return decideAccessList(this.db, { userId, tool: 'ssh-axi', kind: sudo ? 'ssh-list:sudo' : 'ssh-list' },
       () => stmt(this.db, 'SELECT h.id, h.address, h.port, h.approved_host_keys, h.allowed_addresses, b.username, b.credential_id, h.revision AS host_revision, b.revision AS binding_revision, c.revision AS credential_revision, h.read_only, h.command_seconds, h.output_bytes, h.idle_minutes FROM ssh_hosts h JOIN ssh_bindings b ON b.host_id = h.id JOIN ssh_credentials c ON c.id = b.credential_id JOIN ssh_grants g ON g.host_id = h.id WHERE g.user_id = ? AND g.shell = 1 AND h.enabled = 1 AND b.sudo = ? AND (? = 0 OR g.sudo = 1) ORDER BY h.id').all(userId, Number(sudo), Number(sudo)) as Binding[],
-      () => usableHosts(this.db, sudo).filter(h => sshHostListed(this.db, userId, h.id, sudo)), h => h.id)
+      () => usableHosts(this.db, sudo).filter(h => sshHostReached(this.db, userId, h.id, sudo)), h => h.id)
   }
   list = (userId: string): SshHost[] => this.bindings(userId).map(({ id, address, port, username }) => ({ id, address, port, username }))
   dispatchGuard(userId: string, hostId?: string): () => void {

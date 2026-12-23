@@ -92,9 +92,16 @@ export class Browser {
   }
   async submit(code: string, secrets: Record<string, string>) {
     const page = await this.get(`/admin/secret-intake?code=${code}`)
-    return this.post('/admin/secret-intake', { _csrf: csrfOf(page), code, ...Object.fromEntries(Object.entries(secrets).map(([k, v]) => [`secret.${k}`, v])) })
+    return this.confirmAccess(code, await this.post('/admin/secret-intake', { _csrf: csrfOf(page), code, ...Object.fromEntries(Object.entries(secrets).map(([k, v]) => [`secret.${k}`, v])) }))
+  }
+  /** Confirms the access preview when a submit stopped to show it, as an administrator who read it does. */
+  async confirmAccess(code: string, response: Response) {
+    const fingerprint = accessFingerprintOf(response)
+    return fingerprint ? this.post('/admin/secret-intake', { _csrf: csrfOf(response), code, accessFingerprint: fingerprint }) : response
   }
 }
+
+export const accessFingerprintOf = (response: { body: string }) => /name="accessFingerprint" value="([^"]+)"/.exec(response.body)?.[1]
 
 export function csrfOf(response: { body: string, statusCode: number }): string {
   const match = /name="_csrf" value="([^"]+)"/.exec(response.body)

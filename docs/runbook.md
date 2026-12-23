@@ -474,6 +474,7 @@ SSO administrators instead follow the administrator guide's [CLI sign-in and bea
 Send both `Authorization: Bearer <accessToken>` and `x-artium-reauth-ticket: <ticket>` on every `/v1/admin/...` request, including reads such as `GET /v1/admin/users` and `GET /v1/admin/audit`.
 With curl, provide sensitive headers through a protected configuration file or stdin with `--config -`, rather than command arguments.
 Bearer sessions do not use browser CSRF tokens.
+For changes that affect access, follow the [access-change preview contract](admin-guide.md#access-change-previews).
 
 The ticket is bound to the login session family and lasts 15 minutes; on `REAUTH_REQUIRED`, obtain a new ticket with that family's access token.
 Access tokens last one hour; `POST /v1/auth/refresh` takes `{ "refreshToken": "<refreshToken>" }` and returns replacement tokens.
@@ -484,9 +485,9 @@ See [authentication limits](admin-guide.md#security-and-acceptance-boundaries) f
 
 ## Roles, credentials and health
 
-Follow [browser administration](admin-guide.md#browser-administration) to create local users, edit role grants and assign roles through the user detail pages.
-Grant changes apply on the next call, including calls using existing tokens.
-Users with no enabled granted tools receive an explanatory empty list.
+Follow [browser administration](admin-guide.md#browser-administration) to create local users and manage role access and assignments.
+Access changes apply on the next call, including calls using existing tokens.
+Users with no tool access receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
@@ -499,8 +500,11 @@ Follow the [scripted administrator session procedure](#scripted-administrator-se
 The [API contract](../src/shared/api.ts) (`adminToolRoutes.writeAccess`) owns the input and response fields and allow-list update semantics.
 For scripted [Raw API access](safety.md#raw-api-access) administration, read `rawApi.mode` and the settable `rawApi.modes` from `GET /v1/admin/tools/:tool`, then use `PATCH /v1/admin/tools/:tool/raw-api` to set the mode.
 Read `rawApi.routes` from the same response and use `PUT /v1/admin/tools/:tool/raw-api/routes` to replace the tool's GET and write route patterns.
-Use `PUT /v1/admin/roles/:id/tools/:tool/raw-api` to allow or refuse raw calls on a role's existing grant; `GET /v1/admin/roles/:id` lists grants with raw access enabled in `rawApiTools`.
-These requests need the same administrator session as above plus the current tool or role revision, and the contracts in `adminToolRoutes.rawApi`, `adminToolRoutes.rawApiRoutes` and `adminRoleRoutes.rawApi` own their fields.
+In shadow mode, use `PUT /v1/admin/roles/:id/tools/:tool/raw-api` to allow or refuse raw calls on a role's existing grant.
+`GET /v1/admin/roles/:id` lists those legacy grants with raw access enabled in `rawApiTools`.
+Once the trial starts, use `PUT /v1/admin/roles/:id/access` to set the role's Raw API checkbox as part of its whole access configuration, including during a paused trial.
+These requests need the same administrator session as above plus the current tool or role revision.
+The contracts in `adminToolRoutes.rawApi`, `adminToolRoutes.rawApiRoutes`, `adminRoleRoutes.rawApi` and `adminRoleAccessRoutes.access` own their fields.
 See the [AWX supported boundary](safety.md#write-gates-by-tool) before enabling its write switch or migrating saved legacy settings.
 See [GitHub setup and limitations](tool-credentials.md#github) before activation.
 See the [Tenable One supported boundary](tool-credentials.md#tenable-one) before enabling its operation allow-list, including export jobs.
@@ -780,12 +784,12 @@ Kubernetes workspaces and byte sessions are separate temporary capabilities unde
 They belong to one caller, sign-in family and credential revision; startup removes abandoned files and never resumes or replays a session.
 Workspaces accept at most 100 regular files, 100 MiB per file and 250 MiB total, with four reservations per user and eight globally.
 Their default lifetime is five minutes, bounded to thirty minutes; every upload must match its declared size and SHA-256.
-Byte sessions require explicit caller grants; select the intended session operations for each person on the tool's [Access tab](admin-guide.md#browser-administration).
-Keep Allow writes off until the intended mutation kinds are authorized; read-only `logs` and `watch` still need their own caller grants.
+Configure byte session access through the [Kubernetes access settings](admin-guide.md#browser-administration).
+Keep Allow writes off until the intended mutation kinds are authorized.
 Each session owns one operation and one worker, with no reusable transport or later command on that worker.
 Sessions retain at most 1 MiB of stdout/stderr within a 64 MiB observed-output limit, have a five-minute default and thirty-minute maximum lifetime, and reserve four slots per user and eight globally including retained results.
 Cancel unused sessions to release a slot; expiry, revocation, shutdown and cancellation terminate workers and remove private profiles before cleanup is acknowledged.
-To allow port forwarding, add `port-forward` to the intended caller's grants and enable Allow writes.
+Port forwarding needs `port-forward` to be allowed, plus Allow writes and effective write access to the instance.
 Confirm the native preview before attaching `tunnel`; only approved remote ports are accepted and client listeners bind to 127.0.0.1.
 Forwarding data is opaque traffic and is never retained as session output or audit content.
 For service-account token issuance, additionally enable `acquireCredential: true` in advanced native settings.
@@ -1032,12 +1036,29 @@ It migrates that copy to the restoring image's schema, removes all saved CLI acc
 It also revokes every delegated token, including reusable tokens that had not yet been exchanged.
 Thus even a token revoked after backup cannot authenticate after restore.
 The source backup is unchanged.
-Start the matching image with the new volume and key, sign in again, and check credentials, roles and retained audit data before switching traffic.
+Start the matching image with the new volume and key, sign in again, complete any restore review, and check credentials, roles and retained audit data before switching traffic.
 Do not assume a restored login still works.
+
+Every restore with this version opens the restore review in Access migration, and only administrators can sign in or keep a session until the review is closed.
+Before restoring over a store that is being replaced, stop its server and run `artium-axi-server access-export --out /backups/access-export.json` against that store with its master key.
+Use an existing protected directory for the new mode-0600 JSON file.
+The export contains no secrets, but lists people, invitations, targets, tools and what each person can reach, so keep it protected with the backup.
+Pass it to the restore with `--access-export /backups/access-export.json`.
+The review then lists every enabled tool, enabled target, unlocked target, enabled person, unclaimed and unrevoked invitation, and access the backup has beyond the export.
+Use the offered reduction to remove a line or type its name to accept it.
+Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
+A person who is an administrator in the backup but not in the export gets a line that can demote them, and the last enabled administrator can never be demoted or disabled.
+The review closes when its last line is resolved, and a review that starts with no lines is closed by an administrator from Access migration.
+
+Starting the access trial and finishing it each write a verified backup to the backup directory set in Access migration.
+That directory must be an existing, writable directory with an absolute path on a separate mount outside the data volume.
+The check compares resolved directory paths, with no device comparison, and rejects overlapping backup and data directories.
+Mount the backup directory separately from the data volume so losing the data volume cannot destroy the backups.
+Each backup has a mode-0600 manifest beside it with its SHA-256 hash, size, key ID, server version, the access model it holds and `ARTIUM_AXI_IMAGE_DIGEST` when the container sets it.
 
 Before every upgrade, stop the server, take a pre-upgrade backup, and record the previous immutable image digest and matching key ID.
 Restore that backup into a separate rehearsal volume using the candidate image and matching key to test its migration before touching the live volume.
-Start the candidate only against the rehearsal volume and verify fresh login, credentials, role permissions and audit reads.
+Start the candidate only against the rehearsal volume, complete any restore review, and verify fresh login, credentials, role permissions and audit reads.
 Migration 030 enables delegated token creation once for both new and upgraded stores, including stores where it was previously disabled, while preserving the lifetime cap and SSO sign-in window.
 Administrators can disable creation on `/admin/tokens` after migration; that choice survives subsequent restarts.
 See [delegated sessions](safety.md#delegated-sessions) for the creation switch's effect on existing tokens and revocation.
@@ -1084,6 +1105,7 @@ Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
 The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that already applied migration 41, which shipped in 0.0.66.
 It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
 Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
 Keep one linked identity per person using the previous image before retrying the upgrade.
@@ -1180,6 +1202,7 @@ For the next one it verifies and pulls the recorded digest, stops the service, t
 If the backup fails, it restarts the previous image on the unchanged volume.
 If the new image fails to start, become ready or report its version, the updater follows [restore and rollback](#backup-restore-and-upgrade-rollback): it restores that backup into a new volume with the previous image, matching key, and the service container's user and supplementary groups, points the service at the new volume and starts the previous image.
 That restore removes saved sessions and delegated tokens, so users sign in again, and loses changes made since the backup.
+When the restored image supports restore review, an administrator must complete the [review without an access export](#backup-restore-and-upgrade-rollback) before other users can sign in.
 The upgraded volume is kept; dispose of it, and of older restored volumes, once the owner approves.
 A first deploy from a locally built image keeps that image under an `artium-axi-previous:` tag.
 An interrupted run is finished or rolled back by the next run before anything else happens.

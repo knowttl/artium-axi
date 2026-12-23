@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
@@ -12,6 +13,7 @@ import { SharedIdentityResolver } from '../../src/server/policy/identity-resolve
 import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { seedToolUser } from '../fixtures/tokens.js'
 
 type Element = DefaultTreeAdapterMap['element']
@@ -32,7 +34,7 @@ beforeEach(async () => {
   db.exec('DELETE FROM role_tools')
   const store = createCredentialStore(db, key)
   app = createApp({ db, audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(directory, 'calls')), credentialStore: store,
-    resolver: new SharedIdentityResolver(store, db), adapters: [], environment: {} })
+    resolver: new SharedIdentityResolver(store, db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))], environment: {} })
 })
 afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
@@ -65,18 +67,23 @@ test('the Account response has at most one style element, authorized by the CSP 
   expect(all.filter(element => attribute(element, 'style') !== undefined)).toEqual([])
 })
 
-test('the tools grid lists each granted tool with its availability, including tools an administrator turned off', async () => {
-  grant('falcon-axi', 'vectra-axi')
-  db.prepare("UPDATE tools SET enabled = 0 WHERE name = 'falcon-axi'").run()
-  db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'vectra-axi'").run()
+test('Your access lists each instance the person can use with its CLI flag, and leaves out tools an administrator turned off', async () => {
+  grant('hybrid-axi', 'falcon-axi')
+  db.exec("UPDATE tools SET enabled = CASE name WHEN 'hybrid-axi' THEN 1 ELSE 0 END WHERE name IN ('hybrid-axi', 'falcon-axi')")
+  const store = createCredentialStore(db, key)
+  store.createInstance('hybrid-axi', { name: 'lab', description: '' }, { apiKey: 'CANARY-hybrid-lab' }, owner, 1000)
+  store.createInstance('falcon-axi', { name: 'edr', description: '' }, { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', baseUrl: 'https://falcon.example.test' }, owner, 1000)
   const { all } = await account()
-  const items = nodes(all.find(element => element.tagName === 'ul' && attribute(element, 'class') === 'tool-grid')!).filter(element => element.tagName === 'li').map(words)
-  expect(items).toEqual(['FA CrowdStrike Falcon Turned off by admin', 'VE Vectra Available'])
+  const section = all.find(element => element.tagName === 'section' && attribute(element, 'aria-labelledby') === 'your-access-title')!
+  const rows = nodes(section).filter(element => element.tagName === 'tr' && nodes(element).some(cell => cell.tagName === 'td')).map(words)
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatch(/^HA Hybrid Analysis lab .* artium-axi --instance lab hybrid-axi$/)
+  expect(words(section)).not.toContain('edr')
 })
 
 test('with no granted tool the page says so and offers no saving guidance', async () => {
   const { all, panel } = await account()
-  expect(all.map(words)).toContain('No tools granted. Ask an administrator to assign a role that grants the tools you need.')
+  expect(all.map(words)).toContain('You do not have access to any tool yet')
   expect(panel('Saving files from tools')).toBeUndefined()
   expect(all.filter(element => element.tagName === 'details' && attribute(element, 'class') === 'disclosure')).toEqual([])
 })

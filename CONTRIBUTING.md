@@ -42,7 +42,7 @@ pnpm test:gate
 Run `pnpm lint` when checking types or lint rules directly during iteration.
 `pnpm test:full` includes lint and type checking.
 
-`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the three script checks concurrently and prints each check's duration.
+`pnpm lint` (`scripts/lint.ts`) runs the four TypeScript projects and the configured script checks concurrently and prints each check's duration.
 A failed check prints its diagnostics.
 
 `pnpm check` verifies generated references, types, inventory and schema freshness, the test suite, compilation and the AXI/distribution checklist (`pnpm test:axi`, or `node scripts/axi-check.ts`).
@@ -123,7 +123,8 @@ It runs these stages in order and stops at the first failure:
 7. `pnpm test:axi` for the AXI and distribution checklist.
 8. The container smoke (`scripts/container-smoke.mjs`).
 
-The browser signs in with a local password, changes the token policy through confirmation and runs a synthetic tool through the connection check.
+The browser suite drives local sign-in, token policy, synthetic tool calls, shared controls and the role access model.
+See `test:browser` in [package.json](package.json) for the current journey files.
 Install the browser driver used by `test/browser/harness.mjs` and a local `chrome-devtools-mcp` before running the suite.
 The driver otherwise fetches `chrome-devtools-mcp` from the registry at run time, which egress isolation blocks.
 Install it globally with npm, put it on `PATH` or set `CHROME_DEVTOOLS_AXI_MCP_PATH` to its executable script.
@@ -151,7 +152,9 @@ The private hygiene requirements still apply.
 ### Removed coverage and accepted risk
 
 - `test/browser/admin-shell.ts` keeps the sign-in, token-policy and tool-run journeys.
-  Removing the wider browser matrix drops live coverage of layout, keyboard navigation, late hydration, audit and permission presentation, certificate recovery, credential draft clearing and credential redaction in rendered errors.
+  `test/browser/access-migration.ts` drives the move to the new access model on its own fixture server, because finishing the move cannot be undone.
+  The access and shared-control browser journeys cover layout, keyboard navigation, hydration and permission presentation for those screens.
+  The earlier wider browser journeys for audit presentation, certificate recovery, credential draft clearing and credential redaction in rendered errors remain removed.
 - `test/browser/confirmations.ts` is removed because the retained admin write covers the normal confirmation and API integration exercises authorization.
   Browser cancellation, focus restoration, pre-hydration and expired-confirmation recovery can regress independently.
 - `test/browser/sso-protocol.ts` is removed because local sign-in and SSO HTTP integration cover the primary contracts without driving dozens of browser sign-ins.
