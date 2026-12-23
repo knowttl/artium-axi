@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.0.69](https://github.com/knowttl/artium-axi/compare/v0.0.68...v0.0.69) (2026-12-23)
+
+
+### Features
+
+* add role-based access management and migration ([#746](https://github.com/knowttl/artium-axi/issues/746)) ([5080d3f](https://github.com/knowttl/artium-axi/commit/5080d3fcd611de4a0fde06441764342b01321ef9))
+* **admin:** unify tool management and access views ([#752](https://github.com/knowttl/artium-axi/issues/752)) ([267b85a](https://github.com/knowttl/artium-axi/commit/267b85a12039386b11ca7c5b73d0c240b5054a07))
+* report per-command read-only and destructive effects in tools show ([#735](https://github.com/knowttl/artium-axi/issues/735)) ([8492897](https://github.com/knowttl/artium-axi/commit/8492897030021844ad87edbdb97c1d7178976cf3))
+* **server:** add shadow migration and role-based access enforcement ([#744](https://github.com/knowttl/artium-axi/issues/744)) ([5b2c49e](https://github.com/knowttl/artium-axi/commit/5b2c49e58f316ecb44f8d801ff37598bd42b8671))
+* **server:** add shadow-mode role-based access model ([#736](https://github.com/knowttl/artium-axi/issues/736)) ([d4ca779](https://github.com/knowttl/artium-axi/commit/d4ca779e3211b15cfde9bdcbc2e3db453d58251c))
+* **store:** record a Restrict commands setting per tool and pin every tool to it ([#749](https://github.com/knowttl/artium-axi/issues/749)) ([ba48169](https://github.com/knowttl/artium-axi/commit/ba48169e1a6273d1a3b147dd8ac829ebade078b0))
+
+
+### Bug Fixes
+
+* **admin:** improve save controls and confirmation dialogs ([#745](https://github.com/knowttl/artium-axi/issues/745)) ([74d6e9a](https://github.com/knowttl/artium-axi/commit/74d6e9acd02b6bc831d32f4824118caa4f22a233))
+* **cli:** stop tools show crashing for ssh-axi and rest-axi on full sessions ([#737](https://github.com/knowttl/artium-axi/issues/737)) ([a76ecbe](https://github.com/knowttl/artium-axi/commit/a76ecbe5f8e2ada1b4f2e326d1b929ddb52e6fb8))
+* give ldap-axi an absolute path to its trusted CA ([#750](https://github.com/knowttl/artium-axi/issues/750)) ([e62af33](https://github.com/knowttl/artium-axi/commit/e62af33c33d364ef6168328168dd957854abc95d))
+* **ha:** refuse hosted flow step --secret-env and non-uploaded --secret-file paths ([#731](https://github.com/knowttl/artium-axi/issues/731)) ([f1d8c7e](https://github.com/knowttl/artium-axi/commit/f1d8c7ea7d71e686433256156564c47d1aaf9cfa))
+* **policy:** sort Graph scoped role member show as a read and check every command effect ([#748](https://github.com/knowttl/artium-axi/issues/748)) ([159ebf6](https://github.com/knowttl/artium-axi/commit/159ebf642e8a547c5ced6b1713b83271c2ad31b6))
+* **policy:** tighten the effect review check, record more credential commands and refuse odd LDAP addresses at save ([#751](https://github.com/knowttl/artium-axi/issues/751)) ([3161593](https://github.com/knowttl/artium-axi/commit/3161593d4c608a11f24a5482511e46a2fb20f3b0))
+* **scripts:** stop pin-freshness flagging prerelease pins ahead of latest ([#732](https://github.com/knowttl/artium-axi/issues/732)) ([4fd8165](https://github.com/knowttl/artium-axi/commit/4fd8165f825839d1cdabc1d096ffd202004641c3))
+* show a rest-axi example that the server accepts ([#740](https://github.com/knowttl/artium-axi/issues/740)) ([358e50d](https://github.com/knowttl/artium-axi/commit/358e50d7a79b8c45ad0021047562f7c0e0d71670))
+* stop recommending --instance for tools that never accept it ([#741](https://github.com/knowttl/artium-axi/issues/741)) ([4c09486](https://github.com/knowttl/artium-axi/commit/4c0948647d6f796a7a48c76062ec76ee643d5bff))
+* tell agents how to choose a rest-axi instance ([#743](https://github.com/knowttl/artium-axi/issues/743)) ([8c88a7f](https://github.com/knowttl/artium-axi/commit/8c88a7f83bf84f2b336c3082198607404405dd0e))
+* **test:** restore default SIGPIPE and SIGXFSZ in the egress launcher and refuse cleanly on pipe or fork failure ([#742](https://github.com/knowttl/artium-axi/issues/742)) ([3183d77](https://github.com/knowttl/artium-axi/commit/3183d77e76af8fbe3601cad0433bc86f22d0072b))
+
 ## [0.0.68](https://github.com/knowttl/artium-axi/compare/v0.0.67...v0.0.68) (2026-12-18)
 
 
