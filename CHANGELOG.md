@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.70](https://github.com/knowttl/artium-axi/compare/v0.0.69...v0.0.70) (2026-12-23)
+
+
+### Bug Fixes
+
+* **store:** accept equivalent schema definitions during backup ([#756](https://github.com/knowttl/artium-axi/issues/756)) ([44db536](https://github.com/knowttl/artium-axi/commit/44db53622a72c3b1912a03f28f5d620ec743e5ee))
+
 ## [0.0.69](https://github.com/knowttl/artium-axi/compare/v0.0.68...v0.0.69) (2026-12-23)
 
 
