@@ -78,6 +78,7 @@ function checksFor(mode: 'fast' | 'full'): Check[] {
     return [
       ['node', 'scripts/errors-reference.ts'],
       ['node', 'scripts/tls-policy.ts'],
+      ['node', 'scripts/access-policy.ts'],
       ['node', 'scripts/scoped-pins.ts'],
       ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
     ]

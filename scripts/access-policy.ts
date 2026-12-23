@@ -1,0 +1,106 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+
+// Proposal section 6.4: only listed owners may query the access tables and columns, write them, or read the tool's write switch and allow-list.
+// Paths are relative to src/. Each entry is a reviewed line with its reason.
+
+// "Old model" entries are today's gates and screens that still read the old tables, in shadow and in a paused trial. Phase 4 removes each one.
+const accessReaders: Record<string, string> = {
+  'server/policy/policy.ts': 'effectiveAccess, and the old-model gates decideAccess switches between',
+  'server/admin/access-changes.ts': 'The mutation contract measures each effect from effectiveAccess and the rows it reads',
+  'server/admin/instances.ts': 'Shows the SSH host lock on the host list',
+  'server/runner/run.ts': 'The re-check before spawn reads the instance lock for checkInstanceChange',
+  'server/proxmox-streams.ts': 'Reads the instance lock for checkInstanceChange',
+  'server/transfer-routes.ts': 'Reads the instance lock for checkInstanceChange',
+  'server/store/ssh-hosts.ts': 'Host bindings carry the host lock. Old model: SSH host listing from ssh_grants',
+  'server/app.ts': 'Old model: the tool and skill listings',
+  'server/auth/delegations.ts': 'Old model: delegated discovery and scope checks',
+  'server/admin/account.ts': 'Old model: the Account page tool list',
+  'server/admin/delegated-tokens.ts': 'Old model: the token page tool list',
+  'server/admin/overview.ts': 'Old model: the Overview counts of roles and tools',
+  'server/admin/pages.ts': 'Old model: the role and person pages',
+  'server/admin/roles.ts': 'Old model: the role pages',
+  'server/admin/invitations.ts': 'Old model: the tools each role gives, on the invitation page',
+  'server/admin/providers.ts': 'Old model: the tools each role gives, on the SSO provider page',
+}
+const accessWriters: Record<string, string> = {
+  'server/store/schema.ts': 'Migrations',
+  'server/store/role-access.ts': 'The role model store, called from the mutation contract routes and its automatic events',
+  'server/store/db.ts': 'The credential store saves an instance and its lock for the instance routes under the contract',
+  'server/access-migration/rebuild.ts': 'The shadow rebuild of the role model from the old records',
+  'server/access-migration/report.ts': 'Writes synthetic arrivals only inside a transaction it rolls back, to measure the report',
+  'server/admin/role-access-routes.ts': 'The role model routes under the contract. Deleting a role removes its old rows',
+  'server/admin/ssh.ts': 'SSH host routes under the contract, with the host lock. Old model: per-person SSH grants, refused after shadow',
+  'server/admin/api.ts': 'Person routes under the contract. Old model: role and person role routes, refused after shadow',
+  'server/admin/role-rules.ts': 'SSO rule routes under the contract. Old model: removing a deleted rule\'s grants in shadow',
+  'server/auth/sso.ts': 'Old model: the sign-in role sync and invitation claim, which run only in shadow',
+}
+const toolLimitReaders: Record<string, string> = {
+  'server/policy/tool-limits.ts': 'The tool-limit wrapper',
+  'server/policy/policy.ts': 'effectiveAccess answers the tool limit with namedWriteAllowed',
+  'shared/api.ts': 'Defines toolAllowsWrites and toolWriteAllowList',
+  'server/access-migration/rebuild.ts': 'The rebuild decides what was writable per tool, as proposal section 7.1 says',
+  'server/access-migration/report.ts': 'The report lists each named change the Safety limits allow',
+  'server/app.ts': 'The read-only flag in the tool listing, in every state. To move behind the wrapper',
+  'server/auth/delegations.ts': 'The change commands a delegated token is offered, in every state. To move behind the wrapper',
+  'server/health/health.ts': 'The read-only flag in tool health, in every state. To move behind the wrapper',
+}
+
+const roleTables = ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']
+const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'ssh_grants']
+const word = (w: string) => new RegExp(`\\b${w}\\b`, 'i')
+const writes = (table: string) => new RegExp(`\\b(?:INSERT\\s+(?:OR\\s+\\w+\\s+)?INTO|REPLACE\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?|DELETE\\s+FROM)\\s+"?${table}\\b`, 'i')
+const lockColumn = word('read_only'), lockTables = /\b(?:credentials|ssh_hosts)\b/i
+
+/** What one SQL text touches: the access tables and columns it queries, and those it writes. */
+function sqlUse(text: string): { reads: string[]; writes: string[] } {
+  const reads: string[] = [], written: string[] = []
+  for (const table of [...roleTables, ...oldTables]) if (word(table).test(text)) { reads.push(table); if (writes(table).test(text)) written.push(table) }
+  // Delegations have a read_only column of their own, so a text about delegations alone is not a lock read.
+  if (lockColumn.test(text) && (lockTables.test(text) || !word('delegations').test(text))) {
+    reads.push('read_only')
+    if (/\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE)\s+"?(?:credentials|ssh_hosts)\b/i.test(text)) written.push('read_only')
+  }
+  if (/\b(?:UPDATE\s+users\s+SET|INSERT\s+(?:OR\s+\w+\s+)?INTO\s+users\b)/i.test(text)) for (const column of ['role_id', 'role_rule_id']) if (word(column).test(text)) written.push(`users.${column}`)
+  return { reads, writes: written }
+}
+
+const toolLimitNames = new Set(['toolAllowsWrites', 'toolWriteAllowList'])
+const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
+
+export function accessPolicyFailures(root: string): string[] {
+  const failures: string[] = []
+  const inspect = (directory: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name)
+      if (entry.isDirectory()) { inspect(path); continue }
+      if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) continue
+      const name = relative(root, path).split(sep).join('/')
+      const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+      const reads = new Set<string>(), written = new Set<string>(), limits = new Set<string>()
+      const visit = (node: ts.Node) => {
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w))
+        }
+        if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
+        if (ts.isCallExpression(node) && (ts.isPropertyAccessExpression(node.expression) || ts.isPropertyAccessChain(node.expression)) && node.expression.name.text === 'authorizeOperation') limits.add('authorizeOperation')
+        if (!ts.isTemplateExpression(node)) ts.forEachChild(node, visit)
+      }
+      visit(source)
+      if (reads.size && !accessReaders[name] && !accessWriters[name]) failures.push(`${name}: queries ${[...reads].sort().join(', ')} outside the access owners`)
+      if (written.size && !accessWriters[name]) failures.push(`${name}: writes ${[...written].sort().join(', ')} outside the access mutation contract`)
+      if (limits.size && !toolLimitReaders[name] && !isAdapter(name)) failures.push(`${name}: reads ${[...limits].sort().join(', ')} outside the tool-limit wrapper, policy.ts and the adapters`)
+    }
+  }
+  inspect(root)
+  return failures
+}
+
+if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)))
+  const failures = accessPolicyFailures(root)
+  if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
+  console.log('Access policy: only the listed owners query or write access and read tool limits')
+}

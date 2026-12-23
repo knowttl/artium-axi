@@ -1,0 +1,41 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, expect, test } from 'vitest'
+
+// Proposal section 6.4: the structural check fails the build when a file outside its owners queries or writes the access tables, or reads the tool's write switch and allow-list.
+
+const script = join(import.meta.dirname, '..', 'scripts', 'access-policy.ts')
+const roots: string[] = []
+afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
+function run(root: string) { const r = spawnSync(process.execPath, [script, root], { encoding: 'utf8' }); return { status: r.status, output: r.stdout + r.stderr } }
+function tree(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), 'artium-access-policy-')); roots.push(root)
+  for (const [name, content] of Object.entries(files)) { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), content) }
+  return run(root)
+}
+
+test.each([
+  ['an old table read', 'server/planted.ts', "stmt(db, 'SELECT role_id FROM user_roles WHERE user_id = ?')", 'server/planted.ts: queries user_roles outside the access owners'],
+  ['a role level read', 'server/planted.ts', 'stmt(db, `SELECT level FROM role_instance_levels WHERE role_id = ${id}`)', 'server/planted.ts: queries role_instance_levels outside the access owners'],
+  ['an instance lock write', 'server/planted.ts', "stmt(db, 'UPDATE credentials SET read_only = 0 WHERE id = ?')", 'server/planted.ts: writes read_only outside the access mutation contract'],
+  ['a person role write', 'server/planted.ts', "stmt(db, 'UPDATE users SET role_id = ?, role_rule_id = NULL WHERE id = ?')", 'server/planted.ts: writes users.role_id, users.role_rule_id outside the access mutation contract'],
+  ['a write by a file that may only read', 'server/policy/policy.ts', "stmt(db, \"UPDATE role_instance_levels SET level = 'write'\")", 'server/policy/policy.ts: writes role_instance_levels outside the access mutation contract'],
+  ['a write switch read', 'server/planted.ts', "import { toolAllowsWrites } from '../shared/api.js'\nexport const open = toolAllowsWrites('gh-axi', {})", 'server/planted.ts: reads toolAllowsWrites outside the tool-limit wrapper'],
+  ['an authorize step called outside the wrapper', 'server/planted.ts', 'adapter.authorizeOperation?.(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+])('it fails on %s', (_label, file, source, failure) => {
+  const r = tree({ [file]: source })
+  expect(r.status).toBe(1)
+  expect(r.output).toContain(failure)
+})
+
+test.each([
+  ['an owner reading the tables', 'server/policy/policy.ts', "stmt(db, 'SELECT level FROM role_instance_levels')"],
+  ['a contract owner writing them', 'server/store/role-access.ts', "stmt(db, 'DELETE FROM role_instance_levels WHERE role_id = ?')"],
+  ['an adapter reading its write switch', 'server/adapters/planted.ts', "import { toolAllowsWrites } from '../../shared/api.js'\nexport const open = toolAllowsWrites('gh-axi', {})"],
+  ["the delegations table's own read_only column", 'server/planted.ts', "stmt(db, 'SELECT read_only FROM delegations WHERE id = ?')"],
+  ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
+])('it passes on %s', (_label, file, source) => {
+  expect(tree({ [file]: source })).toMatchObject({ status: 0 })
+})

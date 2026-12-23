@@ -67,8 +67,9 @@ Every invocation runs fresh and takes no host lock.
 
 1. `scripts/errors-reference.ts`, which checks the generated error reference.
 2. `scripts/tls-policy.ts`.
-3. `scripts/scoped-pins.ts`.
-4. The fast Vitest set from `vitest.gate.config.ts`.
+3. `scripts/access-policy.ts`, which checks that only its listed owners query or write the access tables and read the tool limits.
+4. `scripts/scoped-pins.ts`.
+5. The fast Vitest set from `vitest.gate.config.ts`.
 
 The fast Vitest set covers the unit tests under `src/` and `test/`.
 It leaves out the integration tests, the browser journeys and the two package installation tests.
