@@ -173,7 +173,30 @@ export function validateSchema(db: Database.Database, directory?: string): void 
     try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); for (const m of (directory ? loadDirMigrations(directory) : []).slice(0, applied.length)) mem.exec(m.sql); return mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[] } finally { mem.close() }
   })()
   const def = stmt(db, 'SELECT sql FROM sqlite_master WHERE name = ? AND type = ?')
-  for (const row of expectedRows) if ((def.get(row.name, row.type) as { sql: string | null } | undefined)?.sql !== row.sql) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  for (const row of expectedRows) if (schemaTokens((def.get(row.name, row.type) as { sql: string | null } | undefined)?.sql) !== schemaTokens(row.sql)) throw new ArtiumError('STORE_SCHEMA_INVALID')
+}
+
+// A store upgraded through the per-file migrations that preceded the baseline keeps their comments, spacing and identifier quotes in its stored
+// definitions, so definitions are compared as tokens: words and quoted identifiers in lower case, string literals exact, comments dropped.
+function schemaTokens(sql: string | null | undefined): string | undefined {
+  if (sql == null) return undefined
+  const tokens: string[] = []
+  const quoted = (start: number, close: string) => {
+    let end = start + 1
+    while (end < sql.length && !(sql[end] === close && sql[end + 1] !== close)) end += sql[end] === close ? 2 : 1
+    return end
+  }
+  for (let i = 0; i < sql.length;) {
+    const c = sql[i]!
+    if (/\s/.test(c)) i++
+    else if (c === '-' && sql[i + 1] === '-') { const end = sql.indexOf('\n', i); i = end < 0 ? sql.length : end }
+    else if (c === '/' && sql[i + 1] === '*') { const end = sql.indexOf('*/', i + 2); i = end < 0 ? sql.length : end + 2 }
+    else if (c === "'") { const end = quoted(i, "'"); tokens.push(sql.slice(i, end + 1)); i = end + 1 }
+    else if (c === '"' || c === '`' || c === '[') { const close = c === '[' ? ']' : c, end = quoted(i, close); tokens.push(sql.slice(i + 1, end).replaceAll(close + close, close).toLowerCase()); i = end + 1 }
+    else if (/[\w$]/.test(c)) { let end = i; while (end < sql.length && /[\w$]/.test(sql[end]!)) end++; tokens.push(sql.slice(i, end).toLowerCase()); i = end }
+    else { tokens.push(c); i++ }
+  }
+  return tokens.join(' ')
 }
 
 const instanceSelect = 'SELECT id, tool, name, description, enabled, read_only, revision FROM credentials'

@@ -64,6 +64,29 @@ test('online backup stays consistent while the live owner commits paired changes
   } finally { writer.close(); release() }
 })
 
+// Stores created before the baseline was squashed keep the per-file migrations' comments, spacing and quotes in their stored table definitions.
+function rewriteDefinition(table: string, rewrite: (sql: string) => string): void {
+  const db = new Database(file)
+  try {
+    const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }
+    db.unsafeMode(true)
+    db.pragma('writable_schema = ON')
+    db.prepare("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = ?").run(rewrite(sql), table)
+    db.pragma('writable_schema = OFF')
+  } finally { db.close() }
+}
+
+test('backup accepts a store whose table definitions keep the earlier migrations\' comments, spacing and quotes', async () => {
+  rewriteDefinition('identities', sql => sql.replace('subject TEXT NOT NULL', '-- Entra subjects encode the immutable tid + oid pair; OIDC uses sub.\n    "subject"   TEXT NOT NULL').replace('CREATE TABLE identities', 'CREATE TABLE "identities"'))
+  expect(await backupStore(file, output, provider)).toEqual({ key_id: provider.getKey().id })
+})
+
+test('backup still refuses a store whose table definition differs in meaning', async () => {
+  rewriteDefinition('identities', sql => sql.replace('CHECK (length(subject) > 0)', 'CHECK (length(subject) > 1)'))
+  await expect(backupStore(file, output, provider)).rejects.toMatchObject({ code: 'STORE_SCHEMA_INVALID' })
+  expect(existsSync(output)).toBe(false)
+})
+
 test('restore preserves credentials and roles while invalidating all login proofs and delegated tokens', async () => {
   const source = openStore(file, provider)
   const pair = issueLoginTokens(source, 'synthetic-user')
