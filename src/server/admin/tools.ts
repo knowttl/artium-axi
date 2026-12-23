@@ -253,6 +253,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
         next = parse(schemaFor(tool), merged, tool === 'rest-axi') as Record<string, unknown>
       }
       const { credential, settings: suppliedSettings } = splitSettings(tool, next), settings = name === undefined ? suppliedSettings : current.nativeSettings, now = Date.now()
+      if (name === undefined) parse(nativeSettingsSchemas[tool], settings)
       ev.settingsChanges = settingsChanges(tool, current.nativeSettings, settings); events.push(...writeChange(req, actor, tool, current.nativeSettings, settings)); replacement = writeCredential(tool, name, credential, input.expectedId, expectedRevision, actor, now, input.description)
       if (ref && credentialTlsSettings[tool].fingerprint) {
         const ep = certificateEndpoint(toolEndpoints(tool, credential)[0]!).href; let prevEp: string | undefined; try { prevEp = certificateEndpoint(toolEndpoints(tool, stored)[0]!).href } catch (e) { if (!(e instanceof TypeError)) throw e }

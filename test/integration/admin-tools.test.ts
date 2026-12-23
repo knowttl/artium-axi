@@ -265,3 +265,10 @@ test.each([
   expect(saved.status).toBe(200)
   expect((await saved.json() as { nativeSettings: unknown }).nativeSettings).toEqual(nativeSettings)
 })
+
+test.each([
+  { allowedSessionKinds: ['logs', 'logs'] },
+  { allowedSessionKinds: ['shell'] },
+])('replacing the Kubernetes credential refuses a Safety limits list the tool settings would refuse %j', async settings => {
+  await failure(await request('PUT', '/kubernetes-axi/credential', { value: { ...sampleValues['kubernetes-axi'], ...settings }, expectedRevision: 0, expectedToolRevision: 1 }), 'INVALID_INPUT')
+})

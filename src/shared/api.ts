@@ -107,7 +107,7 @@ export function toolWriteAllowList(tool: z.infer<typeof toolSchema>, settings: R
   const mode = writePolicyMode[tool], key = mode === 'writes' || mode === 'hostWrites' ? mode : mode === 'falcon' && settings.writes !== undefined ? 'writes' : undefined
   if (!key) return null
   const operations = (settings[key] as { operations?: unknown } | undefined)?.operations
-  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string' && !(tool === 'falcon-axi' && falconOpenOperations.includes(o))) : []
+  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string') : []
 }
 
 export const toolWriteStateSchema = obj({ capable: bool(), enabled: bool(), reason: nullStr, supportedOperations: z.array(str()).nullable(), allowedOperations: z.array(str()), unlocks: str(), blocked: str() })
