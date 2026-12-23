@@ -52,6 +52,8 @@ test.each([
   ['an allow-list destructured by a computed string key', 'server/planted.ts', "const { ['allowWrites']: open } = settings.writes\nexport const on = open", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
   ['a page that builds its own submitted form', 'views/planted.ts', 'export const form = html`<form data-api="" data-method="POST" action="/v1/admin/users">`', 'views/planted.ts: builds a data-api form outside actionForm, so an access change it posts could skip its preview'],
   ['a script that marks a form for the shared submit', 'client/planted.ts', "form.setAttribute('data-api', '')", 'client/planted.ts: builds a data-api form outside actionForm, so an access change it posts could skip its preview'],
+  ['a script that marks a form through its dataset', 'client/planted.ts', "form.dataset.api = ''", 'client/planted.ts: builds a data-api form outside actionForm, so an access change it posts could skip its preview'],
+  ['a script that marks a form through a dataset key', 'client/planted.ts', "(form as HTMLFormElement).dataset['api'] = ''", 'client/planted.ts: builds a data-api form outside actionForm, so an access change it posts could skip its preview'],
   ['a person role write after a line comment', 'server/planted.ts', "stmt(db, `UPDATE -- tidy\n users SET role_id = ?`)", 'server/planted.ts: writes users.role_id outside the access mutation contract'],
 ])('it fails on %s', (_label, file, source, failure) => {
   const r = tree({ [file]: source })
@@ -73,6 +75,7 @@ test.each([
   ['a guard that an adapter has an authorize step', 'server/planted.ts', 'if (adapter.authorizeOperation && !(adapter.authorizeOperation as unknown)) run()\nexport const gated = adapter.authorizeOperation ? 1 : 0'],
   ['actionForm marking its form', 'views/ui.ts', 'export const form = html`<form data-api="" action="/v1/admin/users">`'],
   ['an unrelated data attribute', 'views/planted.ts', 'export const form = html`<div data-api-version="1">`'],
+  ['an unrelated dataset key', 'client/planted.ts', "form.dataset.apiVersion = '1'\nexport const api = settings.api"],
   ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
 ])('it passes on %s', (_label, file, source) => {
   expect(tree({ [file]: source })).toMatchObject({ status: 0 })
