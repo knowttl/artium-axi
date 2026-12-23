@@ -345,6 +345,28 @@ test('a role save that stops after an earlier part saved says so and offers Relo
   }
 })
 
+test('a role save sent to sign in after an earlier part saved still says what was saved', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/roles/synthetic-role');
+    await hydrated();
+    await page.eval(() => {
+      const action = document.querySelector('input[name=tools]').form.getAttribute('action'), orig = window.fetch.bind(window);
+      window.fetch = async (url, opts) => url === action && opts?.method === 'PUT' ? orig('/admin/credentials') : orig(url, opts);
+    });
+    await page.click('input[aria-label="Allow Raw API for Vectra"]');
+    await page.click('input[name=tools][value="az-axi"]');
+    await settle();
+    await holdNavigation();
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
+    const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest'), to: window.__heldNavigation }; });
+    await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(message.text === 'Raw API access for Vectra was saved. Tool access was not saved. Reload latest to see what was saved.' && message.reload && message.to?.endsWith('/admin/tools'), 'A sign-in redirect after a saved part hides what was saved: ' + JSON.stringify(message));
+  `)
+})
+
 test('a role save skips the Raw API part of a tool the same save removes', () => {
   browser(`${helpers}
     await page.open(base + '/admin/roles/synthetic-role');
@@ -604,7 +626,8 @@ test('an edit made while its save is pending is still guarded after the save suc
     await page.wait('#confirmation[open]');
     await page.click('#confirmation [data-confirm-button]');
     await page.wait('${form}[data-submit-pending]');
-    await page.fill('${form} input[name=displayName]', 'Synthetic Edited While Saving');
+    await page.eval(() => { const field = document.querySelector('${form} input[name=displayName]'); field.focus(); field.select(); });
+    await page.type('Synthetic Edited While Saving');
     await holdNavigation();
     await page.eval(() => window.__releaseSave());
     await page.wait('${form}:not([data-submit-pending])');
@@ -612,27 +635,5 @@ test('an edit made while its save is pending is still guarded after the save suc
     const guarded = await unloadBlocked();
     await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
     check(held && guarded, 'Leaving after the save does not warn about an edit made while it was pending: ' + JSON.stringify({ held, guarded }));
-  `)
-})
-
-test('a role save sent to sign in after an earlier part saved still says what was saved', () => {
-  browser(`${helpers}
-    await page.open(base + '/admin/roles/synthetic-role');
-    await hydrated();
-    await page.eval(() => {
-      const action = document.querySelector('input[name=tools]').form.getAttribute('action'), orig = window.fetch.bind(window);
-      window.fetch = async (url, opts) => url === action && opts?.method === 'PUT' ? orig('/admin/credentials') : orig(url, opts);
-    });
-    await page.click('input[aria-label="Allow Raw API for Vectra"]');
-    await page.click('input[name=tools][value="az-axi"]');
-    await settle();
-    await holdNavigation();
-    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
-    const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest'), to: window.__heldNavigation }; });
-    await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
-    check(message.text === 'Raw API access for Vectra was saved. Tool access was not saved. Reload latest to see what was saved.' && message.reload && message.to?.endsWith('/admin/tools'), 'A sign-in redirect after a saved part hides what was saved: ' + JSON.stringify(message));
   `)
 })
