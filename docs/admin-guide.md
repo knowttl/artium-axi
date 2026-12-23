@@ -113,7 +113,7 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | `/admin/invitations` | Prepare and resend SSO invitations from sheets (`?sheet=new-invitation` opens creation without JavaScript; submission requires JavaScript); revoke from the table; a banner explains when no enabled provider can accept claims; see [Sign-in settings](admin-guide.md#sign-in-settings). |
 | `/account` | Review your roles and tools, set up the CLI, manage temporary access tokens and sessions, and change your local-account password. |
 | `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, the roles that reach each tool under the deciding access model and last checked time. Filter by name or show All, Enabled or Needs attention. The server-wide trusted CA bundle appears as a read-only card at the bottom. |
-| `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and the same tabs on every tool: Instances, Access, Safety limits and Advanced. Instances is one table of name, status, lock, roles with access and row actions, with the Add instance and Edit sheets. The Add sheet lists which roles get the new instance and at what level. For SSH the tab is Hosts, each host names the encrypted credential its accounts use, and its sheets also edit host keys, allowed addresses, limits and accounts. In a paused trial the roles column counts by the old model, with what the roles give beside it. Access is a read-only grid of roles by instances showing what really applies after locks and limits, with a link to each role and a Check a call shortcut that asks which of the role's people to check. Beyond six instances it becomes a list per role of the instances that role reaches. Access is edited on the role page. Before the move to the role model, Access keeps the old role scopes and per-person grants with an After the move preview. Safety limits holds write permissions, Raw API and the tool-wide session or operation lists. The old `?tab=writes` and `?tab=raw-api` addresses open Safety limits. |
+| `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and the same tabs on every tool: Instances, Access, Safety limits and Advanced. Instances manages each named connection. For SSH the tab is Hosts (see [SSH setup](tool-credentials.md#ssh)). In a paused trial the roles column counts by the old model, with what the roles give beside it. Access is a read-only grid of roles by instances with a fixed role column on wide layouts, showing what the role model gives after locks and limits, with a link to each role and a Check a call shortcut that asks which of the role's people to check. Beyond six instances it becomes a list per role of the instances that role reaches. Access is edited on the role page once the trial starts. In a paused trial the grid shows the role model and each person’s page shows what is enforced. In shadow, Access keeps the old role scopes and per-person grants with an After the move preview. Safety limits (`?tab=limits`) holds write permissions, Raw API and the tool-wide session or operation lists. The old `?tab=writes` and `?tab=raw-api` addresses open Safety limits. |
 | `/admin/tools/:tool/instances/:name` | Instance detail: header with status, writes, **Test connection** and an **Enabled** switch for this instance, a setup strip, the Connection editor, Trusted certificates and a danger zone that deletes the instance after its name is typed. |
 | `/admin/ssh` | Redirects to the SSH tool page, `/admin/tools/ssh-axi`, where hosts, host-key trust and accounts are managed. See [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/credentials` | Save, replace or delete dedicated encrypted SSH credentials; stored secrets are never shown. See [SSH setup](tool-credentials.md#ssh). |
@@ -130,15 +130,17 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | `/device` | Approve or deny a CLI sign-in or identity confirmation code. |
 | `/admin/secret-intake` | Enter the secrets an administrator's CLI requested with `--browser-secret-intake`; see [Browser secret intake](#browser-secret-intake). |
 
-The filter fields on People, Audit and Tools require JavaScript.
-Changing a dropdown applies the current filters automatically once the fields are enabled.
+People, Roles, Tools, Audit and the role Access and People tabs use a shared filter row.
+Select **Apply** to submit filters before scripts load.
+Once interactive, dropdown changes apply automatically and the role Access tab filters its rows as you type.
 For Audit's **Custom** range, use **Apply** to submit the UTC date fields.
 On Tools, press Enter in **Filter tools** to search within the current **Show** view.
-Filter submissions omit empty fields from the URL.
+Interactive filter submissions omit empty fields from the URL.
 
 Tool State reflects cached instance health even while the tool is disabled; Enabled is shown separately, with its switch on the tool detail page.
 See the [health aggregation rules](runbook.md#backup-restore-and-upgrade-rollback).
 The Needs attention filter includes Failing and Needs credential states.
+SSH uses the **Changes allowed** tool badge, with each host’s command lock shown separately.
 
 For users granted Hybrid Analysis, Check Point, Microsoft Graph or BeyondTrust, `/account` also shows artifact warnings, CLI save guidance for [Hybrid Analysis archives](client-reference.md#hybrid-analysis-archive-saving), [Check Point emails and attachments](client-reference.md#check-point-email-and-attachment-saving), [Microsoft Graph mail](client-reference.md#microsoft-graph-mail-saving) and [BeyondTrust endpoint content](client-reference.md#beyondtrust-pm-cloud), and metadata for their latest 20 transfers, including delivery and client-save receipts.
 The browser receives no artifact bytes and never saves, renders, opens or executes an artifact.
@@ -268,8 +270,9 @@ Archived users cannot be enabled through the UI or API; use Disable for temporar
 
 Each tool holds named instances.
 An instance is one credential with a permanent name, a description that agents read, an enabled switch and a read-only setting.
-The **Instances** tab (`?tab=instances`, the default) lists them with endpoint, status, writes, last checked time, and the row actions Test, Edit and a **…** menu to disable, enable or delete.
-**Add instance** opens a sheet with the name, the description and the credential editor, except for AWX as described below.
+The **Instances** tab (`?tab=instances`, the default) lists them with description or endpoint, status, lock and roles with access.
+Use **Test** where available, **Edit**, or the **…** menu to lock, unlock, disable, enable or delete.
+**Add instance** opens a sheet with the name, description, the roles that get the new instance and at what level, and a **Connection details** disclosure containing the credential editor, except for AWX as described below.
 The name is 1 to 32 lowercase letters, digits and hyphens, never starts with a hyphen, never changes and is what agents type after `--instance`.
 New instances start enabled and read-only.
 Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` when more than one enabled, configured instance is granted to the caller; handle-based commands use their existing handle instead, as described in the [command reference](commands.md).
@@ -320,7 +323,7 @@ When selected, it runs a harmless credential check after the save and shows the 
 After saving, the page reports applied normalizations and reloads stored non-secret values; secret notices name only the field and change, never the value.
 See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`) for API inputs and complete replacement semantics.
 See [credential rotation](runbook.md#roles-credentials-and-health).
-Use the **Write permissions** tab (`?tab=writes`) on a tool page to change writes without replacing other native settings.
+Use the **Safety limits** tab on a tool page to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
@@ -347,7 +350,8 @@ The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 Omitting write settings disables the permissions those settings control.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save, including when replacing its single credential.
-The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` Safety limits are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
+The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
+Review these lists on **Safety limits** and edit them on **Advanced**.
 The [access migration](#access-migration) review establishes their initial values when the trial starts.
 Each save records an `admin-change` audit event; changes to Kubernetes session grants or Shodan scan, stream, write and export grants include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).
 In shadow, per-person grants stay per person and can be managed as follows.
@@ -592,7 +596,9 @@ The check records no audit event and no shadow mismatch.
 ### Audit screen and API
 
 Audit supports exact request ID, token ID, user, tool, credential instance, exact event, exact outcome, exact error code and inclusive UTC From/To filters, plus **Failed runs only**.
-The screen provides request ID, Token ID, User, Tool, Instance, Event, Outcome and failed-run filters, and an Instance column (historic rows show `default/unknown`); set an exact error code with `errorCode=<code>` in the page URL, which displays a removable filter.
+The screen provides request ID, Token ID, User, Tool, Instance, Event and Outcome filters and the **Runs** selector, which includes **Failed runs only**.
+The Instance column shows `default/unknown` for historic rows.
+Set an exact error code with `errorCode=<code>` in the page URL to display the Error code selector.
 The **Time** filter's **Last 24 h** and **Last 7 days** set From to that long before each page request and clear To.
 **Custom** shows the inclusive UTC From and To fields, and **Any time** removes the time bounds.
 Use `requestId=<id>` to correlate a call's records.
@@ -694,16 +700,16 @@ See the [API contract](../src/shared/api.ts) and [retention and export runbook](
 | `ARTIUM_AXI_ADO_API_WRITE_PATHS` | Deprecated. Read once at startup to seed the Azure DevOps write routes described below; ignored afterwards. |
 
 Raw API access has two administrator settings, both separate from enabling a tool, granting it to a role or enabling Allow writes.
-Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
+For tools with raw API routes, set **Raw API mode** on the tool's **Safety limits** tab to Off, Read, or Read and writes.
 Allow raw calls for a role using **Allow raw API calls** on the role editor's Access tab.
 In shadow, use the **Raw API access** card on the original role page, which saves together with tool grants and dedicated write access.
 Both settings must permit a call.
 See [Raw API access](safety.md#raw-api-access) for the access model and each tool's write gates.
 Changes are recorded as `admin-change` audit events, with actions such as `set-tool-raw-api-read` and `replace-role-access` (`grant-role-raw-api` for a legacy raw API role grant in shadow).
 
-Each tool with raw API routes also has route patterns, set under **Route patterns** on its **Raw API** tab.
+Each tool with raw API routes also has route patterns, set under **Route patterns** on **Safety limits**.
 They are never accepted from a client or forwarded to the tool, and each change is an `admin-change` event with action `set-tool-raw-api-routes` listing the added and removed patterns.
-The tab shows whether write routes are optional for the tool.
+The route patterns card shows whether write routes are optional for the tool.
 Tools whose raw routes can only read show GET routes only.
 Each write route is a method and a relative path, such as `PATCH _apis/wit/workitems/*`; the method is `POST`, `PATCH`, `PUT` or `DELETE`.
 GET routes are optional relative paths; with none, raw reads may use any path, and with some, a raw read must match one.

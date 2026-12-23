@@ -499,7 +499,7 @@ Review actor, change time and revision before saving; reload stale forms instead
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
 Administrator switches for named writes default to off independently of whether the tool is enabled.
-Follow [browser administration](admin-guide.md#browser-administration) to use the **Write permissions** tab or preserve write policy when replacing settings on the Advanced tab.
+Follow [browser administration](admin-guide.md#browser-administration) to use **Safety limits** or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
 Saving write access, even without changing it, or saving native settings advances every instance's credential revision and invalidates revision-bound work.
@@ -1079,7 +1079,7 @@ Mint a new token using the [API write grant syntax](client-reference.md#delegate
 Review existing Raw API modes, route patterns and role raw grants on writable instances during upgrade.
 An existing `read-writes` setting can admit the newly supported writes under the [Raw API access rules](safety.md#raw-api-access), even with the named write switch off.
 Review writable SSH host grants against the [SSH execution boundary](safety.md#ssh-reads).
-The Write permissions tab ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
+The write permissions form on Safety limits ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
 Tenable's retired `raw-write` selection is also ignored and removed on a successful save.
 If that was the only selected operation, the tab shows named writes as disabled.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.

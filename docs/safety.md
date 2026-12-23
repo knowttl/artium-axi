@@ -374,7 +374,7 @@ Calls waiting for a runner slot recheck tool access and the selected host, bindi
 Changes to the selected SSH configuration refuse queued discovery and authentication calls with `CREDENTIAL_INVALID`; discover the current granted hosts and retry only after the administrator has completed the change.
 Confirmed commands use the [managed execution workflow](commands.md#ssh), with either a one-shot or explicitly selected reusable transport.
 Execution is an open passthrough: a host that is not locked and access to that host are required, but administrator **Allow writes** is not.
-A read-only host, a read-only delegated token, a delegated `exec` pick without API writes and an active server `SSH_AXI_READ_ONLY` override still block execution.
+A locked host, a read-only delegated token, a delegated `exec` pick without API writes and an active server `SSH_AXI_READ_ONLY` override still block execution.
 For delegated tokens, Allow writes still gates connection close.
 `--sudo` selects its distinct approved account and credential and requires a separate caller grant.
 Key credentials retain non-interactive passwordless `sudo -n`.
@@ -396,7 +396,7 @@ See [SSH recovery and retention](runbook.md#ssh-execution-recovery-and-retention
 Policy, binding, credential, identity or session revocation interrupts active commands before the administrative response acknowledges the change; remote effects already performed cannot be undone.
 Execution recovery requires the original caller and session family plus current host access.
 Reusable connections belong to one user and session family, require matching host and ordinary/sudo bindings, and never reconnect automatically.
-Opening a connection only authenticates; dispatching commands through it still requires the execution gates above, and a connection to a read-only host refuses commands natively.
+Opening a connection only authenticates; dispatching commands through it still requires the execution gates above, and a connection to a locked host refuses commands natively.
 Only one command may be active per connection; another command returns `CONNECTION_BUSY` before dispatch.
 Connections default to 10 minutes idle, accept 1-60 minutes within the host ceiling, and have an 8-hour maximum age, four per user and sixteen globally including authentication in progress.
 Across a creator's delegated sessions, at most two SSH connections may be open at once, leaving two slots for the creator.
