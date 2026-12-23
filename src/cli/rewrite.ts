@@ -42,7 +42,7 @@ const FALCON_GUIDE = 'Artium manages the Falcon profile, region and member CID. 
 const ADO_GUIDE = 'Artium manages the organization, profile, config and PAT. Only authorized named writes receive the native write switch. api defaults to GET. POST/PATCH/PUT/DELETE require Raw API read-writes access, not allowWrites, a relative path matching any configured write route and a JSON --body up to 65536 bytes; decisions are journaled. No write host/query overrides, stdin, attachment uploads or attachment downloads. pipeline runs artifact download <run-id> --name <name> delivers the unextracted ZIP, up to the protected result size limit, through the protected result path, never a file: the same caller retrieves it once within five minutes. Use pipeline watch --timeout 50 or less.'
 
 export function rewriteDiscoveryHelp(help: string | typeof inv['vectra-axi']['discovery']['help'], tool: string): string {
-  const flags = managedFlagsFor(tool)!
+  const flags = managedFlagsFor(tool); if (!flags) return typeof help === 'string' ? help : JSON.stringify(help)
   return typeof help === 'string' ? hostedHelp(help, tool, flags, true) : JSON.stringify({ ...help, command: hostedHelp(help.command, tool, flags, true), flags: Object.fromEntries(Object.entries(help.flags).filter(([f]) => !flags.includes(/^--([\w-]+)/.exec(f)?.[1] ?? ''))), examples: help.examples.map(ex => hostedHelp(ex, tool, flags, true)) })
 }
 const encodeSuggestion = (v: string, inline: boolean): string => { try { if (v && !(inline && v.includes(',')) && (decode(`value: ${v}`) as { value?: unknown }).value === v) return v } catch {}; return JSON.stringify(v) }

@@ -9,6 +9,7 @@ import { hostedStatus } from '../adapters/hosted-status.js'
 import { isRestAdapter } from '../adapters/rest.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
+import type { RunnerInput } from './input.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, passthroughReadOnly } from '../auth/delegations.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
@@ -33,6 +34,12 @@ const unknownWriteResult = (auditId: string, durationMs: number, outputBytes: Ru
   stderr: '', exitCode: 1, durationMs, outputBytes, timedOut: false, truncated: { stdout: false, stderr: false },
 })
 
+
+export function requestsWrite(adapter: Adapter<unknown>, args: readonly string[], input?: RunnerInput, continuationCommand?: string): boolean {
+  const ops = [adapter.classify(args, input), ...(adapter.nestedOperations?.(args, input) ?? []), ...(continuationCommand ? [{ command: continuationCommand, effect: 'write' as const }] : [])]
+  const raw = adapter.rawApi?.commands.some(c => ops[0].command === c || args.slice(0, c.split(' ').length).join(' ') === c)
+  return ops.some(o => o.effect === 'write' || credentialIssuingCommand(adapter.name, o.command)) || (!!raw && adapter.rawApi?.effect?.(args, input) === 'write')
+}
 export async function runTool<Credential>(
   db: Database.Database, audit: Audit, runner: Runner, token: string, request: unknown, adapter: Adapter<Credential>,
   resolver: IdentityResolver, context: RunContext, authenticate: (db: Database.Database, token: string) => string = verifyAccessToken,
@@ -58,11 +65,7 @@ export async function runTool<Credential>(
       audit.record({ event: 'raw-api', userId, delegationId, tool: adapter.name, requestId: context.requestId, clientAddress: context.clientAddress, credentialId: reference?.id, instance: reference ? instance : undefined, outcome, route: outcome === 'allowed' ? apiRoute : null, ...apiAudit })
       apiDecisionRecorded = true
     }
-    const writeRequested = () => {
-      const ops = [adapter.classify(args, input), ...(adapter.nestedOperations?.(args, input) ?? []), ...(continuationCommand ? [{ command: continuationCommand, effect: 'write' as const }] : [])]
-      const raw = adapter.rawApi?.commands.some(c => ops[0].command === c || args.slice(0, c.split(' ').length).join(' ') === c)
-      return ops.some(o => o.effect === 'write' || credentialIssuingCommand(adapter.name, o.command)) || (!!raw && adapter.rawApi?.effect?.(args, input) === 'write')
-    }
+    const writeRequested = () => requestsWrite(adapter, args, input, continuationCommand)
     try {
       const principal = authenticate === verifyAccessToken ? verifyPrincipal(db, token) : null
       userId = principal?.userId ?? authenticate(db, token); delegation = principal?.delegation ?? null; delegationId = delegation?.id ?? null; familyId = principal?.familyId; readOnly = delegation?.readOnly ?? false
