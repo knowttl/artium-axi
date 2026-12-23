@@ -40,9 +40,11 @@ export function roleAccessChanges(before: RoleAccess, after: RoleAccess, names: 
 }
 
 // What a preview twin answers, as far as the review sheet reads it (admin/access-changes.ts AccessEffect).
-interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: { allowed: boolean }, command: { allowed: boolean } }, sudo?: { command: { allowed: boolean } }, roleSudo?: boolean }
+interface SshAnswerShape { allowed: boolean, decidedBy?: string }
+interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: SshAnswerShape, command: SshAnswerShape }, sudo?: { command: SshAnswerShape }, roleSudo?: boolean }
 export interface EffectTarget { tool: string, targetName: string, before: AnswerShape | null, after: AnswerShape | null }
-export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[] }
+export interface LaterEffect { tool: string, before: Level, after: Level }
+export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
@@ -52,26 +54,37 @@ const deciderWords: Record<string, string> = {
 }
 const rank = (l: Level | undefined) => levelRank[l ?? 'none']
 
-/** One line per target whose answer changes for a group of people, in plain words. */
-export function effectLines(group: Pick<EffectGroup, 'targets'>, toolNames: Record<string, string>): EffectLine[] {
-  return group.targets.map((t): EffectLine => {
-    const subject = `${toolNames[t.tool] ?? t.tool} ${t.targetName}`, b = t.before, a = t.after
-    if (t.tool === 'ssh-axi') {
-      const listed = (x: AnswerShape | null) => x?.ordinary?.list.allowed ?? false, sudo = (x: AnswerShape | null) => x?.sudo?.command.allowed ?? false
-      if (listed(a) !== listed(b)) return listed(a) ? { kind: 'gain', text: `gain ${subject}${sudo(a) ? ' with sudo' : ''}`, write: true } : { kind: 'lose', text: `lose ${subject}`, write: false }
-      if (sudo(a) !== sudo(b)) return sudo(a) ? { kind: 'gain', text: `gain sudo on ${subject}`, write: true } : { kind: 'lose', text: `lose sudo on ${subject}`, write: false }
-      return { kind: 'note', text: `${subject}: what can run there changes${a?.ordinary?.command.allowed === false && a.decidedBy ? `, limited by ${deciderWords[a.decidedBy] ?? a.decidedBy}` : ''}`, write: false }
-    }
-    const from = b?.level ?? 'none', to = a?.level ?? 'none'
-    if (rank(to) > rank(from)) return { kind: 'gain', text: to === 'write' ? `gain read/write on ${subject}` : `gain read access to ${subject}`, write: to === 'write' }
-    if (rank(to) < rank(from)) return { kind: 'lose', text: to === 'none' ? `lose access to ${subject}` : `drop to read only on ${subject}`, write: false }
-    if (to === 'write' && from === 'write' && !!a?.namedChanges !== !!b?.namedChanges)
-      return a?.namedChanges ? { kind: 'gain', text: `gain named changes on ${subject}`, write: true } : { kind: 'lose', text: `lose named changes on ${subject}, only open writes still run`, write: false }
-    const rawFrom = b?.rawApi?.level ?? 'none', rawTo = a?.rawApi?.level ?? 'none'
-    if (rank(rawTo) > rank(rawFrom)) return { kind: 'gain', text: `gain raw API ${rawTo === 'write' ? 'reads and changes' : 'reads'} on ${subject}`, write: rawTo === 'write' }
-    if (rank(rawTo) < rank(rawFrom)) return { kind: 'lose', text: rawTo === 'none' ? `lose raw API calls on ${subject}` : `lose raw API changes on ${subject}`, write: false }
-    if (a && (a.roleLevel ?? 'none') !== (b?.roleLevel ?? 'none') && a.decidedBy && a.decidedBy !== 'role')
-      return { kind: 'note', text: `the role gives ${levelWords[a.roleLevel ?? 'none']} on ${subject}, still ${levelWords[to]} because of ${deciderWords[a.decidedBy] ?? a.decidedBy}`, write: false }
-    return { kind: 'note', text: `what ${subject} allows changes`, write: false }
-  })
+const levelLine = (from: Level, to: Level, subject: string, openOnly = false): EffectLine | null =>
+  rank(to) > rank(from) ? { kind: 'gain', text: to === 'write' ? `gain read/write on ${subject}${openOnly ? ', only open writes run' : ''}` : `gain read access to ${subject}`, write: to === 'write' }
+  : rank(to) < rank(from) ? { kind: 'lose', text: to === 'none' ? `lose access to ${subject}` : `drop to read only on ${subject}`, write: false } : null
+const roleDeciders = new Set(['role', 'no-role'])
+
+function sshLines(t: EffectTarget, subject: string): EffectLine[] {
+  const b = t.before, a = t.after, listed = (x: AnswerShape | null) => x?.ordinary?.list.allowed ?? false, sudo = (x: AnswerShape | null) => x?.sudo?.command.allowed ?? false
+  if (listed(a) !== listed(b)) return [listed(a) ? { kind: 'gain', text: `gain ${subject}${sudo(a) ? ' with sudo' : ''}`, write: true } : { kind: 'lose', text: `lose ${subject}`, write: false }]
+  if (sudo(a) !== sudo(b)) return [sudo(a) ? { kind: 'gain', text: `gain sudo on ${subject}`, write: true } : { kind: 'lose', text: `lose sudo on ${subject}`, write: false }]
+  const limit = [a?.ordinary?.command, a?.sudo?.command].find(c => c && !c.allowed && c.decidedBy && !roleDeciders.has(c.decidedBy))?.decidedBy
+  return [{ kind: 'note', text: `${subject}: what can run there changes${limit ? `, limited by ${deciderWords[limit] ?? limit}` : ''}`, write: false }]
+}
+
+function instanceLines(t: EffectTarget, subject: string): EffectLine[] {
+  const b = t.before, a = t.after, from = b?.level ?? 'none', to = a?.level ?? 'none', lines: EffectLine[] = []
+  const level = levelLine(from, to, subject, to === 'write' && a?.namedChanges === false); if (level) lines.push(level)
+  if (!level && to === 'write' && from === 'write' && !!a?.namedChanges !== !!b?.namedChanges)
+    lines.push(a?.namedChanges ? { kind: 'gain', text: `gain named changes on ${subject}`, write: true } : { kind: 'lose', text: `lose named changes on ${subject}, only open writes still run`, write: false })
+  const rawFrom = b?.rawApi?.level ?? 'none', rawTo = a?.rawApi?.level ?? 'none'
+  if (rank(rawTo) > rank(rawFrom)) lines.push({ kind: 'gain', text: `gain raw API ${rawTo === 'write' ? 'reads and changes' : 'reads'} on ${subject}`, write: rawTo === 'write' })
+  if (rank(rawTo) < rank(rawFrom)) lines.push({ kind: 'lose', text: rawTo === 'none' ? `lose raw API calls on ${subject}` : `lose raw API changes on ${subject}`, write: false })
+  if (lines.length) return lines
+  if (a && (a.roleLevel ?? 'none') !== (b?.roleLevel ?? 'none') && a.decidedBy && a.decidedBy !== 'role')
+    return [{ kind: 'note', text: `the role gives ${levelWords[a.roleLevel ?? 'none']} on ${subject}, still ${levelWords[to]} because of ${deciderWords[a.decidedBy] ?? a.decidedBy}`, write: false }]
+  return [{ kind: 'note', text: `what ${subject} allows changes`, write: false }]
+}
+
+/** Every change in what a group of people can do, in plain words: per target, then per tool's instances added later. */
+export function effectLines(group: Pick<EffectGroup, 'targets' | 'later'>, toolNames: Record<string, string>): EffectLine[] {
+  return [
+    ...group.targets.flatMap(t => { const subject = `${toolNames[t.tool] ?? t.tool} ${t.targetName}`; return t.tool === 'ssh-axi' ? sshLines(t, subject) : instanceLines(t, subject) }),
+    ...group.later.flatMap(l => { const line = levelLine(l.before, l.after, `${toolNames[l.tool] ?? l.tool} instances added later`); return line ? [line] : [] }),
+  ]
 }

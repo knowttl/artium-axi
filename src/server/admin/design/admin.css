@@ -260,7 +260,7 @@ html:has(.save-bar:not([hidden])) { scroll-padding-bottom: 128px; } .save-bar[hi
 .target-row > .grow { min-width: 180px; } .target-row.later { border-style: dashed; background: var(--bg-subtle); }
 .target-row:has([data-changed-from]:not([hidden])) { border-color: var(--info-border); background: var(--info-soft); }
 .lock-note { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); } .lock-note .i { width: 14px; height: 14px; }
-.lock-reason { display: none; } .target-row:has(input[value=write]:checked) .lock-reason { display: block; }
+.lock-reason { display: none; } .target-row:has(input[value=write]:checked) .lock-reason, .lock-reason.shown { display: block; }
 .level { display: inline-flex; align-items: center; margin-left: auto; } .level legend { padding: 0; }
 .level-text { font-size: var(--fs-sm); font-weight: 600; }
 .role-editor [data-hydration-gate]:disabled .level-seg { display: none; }

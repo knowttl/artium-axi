@@ -30,6 +30,7 @@ async function send(method: string, url: string, body: Record<string, unknown>, 
 }
 
 export function initRoleEditor(rootEl: HTMLElement): void {
+  initToolFilters(rootEl, $$(rootEl, 'section[data-tool]'))
   const dataEl = $(rootEl, '[data-role-editor-data]'); if (!dataEl?.textContent) return
   const data = JSON.parse(dataEl.textContent) as EditorData, review = $<HTMLDialogElement>(rootEl, '#sheet-review')
   if (sessionStorage.getItem(headingFocusKey)) { sessionStorage.removeItem(headingFocusKey); const h1 = $(document, 'h1'); if (h1) { h1.tabIndex = -1; h1.focus() } }
@@ -141,7 +142,7 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
       for (const r of $$<HTMLInputElement>(section, `input[name="all.${tool}"]`)) r.checked = r.value === common
       const badge = $(section, '[data-per-instance]'); if (badge) badge.hidden = common !== null
       const undo = $(section, '[data-tool-undo]'); if (undo) undo.hidden = !changes.some(c => c.tool === tool)
-      if (ssh) for (const id of ids(tool, 'host.')) { const s = box(`sudo.${id}`); if (s) { const usable = radio(`host.${id}`) === 'write' && s.hasAttribute('data-sudo-account'); if (!usable) s.checked = false; s.disabled = !usable } }
+      if (ssh) for (const id of ids(tool, 'host.')) { const s = box(`sudo.${id}`); if (s) { const granted = radio(`host.${id}`) === 'write'; if (!granted) s.checked = false; s.disabled = !granted || !s.hasAttribute('data-sudo-account') } }
       else for (const id of ids(tool, `level.${tool}.`)) {
         const was = baseline.tools[tool as keyof RoleAccess['tools']]?.instances[id] ?? 'none', now = radio(`level.${tool}.${id}`)
         const tag = $(section, `input[name="${CSS.escape(`level.${tool}.${id}`)}"]`)?.closest('[data-target]')?.querySelector<HTMLElement>('[data-changed-from]')
@@ -171,7 +172,7 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
     toggle.hidden = false; toggle.addEventListener('click', () => setOpen(body.hidden))
     setOpen(!$(section, '[data-per-instance]') || !$(section, '[data-per-instance]')!.hidden)
   }
-  $(form, '[data-discard]')!.addEventListener('click', () => { apply(baseline); if (new URL(location.href).searchParams.has('restore')) { const url = new URL(location.href); url.searchParams.delete('restore'); history.replaceState(null, '', url) } })
+  $(form, '[data-discard]')!.addEventListener('click', () => { apply(baseline); for (const el of $$(rootEl, '[data-restore-banner], [data-role-restore]')) el.remove(); if (new URL(location.href).searchParams.has('restore')) { const url = new URL(location.href); url.searchParams.delete('restore'); history.replaceState(null, '', url) } })
   $(form, '[data-review]')!.addEventListener('click', e => {
     const opener = e.currentTarget as HTMLElement, access = draft()
     if (!roleAccessChanges(baseline, access, names).length) return
@@ -182,7 +183,6 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
   })
   window.addEventListener('beforeunload', e => { if (changes.length && !document.documentElement.hasAttribute('data-role-saving')) { e.preventDefault(); e.returnValue = '' } })
   const restore = $(rootEl, '[data-role-restore]'); if (restore?.textContent) apply(JSON.parse(restore.textContent) as RoleAccess); else sync()
-  initToolFilters(rootEl, tools)
 }
 
 function initToolFilters(rootEl: HTMLElement, tools: HTMLElement[]) {
@@ -230,7 +230,7 @@ function initAddPeople(form: HTMLFormElement, data: EditorData) {
     } catch { if (mine === pending) say('The preview could not complete. Try again.') }
   }
   form.addEventListener('change', e => { if ((e.target as HTMLInputElement).name === 'add') { clearTimeout(timer); timer = setTimeout(() => void preview(), 200) } })
-  search?.addEventListener('input', () => { const q = search.value.trim().toLowerCase(); let any = false; for (const c of candidates) { c.hidden = !(c.dataset.candidateSearch ?? '').includes(q); any ||= !c.hidden } if (empty) empty.hidden = any || !candidates.length })
+  search?.addEventListener('input', () => { const q = search.value.trim().toLowerCase(); let any = false; for (const c of candidates) { c.hidden = !(c.dataset.candidateSearch ?? '').includes(q) && !$<HTMLInputElement>(c, 'input[name=add]')!.checked; any ||= !c.hidden } if (empty) empty.hidden = any || !candidates.length })
   search?.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const url = new URL(location.href); url.searchParams.set('tab', 'people'); url.searchParams.set('sheet', 'add-people'); url.searchParams.set('people', search.value.trim()); location.assign(url) })
   form.addEventListener('submit', async e => {
     e.preventDefault(); const add = chosen(); if (!fingerprint || !add.length || submit.getAttribute('aria-disabled') === 'true') return

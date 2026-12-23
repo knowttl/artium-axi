@@ -111,6 +111,21 @@ describe('the Access tab in the trial', () => {
     expect($(target(tool(await page('/admin/roles/soc'), 'gh-axi'), 'production'), '.lock-reason')).toBeUndefined()
   })
 
+  test('a tool whose Raw API mode allows changes says Read/write runs raw API changes, not that it works as Read only', async () => {
+    give('soc', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.scanner]: 'write' } } }, sshHosts: {} })
+    db.prepare("UPDATE tools SET native_settings = ?, raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
+    expect(text($(target(tool(await page('/admin/roles/soc'), 'hybrid-axi'), 'scanner'), '.lock-reason')))
+      .toBe('Read/write runs only raw API changes here until the tool’s write settings turn a named change on. Raw API changes also need raw API calls allowed below.')
+  })
+
+  test('a host with no sudo account keeps the role’s saved sudo, shown ticked and disabled with the reason', async () => {
+    give('soc', { tools: {}, sshHosts: { 'build-02': { sudo: true }, 'bastion-01': { sudo: false } } })
+    const doc = await page('/admin/roles/soc?show=all'), build = $(doc, 'input[name="sudo.build-02"]')!
+    expect([has(build, 'checked'), has(build, 'disabled'), has(build, 'data-sudo-account')]).toEqual([true, true, false])
+    expect(text(byId(doc, attr(build, 'aria-describedby')!))).toBe('No sudo account')
+    expect(has($(doc, 'input[name="sudo.bastion-01"]'), 'disabled')).toBe(false)
+  })
+
   test('Raw API is a checkbox in the tool row, disabled with the reason while the tool’s Raw API mode is Off', async () => {
     db.prepare("UPDATE tools SET raw_api_mode = 'off' WHERE name = 'gh-axi'").run()
     const doc = await page('/admin/roles/soc'), off = $(tool(doc, 'gh-axi'), 'input[name="raw.gh-axi"]')!
@@ -155,6 +170,15 @@ describe('each access model state', () => {
     expect($$(people, 'a, button').some(b => /^(Add people|Remove)$/.test(text(b)))).toBe(false)
   })
 
+  test('the After the move preview shows why Read/write gives less on an instance saved at Read/write, without level controls', async () => {
+    model('shadow'); give('soc', { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'read', [ids.euProd]: 'write' } } }, sshHosts: {} })
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'gh-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
+    const gh = tool(await page('/admin/roles/soc?view=after-move'), 'gh-axi'), shown = (i: string) => $$(target(gh, i), '.lock-reason').filter(r => attr(r, 'class')!.split(' ').includes('shown')).map(text)
+    expect(shown('production')).toEqual(['Read/write works as Read only here until the tool’s write settings turn a change on.'])
+    expect(shown('eu-prod')).toEqual(['Read/write works as Read only here until the instance is unlocked.'])
+    expect(shown('lab')).toEqual([])
+  })
+
   test('in trial and final the editor is live, and in a paused trial it says that the old model decides from its copy', async () => {
     for (const m of ['trial', 'final'] as const) { model(m); const doc = await page('/admin/roles/soc'); expect($(doc, 'form[data-role-editor]')).toBeDefined(); expect(text(doc)).not.toContain('The trial is paused') }
     model('trial-paused')
@@ -179,6 +203,9 @@ describe('the People tab', () => {
     expect(text(byId(doc, attr(lee, 'aria-describedby')!))).toBe('An SSO rule sets this role')
     expect($(rows[1]!, 'button[data-remove-member=maya]')).toBeDefined()
     expect($$(await page('/admin/roles/soc?tab=people&q=tes'), 'tbody tr strong').map(text)).toEqual(['Tessa Brandt'])
+    const search = $(doc, 'form[data-filter-form]')!
+    expect($(search, 'fieldset[disabled], input[disabled], button[disabled]')).toBeUndefined()
+    expect([attr(search, 'method'), attr(search, 'action'), attr($(search, 'input[type=search]'), 'name')]).toEqual(['get', '/admin/roles/soc', 'q'])
   })
 
   test('pages through more people than fit on one page', async () => {
@@ -209,16 +236,17 @@ describe('the History tab', () => {
     expect($$(latest!, '.change-list li').map(li => $$(li, 'span').filter(n => !$(n, 'span') && !has(n, 'aria-hidden')).map(text).join(' '))).toEqual(['GitHub eu-prod Read only to No access', 'GitHub production Read only to Read/write'])
     expect($(latest!, 'a')).toBeUndefined()
     const restore = attr($$(earlier!, 'a').find(a => text(a) === 'Restore this version'), 'href')!
-    expect(restore).toBe('/admin/roles/soc?restore=1')
+    expect(restore).toBe('/admin/roles/soc?restore=1&show=all')
     const draft = await page(restore)
     expect(JSON.parse(text($(draft, '[data-role-restore]')))).toMatchObject({ tools: { 'gh-axi': { instances: { [ids.euProd]: 'read', [ids.production]: 'read' } } } })
-    expect($$(draft, '.banner-info').map(text).some(t => t.includes('Version 1 is loaded as a draft'))).toBe(true)
+    expect(text($(draft, '[data-restore-banner]'))).toContain('Version 1 is loaded as a draft')
+    expect($$(draft, 'section[data-tool]').filter(t => has(t, 'hidden'))).toEqual([])
     expect((await app.inject({ url: '/admin/roles/soc?restore=9', headers: { cookie } })).statusCode).toBe(404)
   })
 })
 
 describe('the change and effect wording', () => {
-  const names: AccessNames = { tools: { 'gh-axi': 'GitHub' }, instances: { a: 'production', b: 'lab' }, hosts: { h: 'bastion-01' } }
+  const names: AccessNames = { tools: { 'gh-axi': 'GitHub', 'ssh-axi': 'SSH' }, instances: { a: 'production', b: 'lab' }, hosts: { h: 'bastion-01' } }
   test('lists each level, added-later, Raw API, host and sudo change once, with what gives more', () => {
     const before: RoleAccess = { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: { a: 'read', b: 'write' } } }, sshHosts: { h: { sudo: true } } }
     const after: RoleAccess = { tools: { 'gh-axi': { laterLevel: 'read', rawApi: true, instances: { a: 'write' } } }, sshHosts: {} }
@@ -234,15 +262,28 @@ describe('the change and effect wording', () => {
       { tool: 'gh-axi', targetName: 'production', before: answer('read'), after: answer('write') },
       { tool: 'gh-axi', targetName: 'eu-prod', before: answer('read'), after: null },
       { tool: 'gh-axi', targetName: 'lab', before: answer('read'), after: answer('read', 'write', 'instance-lock') },
-    ] }, names.tools).map(l => [l.kind, l.text])).toEqual([
+    ], later: [] }, names.tools).map(l => [l.kind, l.text])).toEqual([
       ['gain', 'gain read/write on GitHub production'], ['lose', 'lose access to GitHub eu-prod'], ['note', 'the role gives Read/write on GitHub lab, still Read only because of the lock'],
     ])
     const write = (namedChanges: boolean) => ({ level: 'write' as const, roleLevel: 'write' as const, decidedBy: 'role', namedChanges })
     expect(effectLines({ targets: [
       { tool: 'falcon-axi', targetName: 'hunt', before: write(false), after: write(true) },
       { tool: 'falcon-axi', targetName: 'lab', before: write(true), after: write(false) },
-    ] }, { 'falcon-axi': 'Falcon' }).map(l => [l.kind, l.text, l.write])).toEqual([
+    ], later: [] }, { 'falcon-axi': 'Falcon' }).map(l => [l.kind, l.text, l.write])).toEqual([
       ['gain', 'gain named changes on Falcon hunt', true], ['lose', 'lose named changes on Falcon lab, only open writes still run', false],
     ])
+  })
+  test('says gaining Read/write runs only open writes when named changes stay off, and lists a Raw API change made with a level change', () => {
+    const lines = effectLines({ targets: [
+      { tool: 'falcon-axi', targetName: 'hunt', before: { level: 'read', roleLevel: 'read', decidedBy: 'role', namedChanges: false, rawApi: { level: 'none' } }, after: { level: 'write', roleLevel: 'write', decidedBy: 'role', namedChanges: false, rawApi: { level: 'write' } } },
+    ], later: [] }, { 'falcon-axi': 'Falcon' })
+    expect(lines.map(l => [l.kind, l.text, l.write])).toEqual([['gain', 'gain read/write on Falcon hunt, only open writes run', true], ['gain', 'gain raw API reads and changes on Falcon hunt', true]])
+  })
+  test('names the limit on an SSH host from its command answer, and says what changes on instances added later', () => {
+    const host = (allowed: boolean, decidedBy: string) => ({ ordinary: { list: { allowed: true, decidedBy: 'role' }, command: { allowed, decidedBy } }, sudo: { command: { allowed: false, decidedBy: 'role' } } })
+    expect(effectLines({ targets: [{ tool: 'ssh-axi', targetName: 'bastion-01', before: host(true, 'role'), after: host(false, 'instance-lock') }], later: [] }, names.tools).map(l => l.text))
+      .toEqual(['SSH bastion-01: what can run there changes, limited by the lock'])
+    expect(effectLines({ targets: [], later: [{ tool: 'gh-axi', before: 'none', after: 'read' }, { tool: 'gh-axi', before: 'write', after: 'read' }] }, names.tools).map(l => [l.kind, l.text]))
+      .toEqual([['gain', 'gain read access to GitHub instances added later'], ['lose', 'drop to read only on GitHub instances added later']])
   })
 })

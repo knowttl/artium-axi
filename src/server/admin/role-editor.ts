@@ -5,7 +5,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { roleAccessChanges, type AccessNames, type Level, type RoleAccess } from '../../views/role-access-changes.js'
 import type { RoleEditorProps, RoleEditorTab, RoleEditorTool } from '../../views/pages-role.js'
 import { ensureShadowRebuild } from '../access-migration/rebuild.js'
-import { namedWritesAllowed, openWriteCommands } from '../policy/policy.js'
+import { writeReach, type WriteReach } from '../policy/policy.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import type { PluginApp } from '../shell.js'
 import { accessModel, readRoleAccess, readRoleAccessVersions, type AccessModel, type InstanceTool } from '../store/role-access.js'
@@ -30,6 +30,14 @@ const like = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, c => `\\${c}`
 /** Whether `/admin/roles/:id` shows this page: always outside shadow, and in shadow only as the labelled preview. */
 export const showsRoleEditor = (db: Database.Database, query: unknown): boolean => accessModel(db) !== 'shadow' || (query as Record<string, unknown> | null)?.view === 'after-move'
 
+/** What the role page says beside Read/write on an unlocked instance when the tool's settings stop some of what Read/write gives. */
+function writeNoteOf(reach: WriteReach): string | null {
+  if (reach.named) return null
+  const runs = [...reach.open, ...(reach.rawWrites ? ['raw API changes'] : [])]
+  if (!runs.length) return 'Read/write works as Read only here until the tool’s write settings turn a change on.'
+  return `Read/write runs only ${runs.join(' and ')} here until the tool’s write settings turn a named change on.${reach.rawWrites ? ' Raw API changes also need raw API calls allowed below.' : ''}`
+}
+
 function accessTools(app: PluginApp, db: Database.Database, access: RoleAccess): { tools: RoleEditorTool[]; names: AccessNames } {
   const readers = getAdminReaders(app), names: AccessNames = { tools: {}, instances: {}, hosts: {} }, sudoHosts = new Set((stmt(db, 'SELECT host_id FROM ssh_bindings WHERE sudo = 1').all() as { host_id: string }[]).map(r => r.host_id))
   const tools = readers.listTools().map((tool): RoleEditorTool => {
@@ -41,8 +49,9 @@ function accessTools(app: PluginApp, db: Database.Database, access: RoleAccess):
         hasAccess: hosts.some(h => h.granted), limited: !tool.enabled || hosts.some(h => h.granted && (h.locked || h.off || (h.sudo && !h.sudoAccount))) }
     }
     const given = access.tools[tool.name], instances = readers.listInstances(tool.name).map(i => { names.instances[i.id] = i.name; return { id: i.id, name: i.name, description: i.description, level: (given?.instances[i.id] ?? 'none') as Level, locked: i.readOnly, off: !i.enabled } })
-    const rawOff = tool.rawApi.mode === 'off', rawChecked = given?.rawApi ?? false, open = openWriteCommands[tool.name as InstanceTool]
-    const writeNote = namedWritesAllowed(tool.name as InstanceTool, tool.nativeSettings) ? null : open ? `Read/write runs only ${open.join(' and ')} here until the tool’s write settings turn a named change on.` : 'Read/write works as Read only here until the tool’s write settings turn a change on.'
+    const rawOff = tool.rawApi.mode === 'off', rawChecked = given?.rawApi ?? false
+    const stored = stmt(db, 'SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(tool.name) as { raw_api_mode: string; raw_api_routes: string | null }
+    const writeNote = writeNoteOf(writeReach(tool.name as InstanceTool, tool.nativeSettings, stored.raw_api_mode, stored.raw_api_routes))
     return {
       tool: tool.name, product: product.name, mark: product.mark, enabled: tool.enabled, href, laterLevel: given?.laterLevel ?? 'none', instances, hosts: null, writeNote,
       rawApi: { offered: tool.rawApi.modes.length > 0, checked: rawChecked, disabledReason: rawOff ? 'Raw API mode is Off for this tool, so raw calls are refused for everyone. Turn it on in the tool’s Raw API settings first.' : null },
@@ -112,7 +121,7 @@ export function renderRoleEditorPage(app: PluginApp, db: Database.Database, req:
     return {
       versions: page.versions.map((v, i) => {
         const current = query.before === undefined && i === 0 && sameAccess(v.access, saved, names)
-        return { revision: v.revision, actor: v.actor === null ? 'the move to the new access model' : actors.get(v.actor) ?? 'a removed person', at: iso(v.savedAt)!, changes: roleAccessChanges(page.versions[i + 1]?.access ?? previous, v.access, names), current, restoreHref: live && !sameAccess(v.access, saved, names) ? href([['restore', String(v.revision)]]) : null }
+        return { revision: v.revision, actor: v.actor === null ? 'the move to the new access model' : actors.get(v.actor) ?? 'a removed person', at: iso(v.savedAt)!, changes: roleAccessChanges(page.versions[i + 1]?.access ?? previous, v.access, names), current, restoreHref: live && !sameAccess(v.access, saved, names) ? href([['restore', String(v.revision)], ['show', 'all']]) : null }
       }),
       older: page.nextBeforeRevision === null ? null : href([['tab', 'history'], ['before', String(page.nextBeforeRevision)]]), newer: query.before === undefined ? null : href([['tab', 'history']]),
     }
