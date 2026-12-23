@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
@@ -237,4 +237,25 @@ test('ha-axi: api GET/POST read classification and ws read/write classification'
   expect(adapter.classify(['ws', 'get_states'])).toEqual({ command: 'ws', effect: 'read' })
   expect(adapter.classify(['ws', 'call_service'])).toEqual({ command: 'ws', effect: 'write' })
   expect(haWritePolicy.read({}).enabled).toBe(false)
+})
+
+test('ha-axi: hosted integrations flows step refuses --secret-env and any --secret-file path outside the uploaded call files', async () => {
+  const adapter = createHaAdapter({ getCredential: async () => ({ origin: 'https://ha.example', token: 'CANARY-ha' }) }, writeLog)
+  const ref = { id: 'ha', tool: 'ha-axi' as const, revision: 1 }, step = ['integrations', 'flows', 'step', 'flow-1']
+  const upload = { files: [{ name: 'api-key', contentBase64: Buffer.from('CANARY-flow').toString('base64') }] }
+  const outside = join(tmp, 'outside-secret'), link = join(tmp, 'secret-link')
+  writeFileSync(outside, 'CANARY-outside'); symlinkSync(outside, link)
+  const refused = async (args: string[], message: RegExp, input?: typeof upload) => {
+    await expect(adapter.prepare([...step, ...args], ref, input)).rejects.toMatchObject({ code: 'FLAG_BLOCKED', message: expect.stringMatching(message) })
+    expect(adapter.classify([...step, ...args], input)).toEqual({ command: 'unknown', effect: 'write' })
+  }
+  for (const args of [['--secret-env', 'api_key=HA_AXI_TOKEN'], ['--secret-env=api_key=HA_AXI_TOKEN'], ['--payload-file', 'api-key', '--secret-env', 'x=PATH'], ['--', '--secret-env', 'x=PATH']]) await refused(args, /--secret-env/, upload)
+  for (const value of [`api_key=${outside}`, `api_key=${link}`, 'api_key=ha-axi/config.json', 'api_key=../api-key', 'api_key=./api-key', 'api_key=api-key/..', 'api_key=not-uploaded', 'api-key', '=api-key', 'api_key=']) {
+    await refused(['--secret-file', value], /--secret-file/, upload)
+    await refused([`--secret-file=${value}`], /--secret-file/, upload)
+  }
+  await refused(['--secret-file'], /--secret-file/, upload)
+  await refused(['--secret-file', 'api_key=api-key'], /--secret-file/)
+  await refused(['--secret-file', 'api_key=api-key', '--secret-file', `token=${outside}`], /--secret-file/, upload)
+  await expect(adapter.prepare([...step, '--secret-file', 'api_key=api-key'], ref, upload)).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringMatching(/integrations/) })
 })

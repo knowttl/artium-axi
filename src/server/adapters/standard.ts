@@ -244,8 +244,18 @@ export function createUnifiAdapter(source: SecretSource, writeLog?: string): Ada
 export const haProfile = new CredentialProfile(haInv.credentialSchema, 'ha-axi'), haWritePolicy = writePolicy({ supportedOperations: haInv.writeOperations, unlocks: 'Selected dedicated Home Assistant write commands with native preview, --execute, exact --confirm and intent journal. Raw api and ws writes are open passthroughs set by the Raw API mode.', blocked: 'Unselected write grants, local profile changes, config path, native journal inspection and configuration overrides remain unavailable.' })
 const haOpen = ['api', 'ws'], haIndex = indexInventory(haInv.commands, haInv.adapterBoundary.unsafeOverrides, haInv.adapterBoundary.inputFileFlags)
 const haAuth = (c: string, s: Record<string, unknown>) => { const r = haIndex.byCommand.get(c), g = r && 'grantId' in r ? r.grantId : undefined; if (!g) throw new ArtiumError('FLAG_BLOCKED'); haWritePolicy.authorize(s, a => a === g) }
+const haFlowSecrets = (args: readonly string[], input: RunnerInput) => {
+  if (args.slice(0, 3).join(' ') !== 'integrations flows step') return
+  for (let i = 3; i < args.length; i++) {
+    const m = /^--(secret-env|secret-file)(?:=(.*))?$/s.exec(args[i]); if (!m) continue
+    if (m[1] === 'secret-env') throw new ArtiumError('FLAG_BLOCKED', '--secret-env is unavailable through artium.', 'Hosted flow secrets can only come from a file uploaded with the call.')
+    const v = m[2] ?? args[++i] ?? '', sep = v.indexOf('=')
+    if (sep <= 0 || !input.files?.some(f => f.name === v.slice(sep + 1))) throw new ArtiumError('FLAG_BLOCKED', '--secret-file must name a file uploaded with the call.', 'Artium places uploaded files in the private per-call TMPDIR and refuses any other path.')
+  }
+}
 const parseHa = memoizeParse((args: readonly string[], input: RunnerInput = {}) => {
   if (beforeOptionTerminator(args).some(t => { const n = /^--([^=]+)/.exec(t)?.[1]; return n !== undefined && haIndex.unsafeSet.has(n) })) throw new ArtiumError('FLAG_BLOCKED')
+  haFlowSecrets(args, input)
   if (!args.length || args.length === 1 && ['help', '--help', '-h', '--version'].includes(args[0])) {
     if (input.files?.length || input.stdin !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
     return { args: [...args], fileArguments: [], effect: 'read' as const, grantId: undefined, invocation: { command: args[0] === '--version' ? 'version' : args[0] === 'help' ? 'help' : 'home', help: args[0] !== '--version' } }
