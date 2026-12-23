@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
+import { scheduleShadowRebuild } from '../access-migration/rebuild.js'
 import { effectiveAccess, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
 import type { MountedShell, PluginApp } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -148,8 +149,11 @@ function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, finge
   if (fingerprint !== undefined && fingerprint !== effect.fingerprint) { const stale = new ArtiumError('ACCESS_PREVIEW_STALE'); stale.accessEffect = effect; throw stale }
 }
 
-/** The one point after every access change is written and before it commits. The trial slice rewrites the old model's copy here for the people in `effect`. */
-function afterAccessChange(_db: Database.Database, _change: AccessChange, _effect: AccessEffect): void {}
+/**
+ * The one point after every access change is written and before it commits. The trial slice rewrites the old model's copy here for the people in `effect`.
+ * In shadow the save changed the old records, so the rebuild catches up once the save has committed.
+ */
+function afterAccessChange(db: Database.Database, _change: AccessChange, _effect: AccessEffect): void { if (accessModel(db) === 'shadow') scheduleShadowRebuild(db) }
 
 export const previewPath = (route: { method: string; path: string }): string => `${route.path}/preview/${route.method.toLowerCase()}`
 export interface AccessSave {

@@ -45,10 +45,13 @@ const modelOf = (db: Database.Database): AccessModel | 'old-only' => { try { ret
 /** True when the role model decides calls (`trial` and `final`). In `shadow` and `trial-paused` the old code decides on the old tables. */
 export const roleModelDecides = (db: Database.Database): boolean => { const forced = answering.getStore(); if (forced) return forced === 'role-model'; if (comparing) return true; const model = modelOf(db); return model === 'trial' || model === 'final' }
 // Until the shadow rebuild has caught up with the old records, the role model is stale and any difference would be noise in the comparison log.
+let staleRebuild: ((db: Database.Database) => void) | undefined
+/** Set at server start: what a shadow comparison asks for when it finds the rebuild stale, so the calls after it are compared again. */
+export const onStaleShadowRebuild = (schedule: (db: Database.Database) => void): void => { staleRebuild = schedule }
 const rebuildCurrent = (db: Database.Database) => { const r = stmt(db, 'SELECT source_revision = rebuilt_revision AS current FROM access_migration_state WHERE id = 1').get() as { current: number } | undefined; return r?.current === 1 }
 function compareInShadow(db: Database.Database, q: AccessQuestion, legacy: Outcome<unknown>, role: () => unknown) {
   try {
-    if (!rebuildCurrent(db)) return
+    if (!rebuildCurrent(db)) { staleRebuild?.(db); return }
     comparing = true; const next = settle(role); comparing = false
     const before = answerOf(legacy), after = answerOf(next)
     if (before.split(':')[0] !== after.split(':')[0]) recordAccessMismatch(db, { userId: q.userId, tool: q.tool, targetId: q.target ?? null, kind: q.kind, oldAnswer: before, newAnswer: after })
@@ -78,7 +81,7 @@ export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestio
   if (model === 'trial' || model === 'final') return role()
   const listed = legacy(); if (model !== 'shadow') return listed
   try {
-    if (!rebuildCurrent(db)) return listed
+    if (!rebuildCurrent(db)) { staleRebuild?.(db); return listed }
     comparing = true; const next = new Set(role().map(key)); comparing = false
     const before = new Set(listed.map(key))
     for (const target of new Set([...before, ...next])) if (before.has(target) !== next.has(target)) recordAccessMismatch(db, { ...q, tool: q.tool ?? target as ToolName, targetId: q.tool ? target : null, oldAnswer: before.has(target) ? 'allowed' : 'denied', newAnswer: next.has(target) ? 'allowed' : 'denied' })

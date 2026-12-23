@@ -249,5 +249,13 @@ function rebuild(db: Database.Database, force: boolean): boolean {
  * Triggers on every old access table bump a change counter, so this is one indexed read when nothing changed. Call it before reading the new records in shadow.
  */
 export const ensureShadowRebuild = (db: Database.Database): boolean => rebuild(db, false)
+const scheduled = new WeakSet<Database.Database>()
+/** Runs `ensureShadowRebuild` once, after the current call and its transaction, however often it is asked for meanwhile. */
+export function scheduleShadowRebuild(db: Database.Database): void {
+  if (scheduled.has(db)) return
+  scheduled.add(db)
+  // A store closed meanwhile, or a rebuild that fails, leaves the comparison waiting for the next request to ask again.
+  setImmediate(() => { scheduled.delete(db); if (db.open) try { ensureShadowRebuild(db) } catch {} })
+}
 /** Rebuilds even when the counter says the records are current, for the step that starts the trial. Shadow only. */
 export const forceShadowRebuild = (db: Database.Database): boolean => rebuild(db, true)
