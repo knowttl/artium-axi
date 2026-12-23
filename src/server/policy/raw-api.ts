@@ -93,7 +93,7 @@ const readers: Record<string, Reader> = {
     const res = p.slice(route ? route.command.split(' ').length - 2 : 1); return { method: p[0].toUpperCase(), target: res.length > 1 && res.some(r => r.includes('/')) ? '' : res.join('/'), body: '', query }
   } },
 }
-const rawApiCall = (method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall => ({ method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })), bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) })
+export const rawApiCall = (method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall => ({ method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })), bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) })
 export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput = {}, pathPrefix?: string): RawApiCall | undefined {
   const reader = readers[adapter.name]; if (!adapter.rawApi || !reader) return undefined
   if (adapter.name === 'vectra-axi') { try { const w = vectraApiWrite(args); if (w) { if (w.help) return undefined; const t = w.path.startsWith('/') ? w.path : pathPrefix ? pathPrefix + w.path : ''; return rawApiCall(w.method, /[?#]/.test(t) ? '' : t, w.body, w.query) } } catch { return undefined } }

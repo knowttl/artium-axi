@@ -6,7 +6,7 @@ import { userGrantPolicies, userGrantPolicyNameSchema } from './user-grants.js'
 import { giteaWriteOperations } from './gitea-writes.js'
 import { instanceNameSchema } from './instance.js'
 import { keyVaultInputSchema, keyVaultSchema } from './key-vault.js'
-import { byteLength, delegationScopeSchema, healthSchema, sha256Schema, toolSchema, transferIdSchema, transferLimits, transferOwnerIdSchema, transferSaveOutcomeSchema, transferSelectionSchema } from './cli-api.js'
+import { byteLength, delegationScopeSchema, errorCodeEnum, healthSchema, runRequestSchema, sha256Schema, toolSchema, transferIdSchema, transferLimits, transferOwnerIdSchema, transferSaveOutcomeSchema, transferSelectionSchema } from './cli-api.js'
 import ghInventory from '../../tools/inventories/gh-axi.json' with { type: 'json' }
 import falconInventory from '../../tools/inventories/falcon-axi.json' with { type: 'json' }
 import unifiInventory from '../../tools/inventories/unifi-axi.json' with { type: 'json' }
@@ -192,6 +192,22 @@ export const roleToolAccessSchema = obj({ laterLevel: z.enum(accessLevels), rawA
 export const roleAccessSchema = obj({ tools: z.partialRecord(toolSchema.exclude(['ssh-axi']), roleToolAccessSchema), sshHosts: z.record(accountId, obj({ sudo: bool() })) })
 const roleAccessVersionSchema = obj({ revision: posInt(), actor: accountId.nullable(), savedAt: int(), access: roleAccessSchema })
 export const effectiveAccessTargetSchema = obj({ tool: toolSchema, targetId: accountId, targetName: str(), access: z.record(str(), z.unknown()) })
+const accessDeciderSchema = z.enum(['role', 'instance-lock', 'tool-limit', 'instance-off', 'tool-off', 'no-role', 'person-disabled', 'no-sudo-account', 'no-ordinary-account', 'trial-paused'])
+export const accessCheckKinds = ['read', 'change', 'raw-read', 'raw-change'] as const, sshAccessCheckKinds = ['list', 'connect', 'command', 'sudo-command'] as const
+/** The four answers of "Check a call" (proposal section 2.2). `decidedBy` is set where the gate that answers names it. */
+export const accessCheckAnswerSchema = z.discriminatedUnion('answer', [
+  obj({ answer: z.literal('denied'), title: z.literal('Denied'), decidedBy: accessDeciderSchema.optional(), reason: obj({ code: errorCodeEnum, message: str(), next: str() }) }),
+  obj({ answer: z.literal('allowed'), title: z.literal('Allowed'), decidedBy: z.literal('role'), command: str().optional(), effect: z.enum(['read', 'write']).optional(), route: str().nullable().optional() }),
+  obj({ answer: z.literal('allowed-for-listed-actions'), title: z.literal('Allowed for listed actions'), decidedBy: z.literal('tool-limit'), safetyLimits: str() }),
+  obj({ answer: z.literal('allowed-for-listed-routes'), title: z.literal('Allowed for listed routes'), decidedBy: z.literal('tool-limit'), safetyLimits: str(), routes: z.array(str()) }),
+  obj({ answer: z.literal('depends-on-the-request'), title: z.literal('Depends on the request'), dependsOn: str().min(1) }),
+])
+const rawMethods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
+/** A kind of call, the exact command with its input, or a raw method and path. Nothing is run. */
+export const accessCheckCallSchema = z.union([obj({ kind: z.enum([...accessCheckKinds, ...sshAccessCheckKinds]) }), runRequestSchema.omit({ instance: true }), obj({ method: z.enum(rawMethods), path: str().min(1).max(4096) })])
+export const adminAccessCheckRoute = adminRoute('POST', '/v1/admin/access-check', obj({ userId: accountId, tool: toolSchema, target: accountId, call: accessCheckCallSchema }), obj({
+  accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']), answeredBy: z.enum(['old-model', 'role-model']), result: accessCheckAnswerSchema, roleGives: accessCheckAnswerSchema.optional(),
+}), null)
 /** The role model's own routes. All but `effectiveAccess` are refused while `access_model` is `shadow`. */
 export const adminRoleAccessRoutes = {
   access: adminRoute('PUT', '/v1/admin/roles/:id/access', obj({ access: roleAccessSchema, expectedRevision: posInt() }), obj({ roleId: accountId, revision: posInt(), version: posInt(), access: roleAccessSchema }), 'replace-role-access'),

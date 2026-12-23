@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
+import { registerAccessCheck } from './admin/access-check.js'
 import { registerAdminParityApi } from './admin/parity-api.js'
 import { registerSecretIntake } from './admin/secret-intake.js'
 import { toolManifests } from '../shared/tool-manifests.js'
@@ -258,6 +259,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
 
   const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials)
   registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
+  registerAccessCheck(browserShell, authorizeAdmin, { db, adapters, resolver, ...(options.sshHosts ? { sshHosts: options.sshHosts } : {}), environment })
   registerSecretIntake(browserShell, db, audit, authorizeAdmin, { credentialProfiles, providerCredentials: options.providerCredentials })
   app.patch('/v1/admin/token-settings', async req => {
     const userId = authorizeAdmin(req), input = parseInput(tokenSettingsPatchSchema, req.body)

@@ -34,6 +34,8 @@ const unknownWriteResult = (auditId: string, durationMs: number, outputBytes: Ru
   stderr: '', exitCode: 1, durationMs, outputBytes, timedOut: false, truncated: { stdout: false, stderr: false },
 })
 
+/** The old model's refusal of a change on a tool whose role needs the writes flag. */
+export const roleWriteRefusal = () => new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
 type RunRequestInput = { stdin?: string; files?: { name: string; contentBase64: string }[] }
 /** What the run's authorization steps reached. It is filled in as the steps go, so a refusal still names the person, the delegation and the instance. */
 export interface RunAuthorization {
@@ -131,7 +133,7 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
     if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
     if (execWrite && adapter.authorizeOperation) {
       const limits = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings))
-      if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
+      if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
       if (limits.refusal !== undefined) throw toolLimitRefusal(db, limits.refusal)
     }
   }
@@ -227,7 +229,7 @@ export async function runTool<Credential>(
         if (!cur || cur.enabled !== 1 || (beforeSpawn && cur.revision !== reference.revision)) throw new ArtiumError('CREDENTIAL_INVALID')
         checkInstanceChange(db, userId, adapter.name, reference.id, cur.read_only === 1, writes)
         if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
-          if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
+          if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
           if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
         }
         return cur

@@ -238,6 +238,19 @@ export function checkSshCommand(db: Database.Database, userId: string, hostId: s
   if (!command?.allowed) throw command?.decidedBy === 'instance-lock' || command?.decidedBy === 'tool-limit' ? accessRefusal(command.decidedBy, 'host') : new ArtiumError('NOT_FOUND')
 }
 
+/**
+ * Running a command on the host, in either model. `bind` reads the host's account binding for the person, and its answer is returned.
+ * The old model refuses while `SSH_AXI_READ_ONLY` is set and on a locked host. The role model answers with `checkSshCommand`.
+ */
+export function decideSshCommand<T extends { selected: { read_only: number } }>(db: Database.Database, userId: string, hostId: string, sudo: boolean, environment: NodeJS.ProcessEnv, bind: () => T): T {
+  return decideAccess(db, { userId, tool: 'ssh-axi', target: hostId, kind: sudo ? 'ssh-command:sudo' : 'ssh-command' }, () => {
+    if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw new ArtiumError('FLAG_BLOCKED')
+    const current = bind()
+    if (current.selected.read_only) throw new ArtiumError('FLAG_BLOCKED')
+    return current
+  }, () => { const current = bind(); checkSshCommand(db, userId, hostId, sudo, environment); return current })
+}
+
 export interface SshOwner { user: string; family: string }
 export function sshBinding(db: Database.Database, hosts: SshHosts, owner: SshOwner, host: string, sudo = false) {
   checkToolPolicy(db, owner.user, 'ssh-axi'); if (verifyFamilyPrincipal(db, owner.family).userId !== owner.user) throw new ArtiumError('TOKEN_INVALID')
