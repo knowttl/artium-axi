@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os'
 import { configDefaults, defineConfig } from 'vitest/config'
-import { resolveMaxWorkers, strictTestOptions, windowsOnlyTests } from './vitest.config.js'
+import { hostOwnershipTests, resolveMaxWorkers, strictTestOptions, windowsOnlyTests } from './vitest.config.js'
 
 export default defineConfig({
   test: {
@@ -12,6 +12,6 @@ export default defineConfig({
     hookTimeout: 30_000,
     globalSetup: ['test/fixtures/fixture-environment-setup.ts'],
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
-    exclude: [...configDefaults.exclude, ...windowsOnlyTests, 'test/browser/**', 'test/integration/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'],
+    exclude: [...configDefaults.exclude, ...windowsOnlyTests, ...hostOwnershipTests, 'test/browser/**', 'test/integration/**', 'test/npm-package.test.ts', 'test/client-package.test.ts'],
   },
 })
