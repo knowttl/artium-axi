@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs'
+import { rmSync, statSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import argon2 from 'argon2'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
@@ -113,6 +113,15 @@ describe('the migration review in shadow', () => {
     expect(t.db.prepare('SELECT COUNT(*) AS n FROM access_migration_decisions').get()).toEqual({ n: 0 })
     expect((await decide({ confirmName: 'logs' })).statusCode).toBe(200)
     expect(t.db.prepare('SELECT choice FROM access_migration_decisions').all()).toEqual([{ choice: 'on' }])
+  })
+
+  test('viewing the migration page and its sheets writes nothing in the backup directory, and the POST preview still probes it', async () => {
+    const t = await migrationApp(); oldRecords(t.db).kubernetesSessions({ p1: ['logs'] }); await t.ready()
+    utimesSync(t.s.backups, 0, 0)
+    await Promise.all(['/admin/access-migration', '/admin/access-migration?sheet=start-trial', '/admin/access-migration'].map(url => t.view(url)))
+    expect(statSync(t.s.backups).mtimeMs).toBe(0)
+    expect((await t.preview('trial')).allowed).toBe(true)
+    expect(statSync(t.s.backups).mtimeMs).toBeGreaterThan(0)
   })
 
   test('where an SSO rule gives a role, the cards SSO would need are replaced by the not-supported notice', async () => {

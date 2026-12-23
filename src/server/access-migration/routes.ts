@@ -32,7 +32,7 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
   const sshHosts = deps.sshHosts ?? new SshHosts(db, noKey), { app } = shell, routes = adminAccessMigrationRoutes
   useOldModelCopyCheck(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
   const moves = new AccessMoves(db, { adapters: deps.adapters, sshHosts, environment: deps.environment, ...(deps.backup ? { backup: deps.backup } : {}), ...(deps.holdLimitMs ? { holdLimitMs: deps.holdLimitMs } : {}) })
-  registerAccessMigrationPages(shell, db, { adapters: deps.adapters, sshHosts, environment: deps.environment, moves, databaseFile: deps.backup?.databaseFile })
+  registerAccessMigrationPages(shell, db, { adapters: deps.adapters, sshHosts, environment: deps.environment, moves })
   app.get(accessMigrationReportRoute.path, async (req, reply) => {
     authorize(req); const { format } = parseBody(accessMigrationReportRoute.input, req.query), report = buildAccessMigrationReport(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
     reply.header('Cache-Control', 'no-store').header('X-Artium-Report-Fingerprint', report.fingerprint)

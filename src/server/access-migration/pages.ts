@@ -13,10 +13,12 @@ import { readAccessSettings, setPersonRole } from '../store/role-access.js'
 import { parseShodanOperation } from './decisions.js'
 import { buildAccessMigrationReport, readGeneratedRoles, reportCalls, type AccessMigrationDependencies, type ReportRow } from './report.js'
 import { readRestoreReview, restoreReview, type RestoreLine } from './restore-review.js'
-import { backupDirectoryProblem, type AccessMove, type AccessMoves, type MovePerson, type MovePreview } from './trial.js'
+import { type AccessMove, type AccessMoves, type MovePerson, type MovePreview } from './trial.js'
 
 // The migration screens of proposal section 2.2, rendered from the same report, previews and restore review the admin API answers with.
 
+// A page view reads only, so the move previews it shows skip the backup directory's write probe. The POST preview and the move itself still probe.
+const unprobed = { probe: false }
 const reportPath = '/v1/admin/access-migration/report', migrationPath = '/admin/access-migration', needsReviewPath = `${migrationPath}/needs-review`, restorePath = '/admin/access-restore'
 const personHref = (id: string) => `/admin/users/${encodeURIComponent(id)}`, roleHref = (id: string) => `/admin/roles/${encodeURIComponent(id)}`
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
@@ -94,7 +96,7 @@ const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) =>
   }
 }
 
-export interface AccessMigrationPagesDependencies extends AccessMigrationDependencies { moves: AccessMoves; databaseFile: string | undefined }
+export interface AccessMigrationPagesDependencies extends AccessMigrationDependencies { moves: AccessMoves }
 
 /** Registers the Migration review and its trial controls, Needs review and the restore review pages for administrators. */
 export function registerAccessMigrationPages(shell: BrowserShell, db: Database.Database, deps: AccessMigrationPagesDependencies): void {
@@ -111,7 +113,7 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
     const props: MigrationProps = { csrf: reply.generateCsrf(), accessModel: model, restoreReviewOpen: readRestoreReview(db) !== null, needsReview: { href: needsReviewPath, count: needsReviewCount() }, report: null, review: null, start: null, controls: null, paused: null, sheet: null }
     if (model === 'shadow') {
       const report = buildAccessMigrationReport(db, deps), names = usernames(), username = (id: string) => names.get(id) ?? id, losses = lossPeople(report.rows)
-      const preview = deps.moves.preview('trial'), generated = report.generatedRoles.filter(g => g.people.length || g.invitations.length)
+      const preview = deps.moves.preview('trial', unprobed), generated = report.generatedRoles.filter(g => g.people.length || g.invitations.length)
       props.report = { csv: `${reportPath}?format=csv`, json: `${reportPath}?format=json`, fingerprint: report.fingerprint }
       props.review = {
         counts: { gains: report.summary.gains, chosen: report.summary.chosen, losses: report.summary.losses, lossPeople: losses.length, later: report.summary.later },
@@ -119,15 +121,16 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
         ssoNotice: report.ruleOrder.length > 0, decisionAction: adminAccessMigrationRoutes.decision.path, cards: report.cards.map(c => cardOf(c, username)), losses,
         generated: { roles: generated.length, people: new Set(generated.flatMap(g => g.people)).size },
       }
-      const problem = backupDirectoryProblem(settings.backupDirectory, deps.databaseFile, { probe: false })
+      const problem = preview.blockers.find(b => b.code === 'backup-directory')?.message ?? null
       props.start = { sheetHref: `${migrationPath}?sheet=start-trial`, allowed: preview.allowed, blockers: preview.blockers.map(b => b.message), backup: { directory: settings.backupDirectory ?? '', problem: settings.backupDirectory === null ? null : problem, revision: settings.revision, action: adminAccessMigrationRoutes.backupDirectory.path } }
       if (move === 'trial') props.sheet = moveSheet(move, preview)
     } else if (model === 'trial') props.controls = { goBackHref: `${migrationPath}?sheet=go-back`, finishHref: `${migrationPath}?sheet=finish` }
-    else if (model === 'trial-paused') props.paused = { resumeHref: `${migrationPath}?sheet=resume`, people: moverPeople(deps.moves.preview('resume').effect.people) }
-    if (move && move !== 'trial') {
-      const allowedHere = (move === 'pause' || move === 'finish') ? model === 'trial' : model === 'trial-paused'
-      if (allowedHere) props.sheet = moveSheet(move, deps.moves.preview(move))
+    else if (model === 'trial-paused') {
+      const resume = deps.moves.preview('resume', unprobed)
+      props.paused = { resumeHref: `${migrationPath}?sheet=resume`, people: moverPeople(resume.effect.people) }
+      if (move === 'resume') props.sheet = moveSheet(move, resume)
     }
+    if (model === 'trial' && (move === 'pause' || move === 'finish')) props.sheet = moveSheet(move, deps.moves.preview(move, unprobed))
     return renderPage(reply, 'Access migration', 'accessMigration', props, current, 'This page exists only during the move. Nobody gains access unless you choose it here by name.', undefined, 'Move to the new access model')
   })
 
