@@ -376,7 +376,7 @@ describe('a host with only a sudo account', () => {
 describe('a host with only a sudo account that the person is not given', () => {
   // Proposal sections 2.2 and 6.2: a host the person cannot reach is never named to them, and Check a call answers it as the real call does, not found, whatever limit applies.
   const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'secret-sudo-host'") }
-  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => Object.keys(blocks).map(b => [m, b] as const))
+  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => (Object.keys(blocks) as (keyof typeof blocks)[]).map(b => [m, b] as const))
   test.each(cases)('in %s with %s nothing about it shows on either page or in Check a call', async (m, block) => {
     db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('secret-sudo-host', '192.0.2.20', 22, '[]', '[]', 1, 0);
       INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('secret-sudo-host', 'root', 'root-key', 1);
@@ -393,7 +393,7 @@ describe('a host with only a sudo account that the person is not given', () => {
 describe('the CLI line for a host with only a sudo account whose commands are blocked', () => {
   // Proposal section 2.2: the Account page gives the exact flag, and such a host is reached only with --sudo.
   const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'build-host'") }
-  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => Object.keys(blocks).map(b => [m, b] as const))
+  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => (Object.keys(blocks) as (keyof typeof blocks)[]).map(b => [m, b] as const))
   test.each(cases)('in %s with %s still names --sudo', async (m, block) => {
     db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0;
       INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
