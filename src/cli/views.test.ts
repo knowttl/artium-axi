@@ -54,6 +54,11 @@ test('delegated tool detail and instance advice offer --instance only for tools 
   const tool = (name: keyof typeof toolManifests) => ({ name, status: 'ok' as const, version: toolManifests[name].version, instances, commands: ['list'] })
   for (const name of ['rest-axi', 'ssh-axi', 'gitea-axi'] as const) expect(toolView(tool(name)), name).toContain(`\nexample: artium-axi ${takesInstanceFlag(name) ? '--instance <name> ' : ''}${name} ...\n`)
   expect(toolView(tool('rest-axi'))).not.toContain('--instance')
-  expect(instanceAdvice([tool('rest-axi')])).toBeUndefined()
-  expect(instanceAdvice([tool('rest-axi'), tool('gitea-axi')])).toMatch(/^gitea-axi has several instances\..*artium-axi --instance <name> <tool>/)
+  const restAdvice = 'rest-axi has several instances. Run artium-axi tools show rest-axi for descriptions. When the user has not named an instance, ask which one to use, reading back the descriptions. Then pass its name as the <instance> argument of artium-axi rest-axi describe, doctor or call.'
+  expect(instanceAdvice([tool('rest-axi')])).toBe(restAdvice)
+  expect(instanceAdvice([{ ...tool('rest-axi'), instances: instances.slice(0, 1) }])).toBeUndefined()
+  const both = instanceAdvice([tool('rest-axi'), tool('gitea-axi')])
+  expect(both).toMatch(/^gitea-axi has several instances\..*artium-axi --instance <name> <tool> \.\.\. rest-axi has several/)
+  expect(both?.endsWith(restAdvice)).toBe(true)
+  expect(restAdvice).not.toContain('--instance')
 })

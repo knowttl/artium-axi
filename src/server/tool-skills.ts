@@ -123,6 +123,7 @@ function renderToolSkill(tool: Exclude<ToolName, 'rest-axi'>, source: string): s
 }
 
 export function withInstanceGuidance(skill: string, tool: ToolName): string {
-  if (!takesInstanceFlag(tool)) return skill
-  return `${skill.trimEnd()}\n\n## Instances\n\nThis tool has several instances you may use.\nRun \`artium-axi tools show ${tool}\` to list their names, status and descriptions.\nWhen the user has not named an instance, ask the user which one to use, reading back the descriptions, and never guess.\nThen run \`artium-axi --instance <name> ${tool} ...\`, with the flag before the tool name.\n`
+  const then = takesInstanceFlag(tool) ? `Then run \`artium-axi --instance <name> ${tool} ...\`, with the flag before the tool name.` : tool === 'rest-axi' ? 'Then pass its name as the `<instance>` argument of `artium-axi rest-axi describe`, `doctor` or `call`.' : undefined
+  if (!then) return skill
+  return `${skill.trimEnd()}\n\n## Instances\n\nThis tool has several instances you may use.\nRun \`artium-axi tools show ${tool}\` to list their names, status and descriptions.\nWhen the user has not named an instance, ask the user which one to use, reading back the descriptions, and never guess.\n${then}\n`
 }
