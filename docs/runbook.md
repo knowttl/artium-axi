@@ -117,6 +117,7 @@ It skips publication when no release was created or the staged version already e
 After npm publication succeeds, the release-only image job builds the same release tag's Dockerfile for Linux amd64 and publishes `ghcr.io/knowttl/artium-axi:<release-tag>`.
 It preserves the pinned upstream tools and bundled client; server deployment remains a separate operation.
 To publish an existing release tag whose publication failed, run the workflow manually from `main` with the `tag` input set to that tag in `v1.2.3` format.
+Tags before `v0.0.29` have no `test:gate` script, so the `verify` job fails and they cannot be published this way.
 A manual run builds and publishes from the tag, and takes only the container acceptance tooling from the workflow's own ref, `main`.
 After checking out the tag, the container acceptance entry of the `verify` job replaces `scripts/container-checks.mjs`, the image, headless and runner check scripts, `scripts/host-limits.mjs` and `test/runner/probe.mjs` with their `main` versions.
 This applies the Docker resource caps to acceptance for tags that predate them; acceptance must still pass before publication.
@@ -124,7 +125,8 @@ The npm publish and image jobs build the tag's commit unchanged.
 A release is published only after the `verify` job passes on that exact commit.
 It runs the merge gate, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
-Re-run the failed jobs, or dispatch the workflow with the tag, when the failure came from the runner or from container acceptance tooling that has since been fixed on `main`.
+Re-run the failed jobs when the failure came from the runner.
+Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
 Otherwise fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.

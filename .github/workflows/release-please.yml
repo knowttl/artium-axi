@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to publish, for example v0.0.38
+        description: Existing release tag to publish, for example v0.0.68
         required: true
         type: string
 
@@ -82,7 +82,11 @@ jobs:
       - run: pnpm build
       - name: Cache the pinned gh before egress isolation
         if: ${{ matrix.check == 'test:gate' }}
-        run: node scripts/install-gh.mjs tools/gh-source.json "$RUNNER_TEMP/gh"
+        # Tags without the egress isolation wrapper do not need the cache, and their installer may only support the image build.
+        run: |
+          if [ -f scripts/egress-isolation.py ]; then
+            node scripts/install-gh.mjs tools/gh-source.json "$RUNNER_TEMP/gh"
+          fi
       - run: docker pull moby/buildkit:buildx-stable-1
         if: ${{ matrix.check == 'test:containers' }}
       - run: pnpm ${{ matrix.check }}
