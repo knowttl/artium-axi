@@ -44,6 +44,7 @@ async function streamFixture(accessModel: AccessModel) {
   return { db, level, start, show, close: async () => { await app.close(); db.close(); Object.assign(toolPaths, { 'shodan-axi': previous }); rmSync(directory, { recursive: true, force: true }) } }
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 2500))
+const stopped = async (show: (id: string) => Promise<{ json(): { error?: { code: string } } }>, id: string) => { for (let i = 0; i < 400 && !(await show(id)).json().error; i++) await new Promise(resolve => setTimeout(resolve, 50)); return (await show(id)).json() }
 const running = async (show: (id: string) => Promise<{ json(): { state?: string } }>, id: string) => { for (let i = 0; i < 100 && (await show(id)).json().state !== 'running'; i++) await new Promise(resolve => setTimeout(resolve, 50)); expect((await show(id)).json()).toMatchObject({ state: 'running' }) }
 
 test('in trial a stream session is stopped once the role no longer gives the instance', async () => {
@@ -52,8 +53,8 @@ test('in trial a stream session is stopped once the role no longer gives the ins
     const started = await f.start(); expect(started.statusCode, started.body).toBe(200)
     const id = started.json().id
     await running(f.show, id)
-    f.level('none'); await settle()
-    expect((await f.show(id)).json().error.code).toBe('TOOL_NOT_GRANTED')
+    f.level('none')
+    expect((await stopped(f.show, id)).error?.code).toBe('TOOL_NOT_GRANTED')
     f.level('read')
     expect((await f.show(id)).json().error.code).toBe('NOT_FOUND')
   } finally { await f.close() }
