@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { afterEach, beforeEach, expect, test } from 'vitest'
-import { adminId, auditRows, Browser, cliHeaders, createIntakeServer, csrfOf, falconCreate, otherAdminId, pollIntake, startIntake, type IntakeServer } from './fixtures/secret-intake.js'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { replaceRoleAccess, setPersonRole } from '../src/server/store/role-access.js'
+import { accessFingerprintOf, adminId, auditRows, Browser, cliHeaders, createIntakeServer, csrfOf, falconCreate, otherAdminId, pollIntake, startIntake, type IntakeServer } from './fixtures/secret-intake.js'
 import { seedBrowserSso } from './fixtures/sso.js'
 
 let server: IntakeServer
@@ -42,7 +43,7 @@ test('a replayed submit or reused code reports completion without writing again'
   const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
   const csrf = csrfOf(await browser.get(`/admin/secret-intake?code=${started.userCode}`))
   const fields = { _csrf: csrf, code: started.userCode, 'secret.clientSecret': secret }
-  expect((await browser.post('/admin/secret-intake', fields)).statusCode).toBe(200)
+  expect((await browser.confirmAccess(started.userCode, await browser.post('/admin/secret-intake', fields))).statusCode).toBe(200)
   const revision = instances()[0]!.revision
   const replay = await browser.post('/admin/secret-intake', { ...fields, 'secret.clientSecret': 'CANARY-replayed' })
   expect(replay.statusCode).toBe(200)
@@ -246,6 +247,78 @@ test('SSO sign-in and confirmation lead back to the same intake', async () => {
       headers: { ...https, origin: 'https://localhost', 'x-forwarded-for': '203.0.113.50', 'content-type': 'application/x-www-form-urlencoded', cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
     })
     expect(submitted.statusCode, submitted.body).toBe(200)
+    const saved = await server.app.inject({
+      method: 'POST', url: '/admin/secret-intake', payload: new URLSearchParams({ _csrf: csrfOf(submitted), code: started.userCode, accessFingerprint: accessFingerprintOf(submitted)! }).toString(),
+      headers: { ...https, origin: 'https://localhost', 'x-forwarded-for': '203.0.113.50', 'content-type': 'application/x-www-form-urlencoded', cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
+    })
+    expect(saved.statusCode, saved.body).toBe(200)
     expect(writes()).toEqual([expect.objectContaining({ client_address: '203.0.113.50' })])
   } finally { await fake.close() }
+})
+
+// Proposal section 6.3: in the trial every change that can alter access is saved with its preview's fingerprint, and the save shows who it affects before it is confirmed.
+describe('in the access trial', () => {
+  beforeEach(() => {
+    server.db.exec(`UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; INSERT INTO roles (id, name) VALUES ('night-shift', 'Night Shift');
+      INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-noor', 'noor.haddad', 'Noor Haddad', 'CANARY-hash', 0), ('synthetic-lee', 'lee.tanaka', 'Lee Tanaka', 'CANARY-hash', 0)`)
+    replaceRoleAccess(server.db, 'night-shift', { tools: { 'falcon-axi': { laterLevel: 'read', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
+    setPersonRole(server.db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
+    server.db.exec("UPDATE access_settings SET access_model = 'trial'")
+  })
+  const text = (body: string) => body.replace(/<[^>]+>/g, ' ').replace(/&#39;|&rsquo;|’/g, "'").replace(/\s+/g, ' ')
+
+  test('a new user, who no role reaches, is saved at once with the preview fingerprint', async () => {
+    const headers = cliHeaders(server), browser = await signedIn()
+    const started = await startIntake(server, headers, { target: { kind: 'user-create' }, nonSecretFields: { username: 'intake-user', displayName: 'Intake User', administrator: false, roleIds: [] } })
+    const submitted = await browser.submit(started.userCode, { temporaryPassword: 'CANARY-temporary-password' })
+    expect(submitted.statusCode, submitted.body).toBe(200)
+    expect(submitted.body).toContain('Secrets saved')
+    expect(server.db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'intake-user'").get()).toEqual({ n: 1 })
+  })
+
+  test('an instance that a role gives on instances added later shows the people it reaches, and saves only once confirmed', async () => {
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
+    const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)
+    const review = await browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code: started.userCode, 'secret.clientSecret': secret })
+    expect(review.statusCode, review.body).toBe(200)
+    expect(text(review.body)).toContain('Check what this change does to access')
+    expect(text(review.body)).toContain('Noor Haddad (noor.haddad)')
+    expect(text(review.body)).toMatch(/CrowdStrike Falcon prod/)
+    expect(review.body).not.toContain(secret)
+    expect(instances()).toEqual([])
+    expect((await pollIntake(server, headers, started.intakeToken)).json()).toEqual({ status: 'pending' })
+    expect((await browser.get(`/admin/secret-intake?code=${started.userCode}`)).body).toContain(accessFingerprintOf(review)!)
+
+    const saved = await browser.confirmAccess(started.userCode, review)
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(saved.body).toContain('Secrets saved')
+    expect(stored()).toMatchObject({ clientSecret: secret })
+  })
+
+  test('when who it reaches changes before the confirmation, nothing is saved and the page shows the new effect to confirm again', async () => {
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
+    const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)
+    const review = await browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code: started.userCode, 'secret.clientSecret': secret })
+    expect(text(review.body)).not.toContain('Lee Tanaka')
+    setPersonRole(server.db, 'synthetic-lee', { roleId: 'night-shift', ruleId: null })
+    const stale = await browser.confirmAccess(started.userCode, review)
+    expect(stale.statusCode).toBe(409)
+    expect(text(stale.body)).toContain('changed since you looked. Nothing was saved.')
+    expect(text(stale.body)).toContain('Lee Tanaka (lee.tanaka)')
+    expect(accessFingerprintOf(stale)).not.toBe(accessFingerprintOf(review))
+    expect(instances()).toEqual([])
+    expect(writes()).toEqual([])
+    expect((await browser.confirmAccess(started.userCode, stale)).body).toContain('Secrets saved')
+    expect(instances()).toHaveLength(1)
+  })
+
+  test('cancelling the review saves nothing and closes the request', async () => {
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
+    const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)
+    const review = await browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code: started.userCode, 'secret.clientSecret': secret })
+    const cancelled = await browser.post('/admin/secret-intake', { _csrf: csrfOf(review), code: started.userCode, cancel: '1' })
+    expect(cancelled.body).toContain('Nothing was saved')
+    expect((await pollIntake(server, headers, started.intakeToken)).json()).toEqual({ status: 'cancelled' })
+    expect(instances()).toEqual([])
+  })
 })

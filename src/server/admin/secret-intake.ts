@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
+import { isAccessChangeRoute, previewPath } from '../../shared/access-change-routes.js'
 import { confirmationRouteFor } from '../../shared/confirmation-routes.js'
 import { ArtiumError, errors, type ErrorCode } from '../../shared/errors.js'
 import { intakeCodeSchema, intakeCreateSchema, intakeTokenSchema, type IntakeCreate } from '../../shared/secret-intake.js'
@@ -20,6 +21,8 @@ import { editorProfile } from './credential-form.js'
 import { getAdminReaders } from './forms.js'
 import { buildSsoProviderKindSchema, buildToolSchema } from './parity-api.js'
 import { renderAuthPage } from './render-page.js'
+import { toolProducts } from './design/status.js'
+import { effectLines, laterInstanceLines, nobodyAffectedText, peopleAffectedText, roleLine, type AccessEffectShape } from '../../views/role-access-changes.js'
 
 interface SecretField { name: string, label: string, required: boolean, object?: boolean, multiline?: boolean }
 interface Plan {
@@ -32,7 +35,7 @@ interface Plan {
   url: string
   body: (secrets: Record<string, unknown>) => Record<string, unknown>
 }
-type State = 'pending' | 'submitting' | 'completed' | 'failed' | 'cancelled'
+type State = 'pending' | 'reviewing' | 'submitting' | 'completed' | 'failed' | 'cancelled'
 interface Intake extends Plan {
   userCode: string
   actorUserId: string
@@ -45,6 +48,8 @@ interface Intake extends Plan {
   attempts: number
   result?: Record<string, unknown>
   errorCode?: ErrorCode
+  /** While `reviewing`: the values entered and the access preview the administrator is asked to confirm. Cleared when the request ends. */
+  review?: { values: Record<string, unknown>, effect: AccessEffectShape, stale: boolean }
 }
 
 export interface SecretIntakeOptions {
@@ -55,6 +60,9 @@ export interface SecretIntakeOptions {
 const authFailures: readonly ErrorCode[] = ['REAUTH_REQUIRED', 'TOKEN_INVALID', 'TOKEN_EXPIRED', 'USER_DISABLED', 'ADMIN_REQUIRED', 'PASSWORD_CHANGE_REQUIRED', 'CSRF_INVALID']
 const codeQuery = z.strictObject({ code: intakeCodeSchema.optional() })
 const submitBody = z.record(z.string(), z.string())
+const reviewBody = z.union([z.strictObject({ _csrf: z.string().optional(), accessFingerprint: z.string() }), z.strictObject({ _csrf: z.string().optional(), cancel: z.literal('1') })])
+const toolNames: Record<string, string> = Object.fromEntries(Object.entries(toolProducts).map(([tool, p]) => [tool, p.name]))
+const affects = (effect: AccessEffectShape) => effect.peopleAffected > 0 || effect.laterInstances.length > 0
 const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const expectRevision = (actual: number, expected: number) => { if (actual !== expected) throw new ArtiumError('REVISION_CONFLICT') }
 
@@ -111,7 +119,7 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
   }
 
   const expired = (row: Intake) => row.expiresAt <= Date.now()
-  const status = (row: Intake) => row.state === 'submitting' ? 'pending' : row.state === 'pending' && expired(row) ? 'expired' : row.state
+  const status = (row: Intake) => row.state === 'submitting' || row.state === 'reviewing' ? 'pending' : row.state === 'pending' && expired(row) ? 'expired' : row.state
   const auditIntake = (req: FastifyRequest, row: Intake, action: string): AuditEvent => ({ event: 'admin-change', action, targetId: row.target, userId: row.actorUserId, tool: row.tool, instance: row.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip, requestingAddress: row.requestIp })
   const deny = (req: FastifyRequest, userId: string): never => {
     audit.record({ event: 'denial', userId, tool: null, outcome: 'ADMIN_REQUIRED', requestId: req.id, clientAddress: req.ip })
@@ -193,6 +201,20 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
       ] },
     ] }, current)
   }
+  // The change's access preview, worded as the shared confirmation words it (proposal section 6.3). The values stay on the server, so the page carries only the fingerprint.
+  function reviewPage(reply: FastifyReply, row: Intake, current: BrowserSession) {
+    const { effect, stale } = row.review!, csrf = reply.generateCsrf(), text = (t: string): AuthBlock => ({ kind: 'text', parts: [t.charAt(0).toUpperCase() + t.slice(1) + '.'] })
+    const people = effect.groups.flatMap(g => [{ kind: 'text', parts: [g.people.map(p => `${p.displayName} (${p.username})`).join(', ')], hint: true } satisfies AuthBlock, ...[...roleLine(g.role), ...effectLines(g, toolNames)].map(l => text(l.text))])
+    const later = laterInstanceLines(effect.laterInstances, toolNames).map(l => text(l.text))
+    return renderAuthPage(reply, { title: 'Check what this change does to access', description: 'Nothing is saved until you confirm. It applies on each person’s next call.', blocks: [
+      details(row),
+      ...(stale ? [{ kind: 'banner', status: 'warning', text: 'What this change does changed since you looked. Nothing was saved. Check the new effect, then confirm again.' } satisfies AuthBlock] : []),
+      { kind: 'text', parts: [effect.groups.length ? peopleAffectedText(effect.peopleAffected) : nobodyAffectedText] }, ...people,
+      ...(later.length ? [{ kind: 'text', parts: ['Instances added later'] } satisfies AuthBlock, ...later] : []),
+      { kind: 'form', action: '/admin/secret-intake', fields: [], post: { csrf, hidden: { code: row.userCode, accessFingerprint: effect.fingerprint } }, blocks: [{ kind: 'buttons', buttons: [{ label: 'Confirm and save', tone: 'primary' }] }] },
+      { kind: 'form', action: '/admin/secret-intake', fields: [], post: { csrf, hidden: { code: row.userCode, cancel: '1' } }, blocks: [{ kind: 'buttons', buttons: [{ label: 'Cancel', tone: 'secondary' }] }] },
+    ] }, current)
+  }
   function statusPage(reply: FastifyReply, row: Intake, current: BrowserSession) {
     const done = row.state === 'completed'
     return renderAuthPage(reply, { title: done ? 'Secrets saved' : 'This request is closed', mark: done ? { icon: 'check', tone: 'ok' } : { icon: 'x', tone: 'neutral' }, description: done ? 'Return to your terminal.' : row.state === 'submitting' ? 'This request is already being submitted.' : 'Nothing was saved. Return to your terminal and start a new request.', blocks: [details(row), { kind: 'buttons', buttons: [{ label: 'Overview', tone: 'secondary', href: '/admin' }] }] }, current)
@@ -206,10 +228,10 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
     if (!current) return reply.redirect(`/login?returnTo=${returnTo(code)}`, 303)
     const row = lookup(req, code, current)
     requireBrowserAdmin(req, false)
-    if (row.state !== 'pending') return statusPage(reply, row, current)
-    if (expired(row)) throw new ArtiumError('INTAKE_CODE_EXPIRED')
+    if (row.state !== 'pending' && row.state !== 'reviewing') return statusPage(reply, row, current)
+    if (expired(row)) { row.review = undefined; throw new ArtiumError('INTAKE_CODE_EXPIRED') }
     if (!recentBrowserAuth(current)) return reply.redirect(`/reauth?returnTo=${returnTo(code)}`, 303)
-    return formPage(reply, row, current)
+    return row.state === 'reviewing' ? reviewPage(reply, row, current) : formPage(reply, row, current)
   })
 
   app.post('/admin/secret-intake', async (req, reply) => {
@@ -221,51 +243,71 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
     const row = lookup(req, code, current)
     requireBrowserAdmin(req, false)
     if (row.state === 'completed' || row.state === 'submitting') return statusPage(reply.code(row.state === 'completed' ? 200 : 409), row, current)
-    if (row.state !== 'pending') throw new ArtiumError('INTAKE_CODE_INVALID')
-    if (expired(row)) throw new ArtiumError('INTAKE_CODE_EXPIRED')
+    const reviewing = row.state === 'reviewing'
+    if (row.state !== 'pending' && !reviewing) throw new ArtiumError('INTAKE_CODE_INVALID')
+    if (expired(row)) { row.review = undefined; throw new ArtiumError('INTAKE_CODE_EXPIRED') }
     if (!recentBrowserAuth(current)) return reply.redirect(`/reauth?returnTo=${returnTo(code)}`, 303)
+    const decision = reviewing ? parseInput(reviewBody, input) : undefined
+    if (decision && 'cancel' in decision) { row.state = 'cancelled'; row.review = undefined; return statusPage(reply, row, current) }
     row.state = 'submitting'
     let response: { statusCode: number, json: () => unknown }
+    const send = (url: string, payload: Record<string, unknown>) => app.inject({
+      method: url === row.url ? row.method : 'POST', url, remoteAddress: req.ip,
+      headers: { host: req.host, origin: `http://${req.host}`, cookie: req.headers.cookie ?? '', 'x-csrf-token': reply.generateCsrf(), accept: 'application/json' }, payload,
+    })
+    let values: Record<string, unknown>
     try {
-      const values: Record<string, unknown> = {}
-      let malformed = false
-      for (const field of row.secrets) {
-        const text = input[`secret.${field.name}`]?.replaceAll('\r\n', '\n')
-        if (!text) continue
-        if (!field.object) { values[field.name] = text; continue }
-        try { values[field.name] = JSON.parse(text) as unknown } catch { malformed = true }
+      if (decision) values = row.review!.values
+      else {
+        values = {}
+        let malformed = false
+        for (const field of row.secrets) {
+          const text = input[`secret.${field.name}`]?.replaceAll('\r\n', '\n')
+          if (!text) continue
+          if (!field.object) { values[field.name] = text; continue }
+          try { values[field.name] = JSON.parse(text) as unknown } catch { malformed = true }
+        }
+        if (malformed || !Object.keys(values).length) return reject(reply, row, current, 'INVALID_INPUT')
       }
-      if (malformed || !Object.keys(values).length) return reject(reply, row, current, 'INVALID_INPUT')
+      // An access change is previewed first. A change that affects nobody saves at once with the preview's fingerprint, and any other waits for the administrator to confirm its effect.
+      let fingerprint = decision?.accessFingerprint
+      if (!decision && isAccessChangeRoute(row.method, row.url)) {
+        const preview = await send(previewPath({ method: row.method, path: row.url }), row.body(values))
+        const effect = preview.statusCode === 200 ? preview.json() as AccessEffectShape : undefined
+        if (effect && affects(effect)) { row.state = 'reviewing'; row.review = { values, effect, stale: false }; return reviewPage(reply, row, current) }
+        fingerprint = effect?.fingerprint
+        if (!effect) response = preview
+      }
       const confirmation = confirmationRouteFor(row.method, row.url) ? { _confirm: mintConfirmation(current.id, row.method, row.url, '') } : {}
-      response = await app.inject({
-        method: row.method, url: row.url, remoteAddress: req.ip,
-        headers: { host: req.host, origin: `http://${req.host}`, cookie: req.headers.cookie ?? '', 'x-csrf-token': reply.generateCsrf(), accept: 'application/json' },
-        payload: { ...row.body(values), ...confirmation },
-      })
+      response ??= await send(row.url, { ...row.body(values), ...confirmation, ...(fingerprint ? { accessFingerprint: fingerprint } : {}) })
     } catch (e) {
-      row.state = 'failed'; row.errorCode = e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR'
+      row.state = 'failed'; row.errorCode = e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR'; row.review = undefined
       throw e
     }
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      row.state = 'completed'; row.result = response.json() as Record<string, unknown>
+      row.state = 'completed'; row.review = undefined; row.result = response.json() as Record<string, unknown>
       audit.record(auditIntake(req, row, 'secret-intake-complete'))
       return statusPage(reply, row, current)
     }
-    const failure = z.object({ error: z.object({ code: z.string() }) }).safeParse(response.json()).data?.error.code
+    const failed = z.object({ error: z.object({ code: z.string(), accessEffect: z.unknown().optional() }) }).safeParse(response.json()).data?.error, failure = failed?.code
     const errorCode = failure && Object.hasOwn(errors, failure) ? failure as ErrorCode : 'INTERNAL_ERROR'
+    if (errorCode === 'ACCESS_PREVIEW_STALE' && failed?.accessEffect) {
+      row.state = 'reviewing'; row.review = { values, effect: failed.accessEffect as AccessEffectShape, stale: true }
+      return reviewPage(reply.code(409), row, current)
+    }
     if (errorCode === 'REVISION_CONFLICT') {
-      row.state = 'failed'; row.errorCode = errorCode
+      row.state = 'failed'; row.errorCode = errorCode; row.review = undefined
       return statusPage(reply.code(409), row, current)
     }
     if (authFailures.includes(errorCode)) {
-      row.state = 'pending'
+      row.state = row.review ? 'reviewing' : 'pending'
       throw new ArtiumError(errorCode)
     }
     return reject(reply, row, current, errorCode)
   })
 
   function reject(reply: FastifyReply, row: Intake, current: BrowserSession, code: ErrorCode) {
-    row.attempts++
+    row.attempts++; row.review = undefined
     reply.code(errors[code].status)
     if (row.attempts >= intakeDefaults.submitAttempts) {
       row.state = 'failed'; row.errorCode = code
