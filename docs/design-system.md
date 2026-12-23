@@ -278,16 +278,16 @@ See [browser administration](admin-guide.md#browser-administration) for the time
 The CLI approval page's Go back button (`BackButton` in `src/views/auth.tsx`) renders hidden and appears once hydrated when the browser has history.
 Views avoid Astryx components that emit inline SVG or style values the hoister rejects (`Avatar`, `ProgressBar`, the default `Stepper` and `Banner` icons, and `Table` without its own `scrollWrapper`).
 See the `base.css` and `tables.css` entries under [Files](#files) for which fallback selectors apply inside the Astryx root.
-The Audit log (`AuditLog` in `src/views/audit.tsx`, route `/admin/audit`) is the fourteenth page on the seam.
+The Audit log (`renderAuditLog` in `src/views/pages-ops.ts`, route `/admin/audit`) is the fourteenth page on the seam.
 It is a filter row (Request ID and Token ID search, native `select` elements for Time, Runs, User, Tool, Instance, Event and Outcome, the Error code select that appears only when the query sets it, and the From and To fields of a custom range), an Export menu (a native `details` with the CSV and JSON lines download links to `/v1/admin/audit/export` for the applied filters), the records table and a cursor pager.
 Its props carry what a row displays (time, event, break-glass flag, actor name, tool, instance and outcome word and tone) and no other stored field; the open record is a separate `detail` prop.
-The record detail panel (`AuditDetail` in `src/views/audit-detail.tsx`, opened by `?record=<id>`) is a docked `aside` beside the list with a Close details link, the facts (actor, tool, instance, outcome, a read-only Request ID with a copy button, client address, sign-in method, action and error code), the Settings changes of an admin change, the Failure diagnostic of a run, and a native `details` disclosure listing every stored field.
+The record detail panel (`renderAuditDetail` in `src/views/pages-ops.ts`, opened by `?record=<id>`) is a docked `aside` beside the list with a Close details link, the facts (actor, tool, instance, outcome, a read-only Request ID with a copy button, client address, sign-in method, action and error code), the Settings changes of an admin change, the Failure diagnostic of a run, and a native `details` disclosure listing every stored field.
 Its props are exactly what the panel displays: the heading, time, record number, facts, settings changes as text, the diagnostic as text, and each stored field as text (or an ISO time) with `null` for a field that has no value, so no markup string reaches the page or the hydration data.
 A record that is gone shows "Record not found" with the same Close link.
 The records table uses an inline-size container on `.audit-list`.
 Below the container threshold in [Layout breakpoints](#layout-breakpoints), each row becomes a stacked card that wraps its values, so no column is clipped or scrolled.
 
-The SSH audit (`SshAudit` in `src/views/ssh-audit.tsx`, route `/admin/ssh/audit`) is the fifteenth page on the seam.
+The SSH audit (`renderSshAudit` in `src/views/pages-ops.ts`, route `/admin/ssh/audit`) is the fifteenth page on the seam.
 The header actions link to the SSH tool page's Hosts and to the metadata-only export, which keeps the page's query.
 Each retained execution is an article with its outcome and Sudo badges, its facts (host, account, start, finish, remote exit, termination, request ID and output sample state), the command, the diagnostic, the retained standard output and error as text blocks with byte counts, and a native `details` disclosure with the rest of the stored record.
 Output is untrusted: it is rendered as text only and its markup characters are escaped in the page and in the hydration data.
@@ -304,7 +304,7 @@ A new host starts turned off and locked.
 The Accounts sheet saves the ordinary or sudo account with a native credential select.
 `test/tool-template-forms.test.ts` posts each of these forms to its route and checks the saved host.
 
-The SSH credentials page (`SshCredentials` in `src/views/ssh-credentials.tsx`, route `/admin/ssh/credentials`) is the seventeenth page on the seam and the last SSH page to move there.
+The SSH credentials page (`renderSshCredentials` in `src/views/pages-ops.ts`, route `/admin/ssh/credentials`) is the seventeenth page on the seam and the last SSH page to move there.
 Each stored credential is a panel with its revision, the two exclusive native `details` choices "Use a private key" and "Use a password" with their forms, and Delete credential with its typed-name confirmation; New encrypted credential follows with the same two forms and a Credential ID field.
 Every form keeps its URL, method, `confirm` and `expectedRevision` fields, field names, ids, `autocomplete` values, required flags, labels, the password hint and the confirmation text; the integration test compares the form contract with a recorded copy of the previous forms, excluding CSS classes and CSRF controls.
 The private key, passphrase and password fields are native uncontrolled controls: they are never given a value and are not in React state or in the hydration data; the credential props carry ids and revisions only, and a `pagehide` listener clears the fields when that event fires.
