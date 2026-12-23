@@ -134,7 +134,7 @@ export function checkToolPolicy(db: Database.Database, userId: string, tool: Too
 export function checkInstanceChange(db: Database.Database, userId: string, tool: ToolName, credentialId: string, legacyLocked: boolean, changes: () => boolean, legacyRefusal = () => new ArtiumError('FLAG_BLOCKED')): void {
   decideAccess(db, { userId, tool, target: credentialId, kind: 'change' }, () => { if (legacyLocked && changes()) throw legacyRefusal() }, () => {
     if (!changes()) return
-    const a = instanceAccessOf(db, userId, tool, credentialId); if (!a) throw new ArtiumError('INSTANCE_NOT_FOUND')
+    const a = instanceAccessOf(db, userId, tool, credentialId); if (!reaches(a)) throw new ArtiumError('INSTANCE_NOT_FOUND')
     if (!roleAllowsChange(a)) throw accessRefusal(a.decidedBy)
   })
 }
