@@ -31,7 +31,7 @@ async function streamFixture(accessModel: AccessModel) {
   const credentialId = (db.prepare("SELECT id FROM credentials WHERE tool = 'shodan-axi'").get() as { id: string }).id
   const sessions = { grants: { 'synthetic-development-user': ['OP-046'] }, perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 }
   db.prepare("UPDATE tools SET enabled=1,native_settings=? WHERE name='shodan-axi'").run(JSON.stringify({ sessions, allowedOperations: { streams: ['OP-046'] } }))
-  db.exec("INSERT INTO roles (id, name) VALUES ('new-role', 'New role')"); setPersonRole(db, 'synthetic-development-user', { roleId: 'new-role', ruleId: null })
+  db.exec("INSERT INTO roles (id, name) VALUES ('new-role', 'New role'), ('other-role', 'Other role')"); setPersonRole(db, 'synthetic-development-user', { roleId: 'new-role', ruleId: null })
   const level = (l: InstanceLevel | 'none') => replaceRoleAccess(db, 'new-role', { tools: { 'shodan-axi': { laterLevel: 'none', rawApi: false, instances: l === 'none' ? {} : { [credentialId]: l } } }, sshHosts: {} }, null, Date.now())
   level('read'); db.prepare('UPDATE access_settings SET access_model = ?').run(accessModel)
   const runner = await Runner.create(join(directory, 'calls'))
@@ -41,7 +41,7 @@ async function streamFixture(accessModel: AccessModel) {
   const input = { operation: 'OP-046', selector: {}, bounds: { limit: 10, maxBytes: 4096, timeout: 30000, idleTimeout: 30000 }, limits: {}, acceptUnknownCost: true }
   const start = async () => { const preview = await app.inject({ method: 'POST', url: `${prefix}/preview`, headers, payload: input }); return app.inject({ method: 'POST', url: `${prefix}/start`, headers, payload: { ...input, confirm: preview.json().confirm } }) }
   const show = (id: string) => app.inject({ method: 'GET', url: `${prefix}/${id}`, headers })
-  return { db, level, start, show, close: async () => { await app.close(); db.close(); Object.assign(toolPaths, { 'shodan-axi': previous }); rmSync(directory, { recursive: true, force: true }) } }
+  return { db, credentialId, level, start, show, close: async () => { await app.close(); db.close(); Object.assign(toolPaths, { 'shodan-axi': previous }); rmSync(directory, { recursive: true, force: true }) } }
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 2500))
 const running = async (show: (id: string) => Promise<{ json(): { state?: string } }>, id: string) => { for (let i = 0; i < 100 && (await show(id)).json().state !== 'running'; i++) await new Promise(resolve => setTimeout(resolve, 50)); expect((await show(id)).json()).toMatchObject({ state: 'running' }) }
@@ -56,6 +56,38 @@ test('in trial a stream session is stopped once the role no longer gives the ins
     expect((await f.show(id)).json().error.code).toBe('TOOL_NOT_GRANTED')
     f.level('read')
     expect((await f.show(id)).json().error.code).toBe('NOT_FOUND')
+  } finally { await f.close() }
+}, 30000)
+
+type Fixture = Awaited<ReturnType<typeof streamFixture>>
+const role = (f: Fixture, roleId: string) => setPersonRole(f.db, 'synthetic-development-user', { roleId, ruleId: null })
+const changes = [
+  { name: 'the person moves to a role without the instance', lower: (f: Fixture) => role(f, 'other-role'), giveBack: (f: Fixture) => role(f, 'new-role') },
+  { name: 'the tool is turned off', lower: (f: Fixture) => { f.db.exec("UPDATE tools SET enabled = 0 WHERE name = 'shodan-axi'") }, giveBack: (f: Fixture) => { f.db.exec("UPDATE tools SET enabled = 1 WHERE name = 'shodan-axi'") } },
+  { name: 'the instance is turned off', lower: (f: Fixture) => { f.db.prepare('UPDATE credentials SET enabled = 0 WHERE id = ?').run(f.credentialId) }, giveBack: (f: Fixture) => { f.db.prepare('UPDATE credentials SET enabled = 1 WHERE id = ?').run(f.credentialId) } },
+]
+
+// No request is sent while the access is lowered, because a request re-checks open sessions too. Only the timer can have stopped the stream.
+test.each(changes)('in trial an open stream session is stopped at its next re-check once $name', async change => {
+  const f = await streamFixture('trial')
+  try {
+    const started = await f.start(); expect(started.statusCode, started.body).toBe(200)
+    const id = started.json().id
+    await running(f.show, id)
+    change.lower(f); await vi.waitFor(() => expect(f.db.prepare("SELECT outcome FROM audit WHERE event = 'run-terminal'").all()).toHaveLength(1), { timeout: 15000, interval: 100 }); change.giveBack(f)
+    await vi.waitFor(async () => expect((await f.show(id)).json().error?.code).toBe('NOT_FOUND'), { timeout: 15000, interval: 100 })
+  } finally { await f.close() }
+}, 45000)
+
+test('in trial an open stream session keeps running when the access is given back before the next re-check', async () => {
+  const f = await streamFixture('trial')
+  try {
+    const started = await f.start(); expect(started.statusCode, started.body).toBe(200)
+    const id = started.json().id
+    await running(f.show, id)
+    for (const c of changes) { c.lower(f); c.giveBack(f) }
+    await settle()
+    expect((await f.show(id)).json()).toMatchObject({ state: 'running' })
   } finally { await f.close() }
 }, 30000)
 
