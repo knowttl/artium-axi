@@ -5,7 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { backupStore, restoreStore } from './backup.js'
-import { createCredentialStore, openStore } from './db.js'
+import { createCredentialStore, openStore, validateSchema } from './db.js'
 import { EnvironmentKeyProvider } from './key-provider.js'
 import { acquireMaintenanceLock } from './maintenance-lock.js'
 import { exchangeDelegation, issueLoginTokens, issueRecentAuthTicket, logout, refreshTokens, verifyAccessToken, verifyPasswordToken } from '../auth/tokens.js'
@@ -65,26 +65,45 @@ test('online backup stays consistent while the live owner commits paired changes
 })
 
 // Stores created before the baseline was squashed keep the per-file migrations' comments, spacing and quotes in their stored table definitions.
-function rewriteDefinition(table: string, rewrite: (sql: string) => string): void {
+function rewriteSchema(change: (db: Database.Database) => void): void {
   const db = new Database(file)
-  try {
+  try { db.unsafeMode(true); db.pragma('writable_schema = ON'); change(db); db.pragma('writable_schema = OFF') } finally { db.close() }
+}
+function rewriteDefinition(table: string, rewrite: (sql: string) => string): void {
+  rewriteSchema(db => {
     const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }
-    db.unsafeMode(true)
-    db.pragma('writable_schema = ON')
-    db.prepare("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = ?").run(rewrite(sql), table)
-    db.pragma('writable_schema = OFF')
-  } finally { db.close() }
+    const next = rewrite(sql)
+    if (next === sql) throw new Error(`The rewrite of ${table} changed nothing, so the test would prove nothing`)
+    db.prepare("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = ?").run(next, table)
+  })
 }
 
-test('backup accepts a store whose table definitions keep the earlier migrations\' comments, spacing and quotes', async () => {
-  rewriteDefinition('identities', sql => sql.replace('subject TEXT NOT NULL', '-- Entra subjects encode the immutable tid + oid pair; OIDC uses sub.\n    "subject"   TEXT NOT NULL').replace('CREATE TABLE identities', 'CREATE TABLE "identities"'))
+test.each([
+  ['a line comment and spacing', 'identities', (sql: string) => sql.replace('subject TEXT NOT NULL', '-- Entra subjects encode the immutable tid + oid pair; OIDC uses sub.\r\n    subject   TEXT NOT NULL')],
+  ['a block comment', 'key_rotations', (sql: string) => sql.replace('new_key_id TEXT', '/* the key in use */ new_key_id TEXT')],
+  ['double quotes, backticks and brackets', 'key_rotations', (sql: string) => sql.replace('CREATE TABLE key_rotations', 'CREATE TABLE "key_rotations"').replace('old_key_id TEXT', '`old_key_id` TEXT').replace('new_key_id TEXT', '[new_key_id] TEXT')],
+  ['keyword and identifier case', 'key_rotations', (sql: string) => sql.replace('old_key_id TEXT NOT NULL', 'OLD_KEY_ID text not null')],
+])('backup accepts a store whose table definition differs only by %s', async (_, table, rewrite) => {
+  rewriteDefinition(table, rewrite)
   expect(await backupStore(file, output, provider)).toEqual({ key_id: provider.getKey().id })
 })
 
-test('backup still refuses a store whose table definition differs in meaning', async () => {
-  rewriteDefinition('identities', sql => sql.replace('CHECK (length(subject) > 0)', 'CHECK (length(subject) > 1)'))
+test.each([
+  ['a changed constraint', 'identities', (sql: string) => sql.replace('CHECK (length(subject) > 0)', 'CHECK (length(subject) > 1)')],
+  ['a quoted name that holds a column and its type', 'key_rotations', (sql: string) => sql.replace('old_key_id TEXT', '"old_key_id TEXT"')],
+  ['a quoted name in place of a string', 'tools', (sql: string) => sql.replace("IN ('off',", `IN ("'off'",`)],
+  ['the case of a string', 'tools', (sql: string) => sql.replace("IN ('off',", "IN ('OFF',")],
+  ['a block comment never closed', 'key_rotations', (sql: string) => `${sql} /* never closed`],
+])('backup refuses a store whose table definition has %s', async (_, table, rewrite) => {
+  rewriteDefinition(table, rewrite)
   await expect(backupStore(file, output, provider)).rejects.toMatchObject({ code: 'STORE_SCHEMA_INVALID' })
   expect(existsSync(output)).toBe(false)
+})
+
+test('the schema check refuses a store missing an automatic index the baseline has', () => {
+  rewriteSchema(db => expect(db.prepare("DELETE FROM sqlite_master WHERE name = 'sqlite_autoindex_tools_1'").run().changes).toBe(1))
+  const db = new Database(file, { readonly: true })
+  try { expect(() => validateSchema(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID' })) } finally { db.close() }
 })
 
 test('restore preserves credentials and roles while invalidating all login proofs and delegated tokens', async () => {

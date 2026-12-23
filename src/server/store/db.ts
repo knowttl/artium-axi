@@ -173,30 +173,42 @@ export function validateSchema(db: Database.Database, directory?: string): void 
     try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); for (const m of (directory ? loadDirMigrations(directory) : []).slice(0, applied.length)) mem.exec(m.sql); return mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[] } finally { mem.close() }
   })()
   const def = stmt(db, 'SELECT sql FROM sqlite_master WHERE name = ? AND type = ?')
-  for (const row of expectedRows) if (schemaTokens((def.get(row.name, row.type) as { sql: string | null } | undefined)?.sql) !== schemaTokens(row.sql)) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  for (const row of expectedRows) {
+    const stored = def.get(row.name, row.type) as { sql: string | null } | undefined
+    if (!stored || (stored.sql === null) !== (row.sql === null) || (row.sql !== null && !sameDefinition(stored.sql!, row.sql))) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  }
 }
 
 // A store upgraded through the per-file migrations that preceded the baseline keeps their comments, spacing and identifier quotes in its stored
-// definitions, so definitions are compared as tokens: words and quoted identifiers in lower case, string literals exact, comments dropped.
-function schemaTokens(sql: string | null | undefined): string | undefined {
-  if (sql == null) return undefined
+// definitions, so definitions are compared as tagged tokens. A definition that cannot be read to its end never matches.
+function sameDefinition(stored: string, expected: string): boolean {
+  const tokens = schemaTokens(stored)
+  return tokens !== null && tokens === schemaTokens(expected)
+}
+
+const sqlWhitespace = ' \t\n\f\r', operators = ['<=', '>=', '!=', '<>', '==', '||', '<<', '>>'], wordChar = /[A-Za-z0-9_$\u0080-\uffff]/
+const asciiFold = (word: string) => word.replace(/[A-Z]/g, c => c.toLowerCase())
+/** Identifiers and words fold ASCII case and lose their quotes, as SQLite compares them. String literals stay exact. Null when a quote or comment is never closed. */
+function schemaTokens(sql: string): string | null {
   const tokens: string[] = []
-  const quoted = (start: number, close: string) => {
-    let end = start + 1
-    while (end < sql.length && !(sql[end] === close && sql[end + 1] !== close)) end += sql[end] === close ? 2 : 1
-    return end
+  const closing = (start: number, close: string, doubledEscapes: boolean) => {
+    for (let end = start + 1; end < sql.length; end++) if (sql[end] === close) { if (doubledEscapes && sql[end + 1] === close) end++; else return end }
+    return -1
   }
   for (let i = 0; i < sql.length;) {
-    const c = sql[i]!
-    if (/\s/.test(c)) i++
-    else if (c === '-' && sql[i + 1] === '-') { const end = sql.indexOf('\n', i); i = end < 0 ? sql.length : end }
-    else if (c === '/' && sql[i + 1] === '*') { const end = sql.indexOf('*/', i + 2); i = end < 0 ? sql.length : end + 2 }
-    else if (c === "'") { const end = quoted(i, "'"); tokens.push(sql.slice(i, end + 1)); i = end + 1 }
-    else if (c === '"' || c === '`' || c === '[') { const close = c === '[' ? ']' : c, end = quoted(i, close); tokens.push(sql.slice(i + 1, end).replaceAll(close + close, close).toLowerCase()); i = end + 1 }
-    else if (/[\w$]/.test(c)) { let end = i; while (end < sql.length && /[\w$]/.test(sql[end]!)) end++; tokens.push(sql.slice(i, end).toLowerCase()); i = end }
-    else { tokens.push(c); i++ }
+    const c = sql[i]!, pair = sql.slice(i, i + 2)
+    if (sqlWhitespace.includes(c)) i++
+    else if (pair === '--') { const end = sql.indexOf('\n', i); i = end < 0 ? sql.length : end }
+    else if (pair === '/*') { const end = sql.indexOf('*/', i + 2); if (end < 0) return null; i = end + 2 }
+    else if (c === "'") { const end = closing(i, "'", true); if (end < 0) return null; tokens.push(`s${sql.slice(i, end + 1)}`); i = end + 1 }
+    else if (c === '"' || c === '`' || c === '[') {
+      const close = c === '[' ? ']' : c, end = closing(i, close, c !== '['); if (end < 0) return null
+      const name = sql.slice(i + 1, end); tokens.push(`w${asciiFold(c === '[' ? name : name.replaceAll(close + close, close))}`); i = end + 1
+    } else if (wordChar.test(c)) { let end = i + 1; while (end < sql.length && wordChar.test(sql[end]!)) end++; tokens.push(`${/[0-9]/.test(c) ? 'n' : 'w'}${asciiFold(sql.slice(i, end))}`); i = end }
+    else if (operators.includes(pair)) { tokens.push(`p${pair}`); i += 2 }
+    else { tokens.push(`p${c}`); i++ }
   }
-  return tokens.join(' ')
+  return JSON.stringify(tokens)
 }
 
 const instanceSelect = 'SELECT id, tool, name, description, enabled, read_only, revision FROM credentials'
