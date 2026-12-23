@@ -2,9 +2,11 @@ import { evaluateCredentialSchema } from '../views/credential-schema.js'
 import type { CertificateInspection, GithubDeviceStart } from '../views/credentials.js'
 import { esc } from '../views/html.js'
 import { readPem } from '../views/pem.js'
+import { confirmationEffectHtml } from '../views/role-access-changes.js'
 import { initRoleEditor } from '../views/role-editor-client.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth } from '../views/reauth.js'
 import { diagnosticText, leavesCachedHealth } from '../shared/diagnostic.js'
+import { toolProducts } from '../shared/tool-products.js'
 import { claimLinkEvent, confirmationEvent, submitForm, successKey, testOutcomeKey, toastEvent, type ConfirmationRequest, type Report, type TestOutcome } from '../views/submit.js'
 import { initLeavePrompt, initTrackedForms } from '../views/tracked-form.js'
 import type { Status } from '../views/ui.js'
@@ -159,19 +161,29 @@ function initConfirmation(rootEl: HTMLElement) {
   const titleEl = $(dlg, '[data-confirm-title-el]')!, consEl = $(dlg, '[data-consequence]')!, wrap = $(dlg, '[data-confirm-name-wrap]')!
   const label = $(dlg, '[data-confirm-name-label]')!, input = $<HTMLInputElement>(dlg, '[data-confirm-name-input]')!
   const cancelBtn = $<HTMLButtonElement>(dlg, '[data-confirm-cancel]')!, okBtn = $<HTMLButtonElement>(dlg, '[data-confirm-button]')!
-  let active: ConfirmationRequest | null = null
+  const effectEl = $(dlg, '[data-access-effect]')!, staleEl = $(dlg, '[data-access-stale]')!, toolNames = Object.fromEntries(Object.entries(toolProducts).map(([tool, p]) => [tool, p.name]))
+  let active: ConfirmationRequest | null = null, previewing = false
   const finish = (ok: boolean) => { const req = active; if (!req) return; active = null; const v = ok ? input.value : null; if (dlg.open) dlg.close(); req.resolve(v) }
-  input.addEventListener('input', () => { if (active?.typedName) okBtn.disabled = input.value !== active.typedName })
+  const confirmable = () => Boolean(active) && !previewing && (!active!.typedName || input.value === active!.typedName)
+  input.addEventListener('input', () => { okBtn.disabled = !confirmable() })
   cancelBtn.addEventListener('click', () => finish(false))
-  okBtn.addEventListener('click', () => { if (active && (!active.typedName || input.value === active.typedName)) finish(true) })
+  okBtn.addEventListener('click', () => { if (confirmable()) finish(true) })
   dlg.addEventListener('cancel', e => { e.preventDefault(); finish(false) }); dlg.addEventListener('close', () => { if (active) finish(false) })
   document.addEventListener(confirmationEvent, e => {
     e.preventDefault(); if (active) finish(false)
     const req = active = (e as CustomEvent<ConfirmationRequest>).detail
     titleEl.textContent = req.title; consEl.textContent = req.consequence; input.value = ''; wrap.hidden = !req.typedName
-    if (req.typedName) { label.textContent = `Type ${req.typedName} to confirm`; okBtn.className = 'btn btn-destructive'; okBtn.disabled = true }
-    else { okBtn.className = 'btn btn-primary'; okBtn.disabled = false }
-    okBtn.textContent = req.action || 'Confirm'; if (!dlg.open) dlg.showModal(); (req.typedName ? input : cancelBtn).focus()
+    if (req.typedName) label.textContent = `Type ${req.typedName} to confirm`
+    okBtn.className = req.typedName ? 'btn btn-destructive' : 'btn btn-primary'
+    // Confirm waits for the access preview. Focus stays on Cancel or the typed name while it loads, and the effect replaces only the text around them.
+    previewing = Boolean(req.access); staleEl.hidden = !req.access?.stale; effectEl.hidden = !req.access
+    effectEl.innerHTML = req.access ? '<p class="supporting" data-access-checking="">Checking whose access this changes…</p>' : ''
+    void req.access?.effect.then(effect => {
+      if (active !== req) return
+      if (!effect) return finish(false)
+      previewing = false; effectEl.innerHTML = confirmationEffectHtml(effect, toolNames); okBtn.disabled = !confirmable()
+    })
+    okBtn.disabled = !confirmable(); okBtn.textContent = req.action || 'Confirm'; if (!dlg.open) dlg.showModal(); (req.typedName ? input : cancelBtn).focus()
   })
 }
 

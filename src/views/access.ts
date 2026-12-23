@@ -70,7 +70,7 @@ export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
         ${p.preview ? html`<p class="supporting">It applies on their next call, including calls with existing sessions and tokens.</p>` : ''}
       </section>
     </div>
-    ${actionForm({ action: p.save.action, method: 'PUT', csrf: p.save.csrf, className: 'sheet-actions', successMessage: 'Role changed.', successUrl: p.closeHref,
+    ${actionForm({ action: p.save.action, method: 'PUT', csrf: p.save.csrf, previewedOnPage: true, className: 'sheet-actions', successMessage: 'Role changed.', successUrl: p.closeHref,
       confirmation: { title: p.ready?.title ?? 'Change role?', action: 'Change role', consequence: p.ready?.consequence ?? '' },
       attributes: p.ready ? { 'data-stale-url': `${p.pageHref}?sheet=change-role&role=${encodeURIComponent(p.chosen ?? 'none')}&stale=1` } : undefined,
       children: html`${revisionInput(p.save.revision)}${p.ready ? html`${hid('roleId', JSON.stringify(p.ready.roleId), 'json')}${hid('accessFingerprint', p.ready.fingerprint)}` : ''}

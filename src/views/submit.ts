@@ -3,13 +3,18 @@ import { errors } from '../shared/errors.js'
 import type { CertificateInspection, GithubDeviceStart } from './credentials.js'
 import { completePemFields } from './pem.js'
 import { requestReauth } from './reauth.js'
+import type { AccessEffectShape } from './role-access-changes.js'
 import { changedControls, validateSelections, type ConfirmDiscardOthers } from './tracked-form.js'
 import type { Confirmation } from './ui.js'
 
 export const confirmationEvent = 'artium-confirm', claimLinkEvent = 'artium-claim-link', toastEvent = 'artium-toast', successKey = 'artium-toast'
 export const testOutcomeKey = () => 'credential-test:' + location.pathname
 
-export interface ConfirmationRequest { title: string, consequence: string, action: string, typedName: string, resolve: (typedName: string | null) => void }
+/**
+ * `access` is the access change's preview: the dialog shows it once it arrives and only then lets the person confirm. It resolves to null when the preview failed, which closes the dialog.
+ * `stale` says the effect changed since the person last confirmed it.
+ */
+export interface ConfirmationRequest { title: string, consequence: string, action: string, typedName: string, resolve: (typedName: string | null) => void, access?: { effect: Promise<AccessEffectShape | null>, stale: boolean } }
 export interface TestHealth { status: string, checkedAt: number | null, errorCode: string | null, diagnostic?: unknown }
 export interface TestOutcome { message: string, detail?: string, health?: TestHealth, summary?: string }
 export type Report = (text: string, reload?: boolean, code?: string) => void
@@ -71,6 +76,21 @@ async function deliver(action: string, method: string, body: Body): Promise<Resp
     response = await go()
   }
   return response
+}
+
+type Preview = { effect: AccessEffectShape } | { failure: Response } | { redirect: string } | null
+const confirmFields = ['_confirm', '_confirmName', '_confirmTitle', '_confirmAction', '_confirmText']
+// The twin takes the save's own input. It is not a confirmation route and its input is strict, so the confirmation fields stay out.
+async function previewAccess(url: string, body: Body): Promise<Preview> {
+  const response = await deliver(url, 'POST', Object.fromEntries(Object.entries(body).filter(([k]) => !confirmFields.includes(k))))
+  if (!response) return null
+  if (response.redirected) return { redirect: response.url }
+  return response.ok ? { effect: await response.json() as AccessEffectShape } : { failure: response }
+}
+const staleEffect = async (response: Response) => response.status === 409 ? (await response.clone().json() as { error: { code: string, accessEffect?: AccessEffectShape } }).error : undefined
+
+function askConfirmation(confirmation: Confirmation, access?: ConfirmationRequest['access']) {
+  return new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve, access } satisfies ConfirmationRequest })))
 }
 
 const listed = (names: string[]) => `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]} ${names.length > 1 ? 'were' : 'was'}`
@@ -149,19 +169,32 @@ export async function submitForm(req: SubmitRequest) {
       if (!confirmed) { button.disabled = false; button.focus(); return }
       leave = confirmed
     }
+    for (const el of parts.flatMap(p => Array.from(p.querySelectorAll<Control>('[name]')))) delete body[el.name]
+    const previewUrl = form.dataset.accessPreview, preview = previewUrl ? previewAccess(previewUrl, body) : undefined
+    const cancelled = async () => {
+      const dlg = document.getElementById('confirmation') as HTMLDialogElement
+      if (dlg.open) await new Promise(r => dlg.addEventListener('close', r, { once: true }))
+      button.disabled = false; button.focus()
+    }
     if (confirmation) {
-      const typedName = await new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve } satisfies ConfirmationRequest })))
-      if (typedName === null) {
-        const dlg = document.getElementById('confirmation') as HTMLDialogElement
-        if (dlg.open) await new Promise(r => dlg.addEventListener('close', r, { once: true }))
-        button.disabled = false; button.focus(); return
-      }
+      const typedName = await askConfirmation(confirmation, preview && { effect: preview.then(p => p && 'effect' in p ? p.effect : null, () => null), stale: false })
+      const previewed = await preview
+      if (previewed && 'redirect' in previewed) return location.assign(previewed.redirect)
+      if (previewed && 'failure' in previewed) { await cancelled(); return await reportFailure(previewed.failure, report) }
+      if (typedName === null || previewed === null) return await cancelled()
       body._confirm = token; if (confirmation.typedName) body._confirmName = typedName
       for (const n of ['_confirmTitle', '_confirmAction', '_confirmText']) delete body[n]
+      if (previewed) body.accessFingerprint = previewed.effect.fingerprint
     }
-    for (const el of parts.flatMap(p => Array.from(p.querySelectorAll<Control>('[name]')))) delete body[el.name]
     if (parts.length) return await submitParts(form, parts, { action, method, body }, report, leave)
-    const response = await deliver(action, method, body)
+    let response = await deliver(action, method, body)
+    // The effect changed between the preview and the save, so nothing was saved: the same dialog shows the new effect and the save goes again only once it is confirmed.
+    for (let error = preview && response && await staleEffect(response); confirmation && error?.code === 'ACCESS_PREVIEW_STALE' && error.accessEffect; error = response && await staleEffect(response)) {
+      const fresh = error.accessEffect, typedName = await askConfirmation(confirmation, { effect: Promise.resolve(fresh), stale: true })
+      if (typedName === null) return await cancelled()
+      body.accessFingerprint = fresh.fingerprint; if (confirmation.typedName) body._confirmName = typedName
+      response = await deliver(action, method, body)
+    }
     if (!response) return
     if (response.redirected) return location.assign(response.url)
     if (showTest) {

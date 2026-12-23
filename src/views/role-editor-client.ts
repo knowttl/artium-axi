@@ -1,6 +1,6 @@
 import { esc } from './html.js'
 import { requestReauth } from './reauth.js'
-import { effectLines, levelWords, roleAccessChanges, type AccessEffectShape, type AccessNames, type Level, type RoleAccess, type RoleAccessChange } from './role-access-changes.js'
+import { effectLines, effectLinesHtml, effectSectionHtml, levelWords, roleAccessChanges, type AccessEffectShape, type AccessNames, type Level, type RoleAccess, type RoleAccessChange } from './role-access-changes.js'
 import { successKey } from './submit.js'
 import type { ConfirmDiscardOthers } from './tracked-form.js'
 
@@ -63,7 +63,7 @@ function reviewSheet(dlg: HTMLDialogElement, data: EditorData, confirmDiscardOth
       stale ? `<div class="banner banner-warning" role="alert"><div class="banner-body"><div class="banner-title">What this change does changed since you opened the review</div><div class="banner-desc">Someone changed the people or access it affects. Nothing was saved. Check the effect below again, then save.</div></div></div>` : '',
       gainsWrite && effect ? `<div class="banner banner-warning"><div class="banner-body"><div class="banner-title">This gives new read/write access</div><div class="banner-desc">${esc(groupCount(effect, lines))} will be able to change things they cannot change today.</div></div></div>` : '',
       changes ? `<section class="stack gap-2"><h3>${changes.length === 1 ? '1 access change' : `${changes.length} access changes`}</h3><ul class="change-list">${changes.map(c => `<li><span>${esc(c.subject)}</span><span class="change-levels"><span class="badge badge-neutral">${esc(c.before)}</span><span aria-hidden="true">→</span><span class="sr-only">to</span><span class="badge ${c.gives ? 'badge-info' : 'badge-neutral'}">${esc(c.after)}</span></span></li>`).join('')}</ul></section>` : '',
-      effect ? `<section class="stack gap-2"><h3>${effect.peopleAffected === 1 ? '1 person affected' : `${effect.peopleAffected} people affected`}</h3>${effect.groups.length ? effect.groups.map((g, i) => `<div class="effect-group stack gap-1"><ul class="effect-lines">${lines[i]!.length ? lines[i]!.map(l => `<li class="effect-${l.kind}">${l.kind === 'note' ? '' : `<strong>${l.kind}</strong> `}${esc(l.kind === 'note' ? l.text : l.text.replace(/^(gain|lose) /, ''))}</li>`).join('') : '<li class="effect-note">No tool access changes</li>'}</ul><details${g.count <= 10 ? ' open' : ''}><summary>${g.count === 1 ? '1 person' : `${g.count} people`}</summary><ul class="effect-people">${g.people.map(p => `<li>${esc(p.displayName)} <span class="supporting">${esc(p.username)}</span></li>`).join('')}</ul></details></div>`).join('') : '<p class="supporting">Nobody’s access changes now.</p>'}</section>` : '',
+      effect ? effectSectionHtml(effect, lines) : '',
       data.generated.length ? `<p class="supporting">${data.generated.length === 1 ? '1 generated role was' : `${data.generated.length} generated roles were`} built from this role and ${data.generated.length === 1 ? 'does' : 'do'} not follow its changes: ${data.generated.map(g => `<a href="${esc(g.href)}">${esc(g.name)}</a>`).join(', ')}.</p>` : '',
       `<section class="stack gap-1"><h3>When it applies</h3><p class="supporting">On each person’s next call, including calls with existing sessions and tokens. A command that is already running is not stopped. If anyone joins or leaves the role before you save, you will see this review again.</p></section>`,
     ].join('')
@@ -213,7 +213,7 @@ function initAddPeople(form: HTMLFormElement, data: EditorData) {
     const byPerson = new Map(effect.groups.flatMap(g => g.people.map(p => [p.id, g] as const)))
     for (const c of candidates) {
       const out = $(c, '[data-candidate-effect]')!, picked = $<HTMLInputElement>(c, 'input[name=add]')!.checked, g = byPerson.get(c.dataset.candidate!)
-      out.innerHTML = !picked ? '' : !g ? '<p class="supporting">No tool access changes.</p>' : `<ul class="effect-lines">${effectLines(g, toolNames).map(l => `<li class="effect-${l.kind}">${l.kind === 'note' ? '' : `<strong>${l.kind}</strong> `}${esc(l.kind === 'note' ? l.text : l.text.replace(/^(gain|lose) /, ''))}</li>`).join('') || '<li class="effect-note">No tool access changes</li>'}</ul>`
+      out.innerHTML = !picked ? '' : !g ? '<p class="supporting">No tool access changes.</p>' : effectLinesHtml(effectLines(g, toolNames))
     }
   }
   const preview = async () => {

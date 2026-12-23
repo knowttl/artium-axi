@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 
-// Proposal section 6.4: the structural check fails the build when a file outside its owners queries or writes the access tables, or reads the tool's write switch and allow-list.
+// Proposal sections 6.3 and 6.4: the structural check fails the build when a file outside its owners queries or writes the access tables, reads the tool's write switch and allow-list, or builds a form for the shared submit outside actionForm.
 
 const script = join(import.meta.dirname, '..', 'scripts', 'access-policy.ts')
 const roots: string[] = []
@@ -50,6 +50,8 @@ test.each([
   ['an authorize step called by a parenthesized key', 'server/planted.ts', "adapter[('authorizeOperation')](command, settings)", 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
   ['an allow-list read by a key typed as const', 'server/planted.ts', "export const listed = settings.writes['operations' as const]", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
   ['an allow-list destructured by a computed string key', 'server/planted.ts', "const { ['allowWrites']: open } = settings.writes\nexport const on = open", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['a page that builds its own submitted form', 'views/planted.ts', 'export const form = html`<form data-api="" data-method="POST" action="/v1/admin/users">`', 'views/planted.ts: builds a data-api form outside actionForm, so an access change it posts could skip its preview'],
+  ['a script that marks a form for the shared submit', 'client/planted.ts', "form.setAttribute('data-api', '')", 'client/planted.ts: builds a data-api form outside actionForm, so an access change it posts could skip its preview'],
   ['a person role write after a line comment', 'server/planted.ts', "stmt(db, `UPDATE -- tidy\n users SET role_id = ?`)", 'server/planted.ts: writes users.role_id outside the access mutation contract'],
 ])('it fails on %s', (_label, file, source, failure) => {
   const r = tree({ [file]: source })
@@ -69,6 +71,8 @@ test.each([
   ['a variable named like the write switch used as a key', 'server/planted.ts', 'const allowWrites = key\nexport const value = row[allowWrites]'],
   ['a variable named like the allow-list used as a key', 'server/planted.ts', 'const operations = key\nexport const value = settings.writes[operations]'],
   ['a guard that an adapter has an authorize step', 'server/planted.ts', 'if (adapter.authorizeOperation && !(adapter.authorizeOperation as unknown)) run()\nexport const gated = adapter.authorizeOperation ? 1 : 0'],
+  ['actionForm marking its form', 'views/ui.ts', 'export const form = html`<form data-api="" action="/v1/admin/users">`'],
+  ['an unrelated data attribute', 'views/planted.ts', 'export const form = html`<div data-api-version="1">`'],
   ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
 ])('it passes on %s', (_label, file, source) => {
   expect(tree({ [file]: source })).toMatchObject({ status: 0 })

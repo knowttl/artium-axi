@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { accessChangeRoutes, previewPath } from '../../shared/access-change-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { scheduleShadowRebuild } from '../access-migration/rebuild.js'
@@ -218,7 +219,7 @@ function afterAccessChange(db: Database.Database, _change: AccessChange, effect:
   noteAccessChange(db)
 }
 
-export const previewPath = (route: { method: string; path: string }): string => `${route.path}/preview/${route.method.toLowerCase()}`
+export { previewPath }
 export interface AccessSave {
   readonly previewing: boolean
   /** Runs the write as this route's access change in one audited transaction. For the preview twin it rolls the write back and answers with the effect. */
@@ -245,6 +246,7 @@ function takeFingerprint(req: FastifyRequest): string | undefined {
  */
 export function onAccessChange<R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string }>(ctx: AccessRouteContext, route: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>, rule: FingerprintRule = 'always'): void {
   const { app, db, audit, authorize, environment } = ctx
+  if (!(accessChangeRoutes as readonly string[]).includes(`${route.method} ${route.path}`)) throw new Error(`${route.method} ${route.path} changes access but is missing from accessChangeRoutes, so its forms would save without a preview`)
   app.route({ method: route.method, url: route.path, handler: async (req, reply) => {
     authorize(req); const fingerprint = takeFingerprint(req)
     if (fingerprint === undefined && rule === 'always' && accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')

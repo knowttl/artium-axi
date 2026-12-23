@@ -55,6 +55,13 @@ const toolLimitReaders: Record<string, string> = {
   'server/admin/tools.ts': 'The write-access audit compares the saved allow-lists before and after a save, to record what changed',
   'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch, in every state. To move behind the wrapper',
 }
+// Proposal section 6.3: a form the shared submit sends is marked data-api, and only actionForm marks it, from the list of access change routes,
+// so a form posting to an access change always previews it in the confirmation. Another builder of such forms could leave the mark out.
+const formBuilders: Record<string, string> = {
+  'views/ui.ts': 'actionForm, which marks every form posting to an access change route with its preview twin',
+  'client/hydrate.tsx': 'The shared submit, which sends only marked forms',
+}
+const formMark = /\bdata-api(?![\w-])/
 
 const roleTables = ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']
 const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'ssh_grants']
@@ -131,9 +138,10 @@ export function accessPolicyFailures(root: string): string[] {
       const name = relative(root, path).split(sep).join('/')
       const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
       const reads = new Set<string>(), written = new Set<string>(), limits = new Set<string>()
+      let forms = false
       const visit = (node: ts.Node) => {
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
-          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w))
+          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w)); if (formMark.test(node.getText(source))) forms = true
         }
         if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
         if (authorizeRead(node)) limits.add('authorizeOperation')
@@ -143,6 +151,7 @@ export function accessPolicyFailures(root: string): string[] {
       visit(source)
       if (reads.size && !accessReaders[name] && !accessWriters[name]) failures.push(`${name}: queries ${[...reads].sort().join(', ')} outside the access owners`)
       if (written.size && !accessWriters[name]) failures.push(`${name}: writes ${[...written].sort().join(', ')} outside the access mutation contract`)
+      if (forms && !formBuilders[name]) failures.push(`${name}: builds a data-api form outside actionForm, so an access change it posts could skip its preview`)
       if (limits.size && !toolLimitReaders[name] && !isAdapter(name)) failures.push(`${name}: reads ${[...limits].sort().join(', ')} outside the tool-limit wrapper, policy.ts and the adapters`)
     }
   }
@@ -154,5 +163,5 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)))
   const failures = accessPolicyFailures(root)
   if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
-  console.log('Access policy: only the listed owners query or write access and read tool limits')
+  console.log('Access policy: only the listed owners query or write access and read tool limits, and only actionForm builds submitted forms')
 }

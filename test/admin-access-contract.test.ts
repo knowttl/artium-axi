@@ -13,6 +13,7 @@ import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { readPersonRole, readRoleAccess, replaceRoleAccess, type AccessModel, type RoleAccess } from '../src/server/store/role-access.js'
+import { accessChangeRoutes } from '../src/shared/access-change-routes.js'
 import { falconOpenOperations, falconWriteOperations } from '../src/shared/api.js'
 import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
@@ -146,6 +147,8 @@ test('every route in the contract has a preview twin, and every route but the cr
   // The moves between access models and closing the restore review have preview twins of their own, outside the contract (proposal section 7.3).
   const twins = routes.filter(r => /^POST \/v1\/admin\/.*\/preview\/(post|put|patch|delete)$/.test(r) && !r.startsWith('POST /v1/admin/access-migration/') && !r.startsWith('POST /v1/admin/access-restore/')).sort()
   expect(twins).toEqual(contractRoutes.map(([m, p]) => `POST ${p}/preview/${m.toLowerCase()}`).sort())
+  // The form helpers read this list to send each save through its preview, so it must name exactly the routes in the contract.
+  expect([...accessChangeRoutes].sort()).toEqual(contractRoutes.map(([m, p]) => `${m} ${p}`).sort())
   for (const model of ['trial', 'trial-paused', 'final'] as const) {
     reset(); seedTargets(); setModel(model); const before = db.prepare('SELECT COUNT(*) AS n FROM audit').get()
     for (const [method, path] of contractRoutes) {

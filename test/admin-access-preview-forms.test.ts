@@ -1,0 +1,48 @@
+import Fastify from 'fastify'
+import { expect, test } from 'vitest'
+import { onAccessChange, type AccessRouteContext } from '../src/server/admin/access-changes.js'
+import { confirmationRouteFor } from '../src/shared/confirmation-routes.js'
+import { html } from '../src/views/html.js'
+import { actionForm, chk, sheet, subrequest, trackedForm, type Confirmation } from '../src/views/ui.js'
+
+// Proposal section 6.3 and line 839: no access-changing route can be called without a preview fingerprint, so no caller can skip the check.
+// The routes come from the proposal's list of changes that can alter access, mapped to today's paths, independently of the list the code reads.
+const accessRoutes: [method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string][] = [
+  ['POST', '/v1/admin/users'], ['PATCH', '/v1/admin/users/ana'], ['POST', '/v1/admin/users/ana/archive'],
+  ['DELETE', '/v1/admin/roles/ops'], ['POST', '/v1/admin/tools/falcon-axi/instances'], ['PATCH', '/v1/admin/tools/falcon-axi/instances/lab'], ['DELETE', '/v1/admin/tools/falcon-axi/instances/lab'],
+  ['PATCH', '/v1/admin/tools/falcon-axi/credential'], ['PATCH', '/v1/admin/tools/falcon-axi/instances/lab/credential'], ['PUT', '/v1/admin/tools/awx-axi/origin'], ['POST', '/v1/admin/tools/gh-axi/device'],
+  ['POST', '/v1/admin/ssh/hosts'], ['POST', '/v1/admin/ssh/host-delete'], ['POST', '/v1/admin/ssh/binding'], ['POST', '/v1/admin/ssh/credential-delete'],
+  ['PATCH', '/v1/admin/tools/falcon-axi'], ['PATCH', '/v1/admin/tools/falcon-axi/write-access'], ['PATCH', '/v1/admin/tools/falcon-axi/raw-api'], ['PUT', '/v1/admin/tools/falcon-axi/raw-api/routes'],
+  ['POST', '/v1/admin/sso/role-rules'], ['PATCH', '/v1/admin/sso/role-rules/rule-1'], ['DELETE', '/v1/admin/sso/role-rules/rule-1'],
+  ['POST', '/v1/admin/sso/invitations'], ['POST', '/v1/admin/sso/invitations/inv-1/resend'],
+]
+const confirmationFor = (method: string, path: string): Confirmation => ({ title: 'Save this change?', action: 'Save', consequence: 'It applies at once.', ...(confirmationRouteFor(method, path)?.tier === 3 ? { typedName: 'lab' } : {}) })
+const mark = (rendered: string) => /<form[^>]* data-access-preview="([^"]+)"/.exec(rendered)?.[1]
+
+test('a form posting to any access change carries its preview twin, so the shared submit previews it in the confirmation', () => {
+  for (const [method, path] of accessRoutes) {
+    const rendered = actionForm({ action: path, method, csrf: 'CANARY-csrf', confirmation: confirmationFor(method, path), children: '' }).value
+    expect(mark(rendered), `${method} ${path}`).toBe(`${path}/preview/${method.toLowerCase()}`)
+  }
+  const tracked = trackedForm({ action: '/v1/admin/tools/falcon-axi/write-access', method: 'PATCH', csrf: 'CANARY-csrf', confirmation: confirmationFor('PATCH', '/'), children: chk('allowWrites', 'Allow', { bool: true }) }).value
+  expect(mark(tracked)).toBe('/v1/admin/tools/falcon-axi/write-access/preview/patch')
+  const added = sheet({ name: 'add-user', open: false, closeHref: '/admin/users', title: 'Add user', description: '', submit: 'Add user', action: '/v1/admin/users', csrf: 'CANARY-csrf', confirmation: confirmationFor('POST', '/v1/admin/users'), children: '' }).value
+  expect(mark(added)).toBe('/v1/admin/users/preview/post')
+})
+
+test('a form that changes no access has no preview, and one whose page already showed the preview is not previewed again', () => {
+  expect(mark(actionForm({ action: '/v1/admin/users/ana/password-reset', method: 'POST', csrf: 'CANARY-csrf', confirmation: confirmationFor('POST', '/'), children: '' }).value)).toBeUndefined()
+  expect(mark(actionForm({ action: '/v1/admin/users/ana/role', method: 'PUT', csrf: 'CANARY-csrf', previewedOnPage: true, confirmation: confirmationFor('PUT', '/'), children: '' }).value)).toBeUndefined()
+  expect(() => actionForm({ action: '/v1/admin/users/ana/password-reset', method: 'POST', csrf: 'CANARY-csrf', previewedOnPage: true, confirmation: confirmationFor('POST', '/'), children: '' })).toThrow('is not an access change')
+})
+
+test('no form can post to an access change without a confirmation to preview it in, or as part of another form', () => {
+  expect(() => actionForm({ action: '/v1/admin/tools/falcon-axi/credential', method: 'PUT', csrf: 'CANARY-csrf', children: '' })).toThrow('needs a confirmation to show the preview in')
+  expect(() => subrequest({ action: '/v1/admin/tools/falcon-axi/raw-api/routes', method: 'PUT', legend: 'Routes', part: 'routes', tool: 'falcon-axi', children: html`` })).toThrow('changes access')
+})
+
+test('registering an access change route that the list of access change routes leaves out fails at startup', () => {
+  const app = Fastify(), ctx = { app, db: {}, audit: {}, authorize: () => 'synthetic-admin', environment: {} } as unknown as AccessRouteContext
+  expect(() => onAccessChange(ctx, { method: 'POST', path: '/v1/admin/planted' }, 'person-status', async () => ({}))).toThrow('missing from accessChangeRoutes')
+  expect(() => onAccessChange(ctx, { method: 'POST', path: '/v1/admin/users' }, 'person-create', async () => ({}))).not.toThrow()
+})

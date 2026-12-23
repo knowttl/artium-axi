@@ -1,3 +1,4 @@
+import { isAccessChangeRoute, previewPath } from '../shared/access-change-routes.js'
 import { confirmationRouteFor } from '../shared/confirmation-routes.js'
 import { attrs, containsSwitch, html, raw, SwitchHtml, type HtmlPart, type RawHtml, type Tainted } from './html.js'
 
@@ -198,6 +199,8 @@ export interface ActionFormProps {
   action: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf: string, confirmation?: Confirmation, successUrl?: string, successMessage?: string
   trackChanges?: boolean, claimLink?: boolean, bodyMode?: 'token-settings' | 'create-token', createdToken?: boolean, saveTool?: string, retestUrl?: string
   className?: string, attributes?: Record<string, string | boolean | undefined>, children: HtmlPart
+  /** The page already showed this access change's preview and the form carries its `accessFingerprint`, so the confirmation does not preview it again. */
+  previewedOnPage?: true
 }
 
 const mintToken = (method: string, action: string, typedName = '') =>
@@ -209,6 +212,9 @@ export function actionForm(p: ActionFormProps): RawHtml {
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
+  const access = isAccessChangeRoute(method, action)
+  if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
+  if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)
   const token = confirmation && mintToken(method, action, confirmation.typedName)
   return html`<form${attrs({
     class: className, 'data-api': '', 'data-method': method, action, method: 'post',
@@ -216,7 +222,7 @@ export function actionForm(p: ActionFormProps): RawHtml {
     'data-confirm-name': confirmation?.typedName, 'data-confirm-token': token || undefined,
     'data-success-url': successUrl, 'data-success-message': successMessage, 'data-tracked': trackChanges ? '' : undefined,
     'data-claim-link': claimLink ? '' : undefined, 'data-body-mode': bodyMode, 'data-created-token': createdToken ? '' : undefined,
-    'data-save-tool': saveTool, 'data-retest-url': retestUrl, ...attributes,
+    'data-save-tool': saveTool, 'data-retest-url': retestUrl, 'data-access-preview': access && !p.previewedOnPage ? previewPath({ method, path: action }) : undefined, ...attributes,
   })}>${hid('_csrf', csrf)}${confirmation && route?.native ? html`${hid('_confirmTitle', confirmation.title)}${hid('_confirmAction', confirmation.action)}${hid('_confirmText', confirmation.consequence)}` : ''}<fieldset data-hydration-gate=""${route?.native ? '' : raw(' disabled')}>${children}</fieldset></form>`
 }
 
@@ -235,6 +241,7 @@ export const saveBar = (submit: string, submitId?: string) => html`<div class="s
 /** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
 export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, part: string, tool: string, children: C & NoSwitch<C> }): RawHtml {
   if (!confirmationRouteFor(o.method, o.action)) throw new Error(`${o.method} ${o.action} is not a confirmed route`)
+  if (isAccessChangeRoute(o.method, o.action)) throw new Error(`${o.method} ${o.action} changes access, so it needs its own form with a preview, not a subrequest`)
   return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-part': o.part, 'data-method': o.method, 'data-action': o.action, 'data-tool': o.tool, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
 }
 
@@ -270,7 +277,7 @@ export function modal(id: string, title: HtmlPart, body: HtmlPart, foot: HtmlPar
   return html`<dialog id="${id}" class="modal${o?.cls ? ` ${o.cls}` : ''}" aria-labelledby="${id}-title"${attrs(o?.extra)}>${o?.wrapForm ? html`<form data-reauth-form="">${inner}</form>` : inner}</dialog>`
 }
 
-export const confirmationDialog = () => modal('confirmation', '', html`<p id="confirmation-consequence" data-consequence=""></p><div class="field" data-confirm-name-wrap="" hidden><label for="confirmation-name" data-confirm-name-label=""></label><div class="astryx-text-input"><input id="confirmation-name" class="astryx-input" type="text" autocomplete="off" spellcheck="false" data-confirm-name-input="" /></div></div>`,
+export const confirmationDialog = () => modal('confirmation', '', html`<p id="confirmation-consequence" data-consequence=""></p>${banner({ status: 'warning', role: 'alert', title: 'What this change does changed since you confirmed it', description: 'Nothing was saved. Check the new effect below, then confirm again.', attrs: { 'data-access-stale': '', hidden: true } })}<div class="stack gap-2" data-access-effect="" aria-live="polite" hidden></div><div class="field" data-confirm-name-wrap="" hidden><label for="confirmation-name" data-confirm-name-label=""></label><div class="astryx-text-input"><input id="confirmation-name" class="astryx-input" type="text" autocomplete="off" spellcheck="false" data-confirm-name-input="" /></div></div>`,
   html`${btn({ type: 'button', value: 'cancel', label: 'Cancel', variant: 'ghost', attrs: { 'data-confirm-cancel': '' } })}${btn({ type: 'button', value: 'confirmed', label: 'Confirm', variant: 'primary', attrs: { 'data-confirm-button': '' } })}`,
   { titleAttrs: { 'data-confirm-title-el': '' } })
 

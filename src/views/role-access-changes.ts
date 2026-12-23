@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { roleAccessSchema } from '../shared/api.js'
+import { esc } from './html.js'
 
 // The one wording of a change to a role's access, shared by the review sheet in the browser and the History tab on the server.
 
@@ -45,7 +46,8 @@ interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level
 export interface EffectTarget { tool: string, targetName: string, before: AnswerShape | null, after: AnswerShape | null }
 export interface LaterEffect { tool: string, before: Level, after: Level }
 export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
-export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], fingerprint: string }
+export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
+export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
 const deciderWords: Record<string, string> = {
@@ -87,4 +89,33 @@ export function effectLines(group: Pick<EffectGroup, 'targets' | 'later'>, toolN
     ...group.targets.flatMap(t => { const subject = `${toolNames[t.tool] ?? t.tool} ${t.targetName}`; return t.tool === 'ssh-axi' ? sshLines(t, subject) : instanceLines(t, subject) }),
     ...group.later.flatMap(l => { const line = levelLine(l.before, l.after, `${toolNames[l.tool] ?? l.tool} instances added later`); return line ? [line] : [] }),
   ]
+}
+
+/** A person's role changing is a line of its own, for saves that move people off a role without naming the role, such as deleting it. */
+export function roleLine(role: EffectGroup['role']): EffectLine[] {
+  if (role.before === role.after) return []
+  return [{ kind: 'note', text: role.after === null ? 'no longer have a role, so they cannot use any tool' : role.before === null ? 'get a role' : 'move to a different role', write: false }]
+}
+
+/** The "instances added later" level each role gives that changes, which reaches people only when an instance is added. */
+export const laterInstanceLines = (later: readonly RoleLaterEffect[], toolNames: Record<string, string>): EffectLine[] => later.map(l => ({
+  kind: rank(l.after) > rank(l.before) ? 'gain' : 'lose', write: l.after === 'write' && rank(l.after) > rank(l.before),
+  text: `${l.roleName} gives ${levelWords[l.after]} on ${toolNames[l.tool] ?? l.tool} instances added later, instead of ${levelWords[l.before]}`,
+}))
+
+export const peopleAffectedText = (n: number) => n === 1 ? '1 person affected' : `${n} people affected`
+export const nobodyAffectedText = 'Nobody’s access changes now.'
+const lineHtml = (l: EffectLine) => `<li class="effect-${l.kind}">${l.kind === 'note' ? '' : `<strong>${l.kind}</strong> `}${esc(l.kind === 'note' ? l.text : l.text.replace(/^(gain|lose) /, ''))}</li>`
+export const effectLinesHtml = (lines: readonly EffectLine[]) => `<ul class="effect-lines">${lines.length ? lines.map(lineHtml).join('') : '<li class="effect-note">No tool access changes</li>'}</ul>`
+
+/** The people a change affects, one block per group with what changes for them, or one line saying nobody's access changes. `lines` holds each group's lines in order. */
+export function effectSectionHtml(effect: Pick<AccessEffectShape, 'peopleAffected' | 'groups'>, lines: readonly EffectLine[][]): string {
+  return `<section class="stack gap-2"><h3>${peopleAffectedText(effect.peopleAffected)}</h3>${effect.groups.length ? effect.groups.map((g, i) => `<div class="effect-group stack gap-1">${effectLinesHtml(lines[i]!)}<details${g.count <= 10 ? ' open' : ''}><summary>${g.count === 1 ? '1 person' : `${g.count} people`}</summary><ul class="effect-people">${g.people.map(p => `<li>${esc(p.displayName)} <span class="supporting">${esc(p.username)}</span></li>`).join('')}</ul></details></div>`).join('') : `<p class="supporting">${nobodyAffectedText}</p>`}</section>`
+}
+
+/** What an access change does, as the shared confirmation shows it: the people affected and what changes for them, then the levels for instances added later. */
+export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
+  const later = laterInstanceLines(effect.laterInstances, toolNames)
+  return (effect.groups.length ? effectSectionHtml(effect, effect.groups.map(g => [...roleLine(g.role), ...effectLines(g, toolNames)])) : `<p class="supporting">${nobodyAffectedText}</p>`)
+    + (later.length ? `<section class="stack gap-2"><h3>Instances added later</h3>${effectLinesHtml(later)}</section>` : '')
 }
