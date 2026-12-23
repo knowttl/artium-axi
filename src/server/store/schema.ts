@@ -16,7 +16,9 @@ export const BASELINE_SCHEMA = [
 ].join('\n')
 
 export const ACCESS_MODEL_VERSION = 43
-export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION] as const
+export const ACCESS_MIGRATION_VERSION = 44
+export const ACCESS_MISMATCHES_VERSION = 45
+export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION] as const
 export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
@@ -41,3 +43,36 @@ CREATE TRIGGER credentials_tool_levels BEFORE UPDATE OF tool ON credentials WHEN
   `UPDATE role_rules SET position = (SELECT COUNT(*) FROM role_rules AS earlier WHERE earlier.provider_id = role_rules.provider_id AND earlier.rowid <= role_rules.rowid);
 INSERT INTO access_settings (id) VALUES (1);`,
 ].join('\n')
+
+// In shadow, every write to an old access record or a migration decision bumps source_revision, so the shadow rebuild knows its output is stale.
+// Returning to shadow bumps it too, because nothing was counted outside shadow.
+const sourceTriggers: [table: string, events: string[]][] = [
+  ['users', ['INSERT', 'DELETE', 'UPDATE OF disabled, archived_at']], ['roles', ['INSERT', 'DELETE', 'UPDATE OF name']], ['user_roles', ['INSERT', 'DELETE', 'UPDATE']],
+  ['role_tools', ['INSERT', 'DELETE', 'UPDATE']], ['role_tool_instances', ['INSERT', 'DELETE', 'UPDATE']], ['role_rules', ['INSERT', 'DELETE', 'UPDATE OF provider_id, role_id']],
+  ['invitations', ['INSERT', 'DELETE', 'UPDATE OF claimed_at, revoked_at']], ['invitation_roles', ['INSERT', 'DELETE', 'UPDATE']], ['credentials', ['INSERT', 'DELETE', 'UPDATE OF read_only, tool']],
+  ['tools', ['UPDATE OF native_settings, raw_api_mode, raw_api_routes']], ['ssh_hosts', ['INSERT', 'DELETE']], ['ssh_grants', ['INSERT', 'DELETE', 'UPDATE']], ['access_migration_decisions', ['INSERT', 'DELETE', 'UPDATE']],
+]
+const inShadow = "(SELECT access_model FROM access_settings WHERE id = 1) = 'shadow'", bumpSource = 'UPDATE access_migration_state SET source_revision = source_revision + 1 WHERE id = 1;'
+// In shadow, generated roles belong to the new model only: old routes see them through legacy_roles as missing, and these refuse any old record that names one.
+const generatedRoleGuards: [name: string, event: string, table: string, roleId: string][] = [
+  ['member_insert', 'INSERT', 'user_roles', 'NEW.role_id'], ['member_update', 'UPDATE OF role_id', 'user_roles', 'NEW.role_id'], ['tool_insert', 'INSERT', 'role_tools', 'NEW.role_id'], ['tool_update', 'UPDATE OF role_id', 'role_tools', 'NEW.role_id'],
+  ['rule_insert', 'INSERT', 'role_rules', 'NEW.role_id'], ['rule_update', 'UPDATE OF role_id', 'role_rules', 'NEW.role_id'], ['invitation_insert', 'INSERT', 'invitation_roles', 'NEW.role_id'], ['invitation_update', 'UPDATE OF role_id', 'invitation_roles', 'NEW.role_id'],
+  ['rename', 'UPDATE OF name', 'roles', 'OLD.id'], ['delete', 'DELETE', 'roles', 'OLD.id'],
+]
+export const ACCESS_MIGRATION_SQL = [
+  `CREATE TABLE access_migration_decisions ( tool TEXT NOT NULL CHECK (tool IN ('kubernetes-axi', 'shodan-axi')), operation TEXT NOT NULL CHECK (length(operation) BETWEEN 1 AND 64), choice TEXT NOT NULL CHECK (choice IN ('off', 'on')), decided_by TEXT REFERENCES users(id), decided_at INTEGER NOT NULL, PRIMARY KEY (tool, operation) );
+CREATE TABLE access_migration_generated_roles ( role_id TEXT PRIMARY KEY REFERENCES roles(id) ON DELETE CASCADE );
+CREATE TABLE access_migration_state ( id INTEGER PRIMARY KEY CHECK (id = 1), source_revision INTEGER NOT NULL DEFAULT 1 CHECK (source_revision > 0), rebuilt_revision INTEGER NOT NULL DEFAULT 0 CHECK (rebuilt_revision >= 0), rebuilding INTEGER NOT NULL DEFAULT 0 CHECK (rebuilding IN (0, 1)) );
+INSERT INTO access_migration_state (id) VALUES (1);
+CREATE VIEW legacy_roles AS SELECT * FROM roles WHERE (SELECT access_model FROM access_settings WHERE id = 1) != 'shadow' OR id NOT IN (SELECT role_id FROM access_migration_generated_roles);`,
+  `CREATE TRIGGER access_migration_role_delete BEFORE DELETE ON roles WHEN (SELECT access_model FROM access_settings WHERE id = 1) = 'shadow' BEGIN UPDATE users SET role_id = NULL, role_rule_id = NULL WHERE role_id = OLD.id; UPDATE invitations SET role_id = NULL WHERE role_id = OLD.id; END;
+CREATE TRIGGER access_migration_rule_delete BEFORE DELETE ON role_rules WHEN (SELECT access_model FROM access_settings WHERE id = 1) = 'shadow' BEGIN UPDATE users SET role_rule_id = NULL WHERE role_rule_id = OLD.id; END;
+CREATE TRIGGER access_migration_rule_role BEFORE UPDATE OF role_id ON role_rules WHEN NEW.role_id IS NOT OLD.role_id AND (SELECT access_model FROM access_settings WHERE id = 1) = 'shadow' BEGIN UPDATE users SET role_rule_id = NULL WHERE role_rule_id = OLD.id; END;
+DROP TRIGGER role_rules_role_users;
+CREATE TRIGGER role_rules_role_users BEFORE UPDATE OF role_id ON role_rules WHEN NEW.role_id IS NOT OLD.role_id AND (SELECT access_model FROM access_settings WHERE id = 1) != 'shadow' AND EXISTS (SELECT 1 FROM users WHERE role_rule_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'ROLE_RULE_MISMATCH'); END;`,
+  generatedRoleGuards.map(([name, event, table, roleId]) => `CREATE TRIGGER access_migration_generated_${name} BEFORE ${event} ON ${table} WHEN ${inShadow} AND (SELECT rebuilding FROM access_migration_state WHERE id = 1) = 0 AND EXISTS (SELECT 1 FROM access_migration_generated_roles WHERE role_id = ${roleId}) BEGIN SELECT RAISE(ABORT, 'GENERATED_ROLE'); END;`).join('\n'),
+  sourceTriggers.flatMap(([table, events]) => events.map(event => `CREATE TRIGGER access_migration_source_${table}_${event.split(' ')[0]!.toLowerCase()} AFTER ${event} ON ${table} WHEN ${inShadow} BEGIN ${bumpSource} END;`)).join('\n'),
+  `CREATE TRIGGER access_migration_source_shadow AFTER UPDATE OF access_model ON access_settings WHEN NEW.access_model = 'shadow' AND OLD.access_model != 'shadow' BEGIN ${bumpSource} END;`,
+].join('\n')
+export const ACCESS_MISMATCHES_SQL = `CREATE TABLE access_mismatches ( user_id TEXT NOT NULL, tool TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 200), old_answer TEXT NOT NULL, new_answer TEXT NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1 CHECK (count > 0), PRIMARY KEY (user_id, tool, target_id, kind, old_answer, new_answer) );
+CREATE INDEX access_mismatches_last_seen ON access_mismatches(last_seen_at);`

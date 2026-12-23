@@ -6,7 +6,7 @@ import { decode } from '@toon-format/toon'
 import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { toolAllowsWrites, transferLimits } from '../shared/api.js'
+import { transferLimits } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { ProxmoxFrameMeter, ProxmoxStreamWire, proxmoxStreamStart } from '../shared/proxmox-stream.js'
 import { hostedStatus } from './adapters/hosted-status.js'
@@ -17,7 +17,8 @@ import { delegationPaused } from './auth/tokens.js'
 import { protectedResultLimits } from './config.js'
 import { toolFailureCode } from './health/diagnostic.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { checkToolPolicy } from './policy/policy.js'
+import { checkInstanceChange, checkToolPolicy } from './policy/policy.js'
+import { checkOperationLimit, checkToolWriteSwitch } from './policy/tool-limits.js'
 import type { ProtectedResults, ResultScope } from './protected-results.js'
 import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
 import { RunnerError, type Runner } from './runner/runner.js'
@@ -52,10 +53,10 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
   const authorize = (l: Lease) => {
     if (l.controller.signal.aborted || l.expiresAt <= Date.now() || !access.valid(l.owner)) throw new ArtiumError('TOKEN_INVALID')
     if (l.selection.write && !l.selection.preview) {
-      if ((stmt(db, 'SELECT read_only FROM credentials WHERE id = ?').get(l.owner.credential.id) as { read_only: number }).read_only) throw new ArtiumError('FLAG_BLOCKED')
+      checkInstanceChange(db, l.owner.userId, 'proxmox-axi', l.owner.credential.id, !!(stmt(db, 'SELECT read_only FROM credentials WHERE id = ?').get(l.owner.credential.id) as { read_only: number }).read_only, () => true)
       const settings = JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name = 'proxmox-axi'").get() as { native_settings: string }).native_settings)
-      if (!toolAllowsWrites('proxmox-axi', settings)) throw new ArtiumError('FLAG_BLOCKED')
-      adapter.authorizeOperation?.(classifyDelegatedCommand(adapter, l.input.args, { stdin: l.input.stdin }).command, settings)
+      checkToolWriteSwitch(db, 'proxmox-axi', settings)
+      checkOperationLimit(db, adapter, classifyDelegatedCommand(adapter, l.input.args, { stdin: l.input.stdin }).command, settings)
     }
     const { delegation, userId } = l.owner
     if (delegation) {
@@ -77,12 +78,12 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
     const instance = (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(cred.id) as { name: string } | undefined)?.name
     admitted.set(req, { credentialId: cred.id, instance })
     const selection = adapter.inspectStream(input.args, cred, { stdin: input.stdin })
-    if (readOnly && selection.write && !selection.preview) throw new ArtiumError('FLAG_BLOCKED')
+    checkInstanceChange(db, owner.userId, 'proxmox-axi', cred.id, readOnly, () => selection.write && !selection.preview)
     if (selection.upload !== !!input.source || (input.source && input.source.bytes > limits.uploadBytes)) throw new ArtiumError('INVALID_INPUT')
     await initialized
     const all = [...mgr.values()], sourceBytes = all.reduce((s, l) => s + (l.input.source?.bytes ?? 0), 0), owned = all.filter(l => l.owner.userId === owner.userId)
     if (mgr.size >= limits.total || owned.length >= 2 || (owner.delegation && owned.filter(l => l.owner.delegation).length >= 1) || (input.source && (sourceBytes + input.source.bytes > transferLimits.reservedBytes || all.filter(l => l.input.source).length >= transferLimits.reservations))) throw new ArtiumError('TOO_MANY_CALLS')
-    const id = randomUUID(), scope = { ...owner, delegated: !!owner.delegation, credential: cred, operation: selection.operation, trustRevision: proxmoxTrust(db, cred) }
+    const id = randomUUID(), scope = { ...owner, delegated: !!owner.delegation, credential: cred, operation: selection.operation, trustRevision: proxmoxTrust(db, cred), change: !!selection.write && !selection.preview }
     let ack!: () => void; const lifetime = Math.min(streamMs, (selection.duplex || selection.spice) ? protectedResultLimits.lifetimeMs : streamMs)
     const l: Lease = { id, owner: scope, selection, instance, input, directory: join(root, 'stream-' + id), expiresAt: Date.now() + lifetime, controller: new AbortController(), received: 0, hash: createHash('sha256'), ended: false, receiving: Promise.resolve(), delivered: new Promise(r => { ack = r }), acknowledge: () => ack(), accepted: false, resultSent: false, succeeded: false }
     authorize(l); if (!selection.preview && (selection.duplex || selection.spice)) l.reservation = results.reserve(scope)

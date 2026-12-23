@@ -13,6 +13,7 @@ const typeChecks: string[][] = [
 const scriptChecks: string[][] = [
   ['--check', 'scripts/axi-check.ts'],
   ['scripts/tls-policy.ts'],
+  ['scripts/access-policy.ts'],
   ['scripts/scoped-pins.ts'],
 ]
 

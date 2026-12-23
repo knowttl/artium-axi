@@ -98,17 +98,19 @@ function azArguments(args: readonly string[], input: RunnerInput = {}): { args: 
 }
 const parseAz = memoizeParse(azArguments)
 
+// A named write needs the tool's write switch, whether or not the request executes it.
+const azLimits = (norm: ReturnType<typeof parseAz>, s: Record<string, unknown>) => { if (norm.write && !openPassthroughs.includes(norm.invocation.command) && !toolAllowsWrites('az-axi', s)) throw new ArtiumError('FLAG_BLOCKED') }
 export function createAzAdapter(source: SecretSource, writeLog: string, cache = new AzureTokenCache(), profile = loadCredentialProfile('az-axi')): Adapter<AzCredential> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
-    name: 'az-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index, credentialSchema: azCredentialSchema, openPassthroughs, parse: parseAz, invalidateCredential: r => { cache.replace(r.id, r.revision!) },
+    name: 'az-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index, credentialSchema: azCredentialSchema, openPassthroughs, prepareLimits: azLimits, parse: parseAz, invalidateCredential: r => { cache.replace(r.id, r.revision!) },
     sensitiveArguments: args => ({ flags: sensitiveFlags, positions: queryRouteWords.flatMap(w => { const s = args.findIndex((_, i) => w.every((x, o) => args[i + o] === x)); return s < 0 ? [] : args.map((_, i) => i).slice(s + w.length) }) }),
     rawApi: { commands: ['api'], writes: true, effect: c => c.rawEffect },
     classify(a, i) { let re: 'read' | 'write' | undefined; const r = classifyCommand(inventory.commands, (x, y) => { const c = parseAz(x, y); re = c.invocation.command === 'api' ? c.rawEffect : undefined; return c.invocation }, a, i); return re ? { ...r, effect: re } : r },
     async prepare(norm, _a, ref) {
       if (ref.tool !== 'az-axi' || !ref.revision) throw new ArtiumError('CREDENTIAL_INVALID')
       const open = openPassthroughs.includes(norm.invocation.command), namedWrite = !!norm.write && !open
-      if (namedWrite && source.getSettings && !toolAllowsWrites('az-axi', source.getSettings(ref))) throw new ArtiumError('FLAG_BLOCKED')
+      if (source.getSettings) azLimits(norm, source.getSettings(ref))
       const parsed = azCredentialSchema.safeParse(await source.getCredential(ref)); if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
       const { tenantId, clientId, auth, subscriptions, managementGroup, workspaces, description, allowWrites } = parsed.data
       if (namedWrite && allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED')

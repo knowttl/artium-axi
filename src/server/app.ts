@@ -3,6 +3,8 @@ import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { commandEffectsResponseSchema, createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
+import { ensureShadowRebuild, scheduleShadowRebuild } from './access-migration/rebuild.js'
+import { registerAccessCheck } from './admin/access-check.js'
 import { registerAdminParityApi } from './admin/parity-api.js'
 import { registerSecretIntake } from './admin/secret-intake.js'
 import { toolManifests } from '../shared/tool-manifests.js'
@@ -32,7 +34,7 @@ import { ToolHealth } from './health/health.js'
 import type { KeyVaultSecrets } from './key-vault.js'
 import { registerKubernetesSessions, registerKubernetesWorkspaces } from './kubernetes-sessions.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { rawApiModeAllows, toolReadOnly } from './policy/policy.js'
+import { decideAccessList, instanceChangeable, onStaleShadowRebuild, rawApiModeAllows, roleModelDecides, roleModelTools, toolReadOnly } from './policy/policy.js'
 import { auditShodanDenials } from './policy/shodan-stream.js'
 import { ProtectedResults } from './protected-results.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
@@ -116,7 +118,8 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     browserShell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/')
   }
 
-  app.addHook('onReady', async () => { health.start() })
+  // The shadow comparison skips calls while the rebuild is stale, so catch up once at start rather than on the first report or effective-access read.
+  app.addHook('onReady', async () => { ensureShadowRebuild(db); onStaleShadowRebuild(db, scheduleShadowRebuild); health.start() })
   app.get('/health/live', async () => ({ status: 'ok' }))
   registerCliDownload(app)
   app.get('/health/ready', async (_req, reply) => { try { stmt(db, 'SELECT version FROM migrations').all(); return { status: 'ok' } } catch { return reply.code(503).send({ status: 'unavailable' }) } })
@@ -128,8 +131,14 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     const healthByCredential = new Map((stmt(db, 'SELECT credential_id AS credentialId, status, checked_at AS checkedAt, credential_revision AS credentialRevision, error_code AS errorCode FROM tool_health').all() as { credentialId: string, status: string, checkedAt: number, credentialRevision: number, errorCode: string | null }[]).map(r => [r.credentialId, r]))
     const roleGrants = new Map<string, { rawAll: boolean, rawIds: Set<string>, writeAll: boolean, writeIds: Set<string> }>()
     let discovery: { adapter: Adapter<unknown>, commands?: string[], readOnly?: boolean, instanceReadOnly?: (id: string) => boolean, visibleInstances?: ReadonlySet<string | undefined> }[]
+    const roleModel = roleModelDecides(db)
     if (delegation) discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
-    else {
+    else if (roleModel) {
+      const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
+      if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
+      const granted = new Set(roleModelTools(db, userId))
+      discovery = adapters.filter(a => toolRows.get(a.name)?.enabled && granted.has(a.name)).map(adapter => ({ adapter, instanceReadOnly: (id: string) => !instanceChangeable(db, userId, adapter.name, id) }))
+    } else {
       const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
       if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
       const roleFlags = new Map<string, { raw: boolean, writes: boolean }>()
@@ -149,10 +158,10 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       const row = toolRows.get(adapter.name)!, configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
         : adapter.name === 'awx-axi' && options.credentialStore ? options.credentialStore.listInstances(adapter.name).some(i => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(i))) : configuredTools.has(adapter.name)
       const dedicatedWrites = toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings)), rawWrites = rawApiModeAllows(adapter, row.rawApiMode, 'write')
-      const roleScoped = !delegation && Boolean(adapter.requiresRoleWriteGrant), grant = roleGrants.get(adapter.name)
+      const roleScoped = !delegation && !roleModel && Boolean(adapter.requiresRoleWriteGrant), grant = roleGrants.get(adapter.name)
       const effRo = roleScoped ? (id: string) => !(dedicatedWrites && (grant?.writeAll || grant?.writeIds.has(id)) || rawWrites && (grant?.rawAll || grant?.rawIds.has(id))) : instanceReadOnly
       const usable = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation).filter(i => !visibleInstances || visibleInstances.has(i.id))
-      const roPolicy = readOnly ?? (roleScoped ? usable.every(i => i.readOnly || effRo!(i.id)) : toolReadOnly(adapter, dedicatedWrites))
+      const roPolicy = readOnly ?? (roleScoped || (roleModel && !delegation && usable.length) ? usable.every(i => i.readOnly || effRo!(i.id)) : toolReadOnly(adapter, dedicatedWrites))
       const instances = usable.map(i => {
         const h = healthByCredential.get(i.id), st = h && h.credentialRevision === i.revision ? healthSchema.safeParse({ status: h.status, checkedAt: h.checkedAt, credentialRevision: h.credentialRevision, errorCode: h.errorCode }) : undefined, data = st?.success ? st.data : undefined
         return { name: i.name, description: i.description, readOnly: (effRo?.(i.id) ?? roPolicy) || i.readOnly, status: data?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'), ...(data?.status === 'error' && data.errorCode ? { errorCode: data.errorCode } : {}) }
@@ -181,7 +190,8 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   app.get('/v1/skills', async (request, reply) => {
     const { userId, delegation } = verifiedPrincipal(db, request); reply.header('cache-control', 'no-store')
     if (!delegation) {
-      const granted = stmt(db, 'SELECT DISTINCT role_tools.tool AS name FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY role_tools.tool').all(userId) as { name: ToolName }[]
+      const granted = decideAccessList(db, { userId, kind: 'skills' }, () => stmt(db, 'SELECT DISTINCT role_tools.tool AS name FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY role_tools.tool').all(userId) as { name: ToolName }[],
+        () => roleModelTools(db, userId).map(name => ({ name })), s => s.name)
       return { skills: granted.map(({ name }) => { const c = loadToolSkill(name); return { name, content: resolver.usableInstances(userId, name, delegation).length > 1 ? withInstanceGuidance(c, name) : c } }) }
     }
     return { skills: delegatedDiscovery(db, userId, delegation, adapters, resolver).map(({ adapter, commands, visibleInstances }) => {
@@ -194,7 +204,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   app.get('/v1/me', async request => {
     const token = bearer(request.headers.authorization), { userId, delegation } = verifiedPrincipal(db, request, token)
     const user = stmt(db, 'SELECT username, display_name, administrator FROM users WHERE id = ?').get(userId) as { username: string, display_name: string, administrator: number }
-    const roles = stmt(db, 'SELECT DISTINCT name FROM roles JOIN user_roles ON roles.id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY name').all(userId) as { name: string }[]
+    const roles = (roleModelDecides(db) ? stmt(db, 'SELECT roles.name FROM roles JOIN users ON users.role_id = roles.id WHERE users.id = ?') : stmt(db, 'SELECT DISTINCT name FROM roles JOIN user_roles ON roles.id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY name')).all(userId) as { name: string }[]
     const expiry = stmt(db, 'SELECT tokens.expires_at, session_families.expires_at AS session_expires_at FROM tokens JOIN session_families ON session_families.id = tokens.family_id WHERE hash = ?').get(hashToken(token)) as { expires_at: number, session_expires_at: number }
     if (!delegation) return { username: user.username, displayName: user.display_name, administrator: Boolean(user.administrator), roles: roles.map(r => r.name), accessExpiresAt: expiry.expires_at, sessionExpiresAt: expiry.session_expires_at }
     const row = stmt(db, 'SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }, writeGrants = parseDelegationScope(delegation.scopeJson).tools.filter(i => i.apiWrites)
@@ -264,8 +274,9 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     await localAuth.changePassword(userId, input.currentPassword, input.newPassword, audit, { requestId: req.id, clientAddress: req.ip }, Date.now(), token); return reply.code(204).send()
   })
 
-  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials)
   registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
+  registerAccessCheck(browserShell, authorizeAdmin, { db, adapters, resolver, ...(options.sshHosts ? { sshHosts: options.sshHosts } : {}), environment })
   registerSecretIntake(browserShell, db, audit, authorizeAdmin, { credentialProfiles, providerCredentials: options.providerCredentials })
   app.patch('/v1/admin/token-settings', async req => {
     const userId = authorizeAdmin(req), input = parseInput(tokenSettingsPatchSchema, req.body)

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
@@ -12,7 +12,9 @@ import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../../src/server/store/provider-credentials.js'
+import { accessModels } from '../../src/server/store/role-access.js'
 import { confirmBrowserRequests } from '../fixtures/confirmation.js'
+import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { seedToolUser } from '../fixtures/tokens.js'
 
@@ -126,6 +128,22 @@ test('provider pages and hydration never expose stored secrets, and APIs enforce
   }
 })
 
+test('SSO pages and the invitation sheet say role mapping is not yet supported whenever the role model is not shadow', async () => {
+  const provider = await createProvider({ name: 'OIDC', kind: 'oidc', issuer: 'https://identity.example' })
+  const rule = (await app.inject({ method: 'POST', url: '/v1/admin/sso/role-rules', headers,
+    payload: { providerId: provider.id, claim: 'groups', value: 'Synthetic.Readers', roleId: 'synthetic-role' } })).json()
+  const urls = ['/admin/settings/sign-in', `/admin/settings/sign-in/${provider.id}?tab=setup`, `/admin/settings/sign-in/${provider.id}?tab=rules`,
+    `/admin/settings/sign-in/${provider.id}/matches/${rule.id}`, '/admin/invitations?sheet=new-invitation']
+  for (const model of accessModels) {
+    db.prepare('UPDATE access_settings SET access_model = ?').run(model)
+    for (const url of urls) {
+      const page = await app.inject({ url, headers: browserHeaders() })
+      expect(page.statusCode, `${model} ${url}`).toBe(200)
+      expect(page.body.includes('Role mapping is not yet supported in the new access model'), `${model} ${url}`).toBe(model !== 'shadow')
+    }
+  }
+})
+
 test('role rules CRUD and deletion are revision-checked and audited', async () => {
   const provider = await createProvider({ name: 'OIDC', kind: 'oidc', issuer: 'https://identity.example' })
   const created = await app.inject({ method: 'POST', url: '/v1/admin/sso/role-rules', headers,
@@ -138,6 +156,8 @@ test('role rules CRUD and deletion are revision-checked and audited', async () =
 })
 
 test('moving a role rule to another provider gives it the next free position there', async () => {
+  // The shadow rebuild sets its own starting order, so it is held still to see the route's own positions.
+  onTestFinished(keepShadowRebuildCurrent(db))
   const from = await createProvider({ name: 'From', kind: 'oidc', issuer: 'https://identity.example' }), to = await createProvider({ name: 'To', kind: 'oidc', issuer: 'https://second.example' })
   const create = async (providerId: string, claimValue: string) => {
     const res = await app.inject({ method: 'POST', url: '/v1/admin/sso/role-rules', headers, payload: { providerId, claim: 'groups', value: claimValue, roleId: 'synthetic-role' } })

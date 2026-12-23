@@ -12,7 +12,7 @@ export const confirmationNames: Readonly<Record<string, (db: Database.Database, 
   'POST /v1/admin/users/:id/archive': (db, { id }) => nameOf(db, 'SELECT username AS name FROM users WHERE id = ?', id),
   'POST /v1/admin/ssh/credential-delete': (_db, _p, { id }) => typeof id === 'string' ? id : undefined, 'POST /v1/admin/ssh/host-delete': (_db, _p, { id }) => typeof id === 'string' ? id : undefined,
   'DELETE /v1/admin/key-vaults/:name': (db, { name }) => nameOf(db, 'SELECT name FROM key_vaults WHERE name = ?', name),
-  'DELETE /v1/admin/roles/:id': (db, { id }) => nameOf(db, 'SELECT name FROM roles WHERE id = ?', id), 'DELETE /v1/admin/sso/role-rules/:id': (db, { id }) => nameOf(db, 'SELECT value AS name FROM role_rules WHERE id = ?', id),
+  'DELETE /v1/admin/roles/:id': (db, { id }) => nameOf(db, 'SELECT name FROM legacy_roles WHERE id = ?', id), 'DELETE /v1/admin/sso/role-rules/:id': (db, { id }) => nameOf(db, 'SELECT value AS name FROM role_rules WHERE id = ?', id),
   'DELETE /v1/admin/tools/:tool/instances/:name': (_db, { name }) => typeof name === 'string' ? name : undefined,
 }
 

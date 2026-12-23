@@ -1,7 +1,7 @@
 import { renderCredentialEditor, type CredentialEditorProps } from './credentials.js'
 import { html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { renderSessions, type SessionsProps } from './pages-core.js'
-import { actionForm, badge, banner, btn, copyBlock, copyField, createdTokenDialog, emptyState, fieldWrap, hid, icon, lastChange, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
+import { actionForm, badge, banner, btn, copyBlock, copyField, createdTokenDialog, emptyState, fieldWrap, hid, icon, lastChange, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, ssoRoleMappingNotice, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
 
 export interface ProviderFieldsProps { kind: 'entra' | 'oidc', name: string, identifier: string }
 export function renderProviderFields({ kind, name, identifier }: ProviderFieldsProps): RawHtml {
@@ -18,10 +18,10 @@ const emptyStateOpenerId = 'add-provider-empty-state', addProviderQuery = ['add'
 export interface SignInProps {
   summaries: { label: string, value: string, detail: string, warning: boolean, action: { href: string, label: string } | null }[]
   providers: { href: string, name: string, initials: string, kind: string, issuer: string, configured: boolean, enabled: boolean }[]
-  addHref: string, add: { open: 'choose' | 'entra' | 'oidc' | null, fromEmptyState?: boolean, closeHref: string, csrf: string }
+  addHref: string, add: { open: 'choose' | 'entra' | 'oidc' | null, fromEmptyState?: boolean, closeHref: string, csrf: string }, roleMappingDeferred: boolean
 }
 
-export function renderSignIn({ summaries, providers, addHref, add }: SignInProps): RawHtml {
+export function renderSignIn({ summaries, providers, addHref, add, roleMappingDeferred }: SignInProps): RawHtml {
   const returnFocusId = add.fromEmptyState ? emptyStateOpenerId : addProviderOpenerId
   const kinds = [
     { value: 'entra', name: 'Microsoft Entra ID', detail: 'Single-tenant app registration. Uses the directory tenant ID. Roles map from app roles.' },
@@ -38,7 +38,7 @@ export function renderSignIn({ summaries, providers, addHref, add }: SignInProps
     submit: 'Add provider', confirmTitle: 'Add provider?', action: '/v1/admin/sso/providers', csrf: add.csrf,
     consequence: 'Create a disabled provider?', successUrl: add.closeHref, children: renderProviderFields({ kind: add.open, name: '', identifier: '' }),
   })
-  return html`<div class="stack gap-4">
+  return html`<div class="stack gap-4">${roleMappingDeferred ? ssoRoleMappingNotice() : ''}
     <section aria-labelledby="sign-in-summary"><h2 class="sr-only" id="sign-in-summary">Summary</h2><div class="stat-grid">
       ${summaries.map(s => html`<div class="card" role="region" aria-label="${s.label}"><div class="card-body stack gap-1"><span class="label-text">${s.label}</span><p class="large-text">${s.warning ? badge(s.value, 'warning') : html`<strong>${s.value}</strong>`}</p><p class="supporting">${s.detail}</p>${s.action ? html`<div class="row">${btn({ href: s.action.href, label: s.action.label, variant: 'secondary', size: 'sm' })}</div>` : ''}</div></div>`)}
     </div></section>
@@ -52,9 +52,9 @@ export function renderSignIn({ summaries, providers, addHref, add }: SignInProps
   </div>`
 }
 
-export interface SignInMatchesProps { people: { href: string, name: string, initials: string, claimsAt: string }[], note: string }
-export function renderSignInMatches({ people, note }: SignInMatchesProps): RawHtml {
-  return html`<div class="stack gap-4">
+export interface SignInMatchesProps { people: { href: string, name: string, initials: string, claimsAt: string }[], note: string, roleMappingDeferred: boolean }
+export function renderSignInMatches({ people, note, roleMappingDeferred }: SignInMatchesProps): RawHtml {
+  return html`<div class="stack gap-4">${roleMappingDeferred ? ssoRoleMappingNotice() : ''}
     <div class="card${people.length ? ' card-flush' : ''}" role="region" aria-label="Matching people"><h2 class="sr-only">Matching people</h2>
       ${people.length ? tbl(`${people.length} matching ${people.length === 1 ? 'person' : 'people'}`, ['Person', 'Claims recorded'], people.map(p => html`<tr><th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><a href="${p.href}">${p.name}</a></div></th><td><span class="supporting">${timeEl(p.claimsAt)}</span></td></tr>`)) : html`<div class="card-body"><p>No one matches this rule in the saved sign-in claims.</p></div>`}
     </div>${banner({ status: 'info', role: 'status', title: 'Where matches come from', description: note })}
@@ -97,9 +97,10 @@ export interface ProviderProps {
   csrf: string, page: string, api: string, tab: 'setup' | 'settings' | 'rules' | 'credential', tabs: TabLink[], rules: RoleRulesProps | null, credential: ProviderCredentialProps | null
   initials: string, kind: 'entra' | 'oidc', kindLabel: string, name: string, issuer: string, tenantId: string | null, enabled: boolean, revision: number
   changed: { actor: string, at: string | null, revision: number }, credentialConfigured: boolean, breakGlass: boolean, problems: string[], activationConsequence: string, redirectUri: string, logoutUri: string
+  roleMappingDeferred: boolean
 }
 
-export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri }: ProviderProps): RawHtml {
+export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri, roleMappingDeferred }: ProviderProps): RawHtml {
   const activation = !enabled && problems.length
     ? btn({ type: 'button', label: 'Enable sign-in', variant: 'primary', disabled: true })
     : actionForm({ action: `${api}/activation`, method: 'PATCH', csrf, confirmation: { consequence: activationConsequence }, children: html`${revisionInput(revision)}${hid('enabled', String(!enabled), 'boolean')}${btn({ type: 'submit', label: enabled ? 'Disable sign-in' : 'Enable sign-in', variant: enabled ? 'secondary' : 'primary' })}` })
@@ -141,7 +142,7 @@ export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, 
     children: panel({ title: 'Provider settings', description: 'Saving disables this provider until you enable it again.', children: html`<div class="stack gap-3">${lastChange(changed.actor, changed.at, changed.revision)}${revisionInput(revision)}${renderProviderFields({ kind, name, identifier: kind === 'entra' ? tenantId ?? '' : issuer })}<div class="row end">${btn({ type: 'submit', label: 'Save provider settings', variant: 'primary' })}</div></div>` }) })
   return html`<div class="stack gap-4">
     <div class="row between center wrap gap-3"><div class="row center gap-3"><span class="tool-ico lg" aria-hidden="true">${initials}</span><div class="row center wrap gap-2"><span>${kindLabel} · <code>${issuer}</code></span>${badge(enabled ? 'Enabled' : 'Disabled', enabled ? 'success' : 'neutral')}</div></div>${activation}</div>
-    ${tabsNav('Sections', tabs)}${body}
+    ${tabsNav('Sections', tabs)}${roleMappingDeferred ? ssoRoleMappingNotice() : ''}${body}
   </div>`
 }
 
@@ -179,7 +180,7 @@ export interface AccountGuideProps {
   tools: { mark: string, name: string, available: boolean }[], cli: { download: string, signIn: string, signInHelp: string, hosts: { id: string, label: string, command: string }[] }
   saving: null | { tools: string, paragraphs: Rich[], sections: { title: string, before: Rich[], command: string | null, after: Rich[] }[], transfers: { tool: string, type: string, selector: string, bytes: string, sha256: string, native: string, delivered: string, outcome: string, receipt: string }[] }
 }
-export interface AccountTokensProps { mintingEnabled: boolean, maxLifetimeHours: number, choices: { tool: string, instances: string[], commands: string[] }[], tokens: TokenRow[] }
+export interface AccountTokensProps { mintingEnabled: boolean, maxLifetimeHours: number, choices: { tool: string, instances: string[], commands: string[], instanceCommands: Record<string, string[]> }[], tokens: TokenRow[] }
 export interface AccountProps { csrf: string, guide: AccountGuideProps, tokens: AccountTokensProps, sessions: SessionsProps }
 const rich = (parts: Rich) => html`${parts.map(p => typeof p === 'string' ? p : html`<code>${p.code}</code>`)}`
 

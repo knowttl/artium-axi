@@ -85,20 +85,25 @@ function awxArguments(args: readonly string[], input: RunnerInput = {}) {
     ...(effect === 'write' ? { write: { operation: route.command, target: 'managed resource', ...(pos[0] === 'api' ? { checkArgs: [], afterCheck: 'Inspect the resource targeted or created by the request before retrying; it may differ from the mutation URL' } : { checkArgs, afterCheck: 'Inspect the affected resource and any additional pages before retrying; absence from this limited read does not prove failure' }) } } : {}) }
 }
 
+type AwxCall = ReturnType<typeof awxArguments>
+const awxSecurity = (norm: AwxCall) => norm.mutation && index.byCommand.get(norm.invocation.command)?.securityAdministration === true
+// Deletes, bulk host creation and security administration need their own switch, on a preview as on a confirmed change.
+function awxMutationLimits(norm: AwxCall, s: Record<string, unknown>): void {
+  const destructive = !norm.invocation.help && !openSet.has(norm.invocation.command) && /(?:^|[ -])delete$|^inventory host-bulk-create$/.test(norm.invocation.command)
+  if (destructive && s.allowDeletes !== true) throw new ArtiumError('FLAG_BLOCKED', 'Destructive deletes and bulk host operations are disabled for this tool.', 'Ask an administrator to enable Allow destructive deletes, then preview with --dry-run and repeat with --confirm.')
+  if (awxSecurity(norm) && s.allowSecurityAdministration !== true) throw new ArtiumError('FLAG_BLOCKED', 'Security administration is disabled for this tool.', 'Ask an administrator to enable Allow security administration (allowSecurityAdministration), then preview with --dry-run and repeat with --confirm.')
+}
+const awxLimits = (norm: AwxCall, s: Record<string, unknown>) => { awxMutationLimits(norm, s); if (norm.mutation && !norm.invocation.help && s.allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED') }
+
 export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'awx-axi', sendsCallerData: [], argumentDependentCommands: [], index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true },
+    name: 'awx-axi', sendsCallerData: [], argumentDependentCommands: [], index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true }, prepareLimits: awxLimits,
     sensitiveArguments: a => ({ flags: index.allFlagNames, positions: a.map((_, i) => i).filter(i => i > 1) }),
     async prepare(norm, _a, ref, input) {
       if (ref.tool !== 'awx-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      const open = !norm.invocation.help && openSet.has(norm.invocation.command), destructive = !norm.invocation.help && !open && /(?:^|[ -])delete$|^inventory host-bulk-create$/.test(norm.invocation.command), security = norm.mutation && index.byCommand.get(norm.invocation.command)?.securityAdministration === true
-      const authMut = (s: Record<string, unknown>) => {
-        if (destructive && s.allowDeletes !== true) throw new ArtiumError('FLAG_BLOCKED', 'Destructive deletes and bulk host operations are disabled for this tool.', 'Ask an administrator to enable Allow destructive deletes, then preview with --dry-run and repeat with --confirm.')
-        if (security && s.allowSecurityAdministration !== true) throw new ArtiumError('FLAG_BLOCKED', 'Security administration is disabled for this tool.', 'Ask an administrator to enable Allow security administration (allowSecurityAdministration), then preview with --dry-run and repeat with --confirm.')
-      }
-      const reqWrite = norm.mutation && !norm.invocation.help, settings = source.getSettings?.(ref)
-      if (settings) { authMut(settings); if (reqWrite && settings.allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED') }
-      const data = await loadCheckedCredential('awx-axi', source, ref, awxCredentialSchema); authMut(data)
+      const open = !norm.invocation.help && openSet.has(norm.invocation.command), security = awxSecurity(norm), reqWrite = norm.mutation && !norm.invocation.help, settings = source.getSettings?.(ref)
+      if (settings) awxLimits(norm, settings)
+      const data = await loadCheckedCredential('awx-axi', source, ref, awxCredentialSchema); awxMutationLimits(norm, data)
       const ro = data.allowWrites !== true; if (reqWrite && ro) throw new ArtiumError('FLAG_BLOCKED')
       const profile = awxProfile.prepare('awx-axi', data, undefined, ro && !open)
       if (open && !ro) profile.environment.AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS = '1'
