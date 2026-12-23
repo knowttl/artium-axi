@@ -103,7 +103,7 @@ function readBack(call: ReturnType<typeof adoArguments>): PreparedCall['write'] 
 const adoLimits = (call: ReturnType<typeof adoArguments>, s: Record<string, unknown>) => { if (call.effect === 'write' && !openPassthroughs.includes(call.command) && !toolAllowsWrites('ado-axi', s)) throw new ArtiumError('FLAG_BLOCKED') }
 export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCache()): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'ado-axi', index, credentialProfile: adoProfile, openPassthroughs, prepareLimits: adoLimits, parse: adoArguments, invalidateCredential: r => { cache.replace(r.id, r.revision!) }, rawApi: { commands: ['api'], writes: true },
+    name: 'ado-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index, credentialProfile: adoProfile, openPassthroughs, prepareLimits: adoLimits, parse: adoArguments, invalidateCredential: r => { cache.replace(r.id, r.revision!) }, rawApi: { commands: ['api'], writes: true },
     sensitiveArguments: a => ({ flags: sensitiveFlags, positions: a.map((_, i) => i).filter(i => i > 0 && !a[i].startsWith('-')) }),
     classify(a, i) { let w = false; const r = classifyCommand(inventory.commands, (x, y) => { const c = adoArguments(x, y), m = c.flags.get('method') ?? (/^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(c.positionals[0] ?? '') ? c.positionals[0] : 'GET'); w = c.command === 'api' && m.toUpperCase() !== 'GET'; return c.invocation }, a, i); return w ? { ...r, effect: 'write' } : r },
     async prepare(call, _a, ref) {

@@ -33,6 +33,8 @@ export interface Adapter<Credential> {
    * Prepare calls it, and Check a call calls it without preparing, so the two cannot drift.
    */
   prepareLimits?(args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): void
+  argumentDependentCommands: readonly string[] | 'all'
+  sendsCallerData: readonly string[]
   executesWrite?(args: readonly string[], input?: RunnerInput): boolean; nestedOperations?(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }[]
   kubernetesContinuation?(args: readonly string[], input?: RunnerInput): { command: 'preview' | 'confirm', help: true } | { command: 'preview' | 'confirm', help: false, root: string | undefined, key: string } | undefined
   authorizeOperation?(command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void

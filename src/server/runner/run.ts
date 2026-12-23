@@ -9,6 +9,7 @@ import { hostedStatus } from '../adapters/hosted-status.js'
 import { isRestAdapter } from '../adapters/rest.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
+import type { RunnerInput } from './input.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, passthroughReadOnly } from '../auth/delegations.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
@@ -55,7 +56,7 @@ export function runAuthorization(adapter: Adapter<unknown>, request: unknown): R
   return { userId: null, delegationId: null, apiCall, apiRoute: null, ...(pathPrefix ? { pathPrefix } : {}) }
 }
 /** Whether the request is a change: its command, a nested operation or a Kubernetes continuation writes or issues a credential, or it is a raw API write. */
-export function requestWrites(adapter: Adapter<unknown>, args: readonly string[], input: RunRequestInput, continuationCommand?: string): boolean {
+export function requestsWrite(adapter: Adapter<unknown>, args: readonly string[], input?: RunnerInput, continuationCommand?: string): boolean {
   const ops = [adapter.classify(args, input), ...(adapter.nestedOperations?.(args, input) ?? []), ...(continuationCommand ? [{ command: continuationCommand, effect: 'write' as const }] : [])]
   const raw = adapter.rawApi?.commands.some(c => ops[0].command === c || args.slice(0, c.split(' ').length).join(' ') === c)
   return ops.some(o => o.effect === 'write' || credentialIssuingCommand(adapter.name, o.command)) || (!!raw && adapter.rawApi?.effect?.(args, input) === 'write')
@@ -82,7 +83,7 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
   const parsed = parseRunRequest(request)
   if (parsed.instance !== undefined && adapter.prepareForCaller) throw new ArtiumError('INVALID_INPUT')
   auth.instance = parsed.instance; const args = parsed.args, input: RunRequestInput = { stdin: parsed.stdin, files: parsed.files }
-  const writeRequested = () => requestWrites(adapter, args, input, continuationCommand)
+  const writeRequested = () => requestsWrite(adapter, args, input, continuationCommand)
   if (/artd_[A-Za-z0-9_-]{43}/.test(JSON.stringify({ args, stdin: input.stdin, names: input.files?.map(f => f.name) }))) throw new ArtiumError('INVALID_INPUT')
   if (input.files?.length) { decodedFiles = new Map(); for (const f of input.files) { const b = Buffer.from(f.contentBase64, 'base64'); if (hasDelegationToken(b)) throw new ArtiumError('INVALID_INPUT'); decodedFiles.set(f.name, b) } }
   if (principal?.delegation && delegatedDiscoveryRequest(adapter, args, input)) {
@@ -173,7 +174,7 @@ export async function runTool<Credential>(
       throw error
     }
     const { userId, delegation, delegationId, familyId, readOnly, instanceReadOnly, readGrant, rawReadWrites, credentialCommands, reference, resolutionFailure, continuation, continuationCommand, args, instance, input, decodedFiles, apiCall } = authorized
-    const writeRequested = () => requestWrites(adapter, args, input, continuationCommand)
+    const writeRequested = () => requestsWrite(adapter, args, input, continuationCommand)
     const identity = { userId, delegationId, tool: adapter.name, requestId: context.requestId, clientAddress: context.clientAddress, credentialId: reference?.id ?? resolutionFailure?.credentialId, instance: reference ? instance : resolutionFailure?.instance }
     const family = () => familyId ?? verifyAccessFamily(db, token); let apiResultRecorded = false
     const recordApiResult = (done: RunnerResult | undefined) => { if (!apiCall || !done || apiResultRecorded) return; apiResultRecorded = true; audit.record({ ...identity, event: 'raw-api-result', outcome: done.exitCode === 0 ? 'success' : 'failure', upstreamStatus: upstreamStatus(done.stdout, adapter.name), exitCode: done.exitCode }) }

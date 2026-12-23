@@ -97,7 +97,7 @@ const awxLimits = (norm: AwxCall, s: Record<string, unknown>) => { awxMutationLi
 
 export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'awx-axi', index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true }, prepareLimits: awxLimits,
+    name: 'awx-axi', sendsCallerData: [], argumentDependentCommands: [], index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true }, prepareLimits: awxLimits,
     sensitiveArguments: a => ({ flags: index.allFlagNames, positions: a.map((_, i) => i).filter(i => i > 1) }),
     async prepare(norm, _a, ref, input) {
       if (ref.tool !== 'awx-axi') throw new ArtiumError('CREDENTIAL_INVALID')

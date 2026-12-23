@@ -73,28 +73,33 @@ export async function killMarkedProcesses(
 
 type Check = [string, ...string[]]
 
+const isolated = (...check: Check): Check => ['python3', '-I', 'scripts/egress-isolation.py', ...check]
+const hostOwnershipCheck: Check = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.host-ownership.config.ts']
+
 function checksFor(mode: 'fast' | 'full'): Check[] {
   if (mode === 'fast') {
     return [
-      ['node', 'scripts/errors-reference.ts'],
-      ['node', 'scripts/tls-policy.ts'],
-      ['node', 'scripts/access-policy.ts'],
-      ['node', 'scripts/scoped-pins.ts'],
-      ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'],
+      isolated('node', 'scripts/errors-reference.ts'),
+      isolated('node', 'scripts/tls-policy.ts'),
+      isolated('node', 'scripts/access-policy.ts'),
+      isolated('node', 'scripts/scoped-pins.ts'),
+      isolated('pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'),
+      hostOwnershipCheck,
     ]
   }
   return [
-    ['node', 'scripts/errors-reference.ts'],
-    ['node', 'scripts/awx-parity.mjs'],
-    ['node', 'scripts/upstream-inventory.mjs'],
-    ['node', 'scripts/mg-headless-schema.ts'],
-    ['pnpm', 'lint'],
-    ['pnpm', 'test:node-extra'],
-    ['pnpm', 'exec', 'vitest', 'run'],
-    ['pnpm', 'test:packages'],
-    ['pnpm', 'test:browser'],
-    ['pnpm', 'test:axi'],
-    ['node', 'scripts/container-smoke.mjs'],
+    isolated('node', 'scripts/errors-reference.ts'),
+    isolated('node', 'scripts/awx-parity.mjs'),
+    isolated('node', 'scripts/upstream-inventory.mjs'),
+    isolated('node', 'scripts/mg-headless-schema.ts'),
+    isolated('pnpm', 'lint'),
+    isolated('pnpm', 'test:node-extra'),
+    isolated('pnpm', 'exec', 'vitest', 'run'),
+    hostOwnershipCheck,
+    isolated('pnpm', 'test:packages'),
+    isolated('pnpm', 'test:browser'),
+    isolated('pnpm', 'test:axi'),
+    isolated('node', 'scripts/container-smoke.mjs'),
   ]
 }
 

@@ -1,5 +1,6 @@
 import { renderCertificateInspectionDialog, renderCredentialEditor, renderGithubConnection, type CredentialEditorProps, type GithubConnectionProps, type TrustOptions } from './credentials.js'
 import { html, raw, type RawHtml } from './html.js'
+import { takesInstanceFlag } from '../shared/instance-flag.js'
 import { actionForm, badge, banner, btn, chk, emptyCard, fieldWrap, filterForm, hid, icon, lastChange, moreMenu, panel, revisionInput, sheet, sheetTriggerAttrs, statusBadge, swRow, tabsNav, tbl, textArea, textInput, timeEl, type IconName, type Status, type TabLink } from './ui.js'
 
 export interface ToolsProps {
@@ -65,7 +66,7 @@ export function renderInstances({ csrf, name, product, panel: { page, ssh, testG
     ${ssh ? html`${panel({ title: 'Dedicated SSH identity', children: html`<p>SSH requires separately managed host trust, caller grants and encrypted ordinary account bindings. Generic tenant credentials cannot configure SSH.</p><p><a href="/admin/ssh">Manage hosts, account bindings and grants</a> · <a href="/admin/ssh/credentials">Manage encrypted SSH credentials</a></p>` })}
       ${panel({ title: 'Check authentication per host', children: html`<p>As a caller with a shell grant, run <code>artium-axi ssh-axi host list</code>, then <code>artium-axi ssh-axi doctor &lt;host&gt;</code>. This checks authentication only. There is no shared connection test or cached health result.</p>` })}`
       : html`${name !== 'rest-axi' ? panel({ title: 'What the test does', children: html`<p>Runs one harmless read per instance: <code>${testGuide}</code>. It does not enable the tool or grant access.</p>` }) : ''}
-      ${panel({ title: 'Choosing an instance', children: html`<p>Agents name an instance with <code>${name === 'rest-axi' ? 'artium-axi rest-axi describe <name>' : `artium-axi --instance <name> ${name}`}</code>.${name !== 'rest-axi' ? ' With one usable instance the flag is optional.' : ''}</p>` })}`}
+      ${panel({ title: 'Choosing an instance', children: html`<p>Agents name an instance with <code>${!takesInstanceFlag(name) ? 'artium-axi rest-axi describe <name>' : `artium-axi --instance <name> ${name}`}</code>.${takesInstanceFlag(name) ? ' With one usable instance the flag is optional.' : ''}</p>` })}`}
     ${rows.filter(r => r.instance).map(r => { const i = r.instance!; return sheet({
       name: `edit-${r.name}`, open: i.editOpen, closeHref: page, title: `Edit ${r.name}`, description: 'The name never changes. To rename an instance, add a new one and delete this one.',
       submit: 'Save instance', confirmAction: 'Save', action: i.path, method: 'PATCH', csrf, consequence: `Save the description and read-only setting of ${r.name}? Agents see the new description on their next listing.`,
@@ -79,7 +80,7 @@ export function renderInstances({ csrf, name, product, panel: { page, ssh, testG
       children: html`<div class="stack gap-3">${hid('expectedToolRevision', addInstance.toolRevision, 'number')}${addInstance.awx ? revisionInput(0) : ''}
         ${textInput({ label: 'Name', id: 'instance-name', name: addInstance.awx ? 'instance' : 'name', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', description: 'Lowercase letters, digits and hyphens. Agents type this name, and it never changes.', required: true, maxLength: 32, pattern: '[a-z0-9][a-z0-9\\-]*' })}
         ${addInstance.awx ? textInput({ label: 'Controller HTTPS origin', id: 'instance-origin', name: 'origin', type: 'url', description: 'Save the address first, then open the instance to inspect its certificate, save credentials and edit its description.', required: true }) : textArea({ label: 'Description', id: 'instance-description', name: 'description', rows: 3, maxLength: 500, description: 'Say what this instance is for, for example “Production cluster. Use for inventory only.”' })}
-        ${addInstance.hasInstances ? banner({ status: 'warning', title: 'Scripts may need to name an instance', description: 'Calls that omit --instance fail with INSTANCE_REQUIRED when more than one enabled, configured instance is granted to the caller.' }) : ''}
+        ${addInstance.hasInstances && takesInstanceFlag(addInstance.tool) ? banner({ status: 'warning', title: 'Scripts may need to name an instance', description: 'Calls that omit --instance fail with INSTANCE_REQUIRED when more than one enabled, configured instance is granted to the caller.' }) : ''}
         ${addInstance.editor ? renderCredentialEditor(addInstance.editor) : ''}
         <p class="supporting">New instances start read-only.${addInstance.tool !== 'rest-axi' ? ' Change this on the instance after it passes its test.' : ''}</p>
       </div>`,

@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { after, before } from 'node:test'
+import { assertEgressIsolated } from '../fixtures/egress-isolation.ts'
 
 export function useAdminBrowser(name) {
   const environment = { ...process.env, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
@@ -31,6 +32,7 @@ export function useAdminBrowser(name) {
     ${script}`)
 
   before(async () => {
+    assertEgressIsolated()
     const reservation = createServer()
     reservation.listen(0, '127.0.0.1')
     await once(reservation, 'listening')

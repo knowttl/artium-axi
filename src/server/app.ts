@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { z } from 'zod'
-import { createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
+import { commandEffectsResponseSchema, createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
 import { ensureShadowRebuild, scheduleShadowRebuild } from './access-migration/rebuild.js'
 import { registerAccessCheck } from './admin/access-check.js'
@@ -23,7 +23,7 @@ import { registerUsersPage } from './admin/users.js'
 import type { ArtifactStore } from './artifacts.js'
 import type { Audit } from './audit/audit.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
-import { createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationScopeWithInstanceNames, parseDelegationScope, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
+import { allCommands, commandEffects, createDelegation, delegatedDiscovery, delegatedInstanceIds, delegationScopeWithInstanceNames, parseDelegationScope, resolveDelegatedCommand, revokeDelegation } from './auth/delegations.js'
 import { registerDevice } from './auth/device.js'
 import { LocalAuthProvider, localAuthenticationMethod } from './auth/local.js'
 import { recentBrowserAuth, type BrowserSession } from './auth/sessions.js'
@@ -171,6 +171,20 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       return { name: adapter.name, version: toolManifests[adapter.name].version, ...(commands ? { commands } : {}), readOnly: roPolicy, status, ...(failed?.errorCode ? { errorCode: failed.errorCode } : {}), instances }
     })
     return toolsResponseSchema.parse({ tools })
+  })
+
+  app.get('/v1/tools/:tool/commands', async request => {
+    const { userId, delegation } = verifiedPrincipal(db, request), name = (request.params as { tool: string }).tool, adapter = adapters.find(a => a.name === name)
+    if (!adapter) throw new ArtiumError('TOOL_NOT_GRANTED')
+    let commands: readonly string[] | undefined
+    if (delegation) commands = delegatedDiscovery(db, userId, delegation, adapters, resolver).find(d => d.adapter.name === name)?.commands
+    else {
+      const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
+      if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
+      if (stmt(db, 'SELECT 1 FROM tools t JOIN role_tools rt ON rt.tool = t.name JOIN user_roles ur ON ur.role_id = rt.role_id WHERE t.name = ? AND t.enabled = 1 AND ur.user_id = ? LIMIT 1').get(name, userId)) commands = allCommands(adapter)
+    }
+    if (!commands) throw new ArtiumError('TOOL_NOT_GRANTED')
+    return commandEffectsResponseSchema.parse({ tool: name, commands: commandEffects(adapter, commands) })
   })
 
   app.get('/v1/skills', async (request, reply) => {

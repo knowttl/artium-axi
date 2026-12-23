@@ -10,7 +10,7 @@ Keep code, documentation, fixtures and generated output generic.
 
 ## Build from source
 
-Use Node 24.11.0+, pnpm 10.22.0, OpenSSL, Python 3, curl and sha256sum on Linux.
+Use Node 24.11.0+, pnpm 10.22.0, OpenSSL, Python 3.12+, curl and sha256sum on Linux.
 
 ```sh
 git clone https://github.com/knowttl/artium-axi.git
@@ -30,7 +30,7 @@ While iterating on a branch, run only the targeted tests for the files you are c
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm exec vitest run path/to/affected.test.ts
+pnpm test path/to/affected.test.ts
 ```
 
 Before opening or updating a pull request, run the single local gate:
@@ -70,11 +70,35 @@ Every invocation runs fresh and takes no host lock.
 3. `scripts/access-policy.ts`, which checks that only its listed owners query or write the access tables and read the tool limits.
 4. `scripts/scoped-pins.ts`.
 5. The fast Vitest set from `vitest.gate.config.ts`.
+6. The host-ownership Vitest set from `vitest.host-ownership.config.ts`.
 
 The fast Vitest set covers the unit tests under `src/` and `test/`.
 It leaves out the integration tests, the browser journeys and the two package installation tests.
 `pnpm test:selective` is an alias for `pnpm test:gate`.
 The merge suite includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
+
+### Egress isolation
+
+`pnpm test:gate`, `pnpm test:full` and the test scripts in `package.json` (`test`, `test:packages`, `test:browser`, `test:node-extra`, `test:axi` and `test:security`) run each check's whole process tree through `scripts/egress-isolation.py`.
+It creates an unprivileged user and network namespace whose only interface is loopback, so no test, fake service, browser or vendor child can reach any non-loopback IPv4 or IPv6 address, including a DNS resolver.
+Local fake services on `127.0.0.1` and `::1` keep working.
+The launcher needs Linux, Python 3.12 or later and unprivileged user namespaces, and it works under the default AppArmor policy on Ubuntu 24.04 without root.
+When the namespace cannot be created it stops before running the command and prints what is missing.
+There is no opt-out.
+
+Root-owned files appear owned by the overflow uid inside an unprivileged user namespace, because only the caller's own uid can be mapped without root.
+The pinned Falcon RTR lock refuses such paths, so `test/falcon-rtr-custody.test.ts` is the only test file that runs outside egress isolation.
+It is listed in `hostOwnershipTests` in `vitest.config.ts`, runs only through `vitest.host-ownership.config.ts` (`pnpm test:host-ownership`, the gate and `pnpm check`), and its children are local fake tools.
+
+The default, gate and package Vitest configs and the browser harness refuse to start in a network namespace that has any interface other than loopback.
+To run another command the same way, prefix it with `python3 -I scripts/egress-isolation.py`.
+`test/egress-isolation.test.ts` proves that unmodified Python and Node children get `ENETUNREACH` for TCP, HTTPS and DNS traffic to documentation-only IPv4 and IPv6 addresses and fail name lookups, while they still reach loopback.
+
+Dependency, provenance and image downloads stay in separate setup steps, such as `pnpm install` and `docker pull`, that run before and outside the isolated commands.
+The network namespace does not cover Unix sockets with a filesystem path, so host daemons such as Docker, D-Bus and, on hosts that use it for `.local` names, Avahi stay reachable.
+`pnpm test:full` relies on this to run the container smoke through the Docker daemon, which keeps that container's `--network=none` isolation.
+The container acceptance scripts (`test:containers`, `test:walking-skeleton`, `test:fake-services`, `test:runner-container`, `test:mg-headless` and `test:build-image`) are not wrapped.
+They only drive the Docker daemon, which performs the pinned image builds outside the namespace and runs every application probe in an internal or no-network Docker network.
 
 ### No skipped or focused tests
 
@@ -93,14 +117,16 @@ It runs these stages in order and stops at the first failure:
 1. Generated reference, AWX parity, upstream inventory and headless schema checks.
 2. `pnpm lint`, which type checks the four projects.
 3. `pnpm test:node-extra` for the host updater and key-vault memory tests.
-4. `vitest run`, the whole default set including the integration tests.
+4. `vitest run`, the whole default set including the integration tests, then the host-ownership set.
 5. `pnpm test:packages` for the packaged client and npm package installation.
 6. `pnpm test:browser`, which builds and then drives the real admin browser journeys.
 7. `pnpm test:axi` for the AXI and distribution checklist.
 8. The container smoke (`scripts/container-smoke.mjs`).
 
 The browser signs in with a local password, changes the token policy through confirmation and runs a synthetic tool through the connection check.
-Install the browser driver used by `test/browser/harness.mjs` before running the suite.
+Install the browser driver used by `test/browser/harness.mjs` and a local `chrome-devtools-mcp` before running the suite.
+The driver otherwise fetches `chrome-devtools-mcp` from the registry at run time, which egress isolation blocks.
+Install it globally with npm, put it on `PATH` or set `CHROME_DEVTOOLS_AXI_MCP_PATH` to its executable script.
 
 The container smoke boots the compiled server in the pinned Node image without external network access and checks readiness against a new SQLite database.
 It runs with `--pull=never`, so pull the pinned image first and repeat the pull whenever the Dockerfile pin changes:
@@ -117,7 +143,7 @@ Stages run serially.
 A clean run took about four minutes on a 12-core host.
 `pnpm test:gate` is much shorter and is the required check for each PR head.
 
-Run `pnpm test` for the default Vitest set alone, or pass a file to `pnpm exec vitest run <file>` for a specific contract.
+Run `pnpm test` for the default Vitest set alone, or pass a file to `pnpm test <file>` for a specific contract.
 `pnpm test:full` already includes the default set.
 The release image and native runtime probes still run through `pnpm test:containers`.
 The private hygiene requirements still apply.
