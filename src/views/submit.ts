@@ -115,7 +115,12 @@ export async function submitForm(req: SubmitRequest) {
       if (error) report(`${error.message} ${error.next} (${error.code})`, error.code === 'REVISION_CONFLICT')
       return
     }
-    if (!response.ok) { const { error } = await response.json() as { error: { message: string, next: string, code: string } }; return report(`${error.message} ${error.next} (${error.code})`, error.code === 'REVISION_CONFLICT') }
+    if (!response.ok) {
+      const { error } = await response.json() as { error: { message: string, next: string, code: string } }
+      // A form saved with a preview fingerprint names the page that shows its preview again with the new effect.
+      if (error.code === 'ACCESS_PREVIEW_STALE' && form.dataset.staleUrl) return location.assign(form.dataset.staleUrl)
+      return report(`${error.message} ${error.next} (${error.code})`, error.code === 'REVISION_CONFLICT')
+    }
     if (showDevice) return await showDevice(await response.json() as GithubDeviceStart, report)
     if (showInspection) return showInspection(await response.json() as CertificateInspection)
     if (retestUrl) {

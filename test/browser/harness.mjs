@@ -84,5 +84,7 @@ export function useAdminBrowser(name) {
     return target.webSocketDebuggerUrl
   }
 
-  return { browser, browserTarget }
+  const resize = (width, height) => chrome(['resize', String(width), String(height)])
+
+  return { browser, browserTarget, resize }
 }

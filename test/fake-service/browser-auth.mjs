@@ -13,6 +13,7 @@ import { createCredentialStore, openStore } from '../../dist/src/server/store/db
 import { EnvironmentKeyProvider } from '../../dist/src/server/store/key-provider.js'
 import { seedToolUser } from '../../dist/test/fixtures/tokens.js'
 import { EmbeddedSecretSource } from '../../dist/src/server/store/secret-source.js'
+import { replaceRoleAccess, setPersonRole } from '../../dist/src/server/store/role-access.js'
 import { createGhAdapter } from '../../dist/src/server/adapters/gh.js'
 import { createMgAdapter } from '../../dist/src/server/adapters/mg.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
@@ -42,6 +43,23 @@ for (const adapter of adapters) {
     limits: { timeoutMs: 5000 },
   })
 }
+// The access journey's fixture (proposal section 2.3): a local user on a role that gives Vectra production Read/write and lab Read only, in the trial.
+// No role gives the restricted instance, so the person must never see its name.
+if (process.env.ARTIUM_BROWSER_ACCESS_FIXTURE === '1') {
+  const hash = db.prepare("SELECT password_hash FROM users WHERE id = 'synthetic-development-user'").get().password_hash
+  const now = Date.now()
+  for (const name of ['production', 'lab', 'eu-prod', 'restricted']) store.createInstance('vectra-axi', { name, description: '' }, { kind: 'qux', apiVersion: '2.5', origin: 'https://vectra.example.test', auth: 'token', token: `CANARY-vectra-${name}` }, 'synthetic-development-user', now)
+  const id = name => store.findInstance('vectra-axi', name).id
+  db.prepare("UPDATE credentials SET read_only = 0 WHERE tool = 'vectra-axi'").run()
+  db.prepare("UPDATE tools SET enabled = 1, native_settings = ?, raw_api_mode = 'read' WHERE name = 'vectra-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: ['qux.account.note.add'] } }))
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-maya', 'maya.okafor', 'Maya Okafor', ?, 0)").run(hash)
+  db.prepare("INSERT INTO roles (id, name, description) VALUES ('soc-analyst', 'SOC Analyst', 'Investigates detections.'), ('responder', 'Responder', 'Contains incidents.')").run()
+  replaceRoleAccess(db, 'soc-analyst', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi: true, instances: { [id('production')]: 'write', [id('lab')]: 'read' } } }, sshHosts: {} }, null, now)
+  replaceRoleAccess(db, 'responder', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi: true, instances: { [id('production')]: 'write', [id('lab')]: 'write', [id('eu-prod')]: 'read' } } }, sshHosts: {} }, null, now)
+  setPersonRole(db, 'synthetic-maya', { roleId: 'soc-analyst', ruleId: null })
+  setPersonRole(db, 'synthetic-development-user', { roleId: 'responder', ruleId: null })
+  db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
+}
 const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
   credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' } })
 const realNow = Date.now.bind(Date)
@@ -51,6 +69,11 @@ Date.now = () => realNow() + offset
 server.post('/test/clock', async request => {
   offset += request.body.advanceMs
   return { now: Date.now() }
+})
+// Locks a Vectra instance between a preview and its save, so the journey sees the save refused as stale.
+if (process.env.ARTIUM_BROWSER_ACCESS_FIXTURE === '1') server.post('/test/lock-instance', async request => {
+  db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'vectra-axi' AND name = ?").run(request.body.name)
+  return { locked: request.body.name }
 })
 server.post('/test/github-deny', async request => {
   denyGithub = request.body?.denied ?? true

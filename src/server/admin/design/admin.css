@@ -156,7 +156,7 @@ summary::-webkit-details-marker { display: none; }
 .list-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); } .list-row:last-child { border-bottom: 0; }
 .empty-state { text-align: center; padding: 28px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; } .empty-actions { margin-top: 6px; }
 .disclosure > summary { list-style: none; padding: 14px 18px; cursor: pointer; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; position: relative; }
 .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .tbl th, .tbl td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .tbl thead th { font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); background: var(--bg-subtle); white-space: nowrap; }
@@ -241,7 +241,7 @@ dialog::backdrop { background: var(--overlay); } dialog.modal { width: 460px; } 
 .modal-body, .sheet-body { padding: 16px 20px; overflow-y: auto; max-height: calc(90dvh - 130px); }
 .modal-foot, .sheet-foot { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
 dialog.sheet { width: min(520px, 100vw); height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; border-radius: 0; border-right: 0; border-top: 0; border-bottom: 0; }
-dialog.sheet[open] { display: flex; flex-direction: column; } dialog.sheet > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; } dialog.sheet .sheet-body { flex: 1 1 auto; max-height: none; }
+dialog.sheet[open] { display: flex; flex-direction: column; } dialog.sheet > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; } dialog.sheet > form.sheet-actions { flex: 0 0 auto; } dialog.sheet .sheet-body { flex: 1 1 auto; max-height: none; }
 aside.sheet.docked { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); overflow: hidden; }
 .scrim { position: fixed; inset: 0; background: var(--overlay); z-index: 20; }
 .toast-region { position: fixed; bottom: 16px; right: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }

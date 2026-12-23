@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { commandEffectsResponseSchema, createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
 import { ensureShadowRebuild, scheduleShadowRebuild } from './access-migration/rebuild.js'
-import { registerAccessCheck } from './admin/access-check.js'
+import { registerAccessCheck, type AccessCheckContext } from './admin/access-check.js'
 import { registerAdminParityApi } from './admin/parity-api.js'
 import { registerSecretIntake } from './admin/secret-intake.js'
 import { toolManifests } from '../shared/tool-manifests.js'
@@ -94,7 +94,8 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     },
   })
   const { app } = browserShell
-  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
+  const accessCheck: AccessCheckContext = { db, adapters, resolver, ...(options.sshHosts ? { sshHosts: options.sshHosts } : {}), environment }
+  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), accessCheck)
   registerConfirmationGate(browserShell, db)
   const device = registerDevice(browserShell, db, audit)
   sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
@@ -279,7 +280,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
 
   const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials, { ...(options.accessBackup ? { backup: options.accessBackup } : {}), ...(options.accessHoldLimitMs ? { holdLimitMs: options.accessHoldLimitMs } : {}) })
   registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
-  registerAccessCheck(browserShell, authorizeAdmin, { db, adapters, resolver, ...(options.sshHosts ? { sshHosts: options.sshHosts } : {}), environment })
+  registerAccessCheck(browserShell, authorizeAdmin, accessCheck)
   registerSecretIntake(browserShell, db, audit, authorizeAdmin, { credentialProfiles, providerCredentials: options.providerCredentials })
   app.patch('/v1/admin/token-settings', async req => {
     const userId = authorizeAdmin(req), input = parseInput(tokenSettingsPatchSchema, req.body)
@@ -295,7 +296,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
 
   if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution, db, hosts: options.sshHosts, runner, audit, environment })
-  registerOverviewPage(browserShell, db); registerUsersPage(browserShell, db); registerRolesPages(browserShell, db, adapters)
+  registerOverviewPage(browserShell, db); registerUsersPage(browserShell, db, accessCheck); registerRolesPages(browserShell, db, adapters)
   registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters); registerAuditPage(browserShell, db, audit); registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
   app.addHook('onError', toolRunHooks.onError)
