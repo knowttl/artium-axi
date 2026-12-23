@@ -55,7 +55,8 @@ function reviewSheet(dlg: HTMLDialogElement, data: EditorData, confirmDiscardOth
   const toolNames = data.names.tools
   let active: (ReviewRequest & { fingerprint: string | null }) | null = null
   const say = (text: string) => { message.textContent = text; if (text) message.focus() }
-  dlg.addEventListener('close', () => { const opener = active?.opener; active = null; if (opener?.isConnected) opener.focus() })
+  // The close event is a queued task, so a review reopened before it runs is already the active one.
+  dlg.addEventListener('close', () => { if (dlg.open) return; const opener = active?.opener; active = null; if (opener?.isConnected) opener.focus() })
   const show = (req: ReviewRequest, effect: AccessEffectShape | null, stale = false) => {
     const lines = effect?.groups.map(g => effectLines(g, toolNames)) ?? [], gainsWrite = lines.flat().some(l => l.kind === 'gain' && l.write)
     const changes = req.changes
