@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { closeSync, constants, fsyncSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
-import type Database from 'better-sqlite3'
+import Database from 'better-sqlite3'
 import { ArtiumError, type ErrorCode } from '../../shared/errors.js'
 import { cliVersion } from '../../shared/version.js'
 import type { SettingChange } from '../audit/audit.js'
@@ -162,16 +162,18 @@ export class AccessMoves {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-'), file = join(realpathSync(directory), `artium-access-${move === 'trial' ? 'trial-start' : 'finish'}-${stamp}.db`), manifest = `${file}.json`
     try {
       await backupStore(backup.databaseFile, file, backup.keyProvider)
+      // The copy keeps the store's WAL mode, and a read-only open of a WAL file leaves -wal and -shm files beside it. One self-contained file is what the manifest hashes.
+      const single = new Database(file, { fileMustExist: true }); try { single.pragma('journal_mode = DELETE') } finally { single.close() }
       const verified = verifyBackup(file, backup.keyProvider), expected = moveStates[move][0]
       if (verified.access_model !== expected) throw new ArtiumError('BACKUP_FAILED', `The backup holds access model ${verified.access_model}, not ${expected}.`)
       const bytes = readFileSync(file), written: AccessBackup = { file, manifest, sha256: sha256(bytes), bytes: bytes.length, keyId: verified.key_id, accessModel: expected }
       writeFileSync(manifest, `${JSON.stringify({ format: 'artium-access-backup', version: 1, step: move === 'trial' ? 'trial-start' : 'finish', createdAt: new Date().toISOString(), accessModel: expected, file: file.slice(dirname(file).length + 1), sha256: written.sha256, bytes: written.bytes, keyId: written.keyId, serverVersion: cliVersion, imageDigest: this.deps.environment.ARTIUM_AXI_IMAGE_DIGEST ?? null, reportFingerprint: preview.report?.fingerprint ?? null }, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
       return written
     } catch (error) {
-      rmSync(file, { force: true }); rmSync(manifest, { force: true })
+      rmBackup({ file, manifest })
       throw error instanceof ArtiumError && error.code === 'BACKUP_FAILED' ? error : new ArtiumError('BACKUP_FAILED', `The backup before the ${move === 'trial' ? 'trial' : 'finish'} could not be written and verified. Nothing switched.`)
     }
   }
 }
-function rmBackup(backup: AccessBackup) { rmSync(backup.file, { force: true }); rmSync(backup.manifest, { force: true }) }
+function rmBackup(backup: Pick<AccessBackup, 'file' | 'manifest'>) { for (const f of [backup.file, `${backup.file}-wal`, `${backup.file}-shm`, backup.manifest]) rmSync(f, { force: true }) }
 export const moveFailureCode = (e: unknown): ErrorCode => e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR'
