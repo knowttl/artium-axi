@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { encode } from '@toon-format/toon'
 import { commandEffectsResponseSchema, meResponseSchema, toolsResponseSchema, transferSelectionSchema, transferTool, transferWarningFor, type RunSuccess } from '../shared/cli-api.js'
+import { takesInstanceFlag } from '../shared/instance-flag.js'
 import { ArtiumError, errorResponse, errors, isArtiumError } from '../shared/errors.js'
 import { kubernetesHostedRoutes, resolveKubernetesHostedCommand } from '../shared/kubernetes.js'
 import { resolveProxmoxStream } from '../shared/proxmox-commands.js'
@@ -62,7 +63,7 @@ async function main(args: string[]) {
   validateArguments(localArgs[0] === '--help' ? localArgs.slice(1) : localArgs, localArgs[0] === '--help')
   if (managedMode) args = args.slice(1)
   const k8sGroup = args.slice(1).find(a => a !== '--json')
-  if (instance !== undefined && (!isTool(args[0]) || args[0] === 'ssh-axi' || (args[0] === 'proxmox-axi' && args[1] === 'result') || (args[0] === 'kubernetes-axi' && (k8sGroup === 'tunnel' || k8sGroup === 'credential')) || (args[0] === 'shodan-axi' && args[1] === 'radar'))) throw new ArtiumError('INVALID_INPUT', '--instance applies only to tool runs that support named instances.', 'Run the command without --instance.')
+  if (instance !== undefined && (!isTool(args[0]) || !takesInstanceFlag(args[0]) || (args[0] === 'proxmox-axi' && args[1] === 'result') || (args[0] === 'kubernetes-axi' && (k8sGroup === 'tunnel' || k8sGroup === 'credential')) || (args[0] === 'shodan-axi' && args[1] === 'radar'))) throw new ArtiumError('INVALID_INPUT', '--instance applies only to tool runs that support named instances.', 'Run the command without --instance.')
   if (args.length === 1 && ['--version', '-v', '-V'].includes(args[0])) { output('stdout', `${cliVersion}\n`); return }
   const prefixHelp = args[0] === '--help'; if (prefixHelp) args = args.slice(1)
   const command = args[0], createClient = () => new Client(process.env, managed), help = helpCommand(prefixHelp ? [...args, '--help'] : args, prefixHelp)
