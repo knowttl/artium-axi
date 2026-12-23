@@ -8,7 +8,7 @@ import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { answeringFrom, changesAllowed, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
 import { rawApiTargetCall } from '../policy/raw-api.js'
-import { previewLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
+import { prepareLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestWrites, roleWriteRefusal, runAuthorization } from '../runner/run.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -55,9 +55,9 @@ async function commandAnswer({ db, resolver }: AccessCheckContext, adapter: Adap
   if (isRestAdapter(adapter) || adapter.prepareForCaller) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The call is prepared for the person when it runs.')
   if (run.continuation && !run.continuation.help) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The request recorded when it was prepared.')
   const change = requestWrites(adapter, run.args, run.input), command = adapter.classify(run.args, run.input).command
-  const preview = previewLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (preview !== undefined) throw toolLimitRefusal(db, preview)
+  const prepared = prepareLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (prepared !== undefined) throw toolLimitRefusal(db, prepared)
   // The runner gates a change only when the request executes it. Without its confirmation the request previews the change and makes none.
-  if (change && !run.executing && !run.apiCall) return allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote })
+  if (change && !run.executing && !run.apiCall) { const live = toolLimitsDecidedLive[adapter.name]; return live ? depends(live) : allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote }) }
   if (change) {
     const limits = toolLimits(adapter, run.args, run.input, toolSettings(db, adapter.name))
     // The runner leaves the write switch of an adapter with no authorize step to the adapter's prepare step, which the wrapper answers.

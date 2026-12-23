@@ -119,9 +119,11 @@ function readBack(call: ReturnType<typeof ghArguments>) {
   return { operation: route, target: repo ?? 'managed GitHub resource', checkArgs, afterCheck: 'Inspect the affected resource, all relevant pages and GitHub audit evidence. A missing result does not prove failure; never blindly replay the write' }
 }
 
+// A mutation is authorized while it is previewed as well as when it is confirmed.
+const ghLimits = (call: ReturnType<typeof ghArguments>, s: Record<string, unknown>) => { if (call.mutation) authorizeOperation(call.mutation.route, s) }
 export function createGhAdapter(source: SecretSource, tokens = new GithubAppTokenCache()): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'gh-axi', index, credentialProfile: ghProfile, authorizeOperation, parse: ghArguments, rawApi: { commands: ['api'], writes: false }, invalidateCredential: r => tokens.replace(r.id, r.revision ?? 0),
+    name: 'gh-axi', index, credentialProfile: ghProfile, authorizeOperation, prepareLimits: ghLimits, parse: ghArguments, rawApi: { commands: ['api'], writes: false }, invalidateCredential: r => tokens.replace(r.id, r.revision ?? 0),
     sensitiveArguments: args => {
       if (args.length === 1 && ['--version', '-v', '-V'].includes(args[0])) return { flags: sensitiveFlags, positions: [] }
       const { positionals, positionalIndices, routeWords } = parseGhRaw(args), numSel = ['issue', 'pr', 'discussion', 'run', 'workflow', 'project'].includes(positionals[0])
@@ -129,7 +131,7 @@ export function createGhAdapter(source: SecretSource, tokens = new GithubAppToke
     },
     async prepare(call, _args, ref, input): Promise<PreparedCall> {
       if (ref.tool !== 'gh-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      const settings = source.getSettings?.(ref) ?? {}; if (call.mutation) authorizeOperation(call.mutation.route, settings)
+      const settings = source.getSettings?.(ref) ?? {}; ghLimits(call, settings)
       const data = await loadCheckedCredential('gh-axi', source, ref, ghCredentialSchema), host = new URL(data.origin as string).host
       if (data.auth === 'device' && typeof data.accessTokenExpiresAt === 'number' && data.accessTokenExpiresAt <= Date.now()) throw new ArtiumError('CREDENTIAL_EXPIRED')
       const write = call.mutation ? readBack(call) : undefined
