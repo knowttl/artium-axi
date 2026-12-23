@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import btInv from '../../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
 import cpInv from '../../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
@@ -31,10 +32,18 @@ type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown }
 const settle = <T>(fn: () => T): Outcome<T> => { try { return { ok: true, value: fn() } } catch (error) { return { ok: false, error } } }
 const answerOf = (o: Outcome<unknown>) => !o.ok ? `denied:${o.error instanceof ArtiumError ? o.error.code : 'INTERNAL_ERROR'}` : o.value === false ? 'denied' : 'allowed'
 let comparing = false
+/** Which model answers inside `answeringFrom`. */
+export type AnsweringModel = 'old-model' | 'role-model'
+const answering = new AsyncLocalStorage<AnsweringModel>()
+/**
+ * Runs `fn`, including its awaits, with every entry point answering from `model` and nothing compared or recorded.
+ * "Check a call" uses it so a check never writes a mismatch, and so a paused trial can show what the role gives beside what is enforced.
+ */
+export const answeringFrom = <T>(model: AnsweringModel, fn: () => T): T => answering.run(model, fn)
 // A store from before the access model migration has only the old model, which then decides alone.
 const modelOf = (db: Database.Database): AccessModel | 'old-only' => { try { return accessModel(db) } catch (e) { if (e instanceof Error && /no such table: access_settings/.test(e.message)) return 'old-only'; throw e } }
 /** True when the role model decides calls (`trial` and `final`). In `shadow` and `trial-paused` the old code decides on the old tables. */
-export const roleModelDecides = (db: Database.Database): boolean => { if (comparing) return true; const model = modelOf(db); return model === 'trial' || model === 'final' }
+export const roleModelDecides = (db: Database.Database): boolean => { const forced = answering.getStore(); if (forced) return forced === 'role-model'; if (comparing) return true; const model = modelOf(db); return model === 'trial' || model === 'final' }
 // Until the shadow rebuild has caught up with the old records, the role model is stale and any difference would be noise in the comparison log.
 const rebuildCurrent = (db: Database.Database) => { const r = stmt(db, 'SELECT source_revision = rebuilt_revision AS current FROM access_migration_state WHERE id = 1').get() as { current: number } | undefined; return r?.current === 1 }
 function compareInShadow(db: Database.Database, q: AccessQuestion, legacy: Outcome<unknown>, role: () => unknown) {
@@ -52,6 +61,7 @@ function compareInShadow(db: Database.Database, q: AccessQuestion, legacy: Outco
  * Entry points nested in `role` answer from the role model too, and are not compared on their own.
  */
 export function decideAccess<T>(db: Database.Database, q: AccessQuestion, legacy: () => T, role: () => T): T {
+  const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
   if (comparing) return role()
   const model = modelOf(db)
   if (model === 'trial' || model === 'final') return role()
@@ -62,6 +72,7 @@ export function decideAccess<T>(db: Database.Database, q: AccessQuestion, legacy
 }
 /** Like `decideAccess` for a listing, compared item by item. */
 export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestion, 'target'>, legacy: () => T[], role: () => T[], key: (item: T) => string): T[] {
+  const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
   if (comparing) return role()
   const model = modelOf(db)
   if (model === 'trial' || model === 'final') return role()
@@ -166,7 +177,11 @@ export const instanceReadOnly = (db: Database.Database, userId: string, tool: To
 export function checkRawApiPolicy(db: Database.Database, userId: string, adapter: Adapter<unknown>, args: readonly string[], input?: RunnerInput, credentialId?: string, request?: RawApiCall | 'defer-route'): { readWrites: boolean; route: string | null } {
   const call = adapter.classify(args, input), raw = rawApiCommand(adapter, call.command) || rawApiCommand(adapter, args.join(' '))
   if (!adapter.rawApi || !raw || (call.command !== 'unknown' && adapter.rawApi.help(args, input))) return { readWrites: false, route: null }
-  const effect = adapter.rawApi.effect?.(args, input) ?? call.effect, { raw_api_mode: mode, raw_api_routes: stored } = stmt(db, 'SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(adapter.name) as { raw_api_mode: string; raw_api_routes: string | null }
+  return checkRawApiCall(db, userId, adapter, adapter.rawApi.effect?.(args, input) ?? call.effect, !!adapter.openPassthroughs?.includes(call.command), credentialId, request ?? (() => readRawApiCall(adapter, args, input)))
+}
+/** The Raw API steps for one classified raw call: the tool's mode, the role's checkbox and level, and the routes. `open` is whether the call's command is an open passthrough. */
+export function checkRawApiCall(db: Database.Database, userId: string, adapter: Adapter<unknown>, effect: 'read' | 'write', open: boolean, credentialId: string | undefined, request: RawApiCall | 'defer-route' | (() => RawApiCall | undefined)): { readWrites: boolean; route: string | null } {
+  const { raw_api_mode: mode, raw_api_routes: stored } = stmt(db, 'SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(adapter.name) as { raw_api_mode: string; raw_api_routes: string | null }
   if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write', list = rawApiRouteList(stored, effect)
   if (write && credentialId !== undefined) decideAccess(db, { userId, tool: adapter.name, target: credentialId, kind: 'raw-write' }, () => {},
@@ -175,9 +190,9 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
       const a = instanceAccessOf(db, userId, adapter.name, credentialId); if (!a || !rawApiGiven(a) || a.rawApi.level === 'write') return
       if (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock' && accessModel(db) !== 'shadow') throw accessRefusal(a.rawApi.decidedBy)
     })
-  if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
+  if (write && !list.length && !open) throw new ArtiumError('RAW_API_DENIED')
   if (request === 'defer-route') return { readWrites: mode === 'read-writes', route: null }
-  const req = request ?? readRawApiCall(adapter, args, input), route = list.length ? req && matchRawApiRoute(list, write, req) : undefined
+  const req = typeof request === 'function' ? request() : request, route = list.length ? req && matchRawApiRoute(list, write, req) : undefined
   if (list.length && !route) throw new ArtiumError('RAW_API_DENIED')
   return { readWrites: mode === 'read-writes', route: route ?? null }
 }
