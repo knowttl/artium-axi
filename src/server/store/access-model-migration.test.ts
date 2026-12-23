@@ -5,7 +5,7 @@ import { instanceGranted, rawApiGranted } from '../policy/policy.js'
 import { migrate, validateSchema } from './db.js'
 import { accessBackupDirectory, accessModel, readAccessSettings, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole, type RoleAccess } from './role-access.js'
 import { recordAccessMismatch, readAccessMismatches } from './access-mismatches.js'
-import { ACCESS_MODEL_SQL, BASELINE_SCHEMA } from './schema.js'
+import { ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_MODEL_SQL, BASELINE_SCHEMA } from './schema.js'
 
 const oldTables = ['users', 'roles', 'role_rules', 'user_roles', 'role_tools', 'role_tool_instances', 'invitations', 'invitation_roles', 'identities', 'credentials', 'ssh_hosts', 'ssh_grants', 'tools', 'delegation_settings']
 const newColumns: Record<string, string[]> = { users: ['role_id', 'role_rule_id'], roles: ['description', 'needs_review'], role_rules: ['position'], invitations: ['role_id', 'role_names'] }
@@ -62,6 +62,28 @@ test('an upgraded database has exactly the schema of a new one', () => {
     expect(schema(db)).toEqual(schema(fresh))
     expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 45 })
   } finally { fresh.close() }
+})
+
+const schemaOf = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
+const upTo = (version: 42 | 43 | 44 | 45) => (([[43, ACCESS_MODEL_SQL], [44, ACCESS_MIGRATION_SQL], [45, ACCESS_MISMATCHES_SQL]] as const)).filter(([v]) => v <= version).forEach(([v, sql]) => { db.exec(sql); db.prepare('INSERT INTO migrations (version) VALUES (?)').run(v) })
+test.each([[42, [43, 44, 45]], [43, [44, 45]], [44, [45]]] as const)('a valid store at version %i upgrades through the remaining access migrations to the schema of a new one', (version, remaining) => {
+  upTo(version)
+  expect(() => validateSchema(db)).not.toThrow()
+  expect(migrate(db)).toEqual(remaining)
+  expect(() => validateSchema(db)).not.toThrow()
+  const fresh = new Database(':memory:')
+  try { migrate(fresh); expect(schemaOf(db)).toEqual(schemaOf(fresh)) } finally { fresh.close() }
+  expect(migrate(db)).toEqual([])
+})
+
+test('schema validation compares a store at version 44 with the 44 schema', () => {
+  upTo(44); db.exec('DROP VIEW legacy_roles')
+  expect(() => validateSchema(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID' }))
+})
+
+test('schema validation refuses a store that skipped version 44', () => {
+  upTo(43); db.exec(ACCESS_MISMATCHES_SQL); db.exec('INSERT INTO migrations (version) VALUES (45)')
+  expect(() => validateSchema(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID' }))
 })
 
 test('a database already at version 43 upgrades to the mismatch table and keeps its access model rows', () => {
