@@ -33,7 +33,9 @@ export function validateSelections(form: HTMLFormElement): boolean {
   const unmet = requirements(form).find(r => r.unmet)
   if (!unmet) return true
   showError(unmet.error, unmet.scope.dataset.requireMessage ?? '')
-  const first = unmet.boxes[0]; first?.closest('details')?.setAttribute('open', ''); first?.focus()
+  const first = unmet.boxes.find(b => !b.closest('[hidden]'))
+  if (first) { first.closest('details')?.setAttribute('open', ''); first.focus() }
+  else if (unmet.error) { unmet.error.tabIndex = -1; unmet.error.focus() }
   return false
 }
 

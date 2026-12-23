@@ -172,6 +172,24 @@ test('malformed connection-test responses never report success in direct and sav
       const note = await page.eval(() => document.querySelector('[data-test-result]')?.textContent ?? '');
       check(note === 'Saved. Test could not complete. Run Test connection again.', 'Save-and-test reported wrong result for ' + label + ': ' + note);
     }
+
+    await page.wait('fieldset[data-hydration-gate]:not([disabled]) [data-save-and-test]');
+    await page.eval('() => (' + ((savePath, testPath) => {
+      const orig = window.fetch.bind(window);
+      window.fetch = async (url, opts) => {
+        if (url === savePath) return Response.json({ normalizations: [] });
+        if (url === testPath) return Response.json({ error: { code: 'TOOL_FAILED', message: 'Tool failed.', next: 'Check it.' } }, { status: 503 });
+        return orig(url, opts);
+      };
+    }).toString() + ')(...' + JSON.stringify([savePath, testPath]) + ')');
+    await page.fill('form[data-save-tool] [data-profile-field=token]', 'CANARY-validation-token');
+    await page.click('form[data-save-tool] button[type=submit]');
+    await page.wait('#confirmation[open]');
+    await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
+    await page.click('#confirmation button[value=confirmed]');
+    await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
+    const failed = await page.eval(() => ({ sentence: document.querySelector('[data-test-result] [data-message-text]')?.textContent ?? '', detail: document.querySelector('[data-test-result] [data-message-detail]')?.textContent ?? '' }));
+    check(failed.sentence.startsWith('Saved. Test failed.') && !failed.sentence.includes('TOOL_FAILED') && failed.detail.includes('TOOL_FAILED'), 'Save-and-test failure puts the error code in the sentence: ' + JSON.stringify(failed));
   `)
 })
 
@@ -239,6 +257,8 @@ test('malformed and failing certificate retest responses never report success or
       await page.wait('html:not([data-test-reloading]) [data-test-result]:not(:empty)');
       return page.eval(() => ({
         note: document.querySelector('[data-test-result]')?.textContent ?? '',
+        sentence: document.querySelector('[data-test-result] [data-message-text]')?.textContent ?? '',
+        detail: document.querySelector('[data-test-result] [data-message-detail]')?.textContent ?? '',
         body: document.body.innerText,
         consoleCalls: JSON.parse(sessionStorage.getItem('__canaryConsole') || '[]'),
         storage: JSON.stringify(Object.entries(sessionStorage)),
@@ -256,6 +276,7 @@ test('malformed and failing certificate retest responses never report success or
       check(outcome.consoleCalls.length === 0, 'Retest ' + mode + ' wrote to console: ' + JSON.stringify(outcome.consoleCalls));
       check(!outcome.note.includes('CANARY-retest') && !outcome.body.includes('CANARY-retest') && !outcome.storage.includes('CANARY-retest'),
         'Retest ' + mode + ' leaked canary: ' + JSON.stringify(outcome));
+      if (mode === 'error') check(outcome.sentence.startsWith('Connection test:') && !outcome.sentence.includes('TOOL_FAILED') && outcome.detail.includes('TOOL_FAILED'), 'Retest failure puts the error code in the sentence: ' + JSON.stringify(outcome));
     }
   `)
 })

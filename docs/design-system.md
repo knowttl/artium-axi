@@ -377,11 +377,13 @@ For a launcher inside a menu, focus returns to the menu summary.
 There are two ways to change something.
 A switch applies at once, after one confirmation when the change is risky.
 Everything else is edited in place in a `trackedForm` and saved with its sticky save bar, which appears only when something changed and shows "N unsaved changes", Discard and Save.
+While the save bar shows, the page reserves scroll padding below it, so a focused control is never hidden underneath it (WCAG 2.2, 2.4.11).
 `trackedForm` and `subrequest` reject a switch at type level, because `html` marks any markup containing an `asSwitch` control, and they throw at render time for a switch the types cannot see.
 Save is never enabled when nothing changed, including Save in an edit sheet that sets `trackChanges`.
 Leaving a page with unsaved changes through a link asks "Leave without saving?" with "Keep editing" and "Discard changes", and other navigation uses the browser's own prompt.
 Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
 A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
+When an earlier part of a save succeeded and a later part failed or was cancelled, the message starts with "Some changes were saved." and offers Reload latest.
 
 **Tables.**
 The pager is hidden when the whole list fits on one page.

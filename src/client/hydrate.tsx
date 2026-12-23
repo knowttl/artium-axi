@@ -14,7 +14,8 @@ const $ = <T extends Element = HTMLElement>(r: ParentNode, s: string) => r.query
 const $$ = <T extends Element = HTMLElement>(r: ParentNode, s: string) => Array.from(r.querySelectorAll<T>(s))
 const fmtTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const span = (attr: string, text: string) => { const el = Object.assign(document.createElement('span'), { textContent: text }); el.setAttribute(attr, ''); return el }
-const errorDetail = (code: string) => Object.assign(span('data-message-detail', `Error code: ${code}`), { className: 'message-detail' })
+const detailLine = (text: string) => Object.assign(span('data-message-detail', text), { className: 'message-detail' })
+const errorDetail = (code: string) => detailLine(`Error code: ${code}`)
 const mkBtn = (cls: string, text: string, fn: () => void, aria?: string) => {
   const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: text })
   if (aria) b.setAttribute('aria-label', aria)
@@ -308,8 +309,9 @@ function initOperationPicker(rootEl: HTMLElement) {
   rootEl.addEventListener('click', e => {
     const b = (e.target as Element | null)?.closest<HTMLButtonElement>('[data-ops-select]'); if (!b) return
     const on = b.dataset.opsSelect === 'all'
-    for (const l of $$(b.closest('[data-ops-group]') ?? rootEl, '[data-op]:not([hidden])')) { const box = $<HTMLInputElement>(l, 'input[name=operations]'); if (box) box.checked = on }
-    apply(false)
+    const boxes = $$(b.closest('[data-ops-group]') ?? rootEl, '[data-op]:not([hidden]) input[name=operations]').filter((box): box is HTMLInputElement => box instanceof HTMLInputElement && box.checked !== on)
+    for (const box of boxes) box.checked = on
+    boxes.at(-1)?.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
 
@@ -359,7 +361,7 @@ function initTestOutcomes(rootEl: HTMLElement) {
   const noteEl = $(rootEl, '[data-test-result]'), outEl = $(rootEl, '[data-instance-outcomes]')
   const outcomes = outEl?.dataset.instanceOutcomes ? JSON.parse(outEl.dataset.instanceOutcomes) as { ok: Status, error: Status } : null
   const apply = (o: TestOutcome) => {
-    if (noteEl) noteEl.textContent = o.message
+    if (noteEl) { noteEl.replaceChildren(); if (o.message) noteEl.append(span('data-message-text', o.message)); if (o.detail) noteEl.append(detailLine(o.detail)) }
     const h = o.health; if (!h) return
     const ok = h.status === 'ok', code = h.errorCode
     if (outcomes) { const s = outcomes[ok ? 'ok' : 'error'], el = $(rootEl, '[data-tool-state]'); if (el) el.innerHTML = `<span class="badge badge-${badgeVariants[s.tone]}">${esc(s.word)}</span>` }
@@ -385,8 +387,8 @@ function initTestOutcomes(rootEl: HTMLElement) {
   const saved = sessionStorage.getItem(testOutcomeKey())
   if (saved) {
     sessionStorage.removeItem(testOutcomeKey())
-    const p = JSON.parse(saved) as { diagnosticVersion?: number, message: string, health?: TestOutcome['health'], summary?: string }
-    apply({ message: p.diagnosticVersion === 1 ? p.message : 'Details unavailable. Run Test connection again.', health: p.health, summary: p.summary })
+    const p = JSON.parse(saved) as { diagnosticVersion?: number, message: string, detail?: string, health?: TestOutcome['health'], summary?: string }
+    apply(p.diagnosticVersion === 1 ? { message: p.message, detail: p.detail, health: p.health, summary: p.summary } : { message: 'Details unavailable. Run Test connection again.', health: p.health, summary: p.summary })
   }
   return apply
 }

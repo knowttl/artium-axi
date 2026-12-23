@@ -226,9 +226,9 @@ export function trackedForm<C extends HtmlPart>(p: TrackedFormProps<C>): RawHtml
 }
 
 /** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
-export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, children: C & NoSwitch<C> }): RawHtml {
+export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, tool: string, children: C & NoSwitch<C> }): RawHtml {
   if (!confirmationRouteFor(o.method, o.action)) throw new Error(`${o.method} ${o.action} is not a confirmed route`)
-  return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-method': o.method, 'data-action': o.action, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
+  return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-method': o.method, 'data-action': o.action, 'data-tool': o.tool, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
 }
 
 export const revisionInput = (value: number) => hid('expectedRevision', value, 'number')

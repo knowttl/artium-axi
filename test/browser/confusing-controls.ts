@@ -130,6 +130,21 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     check(await page.eval(() => { const box = document.querySelector('form[action$="/write-access"] input[name=enabled]'); return box.type === 'checkbox' && box.getAttribute('role') === null; }), 'Allow writes is still a switch inside a form with Save');
     const hint = () => page.eval(() => document.getElementById(document.querySelector('form[action$="/write-access"] input[name=enabled]').getAttribute('aria-describedby'))?.textContent.trim() ?? '');
     check((await hint()).startsWith('Off.'), 'Initial Allow writes text: ' + await hint());
+    const opCount = await page.eval(() => document.querySelectorAll('form[action$="/write-access"] input[type=checkbox][name=operations]').length);
+    const picked = () => page.eval(() => document.querySelector('[data-ops-selected]').textContent.trim());
+    check(opCount > 1 && await picked() === '0', 'The fixture needs several unselected operations: ' + opCount);
+    await page.click('button[aria-label="Select all shown operations"]');
+    await settle();
+    check((await saveBar())?.text.startsWith(opCount + ' unsaved changes') && await picked() === String(opCount), 'Select all is not tracked: ' + JSON.stringify(await saveBar()));
+    check(await page.eval(() => document.querySelector('form[action$="/write-access"] [data-dirty-submit]').getAttribute('aria-disabled') !== 'true'), 'Save stays disabled after Select all');
+    await page.click('nav[aria-label=Administration] a[href="/admin/users"]');
+    await settle();
+    check((await openDialog())?.title === 'Leave without saving?', 'No leave prompt after Select all');
+    await clickText('dialog[open] button', 'Keep editing');
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+    await settle();
+    check(await saveBar() === null && await picked() === '0', 'Discard did not undo Select all');
+
     await page.click(allow);
     await settle();
     check((await hint()).startsWith('On.'), 'Allow writes text does not follow the control: ' + await hint());
@@ -140,9 +155,18 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     const error = await page.eval(() => { const e = [...document.querySelectorAll('[data-field-error]')].find(e => e.textContent.trim() && !e.hidden); return e && { text: e.textContent.trim(), near: Boolean(e.closest('section')?.querySelector('input[name=operations]')) }; });
     check(error && error.near && /operation/i.test(error.text) && !/[A-Z]{3,}_[A-Z]/.test(error.text), 'No plain validation next to the operations: ' + JSON.stringify(error));
 
+    const fieldError = () => page.eval(() => [...document.querySelectorAll('[data-field-error]')].some(e => e.textContent.trim() && !e.hidden));
+    await page.click('button[aria-label="Select all shown operations"]');
+    await settle();
+    check(!await fieldError(), 'Validation message stays after Select all');
+    check((await saveBar())?.text.startsWith((opCount + 1) + ' unsaved changes') && await picked() === String(opCount), 'Select all after a validation error is miscounted: ' + JSON.stringify(await saveBar()));
+    await page.click('button[aria-label="Clear all shown operations"]');
+    await settle();
+    check((await saveBar())?.text.startsWith('1 unsaved change') && await picked() === '0', 'Clear all is not tracked: ' + JSON.stringify(await saveBar()));
+
     await page.eval(() => document.querySelector('input[name=operations]').click());
     await settle();
-    check(await page.eval(() => ![...document.querySelectorAll('[data-field-error]')].some(e => e.textContent.trim() && !e.hidden)), 'Validation message stays after fixing the field');
+    check(!await fieldError(), 'Validation message stays after fixing the field');
     await page.eval(() => { document.querySelector('form[action$="/write-access"] input[name=expectedRevision]').value = '999'; });
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
     await page.wait('#confirmation[open]');
@@ -163,6 +187,12 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     await page.wait('form[action$="/write-access"] input[name=enabled][checked]');
     const after = await page.eval(() => ({ hint: document.getElementById(document.querySelector('form[action$="/write-access"] input[name=enabled]').getAttribute('aria-describedby')).textContent.trim(), tab: [...document.querySelectorAll('nav.tabs a')].find(a => a.textContent.includes('Write permissions')).textContent.trim() }));
     check(after.hint.startsWith('On.') && after.tab === 'Write permissions 1 on', 'Saved state disagrees: ' + JSON.stringify(after));
+
+    await hydrated();
+    await page.click('button[aria-label="Clear all shown operations"]');
+    await settle();
+    check((await saveBar())?.text.startsWith('1 unsaved change') && await picked() === '0', 'Clear all as the only edit is not tracked: ' + JSON.stringify(await saveBar()));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
   `)
 })
 
@@ -242,5 +272,101 @@ test('WCAG 3.3.8: password fields accept paste and password managers', () => {
       return { signIn: signIn && [signIn.type, signIn.getAttribute('autocomplete'), signIn.hasAttribute('onpaste'), signIn.readOnly], reauth: [reauth.type, reauth.getAttribute('autocomplete'), event.defaultPrevented, reauth.readOnly] };
     });
     check(JSON.stringify(result) === JSON.stringify({ signIn: ['password', 'current-password', false, false], reauth: ['password', 'current-password', false, false] }), 'Password fields block paste or password managers: ' + JSON.stringify(result));
+  `)
+})
+
+test('WCAG 2.4.11: the save bar never covers the focused control', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=writes');
+    await hydrated();
+    await page.eval(() => { for (const d of document.querySelectorAll('[data-ops-group]')) d.open = true; });
+    await page.eval(() => document.querySelector('form[action$="/write-access"] input[name=enabled]').click());
+    await settle();
+    check(await saveBar(), 'No save bar after a change');
+    const placed = await page.eval(() => {
+      const boxes = [...document.querySelectorAll('form[action$="/write-access"] input[type=checkbox][name=operations]')].filter(b => b.getClientRects().length);
+      const k = boxes.findIndex((b, i) => i > 0 && i >= boxes.length / 2 && b.closest('[data-ops-group]') === boxes[i - 1].closest('[data-ops-group]'));
+      if (k < 0) return null;
+      const target = boxes[k].closest('label') ?? boxes[k];
+      window.scrollBy(0, target.getBoundingClientRect().bottom - (innerHeight - 24));
+      boxes[k - 1].focus({ preventScroll: true });
+      boxes[k].dataset.focusTarget = '';
+      const bar = document.querySelector('[role=region][aria-label="Unsaved changes"]:not([hidden])').getBoundingClientRect();
+      return { underBar: target.getBoundingClientRect().bottom > bar.top };
+    });
+    check(placed?.underBar, 'The test could not place a control under the save bar: ' + JSON.stringify(placed));
+    await page.press('Tab');
+    await settle();
+    const result = await page.eval(() => {
+      const focused = document.activeElement, target = (focused.closest('label') ?? focused).getBoundingClientRect();
+      const bar = document.querySelector('[role=region][aria-label="Unsaved changes"]:not([hidden])').getBoundingClientRect();
+      return { moved: focused.hasAttribute('data-focus-target'), targetBottom: target.bottom, barTop: bar.top };
+    });
+    check(result.moved && result.targetBottom <= result.barTop, 'The save bar covers the focused control: ' + JSON.stringify(result));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+  `)
+})
+
+test('a role save that stops after an earlier part saved says so and offers Reload latest', () => {
+  const failures = { network: 'return Promise.reject(new TypeError("Failed to fetch"))', reauth: 'return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })' }
+  for (const [kind, failure] of Object.entries(failures)) {
+    browser(`${helpers}
+      await page.open(base + '/admin/roles/synthetic-role');
+      await hydrated();
+      await page.eval(() => {
+        const action = document.querySelector('input[name=tools]').form.getAttribute('action'), orig = window.fetch.bind(window);
+        window.fetch = async (url, opts) => { if (url === action && opts?.method === 'PUT') { ${failure} } return orig(url, opts); };
+      });
+      await page.click('input[aria-label="Allow Raw API for Vectra"]');
+      await page.click('input[name=tools][value="az-axi"]');
+      await settle();
+      await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+      await page.wait('#confirmation[open]');
+      await page.click('#confirmation [data-confirm-button]');
+      ${kind === 'reauth' ? "await page.wait('#reauth-dialog[open]'); await page.click('[data-reauth-cancel]');" : ''}
+      await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
+      const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest') }; });
+      check(message.text.startsWith('Some changes were saved.') && message.reload, '${kind} after a saved part is not reported as a partial save: ' + JSON.stringify(message));
+    `)
+  }
+})
+
+test('a role save skips the Raw API part of a tool the same save removes', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/roles/synthetic-role');
+    await hydrated();
+    await page.eval(() => {
+      sessionStorage.setItem('__requests', '[]');
+      const orig = window.fetch.bind(window);
+      window.fetch = async (url, opts) => { sessionStorage.setItem('__requests', JSON.stringify([...JSON.parse(sessionStorage.getItem('__requests')), (opts?.method ?? 'GET') + ' ' + url])); return orig(url, opts); };
+    });
+    await page.click('input[aria-label="Allow Raw API for Vectra"]');
+    await page.click('input[name=tools][value="vectra-axi"]');
+    await settle();
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('input[name=tools][value="vectra-axi"]:not([checked])');
+    const requests = await page.eval(() => JSON.parse(sessionStorage.getItem('__requests')));
+    check(requests.some(r => /^PUT .*\\/tools$/.test(r)) && !requests.some(r => r.includes('/raw-api')), 'Wrong requests for a removed tool: ' + JSON.stringify(requests));
+    check(await page.eval(() => !document.querySelector('input[aria-label="Allow Raw API for Vectra"]')), 'The removed tool still offers Raw API');
+  `)
+})
+
+test('a selection error focuses the first operation the filter still shows', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=writes');
+    await hydrated();
+    check(await page.eval(() => document.querySelector('form[action$="/write-access"] input[name=enabled]').checked), 'This test expects writes saved on by the O6 test');
+    await page.click('button[aria-label="Clear all shown operations"]');
+    const last = await page.eval(() => [...document.querySelectorAll('[data-op]')].at(-1).dataset.opSearch);
+    await page.fill('input[name=q]', last);
+    await settle();
+    check(await page.eval(() => document.querySelector('[data-op]').hidden), 'The filter still shows the first operation');
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    await settle();
+    const focused = await page.eval(() => { const el = document.activeElement; return { name: el.name, visible: Boolean(el.getClientRects().length) && !el.closest('[hidden]') }; });
+    check(focused.name === 'operations' && focused.visible, 'Focus did not move to a shown operation: ' + JSON.stringify(focused));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
   `)
 })

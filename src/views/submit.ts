@@ -11,7 +11,7 @@ export const testOutcomeKey = () => 'credential-test:' + location.pathname
 
 export interface ConfirmationRequest { title: string, consequence: string, action: string, typedName: string, resolve: (typedName: string | null) => void }
 export interface TestHealth { status: string, checkedAt: number | null, errorCode: string | null, diagnostic?: unknown }
-export interface TestOutcome { message: string, health?: TestHealth, summary?: string }
+export interface TestOutcome { message: string, detail?: string, health?: TestHealth, summary?: string }
 export type Report = (text: string, reload?: boolean, code?: string) => void
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 type Body = Record<string, unknown>
@@ -58,7 +58,8 @@ async function retestConnection(url: string, csrf: unknown): Promise<TestOutcome
   }
   if (res.ok) { const health = readSuccessfulTestHealth(result); return health ? { message: 'Connected', health } : { message: `Connection test: response did not match the connection-test format.${st} Check server and client version compatibility. Run Test connection again.` } }
   const raw = result?.error?.code, code = typeof raw === 'string' && Object.hasOwn(errors, raw) ? raw as keyof typeof errors : undefined, d = structuredDiagnostic(result?.error?.diagnostic, 'structured')
-  return { message: `Connection test:${st}` + (code ? ` ${errors[code].message} (${code}).` : ' Server error code unavailable.') + (d?.stage ? ` Failed step: ${d.stage}.` : '') + (d?.toolCode ? ` Code: ${d.toolCode}.` : '') + (d?.transportCode ? ` Transport: ${d.transportCode}.` : '') + (d?.providerCode ? ` Provider: ${d.providerCode}.` : '') + (d?.upstreamStatus === undefined ? '' : ` Upstream HTTP ${d.upstreamStatus}.`) + (d?.trust ? ` Certificate trust: ${d.trust}.` : '') + ' Run Test connection again.' }
+  const detail = [code && `Error code: ${code}.`, d?.toolCode && `Code: ${d.toolCode}.`, d?.transportCode && `Transport: ${d.transportCode}.`, d?.providerCode && `Provider: ${d.providerCode}.`].filter(Boolean).join(' ')
+  return { message: `Connection test:${st}` + (code ? ` ${errors[code].message}` : ' Server error code unavailable.') + (d?.stage ? ` Failed step: ${d.stage}.` : '') + (d?.upstreamStatus === undefined ? '' : ` Upstream HTTP ${d.upstreamStatus}.`) + (d?.trust ? ` Certificate trust: ${d.trust}.` : '') + ' Run Test connection again.', detail: detail || undefined }
 }
 
 async function deliver(action: string, method: string, body: Body): Promise<Response | null> {
@@ -81,21 +82,29 @@ const partValue = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElemen
   el.dataset.type === 'boolean' && el instanceof HTMLInputElement ? el.checked : el.dataset.type === 'number' ? Number(el.value) : el.value
 
 // Each changed part is saved through its own route before the form's own route, threading the record revision between calls.
+// A part tied to a tool the same save removes is skipped, because removing the grant also drops that access.
 async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], main: { action: string, method: string, body: Body }, report: Report) {
   const changed = changedControls(form)
-  const steps = parts.filter(p => changed.some(c => p.contains(c))).map(p => ({
+  const removed = (p: HTMLFieldSetElement) => p.dataset.tool !== undefined && form.querySelector<HTMLInputElement>(`input[name=tools][value="${CSS.escape(p.dataset.tool)}"]`)?.checked === false
+  const steps = parts.filter(p => changed.some(c => p.contains(c)) && !removed(p)).map(p => ({
     action: p.dataset.action!, method: p.dataset.method!,
     body: { ...Object.fromEntries(Array.from(p.querySelectorAll<Control>('[name]'), el => [el.name, partValue(el)])), _confirm: p.dataset.confirmToken } as Body,
   }))
   if (changed.some(c => !parts.some(p => p.contains(c)))) steps.push(main)
   let revision = main.body.expectedRevision, saved = 0
+  const partlySaved = 'Some changes were saved. '
   for (const step of steps) {
     const body = { ...step.body, _csrf: main.body._csrf, expectedRevision: revision }
-    const response = await deliver(step.action, step.method, body)
-    if (!response) return
-    if (response.redirected) return location.assign(response.url)
-    if (!response.ok) return await reportFailure(response, report, saved ? 'Some changes were saved. ' : '')
-    revision = (await response.json() as { revision?: number }).revision ?? revision; saved++
+    try {
+      const response = await deliver(step.action, step.method, body)
+      if (!response) return saved ? report(`${partlySaved}The rest were not saved because the confirmation was cancelled. Reload latest to see what was saved.`, true) : undefined
+      if (response.redirected) return location.assign(response.url)
+      if (!response.ok) return await reportFailure(response, report, saved ? partlySaved : '')
+      revision = (await response.json() as { revision?: number }).revision ?? revision; saved++
+    } catch (e) {
+      if (!saved) throw e
+      return report(`${partlySaved}The rest could not be sent. Reload latest to see what was saved.`, true)
+    }
   }
   sessionStorage.setItem(successKey, 'Changes saved.')
   location.reload()
@@ -164,9 +173,9 @@ export async function submitForm(req: SubmitRequest) {
       const tested = testUrl ? await fetch(testUrl, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ _csrf: body._csrf }) }).catch(() => undefined) : undefined
       if (tested?.redirected) return location.assign(tested.url)
       const res = tested ? await readTestResponse(tested).catch(() => undefined) : undefined
-      let message = !testUrl ? 'Saved.' : !res ? 'Saved. Test could not complete. Run Test connection again.' : res.error ? `Saved. Test failed. ${res.error.message} ${res.error.next} (${res.error.code})` : 'Saved. Test passed.'
+      let message = !testUrl ? 'Saved.' : !res ? 'Saved. Test could not complete. Run Test connection again.' : res.error ? `Saved. Test failed. ${res.error.message} ${res.error.next}` : 'Saved. Test passed.'
       for (const { field, reason } of normalizations) message += ` ${field}: ${reason}.`
-      storeTestOutcome({ message, health: res?.health, summary: res?.error ? `${res.error.message} ${res.error.next}` : '' })
+      storeTestOutcome({ message, detail: res?.error && `Error code: ${res.error.code}.`, health: res?.health, summary: res?.error ? `${res.error.message} ${res.error.next}` : '' })
       return location.reload()
     }
     if (claimLink) {
