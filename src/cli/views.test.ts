@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { toolManifests } from '../shared/tool-manifests.js'
-import { toolsView, toolView } from './views.js'
+import { takesInstanceFlag } from '../shared/instance-flag.js'
+import { instanceAdvice, toolsView, toolView } from './views.js'
 
 const instances = [
   { name: 'lab', status: 'ok' as const, readOnly: false, description: 'Lab tenant, safe for tests.' },
@@ -43,8 +44,16 @@ test('delegated tool detail includes the instance block and neutral example', ()
 test('tools show renders the full-session detail for every tool in the manifest list', () => {
   for (const name of Object.keys(toolManifests) as (keyof typeof toolManifests)[]) {
     const view = toolView({ name, status: 'ok', version: toolManifests[name].version, instances: [] })
-    const selector = name === 'ssh-axi' || name === 'rest-axi' ? '' : '--instance <name> '
+    const selector = takesInstanceFlag(name) ? '--instance <name> ' : ''
     expect(view, name).toContain(`\nexample: artium-axi ${selector}${name} `)
     expect(view, name).toMatch(/\nupstreamHelp: ".+"\n$/s)
   }
+})
+
+test('delegated tool detail and instance advice offer --instance only for tools that take it', () => {
+  const tool = (name: keyof typeof toolManifests) => ({ name, status: 'ok' as const, version: toolManifests[name].version, instances, commands: ['list'] })
+  for (const name of ['rest-axi', 'ssh-axi', 'gitea-axi'] as const) expect(toolView(tool(name)), name).toContain(`\nexample: artium-axi ${takesInstanceFlag(name) ? '--instance <name> ' : ''}${name} ...\n`)
+  expect(toolView(tool('rest-axi'))).not.toContain('--instance')
+  expect(instanceAdvice([tool('rest-axi')])).toBeUndefined()
+  expect(instanceAdvice([tool('rest-axi'), tool('gitea-axi')])).toMatch(/^gitea-axi has several instances\..*artium-axi --instance <name> <tool>/)
 })
