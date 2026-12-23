@@ -73,6 +73,7 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | INSTANCE_NOT_FOUND | artium-axi | 404 | 1 | The tool has no instance with that name. | Name an existing instance of the tool. |
 | INSTANCE_DISABLED | artium-axi | 403 | 1 | The instance is disabled. | Name another instance, or ask the administrator to enable it. |
 | TOOL_NOT_GRANTED | artium-axi | 403 | 1 | The user has no role granting this tool. | Ask the administrator to assign a role granting the tool. |
+| READ_ONLY_ACCESS | artium-axi | 403 | 1 | Your role gives Read only on this instance. | Ask an administrator for Read/write on this instance through your role. |
 | RAW_API_DENIED | artium-axi | 403 | 1 | Raw API access is not permitted for this tool, method or role. | Use a named command, or ask the administrator to enable Raw API for the tool and grant it to a role. |
 | MASTER_KEY_INVALID | artium-axi | 503 | 1 | The master key is missing or invalid. | Supply a 32-byte master key file or a base64 master key. |
 | CREDENTIAL_INVALID | artium-axi | 503 | 1 | The stored credential is invalid. | Ask an administrator to check the named field, matching master key and credential JSON, then save and test again. |
