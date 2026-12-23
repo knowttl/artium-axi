@@ -275,17 +275,24 @@ test('the filter row fits 390px on every list in both themes', () => {
   }
 })
 
-test('a check sent while the page reloads runs once on the new page, a started one is never repeated, and any other error fails at once', () => {
+test('a check sent while the page reloads runs on the new page, a started or unprovable one is never repeated, and any other error fails at once', () => {
   browser(`
     await page.open(base + '/admin/tools/vectra-axi');
-    await page.eval(() => { setTimeout(() => location.reload(), 200); });
-    const until = Date.now() + 1500;
-    while (Date.now() < until) check(typeof await page.eval(() => document.title) === 'string', 'A read during the reload failed');
-    await page.eval(() => { sessionStorage.setItem('runs', '0'); setTimeout(() => location.reload(), 300); });
-    const replayed = await page.eval(() => { sessionStorage.setItem('runs', String(Number(sessionStorage.getItem('runs')) + 1)); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
-    check(replayed.startsWith('The page navigated while a check ran'), 'A check that started before the reload was not refused: ' + replayed);
-    check(await page.eval(() => sessionStorage.getItem('runs')) === '1', 'A check that started before the reload ran again');
-    const started = Date.now(), thrown = await page.eval(() => { sessionStorage.setItem('runs', String(Number(sessionStorage.getItem('runs')) + 1)); throw new Error('synthetic failure'); }).then(() => '', e => e.message);
-    check(thrown.includes('synthetic failure') && Date.now() - started < 1000 && await page.eval(() => sessionStorage.getItem('runs')) === '2', 'Another error was retried: ' + thrown);
+    const first = await page.eval(() => { setTimeout(() => location.reload(), 200); return performance.timeOrigin; });
+    let reloaded = false;
+    for (const until = Date.now() + 5000; !reloaded && Date.now() < until;) reloaded = await page.eval(() => performance.timeOrigin) !== first;
+    check(reloaded, 'The page never reloaded, so nothing was checked');
+    const refused = message => message.startsWith('The page navigated while a check ran') && message.includes('Execution context was destroyed');
+    await page.eval(() => { localStorage.setItem('runs', '0'); setTimeout(() => location.reload(), 300); });
+    const started = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    check(refused(started), 'A check that started before the reload was not refused: ' + started);
+    check(await page.eval(() => localStorage.getItem('runs')) === '1', 'A check that started before the reload ran again');
+    const cleared = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); sessionStorage.clear(); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    check(refused(cleared), 'A check whose mark was cleared was not refused: ' + cleared);
+    check(await page.eval(() => localStorage.getItem('runs')) === '2', 'A check whose mark was cleared ran again');
+    const at = Date.now(), thrown = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); throw new Error('synthetic failure'); }).then(() => '', e => e.message);
+    check(thrown.includes('synthetic failure') && !thrown.startsWith('The page navigated') && Date.now() - at < 1000 && await page.eval(() => localStorage.getItem('runs')) === '3', 'Another error was retried: ' + thrown);
+    check(await page.eval('function () { return 7 }()') === 7 && await page.eval('[1, 2].length // a trailing comment') === 2 && await page.eval('() => 5') === 5, 'An IIFE, a commented expression or a function string was wrapped wrongly');
+    await page.eval(() => localStorage.removeItem('runs'));
   `)
 })
