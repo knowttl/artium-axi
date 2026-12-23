@@ -28,6 +28,11 @@ export interface Adapter<Credential> {
   rawApi?: { commands: readonly string[], writes: boolean, help(args: readonly string[], input?: RunnerInput): boolean, effect?(args: readonly string[], input?: RunnerInput): 'read' | 'write', pathPrefix?(reference: CredentialReference): Promise<string> }
   openPassthroughs?: readonly string[]; requiresRoleWriteGrant?: boolean
   classify(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }
+  /**
+   * The Safety limit checks this adapter's prepare makes from the tool's settings beyond the runner's own, including on a request that only previews.
+   * Prepare calls it, and Check a call calls it without preparing, so the two cannot drift.
+   */
+  prepareLimits?(args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): void
   argumentDependentCommands: readonly string[] | 'all'
   sendsCallerData: readonly string[]
   executesWrite?(args: readonly string[], input?: RunnerInput): boolean; nestedOperations?(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }[]

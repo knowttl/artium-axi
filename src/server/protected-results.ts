@@ -3,7 +3,8 @@ import { ArtiumError } from '../shared/errors.js'
 import type { CredentialReference } from './store/credential-store.js'
 import { protectedResultLimits } from './config.js'
 
-export interface ResultScope { userId: string, credential: CredentialReference, operation: string, familyId?: string, familyOnly?: boolean, delegated?: boolean, trustRevision?: string }
+/** `change` is set when a change produced the result, which then needs Read/write on the instance when it is collected. */
+export interface ResultScope { userId: string, credential: CredentialReference, operation: string, familyId?: string, familyOnly?: boolean, delegated?: boolean, trustRevision?: string, change?: boolean }
 type ResultOwner = Pick<ResultScope, 'userId' | 'operation' | 'familyId' | 'familyOnly'> & { tool: CredentialReference['tool'] }
 
 export class ProtectedResults {
@@ -46,6 +47,7 @@ export class ProtectedResults {
   }
 
   credential(id: string, owner: ResultOwner): CredentialReference { return { ...this.owned(id, owner).scope.credential } }
+  madeByChange(id: string, owner: ResultOwner): boolean { return this.owned(id, owner).scope.change === true }
 
   take(id: string, scope: ResultScope, beforeTake?: () => void): Buffer {
     const e = this.owned(id, { ...scope, tool: scope.credential.tool })

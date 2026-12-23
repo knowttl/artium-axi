@@ -1,0 +1,77 @@
+import type Database from 'better-sqlite3'
+import { toolAllowsWrites } from '../../shared/api.js'
+import { ArtiumError } from '../../shared/errors.js'
+import type { Adapter } from '../adapters/types.js'
+import type { RunnerInput } from '../runner/input.js'
+import type { ToolName } from '../store/credential-store.js'
+import { roleModelDecides, toolLimitError } from './policy.js'
+
+/**
+ * Adapters whose Safety limits are only partly decided from the request and the tool settings.
+ * The rest is decided while the call is prepared or runs, so "Check a call" answers "Depends on the request" with this text.
+ */
+export const toolLimitsDecidedLive: Partial<Record<ToolName, string>> = {
+  'awx-axi': 'Deletes, bulk host operations and security administration also need a matching successful dry-run of the same request.',
+  'az-axi': "The instance's own Allow writes setting, which is read when the call is prepared.",
+  'ado-axi': "The instance's own Allow writes setting, which is read when the call is prepared.",
+  'kubernetes-axi': 'A confirmed prepared request runs the command recorded when it was prepared.',
+  'proxmox-axi': 'Operations nested in the request body are checked against the allow-list when the call is prepared.',
+  'rest-axi': "The instance's allow and deny path patterns.",
+}
+
+export interface ToolLimitOperation { command: string; effect: 'read' | 'write'; refusal?: unknown }
+export interface ToolLimitAnswer {
+  /** Whether the exact request is a change: its command or a nested operation writes, outside the tool's open passthroughs. */
+  change: boolean
+  /** The request's own command. `refusal` is set when it writes and the tool's Safety limits refuse it. */
+  command: ToolLimitOperation & { open: boolean }
+  /** Nested operations that are changes, each with its refusal. */
+  nested: readonly ToolLimitOperation[]
+  /** The first refusal, the request's own command before nested operations. Undefined when the limits allow the request. */
+  refusal?: unknown
+  /** Set when part of the limit is decided only while the call is prepared or runs. */
+  dependsOn?: string
+}
+
+const refusalOf = (check: () => void): unknown => { try { check() } catch (e) { return e } return undefined }
+
+/**
+ * The tool-limit wrapper: whether an exact request is a change and whether the tool's Safety limits allow it, without side effects.
+ * It runs the adapter's own classify and authorize steps and reports their answer, so adapters that enforce their write switch themselves keep doing so.
+ * An adapter with no authorize step is answered from the tool's write switch. Raw API calls are limited by `checkRawApiPolicy`, not here.
+ * Errors from classification, which means invalid input, are thrown.
+ */
+/** The refusal of the Safety limit checks the adapter's prepare makes for this request, or undefined when they allow it. */
+export function prepareLimitRefusal(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): unknown {
+  return adapter.prepareLimits ? refusalOf(() => adapter.prepareLimits!(args, input, settings)) : undefined
+}
+
+export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): ToolLimitAnswer {
+  const cls = adapter.classify(args, input), open = (command: string) => !!adapter.openPassthroughs?.includes(command)
+  const authorize = (command: string, withRequest: boolean) => () => {
+    if (adapter.authorizeOperation) { if (withRequest) adapter.authorizeOperation(command, settings, args, input); else adapter.authorizeOperation(command, settings) }
+    else if (!toolAllowsWrites(adapter.name, settings)) throw toolLimitError()
+  }
+  const command = { ...cls, open: open(cls.command), ...(cls.effect === 'write' ? { refusal: refusalOf(authorize(cls.command, true)) } : {}) }
+  const nested = (adapter.nestedOperations?.(args, input) ?? []).filter(o => o.effect === 'write' && !open(o.command)).map(o => ({ ...o, refusal: refusalOf(authorize(o.command, false)) }))
+  const change = (cls.effect === 'write' && !command.open) || nested.length > 0
+  const refusal = (!command.open ? command.refusal : undefined) ?? nested.find(o => o.refusal !== undefined)?.refusal
+  return { change, command, nested, ...(change && refusal !== undefined ? { refusal } : {}), ...(change && toolLimitsDecidedLive[adapter.name] ? { dependsOn: toolLimitsDecidedLive[adapter.name] } : {}) }
+}
+
+/**
+ * The error to throw for a refusal from `toolLimits`. Every `FLAG_BLOCKED` there comes from the Safety limits step,
+ * so when the role model decides it is reported with the tool-limit text. In the old model it is thrown unchanged.
+ */
+export const toolLimitRefusal = (db: Database.Database, refusal: unknown): unknown =>
+  refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && roleModelDecides(db) ? toolLimitError() : refusal
+
+/** The tool-wide write switch, for callers that classify the call themselves. */
+export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, settings: Record<string, unknown>): void {
+  if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
+}
+
+/** The adapter's own Safety limits step for an already classified operation, for callers that classify the call themselves. */
+export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void {
+  try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(db, e) }
+}

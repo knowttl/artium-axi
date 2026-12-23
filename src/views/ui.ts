@@ -76,6 +76,10 @@ export function banner(o: { status: 'info' | 'warning' | 'error' | 'success', ti
   return html`<div class="banner banner-${o.status}"${attrs({ role: o.role, ...o.attrs })}><div class="banner-icon">${icon(ic)}</div><div class="banner-body"><div class="banner-title">${o.title}</div>${o.description ? html`<div class="banner-desc">${o.description}</div>` : ''}${o.children ?? ''}</div>${o.endContent ? html`<div class="banner-end">${o.endContent}</div>` : ''}</div>`
 }
 
+/** Shown on the SSO pages and where an invitation picks roles while the role model is in use (proposal section 7.3), because SSO role mapping is deferred. */
+export const ssoRoleMappingNotice = () => banner({ status: 'warning', role: 'status', title: 'Role mapping is not yet supported in the new access model',
+  description: 'Signing in with SSO or claiming an invitation gives no role and no access. Give each person a role on their person page.' })
+
 export function panel(o: { title: string, description?: HtmlPart, link?: { href: string, label: string }, actions?: HtmlPart, children?: HtmlPart }): RawHtml {
   return html`<section class="card"><div class="card-head"><div class="grow"><h2>${o.title}</h2>${o.description ? html`<p class="supporting">${o.description}</p>` : ''}</div>${o.link ? btn({ href: o.link.href, label: o.link.label, variant: 'ghost', size: 'sm' }) : ''}${o.actions ?? ''}</div>${o.children ? html`<div class="card-body">${o.children}</div>` : ''}</section>`
 }

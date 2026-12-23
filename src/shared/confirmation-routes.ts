@@ -10,7 +10,7 @@ const t2 = [
   'POST /v1/admin/sso/invitations/:id/resend', 'POST /v1/admin/sso/invitations/:id/revoke', 'POST /v1/admin/tools/gh-axi/device',
   'POST /v1/admin/tools/:tool/instances', 'POST /v1/admin/ssh/credential', 'POST /v1/admin/ssh/hosts', 'POST /v1/admin/ssh/binding', 'POST /v1/admin/ssh/grant',
   'PUT /v1/admin/key-vaults', 'PUT /v1/admin/tools/awx-axi/origin', 'PUT /v1/admin/tools/:tool/user-grants', 'PUT /v1/admin/tools/:tool/raw-api/routes',
-  'PUT /v1/admin/users/:id/roles', 'PUT /v1/admin/roles/:id/tools', 'PUT /v1/admin/roles/:id/tools/:tool/raw-api', 'PUT /v1/admin/roles/:id/tools/:tool/writes', 'PUT /v1/admin/roles/:id/tools/:tool/instances',
+  'PUT /v1/admin/users/:id/roles', 'PUT /v1/admin/users/:id/role', 'PUT /v1/admin/roles/:id/access', 'PUT /v1/admin/roles/:id/members', 'PUT /v1/admin/roles/:id/tools', 'PUT /v1/admin/roles/:id/tools/:tool/raw-api', 'PUT /v1/admin/roles/:id/tools/:tool/writes', 'PUT /v1/admin/roles/:id/tools/:tool/instances',
   'PATCH /v1/admin/token-settings', 'PATCH /v1/admin/users/:id', 'PATCH /v1/admin/sso/providers/:id', 'PATCH /v1/admin/sso/providers/:id/activation',
   'PATCH /v1/admin/sso/providers/:id/credential', 'PATCH /v1/admin/sso/role-rules/:id', 'PATCH /v1/admin/tools/:tool', 'PATCH /v1/admin/tools/:tool/credential',
   'PATCH /v1/admin/tools/:tool/write-access', 'PATCH /v1/admin/tools/:tool/raw-api', 'PATCH /v1/admin/tools/:tool/instances/:name', 'PATCH /v1/admin/tools/:tool/instances/:name/credential',

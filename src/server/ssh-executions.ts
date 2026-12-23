@@ -15,7 +15,7 @@ import type { Audit } from './audit/audit.js'
 import { authorizeDelegatedOperation, sshReadOnlyRefused } from './auth/delegations.js'
 import { verifyFamilyPrincipal } from './auth/tokens.js'
 import { toolPaths } from './config.js'
-import { checkToolPolicy } from './policy/policy.js'
+import { checkToolPolicy, decideSshCommand } from './policy/policy.js'
 import { sshBinding, type SshOwner as Owner } from './policy/ssh.js'
 import type { Runner } from './runner/runner.js'
 import { SecretScanner } from './runner/scan.js'
@@ -177,9 +177,7 @@ export function registerSshExecutions(shell: BrowserShell, options: SshExecution
   }
   const identity = (req: FastifyRequest, cmd: string, effect: 'read' | 'write' = 'read'): Owner => { const { userId: user, familyId: family } = verifiedPrincipal(db, req); authorize({ user, family }, cmd, effect); prune(); return { user, family } }
   const binding = (owner: Owner, input: SshExecutionInput) => {
-    if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw new ArtiumError('FLAG_BLOCKED')
-    const state = sshBinding(db, hosts, owner, input.host, input.sudo)
-    if (state.selected.read_only) throw new ArtiumError('FLAG_BLOCKED')
+    const state = decideSshCommand(db, owner.user, input.host, input.sudo, environment, () => sshBinding(db, hosts, owner, input.host, input.sudo))
     if (input.timeout > state.selected.command_seconds || input.outputLimit > state.selected.output_bytes) throw new ArtiumError('INVALID_INPUT')
     return state
   }

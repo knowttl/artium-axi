@@ -1,5 +1,5 @@
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
-import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterForm, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, sheetTriggerAttrs, statusBadge, subrequest, tbl, textInput, timeEl, tokenChip, trackedForm, type RoleOption, type Status, type Tone } from './ui.js'
+import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterForm, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, ssoRoleMappingNotice, sheetTriggerAttrs, statusBadge, subrequest, tbl, textInput, timeEl, tokenChip, trackedForm, type RoleOption, type Status, type Tone } from './ui.js'
 
 export interface OverviewProps {
   stats: { label: string, value: string, note: string, tone?: Tone }[]
@@ -227,7 +227,7 @@ export interface InvitationsProps {
   csrf: string, path: string, banner: { status: 'info' | 'warning', title: string, text: string, link: { href: string, label: string } } | null
   invitations: { id: string, name: string, initials: string, detail: string, username: string, provider: string, roles: string[], status: Status, expiresAt: string, actions: { resend: { open: boolean, closeHref: string, href: string }, revision: number } | null }[]
   pager: { summary: string, first: string | null, next: string | null }
-  create: { open: boolean, closeHref: string, title: string, description: string, providers: { id: string, name: string, enabled: boolean }[], roles: RoleOption[], userId: string | null, displayName: string } | null
+  create: { open: boolean, closeHref: string, title: string, description: string, providers: { id: string, name: string, enabled: boolean }[], roles: RoleOption[], userId: string | null, displayName: string, roleMappingDeferred: boolean } | null
 }
 
 export function renderInvitations({ csrf, path, banner: b, invitations, pager, create }: InvitationsProps): RawHtml {
@@ -249,7 +249,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
       children: html`${fieldWrap({ label: 'Provider', inputId: 'invite-provider', children: html`<select class="select" id="invite-provider" name="providerId" required>${create.providers.map(p => html`<option value="${p.id}">${p.name}${p.enabled ? '' : ' (not enabled yet)'}</option>`)}</select>` })}
         ${create.userId ? hid('userId', create.userId) : ''}${textInput({ label: 'Display name', name: 'displayName', value: create.displayName, required: true, maxLength: 256 })}
         ${textInput({ label: 'Expected username', name: 'expectedUsername', description: 'The exact preferred_username claim the provider sends: the Entra ID sign-in name, or the OpenID Connect username. It must match when the link is claimed. Accounts are never linked by email.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true, maxLength: 256 })}
-        ${roleOptions('Roles to add when claimed', create.roles, [])}${lifetime()}`,
+        ${create.roleMappingDeferred ? ssoRoleMappingNotice() : ''}${roleOptions('Roles to add when claimed', create.roles, [])}${lifetime()}`,
     }) : ''}
     ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'Replace this invitation link? The old link immediately stops working. Send the new link securely yourself.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
     ${claimLinkDialog()}

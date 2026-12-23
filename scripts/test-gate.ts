@@ -81,6 +81,7 @@ function checksFor(mode: 'fast' | 'full'): Check[] {
     return [
       isolated('node', 'scripts/errors-reference.ts'),
       isolated('node', 'scripts/tls-policy.ts'),
+      isolated('node', 'scripts/access-policy.ts'),
       isolated('node', 'scripts/scoped-pins.ts'),
       isolated('pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.gate.config.ts'),
       hostOwnershipCheck,

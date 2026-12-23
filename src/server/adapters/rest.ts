@@ -4,7 +4,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { assertNever, blockedCallerHeaderNames, collectRestSecrets, createRestInstanceConfigSchema, isInsecureHttpAllowed, parseRestArgs, restAxiDefaults, restBasicCredential, sanitizeAuthForDescribe, type RestAuth, type RestCallResponse, type RestDescribeOutput, type RestInstanceConfig, type RestListEntry, type RestMethod, type ValidatedRestTarget } from '../../shared/rest-axi.js'
 import type { Audit } from '../audit/audit.js'
 import { authorizeDelegatedCall, delegatedInstanceIds, passthroughReadOnly } from '../auth/delegations.js'
-import { instanceGranted } from '../policy/policy.js'
+import { checkInstanceChange, instanceGranted } from '../policy/policy.js'
 import { canonicalizePath } from '../policy/raw-api.js'
 import { SecretScanner } from '../runner/scan.js'
 import { endpointRevision, readCredentialTrust, type CredentialTrust } from '../store/trusted-certificates.js'
@@ -240,7 +240,7 @@ export function createRestAdapter(db: Database.Database, store: Pick<CredentialS
       canonicalizeRestPath(parsed.rawPath)
       const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(parsed.method)
       if (context.delegation && isWrite && (context.delegationReadOnly || passthroughReadOnly(context.delegation.scopeJson, adapter, 'call', instance.id))) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-      if (instance.readOnly && isWrite) throw new ArtiumError('FLAG_BLOCKED', 'This REST instance is read-only.')
+      checkInstanceChange(db, userId, 'rest-axi', instance.id, instance.readOnly, () => isWrite, () => new ArtiumError('FLAG_BLOCKED', 'This REST instance is read-only.'))
       const config = parseConfig(await source.getCredential(instance))
       validateCallerHeaders(parsed.headers, config.auth)
       const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query }, compiledRoutes(instance, config))

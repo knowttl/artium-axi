@@ -37,7 +37,7 @@ beforeAll(async () => {
   resetStore = createStoreSnapshot(db)
 })
 beforeEach(() => { resetStore() })
-afterEach(() => { vi.restoreAllMocks() })
+afterEach(() => { vi.restoreAllMocks(); delete fake.token.claims })
 afterAll(async () => { await app.close(); await fake.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
 function cookieOf(res: Awaited<ReturnType<typeof app.inject>>, name: string) {
@@ -83,4 +83,54 @@ test('local password login is refused for ordinary users while SSO is active, bu
   db.exec("UPDATE users SET administrator = 1, break_glass = 1 WHERE username = 'synthetic-user'")
   const allowed = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   expect(allowed.statusCode).toBe(200)
+})
+
+async function ssoCallback(start: string) {
+  const started = await app.inject({ url: start, headers })
+  const flowCookie = [started.headers['set-cookie']].flat().map(c => String(c).split(';')[0]).join('; ')
+  const authorize = await fake.fetch(String(started.headers.location), { method: 'GET', headers: {}, body: undefined, redirect: 'manual' } as never)
+  const callbackUrl = new URL(authorize.headers.get('location')!)
+  const callback = await app.inject({ url: callbackUrl.pathname + callbackUrl.search, headers: { ...headers, cookie: flowCookie } })
+  expect(cookieOf(callback, browserCookie), callback.body).toBeTruthy()
+}
+const roleState = (userId: string) => ({
+  roles: db.prepare('SELECT role_id AS roleId, origin FROM user_roles WHERE user_id = ? ORDER BY role_id, origin').all(userId),
+  person: db.prepare('SELECT role_id AS roleId, role_rule_id AS ruleId FROM users WHERE id = ?').get(userId),
+})
+const claimedBy = (invitationId: string) => (db.prepare('SELECT user_id FROM invitations WHERE id = ?').get(invitationId) as { user_id: string }).user_id
+const roleSyncs = () => db.prepare("SELECT COUNT(*) AS n FROM audit WHERE event = 'role-sync'").pluck().get()
+const claimerClaims = { oid: '44444444-4444-4444-8444-444444444444', preferred_username: 'synthetic-claimer' }
+
+test.each(['trial', 'trial-paused', 'final'] as const)('in %s, SSO sign-in with a matching rule and an invitation claim with roles grant nothing', async model => {
+  seedSsoRules(db); db.prepare('UPDATE access_settings SET access_model = ?').run(model)
+  db.prepare("UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-browser-sso'").run()
+  db.prepare("INSERT INTO user_roles (user_id, role_id, origin) VALUES ('synthetic-browser-sso', 'synthetic-rule-role', 'synthetic-reader-rule')").run()
+  const kept = { roles: [{ roleId: 'synthetic-rule-role', origin: 'synthetic-reader-rule' }], person: { roleId: 'synthetic-role', ruleId: null } }
+
+  await ssoCallback(ssoStart)
+  expect(roleState('synthetic-browser-sso')).toEqual(kept)
+  fake.token.claims = { roles: [] }
+  await ssoCallback(ssoStart)
+  expect(roleState('synthetic-browser-sso')).toEqual(kept)
+
+  const invite = seedSsoInvitation(db, { expectedUsername: 'synthetic-claimer' })
+  fake.token.claims = claimerClaims
+  await ssoCallback(invite.claimPath)
+  expect(roleState(claimedBy(invite.id))).toEqual({ roles: [], person: { roleId: null, ruleId: null } })
+  expect(roleSyncs()).toBe(0)
+})
+
+test('in shadow, SSO sign-in still syncs rule roles and an invitation claim still gives its roles', async () => {
+  seedSsoRules(db)
+  await ssoCallback(ssoStart)
+  expect(roleState('synthetic-browser-sso').roles).toEqual([{ roleId: 'synthetic-role', origin: 'synthetic-overlap-rule' }, { roleId: 'synthetic-rule-role', origin: 'synthetic-reader-rule' }])
+  fake.token.claims = { roles: [] }
+  await ssoCallback(ssoStart)
+  expect(roleState('synthetic-browser-sso').roles).toEqual([])
+
+  const invite = seedSsoInvitation(db, { expectedUsername: 'synthetic-claimer' })
+  fake.token.claims = claimerClaims
+  await ssoCallback(invite.claimPath)
+  expect(roleState(claimedBy(invite.id)).roles).toEqual([{ roleId: 'synthetic-role', origin: 'direct' }, { roleId: 'synthetic-role', origin: 'synthetic-overlap-rule' }, { roleId: 'synthetic-rule-role', origin: 'synthetic-reader-rule' }])
+  expect(roleSyncs()).toBe(3)
 })
