@@ -27,6 +27,9 @@ export interface AccessCheckContext { db: Database.Database; adapters: readonly 
 const decidedWhenPrepared: Partial<Record<ToolName, string>> = {
   'gh-axi': 'A change runs only with the confirmation value its preview returns, which is checked when the call is prepared.',
 }
+// The role would allow what the old model refuses, so the pause is what decides.
+const pausedDenial = (denial: Extract<Answer, { answer: 'denied' }>): Answer => ({ ...denial, decidedBy: 'trial-paused', reason: { ...denial.reason,
+  message: `The trial of the role model is paused, so today's access decides, and it refuses this call. ${denial.reason.message}`, next: "Resume the trial to let the person's role decide, or grant this through today's access." } })
 const previewNote = 'This request previews the change and makes none. Check the request with its confirmation to see whether the change is allowed.'
 const readDepends = 'The exact command. This level allows read commands, and the check validates and classifies a command only when it is given.'
 const routesDepend = "The exact raw request. The tool's Safety limits list no routes for this kind of raw call, so give the method and path."
@@ -138,7 +141,7 @@ export async function checkAccess(ctx: AccessCheckContext, input: Input): Promis
   const result = await answerFrom(ctx, 'old-model', adapter, input, instance)
   if (model === 'shadow') return { accessModel: model, answeredBy: 'old-model', result }
   const roleGives = await answerFrom(ctx, 'role-model', adapter, input, instance)
-  return { accessModel: model, answeredBy: 'old-model', result: result.answer === 'denied' && roleGives.answer !== 'denied' ? { ...result, decidedBy: 'trial-paused' } : result, roleGives }
+  return { accessModel: model, answeredBy: 'old-model', result: result.answer === 'denied' && roleGives.answer !== 'denied' ? pausedDenial(result) : result, roleGives }
 }
 
 export function registerAccessCheck(shell: BrowserShell, authorize: (request: FastifyRequest) => string, ctx: AccessCheckContext): void {

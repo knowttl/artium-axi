@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, oldAccessStore, oldRecords } from '../../../test/fixtures/access-migration.js'
+import { toolSchema } from '../../shared/cli-api.js'
 import type { Adapter } from '../adapters/types.js'
 import { createRestAdapter } from '../adapters/rest.js'
 import { checkInstanceChange, checkToolPolicy, effectiveAccess, openWriteCommands, rawApiCommand } from '../policy/policy.js'
@@ -77,6 +78,8 @@ describe('what an existing role carries over', () => {
     const adapters: Adapter<unknown>[] = [...await accessMigrationAdapters(), createRestAdapter(db, { listInstances: () => [], readCredential: () => ({}) }, {})]
     const derived = Object.fromEntries(adapters.flatMap(a => { const open = (a.openPassthroughs ?? []).filter(c => !rawApiCommand(a, c)); return open.length ? [[a.name, open]] : [] }))
     expect(openWriteCommands).toEqual(derived)
+    // Every instance tool has its adapter here, so a new adapter's open writes cannot slip past the mirror.
+    expect(adapters.map(a => a.name).sort()).toEqual(toolSchema.options.filter(t => t !== 'ssh-axi').sort())
   })
 
   // rest-axi call and Falcon identity graphql writes run today on any unlocked instance the person reaches, with no tool write switch (adapters/rest.ts, falcon prepare).

@@ -226,7 +226,7 @@ describe('outside the trial the old model answers', () => {
     model('trial-paused'); db.exec("DELETE FROM user_roles WHERE user_id = 'grid-person'")
     replaceRoleAccess(db, 'grid-role', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
     const answer = await check('hybrid-axi', ids.lab, hybridWrite)
-    expect(answer).toMatchObject({ accessModel: 'trial-paused', answeredBy: 'old-model', result: { answer: 'denied', decidedBy: 'trial-paused', reason: { code: 'TOOL_NOT_GRANTED' } }, roleGives: { answer: 'allowed' } })
+    expect(answer).toMatchObject({ accessModel: 'trial-paused', answeredBy: 'old-model', result: { answer: 'denied', decidedBy: 'trial-paused', reason: { code: 'TOOL_NOT_GRANTED', message: expect.stringContaining('trial of the role model is paused'), next: expect.stringContaining('Resume the trial') } }, roleGives: { answer: 'allowed' } })
     expect(await realCall(hybrid, 'lab', hybridWrite)).toBe('denied:TOOL_NOT_GRANTED')
   })
 })
