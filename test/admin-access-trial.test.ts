@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import argon2 from 'argon2'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, keylessSshHosts, oldRecords } from './fixtures/access-migration.js'
-import { trialKey, trialStore, type TrialStore } from './fixtures/access-trial.js'
+import { giteaRoutes, trialKey, trialStore, type TrialStore } from './fixtures/access-trial.js'
 import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { heldStep, holdAccessChanges } from '../src/server/access-migration/hold.js'
-import { previewPath } from '../src/server/admin/access-changes.js'
+import { applyAccessChange, previewAccessChange, previewPath, type AccessChangeKind } from '../src/server/admin/access-changes.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
@@ -20,6 +20,7 @@ import { EnvironmentKeyProvider, type KeyProvider } from '../src/server/store/ke
 import { accessModel, readRoleAccess, replaceRoleAccess } from '../src/server/store/role-access.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { adminAccessMigrationRoutes as routes } from '../src/shared/api.js'
+import { giteaWriteOperations } from '../src/shared/gitea-writes.js'
 
 // Proposal section 7.3 through the admin API: starting the trial, going back, resuming and finishing, with their previews, backups and the hold on access changes.
 
@@ -108,11 +109,22 @@ describe('starting the trial', () => {
     const before = oldTables(t.s), settings = t.db.prepare('SELECT name, native_settings FROM tools ORDER BY name').all()
     t.db.exec("CREATE TEMP TRIGGER fail_copy BEFORE INSERT ON user_roles BEGIN SELECT RAISE(ABORT, 'CANARY copy failure'); END")
     expect((await t.run('trial')).statusCode).toBe(500)
+    expect(backups(t.s)).toEqual([])
     t.db.exec("DROP TRIGGER fail_copy; CREATE TEMP TRIGGER widen_copy AFTER INSERT ON user_roles WHEN NEW.user_id = 'p1' BEGIN INSERT INTO user_roles (user_id, role_id) VALUES ('p4', 'r1'); END")
     expect(failure(await t.run('trial'))).toEqual([500, 'ACCESS_COPY_INVALID'])
+    expect(backups(t.s)).toEqual([])
     expect(accessModel(t.db)).toBe('shadow'); expect(oldTables(t.s)).toEqual(before)
     expect(t.db.prepare('SELECT name, native_settings FROM tools ORDER BY name').all()).toEqual(settings)
     expect(heldStep(t.db)).toBeUndefined(); expect((await t.state()).held).toBeNull()
+  })
+
+  test('reading the state never writes a probe file, and the move preview checks the directory can be written', async () => {
+    const t = await trialApp(); await t.setBackupDirectory(t.s.backups)
+    utimesSync(t.s.backups, 0, 0)
+    expect((await t.state()).backupDirectoryProblem).toBeNull()
+    expect(statSync(t.s.backups).mtimeMs).toBe(0)
+    expect((await t.preview('trial')).allowed).toBe(true)
+    expect(statSync(t.s.backups).mtimeMs).toBeGreaterThan(0)
   })
 
   test('a backup that cannot be written and verified stops the step and leaves no file behind', async () => {
@@ -148,6 +160,40 @@ describe('the hold on access changes', () => {
         expect(ok(() => checkToolPolicy(t.db, 'p1', 'gitea-axi', t.s.instances.a))).toBe(false)
       } finally { finish.release() }
     } finally { hold.release() }
+  })
+
+  test('in the trial, widening a Safety limit or a Raw API route is held even where no answer changes, and dropping one of several routes is not', async () => {
+    const t = await trialApp(); await t.setBackupDirectory(t.s.backups); expect((await t.run('trial')).statusCode).toBe(200)
+    const save = (kind: AccessChangeKind, sql: string, ...args: unknown[]) => {
+      const change = { kind, people: 'everyone' as const, tools: ['gitea-axi' as const] }, write = () => { t.db.prepare(sql).run(...args) }
+      const fingerprint = previewAccessChange(t.db, change, {}, write).fingerprint
+      try { t.db.transaction(() => applyAccessChange(t.db, change, fingerprint, {}, write)).immediate(); return 'saved' } catch (e) { return (e as { code: string }).code }
+    }
+    const settings = (operations: string[]) => JSON.stringify({ writes: { allowWrites: true, operations } }), wider = giteaWriteOperations.find(op => op !== 'issueCreateIssue')!
+    const routes = (write: string[]) => JSON.stringify({ get: giteaRoutes.get, write })
+    const held = (fn: () => void) => { const hold = holdAccessChanges(t.db, 'finish', 60_000); try { fn() } finally { hold.release() } }
+    const both = [...giteaRoutes.write, 'POST repos/*/*']
+    held(() => {
+      expect(save('safety-limits', "UPDATE tools SET native_settings = ? WHERE name = 'gitea-axi'", settings(['issueCreateIssue', wider]))).toBe('ACCESS_CHANGE_HELD')
+      expect(save('raw-api-routes', "UPDATE tools SET raw_api_routes = ? WHERE name = 'gitea-axi'", routes(both))).toBe('ACCESS_CHANGE_HELD')
+    })
+    expect(save('safety-limits', "UPDATE tools SET native_settings = ? WHERE name = 'gitea-axi'", settings(['issueCreateIssue', wider]))).toBe('saved')
+    expect(save('raw-api-routes', "UPDATE tools SET raw_api_routes = ? WHERE name = 'gitea-axi'", routes(both))).toBe('saved')
+    held(() => {
+      expect(save('raw-api-routes', "UPDATE tools SET raw_api_routes = ? WHERE name = 'gitea-axi'", routes(giteaRoutes.write))).toBe('saved')
+      // An empty list lets every route of the open passthrough through, so it is the widest.
+      expect(save('raw-api-routes', "UPDATE tools SET raw_api_routes = ? WHERE name = 'gitea-axi'", routes([]))).toBe('ACCESS_CHANGE_HELD')
+    })
+  })
+
+  test('in the trial, a save whose old model copy would give more than the role model is refused with nothing saved', async () => {
+    const t = await trialApp(); await t.setBackupDirectory(t.s.backups); expect((await t.run('trial')).statusCode).toBe(200)
+    t.db.exec("CREATE TEMP TRIGGER widen_copy AFTER INSERT ON user_roles WHEN NEW.user_id = 'p1' BEGIN INSERT INTO user_roles (user_id, role_id) VALUES ('p4', 'r1'); END")
+    const body = { roleId: 'r1', expectedRevision: (t.db.prepare("SELECT revision FROM users WHERE id = 'p2'").get() as { revision: number }).revision }
+    const effect = await t.call('POST', '/v1/admin/users/p2/role/preview/put', body); expect(effect.statusCode, effect.body).toBe(200)
+    expect(failure(await t.call('PUT', '/v1/admin/users/p2/role', { ...body, accessFingerprint: effect.json().fingerprint }))).toEqual([500, 'ACCESS_COPY_INVALID'])
+    expect(t.db.prepare("SELECT role_id FROM users WHERE id = 'p2'").pluck().get()).not.toBe('r1')
+    expect(t.db.prepare("SELECT COUNT(*) FROM user_roles WHERE user_id = 'p4'").pluck().get()).toBe(0)
   })
 
   test('lives in server memory only, so a crash while it is held leaves no hold after restart', async () => {

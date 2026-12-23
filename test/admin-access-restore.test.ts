@@ -1,12 +1,14 @@
+import { randomBytes } from 'node:crypto'
+import { rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import argon2 from 'argon2'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, oldRecords } from './fixtures/access-migration.js'
 import { trialKey, trialStore, type TrialStore } from './fixtures/access-trial.js'
-import { rmSync, statSync } from 'node:fs'
 import { readAccessExport, writeAccessExport } from '../src/server/access-migration/access-export.js'
 import { openRestoreReview } from '../src/server/access-migration/restore-review.js'
+import { hashToken } from '../src/server/auth/tokens.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
@@ -28,10 +30,10 @@ beforeAll(async () => { adapters = await accessMigrationAdapters() })
 afterEach(async () => { await close?.(); restored?.close(); s?.db.close(); if (s) rmSync(s.directory, { recursive: true, force: true }); s = restored = close = undefined })
 
 /** Backs up the fixture store, lets `after` change it, then restores the backup into a new volume as the maintenance command does, with or without an export of the changed store. */
-async function restoredApp(after: (s: TrialStore) => void, withExport: boolean) {
+async function restoredApp(after: (s: TrialStore) => void, withExport: boolean, before: (s: TrialStore) => void = () => {}) {
   s = trialStore(); const hash = await argon2.hash(password, { type: argon2.argon2id, memoryCost: 1024, timeCost: 1, parallelism: 1 })
   s.db.prepare("UPDATE users SET password_hash = ? WHERE source = 'local'").run(hash)
-  s.db.exec("INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test')"); oldRecords(s.db).invitation('inv', ['r1'])
+  s.db.exec("INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test')"); oldRecords(s.db).invitation('inv', ['r1']); before(s)
   const backup = join(s.backups, 'before.db'); await backupStore(s.file, backup, trialKey)
   after(s)
   const exported = join(s.backups, 'access-export.json')
@@ -47,7 +49,8 @@ async function restoredApp(after: (s: TrialStore) => void, withExport: boolean) 
   const headers = { authorization, 'x-artium-reauth-ticket': reauth.json().ticket as string }
   const review = async () => { const r = await app.inject({ method: 'GET', url: routes.review.path, headers }); expect(r.statusCode, r.body).toBe(200); return r.json() as { open: boolean; mode: string | null; lines: Line[] } }
   const resolve = (line: string, action: 'reduce' | 'accept' | 'confirm', confirmName?: string) => app.inject({ method: 'POST', url: routes.resolve.path, headers, payload: { line, action, ...(confirmName === undefined ? {} : { confirmName }) } })
-  return { db, login, review, resolve }
+  const post = (url: string) => app.inject({ method: 'POST', url, headers, payload: {} })
+  return { db, app, login, review, resolve, post }
 }
 const code = (r: { statusCode: number, json: () => { error: { code: string } } }) => [r.statusCode, r.json().error.code]
 
@@ -89,5 +92,52 @@ describe('restoring a backup', () => {
     expect(await t.review()).toMatchObject({ open: false, lines: [] })
     expect((await t.login('p1')).statusCode).toBe(200)
     expect(t.db.prepare("SELECT administrator FROM users WHERE id = 'admin'").pluck().get()).toBe(1)
+  })
+
+  test('a person who is an administrator in the backup but not in the export gets a line that demotes them or is accepted by name', async () => {
+    const t = await restoredApp(s => { s.db.exec("UPDATE users SET administrator = 0 WHERE id = 'p4'") }, true, s => { s.db.exec("UPDATE users SET administrator = 1 WHERE id = 'p4'") })
+    const lines = (await t.review()).lines.filter(l => l.kind === 'administrator')
+    expect(lines.map(l => [l.subject, l.reduction])).toEqual([['p4', 'demote-administrator']])
+    expect((await t.login('p4')).statusCode).toBe(200)
+    expect(code(await t.resolve(lines[0]!.key, 'accept', 'p1'))).toEqual([428, 'CONFIRMATION_REQUIRED'])
+    expect((await t.resolve(lines[0]!.key, 'reduce')).statusCode).toBe(200)
+    expect(t.db.prepare("SELECT administrator FROM users WHERE id = 'p4'").pluck().get()).toBe(0)
+    // That was the only line, so resolving it closed the review and p4 signs in again as an ordinary person.
+    expect(await t.review()).toMatchObject({ open: false, lines: [] })
+    expect((await t.login('p4')).statusCode).toBe(200)
+  })
+
+  test('a reduction never disables the last enabled administrator', async () => {
+    const t = await restoredApp(s => { s.db.exec("UPDATE users SET administrator = 1 WHERE id = 'p4'; UPDATE users SET disabled = 1 WHERE id = 'admin'") }, true)
+    const line = (await t.review()).lines.find(l => l.kind === 'person-enabled' && l.subject === 'admin')!
+    expect(code(await t.resolve(line.key, 'reduce'))).toEqual([409, 'LAST_ADMINISTRATOR'])
+    expect(t.db.prepare("SELECT disabled, administrator FROM users WHERE id = 'admin'").get()).toEqual({ disabled: 0, administrator: 1 })
+  })
+
+  test('a refresh token is not rotated for a non-administrator while the review is open', async () => {
+    const t = await restoredApp(() => {}, true)
+    const token = randomBytes(32).toString('base64url'), now = Date.now()
+    t.db.prepare("INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('restored-family', 'p1', ?, ?)").run(now, now + 3_600_000)
+    t.db.prepare("INSERT INTO tokens (hash, type, family_id, user_id, expires_at) VALUES (?, 'refresh', 'restored-family', 'p1', ?)").run(hashToken(token), now + 3_600_000)
+    expect(code(await t.app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: token } }))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
+    expect(t.db.prepare('SELECT consumed_at FROM tokens WHERE hash = ?').pluck().get(hashToken(token))).toBeNull()
+  })
+
+  test('a review that starts empty stays open when it is read, and an administrator closes it through its previewed route', async () => {
+    const t = await restoredApp(() => {}, true)
+    expect(await t.review()).toMatchObject({ open: true, mode: 'export', lines: [] })
+    expect(await t.review()).toMatchObject({ open: true, lines: [] })
+    expect(code(await t.login('p1'))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
+    expect((await t.post(`${routes.close.path}/preview/post`)).json()).toMatchObject({ open: true, lines: [] })
+    expect(code(await t.login('p1'))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
+    expect((await t.post(routes.close.path)).json()).toMatchObject({ open: false, lines: [] })
+    expect((await t.login('p1')).statusCode).toBe(200)
+    expect(t.db.prepare("SELECT outcome FROM audit WHERE action = 'close-access-restore-review'").pluck().all()).toEqual(['success'])
+  })
+
+  test('closing is refused while lines are left', async () => {
+    const t = await restoredApp(() => {}, false)
+    expect(code(await t.post(routes.close.path))).toEqual([400, 'INVALID_INPUT'])
+    expect((await t.review()).open).toBe(true)
   })
 })
