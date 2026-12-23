@@ -365,7 +365,7 @@ Ambient SSH agents, local profiles, host paths, caller-selected identities and t
 Calls waiting for a runner slot recheck tool access and the selected host, binding, credential and caller access before dispatch.
 Changes to the selected SSH configuration refuse queued discovery and authentication calls with `CREDENTIAL_INVALID`; discover the current granted hosts and retry only after the administrator has completed the change.
 Confirmed commands use the [managed execution workflow](commands.md#ssh), with either a one-shot or explicitly selected reusable transport.
-Execution is an open passthrough: a writable host and current caller grants are required, but administrator **Allow writes** is not.
+Execution is an open passthrough: a host that is not locked and access to that host are required, but administrator **Allow writes** is not.
 A read-only host, a read-only delegated token, a delegated `exec` pick without API writes and an active server `SSH_AXI_READ_ONLY` override still block execution.
 For delegated tokens, Allow writes still gates connection close.
 `--sudo` selects its distinct approved account and credential and requires a separate caller grant.

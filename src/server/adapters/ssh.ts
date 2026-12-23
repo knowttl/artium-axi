@@ -16,7 +16,7 @@ import type { RunnerInput } from '../runner/input.js'
 export const sshProfile = new CredentialProfile(inventory.credentialSchema, 'ssh-axi')
 const verifiedSsh = new Map<string, string>(), cachedRequire = createRequire(import.meta.url), cachedParsers = new Map<string, (args: string[]) => unknown>(), allSshRoutes = [...inventory.commands, ...inventory.managedCommands]
 export const verifySshArtifact = (exe: string): void => { const real = realpathSync(exe), base = pathToFileURL(real); verifySourceHashes(verifiedSsh, real, p => new URL('../' + p, base), inventory.sources) }
-export const sshWritePolicy = writePolicy({ unlocks: 'Delegated connection close. Execution and cancellation are open passthroughs that need no grant here; a writable host and current caller grants still apply. Sudo additionally requires its distinct approved account and credential.', blocked: 'Credentials and host trust cannot be overridden in arguments. No automatic reconnection or replay; interactive SSH channels and forwarding are unavailable.' })
+export const sshWritePolicy = writePolicy({ unlocks: 'Delegated connection close. Execution and cancellation are open passthroughs that need no grant here; the host lock and access to the host still apply. Sudo additionally requires its distinct approved account and credential.', blocked: 'Credentials and host trust cannot be overridden in arguments. No automatic reconnection or replay; interactive SSH channels and forwarding are unavailable.' })
 
 function managedInvocation(args: readonly string[], exe: string) {
   const cmd = resolveSshManagedCommand(args); if (!cmd || !inventory.managedCommands.some(r => r.command === cmd)) return

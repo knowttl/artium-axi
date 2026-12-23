@@ -90,12 +90,12 @@ See [write safety and recovery](safety.md#network-appliance-reads) before enabli
 
 #### SSH
 
-SSH uses a dedicated encrypted credential store and per-host ordinary account bindings, with caller-specific shell grants.
+SSH uses a dedicated encrypted credential store and per-host accounts, an ordinary one and an optional sudo one.
 The generic tenant credential editor cannot configure SSH.
 Manage hosts and their accounts on the Hosts tab of the SSH tool page, `/admin/tools/ssh-axi`.
 The old address `/admin/ssh` redirects there.
 At `/admin/ssh/credentials`, choose **Use a private key** with an optional passphrase, or **Use a password**.
-Enter the username on the host account binding, not in the credential.
+Enter the username in the host's Accounts sheet, not in the credential.
 Keys, passphrases and passwords are write-only and never displayed after saving; replacement requires the complete new credential.
 Short passwords can cause executions to fail; see the [SSH capability boundary](safety.md#ssh-reads) for password scanning guidance.
 For scripted password authentication, send `POST /v1/admin/ssh/credential` with `id`, `expectedRevision`, `confirm: true` and `password` in the JSON body.
