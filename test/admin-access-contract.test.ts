@@ -375,12 +375,13 @@ test('a secret-only credential rotation outside shadow needs no fingerprint', as
 })
 
 const ruleBody = (roleId: string) => ({ providerId: 'idp', claim: 'groups', value: 'ops-group', roleId, expectedRevision: 1 })
-test('in shadow a rule that set someone\'s role in the role model cannot change its role or be deleted, and says why', async () => {
+test('in shadow today\'s rule routes keep working when the rebuild linked someone to the rule, and the link is cleared for the next rebuild', async () => {
   seedTargets(); role('other', 'Other'); db.exec("UPDATE users SET role_rule_id = 'rule-1' WHERE id = 'ana'")
-  const why = { code: 'INVALID_INPUT', message: 'This rule set the role of some people in the new access model.' }
-  expect((await call('PATCH', '/v1/admin/sso/role-rules/rule-1', ruleBody('other'))).json().error).toMatchObject(why)
-  expect((await call('DELETE', '/v1/admin/sso/role-rules/rule-1', { expectedRevision: 1 }, { 'x-artium-confirm-name': 'ops-group' })).json().error).toMatchObject(why)
-  expect([db.prepare("SELECT role_id FROM role_rules WHERE id = 'rule-1'").get(), readPersonRole(db, 'ana')]).toEqual([{ role_id: 'ops' }, { roleId: 'ops', ruleId: 'rule-1' }])
+  const edited = await call('PATCH', '/v1/admin/sso/role-rules/rule-1', ruleBody('other')); expect(edited.statusCode, edited.body).toBe(200)
+  expect([db.prepare("SELECT role_id FROM role_rules WHERE id = 'rule-1'").get(), readPersonRole(db, 'ana')]).toEqual([{ role_id: 'other' }, { roleId: 'ops', ruleId: null }])
+  db.exec("UPDATE users SET role_id = 'other', role_rule_id = 'rule-1' WHERE id = 'ana'")
+  const deleted = await call('DELETE', '/v1/admin/sso/role-rules/rule-1', { expectedRevision: 2 }, { 'x-artium-confirm-name': 'ops-group' }); expect(deleted.statusCode, deleted.body).toBe(200)
+  expect([db.prepare("SELECT 1 FROM role_rules WHERE id = 'rule-1'").get(), readPersonRole(db, 'ana')]).toEqual([undefined, { roleId: 'other', ruleId: null }])
 })
 
 test('outside shadow a changed rule removes the role it set as a change to each person', async () => {
