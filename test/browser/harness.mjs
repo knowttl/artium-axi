@@ -38,7 +38,7 @@ export function useAdminBrowser(name, fixture = '') {
     // Each expression marks sessionStorage as it starts. One that never started is sent again on the new page, and one that started is never repeated, so a change is never made twice.
     const evaluate = page.eval.bind(page);
     let evals = 0;
-    const source = js => typeof js === 'function' || /^(async\\s*)?(\\(.*?\\)\\s*=>|[a-zA-Z_$][\\w$]*\\s*=>|function[\\s*(])/.test(String(js).trim()) ? String(js).trim() : '() => (' + js + ')';
+    const source = js => typeof js === 'function' || /^(async\\s*)?(\\([^()]*\\)\\s*=>|[a-zA-Z_$][\\w$]*\\s*=>|function[\\s*(])/.test(String(js).trim()) ? String(js).trim() : '() => (' + js + ')';
     const startedMark = async () => {
       for (let attempt = 0; ; attempt++) {
         try { return await evaluate('() => { try { return sessionStorage.getItem("artium-eval"); } catch { return null; } }'); }
