@@ -184,6 +184,13 @@ describe('Kubernetes sessions', () => {
     expect(() => kubernetesBinding(db, owner, 'cluster')).toThrow(expect.objectContaining({ code: 'TOOL_NOT_GRANTED' }))
   })
 
+  test('in trial an open session is not stopped by a change to the old per-person list', () => {
+    model('trial'); newGrant({ tools: { 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { cluster: 'read' } } } })
+    const opened = kubernetesBinding(db, owner, 'cluster', 'logs').hash
+    settings('kubernetes-axi', { allowWrites: true, allowedSessionKinds: ['logs', 'exec'], sessions: { grants: {}, lifetimeSeconds: 60, outputBytes: 1024 } })
+    expect(kubernetesBinding(db, owner, 'cluster', 'logs').hash).toBe(opened)
+  })
+
   test('in shadow the per-person list decides', () => {
     model('shadow'); newGrant({ tools: { 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { cluster: 'write' } } } })
     expect(bind('exec')).toThrow(expect.objectContaining({ code: 'TOOL_NOT_GRANTED' }))

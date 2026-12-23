@@ -252,7 +252,7 @@ export function kubernetesBinding(db: Database.Database, owner: KubernetesOwner,
     () => { authK8sKind(settings, owner.user, operation); const c = credential(); if (writing && c.read_only) throw new ArtiumError('FLAG_BLOCKED'); return c },
     () => { const c = credential(); roleKubernetesKind(db, owner.user, operation, credentialId); return c })
   const reference = { id: cred.id, revision: cred.revision, tool: 'kubernetes-axi' as const }
-  return { settings, credential: reference, hash: createHash('sha256').update(JSON.stringify({ credential: cred, trust: readCredentialTrust(db, reference), policy: operation ? { granted: settings.sessions?.grants[owner.user]?.includes(operation), allowWrites: writing ? settings.allowWrites : undefined, collectionDelete: writing ? settings.collectionDelete : undefined, lifetimeSeconds: settings.sessions?.lifetimeSeconds, outputBytes: settings.sessions?.outputBytes } : undefined })).digest('hex') }
+  return { settings, credential: reference, hash: createHash('sha256').update(JSON.stringify({ credential: cred, trust: readCredentialTrust(db, reference), policy: operation ? { granted: roleModelDecides(db) ? !!settings.allowedSessionKinds?.includes(operation) : settings.sessions?.grants[owner.user]?.includes(operation), allowWrites: writing ? settings.allowWrites : undefined, collectionDelete: writing ? settings.collectionDelete : undefined, lifetimeSeconds: settings.sessions?.lifetimeSeconds, outputBytes: settings.sessions?.outputBytes } : undefined })).digest('hex') }
 }
 
 export interface ShodanOwner { user: string; family: string }
