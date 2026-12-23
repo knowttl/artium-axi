@@ -119,6 +119,14 @@ describe('the person page in the trial', () => {
     ])
   })
 
+  test('Read/write where named changes are off and Raw API changes are allowed says so on both pages, in the role editor\'s words', async () => {
+    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.production]: 'write' } } }, sshHosts: {} }, null, 1000)
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ?, native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify({ get: [], write: ['POST key/current'] }), JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
+    const words = "Named changes are off in the tool's Safety limits for everyone. Raw API changes still follow the role's Raw API checkbox and the listed routes."
+    expect((await personPage()).table('effective-access-title')).toEqual([['HA Hybrid Analysis', 'production', 'Read only', 'Reads and listed writes', `Analyst gives read/write. ${words}`]])
+    expect((await account()).table('your-access-title')![0]!.slice(1, 4)).toEqual(['production', `Read only ${words}`, 'Reads and listed writes'])
+  })
+
   test('Change role shows what changes before saving, and the save with that fingerprint is the one the preview twin measured', async () => {
     const p = await personPage('?sheet=change-role&role=responder')
     const sheet = p.byId('sheet-change-role')!
