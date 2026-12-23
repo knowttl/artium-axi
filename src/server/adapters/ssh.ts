@@ -36,7 +36,7 @@ function invocation(args: readonly string[], exe: string, input?: RunnerInput) {
 
 export function createSshAdapter(hosts: SshHosts, writeLog: string, executable: string = toolPaths['ssh-axi']): Adapter<unknown> {
   if (inventory.credentialSchema['x-protocol-revision'] !== 1) throw new ArtiumError('CREDENTIAL_INVALID')
-  return { name: 'ssh-axi', argumentDependentCommands: [], executable, credentialSchema: sshProfile.credentialSchema, timeoutMs: inventory.requirements.timeoutMs, blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['exec', 'execution cancel'], sensitiveArguments: () => ({ flags: [], positions: [] }),
+  return { name: 'ssh-axi', sendsCallerData: [], argumentDependentCommands: [], executable, credentialSchema: sshProfile.credentialSchema, timeoutMs: inventory.requirements.timeoutMs, blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['exec', 'execution cancel'], sensitiveArguments: () => ({ flags: [], positions: [] }),
     validateArgs: (a, i) => { invocation(a, executable, i) },
     classify: (args, input) => classifyCommand(allSshRoutes, (a, i) => managedInvocation(a, executable) ?? (a.length === 1 && ['--version', '-v', '-V'].includes(a[0]) ? { command: 'version' } : invocation(a, executable, i)), args, input),
     async prepare() { throw new ArtiumError('TOOL_NOT_GRANTED') },

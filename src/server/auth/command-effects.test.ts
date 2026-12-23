@@ -26,7 +26,8 @@ import { createUnifiAdapter } from '../adapters/unifi.js'
 import { createVectraAdapter } from '../adapters/vectra.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
-import { allCommands, commandEffects, credentialIssuingCommand } from './delegations.js'
+import { requestsWrite } from '../runner/run.js'
+import { allCommands, commandEffects, delegatedCommands } from './delegations.js'
 
 const tmp = mkdtempSync(join(tmpdir(), 'artium-command-effects-')), log = join(tmp, 'writes.log')
 afterAll(() => rmSync(tmp, { recursive: true, force: true }))
@@ -47,12 +48,7 @@ const effectFlags = ['--execute', '--confirm', '--yes', '--dry-run', '--force', 
 const extra = [['POST'], ['DELETE'], ['PATCH'], ['mutation { x }'], ['-'], ['--method', 'POST'], ['--method=DELETE'], ['-X', 'DELETE'], ['--body', '{}'], ['--body-file', 'x'], ['--payload-file', 'x'], ['--input', 'x'], ['--query', 'mutation { x }']]
 
 // A form the server classifies as unknown is not attributed to the command and is gated as a write, so it cannot be mislabelled as a read.
-// Mirrors writeRequested in src/server/runner/run.ts: any of these makes the server treat the call as a write.
-const serverWrite = (a: Adapter<unknown>, args: readonly string[], input?: RunnerInput) => {
-  const ops = [a.classify(args, input), ...(a.nestedOperations?.(args, input) ?? [])]
-  const raw = a.rawApi?.commands.some(c => ops[0]!.command === c || args.slice(0, c.split(' ').length).join(' ') === c)
-  return ops.some(o => o.effect === 'write' || credentialIssuingCommand(a.name, o.command)) || (!!raw && a.rawApi?.effect?.(args, input) === 'write')
-}
+const serverWrite = requestsWrite
 const accepted = (a: Adapter<unknown>, args: readonly string[], input?: RunnerInput) => { try { a.validateArgs(args, input); return true } catch { return false } }
 
 function writeForms(a: Adapter<unknown>, command: string): string[] {
@@ -101,6 +97,9 @@ test('static routes, explicit read sets and unknown commands', () => {
   expect(adapters.filter(a => a.name !== 'az-axi').flatMap(a => commandEffects(a, allCommands(a)).filter(e => e.destructive))).toEqual([])
 })
 
+// ado-axi api, gitea-axi api, falcon-axi identity graphql and rest-axi call flip nothing here because passthrough, raw-API or unknown-classification
+// rules already report them false. Their declarations are kept because each wrapper does change the effect from arguments, so the report stays
+// false if those other rules change.
 test('dropping an adapter argument-dependent declarations is caught by the write-form probe', () => {
   const flipped: string[] = []
   for (const a of adapters) {
@@ -117,5 +116,22 @@ test('dropping an adapter argument-dependent declarations is caught by the write
 
 test('no command that accepts --execute or --confirm is reported read-only', () => {
   const offenders = adapters.flatMap(a => { const flags = new Map(routesOf(a.name).map(r => [r.command, Object.keys(r.flags ?? {})])); return commandEffects(a, allCommands(a)).filter(c => c.readOnly && flags.get(c.command)?.some(f => f === 'execute' || f === 'confirm')).map(c => `${a.name} ${c.command}`) })
+  expect(offenders).toEqual([])
+})
+
+test('commands that send caller data out or change server state are never reported read-only', () => {
+  const named = [['hybrid-axi', 'quick-scan file'], ['hybrid-axi', 'quick-scan url'], ['ssh-axi', 'connection open'], ['ssh-axi', 'connection set']] as const
+  for (const [tool, command] of named) {
+    const a = adapters.find(x => x.name === tool)!
+    expect(allCommands(a), `${tool} ${command}`).toContain(command)
+    expect(commandEffects(a, [command]), `${tool} ${command}`).toEqual([{ command, readOnly: false }])
+  }
+})
+
+test('every command reported read-only survives the read-only delegation filter', () => {
+  const offenders = adapters.flatMap(a => {
+    const survivors = new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: a.name }] }), true, a))
+    return commandEffects(a, allCommands(a)).filter(c => c.readOnly && !survivors.has(c.command)).map(c => `${a.name} ${c.command}`)
+  })
   expect(offenders).toEqual([])
 })

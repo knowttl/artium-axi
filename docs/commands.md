@@ -519,9 +519,15 @@ Administrators receive the bundled admin skill during setup, which describes saf
 `readOnly: true` means that no accepted form of the command writes, whatever flags, positional arguments, methods, bodies or uploaded input it is given.
 It is `false` for any command whose effect depends on its arguments, such as `gitea-axi api`, `falcon-axi identity graphql` or `ha-axi states set`.
 It is also `false` for raw and passthrough commands, commands that take `--execute` or `--confirm`, credential-issuing commands and anything the server cannot classify.
+It is `false` for every command a read-only delegation refuses, such as `ssh-axi connection open` and `connection set`, which start a worker and record connection events, and the `kubernetes-axi` and `proxmox-axi` downloads.
+It is `false` for reads that send caller-supplied data to the vendor, which today are `hybrid-axi quick-scan file` and `quick-scan url`.
+Those two still run under a read-only grant, so keep them out of any allowlist that must not disclose samples or URLs.
+Writes to Artium's own local records do not count.
+Updating a local journal, as `proxmox-axi task status` and `task wait --journal` and `unifi-axi write reconcile` do, and handing a result to one-time protected download custody still count as never writing.
+`hybrid-axi search run` starts a vendor query job and is reported as never writing, because it changes no vendor data.
 `destructive: true` appears only where the tool inventory states a destructive effect, which today is some `az-axi` commands.
 It is never inferred from a command name, so `awx-axi` reports no destructive commands even though it gates some by name.
 This is information for choosing commands.
 It grants nothing, and the server still authorizes every call against your roles, delegation and tool settings.
-The values come from the same classification the server uses to gate writes, through each adapter's `argumentDependentCommands` declaration.
+The values come from the same classification the server uses to gate writes and from the read-only delegation filter, through each adapter's `argumentDependentCommands` and `sendsCallerData` declarations.
 An older server without this information leaves the existing output unchanged.

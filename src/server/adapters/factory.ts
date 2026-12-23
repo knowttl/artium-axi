@@ -128,7 +128,7 @@ export function parseStandardArgs<R extends InventoryRoute>(args: readonly strin
 
 export interface InventoryAdapterSpec<P extends { invocation: { command: string, help?: boolean }, effect?: 'read' | 'write' }> {
   name: ToolName; executable?: string; index: InventoryIndex; credentialProfile?: CredentialProfile; credentialSchema?: Adapter<unknown>['credentialSchema']; timeoutMs?: number; openPassthroughs?: readonly string[]; requiresRoleWriteGrant?: boolean
-  parse: (args: readonly string[], input?: RunnerInput) => P; classifyRoutes?: readonly { command: string, effect?: string, canonicalCommand?: string }[]; classify?: Adapter<unknown>['classify']; argumentDependentCommands: Adapter<unknown>['argumentDependentCommands']; executesWrite?: (p: P, a: readonly string[], i?: RunnerInput) => boolean
+  parse: (args: readonly string[], input?: RunnerInput) => P; classifyRoutes?: readonly { command: string, effect?: string, canonicalCommand?: string }[]; classify?: Adapter<unknown>['classify']; argumentDependentCommands: Adapter<unknown>['argumentDependentCommands']; sendsCallerData: Adapter<unknown>['sendsCallerData']; executesWrite?: (p: P, a: readonly string[], i?: RunnerInput) => boolean
   authorizeOperation?: Adapter<unknown>['authorizeOperation']; sensitiveArguments?: Adapter<unknown>['sensitiveArguments'] | 'all-flags-and-positions' | 'dynamic-flags-and-positions'; sensitiveInput?: Adapter<unknown>['sensitiveInput']
   rawApi?: { commands: readonly string[], writes: boolean, effect?: (p: P, a: readonly string[], i?: RunnerInput) => 'read' | 'write', pathPrefix?: (ref: CredentialReference) => Promise<string> }
   nestedOperations?: Adapter<unknown>['nestedOperations']; kubernetesContinuation?: Adapter<unknown>['kubernetesContinuation']; invalidateCredential?: Adapter<unknown>['invalidateCredential']; prepareArtifact?: Adapter<unknown>['prepareArtifact']; prepareForCaller?: Adapter<unknown>['prepareForCaller']
@@ -152,6 +152,7 @@ export function createInventoryAdapter<P extends { invocation: { command: string
     validateArgs: (a, i) => parse(a, i).invocation,
     executesWrite: spec.executesWrite !== undefined ? (a, i) => spec.executesWrite!(parse(a, i), a, i) : (a, i) => parse(a, i).effect === 'write',
     argumentDependentCommands: spec.argumentDependentCommands,
+    sendsCallerData: spec.sendsCallerData,
     classify: spec.classify ?? ((a, i) => classifyCommand(classifyRoutes, (x, y) => parse(x, y).invocation, a, i)),
     async prepare(a, ref, i, ctx) { return spec.prepare(parse(a, i), a, ref, i, ctx) },
   }
