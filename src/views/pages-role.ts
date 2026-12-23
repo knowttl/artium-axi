@@ -1,6 +1,6 @@
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { levelWords, type AccessNames, type Level, type RoleAccess, type RoleAccessChange } from './role-access-changes.js'
-import { badge, banner, btn, emptyCard, emptyState, filterRow, formMessage, icon, moreMenu, actionForm, revisionInput, pagerFooter, saveBar, sheet, sheetFrame, sheetTriggerAttrs, ssoRoleMappingNotice, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
+import { badge, banner, btn, emptyCard, emptyState, filterRow, formMessage, hid, icon, moreMenu, actionForm, revisionInput, pagerFooter, saveBar, sheet, sheetFrame, sheetTriggerAttrs, ssoRoleMappingNotice, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
 
 // The role page of the role access model (proposal section 2.2): Access, People, SSO rules and History.
 // In shadow the same screens are a read-only preview labelled "After the move" (section 7.3), because the old model still decides.
@@ -103,7 +103,11 @@ function accessTab(p: RoleEditorProps, a: NonNullable<RoleEditorProps['access']>
 
 function peopleTab(p: RoleEditorProps, pp: NonNullable<RoleEditorProps['people']>): RawHtml {
   const editable = p.live, base = p.page.split('?')[0]!, addHref = `${p.page}${p.page.includes('?') ? '&' : '?'}sheet=add-people`
-  const filters = html`<form class="filters" method="get" action="${base}" data-filter-form="">${p.live ? '' : html`<input type="hidden" name="view" value="after-move" />`}<input type="hidden" name="tab" value="people" />${textInput({ label: 'Search people', hideLabel: true, type: 'search', name: 'q', value: pp.q, size: 'sm', startIcon: 'search', placeholder: 'Search name or username', maxLength: 256 })}${btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm' })}${pp.filtered ? btn({ href: `${base}?${new URLSearchParams([...(p.live ? [] : [['view', 'after-move']]), ['tab', 'people']])}`, label: 'Clear', variant: 'ghost', size: 'sm' }) : ''}<span class="count-note supporting">${pp.summary}</span></form>`
+  const filters = filterRow({
+    action: base, label: 'Filter people with this role', search: { name: 'q', label: 'Search people', value: pp.q, placeholder: 'Search name or username', maxLength: 256 },
+    hidden: html`${p.live ? '' : hid('view', 'after-move')}${hid('tab', 'people')}`, count: pp.summary,
+    clearHref: pp.filtered ? `${base}?${new URLSearchParams([...(p.live ? [] : [['view', 'after-move']]), ['tab', 'people']])}` : null,
+  })
   const rows = pp.rows.map(r => html`<tr><th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${r.initials}</span><div class="stack gap-0"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a><span class="supporting">${r.username}</span></div></div></th>
     <td>${r.sso ? badge('SSO rule', 'info') : html`<span class="supporting">Set by hand</span>`}</td><td>${statusBadge(r.state)}</td>
     <td class="num actions-cell">${editable ? r.sso ? html`<span class="row gap-2 center end"><span class="supporting" id="remove-${r.id}-why">An SSO rule sets this role</span>${btn({ label: `Remove ${r.name}`, children: 'Remove', variant: 'ghost', size: 'sm', disabled: true, attrs: { 'aria-describedby': `remove-${r.id}-why` } })}</span>` : html`<fieldset data-hydration-gate="" disabled class="inline-gate">${btn({ label: `Remove ${r.name} from ${p.role.name}`, children: 'Remove', variant: 'ghost', size: 'sm', attrs: { 'data-remove-member': r.id, 'data-member-name': r.name } })}</fieldset>` : ''}</td></tr>`)

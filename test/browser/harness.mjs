@@ -25,22 +25,35 @@ export function useAdminBrowser(name, fixture = '') {
 
   const browser = script => chrome(['run'], `const base = ${JSON.stringify(base)};
     const check = (value, message) => { if (!value) throw new Error(message); };
+    const contextLost = error => String(error?.message ?? '').includes('Execution context was destroyed');
     const wait = page.wait.bind(page);
     page.wait = async (...args) => {
       try { await wait(...args); }
       catch (error) {
-        if (!error.message.includes('Execution context was destroyed')) throw error;
+        if (!contextLost(error)) throw error;
         await wait(...args);
       }
     };
-    // A confirmed change reloads the page, so a check that runs during the reload loses its document. It is read again on the new one.
+    // A confirmed change reloads the page, so a check sent during the reload can lose its document.
+    // Each expression marks sessionStorage as it starts. One that never started is sent again on the new page, and one that started is never repeated, so a change is never made twice.
     const evaluate = page.eval.bind(page);
-    page.eval = async (...args) => {
+    let evals = 0;
+    const source = js => typeof js === 'function' || /^(async\\s*)?(\\(.*?\\)\\s*=>|[a-zA-Z_$][\\w$]*\\s*=>|function[\\s*(])/.test(String(js).trim()) ? String(js).trim() : '() => (' + js + ')';
+    const startedMark = async () => {
       for (let attempt = 0; ; attempt++) {
-        try { return await evaluate(...args); }
+        try { return await evaluate('() => { try { return sessionStorage.getItem("artium-eval"); } catch { return null; } }'); }
+        catch (error) { if (attempt === 20 || !contextLost(error)) throw error; await wait(100); }
+      }
+    };
+    page.eval = async js => {
+      const id = ++evals + ':' + Math.random();
+      const marked = 'async () => { try { sessionStorage.setItem("artium-eval", ' + JSON.stringify(id) + '); } catch {} return await (' + source(js) + ')(); }';
+      for (let attempt = 0; ; attempt++) {
+        try { return await evaluate(marked); }
         catch (error) {
-          if (attempt === 20 || !error.message.includes('Execution context was destroyed')) throw error;
+          if (attempt === 20 || !contextLost(error)) throw error;
           await wait(100);
+          if (await startedMark() === id) throw new Error('The page navigated while a check ran, so it is not sent again: ' + error.message);
         }
       }
     };

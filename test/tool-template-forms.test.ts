@@ -357,6 +357,13 @@ describe('the filter row', () => {
     expect(audit.p.all.filter(e => attribute(e, 'class')?.split(' ').includes('filter'))).toEqual([])
   })
 
+  test('the role People tab searches with the same row, and its Clear keeps the tab', async () => {
+    const plain = await filterRowOf('/admin/roles/analyst?tab=people')
+    expect([plain.method, plain.gated, plain.order, plain.clear]).toEqual(['get', false, ['search:q', 'count'], undefined])
+    const searched = await filterRowOf('/admin/roles/analyst?tab=people&q=maya')
+    expect([attribute(searched.clear!, 'href'), searched.p.table('People with Analyst')!.slice(1).map(r => r[0])]).toEqual(['/admin/roles/analyst?tab=people', ['MO Maya Okafor maya.okafor']])
+  })
+
   test('each list filters from its address, says how many are shown and offers Clear back to the whole list', async () => {
     const roles = await filterRowOf('/admin/roles?q=resp')
     expect([roles.count, attribute(roles.clear!, 'href')]).toEqual(['1 of 3 roles', '/admin/roles'])

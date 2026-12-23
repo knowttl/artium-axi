@@ -208,7 +208,7 @@ test('at 390px every list is stacked cards that name their columns, in both them
 
 // Proposal section 2.5, Filters: one row on every list, search left, selects that look like selects, the count right and Clear once a filter is set.
 const filterRow = `
-  const lists = ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/roles/soc-analyst'];
+  const lists = ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/roles/soc-analyst', '/admin/roles/soc-analyst?tab=people'];
   const filtersReady = () => page.wait('main form.filter-row [data-hide-on-hydrate][hidden]');
   const row = () => page.eval(() => {
     const f = document.querySelector('main form.filter-row'), shown = e => e.getClientRects().length > 0;
@@ -275,11 +275,17 @@ test('the filter row fits 390px on every list in both themes', () => {
   }
 })
 
-test('a check that runs while the page reloads reads the new page instead of failing', () => {
+test('a check sent while the page reloads runs once on the new page, a started one is never repeated, and any other error fails at once', () => {
   browser(`
     await page.open(base + '/admin/tools/vectra-axi');
-    await page.eval(() => { sessionStorage.setItem('reloads', '0'); setTimeout(() => { sessionStorage.setItem('reloads', '1'); location.reload(); }, 300); });
-    const read = await page.eval(() => new Promise(resolve => setTimeout(() => resolve(sessionStorage.getItem('reloads')), 1500)));
-    check(read === '1', 'The check did not read the reloaded page: ' + read);
+    await page.eval(() => { setTimeout(() => location.reload(), 200); });
+    const until = Date.now() + 1500;
+    while (Date.now() < until) check(typeof await page.eval(() => document.title) === 'string', 'A read during the reload failed');
+    await page.eval(() => { sessionStorage.setItem('runs', '0'); setTimeout(() => location.reload(), 300); });
+    const replayed = await page.eval(() => { sessionStorage.setItem('runs', String(Number(sessionStorage.getItem('runs')) + 1)); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    check(replayed.startsWith('The page navigated while a check ran'), 'A check that started before the reload was not refused: ' + replayed);
+    check(await page.eval(() => sessionStorage.getItem('runs')) === '1', 'A check that started before the reload ran again');
+    const started = Date.now(), thrown = await page.eval(() => { sessionStorage.setItem('runs', String(Number(sessionStorage.getItem('runs')) + 1)); throw new Error('synthetic failure'); }).then(() => '', e => e.message);
+    check(thrown.includes('synthetic failure') && Date.now() - started < 1000 && await page.eval(() => sessionStorage.getItem('runs')) === '2', 'Another error was retried: ' + thrown);
   `)
 })
