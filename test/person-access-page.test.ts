@@ -329,3 +329,30 @@ describe('the Account page', () => {
     expect(commands.find(c => c.startsWith('quota'))).toBe('quota')
   })
 })
+
+describe('a host with only a sudo account', () => {
+  // Proposal sections 2.1 and 6.2: such a host is used with sudo, a lock blocks its commands for everyone, and every screen says what Check a call says.
+  const sudoOnlyHost = (m: AccessModel, locked: boolean) => {
+    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0; UPDATE ssh_hosts SET read_only = ${Number(locked)};
+      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
+    setModel(m)
+  }
+  const sshRows = async () => ({ person: (await personPage()).table('effective-access-title')!.find(r => r[0] === 'SH SSH'), account: (await account()).table('your-access-title')!.find(r => r[0] === 'SH SSH') })
+  const sudoCheck = async () => (await check({ target: 'ssh-axi:build-host', call: 'sudo-command' })).sentence
+
+  test.each(['trial', 'shadow', 'trial-paused'] as const)('in %s it is Read/write only with sudo on both pages, as Check a call allows a sudo command', async m => {
+    sudoOnlyHost(m, false)
+    expect(await sudoCheck()).toMatch(/^Maya Okafor, SSH build-host, a command with sudo: Allowed\./)
+    const { person, account: own } = await sshRows()
+    expect(person).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'From role Analyst.'])
+    expect(own).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'artium-axi ssh-axi exec build-host --sudo --command <text> --confirm'])
+  })
+
+  test.each(['trial', 'shadow', 'trial-paused'] as const)('in %s a locked one has commands blocked by the lock on both pages, as Check a call says', async m => {
+    sudoOnlyHost(m, true)
+    expect(await sudoCheck()).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. This host is locked read only, so commands cannot run on it. Ask an administrator. A role change will not help.')
+    const { person, account: own } = await sshRows()
+    expect(person!.slice(2)).toEqual(['Commands blocked', 'Not offered', 'Analyst gives read/write, but this host is locked for everyone. Connections can still open and no command runs.'])
+    expect(own![2]).toBe('Commands blocked Host locked for everyone. Commands are blocked.')
+  })
+})
