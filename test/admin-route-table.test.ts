@@ -98,8 +98,10 @@ test('every /v1/admin/* route enforces administrator, undelegated session, and r
     expect(adminRoutes.some(route => route.method === 'POST' && route.url === url), url).toBe(true)
   }
 
+  // The access moves of proposal section 7.3 set where their own verified backup goes, and the restore review works on a store already restored. Neither runs the backup or restore command.
+  const accessMoveRoutes = new Set(['/v1/admin/access-migration/backup-directory', '/v1/admin/access-restore/review', '/v1/admin/access-restore/review/resolve'])
   for (const forbidden of ['backup', 'restore', 'rotate-key', 'recover-admin']) {
-    expect(registeredRoutes.some(route => route.url.includes(forbidden)), forbidden).toBe(false)
+    expect(registeredRoutes.some(route => route.url.includes(forbidden) && !accessMoveRoutes.has(route.url)), forbidden).toBe(false)
   }
 
   for (const route of adminRoutes) {

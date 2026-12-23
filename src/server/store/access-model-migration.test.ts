@@ -39,7 +39,7 @@ const oldAnswers = () => ['admin', 'local', 'sso', 'sso-2'].flatMap(u => ['lab',
 
 test('upgrading a database with data adds the access model without changing old rows or old answers', () => {
   const before = snapshot(), answers = oldAnswers()
-  expect(migrate(db)).toEqual([43, 44, 45])
+  expect(migrate(db)).toEqual([43, 44, 45, 46])
   expect(snapshot()).toEqual(before)
   expect(oldAnswers()).toEqual(answers)
   expect(db.prepare('SELECT id, role_id, role_rule_id FROM users ORDER BY id').all()).toEqual(['admin', 'local', 'sso', 'sso-2'].map(id => ({ id, role_id: null, role_rule_id: null })))
@@ -60,13 +60,13 @@ test('an upgraded database has exactly the schema of a new one', () => {
     migrate(fresh)
     const schema = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
     expect(schema(db)).toEqual(schema(fresh))
-    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 45 })
+    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 46 })
   } finally { fresh.close() }
 })
 
 const schemaOf = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
 const upTo = (version: 42 | 43 | 44 | 45) => (([[43, ACCESS_MODEL_SQL], [44, ACCESS_MIGRATION_SQL], [45, ACCESS_MISMATCHES_SQL]] as const)).filter(([v]) => v <= version).forEach(([v, sql]) => { db.exec(sql); db.prepare('INSERT INTO migrations (version) VALUES (?)').run(v) })
-test.each([[42, [43, 44, 45]], [43, [44, 45]], [44, [45]]] as const)('a valid store at version %i upgrades through the remaining access migrations to the schema of a new one', (version, remaining) => {
+test.each([[42, [43, 44, 45, 46]], [43, [44, 45, 46]], [44, [45, 46]], [45, [46]]] as const)('a valid store at version %i upgrades through the remaining access migrations to the schema of a new one', (version, remaining) => {
   upTo(version)
   expect(() => validateSchema(db)).not.toThrow()
   expect(migrate(db)).toEqual(remaining)
@@ -91,7 +91,7 @@ test('a database already at version 43 upgrades to the mismatch table and keeps 
   db.prepare("UPDATE access_settings SET access_model = 'trial'").run(); setPersonRole(db, 'local', { roleId: 'writer', ruleId: null })
   expect(() => validateSchema(db)).not.toThrow()
   expect(() => db.prepare('SELECT 1 FROM access_mismatches').get()).toThrow(/no such table/)
-  expect(migrate(db)).toEqual([44, 45])
+  expect(migrate(db)).toEqual([44, 45, 46])
   expect(() => validateSchema(db)).not.toThrow()
   expect(accessModel(db)).toBe('trial'); expect(readPersonRole(db, 'local')).toMatchObject({ roleId: 'writer' })
   recordAccessMismatch(db, { userId: 'local', tool: 'gitea-axi', targetId: 'lab', kind: 'instance', oldAnswer: 'allowed', newAnswer: 'denied' }, 5)
