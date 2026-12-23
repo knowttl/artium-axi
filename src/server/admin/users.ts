@@ -23,7 +23,7 @@ const roleLink = (u: { roleGrants: { roleId: string, origin: string }[] }, id: s
   return { href: '/admin/roles/' + encodeURIComponent(id), label: `${name}${alwaysOrigin || origins.has(statusWord('grant', 'rule')) ? ` · ${[...origins].sort().join(', ')}` : ''}` }
 }
 const signInState = (u: { source: string, breakGlass: boolean }) => u.source === 'sso' ? 'sso' : u.breakGlass ? 'break-glass' : 'password'
-const personQuery = z.strictObject({ sheet: z.enum(['reset-password', 'change-role']).optional(), role: z.string().max(64).optional(), stale: z.literal('1').optional(), denied: z.literal('1').optional() })
+const personQuery = z.strictObject({ sheet: z.enum(['reset-password', 'change-role']).optional(), role: z.string().max(64).optional(), stale: z.literal('1').optional(), denied: z.literal('1').optional(), check: z.string().max(300).optional() })
 const locked = (u: { lockedUntil: number | null }) => u.lockedUntil !== null && u.lockedUntil > Date.now()
 
 export function registerUsersPage(shell: BrowserShell, db: Database.Database, accessCheck: AccessCheckContext): void {

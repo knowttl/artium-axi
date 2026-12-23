@@ -100,8 +100,10 @@ function syntheticTools() {
   vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, executable, args, , , limits, , , beforeSpawn]) => {
     beforeSpawn?.()
     let result: Record<string, unknown> = { synthetic: true }
-    if (executable === toolPaths['checkpoint-axi']) {
-      const path = args[args.indexOf('--out') + 1]!
+    // Only a download names an output file. Other Check Point commands, such as the connection check's doctor, write nothing.
+    const out = args.indexOf('--out')
+    if (executable === toolPaths['checkpoint-axi'] && out >= 0) {
+      const path = args[out + 1]!
       writeFileSync(path, archive, { mode: 0o600 }); commands.push('email download')
       result = { path, size: archive.length, sha256: createHash('sha256').update(archive).digest('hex') }
     } else limits?.protectedResult?.receive(Buffer.from(`synthetic ${limits.protectedResult.name}`))

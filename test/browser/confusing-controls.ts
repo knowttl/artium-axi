@@ -189,8 +189,8 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     await page.wait('#confirmation[open]');
     await page.click('#confirmation [data-confirm-button]');
     await page.wait('form[action$="/write-access"] input[name=enabled][checked]');
-    const after = await page.eval(() => ({ hint: document.getElementById(document.querySelector('form[action$="/write-access"] input[name=enabled]').getAttribute('aria-describedby')).textContent.trim(), tab: [...document.querySelectorAll('nav.tabs a')].find(a => a.textContent.includes('Write permissions')).textContent.trim() }));
-    check(after.hint.startsWith('On.') && after.tab === 'Write permissions 1 on', 'Saved state disagrees: ' + JSON.stringify(after));
+    const after = await page.eval(() => ({ hint: document.getElementById(document.querySelector('form[action$="/write-access"] input[name=enabled]').getAttribute('aria-describedby')).textContent.trim(), writes: [...document.querySelectorAll('.badge')].map(b => b.textContent.trim()).find(t => / on$/.test(t)) }));
+    check(after.hint.startsWith('On.') && after.writes === '1 operation on', 'Saved state disagrees: ' + JSON.stringify(after));
 
     await hydrated();
     await page.click('button[aria-label="Clear all shown operations"]');

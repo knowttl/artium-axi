@@ -61,5 +61,5 @@ export function registerSshAdmin(shell: BrowserShell, db: Database.Database, aud
       return { deleted: true }
     }, { tool: 'ssh-axi' })
   })
-  registerSshPages(shell, db, authorize, readHosts, readCredentials)
+  registerSshPages(shell, authorize, readCredentials)
 }

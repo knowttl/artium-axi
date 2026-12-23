@@ -92,10 +92,20 @@ export function emptyState(o: { title: string, description?: string, headingLeve
 export const emptyCard = (o: Parameters<typeof emptyState>[0]) => html`<div class="card"><div class="card-body">${emptyState(o)}</div></div>`
 
 export type TableCol = string | { label: string, cls?: string, srOnly?: boolean }
+/** Gives each body cell its column's header as `data-label`, which the stacked-card layout shows before the value. Tables never nest, so every `<td` or `<th` in a row starts its next cell. */
+function labelCells(rows: HtmlPart, cols: TableCol[]): RawHtml {
+  const labels = cols.map(c => typeof c === 'string' ? c : c.srOnly ? null : c.label), body = html`${rows}`
+  const labelled = body.value.replace(/<tr\b[\s\S]*?<\/tr>/g, row => {
+    let cell = -1
+    return row.replace(/<(td|th)\b([^>]*)>/g, (tag, name: string, rest: string) => { const label = ++cell === 0 ? null : labels[cell]; return name === 'td' && label && !/\sdata-label=/.test(rest) ? `<td${attrs({ 'data-label': label }).value}${rest}>` : tag })
+  })
+  return body instanceof SwitchHtml ? new SwitchHtml(labelled) : raw(labelled)
+}
+
 export function tbl(ariaLabel: string, cols: TableCol[], rows: HtmlPart, wrapClass = ''): RawHtml {
   return html`<div class="table-wrap${wrapClass ? ` ${wrapClass}` : ''}"><table class="tbl" aria-label="${ariaLabel}"><thead><tr>${cols.map(c => typeof c === 'string'
     ? html`<th scope="col">${c}</th>`
-    : html`<th scope="col"${attrs({ class: c.cls })}>${c.srOnly ? html`<span class="sr-only">${c.label}</span>` : c.label}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`
+    : html`<th scope="col"${attrs({ class: c.cls })}>${c.srOnly ? html`<span class="sr-only">${c.label}</span>` : c.label}</th>`)}</tr></thead><tbody>${labelCells(rows, cols)}</tbody></table></div>`
 }
 
 export function metaList(items: [string, HtmlPart | false | null | undefined][], cls = ''): RawHtml {
@@ -175,8 +185,25 @@ export const copyBlock = (label: string, text: string) =>
 export const copyField = (label: string, value: string) =>
   html`<div class="copy-group" data-copy-scope=""><div class="copyfield"><input class="input" data-copy-source="" readonly aria-label="${label}" value="${value}" />${btn({ type: 'button', label: 'Copy', variant: 'secondary', icon: 'copy', attrs: { 'data-copy': '' } })}</div><p class="copy-status" data-copy-status="" role="status"></p></div>`
 
-export const filterForm = (o: { action: string, apply?: 'always' | 'until-hydrated', trailing?: HtmlPart, children: HtmlPart }) =>
-  html`<form class="filters" method="get" action="${o.action}" data-filter-form=""><fieldset data-hydration-gate="" disabled>${o.children}${o.apply ? btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm', attrs: o.apply === 'until-hydrated' ? { 'data-hide-on-hydrate': '' } : undefined }) : ''}${o.trailing ?? ''}</fieldset></form>`
+/** One choice of a filter row. The "Any" option sends an empty value, so an unset filter adds nothing to the address, unless the list needs a value to tell it apart (`anyValue`). */
+export interface FilterSelect { name: string, label: string, any: string, anyValue?: string, value: string, options: readonly (readonly [value: string, text: string])[] }
+/**
+ * The one filter row above every list (proposal section 2.5, Filters): search on the left, then native selects, then the count on the right, with Clear while any filter is set.
+ * It is a plain GET form, so it filters before scripts load. Once scripts load a changed select applies at once (`data-filter-form`), unless the list filters itself (`live`).
+ */
+export function filterRow(o: {
+  action: string, label: string, search: { name: string, label: string, value: string, placeholder: string, maxLength: number, attrs?: Record<string, string> }
+  alsoSearch?: HtmlPart, selects?: readonly FilterSelect[], extra?: HtmlPart, hidden?: HtmlPart, count: HtmlPart, countAttrs?: Record<string, string>, clearHref: string | null, clearHidden?: boolean, live?: Record<string, string>, apply?: 'always' | 'until-hydrated'
+}): RawHtml {
+  return html`<form${attrs({ class: 'filters filter-row', method: 'get', action: o.action, role: 'search', 'aria-label': o.label, ...(o.live ?? { 'data-filter-form': '' }) })}>
+    ${textInput({ label: o.search.label, hideLabel: true, type: 'search', name: o.search.name, value: o.search.value, size: 'sm', startIcon: 'search', placeholder: o.search.placeholder, maxLength: o.search.maxLength, attrs: o.search.attrs })}${o.alsoSearch ?? ''}
+    ${(o.selects ?? []).map(f => html`<select class="select" name="${f.name}" aria-label="${f.label}"><option value="${f.anyValue ?? ''}">${f.any}</option>${f.options.map(([v, t]) => html`<option value="${v}"${v === f.value ? raw(' selected') : ''}>${t}</option>`)}</select>`)}
+    ${o.extra ?? ''}${o.hidden ?? ''}
+    ${btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm', attrs: (o.apply ?? 'until-hydrated') === 'until-hydrated' ? { 'data-hide-on-hydrate': '' } : undefined })}
+    ${o.clearHref ? html`<a class="link filter-clear" href="${o.clearHref}" data-filter-clear=""${o.clearHidden ? raw(' hidden') : ''}>Clear</a>` : ''}
+    <span${attrs({ class: 'count-note supporting', 'aria-live': 'polite', ...o.countAttrs })}>${o.count}</span>
+  </form>`
+}
 
 export interface RoleOption { id: string, name: string, detail: string }
 export const roleOptions = (legend: string, roles: RoleOption[], selected: string[]) =>
@@ -223,6 +250,8 @@ export function actionForm(p: ActionFormProps): RawHtml {
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
+  // The dialog shows the title above the consequence, so a consequence that starts with the title says it twice.
+  if (confirmation && confirmation.consequence.trimStart().startsWith(confirmation.title)) throw new Error(`${method} ${action}: the confirmation's consequence repeats its title "${confirmation.title}"`)
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)

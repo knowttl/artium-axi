@@ -98,6 +98,8 @@ function init(rootEl: HTMLElement) {
   }
   const drafts = initTrackedForms(rootEl), leave = $<HTMLDialogElement>(rootEl, '#leave')
   const confirmDiscardOthers = leave ? initLeavePrompt(leave, drafts) : undefined
+  // A required field inside a collapsed group, such as Connection details, opens its group so the browser can show what is missing.
+  rootEl.addEventListener('invalid', e => { for (let d = (e.target as Element).closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true }, true)
 
   for (const ed of $$(rootEl, '[data-credential-editor]')) initCredentialEditor(ed)
   for (const sc of $$(rootEl, '[data-ssh-credentials]')) window.addEventListener('pagehide', () => { for (const el of $$<HTMLInputElement | HTMLTextAreaElement>(sc, 'textarea[name=privateKey], input[name=passphrase], input[name=password]')) el.value = '' })

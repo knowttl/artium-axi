@@ -66,7 +66,7 @@ describe('a kind of call', () => {
 
   test('a change on Read/write is allowed for the listed actions, with a link to the Safety limits', async () => {
     hybridLevel('write')
-    expect((await check('hybrid-axi', ids.lab, { kind: 'change' })).result).toEqual({ answer: 'allowed-for-listed-actions', title: 'Allowed for listed actions', decidedBy: 'tool-limit', safetyLimits: '/admin/tools/hybrid-axi?tab=writes' })
+    expect((await check('hybrid-axi', ids.lab, { kind: 'change' })).result).toEqual({ answer: 'allowed-for-listed-actions', title: 'Allowed for listed actions', decidedBy: 'tool-limit', safetyLimits: '/admin/tools/hybrid-axi?tab=limits' })
   })
 
   test('a change on Read only is denied by the role, with the message that asks for Read/write through the role', async () => {
@@ -93,7 +93,7 @@ describe('a kind of call', () => {
     db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = 'tenable-axi'").run(JSON.stringify({ get: ['api/v1/t1/**'], write: ['POST api/v1/t1/tags'] }))
     const tenable = (level: 'read' | 'write') => give({ tools: { 'tenable-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.scanner]: level } } } })
     tenable('write')
-    expect((await check('tenable-axi', ids.scanner, { kind: 'raw-change' })).result).toEqual({ answer: 'allowed-for-listed-routes', title: 'Allowed for listed routes', decidedBy: 'tool-limit', safetyLimits: '/admin/tools/tenable-axi?tab=raw-api', routes: ['POST api/v1/t1/tags'] })
+    expect((await check('tenable-axi', ids.scanner, { kind: 'raw-change' })).result).toEqual({ answer: 'allowed-for-listed-routes', title: 'Allowed for listed routes', decidedBy: 'tool-limit', safetyLimits: '/admin/tools/tenable-axi?tab=limits', routes: ['POST api/v1/t1/tags'] })
     expect((await check('tenable-axi', ids.scanner, { kind: 'raw-read' })).result).toMatchObject({ answer: 'allowed-for-listed-routes', routes: ['api/v1/t1/**'] })
     tenable('read')
     expect((await check('tenable-axi', ids.scanner, { kind: 'raw-change' })).result).toMatchObject({ answer: 'denied', decidedBy: 'role', reason: { code: 'READ_ONLY_ACCESS' } })

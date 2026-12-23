@@ -125,7 +125,7 @@ It runs these stages in order and stops at the first failure:
 8. The container smoke (`scripts/container-smoke.mjs`).
 
 The browser suite drives local sign-in, token policy, synthetic tool calls, shared controls and the role access model.
-See `test:browser` in [package.json](package.json) for the current journey files.
+`test:browser` runs every `test/browser/*.ts` file, so a new journey file joins the set without a script change.
 Install the browser driver used by `test/browser/harness.mjs` and a local `chrome-devtools-mcp` before running the suite.
 The driver otherwise fetches `chrome-devtools-mcp` from the registry at run time, which egress isolation blocks.
 Install it globally with npm, put it on `PATH` or set `CHROME_DEVTOOLS_AXI_MCP_PATH` to its executable script.
