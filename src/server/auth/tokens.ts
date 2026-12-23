@@ -23,7 +23,7 @@ export const browserCookie = 'artium-session'
 export interface BrowserSession {
   id: string; family_id: string; user_id: string; csrf_token: string; username: string; display_name: string
   administrator: number; break_glass: number; must_change: number; source: 'local' | 'sso'; identity_id: string | null
-  reauthenticated_at: number | null; created_at: number; last_seen_at: number; expires_at: number; access_model: AccessModel
+  reauthenticated_at: number | null; created_at: number; last_seen_at: number; expires_at: number; access_model: AccessModel; access_migration_pending: 0 | 1
 }
 
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')

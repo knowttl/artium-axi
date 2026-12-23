@@ -3,7 +3,7 @@ import type { IconName } from '../../views/icon.js'
 import type { AccessModel } from '../store/role-access.js'
 
 export interface PageHeader { heading?: string; description?: string }
-export interface Viewer { name: string; method: string; administrator: boolean; mustChange: boolean; sso: boolean; local: boolean; csrf: string; accessModel: AccessModel }
+export interface Viewer { name: string; method: string; administrator: boolean; mustChange: boolean; sso: boolean; local: boolean; csrf: string; accessModel: AccessModel; accessMigrationPending: boolean }
 export interface Page extends PageHeader { parent?: { href: string, label: string }; title: string; content: string; help: string[]; path: string; viewer: Viewer }
 const navigation: { group?: string, href: string, label: string, icon: IconName }[] = [
   { href: '/admin', label: 'Overview', icon: 'home' }, { group: 'Access', href: '/admin/users', label: 'People', icon: 'users' },
@@ -20,6 +20,7 @@ export function adminChrome(page: Page): AdminChrome {
   const { viewer } = page, active = navigation.find(i => i.href === '/admin' ? page.path === '/admin' : page.path === i.href || page.path.startsWith(i.href + '/'))
   const sections: NavigationSection[] = []
   for (const i of navigation) {
+    if (i.href === '/admin/access-migration' && !viewer.accessMigrationPending) continue
     const link = { href: i.href, label: i.label, icon: i.icon, current: i === active }, last = sections.at(-1)
     if (last && last.title === i.group) last.links.push(link); else sections.push({ title: i.group, links: [link] })
   }

@@ -215,6 +215,16 @@ test('a generated role held only by archived people leaves Needs review', async 
   expect(await builtFromR2()).toEqual([])
 })
 
+test('once the move is final, Access migration leaves the navigation when Needs review is empty and no restore review is open', async () => {
+  const t = await migrationApp(); t.db.prepare("UPDATE access_settings SET access_model = 'final'").run()
+  const linked = async () => (await t.view('/admin')).all.some(e => e.tagName === 'a' && attr(e, 'href') === '/admin/access-migration')
+  expect(await linked()).toBe(true)
+  t.db.prepare("UPDATE users SET disabled = 1, archived_at = 1 WHERE id IN ('p2', 'p3')").run()
+  expect(await linked()).toBe(false)
+  openRestoreReview(t.db, null)
+  expect(await linked()).toBe(true)
+})
+
 describe('the restore review', () => {
   test('lists each role to confirm by its typed name while the store is in restore review', async () => {
     const t = await migrationApp(); openRestoreReview(t.db, null)

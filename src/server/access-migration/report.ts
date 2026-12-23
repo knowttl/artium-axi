@@ -10,6 +10,7 @@ import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, setPersonRole, type AccessLevel, type AccessModel, type InstanceTool } from '../store/role-access.js'
 import type { SshHosts } from '../store/ssh-hosts.js'
 import { readOperationDecisions, shodanOperation, writeChosenOperationLists, type OperationChoice, type OperationDecision, type OperationTool, type ShodanOperationCategory } from './decisions.js'
+import { generatedRoleInvitationsSql, generatedRolePeopleSql } from './needs-review.js'
 import { ensureShadowRebuild } from './rebuild.js'
 
 // The comparison report of proposal section 7.2.
@@ -268,7 +269,7 @@ export function buildAccessMigrationReport(db: Database.Database, deps: AccessMi
 export function readGeneratedRoles(db: Database.Database): AccessMigrationReport['generatedRoles'] {
   const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id)
   return (stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[])
-    .map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids('SELECT id FROM users WHERE role_id = ? AND archived_at IS NULL ORDER BY id', g.id), invitations: ids('SELECT id FROM invitations WHERE role_id = ? AND claimed_at IS NULL AND revoked_at IS NULL ORDER BY id', g.id) }))
+    .map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids(`${generatedRolePeopleSql('?')} ORDER BY id`, g.id), invitations: ids(`${generatedRoleInvitationsSql('?')} ORDER BY id`, g.id) }))
 }
 
 /** One person's answer that differs between the old code on the old model's copy and the role model, now. */
