@@ -147,6 +147,19 @@ export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter:
   return [...new Set(commands)].sort()
 }
 
+const neverWrites = (adapter: Adapter<unknown>, command: string, route: CommandRoute | undefined) => {
+  const dependent = adapter.argumentDependentCommands
+  if (!route || dependent === 'all' || dependent.includes(command) || adapter.openPassthroughs?.includes(command) || adapter.rawApi?.commands.some(c => command === c || command.startsWith(c + ' '))
+    || credentialIssuingCommand(adapter.name, command) || requiresExact(adapter.name, command)) return false
+  try { const args = command.split(' '), c = adapter.classify(args); return c.effect === 'read' && c.command === (route.canonicalCommand ?? command) && !(adapter.nestedOperations?.(args) ?? []).some(o => o.effect === 'write') } catch { return false }
+}
+export function commandEffects(adapter: Adapter<unknown>, commands: readonly string[]): { command: string; readOnly: boolean; destructive?: true }[] {
+  const routes = new Map(commandRoutes(adapter.name).map(r => [r.command, r]))
+  return commands.map(command => { const route = routes.get(command); return { command, readOnly: neverWrites(adapter, command, route), ...(route?.effect === 'destructive' ? { destructive: true as const } : {}) } })
+}
+const allCommandsCache = new WeakMap<Adapter<unknown>, string[]>()
+export const allCommands = (adapter: Adapter<unknown>) => { let c = allCommandsCache.get(adapter); if (!c) allCommandsCache.set(adapter, c = delegatedCommands('', false, adapter, () => {})); return c }
+
 interface UserToolGrantCache { allInstances: boolean; instances: Set<string>; rawApiAny: boolean; rawApiAll: boolean; rawApiInstances: Set<string>; writesAny: boolean; writesAll: boolean; writesInstances: Set<string> }
 function loadUserToolGrants(db: Database.Database, userId: string): Map<string, UserToolGrantCache> {
   const map = new Map<string, UserToolGrantCache>(), roleMap = new Map<string, { rawApi: boolean; writes: boolean }>()

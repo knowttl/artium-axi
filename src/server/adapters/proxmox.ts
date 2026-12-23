@@ -114,7 +114,7 @@ export function createProxmoxAdapter(source: SecretSource, writeLog?: string): P
       limits: { timeoutMs: runnerLimits.timeoutMs, ...((val.certificatePin as { replaceHostname?: boolean } | undefined)?.replaceHostname ? { proxmoxReplaceHostname: String(val.origin) } : {}) } }
   }
   const base = createInventoryAdapter({
-    name: 'proxmox-axi', index, credentialProfile: proxmoxProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: () => true, authorizeOperation, parse: (a, i) => argumentsForCall(a, i),
+    name: 'proxmox-axi', argumentDependentCommands: [], index, credentialProfile: proxmoxProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: () => true, authorizeOperation, parse: (a, i) => argumentsForCall(a, i),
     nestedOperations(a, i) { const ops: { command: string, effect: 'read' | 'write' }[] = []; argumentsForCall(a, i, false, r => ops.push({ command: r.command, effect: r.effect === 'read' ? 'read' : 'write' })); return ops.slice(1) },
     classify: (args, input) => classifyCommand(classifyRoutes, (a, i) => {
       if (a[0] === 'result') { resolveProxmoxResult(a); return { command: 'result take' } }

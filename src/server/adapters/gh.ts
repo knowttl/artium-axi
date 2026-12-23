@@ -121,7 +121,7 @@ function readBack(call: ReturnType<typeof ghArguments>) {
 
 export function createGhAdapter(source: SecretSource, tokens = new GithubAppTokenCache()): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'gh-axi', index, credentialProfile: ghProfile, authorizeOperation, parse: ghArguments, rawApi: { commands: ['api'], writes: false }, invalidateCredential: r => tokens.replace(r.id, r.revision ?? 0),
+    name: 'gh-axi', argumentDependentCommands: [], index, credentialProfile: ghProfile, authorizeOperation, parse: ghArguments, rawApi: { commands: ['api'], writes: false }, invalidateCredential: r => tokens.replace(r.id, r.revision ?? 0),
     sensitiveArguments: args => {
       if (args.length === 1 && ['--version', '-v', '-V'].includes(args[0])) return { flags: sensitiveFlags, positions: [] }
       const { positionals, positionalIndices, routeWords } = parseGhRaw(args), numSel = ['issue', 'pr', 'discussion', 'run', 'workflow', 'project'].includes(positionals[0])

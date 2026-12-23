@@ -217,7 +217,7 @@ export function createRestAdapter(db: Database.Database, store: Pick<CredentialS
   const compiledRoutes = (i: CredentialInstance, c: RestInstanceConfig) => { const k = `${i.id}:${i.revision}`; let e = routeCache.get(k); if (!e) { if (routeCache.size >= 256) routeCache.clear(); routeCache.set(k, e = { allow: c.allowPatterns.map(compileRe), deny: c.denyPatterns.map(compileRe) }) } return e }
   const grantedEnabled = (u: string, d?: { scopeJson: string } | null, cmd?: string) => { const sc = delegatedInstanceIds(d, 'rest-axi', cmd); return store.listInstances('rest-axi').filter(i => (!sc || sc.has(i.id)) && i.enabled && instanceGranted(db, u, 'rest-axi', i.id)) }
   const adapter: RestAdapter = {
-    name: 'rest-axi', executable: 'rest-axi', credentialSchema: schemaForEnv(), timeoutMs: restAxiDefaults.timeoutMs, blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['call'],
+    name: 'rest-axi', argumentDependentCommands: ['call'], executable: 'rest-axi', credentialSchema: schemaForEnv(), timeoutMs: restAxiDefaults.timeoutMs, blockedFlags: [], allowedFlagValues: {}, openPassthroughs: ['call'],
     sensitiveArguments: args => ({ flags: ['-H', '--header', '-q', '--query', '-d', '--body', '--json'], positions: args[0] === 'call' && args[3]?.includes('?') ? [3] : [] }),
     validateArgs(args, input) { const p = parseRestArgs(args, input); if (p.command === 'call') canonicalizeRestPath(p.rawPath); if (p.command === 'help') return { help: true } },
     classify(args, input) {

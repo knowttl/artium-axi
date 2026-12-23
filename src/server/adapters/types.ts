@@ -28,6 +28,7 @@ export interface Adapter<Credential> {
   rawApi?: { commands: readonly string[], writes: boolean, help(args: readonly string[], input?: RunnerInput): boolean, effect?(args: readonly string[], input?: RunnerInput): 'read' | 'write', pathPrefix?(reference: CredentialReference): Promise<string> }
   openPassthroughs?: readonly string[]; requiresRoleWriteGrant?: boolean
   classify(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }
+  argumentDependentCommands: readonly string[] | 'all'
   executesWrite?(args: readonly string[], input?: RunnerInput): boolean; nestedOperations?(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }[]
   kubernetesContinuation?(args: readonly string[], input?: RunnerInput): { command: 'preview' | 'confirm', help: true } | { command: 'preview' | 'confirm', help: false, root: string | undefined, key: string } | undefined
   authorizeOperation?(command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void

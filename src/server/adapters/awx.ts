@@ -87,7 +87,7 @@ function awxArguments(args: readonly string[], input: RunnerInput = {}) {
 
 export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'awx-axi', index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true },
+    name: 'awx-axi', argumentDependentCommands: [], index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true },
     sensitiveArguments: a => ({ flags: index.allFlagNames, positions: a.map((_, i) => i).filter(i => i > 1) }),
     async prepare(norm, _a, ref, input) {
       if (ref.tool !== 'awx-axi') throw new ArtiumError('CREDENTIAL_INVALID')
