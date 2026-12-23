@@ -30,7 +30,7 @@ export function commandEffectsView(effects: z.infer<typeof commandEffectsRespons
 export function toolView(tool: Tools[number]): string {
   const m = manifests[tool.name]
   if (tool.version !== m.version) throw new ArtiumError('INVALID_RESPONSE', 'The server tool version differs from the bundled manifest.', 'Download the current CLI from /cli/artium-axi.mjs.')
-  const sel = tool.name === 'ssh-axi' ? '' : '--instance <name> ', head = `tool: ${tool.name}\nversion: ${JSON.stringify(tool.version)}\nstatus: ${tool.status}\nreadOnly: ${tool.readOnly ?? true}\n${instancesView(tool)}`
+  const sel = tool.name === 'ssh-axi' || tool.name === 'rest-axi' ? '' : '--instance <name> ', head = `tool: ${tool.name}\nversion: ${JSON.stringify(tool.version)}\nstatus: ${tool.status}\nreadOnly: ${tool.readOnly ?? true}\n${instancesView(tool)}`
   if (tool.commands) return `${head}commands[${tool.commands.length}]: ${tool.commands.map(c => JSON.stringify(c)).join(',')}\nexample: artium-axi ${sel}${tool.name} ...\n`
   return `${head}commands[${m.discovery.commands.length}]: ${m.discovery.commands.join(',')}\nexample: artium-axi ${sel}${tool.name} ${m.discovery.example.join(' ')}\nupstreamHelp: ${JSON.stringify(rewriteDiscoveryHelp(m.discovery.help, tool.name))}\n`
 }
