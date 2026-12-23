@@ -301,8 +301,8 @@ For each connection, the host MUST:
    Queued work MUST be discarded and active work cancelled before revocation is acknowledged; an unresponsive worker MUST be terminated.
    Already dispatched remote work can have an uncertain outcome; revocation does not promise reversal or secure erasure.
 
-The [credential-profile conformance tests](../src/server/adapters/credential-profile-lifetime.test.ts) exercise the shared writer and real runner with a synthetic multi-command worker and no network.
-They cover profile and SecretRef reuse until close, private paths and selected-credential isolation, cleanup after close and worker crash, abandoned-profile removal before restart admission, and parent canary scanning on early and later commands.
+The [connection worker custody test](../src/server/adapters/credential-profile.test.ts) exercises the shared writer and real runner with a synthetic multi-command worker and no network.
+It covers profile reuse until close, the private `0600` profile, the absence of ambient environment, cleanup after close and worker crash, abandoned-profile removal before restart admission, and parent canary scanning on later commands.
 These checks establish custody primitives only: they do not implement or establish production connection admission, private IPC authorization, revocation fencing, or packaged ssh-axi conformance.
 An opting-in integration MUST additionally verify those behaviors, including ownership isolation and targeted revocation without closing another caller's connection, before claiming conformance.
 

@@ -74,54 +74,37 @@ These rows retain the remaining acceptance work and original grouping.
 All later acceptance uses synthetic identities, fake AWX endpoints and canary credentials.
 No live tenant or appliance evidence is claimed here.
 
+## Acceptance coverage
+
+The per-slice acceptance journeys that drove the pinned CLI against the fake controller for inventories, orchestration, schedules, resources, configuration, access, tokens, bulk hosts and copy/delete were removed when the test suite was consolidated in #716.
+The [AWX adapter tests](../src/server/adapters/awx.test.ts) cover the write gates, input refusals, the native read-only override and the launch, wait and download boundaries.
+The [AWX integration test](../test/integration/awx.test.ts) covers reads, the write gate, delegated token scoping and audit redaction through the public run API.
+Behaviour that only the removed journeys exercised, such as readback after writes, interrupted rename recovery and copy/delete state transitions, can regress without a failing test.
+
 ## Inventories and sources (S4)
 
 See the [command reference](commands.md) for inventory and source operations, [structured input handling](client-reference.md#command-surface-and-subcommands) for variable formats and uploads, and the [AWX safety boundary](safety.md#write-gates-by-tool) for permissions and read redaction.
-Acceptance scenarios in [the AWX inventory integration suite](../test/integration/awx-inventory.test.ts) use the public run API with the pinned CLI and fake AWX service, including credential-bearing writes, deletion, disabled-write and permission denials, private variable handling and later reads.
 
 ## Templates and workflows (S6)
 
 The [command reference](commands.md) describes template/workflow variables, associations, graph edits and approval templates.
 See [structured input handling](client-reference.md#command-surface-and-subcommands) for extra-variable formats and private input metadata.
-Acceptance in [the AWX orchestration integration suite](../test/integration/awx-orchestration.test.ts) uses the public run API and fake AWX controller to verify association additions/removals, all graph edge types, approval nodes, private variable handling and interrupted node creation recovery through `template-nodes` and `template-node`.
-The synthetic onboarding journey provisions inventory, a host and a canary SSH machine credential, attaches the credential to a template and submits a connectivity launch.
-It verifies the controller request flow without executing a real playbook or contacting a target server.
 
 ## Schedules (S7)
 
 See the [command reference](commands.md) for schedule inputs, associations and readback limitations, [structured input handling](client-reference.md#command-surface-and-subcommands) for private variables, and the [AWX safety boundary](safety.md#write-gates-by-tool) for write controls.
-Acceptance in [the AWX orchestration integration suite](../test/integration/awx-orchestration.test.ts) verifies schedule creation, preview and edits with structured request payloads through the public run API.
-It also verifies schedule show/list with writes disabled after an interrupted rename.
-Fixed synthetic controller timing verifies that previews and edits which omit the recurrence rule preserve timing values; no scheduler waits or real jobs are used.
-Extra-variable writes are verified against fake controller requests.
 
 ## Execution environments (S9)
 
 S1's shared write path already admits execution-environment create/edit and supplies the native configuration and security gates under the single tenant writes switch.
 The [command reference](commands.md) describes image settings and attachment of an existing registry credential by ID or name.
-Acceptance in [the AWX resources integration suite](../test/integration/awx-resources.test.ts) verifies image configuration and credential attachment, preview without mutation and confirmed writes through the public run API against a fake controller.
-It also verifies persisted image changes and read-only recovery after an interrupted rename.
-See [S13](#copy-and-delete-s13) for copy/delete acceptance coverage.
 
 ## Organizations, users, teams and roles (S10)
 
 S1's shared write path admits organization configuration and associations, team configuration and membership, user configuration and password inputs, role grant/revoke and token revocation under the single tenant writes switch.
 See the [command reference](commands.md) for operations, privilege flags and private password-file/stdin handling.
-Acceptance in the [AWX configuration](../test/integration/awx-configuration.test.ts) and [access](../test/integration/awx-access.test.ts) integration suites uses the public run API and pinned CLI against the fake controller to verify preview, confirmation, disabled writes, AWX permission denials, tenant isolation, exact configuration and association payloads, private password handling and audit.
-Stateful journeys verify membership and role grant/revoke readback with writes disabled, privilege removal and interrupted username recovery, and authentication failure after PAT revocation.
-Organization association requests are verified against the fake controller; see the [command reference](commands.md) for readback limitations.
-The [token integration suite](../test/integration/awx-tokens.test.ts) verifies read/write token scopes, disabled writes, preview, confirmation, denied/malformed/uncertain creation without a result reference, caller and credential isolation, current permission checks, expiry, consumption and canary redaction.
 See the [AWX security boundary](safety.md#write-gates-by-tool) for protected token delivery and managed logout, and [recovery guidance](runbook.md#retention-and-export) for lost results and token lookup limitations.
 
 ## Bulk hosts (S12)
 
 See the [command reference](commands.md) for bulk host commands and file formats, the [AWX write boundary](safety.md#write-gates-by-tool) for permissions and private inputs, and [recovery guidance](runbook.md#retention-and-export) for partial or interrupted outcomes.
-Acceptance in [the AWX inventory integration suite](../test/integration/awx-inventory.test.ts) verifies disabled writes, redacted previews without mutation, AWX permission denial, exact create payloads, rejected duplicate batches, mixed delete results, malformed host files, interrupted deletes reported as `UNKNOWN_OUTCOME`, and recovery through full and limited host reads against a fake controller.
-
-## Copy and delete (S13)
-
-The [copy/delete integration suite](../test/integration/awx-copy-delete.test.ts) exercises create/delete state transitions for organizations, inventories, hosts, groups, inventory sources, templates, workflows, workflow nodes, schedules, projects, execution environments, notification templates, users, teams and credentials through the public run API and pinned CLI against the fake controller.
-For templates, workflows, projects, execution environments, notification templates and credentials, these journeys also copy a resource and delete the copy.
-The suite covers preview, confirmation, disabled-write refusals, controller-denied deletions, audit, private input cleanup and canary redaction.
-Interrupted project deletion and execution-environment copying cover `UNKNOWN_OUTCOME` and list-based reconciliation with writes disabled.
-These synthetic scenarios do not establish live controller acceptance.
