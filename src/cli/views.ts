@@ -1,6 +1,6 @@
 import { toolManifests as manifests } from '../shared/tool-manifests.js'
 import type { z } from 'zod'
-import { meResponseSchema, toolsResponseSchema } from '../shared/cli-api.js'
+import { commandEffectsResponseSchema, meResponseSchema, toolsResponseSchema } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { rewriteDiscoveryHelp } from './rewrite.js'
 
@@ -22,6 +22,11 @@ export function instanceAdvice(tools: Tools): string | undefined {
   return s.length ? `${s.join(', ')} ${s.length > 1 ? 'have' : 'has'} several instances. Run artium-axi tools show <tool> for descriptions. When the user has not named an instance, ask which one to use, reading back the descriptions. Then run artium-axi --instance <name> <tool> ...` : undefined
 }
 const instancesView = (t: Tools[number]) => `instances[${t.instances.length}]{name,status,readOnly,description}:\n${t.instances.map(i => `  ${i.name},${i.status},${i.readOnly},${JSON.stringify(i.description)}\n`).join('')}`
+export function commandEffectsView(effects: z.infer<typeof commandEffectsResponseSchema>['commands'] | undefined): string {
+  if (!effects) return ''
+  const list = (cs: typeof effects) => cs.map(c => JSON.stringify(c.command)).join(','), reads = effects.filter(c => c.readOnly), destructive = effects.filter(c => c.destructive)
+  return `neverWrites[${reads.length}]: ${list(reads)}\n${destructive.length ? `destructive[${destructive.length}]: ${list(destructive)}\n` : ''}`
+}
 export function toolView(tool: Tools[number]): string {
   const m = manifests[tool.name]
   if (tool.version !== m.version) throw new ArtiumError('INVALID_RESPONSE', 'The server tool version differs from the bundled manifest.', 'Download the current CLI from /cli/artium-axi.mjs.')

@@ -101,7 +101,7 @@ const parseAz = memoizeParse(azArguments)
 export function createAzAdapter(source: SecretSource, writeLog: string, cache = new AzureTokenCache(), profile = loadCredentialProfile('az-axi')): Adapter<AzCredential> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
-    name: 'az-axi', index, credentialSchema: azCredentialSchema, openPassthroughs, parse: parseAz, invalidateCredential: r => { cache.replace(r.id, r.revision!) },
+    name: 'az-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index, credentialSchema: azCredentialSchema, openPassthroughs, parse: parseAz, invalidateCredential: r => { cache.replace(r.id, r.revision!) },
     sensitiveArguments: args => ({ flags: sensitiveFlags, positions: queryRouteWords.flatMap(w => { const s = args.findIndex((_, i) => w.every((x, o) => args[i + o] === x)); return s < 0 ? [] : args.map((_, i) => i).slice(s + w.length) }) }),
     rawApi: { commands: ['api'], writes: true, effect: c => c.rawEffect },
     classify(a, i) { let re: 'read' | 'write' | undefined; const r = classifyCommand(inventory.commands, (x, y) => { const c = parseAz(x, y); re = c.invocation.command === 'api' ? c.rawEffect : undefined; return c.invocation }, a, i); return re ? { ...r, effect: re } : r },
