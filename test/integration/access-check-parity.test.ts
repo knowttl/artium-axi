@@ -32,6 +32,7 @@ const hybridRead: Request = { args: ['quota'] }
 const hybridWrite: Request = { args: ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160', '--execute', '--confirm', 'synthetic'] }
 const rawRead: Request = { args: ['raw', 'get', '--path', '/api/v1/t1/tags'] }
 const rawWrite: Request = { args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', '-'], stdin: '{}' }
+const rawWriteQuery: Request = { args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags?scope=synthetic', '--body-file', '-'], stdin: '{}' }
 const falconOpenWrite: Request = { args: ['identity', 'graphql', '--query', 'mutation { synthetic }'] }
 // Unconfirmed changes: the request previews the change and makes none. Falcon prepares this preview with the write enabled, so its limits apply.
 const hybridPreview: Request = { args: ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160'] }
@@ -177,7 +178,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
       model(state); seed('tenable-axi', ids.scanner, ids.other, cell, rawApi)
       db.prepare("UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = 'tenable-axi'").run(mode, JSON.stringify({ get: [], write: route ? [route] : [] }))
       const label = `${JSON.stringify(cell)} rawApi=${rawApi} ${mode} ${route}`
-      for (const [request, method] of [[rawRead, { method: 'GET', path: '/api/v1/t1/tags' }], [rawWrite, { method: 'POST', path: '/api/v1/t1/tags' }]] as const) {
+      for (const [request, method] of [[rawRead, { method: 'GET', path: '/api/v1/t1/tags' }], [rawWrite, { method: 'POST', path: '/api/v1/t1/tags' }], [rawWriteQuery, { method: 'POST', path: '/api/v1/t1/tags?scope=synthetic' }]] as const) {
         const before = counts(), command = await check('tenable-axi', ids.scanner, request), raw = await check('tenable-axi', ids.scanner, method)
         expect(counts(), 'the check records nothing').toEqual(before)
         const real = await realCall(tenable, 'scanner', request)

@@ -7,7 +7,7 @@ import { isRestAdapter } from '../adapters/rest.js'
 import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { answeringFrom, changesAllowed, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
-import { rawApiCall } from '../policy/raw-api.js'
+import { rawApiTargetCall } from '../policy/raw-api.js'
 import { previewLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestWrites, roleWriteRefusal, runAuthorization } from '../runner/run.js'
 import type { BrowserShell } from '../shell.js'
@@ -68,7 +68,7 @@ async function commandAnswer({ db, resolver }: AccessCheckContext, adapter: Adap
 async function rawAnswer({ db, resolver }: AccessCheckContext, adapter: Adapter<unknown>, userId: string, instance: string, call: Extract<Call, { method: string }>): Promise<Answer> {
   checkToolPolicy(db, userId, adapter.name)
   if (!adapter.rawApi) throw new ArtiumError('RAW_API_DENIED')
-  const effect = call.method === 'GET' || call.method === 'HEAD' ? 'read' : 'write', open = !!rawApiCapabilities[adapter.name as InstanceTool]?.openWrites, request = rawApiCall(call.method, call.path, '', [])
+  const effect = call.method === 'GET' || call.method === 'HEAD' ? 'read' : 'write', open = !!rawApiCapabilities[adapter.name as InstanceTool]?.openWrites, request = rawApiTargetCall(call.method, call.path, '')
   checkRawApiCall(db, userId, adapter, effect, open, undefined, request)
   const { reference, readOnly } = await resolver.resolveForRun(userId, adapter.name, instance)
   const { route } = checkRawApiCall(db, userId, adapter, effect, open, reference.id, request)

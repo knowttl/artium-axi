@@ -93,7 +93,10 @@ const readers: Record<string, Reader> = {
     const res = p.slice(route ? route.command.split(' ').length - 2 : 1); return { method: p[0].toUpperCase(), target: res.length > 1 && res.some(r => r.includes('/')) ? '' : res.join('/'), body: '', query }
   } },
 }
-export const rawApiCall = (method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall => ({ method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })), bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) })
+const rawApiCall = (method: string, target: string, body: string | Uint8Array, query: [string, string][]): RawApiCall => ({ method, path: routePath(target), query: query.map(([name, value]) => ({ name, sha256: sha256(value) })), bodySha256: sha256(body), bodyBytes: Buffer.byteLength(body) })
+/** A call to a target that may carry its own query string, with any further query texts and parsed parameters. */
+export const rawApiTargetCall = (method: string, target: string, body: string | Uint8Array, queryTexts: string[] = [], query: [string, string][] = []): RawApiCall =>
+  rawApiCall(method, target.split('?')[0], body, [...[target.split('?').slice(1).join('?'), ...queryTexts].flatMap(t => [...new URLSearchParams(t)]), ...query])
 export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput = {}, pathPrefix?: string): RawApiCall | undefined {
   const reader = readers[adapter.name]; if (!adapter.rawApi || !reader) return undefined
   if (adapter.name === 'vectra-axi') { try { const w = vectraApiWrite(args); if (w) { if (w.help) return undefined; const t = w.path.startsWith('/') ? w.path : pathPrefix ? pathPrefix + w.path : ''; return rawApiCall(w.method, /[?#]/.test(t) ? '' : t, w.body, w.query) } } catch { return undefined } }
@@ -104,8 +107,8 @@ export function readRawApiCall(adapter: Adapter<unknown>, args: readonly string[
   if (nativeRoute) ({ positionals, flags } = scan(scanned, getScanSpec(nativeRoute, [nativeRoute], reader, adapter.rawApi.commands)))
   if (!(native ? !!positionals[0] : adapter.rawApi.commands.some(c => positionals.slice(0, c.split(' ').length).join(' ').toLowerCase() === c))) return undefined
   try { if (adapter.rawApi.help(args, input)) return undefined } catch {}
-  const { method, target, body, query = [] } = reader.request(positionals, flags, input), texts = [target.split('?').slice(1).join('?'), ...(reader.queryFlags ?? []).flatMap(n => flags.get(n) ?? [])]
-  return rawApiCall(method, target.split('?')[0], body, [...texts.flatMap(t => [...new URLSearchParams(t)]), ...query])
+  const { method, target, body, query = [] } = reader.request(positionals, flags, input)
+  return rawApiTargetCall(method, target, body, (reader.queryFlags ?? []).flatMap(n => flags.get(n) ?? []), query)
 }
 function parsePattern(entry: string, write: boolean): { method?: string; segments: (string | null)[]; prefix: boolean } {
   const [method, pattern, ...extra] = write ? entry.split(' ') : [undefined, entry]
