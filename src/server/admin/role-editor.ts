@@ -139,4 +139,3 @@ export function renderRoleEditorPage(app: PluginApp, db: Database.Database, req:
   const toolCount = tools.filter(t => t.hasAccess).length
   return renderPage(reply, 'Roles', 'roleEditor', props, current, `${peopleCount(memberCount)} · ${plural(toolCount, 'tool')} with access${live ? '' : ' · After the move'}`, undefined, role.name)
 }
-

@@ -103,14 +103,15 @@ Use revision `0` for a new credential and the current revision for replacement; 
 Supply secrets through protected input, never command arguments, and follow the [administrator API authentication requirements](runbook.md#scripted-administrator-sessions).
 Register a disabled, read-only host with independently verified exact server public keys, approved literal addresses and a verification reference.
 At most two server keys may overlap during rotation; every resolved address must remain in the approved address set.
-Choose an ordinary account and credential, enable the host, then grant each intended caller host access as well as the existing tool role.
+Choose an ordinary account and credential, enable the host, then grant access through the [SSH access boundary](safety.md#ssh-reads).
+Use the per-person SSH grants in shadow mode or the person's role editor once the trial starts.
 Sudo bindings require a different account and credential and never substitute for an ordinary binding.
 All changes require administrator identity, recent confirmation and the displayed current revision; reload after each save before another edit.
 Host and credential changes are audited without secret content.
 See [SSH rotation](runbook.md#ssh-rotation) for credential replacement, server-key overlap and deletion.
 After an approved binding is available, use `artium-axi ssh-axi host list`, `host show <host>` and `doctor <host>`.
 To authorize arbitrary commands, clear **Keep this host read only** on the selected host; execution does not need the tool's **Allow writes** switch.
-Retain explicit caller shell grants; sudo also requires its separate caller grant, account and credential.
+For sudo, select the separate sudo permission and configure its account and credential.
 See [SSH command usage](commands.md#ssh), the [capability boundary](safety.md#ssh-reads) and [execution recovery](runbook.md#ssh-execution-recovery-and-retention).
 
 #### Kubernetes
@@ -583,7 +584,8 @@ Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assis
 Artium encrypts the token and supplies a private SecretRef for each invocation.
 To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
 Dedicated writes default off and use native settings `writes.allowWrites` and `writes.operations`, configured in the tool's **Write permissions** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
-Each role that runs dedicated writes also needs the Home Assistant role write grant for the selected instance, configured on the role's page in **Roles** (or `PUT /v1/admin/roles/:id/tools/ha-axi/writes`) alongside its instance scope (`PUT /v1/admin/roles/:id/tools/ha-axi/instances`).
+In shadow mode, configure the Home Assistant role write grant and instance scope on the role's page (or use `PUT /v1/admin/roles/:id/tools/ha-axi/writes` and `PUT /v1/admin/roles/:id/tools/ha-axi/instances`).
+Once the trial starts, set the selected instance to **Read/write** in the role editor.
 Raw `api` and `ws` writes follow [Raw API access](safety.md#raw-api-access).
 
 See [Home Assistant commands](commands.md#home-assistant) and the [supported capability boundary](safety.md#home-assistant).
@@ -593,20 +595,23 @@ See [Home Assistant commands](commands.md#home-assistant) and the [supported cap
 In the managed credential editor, set `auth: api-key`, `origin: https://api.shodan.io` and enter the API key in `apiKey`.
 Artium encrypts the key and supplies an isolated private profile containing an environment SecretRef; callers do not configure local profiles or environment keys.
 The hosted schema requires that fixed origin and API key authentication; `streamOrigin` is unavailable.
-Configure the optional `sessions`, `scans`, `writes` and `exports` policy ceilings on the tool's Advanced tab, then select people and operations on its [Access tab](admin-guide.md#browser-administration).
-The `sessions` policy's `grants` map associates Artium user IDs with exact stream operation IDs from the reviewed inventory.
+Configure the optional `sessions`, `scans`, `writes` and `exports` policy ceilings on the tool's Advanced tab.
+In shadow mode, select people and operations on the tool's Access tab.
+Once the trial starts, set the tool-wide native `allowedOperations` lists (`streams`, `scans`, `writes` and `exports`) instead of editing per-person grants.
+The role model permits enabled stream operations at either **Read only** or **Read/write** and requires **Read/write** for scans, confirmed writes and exports, subject to instance locks and policy ceilings.
+The `sessions` policy's shadow-mode `grants` map associates Artium user IDs with exact stream operation IDs from the reviewed inventory.
 The [session policy schema](../src/shared/shodan-stream.ts) owns required quota fields and allowed ranges for concurrency, events, bytes, retention and leases.
-The optional `scans` native setting grants user IDs exact scan operations and sets `maxScanCredits` and `maxRequests` ceilings.
+The optional `scans` native setting sets `maxScanCredits` and `maxRequests` ceilings and includes per-person grants in shadow mode.
 Targeted collection requires a scan grant for `OP-009` and a banner stream session grant for `OP-046`.
 The optional `queries` native setting sets a `maxQueryCredits` ceiling on the `--query-credit-budget` of ordinary `search` and `domain` reads.
 A call above the ceiling is refused with `INVALID_INPUT` and a denial audit row.
 The initial check happens before the credential is read, and a second check before process start enforces changes made while the call waits.
 Without the setting, only the upstream budget rules apply.
-The optional `writes` and `exports` native settings each use a `grants` map from Artium user IDs to arrays of exact IDs.
+The optional `writes` and `exports` native settings likewise include per-person `grants` maps in shadow mode.
 For `writes`, use confirmed-write operation IDs from the reviewed inventory's `confirmedWrites` list and set `maxQueryCredits` and `maxRequests` ceilings.
 For `exports`, use command IDs `CLI-005` (`download`) and `CLI-020` (`alert download`), kept distinct from the ordinary search grant `OP-003`, and set `maxQueryCredits`, `maxRequests`, `maxRecords`, `maxBytes` and `retentionSeconds` ceilings.
 The [policy schema](../src/shared/shodan-stream.ts) owns the required fields and allowed ranges.
-Each block is independent of `scans` and `sessions`, and its policy binding refuses a read-only instance or a missing user grant.
+Each block is independent of `scans` and `sessions`, and its policy binding refuses a read-only instance or a missing effective operation permission.
 The `exports` setting enables retained export jobs under its ceilings and retention; see the [write boundary](safety.md#shodan) for confirmed writes.
 A `writes` grant is required for [confirmed write commands](commands.md#shodan-confirmed-writes), using the operation IDs listed there; `alert domain` also uses read operation `OP-040`.
 The [reviewed inventory](../tools/inventories/shodan-axi.json) owns the pinned upstream schema and command boundary; [hosted profile validation](../src/server/adapters/credential-profile.ts) owns these additional restrictions.

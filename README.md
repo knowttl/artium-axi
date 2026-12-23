@@ -40,6 +40,7 @@ artium-axi falcon-axi detection list
 Login prompts privately for a password; replace the synthetic account and choose a tool granted to you.
 If the tool has several instances, choose one from `tools show` and run `artium-axi --instance <name> falcon-axi detection list`.
 For SSO, use `artium-axi login --sso` and approve only your terminal's browser code.
+See [SSO role mapping](docs/admin-guide.md#sign-in-settings) for access restrictions during the role model transition.
 For a private CA, set `ARTIUM_AXI_CA_FILE` to a readable PEM file before login.
 Login saves connection settings; shared service credentials and tool profiles are configured by administrators.
 See [verified server downloads and updates](docs/client-reference.md#verified-client) or [server deployment](docs/admin-guide.md#set-up-a-host).
@@ -79,7 +80,7 @@ Managed tools start disabled; role grants, enabled tools and upstream permission
 | Discovery and sessions | Identity, login, tools, doctor, update, setup and delegated token management | Client/session operations; delegated scope restrictions apply | [Commands](docs/commands.md), [delegated boundaries](docs/safety.md#delegated-sessions) |
 | Falcon | Endpoint investigations, search lifecycle, identity policy rules, traffic inspection exclusions, MalQuery and restricted RTR | Managed reads, administrator-gated named writes, and raw API and Identity GraphQL passthrough writes | [Capabilities](docs/safety.md#azure-falcon-and-vectra-reads) |
 | Kubernetes | Cluster resources, logs and passive authorization reviews | Bounded reads, native passthrough writes without preview, native prepare/preview/confirm mutations, caller-owned workspaces, explicitly granted byte sessions and port forwarding, protected service-account token delivery | [Capabilities](docs/safety.md#kubernetes-reads) |
-| SSH | Granted hosts, authentication checks, confirmed commands and reusable transports | Dedicated host bindings and caller grants; execution needs a writable host, not Allow writes | [Capabilities](docs/safety.md#ssh-reads) |
+| SSH | Granted hosts, authentication checks, confirmed commands and reusable transports | Dedicated host bindings and scoped access; execution needs a writable host, not Allow writes | [Capabilities](docs/safety.md#ssh-reads) |
 | Vectra | Hosts, detections and response workflows | Reads; selected writes; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#vectra) |
 | Azure | Subscriptions, resources and queries | Reads; reviewed writes; ARM API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#azure) |
 | Microsoft Graph | Entra, optional mail and hunting packs | Reads; selected writes; API passthrough writes under Raw API access | [Capabilities](docs/safety.md#microsoft-graph) |
