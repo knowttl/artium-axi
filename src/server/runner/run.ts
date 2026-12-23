@@ -14,8 +14,8 @@ import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingC
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
 import { toolFailure, toolFailureCode } from '../health/diagnostic.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { checkInstanceChange, checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted, roleModelDecides, roleWriteGranted, toolLimitError } from '../policy/policy.js'
-import { toolLimits } from '../policy/tool-limits.js'
+import { checkInstanceChange, checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted, roleWriteGranted } from '../policy/policy.js'
+import { toolLimitRefusal, toolLimits } from '../policy/tool-limits.js'
 import { haRawResult, readRawApiCall, upstreamStatus } from '../policy/raw-api.js'
 import { checkShodanQueryCredits } from '../policy/shodan-stream.js'
 import type { ProtectedResults } from '../protected-results.js'
@@ -28,7 +28,6 @@ import { hasDelegationToken } from './scan.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
 // In the role model a tool limit refusal with the bare boundary text says which limit decided. An adapter's own message is kept.
-const toolLimitRefusal = (db: Database.Database, refusal: unknown) => refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && refusal.message === new ArtiumError('FLAG_BLOCKED').message && roleModelDecides(db) ? toolLimitError() : refusal
 const passthroughUncertainty: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = { 'ado-axi': ['NETWORK_ERROR'], 'az-axi': ['UNKNOWN_OUTCOME'], 'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'], 'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'] }
 export interface RunContext { requestId: string; clientAddress: string | null; signal?: AbortSignal; protectedResults?: ProtectedResults; proxmox?: ProxmoxAccess }
 const unknownWriteResult = (auditId: string, durationMs: number, outputBytes: RunnerResult['outputBytes']): RunnerResult => ({

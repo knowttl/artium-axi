@@ -84,6 +84,16 @@ describe('in trial the role model decides each call', () => {
     await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'FLAG_BLOCKED', next: 'Ask an administrator. A role change will not help.' })
   })
 
+  test('a change the Safety limits do not allow is refused with the tool-limit message, on Read/write', async () => {
+    const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
+    levels({ lab: 'write' })
+    db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: ['submitFile'] } }), 'hybrid-axi')
+    await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'FLAG_BLOCKED', message: "The tool's Safety limits do not allow this action.", next: 'Ask an administrator. The tool does not allow this action for anyone.' })
+    model('shadow')
+    await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'FLAG_BLOCKED', message: 'This write operation is not enabled for the tool.' })
+    expect(native).not.toHaveBeenCalled()
+  })
+
   test('a downgrade between start and spawn is caught by the re-check before the process starts', async () => {
     levels({ lab: 'write' })
     let started = false

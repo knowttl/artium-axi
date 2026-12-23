@@ -1,8 +1,10 @@
+import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
+import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
-import { toolLimitError } from './policy.js'
+import { roleModelDecides, toolLimitError } from './policy.js'
 
 /**
  * Adapters whose Safety limits are only partly decided from the request and the tool settings.
@@ -51,3 +53,10 @@ export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], i
   const refusal = (!command.open ? command.refusal : undefined) ?? nested.find(o => o.refusal !== undefined)?.refusal
   return { change, command, nested, ...(change && refusal !== undefined ? { refusal } : {}), ...(change && toolLimitsDecidedLive[adapter.name] ? { dependsOn: toolLimitsDecidedLive[adapter.name] } : {}) }
 }
+
+/**
+ * The error to throw for a refusal from `toolLimits`. Every `FLAG_BLOCKED` there comes from the Safety limits step,
+ * so when the role model decides it is reported with the tool-limit text. In the old model it is thrown unchanged.
+ */
+export const toolLimitRefusal = (db: Database.Database, refusal: unknown): unknown =>
+  refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && roleModelDecides(db) ? toolLimitError() : refusal
