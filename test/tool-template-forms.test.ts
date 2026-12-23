@@ -18,6 +18,7 @@ import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 // The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
 // Expected words and levels come from the proposal and from the roles the test gives, not from the code that renders them.
@@ -45,7 +46,7 @@ beforeAll(async () => {
   const create = (name: string) => store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, admin, 1000).id
   ids = { lab: create('lab'), production: create('production'), restricted: create('restricted') }
   db.exec('UPDATE credentials SET read_only = 0')
-  keepShadowRebuildCurrent(db)
+  restrictEveryTool(db); keepShadowRebuildCurrent(db)
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
@@ -218,6 +219,65 @@ describe('an ordinary tool', () => {
     setModel('shadow')
     const shadow = (await toolPage('/admin/tools/hybrid-axi?sheet=add-instance')).all.find(e => attribute(e, 'data-new-instance-roles') !== undefined)!
     expect(nodes(shadow).filter(e => e.tagName === 'li').map(words)).toEqual(['Synthetic Role All instances'])
+  })
+})
+
+describe('Restrict commands', () => {
+  const restricted = () => db.prepare("SELECT restrict_commands AS restrict, native_settings AS settings FROM tools WHERE name = 'hybrid-axi'").get() as { restrict: number, settings: string }
+  const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form('/v1/admin/tools/hybrid-axi/restrict-commands', 'Restrict commands')
+  const writeForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')
+  const headerBadges = (all: Element[]) => nodes(all.find(e => e.tagName === 'code' && words(e).startsWith('hybrid-axi ·'))!.parentNode as Element).filter(e => e.tagName === 'span' && attribute(e, 'class')?.includes('badge')).map(words)
+
+  test('Safety limits opens with one Restrict commands switch, and turning it off previews who gains what, hides the limits and keeps their stored values', async () => {
+    db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'hybrid-axi'").run()
+    const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), toggle = switchForm(on)!
+    const panels = on.all.filter(e => e.tagName === 'h2' || e.tagName === 'h3').map(words)
+    expect(panels[panels.indexOf('Restrict commands') + 1]).toBe('Write access')
+    expect(attribute(nodes(toggle).find(e => e.tagName === 'button')!, 'aria-checked')).toBe('true')
+    expect(attribute(toggle, 'data-confirm-title')).toBe('Turn off Restrict commands for Hybrid Analysis?')
+    expect(attribute(toggle, 'data-access-preview')).toBe('/v1/admin/tools/hybrid-axi/restrict-commands/preview/patch')
+    expect(writeForm(on)).toBeDefined()
+    const stored = restricted().settings, off = await post(toggle, on.headers)
+    expect(off.statusCode, off.body).toBe(200)
+    // Analyst gives Read/write on production, which the stored limits held to read only.
+    expect(previewed!.peopleAffected).toBe(1)
+    expect(restricted()).toEqual({ restrict: 0, settings: stored })
+    expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-restrict-commands-%'").all()).toEqual([{ action: 'set-tool-restrict-commands-off', tool: 'hybrid-axi' }])
+
+    const after = await toolPage('/admin/tools/hybrid-axi?tab=limits'), text = words(after.all.find(e => e.tagName === 'main')!)
+    expect(writeForm(after)).toBeUndefined()
+    expect(text).toContain('Off. Hybrid Analysis\'s own permissions decide, and commands that handle credentials stay limited.')
+    expect(text).not.toContain('Limits apply to everyone')
+    expect(headerBadges(after.all)).toContain('Restrict commands off')
+    expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('hybrid-axi'))![4]).toBe('Restrict commands off')
+    expect((await toolPage('/admin/tools/hybrid-axi?tab=access')).table('Who can use Hybrid Analysis')!.find(r => r[0] === 'Analyst')![3]).toBe('Read/write')
+
+    const back = switchForm(after)!
+    expect(attribute(back, 'data-confirm-title')).toBe('Turn on Restrict commands for Hybrid Analysis?')
+    expect((await post(back, after.headers)).statusCode).toBe(200)
+    expect(restricted()).toEqual({ restrict: 1, settings: stored })
+    expect(writeForm(await toolPage('/admin/tools/hybrid-axi?tab=limits'))).toBeDefined()
+    expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all)).not.toContain('Restrict commands off')
+  })
+
+  test('in shadow and in a paused trial the switch says it has no effect yet and why, and the limits stay shown', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'hybrid-axi'").run()
+    for (const [model, why] of [['shadow', 'until the access trial starts'], ['trial-paused', 'while the access trial is paused']] as const) {
+      setModel(model)
+      const p = await toolPage('/admin/tools/hybrid-axi?tab=limits'), waiting = p.all.find(e => attribute(e, 'data-restrict-waiting') !== undefined)
+      expect(words(waiting!)).toContain(why)
+      expect(writeForm(p)).toBeDefined()
+      expect(headerBadges(p.all)).not.toContain('Restrict commands off')
+    }
+  })
+
+  test('Kubernetes keeps its limits and says why, with no switch to turn them off', async () => {
+    const p = await toolPage('/admin/tools/kubernetes-axi?tab=limits')
+    expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/kubernetes-axi/restrict-commands')).toBe(false)
+    expect(words(p.all.find(e => e.tagName === 'main')!)).toContain('Kubernetes keeps these limits whatever Restrict commands says')
+    const revision = (db.prepare("SELECT revision FROM tools WHERE name = 'kubernetes-axi'").get() as { revision: number }).revision
+    const r = await app.inject({ method: 'POST', url: '/v1/admin/tools/kubernetes-axi/restrict-commands/preview/patch', headers: p.headers, payload: { restrict: false, expectedRevision: revision, _csrf: attribute(p.all.find(e => e.tagName === 'input' && attribute(e, 'name') === '_csrf')!, 'value') } })
+    expect(r.json()).toMatchObject({ error: { code: 'INVALID_INPUT' } })
   })
 })
 

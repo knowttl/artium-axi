@@ -26,6 +26,8 @@ const directory = mkdtempSync(join(tmpdir(), 'artium-browser-'))
 createTestCertificates(directory, ['localhost'], 1)
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
 const db = openStore(join(directory, 'artium.db'), key)
+// Every journey starts from today's restricted tools, as an upgraded store does. A new store would start with Restrict commands off.
+db.exec('UPDATE tools SET restrict_commands = 1')
 await seedToolUser(db)
 db.exec('UPDATE users SET administrator = 1, must_change = 1')
 const store = createCredentialStore(db, key)

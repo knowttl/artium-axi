@@ -172,7 +172,7 @@ Once the trial starts, each person has at most one role, and access changes are 
 On the role's **Access** tab, set a tool's instances together or choose **No access**, **Read only** or **Read/write** for each instance.
 Use **Instances added later** to set the level copied to newly added instances.
 SSH hosts have **No access** or **Read/write**, with a separate sudo selection when the host has a sudo account, and each new host must be granted explicitly.
-Read/write remains subject to instance locks, tool enablement and Safety limits.
+Read/write remains subject to instance locks, tool enablement and, while the tool's **Restrict commands** setting applies, Safety limits.
 Choose **Review and save** in the save bar to review who gains or loses access before saving the role.
 Leaving with unsaved changes prompts you to discard them or keep editing.
 On **People**, search or page through members, select **Add people** to move people from their existing roles after seeing their gains and losses, or remove a member.
@@ -323,7 +323,14 @@ When selected, it runs a harmless credential check after the save and shows the 
 After saving, the page reports applied normalizations and reloads stored non-secret values; secret notices name only the field and change, never the value.
 See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`) for API inputs and complete replacement semantics.
 See [credential rotation](runbook.md#roles-credentials-and-health).
-Use the **Safety limits** tab on a tool page to change writes without replacing other native settings.
+The **Safety limits** tab on a tool page starts with the **Restrict commands** switch.
+**Read only** and **Read/write** on each role are the recommended way to control what agents can run, and the limits below the switch are an optional extra that narrows them.
+With the switch off, the limits are hidden but kept, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
+The Tools list and the tool header then say **Restrict commands off** in place of the write state.
+Turning the switch off or on asks for confirmation, previews whose access changes, and records an `admin-change` audit event.
+In shadow and in a paused trial the switch has no effect yet, and the tab says why.
+Kubernetes has no switch, because it keeps its limits.
+Use the limits on the tab to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
@@ -767,6 +774,7 @@ Browser mutations require same-origin requests and CSRF tokens.
 
 The [access policy check](../scripts/access-policy.ts) runs in `pnpm test:gate` and `pnpm lint`.
 It fails when code outside a listed owner queries the access tables or the `read_only` columns, writes to them or to `users.role_id` and `role_rule_id`, or reads the tool write allow-list outside the Safety limits wrapper, the policy module and the adapters.
+It also fails when code outside the owners of the tools table queries a tool's stored native settings, Raw API mode, routes or Restrict commands setting, which enforcement reads only through the effective settings in [tool-settings.ts](../src/server/policy/tool-settings.ts).
 Each owner is listed with a reason, and the readers of the old model are listed exceptions to remove when the old model is retired.
 The check also refuses shared-submission form builders outside `actionForm`, which derives preview URLs from the [access change routes](../src/shared/access-change-routes.ts).
 

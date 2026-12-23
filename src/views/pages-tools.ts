@@ -313,7 +313,12 @@ export function renderToolAccess({ csrf, api, name, product, revision, panel: a 
 export interface RawApiProps { mode: string, options: { mode: string, label: string, detail: string }[], writeRoutes: boolean, openWrites: boolean, write: string, get: string }
 /** The tool-wide lists that decide which Kubernetes sessions or Shodan operations anyone may start, read only here and set in Advanced. */
 export interface SessionListProps { title: string, description: string, items: { label: string, allowed: string }[] }
-export interface LimitsProps { writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
+/**
+ * The "Restrict commands" switch. `kept` names why a tool keeps its limits whatever the switch says, and then no switch is shown.
+ * `waiting` says why the switch has no effect yet: the old access model decides in shadow and in a paused trial.
+ */
+export interface RestrictProps { on: boolean, kept: string | null, waiting: 'shadow' | 'paused' | null }
+export interface LimitsProps { restrict: RestrictProps | null, writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
 
 function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, api: string, product: string, revision: number, raw: RawApiProps }): RawHtml {
   return html`<div class="split has-aside"><div class="stack gap-4">
@@ -324,11 +329,26 @@ function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, 
   </div>${panel({ title: 'Two settings are required', description: `A raw call needs this mode and Allow raw API calls on the role of the caller. Set it on the role’s Access tab.` })}</div>`
 }
 
+const restrictWaiting = { shadow: 'It has no effect yet: the old access model decides until the access trial starts, so the limits below apply.', paused: 'It has no effect while the access trial is paused: the old access model decides, so the limits below apply.' } as const
+function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: string, api: string, product: string, revision: number, restrict: RestrictProps }): RawHtml {
+  if (r.kept) return panel({ title: 'Restrict commands', description: r.kept })
+  const toggle = asSwitch(html`${hid('restrict', String(!r.on), 'boolean')}<button type="submit" class="toggle" role="switch" aria-checked="${String(r.on)}"><span class="switch${r.on ? ' on' : ''}" aria-hidden="true"></span>Restrict commands</button>`)
+  const confirmation = r.on
+    ? { title: `Turn off Restrict commands for ${product}?` as const, action: 'Turn off', consequence: `${product}'s own permissions decide what each role's Read only or Read/write gives, beyond the limits stored below. Commands that handle credentials stay limited. This change is audited.` }
+    : { title: `Turn on Restrict commands for ${product}?` as const, action: 'Turn on', consequence: 'The stored limits below apply again to every caller. This change is audited.' }
+  return panel({ title: 'Restrict commands', description: r.on ? 'On. The limits below narrow what each role can do. Read only and Read/write on the role are the recommended way to control access, and these limits are an optional extra.' : `Off. ${product}'s own permissions decide, and commands that handle credentials stay limited.`,
+    actions: actionForm({ action: `${api}/restrict-commands`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }),
+    children: r.waiting ? html`<p class="supporting" data-restrict-waiting="">${restrictWaiting[r.waiting]}</p>` : '' })
+}
+
 export function renderLimits({ csrf, name, api, product, revision, panel: l }: { csrf: string, name: string, api: string, product: string, revision: number, panel: LimitsProps }): RawHtml {
+  // With the switch off and in effect the stored limits are kept but not shown, because they do not apply.
+  const hidden = l.restrict !== null && !l.restrict.on && !l.restrict.kept && !l.restrict.waiting
   return html`<div class="stack gap-4">
-    <p class="supporting">Limits apply to everyone, whatever their role. A role can never go above them.</p>
+    ${l.restrict ? renderRestrict({ csrf, api, product, revision, restrict: l.restrict }) : ''}
+    ${hidden ? '' : html`<p class="supporting">Limits apply to everyone, whatever their role. A role can never go above them.</p>
     ${renderWrites({ csrf, name, api, product, revision, panel: l.writes })}
-    ${l.lists ? panel({ title: l.lists.title, description: l.lists.description, children: tbl(l.lists.title, ['Kind', 'Allowed for everyone'], l.lists.items.map(i => html`<tr><th scope="row">${i.label}</th><td data-label="Allowed for everyone">${i.allowed}</td></tr>`)) }) : ''}
+    ${l.lists ? panel({ title: l.lists.title, description: l.lists.description, children: tbl(l.lists.title, ['Kind', 'Allowed for everyone'], l.lists.items.map(i => html`<tr><th scope="row">${i.label}</th><td data-label="Allowed for everyone">${i.allowed}</td></tr>`)) }) : ''}`}
     ${l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''}
   </div>`
 }

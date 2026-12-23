@@ -21,7 +21,7 @@ import { toolSettings } from '../policy/tool-settings.js'
 export const accessChangeKinds = [
   'role-access', 'role-members', 'role-delete', 'person-role', 'person-create', 'person-status', 'person-archive',
   'instance-save', 'instance-flags', 'instance-delete', 'ssh-host-save', 'ssh-host-delete', 'ssh-binding-save', 'ssh-credential-delete',
-  'tool-settings', 'safety-limits', 'raw-api-mode', 'raw-api-routes', 'sso-rule-create', 'sso-rule-edit', 'sso-rule-delete', 'invitation-create', 'invitation-resend',
+  'tool-settings', 'safety-limits', 'raw-api-mode', 'raw-api-routes', 'restrict-commands', 'sso-rule-create', 'sso-rule-edit', 'sso-rule-delete', 'invitation-create', 'invitation-resend',
 ] as const
 export type AccessChangeKind = typeof accessChangeKinds[number]
 /** Who a change can affect, resolved before and after the write. Archived people are left out unless named by id. */
