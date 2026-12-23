@@ -241,6 +241,13 @@ describe('Check a call as a plain form post', () => {
     expect(denied.sentence).toMatch(/^Maya Okafor, Hybrid Analysis lab, the command: Denied\. /)
   })
 
+  test('an argument written as --flag=value is withheld in each part, so a refusal that names the flag falls back to the catalogue words', async () => {
+    const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'exact-command', command: '--CANARY-h7-flag=CANARY-h7-value' })
+    expect(c.answer).toMatch(/^Denied/)
+    expect(c.answer).not.toContain('CANARY-h7')
+    expect(c.sentence).not.toContain('CANARY-h7')
+  })
+
   test('the answer names a raw request by its method, never its path or query string', async () => {
     replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.production]: 'write' } } }, sshHosts: {} }, null, 1000)
     db.exec("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'hybrid-axi'")

@@ -127,7 +127,7 @@ function callNamed(ctx: AccessCheckContext, tool: string, call: z.infer<typeof a
     let name = ''
     try { const c = ctx.adapters.find(a => a.name === tool)?.classify(call.args).command; if (c && c !== 'unknown') name = c } catch {}
     const words = new Set(name.split(' '))
-    return { kind: 'command', name, method: '', withheld: call.args.filter(a => !words.has(a)) }
+    return { kind: 'command', name, method: '', withheld: call.args.filter(a => !words.has(a)).flatMap(a => [a, ...a.includes('=') ? a.split('=').filter(w => w.length > 1) : []]) }
   }
   if ('method' in call) return { kind: 'raw', name: '', method: call.method, withheld: [call.path, ...call.path.split(/[/?&=#]/)].filter(w => w.length > 1) }
   return { kind: 'kind', name: kindLabels[kind]!.toLowerCase(), method: '', withheld: [] }
