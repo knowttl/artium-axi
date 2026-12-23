@@ -46,12 +46,14 @@ const toolLimitReaders: Record<string, string> = {
   'server/app.ts': 'The read-only flag in the tool listing, in every state. To move behind the wrapper',
   'server/auth/delegations.ts': 'The change commands a delegated token is offered, in every state. To move behind the wrapper',
   'server/health/health.ts': 'The read-only flag in tool health, in every state. To move behind the wrapper',
+  'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch, in every state. To move behind the wrapper',
 }
 
 const roleTables = ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']
 const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'ssh_grants']
 const word = (w: string) => new RegExp(`\\b${w}\\b`, 'i')
-const writes = (table: string) => new RegExp(`\\b(?:INSERT\\s+(?:OR\\s+\\w+\\s+)?INTO|REPLACE\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?|DELETE\\s+FROM)\\s+"?${table}\\b`, 'i')
+const writeVerb = String.raw`\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["\x60\[]?`
+const writes = (table: string) => new RegExp(`${writeVerb}(?:${table})\\b`, 'i')
 const lockColumn = word('read_only'), lockTables = /\b(?:credentials|ssh_hosts)\b/i
 
 /** What one SQL text touches: the access tables and columns it queries, and those it writes. */
@@ -61,13 +63,20 @@ function sqlUse(text: string): { reads: string[]; writes: string[] } {
   // Delegations have a read_only column of their own, so a text about delegations alone is not a lock read.
   if (lockColumn.test(text) && (lockTables.test(text) || !word('delegations').test(text))) {
     reads.push('read_only')
-    if (/\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE)\s+"?(?:credentials|ssh_hosts)\b/i.test(text)) written.push('read_only')
+    if (writes('credentials|ssh_hosts').test(text)) written.push('read_only')
   }
-  if (/\b(?:UPDATE\s+users\s+SET|INSERT\s+(?:OR\s+\w+\s+)?INTO\s+users\b)/i.test(text)) for (const column of ['role_id', 'role_rule_id']) if (word(column).test(text)) written.push(`users.${column}`)
+  // A person's role and the rule that gave it live on users. Other tables have a role_id of their own, so only a text about users counts.
+  if (word('users').test(text)) for (const column of ['role_id', 'role_rule_id']) if (word(column).test(text)) { reads.push(`users.${column}`); if (writes('users').test(text)) written.push(`users.${column}`) }
   return { reads, writes: written }
 }
 
 const toolLimitNames = new Set(['toolAllowsWrites', 'toolWriteAllowList'])
+// The write switch and allow-list inside a tool's native_settings, read directly rather than through the wrapper.
+const memberName = (node: ts.Node): string | undefined => ts.isPropertyAccessExpression(node) ? node.name.text : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : undefined
+const allowListRead = (node: ts.Node): boolean => {
+  const name = memberName(node); if (!name || !(ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node))) return false
+  return name === 'allowWrites' || (name === 'operations' && memberName(node.expression) === 'writes')
+}
 const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
 
 export function accessPolicyFailures(root: string): string[] {
@@ -86,7 +95,8 @@ export function accessPolicyFailures(root: string): string[] {
         }
         if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
         if (ts.isCallExpression(node) && (ts.isPropertyAccessExpression(node.expression) || ts.isPropertyAccessChain(node.expression)) && node.expression.name.text === 'authorizeOperation') limits.add('authorizeOperation')
-        if (!ts.isTemplateExpression(node)) ts.forEachChild(node, visit)
+        if (allowListRead(node)) limits.add('native_settings allow-list')
+        ts.forEachChild(node, visit)
       }
       visit(source)
       if (reads.size && !accessReaders[name] && !accessWriters[name]) failures.push(`${name}: queries ${[...reads].sort().join(', ')} outside the access owners`)

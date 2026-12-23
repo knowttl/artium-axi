@@ -24,6 +24,13 @@ test.each([
   ['a write by a file that may only read', 'server/policy/policy.ts', "stmt(db, \"UPDATE role_instance_levels SET level = 'write'\")", 'server/policy/policy.ts: writes role_instance_levels outside the access mutation contract'],
   ['a write switch read', 'server/planted.ts', "import { toolAllowsWrites } from '../shared/api.js'\nexport const open = toolAllowsWrites('gh-axi', {})", 'server/planted.ts: reads toolAllowsWrites outside the tool-limit wrapper'],
   ['an authorize step called outside the wrapper', 'server/planted.ts', 'adapter.authorizeOperation?.(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['a write switch read inside a template span', 'server/planted.ts', "export const note = `writes ${toolAllowsWrites('gh-axi', {}) ? 'on' : 'off'}`", 'server/planted.ts: reads toolAllowsWrites outside the tool-limit wrapper'],
+  ['a person role write with a conflict clause', 'server/planted.ts', "stmt(db, 'UPDATE OR REPLACE users SET role_id = ? WHERE id = ?')", 'server/planted.ts: writes users.role_id outside the access mutation contract'],
+  ['a person role write on a quoted table', 'server/planted.ts', 'stmt(db, \'UPDATE "users" SET role_rule_id = NULL\')', 'server/planted.ts: writes users.role_rule_id outside the access mutation contract'],
+  ['an instance lock written by REPLACE', 'server/planted.ts', "stmt(db, 'REPLACE INTO credentials (id, read_only) VALUES (?, 1)')", 'server/planted.ts: writes read_only outside the access mutation contract'],
+  ['a person role read', 'server/planted.ts', "stmt(db, 'SELECT role_id, role_rule_id FROM users WHERE id = ?')", 'server/planted.ts: queries users.role_id, users.role_rule_id outside the access owners'],
+  ['a write switch read from native settings', 'server/planted.ts', 'export const open = JSON.parse(row.native_settings).writes?.allowWrites === true', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list read from native settings', 'server/planted.ts', "export const listed = settings.writes['operations'].includes(command)", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
 ])('it fails on %s', (_label, file, source, failure) => {
   const r = tree({ [file]: source })
   expect(r.status).toBe(1)
@@ -35,6 +42,8 @@ test.each([
   ['a contract owner writing them', 'server/store/role-access.ts', "stmt(db, 'DELETE FROM role_instance_levels WHERE role_id = ?')"],
   ['an adapter reading its write switch', 'server/adapters/planted.ts', "import { toolAllowsWrites } from '../../shared/api.js'\nexport const open = toolAllowsWrites('gh-axi', {})"],
   ["the delegations table's own read_only column", 'server/planted.ts', "stmt(db, 'SELECT read_only FROM delegations WHERE id = ?')"],
+  ["another table's own role_id", 'server/planted.ts', "stmt(db, 'SELECT role_id FROM invitation_roles WHERE invitation_id = ?')"],
+  ['operations that are not the write allow-list', 'server/planted.ts', 'export const names = catalogue.operations.map(o => o.name)'],
   ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
 ])('it passes on %s', (_label, file, source) => {
   expect(tree({ [file]: source })).toMatchObject({ status: 0 })
