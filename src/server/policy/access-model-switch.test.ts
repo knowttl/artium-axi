@@ -12,6 +12,7 @@ import { migrate } from '../store/db.js'
 import { replaceRoleAccess, setPersonRole, type AccessModel, type RoleAccess } from '../store/role-access.js'
 import { SshHosts } from '../store/ssh-hosts.js'
 import { checkInstanceChange, checkRawApiPolicy, checkSshCommand, checkToolPolicy, instanceGranted, instanceReadOnly, kubernetesBinding, shodanBinding, shodanScanBinding, sshBinding } from './policy.js'
+import { keepShadowRebuildCurrent } from '../../../test/fixtures/shadow-rebuild.js'
 
 // Expected answers come from the proposal: section 7.3 (who decides per state), 6.2 (paths), 2.2 (denied messages) and 7.2 (mismatch record).
 
@@ -23,7 +24,7 @@ beforeEach(() => {
     INSERT INTO user_roles (user_id, role_id) VALUES ('person', 'old-role');
     INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family', 'person', 0, 9999999999999);`)
   for (const tool of toolSchema.options) db.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 1, 'v')").run(tool)
-  setPersonRole(db, 'person', { roleId: 'new-role', ruleId: null })
+  setPersonRole(db, 'person', { roleId: 'new-role', ruleId: null }); keepShadowRebuildCurrent(db)
 })
 afterEach(() => { db.close() })
 

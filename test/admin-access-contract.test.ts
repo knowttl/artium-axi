@@ -183,6 +183,8 @@ test('the role model routes are refused in shadow, and effective access answers 
     expect(failure(await call(method, url, body)), url).toEqual([409, 'ACCESS_MODEL_NOT_STARTED'])
     if (method !== 'GET') expect(failure(await call('POST', `${url}/preview/put`, body)), `${url} preview`).toEqual([409, 'ACCESS_MODEL_NOT_STARTED'])
   }
+  // The role model here is written by hand, standing for a shadow rebuild that has caught up, so the route does not rebuild over it.
+  db.exec('UPDATE access_migration_state SET rebuilt_revision = source_revision')
   const target = { tool: 'falcon-axi', targetId: lab, targetName: 'lab', access: { level: 'read', roleLevel: 'write', decidedBy: 'instance-lock' } }
   for (const [model, enforcedBy] of [['shadow', 'old-model'], ['trial', 'role-model'], ['trial-paused', 'old-model'], ['final', 'role-model']] as const) {
     setModel(model)

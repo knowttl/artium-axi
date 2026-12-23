@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, oldAccessStore, oldRecords } from '../../../test/fixtures/access-migration.js'
 import type { Adapter } from '../adapters/types.js'
 import { createRestAdapter } from '../adapters/rest.js'
-import { checkInstanceChange, effectiveAccess, openWriteCommands, rawApiCommand } from '../policy/policy.js'
+import { checkInstanceChange, checkToolPolicy, effectiveAccess, openWriteCommands, rawApiCommand } from '../policy/policy.js'
 import { readAccessMismatches } from '../store/access-mismatches.js'
 import { readPersonRole, readRoleAccess, type RoleAccess } from '../store/role-access.js'
 import { setOperationDecision, writeChosenOperationLists } from './decisions.js'
@@ -91,6 +91,19 @@ describe('what an existing role carries over', () => {
     expect(readAccessMismatches(db)).toEqual([])
     db.exec("UPDATE access_settings SET access_model = 'trial'")
     expect([change('open', false), change('shut', true)]).toEqual(['allowed', 'READ_ONLY_ACCESS'])
+  })
+
+  test('in shadow a call is compared only with a current rebuild, so a stale role model records no mismatch', () => {
+    o.person('maya'); o.role('ops'); o.instance('prod', 'gitea-axi'); o.hold('maya', 'ops')
+    ensureShadowRebuild(db)
+    const check = () => { try { checkToolPolicy(db, 'maya', 'gitea-axi', 'prod') } catch {} }
+    o.roleTool('ops', 'gitea-axi')
+    check()
+    expect(readAccessMismatches(db)).toEqual([])
+    ensureShadowRebuild(db); check()
+    expect(readAccessMismatches(db)).toEqual([])
+    db.prepare("DELETE FROM role_instance_levels WHERE credential_id = 'prod'").run(); check()
+    expect(readAccessMismatches(db)).toMatchObject([{ userId: 'maya', tool: 'gitea-axi', targetId: 'prod', oldAnswer: 'allowed' }])
   })
 
   test('the role-write-grant tools match the adapters', async () => {

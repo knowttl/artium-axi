@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { adminRoleAccessRoutes, adminUserParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { ensureShadowRebuild } from '../access-migration/rebuild.js'
 import { diffSettings, type SettingChange } from '../audit/settings-diff.js'
 import { accessModel, clearPersonRoles, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole } from '../store/role-access.js'
 import { onAccessChange, requireRoleAccessModel, roleTargets, type AccessRouteContext } from './access-changes.js'
@@ -89,6 +90,8 @@ export function registerRoleAccessAdmin(ctx: AccessRouteContext): void {
   // Answers in every state. In shadow and in a paused trial the old model enforces, so the answer is labelled as the role model's.
   app.route({ method: adminRoleAccessRoutes.effectiveAccess.method, url: adminRoleAccessRoutes.effectiveAccess.path, handler: async req => {
     authorize(req); const id = idOf(req.params); parseBody(adminRoleAccessRoutes.effectiveAccess.input, req.query ?? {})
+    // In shadow people's roles are the rebuild's output, so answer from a rebuild of the current old records.
+    if (accessModel(db) === 'shadow') ensureShadowRebuild(db)
     const user = stmt(db, 'SELECT u.role_id AS id, u.role_rule_id AS roleRuleId, r.name FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ?').get(id) as { id: string | null; roleRuleId: string | null; name: string | null } | undefined
     if (!user) throw new ArtiumError('NOT_FOUND')
     const model = accessModel(db)

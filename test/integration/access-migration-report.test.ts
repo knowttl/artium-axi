@@ -109,3 +109,14 @@ test('in shadow, today\'s admin neither lists, shows nor changes a generated rol
   await get('/v1/admin/access-migration/report', admin)
   expect(db.prepare('SELECT 1 FROM roles WHERE id = ?').get(generated)).toBeUndefined()
 })
+
+test('in shadow the effective-access route answers from a rebuild of the current old records, not a stale role', async () => {
+  const send = (method: string, path: string, payload: unknown) => fetch(`${url}${path}`, { method, headers: { ...admin, 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+  const effective = async () => (await (await get('/v1/admin/users/synthetic-sso/effective-access', admin)).json() as { accessModel: string; role: unknown }) 
+  const rule = await (await send('POST', '/v1/admin/sso/role-rules', { providerId: 'idp', claim: 'groups', value: 'Synthetic.Linked', roleId: 'linked' })).json() as { id: string; revision: number }
+  db.prepare('INSERT INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run('synthetic-sso', 'linked', rule.id)
+  expect(await effective()).toEqual(expect.objectContaining({ accessModel: 'shadow', role: { id: 'linked', name: 'Linked', roleRuleId: rule.id } }))
+  expect((await send('PATCH', `/v1/admin/sso/role-rules/${rule.id}`, { providerId: 'idp', claim: 'groups', value: 'Synthetic.Linked', roleId: 'target', expectedRevision: rule.revision })).status).toBe(200)
+  db.prepare('INSERT INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run('synthetic-sso', 'target', rule.id)
+  expect((await effective()).role).toEqual({ id: 'target', name: 'Target', roleRuleId: rule.id })
+})

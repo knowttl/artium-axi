@@ -20,6 +20,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { replaceRoleAccess, setPersonRole, type AccessModel, type InstanceLevel, type RoleAccess } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
 // Expected answers come from the proposal: section 7.3 decides who answers, 6.2 and 7.5 name the re-checks, 2.2 the messages.
@@ -43,7 +44,7 @@ beforeEach(async () => {
   setPersonRole(db, user, { roleId: 'new-role', ruleId: null })
   source = new EmbeddedSecretSource(store); resolver = new SharedIdentityResolver(store, db)
   audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
-  token = issueTestAccessToken(db, user)
+  token = issueTestAccessToken(db, user); keepShadowRebuildCurrent(db)
 })
 afterEach(async () => { vi.restoreAllMocks(); await runner.shutdown(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
