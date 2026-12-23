@@ -161,7 +161,7 @@ const tokenTable = (ariaLabel: string, tokens: TokenRow[], revokeBase: string, c
 
 export function renderTokens({ csrf, settings, tokens }: TokensProps): RawHtml {
   return html`<div class="stack gap-4">
-    ${panel({ title: 'Settings', description: 'Control new token creation.', children: trackedForm({ action: '/v1/admin/token-settings', method: 'PATCH', csrf, bodyMode: 'token-settings', confirmation: { title: 'Save these token settings?', action: 'Save settings', consequence: 'They apply to tokens created from now on.' },
+    ${panel({ title: 'Settings', description: 'Control new token creation.', children: trackedForm({ action: '/v1/admin/token-settings', method: 'PATCH', csrf, bodyMode: 'token-settings', confirmation: { title: 'Save these token settings?', action: 'Save settings', consequence: 'The lifetime cap applies to tokens created from now on. The SSO sign-in window applies to existing tokens too, so a shorter window can pause them at once.' },
       children: html`<div class="stack gap-3">
         <label class="check"><input type="checkbox" name="mintingEnabled" data-type="boolean"${settings.mintingEnabled ? raw(' checked') : ''} /> Allow token creation</label>
         ${fieldWrap({ label: 'Maximum lifetime in hours', inputId: 'token-max-lifetime', children: html`<input id="token-max-lifetime" class="input" type="number" name="maxLifetimeHours" min="0.01" step="any" value="${settings.maxLifetimeHours}" required />` })}

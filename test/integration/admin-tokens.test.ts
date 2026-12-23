@@ -76,6 +76,28 @@ test('token settings form reflects defaults and custom values, and empty list pr
   expect(updated.inputs.ssoWindowDays).toMatchObject({ value: '2' })
 })
 
+const tokenRow = (body: string, id: string) => body.match(new RegExp(`<tr data-token="${id}">(.*?)</tr>`, 's'))?.[1]?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') ?? ''
+
+test('the token settings confirmation says the SSO window applies to existing tokens and the lifetime cap only to new ones', async () => {
+  const day = 86_400_000
+  db.prepare("INSERT INTO users (id, username, display_name, source, must_change, last_sso_sign_in_at) VALUES ('synthetic-sso', 'synthetic-sso', 'SSO', 'sso', 0, ?)").run(now - 2 * day)
+  db.exec(`UPDATE delegation_settings SET max_lifetime_ms = ${day}, sso_window_ms = ${3 * day}`)
+  mint('sso-token', 'Synthetic SSO token')
+  mint('long-token', 'Synthetic long token', now + 10 * 3600000)
+  db.exec("UPDATE delegations SET creator_id = 'synthetic-sso' WHERE id = 'sso-token'")
+  const before = (await tokensPage()).body, settings = pageForm(before, '/v1/admin/token-settings')
+  expect(settings.attributes?.['data-confirm']).toBe(
+    'The lifetime cap applies to tokens created from now on. The SSO sign-in window applies to existing tokens too, so a shorter window can pause them at once.')
+  expect(tokenRow(before, 'sso-token')).toContain('Active')
+
+  const saved = await app.inject({ method: 'PATCH', url: '/v1/admin/token-settings', headers, payload: { _csrf: settings.inputs._csrf!.value, mintingEnabled: true, maxLifetimeMs: 3600000, ssoWindowMs: day } })
+  expect(saved.statusCode).toBe(200)
+  const after = (await tokensPage()).body
+  expect(tokenRow(after, 'sso-token')).toContain('Paused until creator signs in via SSO')
+  expect(tokenRow(after, 'long-token')).toContain('Active')
+  expect(db.prepare("SELECT expires_at FROM delegations WHERE id = 'long-token'").get()).toEqual({ expires_at: now + 10 * 3600000 })
+})
+
 test('revoking a token via its form updates status and removes its revoke form', async () => {
   mint('token-live', 'Synthetic live')
   mint('token-other', 'Synthetic other')
