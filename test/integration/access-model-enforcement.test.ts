@@ -7,6 +7,7 @@ import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
+import { authorizeDelegatedOperation, delegatedDiscovery } from '../../src/server/auth/delegations.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { runTool } from '../../src/server/runner/run.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
@@ -50,6 +51,7 @@ const levels = (instances: Partial<Record<'lab' | 'production', InstanceLevel>>,
 let requests = 0
 const run = (args: readonly string[], instance: string, adapter: Adapter<unknown> = createHybridAdapter(source, join(directory, 'writes.log')), stdin?: string) =>
   runTool(db, audit, runner, token, { args: [...args], instance, ...(stdin !== undefined ? { stdin } : {}) }, adapter, resolver, { requestId: `synthetic-${requests++}`, clientAddress: '192.0.2.1' })
+const settings = (value: unknown) => db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(value), 'hybrid-axi')
 const denials = () => db.prepare("SELECT outcome FROM audit WHERE event = 'denial' ORDER BY id").all()
 
 describe('in trial the role model decides each call', () => {
@@ -151,6 +153,33 @@ describe('in shadow the old model decides each call', () => {
     levels({ lab: 'write' })
     vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[8] as () => void)(); return nativeResult })
     expect(await run(write, 'lab')).toMatchObject({ exitCode: 0 })
+  })
+})
+
+describe('delegated tokens', () => {
+  const hybrid = () => createHybridAdapter(source, join(directory, 'writes.log'))
+  const delegation = { scopeJson: JSON.stringify({ tools: [{ tool: 'hybrid-axi' }] }), readOnly: false }
+  const submit = () => authorizeDelegatedOperation(db, user, delegation, hybrid(), { command: 'submit url', effect: 'write' }, ids.lab)
+  const toolLimit = { code: 'FLAG_BLOCKED', message: "The tool's Safety limits do not allow this action." }
+
+  test('in trial a delegated change the Safety limits refuse gets the tool-limit message, in shadow today\'s message', () => {
+    levels({ lab: 'write' }); model('trial')
+    settings({ writes: { allowWrites: true, operations: ['submitFile'] } })
+    expect(submit).toThrow(expect.objectContaining(toolLimit))
+    settings({ writes: { allowWrites: false, operations: ['submitUrl'] } })
+    expect(submit).toThrow(expect.objectContaining(toolLimit))
+    model('shadow')
+    expect(submit).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED', message: 'The arguments override the managed tool boundary.' }))
+    settings({ writes: { allowWrites: true, operations: ['submitFile'] } })
+    expect(submit).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED', message: 'This write operation is not enabled for the tool.' }))
+  })
+
+  test('in trial the tool is read only for a token when the creator has Read only on every usable instance', () => {
+    model('trial')
+    levels({ lab: 'read', production: 'read' })
+    expect(delegatedDiscovery(db, user, delegation, [hybrid()], resolver)[0]).toMatchObject({ readOnly: true })
+    levels({ lab: 'write', production: 'read' })
+    expect(delegatedDiscovery(db, user, delegation, [hybrid()], resolver)[0]).toMatchObject({ readOnly: false })
   })
 })
 

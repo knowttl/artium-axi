@@ -6,7 +6,7 @@ import { decode } from '@toon-format/toon'
 import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { toolAllowsWrites, transferLimits } from '../shared/api.js'
+import { transferLimits } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { ProxmoxFrameMeter, ProxmoxStreamWire, proxmoxStreamStart } from '../shared/proxmox-stream.js'
 import { hostedStatus } from './adapters/hosted-status.js'
@@ -18,6 +18,7 @@ import { protectedResultLimits } from './config.js'
 import { toolFailureCode } from './health/diagnostic.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
 import { checkInstanceChange, checkToolPolicy } from './policy/policy.js'
+import { checkOperationLimit, checkToolWriteSwitch } from './policy/tool-limits.js'
 import type { ProtectedResults, ResultScope } from './protected-results.js'
 import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
 import { RunnerError, type Runner } from './runner/runner.js'
@@ -54,8 +55,8 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
     if (l.selection.write && !l.selection.preview) {
       checkInstanceChange(db, l.owner.userId, 'proxmox-axi', l.owner.credential.id, !!(stmt(db, 'SELECT read_only FROM credentials WHERE id = ?').get(l.owner.credential.id) as { read_only: number }).read_only, () => true)
       const settings = JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name = 'proxmox-axi'").get() as { native_settings: string }).native_settings)
-      if (!toolAllowsWrites('proxmox-axi', settings)) throw new ArtiumError('FLAG_BLOCKED')
-      adapter.authorizeOperation?.(classifyDelegatedCommand(adapter, l.input.args, { stdin: l.input.stdin }).command, settings)
+      checkToolWriteSwitch(db, 'proxmox-axi', settings)
+      checkOperationLimit(db, adapter, classifyDelegatedCommand(adapter, l.input.args, { stdin: l.input.stdin }).command, settings)
     }
     const { delegation, userId } = l.owner
     if (delegation) {

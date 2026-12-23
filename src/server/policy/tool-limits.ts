@@ -60,3 +60,13 @@ export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], i
  */
 export const toolLimitRefusal = (db: Database.Database, refusal: unknown): unknown =>
   refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && roleModelDecides(db) ? toolLimitError() : refusal
+
+/** The tool-wide write switch, for callers that classify the call themselves. */
+export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, settings: Record<string, unknown>): void {
+  if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
+}
+
+/** The adapter's own Safety limits step for an already classified operation, for callers that classify the call themselves. */
+export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void {
+  try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(db, e) }
+}
