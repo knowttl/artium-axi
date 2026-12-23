@@ -8,7 +8,8 @@ import type { ToolName } from '../store/db.js'
 import { readRoleAccess, type InstanceTool } from '../store/role-access.js'
 import { setOperationDecision } from './decisions.js'
 import { ensureShadowRebuild } from './rebuild.js'
-import { buildAccessMigrationReport, rawApiProbeArguments, reportCsv, type AccessMigrationReport, type ReportRow } from './report.js'
+import type { ToolAdminOptions } from '../admin/tools.js'
+import { buildAccessMigrationReport, rawApiProbeArguments, reportCsv, type AccessMigrationDependencies, type AccessMigrationReport, type ReportRow } from './report.js'
 
 // The zero-gain rule is the proposal's own invariant (section 7): nobody gains access an admin did not choose by name.
 // Expected losses are the cases the proposal lists in sections 7.1 and 2.4.
@@ -17,6 +18,11 @@ let adapters: Adapter<unknown>[], db: Database.Database, o: ReturnType<typeof ol
 beforeAll(async () => { adapters = await accessMigrationAdapters() })
 beforeEach(() => { db = oldAccessStore(); o = oldRecords(db) })
 afterEach(() => { db.close() })
+// The report and the tool admin routes answer from the server's environment, never the process's, so callers must pass it.
+// @ts-expect-error environment is required
+export const reportWithoutEnvironment = (deps: Omit<AccessMigrationDependencies, 'environment'>): AccessMigrationDependencies => ({ ...deps })
+// @ts-expect-error environment is required
+export const toolAdminWithoutEnvironment = (options: Omit<ToolAdminOptions, 'environment'>): ToolAdminOptions => ({ ...options })
 const report = (environment: NodeJS.ProcessEnv = {}) => buildAccessMigrationReport(db, { adapters, sshHosts: keylessSshHosts(db), environment })
 const gainsOf = (r: AccessMigrationReport) => r.rows.filter(x => x.category !== 'chosen' && x.new && !x.old)
 const find = (r: AccessMigrationReport, match: Partial<Omit<ReportRow, 'subject'>> & { subject?: string }) => r.rows.filter(x => (match.subject === undefined || x.subject.id === match.subject) && Object.entries(match).every(([k, v]) => k === 'subject' || x[k as keyof ReportRow] === v))

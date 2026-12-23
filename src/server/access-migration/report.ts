@@ -16,7 +16,7 @@ import { ensureShadowRebuild } from './rebuild.js'
 // Old answers come from today's enforcement functions and new answers from effectiveAccess, both evaluated in one transaction that is always rolled back.
 // Inside it every person is treated as enabled, because enabling a person must not give more than the report showed, and each person gets a scratch session so the session-bound policy functions can run.
 
-export interface AccessMigrationDependencies { adapters: readonly Adapter<unknown>[]; sshHosts: SshHosts; environment?: NodeJS.ProcessEnv }
+export interface AccessMigrationDependencies { adapters: readonly Adapter<unknown>[]; sshHosts: SshHosts; environment: NodeJS.ProcessEnv }
 export type PersonState = 'enabled' | 'disabled' | 'archived'
 /** A person, or a new arrival through one SSO rule or one open invitation. */
 export type ReportSubject = { kind: 'person'; id: string; username: string; state: PersonState } | { kind: 'sso-rule' | 'invitation'; id: string }
@@ -74,7 +74,7 @@ interface Evaluated extends Subject { target: Target; answers: Answer[]; level?:
 type ShodanSettings = ReturnType<typeof nativeSettingsSchemas['shodan-axi']['parse']>
 
 function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
-  const environment = deps.environment ?? process.env, adapters = new Map(deps.adapters.map(a => [a.name, a]))
+  const environment = deps.environment, adapters = new Map(deps.adapters.map(a => [a.name, a]))
   const settingsOf = (tool: ToolName) => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, unknown>
   const shodanSettings = (): ShodanSettings => nativeSettingsSchemas['shodan-axi'].parse(settingsOf('shodan-axi'))
   const shodanOps = (category: ShodanOperationCategory) => { const s = shodanSettings(); return [...new Set([...Object.values(s[shodanGrantKey[category]]?.grants ?? {}).flat(), ...s.allowedOperations?.[category] ?? []])].sort() }

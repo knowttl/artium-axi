@@ -74,7 +74,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
   const access = accessRouteContext(shell, db, audit, authorize); registerRoleAccessAdmin(access)
   registerToolAdmin(shell, db, audit, authorize, tools); registerSshAdmin(shell, db, audit, authorize, tools.sshHosts); registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
   registerRoleRuleAdmin(shell, db, audit, authorize); registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults); registerInvitationAdmin(shell, db, audit, authorize)
-  registerAccessMigrationAdmin(shell, db, authorize, { adapters: tools.adapters, environment: tools.environment ?? process.env, ...(tools.sshHosts ? { sshHosts: tools.sshHosts } : {}) })
+  registerAccessMigrationAdmin(shell, db, authorize, { adapters: tools.adapters, environment: tools.environment, ...(tools.sshHosts ? { sshHosts: tools.sshHosts } : {}) })
 
   const change = <T>(req: FastifyRequest, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void, tool: ToolName | null = null): T => auditAdminChange(audit, authorize, req, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool })
   const accessChange = <T>(save: AccessSave, reach: AccessReach, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void): T => save.adminChange(reach, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool: null })
