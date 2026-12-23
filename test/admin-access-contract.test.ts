@@ -12,6 +12,7 @@ import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { readPersonRole, readRoleAccess, replaceRoleAccess, type AccessModel, type RoleAccess } from '../src/server/store/role-access.js'
+import { falconOpenOperations, falconWriteOperations } from '../src/shared/api.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -229,6 +230,38 @@ test('the GitHub device flow creates the instance locked with each role\'s added
   expect([connected.statusCode, connected.json().status], connected.body).toEqual([200, 'connected'])
   const row = created('gh-axi')
   expect([row.readOnly, levelsOn(row.id)]).toEqual([1, [{ roleId: 'reader', level: 'read' }, { roleId: 'writer', level: 'write' }]])
+})
+
+test('the GitHub device flow is refused at connect and creates nothing when a role\'s added-later level changed after the preview', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
+  setModel('trial'); laterRoles('gh-axi')
+  const origin = 'https://github.example', json = (body: unknown) => new Response(JSON.stringify(body))
+  vi.mocked(credentialFetch).mockResolvedValueOnce(json({ device_code: 'CANARY-device-code', user_code: 'ABCD-EFGH', verification_uri: `${origin}/login/device`, expires_in: 900, interval: 5 }))
+    .mockResolvedValueOnce(json({ access_token: 'gho_CANARY-device-token', token_type: 'bearer' })).mockResolvedValueOnce(json({ login: 'synthetic-machine' }))
+  const { body } = await save('POST', '/v1/admin/tools/gh-axi/device', { origin, expectedRevision: 0, expectedToolRevision: toolRevision('gh-axi') })
+  db.prepare("UPDATE role_tool_access SET later_level = 'write' WHERE role_id = 'reader' AND tool = 'gh-axi'").run()
+  vi.setSystemTime(Date.now() + 6000)
+  expect(failure(await call('POST', '/v1/admin/tools/gh-axi/device/poll', { connectionId: body.connectionId }))).toEqual([409, 'ACCESS_PREVIEW_STALE'])
+  expect(created('gh-axi')).toBeUndefined()
+})
+
+const falconWrite = falconWriteOperations.find(o => !falconOpenOperations.includes(o))!
+async function falconSingleCredential() {
+  const r = await call('PUT', '/v1/admin/tools/falcon-axi/credential', { value: falconValue, expectedRevision: 0, expectedToolRevision: toolRevision('falcon-axi') }); expect(r.statusCode, r.body).toBe(200)
+  return store.listInstances('falcon-axi')[0]!.revision
+}
+test('replacing the single credential outside shadow needs a fingerprint when it changes the tool settings', async () => {
+  const credentialRevision = await falconSingleCredential(); setModel('final')
+  const value = { ...falconValue, writes: { allowWrites: true, operations: [falconWrite] } }
+  expect(failure(await call('PUT', '/v1/admin/tools/falcon-axi/credential', { value, expectedRevision: credentialRevision, expectedToolRevision: toolRevision('falcon-axi') }))).toEqual([428, 'ACCESS_PREVIEW_REQUIRED'])
+  expect(JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'falcon-axi'").get() as { s: string }).s)).toEqual({})
+})
+
+test('replacing the single credential outside shadow with the same tool settings in another key order needs no fingerprint', async () => {
+  const credentialRevision = await falconSingleCredential(); setModel('final')
+  db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { operations: [falconWrite], allowWrites: true } }))
+  const r = await call('PUT', '/v1/admin/tools/falcon-axi/credential', { value: { ...falconValue, writes: { allowWrites: true, operations: [falconWrite] } }, expectedRevision: credentialRevision, expectedToolRevision: toolRevision('falcon-axi') })
+  expect(r.statusCode, r.body).toBe(200)
 })
 
 test('the SSH host route gives a new host to no role and copies nothing on a later update', async () => {
