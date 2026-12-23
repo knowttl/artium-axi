@@ -1,3 +1,4 @@
+import { renderAccessTable, renderChangeRoleSheet, renderCheckCall, renderRoleCard, type PersonAccessProps } from './access.js'
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterForm, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, ssoRoleMappingNotice, sheetTriggerAttrs, statusBadge, swRow, tbl, textInput, timeEl, tokenChip, type RoleOption, type Status, type Tone } from './ui.js'
 
@@ -104,6 +105,7 @@ export interface PersonProps {
     menu: { auditHref: string, breakGlass: { designated: boolean } | null }, roles: RoleOption[], directRoleIds: string[]
     tools: { name: string, product: string, mark: string, access: Status, failing: boolean, grantedBy: Link[] }[], sessions: SessionsProps
     facts: { method: string, failedAttempts: number, lockedUntil: string | null, password: string | null }, reset: { open: boolean, closeHref: string } | null
+    access: PersonAccessProps
   } | null
 }
 
@@ -111,6 +113,14 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
   const { username } = identity
   const chips = (links: Link[]) => html`<div class="row wrap gap-1">${links.map(l => tokenChip(l.label, { href: l.href, className: 'row-chip' }))}</div>`
   const grants = ruleGrants.length ? html`<ul class="item-list">${ruleGrants.map(g => html`<li class="list-row">${badge('SSO rule', 'info')}<div class="grow"><strong>${g.role}</strong><p class="supporting">From ${g.provider} rule <code>${g.rule}</code></p></div></li>`)}</ul>` : ''
+  const legacy = (active: NonNullable<PersonProps['active']>) => html`${panel({ title: 'Roles', description: 'Direct roles are set here. Roles from SSO rules sync at each sign-in.',
+          children: actionForm({ action: active.path + '/roles', method: 'PUT', csrf: active.csrf, confirmation: { consequence: `Replace ${username}’s direct roles with this selection? Tool access changes on the next call.`, title: 'Save roles', action: 'Save roles' },
+            children: html`<div class="stack gap-3">${roleOptions('Direct roles', active.roles, active.directRoleIds)}${grants}<div class="row between center wrap gap-3"><span class="supporting">Saving replaces direct roles and keeps rule grants. Changes apply on their next tool call.</span>${revisionInput(active.revision)}${btn({ type: 'submit', label: 'Save roles', variant: 'primary', size: 'sm' })}</div></div>` }) })}
+        ${panel({ title: 'What can they use?', description: 'All tools from all their roles. A disabled person or tool cannot run calls.',
+          children: active.tools.length ? tbl('Tools they can use', ['Tool', 'Can run calls', 'Granted by'], active.tools.map(t => html`<tr>
+            <td><div class="row center gap-2"><span class="tool-ico" aria-hidden="true">${t.mark}</span><div class="stack gap-0"><span class="label-text">${t.product}</span><span class="supporting">${t.name}</span></div></div></td>
+            <td><div class="row wrap center gap-1">${statusBadge(t.access)}${t.failing ? html`<span class="supporting">(currently failing)</span>` : ''}</div></td><td>${chips(t.grantedBy)}</td>
+          </tr>`)) : html`<p class="supporting">No tools granted. Assign a role that grants tools.</p>` })}`
   const dangerRow = (title: string, text: string, control: HtmlPart) => html`<div class="row between center gap-3"><div class="stack gap-0"><span class="label-text">${title}</span><span class="supporting">${text}</span></div>${control}</div>`
   return html`<div class="stack gap-4">
     <div class="person-identity row between center wrap gap-3">
@@ -130,14 +140,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
     ${archived ? banner({ status: 'info', title: 'Archived person', description: html`Archived at ${timeEl(archived.at)}. Sign-in is blocked, all sessions are revoked, and history is retained. This page is read-only.` }) : ''}
     <div class="grid2">
       ${active ? html`<div class="stack gap-4">
-        ${panel({ title: 'Roles', description: 'Direct roles are set here. Roles from SSO rules sync at each sign-in.',
-          children: actionForm({ action: active.path + '/roles', method: 'PUT', csrf: active.csrf, confirmation: { consequence: `Replace ${username}’s direct roles with this selection? Tool access changes on the next call.`, title: 'Save roles', action: 'Save roles' },
-            children: html`<div class="stack gap-3">${roleOptions('Direct roles', active.roles, active.directRoleIds)}${grants}<div class="row between center wrap gap-3"><span class="supporting">Saving replaces direct roles and keeps rule grants. Changes apply on their next tool call.</span>${revisionInput(active.revision)}${btn({ type: 'submit', label: 'Save roles', variant: 'primary', size: 'sm' })}</div></div>` }) })}
-        ${panel({ title: 'What can they use?', description: 'All tools from all their roles. A disabled person or tool cannot run calls.',
-          children: active.tools.length ? tbl('Tools they can use', ['Tool', 'Can run calls', 'Granted by'], active.tools.map(t => html`<tr>
-            <td><div class="row center gap-2"><span class="tool-ico" aria-hidden="true">${t.mark}</span><div class="stack gap-0"><span class="label-text">${t.product}</span><span class="supporting">${t.name}</span></div></div></td>
-            <td><div class="row wrap center gap-1">${statusBadge(t.access)}${t.failing ? html`<span class="supporting">(currently failing)</span>` : ''}</div></td><td>${chips(t.grantedBy)}</td>
-          </tr>`)) : html`<p class="supporting">No tools granted. Assign a role that grants tools.</p>` })}
+        ${active.access.roleCard ? html`${renderRoleCard(active.access.roleCard)}${renderAccessTable(active.access.table)}` : html`${legacy(active)}${renderAccessTable(active.access.table)}`}
         ${renderSessions(active.sessions)}
         ${panel({ title: 'Danger zone', children: html`<div class="stack gap-3">
           ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Lets them sign in again. Revoked sessions stay signed out.',
@@ -152,6 +155,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
       </div>` : archived ? html`<div class="stack gap-4">${panel({ title: 'Roles', description: 'Membership is retained. This account stays archived.', children: html`${archived.roles.length ? chips(archived.roles) : html`<p class="supporting">No retained roles remain.</p>`}${grants}` })}</div>` : ''}
       <div class="stack gap-4">
         ${active ? html`
+          ${renderCheckCall(active.access.check)}
           ${panel({ title: 'Profile', children: actionForm({ action: active.path, method: 'PATCH', csrf: active.csrf,
             confirmation: { consequence: `Update ${username}’s profile and administrator capability? Administrator access changes immediately.`, title: 'Save profile', action: 'Save profile' },
             children: html`<div class="stack gap-3">${revisionInput(active.revision)}${textInput({ label: 'Display name', name: 'displayName', value: active.displayName, required: true })}${chk('administrator', 'Administrator', { desc: 'Manage people, roles, tools and sign-in. Changes immediately.', checked: active.administrator, bool: true })}<div>${btn({ type: 'submit', label: 'Save profile', variant: 'secondary', size: 'sm' })}</div></div>` }) })}
@@ -160,6 +164,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
         ` : ''}${lastChange(changed.actor, changed.at, changed.revision)}
       </div>
     </div>
+    ${active?.access.changeRole ? renderChangeRoleSheet(active.access.changeRole) : ''}
     ${active?.reset ? sheet({
       name: 'reset-password', open: active.reset.open, closeHref: active.reset.closeHref, title: 'Reset password', description: `Set a new temporary password for ${username}.`,
       submit: 'Reset password', action: active.path + '/password-reset', csrf: active.csrf,

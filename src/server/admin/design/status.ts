@@ -8,6 +8,7 @@ const vocabulary = {
   person: { enabled: ['Enabled', 'ok'], disabled: ['Disabled', 'off'], archived: ['Archived', 'neutral'], locked: ['Locked', 'warn'] },
   invitation: { pending: ['Pending', 'info'], expired: ['Expired', 'neutral'], claimed: ['Claimed', 'ok'], revoked: ['Revoked', 'neutral'] },
   grant: { direct: ['Direct', 'neutral'], rule: ['SSO rule', 'info'] },
+  level: { none: ['No access', 'off'], read: ['Read only', 'neutral'], write: ['Read/write', 'info'] },
   access: { yes: ['Yes', 'ok'], 'tool-disabled': ['No, tool disabled', 'off'], 'person-disabled': ['No, person disabled', 'off'] },
   token: { active: ['Active', 'ok'], used: ['Used', 'neutral'], paused: ['Paused until creator signs in via SSO', 'warn'], expired: ['Expired', 'neutral'], revoked: ['Revoked', 'neutral'] },
   execution: { running: ['Running', 'info'], completed: ['Completed', 'ok'], failed: ['Failed', 'err'], cancelled: ['Cancelled', 'off'], timed_out: ['Timed out', 'warn'], unknown: ['Unknown', 'warn'] },
