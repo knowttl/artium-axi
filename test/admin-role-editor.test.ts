@@ -19,6 +19,7 @@ import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { $, $$, attr, byId, contains, follows, has, parseHtml, text, type Node } from './fixtures/html-tree.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 // Expected pages come from the proposal: section 2.2 (the role page rows), 2.5 (reading before scripts load, radio groups named for
 // their instance, levels as words), 6.1 (SSH "added later" is No access) and 7.3 (who sees what in each access_model state).
@@ -29,7 +30,7 @@ let directory: string, release: () => void, db: ReturnType<typeof openStore>, st
 let ids: { production: string; lab: string; euProd: string; scanner: string; falcon: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-role-editor-'))
-  db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
+  db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1; INSERT INTO roles (id, name) VALUES ('soc', 'SOC Analyst'), ('platform', 'Platform Engineer'), ('soc-gen', 'SOC Analyst and Platform')`)
   const repo = (name: string) => store.createInstance('gh-axi', { name, description: `Synthetic ${name}` }, { origin: 'https://github.com', auth: 'token', token: `CANARY-github-${name}` }, admin, 1000).id

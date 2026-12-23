@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
 import { accessMigrationAdapters, oldRecords } from '../../../test/fixtures/access-migration.js'
@@ -8,10 +11,13 @@ import { writePolicies } from '../admin/tools.js'
 import type { Adapter } from '../adapters/types.js'
 import { createSshAdapter } from '../adapters/ssh.js'
 import { authorizeDelegatedOperation, delegatedDiscovery } from '../auth/delegations.js'
-import { checkRawApiCall, checkSshCommand, checkToolPolicy, effectiveAccess, instanceGranted, kubernetesBinding, rawApiGranted, roleWriteGranted, shodanBinding, shodanScanBinding, sshHostChangeable, sshHostReached } from '../policy/policy.js'
+import { SharedIdentityResolver, checkRawApiCall, checkSshCommand, checkToolPolicy, effectiveAccess, instanceGranted, kubernetesBinding, rawApiGranted, roleWriteGranted, shodanBinding, shodanScanBinding, sshHostChangeable, sshHostReached } from '../policy/policy.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
-import { toolLimits } from '../policy/tool-limits.js'
-import { migrate, validateSchema, type ToolName } from './db.js'
+import { protectedCommand } from '../policy/credential-commands.js'
+import { requestToolSettings, toolLimits } from '../policy/tool-limits.js'
+import { storedToolSettings, toolSettings } from '../policy/tool-settings.js'
+import { migrate, openStore, validateSchema, type ToolName } from './db.js'
+import { EnvironmentKeyProvider } from './key-provider.js'
 import { accessModels, type InstanceTool } from './role-access.js'
 import { ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_MODEL_SQL, ACCESS_RESTORE_REVIEW_SQL, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_VERSION } from './schema.js'
 import { hasSshConfiguration, SshHosts } from './ssh-hosts.js'
@@ -21,8 +27,8 @@ beforeAll(async () => { adapters = [...await accessMigrationAdapters(), createSs
 afterEach(() => db.close())
 
 /** A store at the last version before "Restrict commands", with every tool enabled. */
-function storeAtVersion46() {
-  const d = new Database(':memory:'); d.pragma('foreign_keys = ON')
+function storeAtVersion46(file = ':memory:') {
+  const d = new Database(file); d.pragma('foreign_keys = ON')
   d.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); d.exec(BASELINE_SCHEMA)
   for (const [version, sql] of [[43, ACCESS_MODEL_SQL], [44, ACCESS_MIGRATION_SQL], [45, ACCESS_MISMATCHES_SQL], [46, ACCESS_RESTORE_REVIEW_SQL]] as const) { d.exec(sql); d.prepare('INSERT INTO migrations (version) VALUES (?)').run(version) }
   for (const tool of toolSchema.options) d.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 1, 'v')").run(tool)
@@ -72,7 +78,6 @@ function seedMatrix(d: Database.Database) {
 }
 
 const outcome = (fn: () => unknown) => { try { const v = fn(); return v === undefined ? 'allowed' : v } catch (e) { return `denied:${e instanceof ArtiumError ? e.code : String(e)}` } }
-const settingsOf = (d: Database.Database, tool: ToolName) => JSON.parse((d.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, unknown>
 type Routes = Partial<Record<'commands' | 'writeCommands' | 'workflows' | 'managedCommands' | 'streamCommands', readonly { command: string }[]>>
 const commandSample = (tool: ToolName) => (['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const)
   .flatMap(section => ((toolManifests[tool] as Routes)[section] ?? []).map(c => c.command).filter((_, i, all) => all.length <= 40 || i % Math.ceil(all.length / 40) === 0))
@@ -103,8 +108,8 @@ const tokenOperations: [ToolName, string, 'read' | 'write', string | undefined][
 function accessMatrix(d: Database.Database, tools: readonly InstanceTool[], persons: readonly string[] = people, holders: readonly string[] = tokenHolders) {
   const answers: Record<string, unknown> = {}, adapterOf = new Map(adapters.map(a => [a.name, a]))
   for (const tool of [...tools, 'ssh-axi' as const]) {
-    const adapter = adapterOf.get(tool)!, settings = settingsOf(d, tool)
-    for (const command of commandSample(tool)) answers[`${tool} ${command}`] = outcome(() => { const l = toolLimits(adapter, command.split(' '), undefined, settings); return { change: l.change, refusal: l.refusal instanceof ArtiumError ? l.refusal.code : l.refusal === undefined ? null : 'other', dependsOn: l.dependsOn ?? null } })
+    const adapter = adapterOf.get(tool)!
+    for (const command of commandSample(tool)) answers[`${tool} ${command}`] = outcome(() => { const args = command.split(' '), l = toolLimits(adapter, args, undefined, requestToolSettings(d, adapter, args, undefined).native); return { change: l.change, refusal: l.refusal instanceof ArtiumError ? l.refusal.code : l.refusal === undefined ? null : 'other', dependsOn: l.dependsOn ?? null } })
   }
   for (const model of accessModels) {
     d.prepare('UPDATE access_settings SET access_model = ?').run(model);
@@ -193,11 +198,105 @@ test('a failed upgrade leaves the store at the old version with no restriction c
   expect(rows(db)).toEqual(stored)
 })
 
-test('a new store and tools seeded after the migration start restricted, because this version has no unrestricted path yet', () => {
-  const fresh = new Database(':memory:')
+test('an upgraded store keeps "Restrict commands" on for every tool row it has, and only a tool this version seeds first starts with it off', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'artium-restrict-')), key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 8).toString('base64') })
+  const restriction = (d: Database.Database) => Object.fromEntries((d.prepare('SELECT name, restrict_commands FROM tools ORDER BY name').all() as { name: string; restrict_commands: number }[]).map(r => [r.name, r.restrict_commands]))
   try {
-    migrate(fresh); fresh.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES ('gh-axi', 0, '')").run()
-    expect(fresh.prepare("SELECT restrict_commands FROM tools WHERE name = 'gh-axi'").get()).toEqual({ restrict_commands: 1 })
-    expect(() => fresh.prepare("UPDATE tools SET restrict_commands = 2 WHERE name = 'gh-axi'").run()).toThrow(/CHECK constraint/)
-  } finally { fresh.close() }
+    const old = storeAtVersion46(join(directory, 'upgraded.db')); old.prepare("DELETE FROM tools WHERE name = 'rest-axi'").run(); old.prepare('INSERT INTO store_metadata (id, master_key_id) VALUES (1, ?)').run(key.getKey().id); old.close()
+    const upgraded = openStore(join(directory, 'upgraded.db'), key)
+    try { expect(restriction(upgraded)).toEqual(Object.fromEntries(toolSchema.options.map(t => [t, t === 'rest-axi' ? 0 : 1]))) } finally { upgraded.close() }
+    const fresh = openStore(join(directory, 'fresh.db'), key)
+    try {
+      expect(restriction(fresh)).toEqual(Object.fromEntries(toolSchema.options.map(t => [t, 0])))
+      expect(() => fresh.prepare("UPDATE tools SET restrict_commands = 2 WHERE name = 'gh-axi'").run()).toThrow(/CHECK constraint/)
+    } finally { fresh.close() }
+  } finally { rmSync(directory, { recursive: true, force: true }) }
 })
+
+const writeAnswers = (d: Database.Database, tools: readonly ToolName[]) => {
+  const answers: Record<string, unknown> = {}
+  for (const adapter of adapters.filter(a => tools.includes(a.name))) for (const command of commandSample(adapter.name)) {
+    const args = command.split(' '), applied = requestToolSettings(d, adapter, args, undefined)
+    answers[`${adapter.name} ${command}`] = { vendorDecides: applied.vendorDecides, settings: JSON.stringify(applied.native), refusal: outcome(() => { const l = toolLimits(adapter, args, undefined, applied.native); return l.refusal instanceof ArtiumError ? `${l.refusal.code}: ${l.refusal.message}` : l.refusal === undefined ? null : 'other' }) }
+  }
+  return answers
+}
+const unrestrict = (d: Database.Database) => d.prepare('UPDATE tools SET restrict_commands = 0').run()
+
+test('with "Restrict commands" off, only the role model changes, Read/write reaches the writes and Read gains nothing', () => {
+  const tools = seedMatrix(db); migrate(db)
+  const on = accessMatrix(db, tools); unrestrict(db); const off = accessMatrix(db, tools)
+  const changed = Object.keys(on).filter(k => JSON.stringify(on[k]) !== JSON.stringify(off[k]))
+  expect(changed.length).toBeGreaterThan(0)
+  expect(changed.filter(k => !/^(?:trial|final) /.test(k))).toEqual([])
+  // Kubernetes keeps its settings, and LDAP has no write path.
+  const toolOff = new Set((db.prepare('SELECT name FROM tools WHERE enabled = 0').all() as { name: string }[]).map(r => r.name))
+  type Answer = { effective?: { level: string; decidedBy: string; rawApi?: unknown }; operations?: unknown[]; [k: string]: unknown }
+  for (const model of ['trial', 'final']) for (const tool of tools) for (const person of people) for (const id of [`${tool}-open`, `${tool}-locked`, `${tool}-off`]) {
+    const before = on[`${model} ${person} ${id}`] as Answer, after = off[`${model} ${person} ${id}`] as Answer
+    const { effective: e1, ...rest1 } = before, { effective: e2, ...rest2 } = after
+    expect(rest2, `${model} ${person} ${id}`).toEqual(rest1)
+    expect(e2?.rawApi, `${model} ${person} ${id}`).toEqual(e1?.rawApi)
+    const roleWrites = (person === 'has-writer' || person === 'has-mixed' && id === `${tool}-open`) && id !== `${tool}-locked` && id !== `${tool}-off`
+    if (!roleWrites || toolOff.has(tool) || tool === 'kubernetes-axi' || tool === 'ldap-axi') expect(e2, `${model} ${person} ${id}`).toEqual(e1)
+    else expect(e2, `${model} ${person} ${id}`).toMatchObject({ level: 'write', decidedBy: 'role' })
+  }
+  // A delegated token's operations, including every credential command, answer as before. Discovery here has no resolver, so it lists names without the holder's level.
+  for (const key of changed.filter(k => k.includes(' token '))) expect((off[key] as Answer).operations, key).toEqual((on[key] as Answer).operations)
+}, 300_000)
+
+test('with "Restrict commands" off, discovery through instances still gives a Read holder no writes', () => {
+  const tools = seedMatrix(db); migrate(db); unrestrict(db); db.prepare("UPDATE access_settings SET access_model = 'final'").run()
+  const store = { listInstances: (tool: ToolName) => (db.prepare('SELECT id, tool, name, description, revision, enabled, read_only FROM credentials WHERE tool = ?').all(tool) as { id: string; tool: ToolName; name: string; description: string; revision: number; enabled: number; read_only: number }[]).map(r => ({ ...r, enabled: !!r.enabled, readOnly: !!r.read_only })), readCredential: () => ({}) }
+  const resolver = new SharedIdentityResolver(store as never, db), delegation = { scopeJson: JSON.stringify({ tools: tools.filter(t => t !== 'kubernetes-axi').map(tool => ({ tool })) }), readOnly: false }
+  const listed = (person: string) => delegatedDiscovery(db, person, delegation, adapters, resolver) as { adapter: { name: string }; readOnly: boolean }[]
+  expect(listed('has-reader').length).toBeGreaterThan(5)
+  expect(listed('has-reader').filter(t => !t.readOnly).map(t => t.adapter.name)).toEqual([])
+  expect(listed('has-writer').filter(t => !t.readOnly).length).toBeGreaterThan(5)
+}, 120_000)
+
+test('with "Restrict commands" off, every protected command keeps today\'s settings by name, alias, nested call, other case and token', () => {
+  seedMatrix(db); migrate(db); db.prepare("UPDATE tools SET native_settings = '{}', enabled = 1").run()
+  const all = toolSchema.options, protectedByTool = new Map(adapters.map(a => [a.name, (['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const).flatMap(s => ((toolManifests[a.name] as Routes)[s] ?? []).map(c => c.command)).filter(c => protectedCommand(a.name, c))]))
+  const protectedAnswers = (d: Database.Database) => Object.fromEntries(adapters.flatMap(adapter => protectedByTool.get(adapter.name)!.map(command => {
+    const args = command.split(' '), applied = requestToolSettings(d, adapter, args, undefined)
+    return [`${adapter.name} ${command}`, { vendorDecides: applied.vendorDecides, refusal: outcome(() => { const l = toolLimits(adapter, args, undefined, applied.native); return l.refusal instanceof ArtiumError ? l.refusal.code : l.refusal === undefined ? null : 'other' }) }]
+  })))
+  const token = (d: Database.Database) => adapters.flatMap(adapter => protectedByTool.get(adapter.name)!.map(command => outcome(() => authorizeDelegatedOperation(d, 'has-writer', { scopeJson: JSON.stringify({ tools: [{ tool: adapter.name, commands: [command] }] }), readOnly: false }, adapter, { command, effect: 'write' }, `${adapter.name}-open`))))
+  for (const model of ['trial', 'final'] as const) {
+    db.prepare('UPDATE access_settings SET access_model = ?').run(model); db.prepare('UPDATE tools SET restrict_commands = 1').run()
+    const before = protectedAnswers(db), beforeToken = token(db), beforeWrites = writeAnswers(db, all)
+    unrestrict(db)
+    const after = protectedAnswers(db)
+    expect(Object.keys(after).length).toBeGreaterThan(80)
+    expect(after).toEqual(before)
+    expect(Object.values(after).every(a => !a.vendorDecides)).toBe(true)
+    expect(token(db)).toEqual(beforeToken)
+    // Every other command the vendor decides on: the settings checked here and handed to the tool process no longer refuse it.
+    const writes = writeAnswers(db, all), refusal = (a: unknown) => (a as { refusal: unknown }).refusal, opened = Object.keys(writes).filter(k => refusal(writes[k]) !== refusal(beforeWrites[k]) || (writes[k] as { settings: string }).settings !== (beforeWrites[k] as { settings: string }).settings)
+    expect(new Set(opened.map(k => k.split(' ')[0]))).toEqual(new Set(['ado-axi', 'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'proxmox-axi', 'shodan-axi', 'ssh-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi']))
+    expect(opened.filter(k => !(writes[k] as { vendorDecides: boolean }).vendorDecides)).toEqual([])
+    // Still refused by the settings: commands the inventory blocks outright, Check Point event actions (kept as listed), and Check Point exceptions here only because the sample names no exception type.
+    const blocked = (k: string) => { const [tool, ...words] = k.split(' '); return (['commands', 'writeCommands'] as const).some(sec => (((toolManifests[tool as ToolName] as Routes)[sec] ?? []) as readonly { command: string; effect?: string }[]).some(r => r.command === words.join(' ') && r.effect === 'blocked')) }
+    expect(Object.keys(writes).filter(k => String(refusal(writes[k])).includes('not enabled for the tool') && (writes[k] as { vendorDecides: boolean }).vendorDecides && !blocked(k)))
+      .toEqual(['checkpoint-axi event action', 'checkpoint-axi exception create', 'checkpoint-axi exception remove', 'checkpoint-axi exception remove-items', 'checkpoint-axi exception update'])
+  }
+  const cp = adapters.find(a => a.name === 'checkpoint-axi')!, typed = ['exception', 'create', 'anomaly'], cpRefusal = () => outcome(() => (toolLimits(cp, typed, undefined, requestToolSettings(db, cp, typed, undefined).native).refusal as Error | undefined)?.message ?? null)
+  expect(cpRefusal()).toBe(null)
+  db.prepare('UPDATE tools SET restrict_commands = 1').run(); expect(cpRefusal()).toMatch(/not enabled for the tool/); unrestrict(db)
+  const px = adapters.find(a => a.name === 'proxmox-axi')!, tech = adapters.find(a => a.name === 'technitium-axi')!
+  const execute = (...children: { path: string; method: string }[]) => ['create', '/nodes/{node}/execute', '--api-node', 'n1', '--api-commands', JSON.stringify(children), '--preview']
+  const decides = (adapter: Adapter<unknown>, args: string[]) => requestToolSettings(db, adapter, args, undefined).vendorDecides
+  expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }))).toBe(true)
+  expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }, { path: 'certificates/custom', method: 'POST' }))).toBe(false)
+  expect(decides(px, execute({ path: 'qemu/100/config', method: 'PUT' }))).toBe(false)
+  expect(decides(px, ['put', '/access/password', '--preview'])).toBe(false)
+  expect(decides(px, ['SET', '/access/password', '--preview'])).toBe(false)
+  expect(decides(tech, ['user', 'create-token'])).toBe(false)
+  expect(decides(tech, ['USER', 'CREATE-TOKEN'])).toBe(false)
+  expect(decides(tech, ['settings', 'get'])).toBe(false)
+  for (const tool of all) expect(toolSettings(db, tool).rawApiMode).toBe(storedToolSettings(db, tool).rawApiMode)
+  expect(toolSettings(db, 'kubernetes-axi').vendorDecides).toBe(false)
+  db.prepare("UPDATE access_settings SET access_model = 'trial-paused'").run()
+  expect(all.filter(tool => toolSettings(db, tool).vendorDecides)).toEqual([])
+}, 300_000)

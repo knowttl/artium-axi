@@ -18,6 +18,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { diagnosticError, safeDiagnostic, toolFailure } from './diagnostic.js'
 import { preflight } from './preflight.js'
+import { toolSettings } from '../policy/tool-settings.js'
 export { azureAdvice, certificateErrorCodePattern, diagnosticError, retestCodes, retestFields, safeDiagnostic, toolFailure, toolFailureCode } from './diagnostic.js'
 export { inspectEndpoint, preflight, preflightEndpoint } from './preflight.js'
 
@@ -142,8 +143,7 @@ export class ToolHealth {
         const eps = toolEndpoints(tool, credential); detail.host = (detail.stage === 'token acquisition' ? eps[0] : eps[['az-axi', 'mg-axi'].includes(tool) || (tool === 'ado-axi' && credential.auth === 'client-secret') ? 1 : 0])?.hostname
       }
       const diagnostic = safeDiagnostic(detail, secrets); if (failure) failure.diagnostic = diagnostic
-      const settings = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }
-      const health = healthSchema.parse({ status: failure ? 'error' : 'ok', checkedAt, diagnostic, readOnly: toolReadOnly(adapter, toolAllowsWrites(tool, JSON.parse(settings.native_settings))) || (store?.listInstances(tool).find(i => i.id === reference!.id)?.readOnly ?? false), credentialRevision: reference.revision, errorCode: failure?.code ?? null })
+      const health = healthSchema.parse({ status: failure ? 'error' : 'ok', checkedAt, diagnostic, readOnly: toolReadOnly(adapter, toolAllowsWrites(tool, toolSettings(db, tool).native)) || (store?.listInstances(tool).find(i => i.id === reference!.id)?.readOnly ?? false), credentialRevision: reference.revision, errorCode: failure?.code ?? null })
       const evidence = { checkedAt: health.checkedAt, credentialRevision: health.credentialRevision, errorCode: health.errorCode }
       audit.record({ ...context, event: 'run-terminal', action: await journal?.action(!failure) ?? 'unknown', outcome: failure?.code ?? 'completed', exitCode, durationMs, outputBytes, ...evidence, failure: failure ? { diagnostic, secrets } : undefined })
       audit.change({ ...context, event: background ? 'health-check' : 'credential-test', action: background ? healthDefaults.actor : undefined, outcome: failure?.code ?? 'success', ...evidence }, () => {

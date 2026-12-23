@@ -16,7 +16,7 @@ import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/
 import { toolFailure, toolFailureCode } from '../health/diagnostic.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { checkInstanceChange, checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted, roleWriteGranted } from '../policy/policy.js'
-import { toolLimitRefusal, toolLimits } from '../policy/tool-limits.js'
+import { requestToolSettings, toolLimitRefusal, toolLimits } from '../policy/tool-limits.js'
 import { haRawResult, readRawApiCall, upstreamStatus, type RawApiCall } from '../policy/raw-api.js'
 import { checkShodanQueryCredits } from '../policy/shodan-stream.js'
 import type { ProtectedResults } from '../protected-results.js'
@@ -26,6 +26,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { proxmoxTrust, type ProxmoxAccess } from './proxmox.js'
 import { RunnerError, kubernetesRequestCommand, logRun, type Runner, type RunnerLimits, type RunnerResult } from './runner.js'
 import { hasDelegationToken } from './scan.js'
+import { withCallSettings } from '../policy/tool-settings.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
 const passthroughUncertainty: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = { 'ado-axi': ['NETWORK_ERROR'], 'az-axi': ['UNKNOWN_OUTCOME'], 'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'], 'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'] }
@@ -134,7 +135,7 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
     const execWrite = (instanceReadOnly || adapter.authorizeOperation) && executing
     if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
     if (execWrite && adapter.authorizeOperation) {
-      const limits = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings))
+      const limits = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native)
       if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
       if (limits.refusal !== undefined) throw toolLimitRefusal(db, limits.refusal)
     }
@@ -201,9 +202,10 @@ export async function runTool<Credential>(
           return { ...ex, instance: restMeta.instance }
         } catch (e) { if (e && typeof e === 'object') { if ('instance' in e && typeof e.instance === 'string') identity.instance = e.instance; if ('credentialId' in e && typeof e.credentialId === 'string') identity.credentialId = e.credentialId }; throw e }
       }
-      const prepared = adapter.prepareForCaller ? await adapter.prepareForCaller(args, userId, input) : await adapter.prepare(args, reference!, input, { rawReadWrites })
+      const callSettings = requestToolSettings(db, adapter, args, input)
+      const prepared = await withCallSettings(adapter.name, callSettings, () => adapter.prepareForCaller ? adapter.prepareForCaller(args, userId, input) : adapter.prepare(args, reference!, input, { rawReadWrites }))
       const awxReqPrev = adapter.name === 'awx-axi' && !prepared.invocation?.help && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '') && (prepared.requiresPreview || /(?:^|[ -])delete$/.test(prepared.invocation?.command ?? ''))
-      const awxKey = awxReqPrev && reference ? createHash('sha256').update(JSON.stringify({ userId, delegationId, family: family(), reference, args: args.filter(a => a !== '--dry-run' && a !== '--confirm'), input, settings: stmt(db, 'SELECT revision, native_settings FROM tools WHERE name = ?').get(adapter.name) })).digest('hex') : undefined
+      const awxKey = awxReqPrev && reference ? createHash('sha256').update(JSON.stringify({ userId, delegationId, family: family(), reference, args: args.filter(a => a !== '--dry-run' && a !== '--confirm'), input, settings: { ...stmt(db, 'SELECT revision FROM tools WHERE name = ?').get(adapter.name) as { revision: number }, native_settings: JSON.stringify(callSettings.native) } })).digest('hex') : undefined
       let previews = awxPreviews.get(db); if (!previews) awxPreviews.set(db, previews = new Set())
       if (awxKey && args.includes('--confirm') && !args.includes('--dry-run') && !previews.delete(awxKey)) throw new ArtiumError('FLAG_BLOCKED', 'A matching successful dry-run is required before deletion or security administration.', 'Repeat the same request with --dry-run, then --confirm.')
       const preview = prepared.preview || (prepared.effect === 'read' && !prepared.protectedResult)
@@ -232,7 +234,7 @@ export async function runTool<Credential>(
         checkInstanceChange(db, userId, adapter.name, reference.id, cur.read_only === 1, writes)
         if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
           if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
-          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
+          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
         }
         return cur
       }

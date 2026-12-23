@@ -26,6 +26,7 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 // Proposal section 6.4: for every cell of a grid, "Check a call" with a complete request must give the answer the real call gives.
 // The oracle is the real call through runTool: allowed means the process was started, denied means the same error code.
@@ -60,7 +61,7 @@ let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, strin
 let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string; home: string; cabin: string; repo: string; fork: string; forge: string; mirror: string; dns: string; backup: string; tower: string; spare_tower: string; detect: string; spare_detect: string; cluster: string; spare_cluster: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-check-'))
-  db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
+  db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; INSERT INTO roles (id, name) VALUES ('grid-role', 'Grid role')`)
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, 'Grid person', 'CANARY-hash', 0)").run(person, person)

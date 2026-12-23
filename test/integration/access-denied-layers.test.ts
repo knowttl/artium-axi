@@ -23,6 +23,7 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { transferTargetDigest } from '../../src/server/transfer.js'
 import { adminAccessMigrationRoutes, transferLimits, transferRoutesFor } from '../../src/shared/api.js'
 import { seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
@@ -63,7 +64,7 @@ let directory: string, db: Database.Database, app: ReturnType<typeof createApp>,
 const instanceIds = {} as Record<Layer, Record<'lab' | 'production', string>>
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-denied-layers-'))
-  db = openStore(join(directory, 'artium.db'), provider)
+  db = openStore(join(directory, 'artium.db'), provider); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec("UPDATE users SET administrator = 1; DELETE FROM user_roles; UPDATE access_settings SET access_model = 'trial'")
   const store = createCredentialStore(db, provider), source = new EmbeddedSecretSource(store)

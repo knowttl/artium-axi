@@ -13,6 +13,7 @@ import { accessModel, type AccessLevel, type AccessModel } from '../store/role-a
 import { adminChangeError, auditAdminChange, stmt } from './forms.js'
 import { writeCheckedOldModelCopy } from '../access-migration/copy.js'
 import { heldStep, noteAccessChange, refuseWhileHeld } from '../access-migration/hold.js'
+import { toolSettings } from '../policy/tool-settings.js'
 
 // The one contract for every change to anything effectiveAccess reads (proposal section 6.3).
 // Every admin route that writes such a table or setting is registered with onAccessChange, which also registers its preview twin.
@@ -110,7 +111,7 @@ function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessMo
 export type FingerprintRule = 'always' | 'when-access-reads-change'
 // The tool and instance rows effectiveAccess reads besides the role model and people, which every effect already covers.
 const accessInputs = (db: Database.Database) => canonical([
-  (stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all() as { native_settings: string; raw_api_routes: string | null }[])
+  (stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes, restrict_commands FROM tools ORDER BY name').all() as { native_settings: string; raw_api_routes: string | null }[])
     .map(t => ({ ...t, native_settings: JSON.parse(t.native_settings) as unknown, raw_api_routes: t.raw_api_routes === null ? null : JSON.parse(t.raw_api_routes) as unknown })),
   stmt(db, 'SELECT id, enabled, read_only FROM credentials ORDER BY id').all(), stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all(),
 ])
@@ -184,11 +185,11 @@ interface ToolLimits { settings: unknown; rawMode: number; routes: Set<string> }
  */
 function toolLimits(db: Database.Database): Map<string, ToolLimits> {
   const out = new Map<string, ToolLimits>()
-  for (const t of stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[]) {
-    const routes = t.raw_api_routes === null ? {} : JSON.parse(t.raw_api_routes) as Record<string, unknown>, parts = new Set<string>()
+  for (const { name } of stmt(db, 'SELECT name FROM tools').all() as { name: ToolName }[]) {
+    const t = toolSettings(db, name), routes = t.rawApiRoutes === null ? {} : JSON.parse(t.rawApiRoutes) as Record<string, unknown>, parts = new Set<string>()
     // An empty route list lets every read through, and every write through an open passthrough, so it counts as the widest list.
     for (const kind of ['get', 'write']) { const patterns = listed(routes[kind]); if (!patterns.length) parts.add(`${kind}\0*`); for (const pattern of patterns) parts.add(`${kind}\0${pattern}`) }
-    out.set(t.name, { settings: JSON.parse(t.native_settings), rawMode: rawModeRank[t.raw_api_mode] ?? 0, routes: parts })
+    out.set(name, { settings: t.native, rawMode: rawModeRank[t.rawApiMode] ?? 0, routes: parts })
   }
   return out
 }
