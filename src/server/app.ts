@@ -119,7 +119,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   }
 
   // The shadow comparison skips calls while the rebuild is stale, so catch up once at start rather than on the first report or effective-access read.
-  app.addHook('onReady', async () => { ensureShadowRebuild(db); onStaleShadowRebuild(scheduleShadowRebuild); health.start() })
+  app.addHook('onReady', async () => { ensureShadowRebuild(db); onStaleShadowRebuild(db, scheduleShadowRebuild); health.start() })
   app.get('/health/live', async () => ({ status: 'ok' }))
   registerCliDownload(app)
   app.get('/health/ready', async (_req, reply) => { try { stmt(db, 'SELECT version FROM migrations').all(); return { status: 'ok' } } catch { return reply.code(503).send({ status: 'unavailable' }) } })

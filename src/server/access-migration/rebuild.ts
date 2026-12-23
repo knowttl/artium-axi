@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { changesAllowed, parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
+import { log } from '../log.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, readPersonRole, readRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type PersonRole, type RoleAccess, type RoleToolAccess } from '../store/role-access.js'
 import { readOperationDecisions, type OperationDecision } from './decisions.js'
@@ -249,13 +250,19 @@ function rebuild(db: Database.Database, force: boolean): boolean {
  * Triggers on every old access table bump a change counter, so this is one indexed read when nothing changed. Call it before reading the new records in shadow.
  */
 export const ensureShadowRebuild = (db: Database.Database): boolean => rebuild(db, false)
-const scheduled = new WeakSet<Database.Database>()
+const scheduled = new WeakSet<Database.Database>(), loggedFailures = new Set<string>()
 /** Runs `ensureShadowRebuild` once, after the current call and its transaction, however often it is asked for meanwhile. */
 export function scheduleShadowRebuild(db: Database.Database): void {
   if (scheduled.has(db)) return
   scheduled.add(db)
-  // A store closed meanwhile, or a rebuild that fails, leaves the comparison waiting for the next request to ask again.
-  setImmediate(() => { scheduled.delete(db); if (db.open) try { ensureShadowRebuild(db) } catch {} })
+  // A store closed meanwhile, or a rebuild that fails, leaves the comparison waiting for the next request to ask again. Each distinct failure is logged once.
+  setImmediate(() => {
+    scheduled.delete(db); if (!db.open) return
+    try { ensureShadowRebuild(db) } catch (e) {
+      const failure = { errorClass: e instanceof Error ? e.constructor.name : typeof e, message: e instanceof Error ? e.message.slice(0, 200) : null }, key = JSON.stringify(failure)
+      if (!loggedFailures.has(key)) { loggedFailures.add(key); log('error', 'shadow-rebuild', failure) }
+    }
+  })
 }
 /** Rebuilds even when the counter says the records are current, for the step that starts the trial. Shadow only. */
 export const forceShadowRebuild = (db: Database.Database): boolean => rebuild(db, true)

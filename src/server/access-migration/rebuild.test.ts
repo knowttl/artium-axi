@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { accessMigrationAdapters, oldAccessStore, oldRecords } from '../../../test/fixtures/access-migration.js'
 import { toolSchema } from '../../shared/cli-api.js'
 import type { Adapter } from '../adapters/types.js'
@@ -8,7 +8,7 @@ import { checkInstanceChange, checkToolPolicy, effectiveAccess, openWriteCommand
 import { readAccessMismatches } from '../store/access-mismatches.js'
 import { readPersonRole, readRoleAccess, type RoleAccess } from '../store/role-access.js'
 import { setOperationDecision, writeChosenOperationLists } from './decisions.js'
-import { ensureShadowRebuild, forceShadowRebuild, roleWriteGrantTools, startingRuleOrder } from './rebuild.js'
+import { ensureShadowRebuild, forceShadowRebuild, roleWriteGrantTools, scheduleShadowRebuild, startingRuleOrder } from './rebuild.js'
 
 // Expected records are written from the proposal's tables in sections 7.1, 2.4 and 6.1, not computed.
 
@@ -377,4 +377,16 @@ test('SSH "added later" is always No access: a new host reaches no role after th
   expect(db.prepare("SELECT role_id, host_id FROM role_ssh_hosts WHERE host_id = 'h2'").all()).toEqual([])
   expect(effectiveAccess(db, 'maya', 'ssh-axi', 'h2', {})).toMatchObject({ roleLevel: 'none', ordinary: { list: { allowed: false }, connect: { allowed: false } }, sudo: { connect: { allowed: false } } })
   expect(db.prepare("SELECT 1 FROM role_tool_access WHERE tool = 'ssh-axi'").all()).toEqual([])
+})
+
+test('a scheduled rebuild that fails is logged once for each distinct failure, and the comparison waits for the next ask', async () => {
+  o.person('maya'); o.role('ops'); o.hold('maya', 'ops')
+  db.exec('ALTER TABLE role_tools RENAME TO role_tools_gone')
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    for (let i = 0; i < 2; i++) { scheduleShadowRebuild(db); await new Promise(resolve => setImmediate(resolve)) }
+    const logged = stderr.mock.calls.map(([line]) => String(line)).filter(l => l.includes('"shadow-rebuild"')).map(l => JSON.parse(l) as { level: string; errorClass: string })
+    expect(logged.map(l => [l.level, l.errorClass])).toEqual([['error', 'SqliteError']])
+  } finally { stderr.mockRestore() }
+  expect(db.prepare('SELECT source_revision = rebuilt_revision AS current FROM access_migration_state').get()).toEqual({ current: 0 })
 })
