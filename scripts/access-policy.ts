@@ -22,6 +22,7 @@ const accessReaders: Record<string, string> = {
   'server/admin/overview.ts': 'Old model: the Overview counts of roles and tools',
   'server/admin/pages.ts': 'Old model: the role and person pages',
   'server/admin/roles.ts': 'Old model: the role pages',
+  'server/admin/role-editor.ts': 'The role page lists the role\'s people and the people who could join it, with the SSO rule that set each role',
   'server/admin/invitations.ts': 'Old model: the tools each role gives, on the invitation page',
   'server/admin/providers.ts': 'Old model: the tools each role gives, on the SSO provider page',
 }
