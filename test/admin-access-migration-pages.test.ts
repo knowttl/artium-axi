@@ -225,6 +225,22 @@ test('moving people after what the move does changed is refused, and the form na
   expect(saved.statusCode, saved.body).toBe(200)
 })
 
+// Proposal section 6.3: a preview says every change in what each person can do, in the words the confirmation uses, not only the level.
+test('the move preview names a Raw API change that leaves each level as it is', async () => {
+  const t = await migrationApp(); await t.ready(); await t.move('trial', (await t.preview('trial')).fingerprint)
+  const roleId = (t.db.prepare("SELECT g.role_id FROM access_migration_generated_roles g JOIN users u ON u.role_id = g.role_id WHERE u.id = 'p3'").get() as { role_id: string }).role_id
+  const generated = readRoleAccess(t.db, roleId), gitea = generated.tools['gitea-axi']!
+  expect(gitea.rawApi).toBe(false)
+  replaceRoleAccess(t.db, 'r1', { ...generated, tools: { ...generated.tools, 'gitea-axi': { ...gitea, rawApi: true } } }, null, Date.now())
+  const sheet = await t.view(`/admin/access-migration/needs-review?sheet=move&role=${roleId}&to=r1`), form = sheet.form('/v1/admin/roles/r1/members')[0]!
+  const changes = words(nodes(form).find(e => attr(e, 'aria-label') === 'What changes')!)
+  expect(changes).toContain('p3')
+  // Proposal section 2.4: Raw API gives raw reads on Read only and raw reads and changes on Read/write.
+  expect(changes).toContain('gain raw API reads and changes on Gitea ga')
+  expect(changes).toContain('gain raw API reads on Gitea gc')
+  expect(changes).not.toContain('Read/write to Read/write')
+})
+
 test('a generated role held only by archived people leaves Needs review', async () => {
   const t = await migrationApp()
   const builtFromR2 = async () => (await t.view('/admin/access-migration/needs-review')).within.filter(e => e.tagName === 'section' && words(e).includes('Built from r2.'))

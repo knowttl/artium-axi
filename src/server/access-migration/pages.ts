@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import { adminAccessMigrationRoutes, adminAccessRestoreRoutes, adminRoleAccessRoutes } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { DecisionCard, MigrationProps, MoveSheet, NeedsReviewProps, PersonChanges, RestoreLineView } from '../../views/pages-migration.js'
-import { previewAccessChange, type TargetAnswer, type TargetEffect } from '../admin/access-changes.js'
+import { previewAccessChange } from '../admin/access-changes.js'
 import { toolProducts } from '../admin/design/status.js'
 import { stmt } from '../admin/forms.js'
 import { renderPage } from '../admin/render-page.js'
@@ -14,6 +14,7 @@ import { parseShodanOperation } from './decisions.js'
 import { buildAccessMigrationReport, readGeneratedRoles, reportCalls, type AccessMigrationDependencies, type ReportRow } from './report.js'
 import { readRestoreReview, restoreReview, type RestoreLine } from './restore-review.js'
 import { type AccessMove, type AccessMoves, type MovePerson, type MovePreview } from './trial.js'
+import { effectLines } from '../../views/role-access-changes.js'
 
 // The migration screens of proposal section 2.2, rendered from the same report, previews and restore review the admin API answers with.
 
@@ -23,6 +24,7 @@ const reportPath = '/v1/admin/access-migration/report', migrationPath = '/admin/
 const personHref = (id: string) => `/admin/users/${encodeURIComponent(id)}`, roleHref = (id: string) => `/admin/roles/${encodeURIComponent(id)}`
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
 const product = (tool: ToolName) => toolProducts[tool].name
+const toolNames: Record<string, string> = Object.fromEntries(Object.entries(toolProducts).map(([tool, p]) => [tool, p.name]))
 
 type Change = Pick<ReportRow, 'tool' | 'targetName' | 'call' | 'detail'>
 const callWords: Record<ReportRow['call'], (detail: string) => string> = {
@@ -49,13 +51,6 @@ function lossPeople(rows: readonly ReportRow[]): PersonChanges[] {
   return [...people.values()].sort((a, b) => a.name < b.name ? -1 : 1).map(p => ({ name: p.name, href: personHref(p.id), changes: phrases(p.rows) }))
 }
 
-const levelWords = { none: 'No access', read: 'Read only', write: 'Read/write' } as const
-function answerWords(a: TargetAnswer | null): string {
-  if (!a) return 'No access'
-  if ('ordinary' in a) return a.sudo.command.allowed ? 'Read/write with sudo' : a.ordinary.connect.allowed ? 'Read/write' : a.ordinary.list.allowed ? 'Listed only' : 'No access'
-  return levelWords[a.level]
-}
-const effectPhrase = (t: TargetEffect) => `${answerWords(t.before)} to ${answerWords(t.after)} on ${product(t.tool)} ${t.targetName}`
 
 function cardOf(card: ReturnType<typeof buildAccessMigrationReport>['cards'][number], username: (id: string) => string): DecisionCard {
   const shodan = card.tool === 'shodan-axi' ? parseShodanOperation(card.operation) : undefined, read = card.tool === 'kubernetes-axi' ? ['watch', 'logs'].includes(card.operation) : shodan?.category === 'streams'
@@ -157,7 +152,7 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
       if (target) {
         const effect = previewAccessChange(db, { kind: 'role-members', people: { ids: from.people } }, environment, () => { for (const id of from.people) setPersonRole(db, id, { roleId: target.id, ruleId: null }) })
         const { revision } = stmt(db, 'SELECT revision FROM roles WHERE id = ?').get(target.id) as { revision: number }
-        const people = effect.groups.flatMap(g => g.people.map(p => ({ name: p.username, href: personHref(p.id), changes: g.targets.map(effectPhrase) })))
+        const people = effect.groups.flatMap(g => g.people.map(p => ({ name: p.username, href: personHref(p.id), changes: effectLines(g, toolNames).map(l => l.text) })))
         preview = { action: adminRoleAccessRoutes.members.path.replace(':id', encodeURIComponent(target.id)), revision, add: from.people, fingerprint: effect.fingerprint, people, peopleAffected: effect.peopleAffected }
       }
       props.move = { closeHref: back, role: { id: from.id, name: from.name }, options, selected: target?.id ?? null, formAction: back, stale: stale === '1', preview }
