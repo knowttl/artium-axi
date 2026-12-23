@@ -3,7 +3,7 @@ import { errors } from '../shared/errors.js'
 import type { CertificateInspection, GithubDeviceStart } from './credentials.js'
 import { completePemFields } from './pem.js'
 import { requestReauth } from './reauth.js'
-import { changedControls, validateSelections } from './tracked-form.js'
+import { changedControls, validateSelections, type ConfirmDiscardOthers } from './tracked-form.js'
 import type { Confirmation } from './ui.js'
 
 export const confirmationEvent = 'artium-confirm', claimLinkEvent = 'artium-claim-link', toastEvent = 'artium-toast', successKey = 'artium-toast'
@@ -19,7 +19,7 @@ export interface SubmitRequest {
   form: HTMLFormElement, submitter: HTMLButtonElement | null, action: string, method: string, confirmation?: Confirmation, token?: string
   successUrl?: string, successMessage?: string, claimLink?: boolean, onSuccess?: (r: Response) => Promise<void>, bodyFrom?: (f: FormData) => Body
   saveTool?: string, retestUrl?: string, showTest?: (o: TestOutcome) => void, showInspection?: (i: CertificateInspection) => void
-  showDevice?: (c: GithubDeviceStart, report: Report) => Promise<void>, report: Report
+  showDevice?: (c: GithubDeviceStart, report: Report) => Promise<void>, report: Report, confirmDiscardOthers?: ConfirmDiscardOthers
 }
 
 export const storeTestOutcome = (o: TestOutcome) => sessionStorage.setItem(testOutcomeKey(), JSON.stringify({ diagnosticVersion: 1, ...o }))
@@ -73,6 +73,9 @@ async function deliver(action: string, method: string, body: Body): Promise<Resp
   return response
 }
 
+const listed = (names: string[]) => `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]} ${names.length > 1 ? 'were' : 'was'}`
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 async function reportFailure(response: Response, report: Report, prefix = '') {
   const { error } = await response.json() as { error: { message: string, next: string, code: string } }
   report(`${prefix}${error.message} ${error.next}`, Boolean(prefix) || error.code === 'REVISION_CONFLICT', error.code)
@@ -87,23 +90,24 @@ async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], 
   const changed = changedControls(form)
   const removed = (p: HTMLFieldSetElement) => p.dataset.tool !== undefined && form.querySelector<HTMLInputElement>(`input[name=tools][value="${CSS.escape(p.dataset.tool)}"]`)?.checked === false
   const steps = parts.filter(p => changed.some(c => p.contains(c)) && !removed(p)).map(p => ({
-    action: p.dataset.action!, method: p.dataset.method!,
+    name: p.dataset.part!, action: p.dataset.action!, method: p.dataset.method!,
     body: { ...Object.fromEntries(Array.from(p.querySelectorAll<Control>('[name]'), el => [el.name, partValue(el)])), _confirm: p.dataset.confirmToken } as Body,
   }))
-  if (changed.some(c => !parts.some(p => p.contains(c)))) steps.push(main)
-  let revision = main.body.expectedRevision, saved = 0
-  const partlySaved = 'Some changes were saved. '
-  for (const step of steps) {
+  if (changed.some(c => !parts.some(p => p.contains(c)))) steps.push({ name: form.dataset.part!, ...main })
+  let revision = main.body.expectedRevision
+  for (const [i, step] of steps.entries()) {
     const body = { ...step.body, _csrf: main.body._csrf, expectedRevision: revision }
+    const saved = i ? `${sentence(listed(steps.slice(0, i).map(s => s.name)))} saved. ` : '', unsaved = sentence(listed(steps.slice(i).map(s => s.name)))
     try {
       const response = await deliver(step.action, step.method, body)
-      if (!response) return saved ? report(`${partlySaved}The rest were not saved because the confirmation was cancelled. Reload latest to see what was saved.`, true) : undefined
+      if (!response) return saved ? report(`${saved}${unsaved} not saved because the confirmation was cancelled. Reload latest to see what was saved.`, true) : undefined
       if (response.redirected) return location.assign(response.url)
-      if (!response.ok) return await reportFailure(response, report, saved ? partlySaved : '')
-      revision = (await response.json() as { revision?: number }).revision ?? revision; saved++
+      if (!response.ok) return await reportFailure(response, report, saved && `${saved}${unsaved} not saved. `)
+      revision = (await response.json() as { revision?: number }).revision ?? revision
     } catch (e) {
       if (!saved) throw e
-      return report(`${partlySaved}The rest could not be confirmed. Reload latest to see what was saved.`, true)
+      const later = steps.slice(i + 1).map(s => s.name)
+      return report(`${saved}${sentence(step.name)} could not be confirmed.${later.length ? ` ${sentence(listed(later))} not saved.` : ''} Reload latest to see what was saved.`, true)
     }
   }
   sessionStorage.setItem(successKey, 'Changes saved.')
@@ -111,10 +115,11 @@ async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], 
 }
 
 export async function submitForm(req: SubmitRequest) {
-  const { form, submitter, action, method, confirmation, token, successUrl, successMessage, claimLink, onSuccess, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report } = req
+  const { form, submitter, action, method, confirmation, token, successUrl, successMessage, claimLink, onSuccess, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report, confirmDiscardOthers } = req
   const button = submitter ?? form.querySelector<HTMLButtonElement>('button:not([form]):not([type=button]):not([type=reset])')!
-  const page = document.documentElement; if (page.hasAttribute('data-submit-pending') || button.disabled) return
-  page.setAttribute('data-submit-pending', ''); button.disabled = true
+  if (document.querySelector('form[data-submit-pending]') || button.disabled) return
+  form.setAttribute('data-submit-pending', ''); button.disabled = true
+  const reloads = !showTest && !showInspection && !showDevice && !claimLink && !onSuccess
   try {
     const fields = new FormData(form)
     const edited = new Set(Array.from(form.querySelectorAll<HTMLInputElement>('input[data-profile-clearable]')).filter(wasEdited).map(i => i.name))
@@ -127,6 +132,7 @@ export async function submitForm(req: SubmitRequest) {
     if (invalidPem) return report(invalidPem)
     report(''); showTest?.({ message: '' })
     if (!validateSelections(form)) return
+    if (reloads && confirmDiscardOthers && !await confirmDiscardOthers(form, button)) { button.disabled = false; button.focus(); return }
     if (confirmation) {
       const typedName = await new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve } satisfies ConfirmationRequest })))
       if (typedName === null) {
@@ -187,5 +193,5 @@ export async function submitForm(req: SubmitRequest) {
     if (successUrl?.includes('{id}')) location.assign(successUrl.replace('{id}', encodeURIComponent((await response.json() as { id: string }).id)))
     else if (successUrl) location.assign(successUrl); else location.reload()
   } catch { report('Request could not complete. Reload the page to check the current state before trying again.') }
-  finally { button.disabled = false; page.removeAttribute('data-submit-pending') }
+  finally { button.disabled = false; form.removeAttribute('data-submit-pending') }
 }

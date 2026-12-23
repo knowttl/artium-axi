@@ -381,9 +381,12 @@ While the save bar shows, the page reserves scroll padding below it, so a focuse
 `trackedForm` and `subrequest` reject a switch at type level, because `html` marks any markup containing an `asSwitch` control, and they throw at render time for a switch the types cannot see.
 Save is never enabled when nothing changed, including Save in an edit sheet that sets `trackChanges`.
 Leaving a page with unsaved changes through a link asks "Leave without saving?" with "Keep editing" and "Discard changes", and other navigation uses the browser's own prompt.
+An edit sheet closed with Cancel keeps its draft, so it counts as unsaved changes too.
+Saving one form reloads the page, so when another form on it holds a draft, Save first asks "Discard your other changes?" with the same two choices.
+Only the draft being saved, or a draft the admin chose to discard, leaves without a warning.
 Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
 A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
-When an earlier part of a save succeeded and a later part failed or was cancelled, the message starts with "Some changes were saved." and offers Reload latest.
+When an earlier part of a save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.
 
 **Tables.**
 The pager is hidden when the whole list fits on one page.

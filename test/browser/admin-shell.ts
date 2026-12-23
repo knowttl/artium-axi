@@ -324,7 +324,7 @@ test('a selected combined PEM can supply the key and fingerprint while Save wait
     await page.click('[data-save-and-test]');
     ${selectPendingPem('[data-certificate-file]', certificate + key)}
     await page.click('form[data-save-tool] button[type=submit]');
-    check(await page.eval(() => document.documentElement.hasAttribute('data-submit-pending')), 'Native validation blocked Save while the selected PEM was loading');
+    check(await page.eval(() => Boolean(document.querySelector('form[data-submit-pending]'))), 'Native validation blocked Save while the selected PEM was loading');
     await page.eval(() => window.finishPemRead());
     await page.wait('#confirmation[open]');
     await page.click('#confirmation button[value=confirmed]');
@@ -349,7 +349,7 @@ test('a TLS override edited after Save stays out of the pending credential updat
     await page.click('[data-save-and-test]');
     ${selectPendingPem('[data-tls-file="tls.trustedCertificatePem"]', certificate)}
     await page.click('form[data-save-tool] button[type=submit]');
-    await page.wait('html[data-submit-pending]');
+    await page.wait('form[data-submit-pending]');
     await page.fill('[data-profile-field="tls.connectAddress"]', '127.0.0.2');
     await page.eval(() => window.finishPemRead());
     await page.wait('#confirmation[open]');
@@ -371,7 +371,7 @@ test('an empty optional CA upload leaves the saved CA in place when Save waits f
     await page.click('[data-save-and-test]');
     ${selectPendingPem('[data-tls-file="caFile"]', '')}
     await page.click('form[data-save-tool] button[type=submit]');
-    await page.wait('html[data-submit-pending]');
+    await page.wait('form[data-submit-pending]');
     await page.eval(() => window.finishPemRead());
     await page.wait('#confirmation[open]');
     await page.click('#confirmation button[value=confirmed]');

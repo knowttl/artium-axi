@@ -39,9 +39,12 @@ export function validateSelections(form: HTMLFormElement): boolean {
   return false
 }
 
-export function initTrackedForms(rootEl: HTMLElement): () => boolean {
+/** Tracks each edit form's changes and returns a query for the forms that hold an unsaved draft. */
+export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
   const forms = Array.from(rootEl.querySelectorAll<HTMLFormElement>('form[data-tracked]'))
   for (const form of forms) {
+    // A select with no selected option shows its first one, so that shown option is the saved choice.
+    for (const select of Array.from(form.querySelectorAll('select'))) if (!Array.from(select.options).some(o => o.defaultSelected)) for (const o of Array.from(select.options)) o.defaultSelected = o.selected
     const bar = form.querySelector<HTMLElement>('[data-save-bar]'), count = bar?.querySelector<HTMLElement>('[data-save-count]'), submit = form.querySelector<HTMLButtonElement>('[data-dirty-submit]')
     const sync = () => {
       const changed = changedControls(form).length, words = changed ? `${changed} unsaved ${changed === 1 ? 'change' : 'changes'}` : ''
@@ -60,32 +63,53 @@ export function initTrackedForms(rootEl: HTMLElement): () => boolean {
     form.addEventListener('input', sync); form.addEventListener('change', sync)
     form.addEventListener('reset', () => {
       const restored = changedControls(form)
-      queueMicrotask(() => { for (const el of restored) el.dispatchEvent(new Event('change', { bubbles: true })); sync() })
+      queueMicrotask(() => { for (const el of restored) for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true })); sync() })
     })
     form.addEventListener('submit', e => { if (!changedControls(form).length) { e.preventDefault(); e.stopImmediatePropagation() } })
     submit?.addEventListener('click', e => { if (submit.getAttribute('aria-disabled') === 'true') { e.preventDefault(); e.stopImmediatePropagation() } })
     sync()
   }
-  return () => forms.some(f => f.querySelector('[data-save-bar]') && changedControls(f).length > 0)
+  return () => forms.filter(f => changedControls(f).length > 0)
 }
 
-export function initLeavePrompt(dialog: HTMLDialogElement, unsaved: () => boolean) {
-  let destination = '', opener: HTMLElement | null = null, leaving = false
+export type ConfirmDiscardOthers = (saving: HTMLFormElement, opener: HTMLElement) => Promise<boolean>
+const saveWording = ['Discard your other changes?', 'Saving reloads this page, so your unsaved changes in other sections of it will be lost.'] as const
+
+/**
+ * Guards every way off the page: links, the browser's own navigation, and the reload after a save.
+ * Only the draft being saved, or a draft the admin chose to discard, may be left without a warning.
+ * Returns the check a save runs before it reloads the page.
+ */
+export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFormElement[]): ConfirmDiscardOthers {
+  const title = dialog.querySelector('h2'), text = dialog.querySelector('[data-leave-text]'), leaveWording = [title?.textContent ?? '', text?.textContent ?? ''] as const
+  let answer: ((discard: boolean) => void) | null = null, opener: HTMLElement | null = null, discard = false, leaving = false
+  const ask = (by: HTMLElement, [heading, body]: readonly [string, string]) => new Promise<boolean>(resolve => {
+    if (title) title.textContent = heading; if (text) text.textContent = body
+    answer = resolve; opener = by; discard = false
+    dialog.showModal(); dialog.querySelector<HTMLElement>('[data-leave-stay]')?.focus()
+  })
   document.addEventListener('click', e => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     const link = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]')
     if (!link || link.target || link.hasAttribute('download') || dialog.contains(link)) return
     const url = new URL(link.href, location.href)
     if (url.origin === location.origin && url.pathname === location.pathname && url.search === location.search && url.hash) return
-    if (!unsaved()) return
-    e.preventDefault(); destination = url.href; opener = link
-    dialog.showModal(); dialog.querySelector<HTMLElement>('[data-leave-stay]')?.focus()
+    if (!drafts().length) return
+    e.preventDefault()
+    void ask(link, leaveWording).then(go => { if (go) { leaving = true; location.assign(url.href) } })
   })
   dialog.querySelector('[data-leave-stay]')?.addEventListener('click', () => dialog.close())
-  dialog.addEventListener('close', () => { if (!leaving) opener?.focus() })
-  dialog.querySelector('[data-leave-go]')?.addEventListener('click', () => { leaving = true; dialog.close(); location.assign(destination) })
+  dialog.querySelector('[data-leave-go]')?.addEventListener('click', () => { discard = true; dialog.close() })
+  dialog.addEventListener('close', () => { const resolve = answer; answer = null; if (!discard) opener?.focus(); resolve?.(discard) })
   window.addEventListener('beforeunload', e => {
-    if (leaving || document.documentElement.hasAttribute('data-submit-pending') || !unsaved()) return
+    if (leaving || !drafts().some(f => !f.hasAttribute('data-submit-pending'))) return
     e.preventDefault(); e.returnValue = ''
   })
+  return async (saving, by) => {
+    const others = drafts().filter(f => f !== saving)
+    if (!others.length) return true
+    if (!await ask(by, saveWording)) return false
+    for (const f of others) f.reset()
+    return true
+  }
 }

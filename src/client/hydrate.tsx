@@ -93,8 +93,8 @@ function init(rootEl: HTMLElement) {
     f.addEventListener('change', e => { if (e.target instanceof HTMLSelectElement) f.requestSubmit() })
     f.addEventListener('submit', e => { e.preventDefault(); const q = new URLSearchParams(); for (const [k, v] of new FormData(f)) if (v !== '') q.set(k, String(v)); location.assign(`${f.action}?${q}`) })
   }
-  const unsaved = initTrackedForms(rootEl), leave = $<HTMLDialogElement>(rootEl, '#leave')
-  if (leave) initLeavePrompt(leave, unsaved)
+  const drafts = initTrackedForms(rootEl), leave = $<HTMLDialogElement>(rootEl, '#leave')
+  const confirmDiscardOthers = leave ? initLeavePrompt(leave, drafts) : undefined
 
   for (const ed of $$(rootEl, '[data-credential-editor]')) initCredentialEditor(ed)
   for (const sc of $$(rootEl, '[data-ssh-credentials]')) window.addEventListener('pagehide', () => { for (const el of $$<HTMLInputElement | HTMLTextAreaElement>(sc, 'textarea[name=privateKey], input[name=passphrase], input[name=password]')) el.value = '' })
@@ -140,7 +140,7 @@ function init(rootEl: HTMLElement) {
       token: d.confirmToken, successUrl: d.successUrl, successMessage: d.successMessage, claimLink: form.hasAttribute('data-claim-link'),
       onSuccess: form.hasAttribute('data-created-token') ? async res => { showCreatedToken?.((await res.json() as { token: string }).token) } : undefined,
       bodyFrom, saveTool: d.saveTool, retestUrl: d.retestUrl, showTest: form.hasAttribute('data-test-tool') ? showTest : undefined,
-      showInspection: form.hasAttribute('data-inspect-certificate') ? showInspection : undefined, showDevice: githubPanels.get(form), report,
+      showInspection: form.hasAttribute('data-inspect-certificate') ? showInspection : undefined, showDevice: githubPanels.get(form), report, confirmDiscardOthers,
     })
   })
   document.dispatchEvent(new Event('astryx-hydrated'))

@@ -21,6 +21,7 @@ const helpers = `
     return d ? { title: d.querySelector('h2')?.textContent.trim(), buttons: [...d.querySelectorAll('button')].filter(b => !b.hidden && b.getClientRects().length).map(b => b.textContent.trim()) } : null;
   });
   const hydrated = () => page.wait('fieldset[data-hydration-gate]:not([disabled])');
+  const unloadBlocked = () => page.eval(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 `
 
 test('O4: Raw API on a role is a checkbox in one tracked form, saved once through the save bar', () => {
@@ -266,12 +267,19 @@ test('WCAG 3.3.8: password fields accept paste and password managers', () => {
     const result = await page.eval(async () => {
       const signIn = new DOMParser().parseFromString(await (await fetch('/login', { credentials: 'omit' })).text(), 'text/html').querySelector('input[name=password]');
       const reauth = document.querySelector('#reauth-password');
-      const data = new DataTransfer(); data.setData('text/plain', 'CANARY-pasted');
-      const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
-      reauth.dispatchEvent(event);
-      return { signIn: signIn && [signIn.type, signIn.getAttribute('autocomplete'), signIn.hasAttribute('onpaste'), signIn.readOnly], reauth: [reauth.type, reauth.getAttribute('autocomplete'), event.defaultPrevented, reauth.readOnly] };
+      return { signIn: signIn && [signIn.type, signIn.getAttribute('autocomplete'), signIn.hasAttribute('onpaste'), signIn.readOnly], reauth: [reauth.type, reauth.getAttribute('autocomplete'), reauth.readOnly] };
     });
-    check(JSON.stringify(result) === JSON.stringify({ signIn: ['password', 'current-password', false, false], reauth: ['password', 'current-password', false, false] }), 'Password fields block paste or password managers: ' + JSON.stringify(result));
+    check(JSON.stringify(result) === JSON.stringify({ signIn: ['password', 'current-password', false, false], reauth: ['password', 'current-password', false] }), 'Password fields block password managers: ' + JSON.stringify(result));
+    await hydrated();
+    await page.eval(async () => {
+      document.querySelector('#reauth-dialog').showModal();
+      document.querySelector('#reauth-password').focus();
+      await navigator.clipboard.writeText('CANARY-pasted');
+    });
+    await page.press('Control+V');
+    await settle();
+    const pasted = await page.eval(() => { const f = document.querySelector('#reauth-password'), v = f.value; f.value = ''; document.querySelector('#reauth-dialog').close(); return v; });
+    check(pasted === 'CANARY-pasted', 'A real paste did not reach the password field: ' + JSON.stringify(pasted));
   `)
 })
 
@@ -308,8 +316,12 @@ test('WCAG 2.4.11: the save bar never covers the focused control', () => {
 })
 
 test('a role save that stops after an earlier part saved says so and offers Reload latest', () => {
-  const failures = { network: 'return Promise.reject(new TypeError("Failed to fetch"))', reauth: 'return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })' }
-  for (const [kind, failure] of Object.entries(failures)) {
+  const failures = {
+    network: ['return Promise.reject(new TypeError("Failed to fetch"))', 'Raw API access for Vectra was saved. Tool access could not be confirmed. Reload latest to see what was saved.'],
+    reauth: ['return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })', 'Raw API access for Vectra was saved. Tool access was not saved because the confirmation was cancelled. Reload latest to see what was saved.'],
+    refused: ['return Response.json({ error: { code: "REVISION_CONFLICT", message: "This role changed since you opened it.", next: "Reload latest and try again." } }, { status: 409 })', 'Raw API access for Vectra was saved. Tool access was not saved. This role changed since you opened it. Reload latest and try again.'],
+  }
+  for (const [kind, [failure, expected]] of Object.entries(failures)) {
     browser(`${helpers}
       await page.open(base + '/admin/roles/synthetic-role');
       await hydrated();
@@ -326,7 +338,7 @@ test('a role save that stops after an earlier part saved says so and offers Relo
       ${kind === 'reauth' ? "await page.wait('#reauth-dialog[open]'); await page.click('[data-reauth-cancel]');" : ''}
       await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
       const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest') }; });
-      check(message.text.startsWith('Some changes were saved.') && message.reload, '${kind} after a saved part is not reported as a partial save: ' + JSON.stringify(message));
+      check(message.text === ${JSON.stringify(expected)} && message.reload, '${kind} after a saved part does not name what was saved: ' + JSON.stringify(message));
     `)
   }
 })
@@ -368,5 +380,122 @@ test('a selection error focuses the first operation the filter still shows', () 
     const focused = await page.eval(() => { const el = document.activeElement; return { name: el.name, visible: Boolean(el.getClientRects().length) && !el.closest('[hidden]') }; });
     check(focused.name === 'operations' && focused.visible, 'Focus did not move to a shown operation: ' + JSON.stringify(focused));
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+  `)
+})
+
+test('a select left on the option the browser shows first is not an unsaved change', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/mg-axi');
+    const status = await page.eval(async () => {
+      const form = document.querySelector('form[action="/v1/admin/tools/mg-axi/instances"]');
+      const body = { name: 'select-default', description: '', value: { mode: 'delegated', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', token: 'CANARY-mg-token' },
+        expectedToolRevision: Number(form.elements.expectedToolRevision.value), _csrf: form.elements._csrf.value, _confirm: form.dataset.confirmToken };
+      return (await fetch(form.action, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })).status;
+    });
+    check(status === 200, 'Could not create the instance: ' + status);
+    await page.open(base + '/admin/tools/mg-axi/instances/select-default');
+    await hydrated();
+    await settle();
+    const unselected = await page.eval(async () => [...new DOMParser().parseFromString(await (await fetch(location.href)).text(), 'text/html').querySelectorAll('form[data-tracked] select')].filter(s => ![...s.options].some(o => o.hasAttribute('selected'))).map(s => s.name));
+    check(unselected.includes('profile.cloud'), 'The fixture needs a connection select with no saved choice: ' + JSON.stringify(unselected));
+    check(await saveBar() === null, 'An untouched connection form shows unsaved changes: ' + JSON.stringify(await saveBar()));
+    await page.eval(() => { const s = document.querySelector('select[name="profile.cloud"]'); s.value = 'commercial'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    check((await saveBar())?.text.startsWith('1 unsaved change'), 'Changing the select is not tracked: ' + JSON.stringify(await saveBar()));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+    await settle();
+    check(await saveBar() === null && await page.eval(() => document.querySelector('select[name="profile.cloud"]').value === ''), 'Discard did not restore the shown choice: ' + JSON.stringify(await saveBar()));
+
+    await page.open(base + '/admin/tools/kubernetes-axi?tab=access&sheet=grants-sessions-add');
+    await page.wait('dialog.sheet[open] select[name=userId]');
+    await hydrated();
+    await settle();
+    check(await page.eval(() => document.querySelector('dialog.sheet[open] [data-dirty-submit]').getAttribute('aria-disabled') === 'true'), 'An untouched grant sheet offers Save');
+    await page.eval(() => document.querySelector('dialog.sheet[open] input[type=checkbox][name=operations]').click());
+    await settle();
+    check(await page.eval(() => document.querySelector('dialog.sheet[open] [data-dirty-submit]').getAttribute('aria-disabled') !== 'true'), 'Picking an operation does not offer Save');
+    await page.eval(() => document.querySelector('dialog.sheet[open] input[type=checkbox][name=operations]').click());
+  `)
+})
+
+test('saving one form warns before it reloads away another form’s draft', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/users/synthetic-development-user');
+    await hydrated();
+    const roles = 'form[action$="/roles"] input[type=checkbox][name=roleIds]', name = 'form[action="/v1/admin/users/synthetic-development-user"] input[name=displayName]';
+    const draft = () => page.eval(() => ({ role: document.querySelector('form[action$="/roles"] input[type=checkbox][name=roleIds]').checked, name: document.querySelector('input[name=displayName]').value, confirm: document.querySelector('#confirmation').open }));
+    const roleWas = (await draft()).role;
+    await page.click(roles);
+    await page.fill(name, 'Synthetic Renamed');
+    await settle();
+    await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());
+    await settle();
+    const asked = await openDialog();
+    check(asked && asked.title === 'Discard your other changes?' && asked.buttons.includes('Keep editing') && asked.buttons.includes('Discard changes'), 'Saving the profile did not warn about the roles draft: ' + JSON.stringify(asked));
+    check(await page.eval(() => !document.querySelector('#confirmation').open), 'The save confirmation opened before the draft warning was answered');
+    await clickText('dialog[open] button', 'Keep editing');
+    await settle();
+    const kept = await draft();
+    check(kept.role === !roleWas && kept.name === 'Synthetic Renamed' && !kept.confirm, 'Keep editing lost a draft or went on saving: ' + JSON.stringify(kept));
+
+    await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());
+    await page.wait('#leave[open]');
+    await clickText('dialog[open] button', 'Discard changes');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('input[name=displayName][value="Synthetic Renamed"]');
+    await hydrated();
+    check((await draft()).role === roleWas, 'The discarded roles draft was saved');
+
+    await page.click(roles);
+    await settle();
+    check(await unloadBlocked(), 'Leaving with a roles draft does not warn');
+    await page.eval(() => {
+      const orig = window.fetch.bind(window);
+      window.fetch = (url, opts) => String(url).endsWith('/roles') && opts?.method === 'PUT' ? new Promise(() => {}) : orig(url, opts);
+    });
+    await clickText('form[action$="/roles"] [role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('form[action$="/roles"][data-submit-pending]');
+    check(!await unloadBlocked(), 'The reload after a save warns about the draft being saved');
+    await page.fill(name, 'Synthetic Edited While Saving');
+    await settle();
+    check(await unloadBlocked(), 'A pending save hides another form’s draft from the leave warning');
+    await page.fill(name, 'Synthetic Renamed');
+    await settle();
+  `)
+})
+
+test('a cancelled sheet keeps its draft and leaving the page warns about it', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/roles/synthetic-role');
+    await hydrated();
+    await page.eval(() => document.querySelector('[data-sheet="sheet-rename-role"]').click());
+    await page.wait('dialog.sheet[open] input[name=name]');
+    await page.fill('dialog.sheet[open] input[name=name]', 'Synthetic Draft Name');
+    await clickText('dialog.sheet[open] a', 'Cancel');
+    await settle();
+    await page.click('nav[aria-label=Administration] a[href="/admin/users"]');
+    await settle();
+    check((await openDialog())?.title === 'Leave without saving?', 'Leaving with a cancelled sheet draft does not warn');
+    await clickText('dialog[open] button', 'Discard changes');
+    await page.wait('nav[aria-label=Administration] a[href="/admin/users"][aria-current=page]');
+  `)
+})
+
+test('Discard refreshes the native settings JSON check', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=advanced');
+    await hydrated();
+    const status = () => page.eval(() => { const s = document.querySelector('[data-json-status]'); return s.dataset.valid + ' ' + s.textContent.trim(); });
+    const saved = await status();
+    check(saved.startsWith('true '), 'The saved settings are not valid JSON: ' + saved);
+    await page.fill('textarea[name=nativeSettings]', '{');
+    await settle();
+    check((await status()).startsWith('false Not valid JSON'), 'Invalid JSON is not reported: ' + await status());
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+    await settle();
+    check(await status() === saved, 'Discard left a stale JSON check: ' + await status());
   `)
 })
