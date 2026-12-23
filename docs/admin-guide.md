@@ -480,6 +480,7 @@ In shadow it shows the gains, losses and later-only differences of the compariso
 Nothing is chosen for you: each card stays on "Needs your decision" until you accept its loss or turn it on for everyone, which needs the operation name typed.
 Start the trial stays disabled, with the reason beside it, until every card is decided, nobody gains access you did not choose and the backup directory is a writable mount outside the data volume.
 During the trial a bar on every admin page states the mode and links back to this page.
+Saving an instance, a tool or a lock ends the open sessions and streams on it, and they reconnect on their next call.
 Go back, Resume and Finish each open a sheet with the server's preview, listing who loses or gets back access, and the confirmation sends that preview's fingerprint.
 `/admin/access-migration/needs-review` lists generated roles with the roles they were built from and their people until the people are moved to an existing role, which is offered once the trial runs.
 `/admin/access-restore` lists what a restored backup gives beyond the export, and each line is reduced or accepted by its typed name.
