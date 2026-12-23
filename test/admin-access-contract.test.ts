@@ -406,3 +406,12 @@ test('outside shadow a changed rule removes the role it set as a change to each 
   expect(effect.groups).toMatchObject([{ people: [{ id: 'ana' }], role: { before: 'ops', after: null } }])
   expect(db.prepare("SELECT role_id, role_rule_id, revision, updated_by FROM users WHERE id = 'ana'").get()).toEqual({ role_id: null, role_rule_id: null, revision: before + 1, updated_by: admin })
 })
+
+// Falcon identity graphql writes make Read/write usable with named writes off, so turning those on must still show who gains them.
+test('turning on Falcon named writes previews everyone with Read/write gaining named changes', async () => {
+  setModel('trial'); const lab = instance('lab'); role('ops', 'Ops', falconAccess({ [lab]: 'write' })); person('ana', 'ops'); db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(lab)
+  db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: ['raw write'] } }))
+  const effect = await preview('PATCH', '/v1/admin/tools/falcon-axi/write-access', { enabled: true, operations: ['rtr run'], expectedRevision: toolRevision('falcon-axi') })
+  expect(effect.peopleAffected).toBe(1)
+  expect(effect.groups[0]!.targets).toMatchObject([{ tool: 'falcon-axi', before: { level: 'write', namedChanges: false }, after: { level: 'write', namedChanges: true } }])
+})

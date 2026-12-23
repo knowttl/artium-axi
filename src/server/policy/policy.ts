@@ -379,6 +379,8 @@ export type AccessDecider = 'role' | 'instance-lock' | 'tool-limit' | 'instance-
 export interface AccessAnswer { level: AccessLevel; decidedBy: AccessDecider }
 export interface ShodanOperations { streams: readonly string[]; scans: readonly string[]; writes: readonly string[]; exports: readonly string[] }
 export interface InstanceAccess extends AccessAnswer {
+  /** Whether the named changes the Safety limits list are usable. Read/write can come from open writes alone, so this tells the two apart. */
+  namedChanges: boolean
   target: 'instance'; tool: InstanceTool; credentialId: string; roleLevel: AccessLevel; rawApi: AccessAnswer
   kubernetesSessions?: readonly z.infer<typeof kubernetesSessionKind>[]; shodanOperations?: ShodanOperations
 }
@@ -471,7 +473,7 @@ function instanceAccess(db: Database.Database, userId: string, tool: InstanceToo
   const named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !changesAllowed(tool, settings) && 'read']])
   const rawLimit = rawApiLimit(tool, r.raw_api_mode, r.raw_api_routes), rawDecision = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
   const rawApi: AccessAnswer = rawLimit === 'none' && rawDecision.decidedBy === roleDecider ? { level: 'none', decidedBy: 'tool-limit' } : rawDecision
-  const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, roleLevel, rawApi }
+  const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, namedChanges: named.level === 'write' && namedWritesAllowed(tool, settings), roleLevel, rawApi }
   if (tool === 'kubernetes-axi') access.kubernetesSessions = (listOrEmpty(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds, settings.allowedSessionKinds) ?? [])
     .filter(k => named.level === 'write' || (named.level === 'read' && kubernetesReadKinds.includes(k)))
   if (tool === 'shodan-axi') {
