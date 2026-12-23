@@ -70,8 +70,8 @@ export function decideAccess<T>(db: Database.Database, q: AccessQuestion, legacy
   if (!outcome.ok) throw outcome.error
   return outcome.value
 }
-/** Like `decideAccess` for a listing, compared item by item. */
-export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestion, 'target'>, legacy: () => T[], role: () => T[], key: (item: T) => string): T[] {
+/** Like `decideAccess` for a listing, compared item by item. A listing of tools leaves out `tool`, and each listed tool is then the item. */
+export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestion, 'target' | 'tool'> & { tool?: ToolName }, legacy: () => T[], role: () => T[], key: (item: T) => string): T[] {
   const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
   if (comparing) return role()
   const model = modelOf(db)
@@ -81,7 +81,7 @@ export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestio
     if (!rebuildCurrent(db)) return listed
     comparing = true; const next = new Set(role().map(key)); comparing = false
     const before = new Set(listed.map(key))
-    for (const target of new Set([...before, ...next])) if (before.has(target) !== next.has(target)) recordAccessMismatch(db, { ...q, targetId: target, oldAnswer: before.has(target) ? 'allowed' : 'denied', newAnswer: next.has(target) ? 'allowed' : 'denied' })
+    for (const target of new Set([...before, ...next])) if (before.has(target) !== next.has(target)) recordAccessMismatch(db, { ...q, tool: q.tool ?? target as ToolName, targetId: q.tool ? target : null, oldAnswer: before.has(target) ? 'allowed' : 'denied', newAnswer: next.has(target) ? 'allowed' : 'denied' })
   } catch {} finally { comparing = false }
   return listed
 }

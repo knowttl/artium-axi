@@ -34,7 +34,7 @@ import { ToolHealth } from './health/health.js'
 import type { KeyVaultSecrets } from './key-vault.js'
 import { registerKubernetesSessions, registerKubernetesWorkspaces } from './kubernetes-sessions.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { instanceChangeable, rawApiModeAllows, roleModelDecides, roleModelTools, toolReadOnly } from './policy/policy.js'
+import { decideAccessList, instanceChangeable, rawApiModeAllows, roleModelDecides, roleModelTools, toolReadOnly } from './policy/policy.js'
 import { auditShodanDenials } from './policy/shodan-stream.js'
 import { ProtectedResults } from './protected-results.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
@@ -176,7 +176,8 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   app.get('/v1/skills', async (request, reply) => {
     const { userId, delegation } = verifiedPrincipal(db, request); reply.header('cache-control', 'no-store')
     if (!delegation) {
-      const granted = roleModelDecides(db) ? roleModelTools(db, userId).map(name => ({ name })) : stmt(db, 'SELECT DISTINCT role_tools.tool AS name FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY role_tools.tool').all(userId) as { name: ToolName }[]
+      const granted = decideAccessList(db, { userId, kind: 'skills' }, () => stmt(db, 'SELECT DISTINCT role_tools.tool AS name FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY role_tools.tool').all(userId) as { name: ToolName }[],
+        () => roleModelTools(db, userId).map(name => ({ name })), s => s.name)
       return { skills: granted.map(({ name }) => { const c = loadToolSkill(name); return { name, content: resolver.usableInstances(userId, name, delegation).length > 1 ? withInstanceGuidance(c, name) : c } }) }
     }
     return { skills: delegatedDiscovery(db, userId, delegation, adapters, resolver).map(({ adapter, commands, visibleInstances }) => {

@@ -240,4 +240,13 @@ describe('listings', () => {
     expect((await get('/v1/me')).roles).toEqual(['Synthetic Role'])
     expect((await get('/v1/tools')).tools.map((t: { name: string }) => t.name)).toEqual(['hybrid-axi'])
   })
+
+  test('in shadow the skills listing records each tool the role model would list differently', async () => {
+    model('shadow'); levels({})
+    vi.spyOn(toolSkills, 'loadToolSkill').mockImplementation(tool => `---\nname: ${tool}\n---\n`)
+    // The old role gives every tool and the role model gives none, so each listed tool differs.
+    const listed = (await get('/v1/skills')).skills.map((s: { name: string }) => s.name)
+    expect(listed).toContain('hybrid-axi')
+    expect(readAccessMismatches(db).filter(m => m.kind === 'skills').map(m => [m.tool, m.targetId, m.oldAnswer, m.newAnswer]).sort()).toEqual(listed.map((t: string) => [t, null, 'allowed', 'denied']).sort())
+  })
 })
