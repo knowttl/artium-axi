@@ -103,7 +103,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.required = ['clientId', 'clientSecret', 'region']; s.properties.allowWrites = { type: 'boolean', title: 'Allow RTR execution' }
     s.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', minItems: 1, maxItems: falconWriteOperations.length, items: { enum: falconWriteOperations } } } }
   } },
-  'ldap-axi': { caFile: { field: 'caFile', file: 'ldap-axi/ldap-ca.pem', value: 'ldap-axi/ldap-ca.pem', always: true }, patch: s => {
+  'ldap-axi': { caFile: { field: 'caFile', file: 'ldap-axi/ldap-ca.pem', value: '/proc/self/cwd/ldap-axi/ldap-ca.pem', always: true }, patch: s => {
     s.required = [...new Set([...s.required ?? [], 'auth', 'bindDn', 'bindPassword'])]; s.properties.auth = { const: 'simple', title: 'Authentication' }; s.properties.url = { ...s.properties.url, format: 'ldap-url' }
     s.properties.caFile = { type: 'string', minLength: 1, description: 'Trusted CA PEM contents, not a server file path' }
     for (const n of ['gssapiService', 'gssapiProtection', 'flavor']) delete s.properties[n]
