@@ -303,3 +303,22 @@ test('the Account page shows the signed-in local user their own role and what th
     `)
   }
 })
+
+// Proposal sections 6.3 and 7.3: during the trial every admin edit works, and a change that can alter access is saved with its preview's fingerprint.
+// The Add user sheet saves without asking the preview, so the server refuses it with ACCESS_PREVIEW_REQUIRED. This journey documents that defect and fails until the sheet previews.
+test('the Add user sheet creates a local user in the trial', () => {
+  browser(`${helpers}
+    await start();
+    await page.open(base + '/admin/users?sheet=add-user');
+    await page.wait('#sheet-add-user[open] [name=displayName]');
+    await page.fill('#sheet-add-user [name=displayName]', 'Tessa Brandt');
+    await page.fill('#sheet-add-user [name=username]', 'tessa.brandt');
+    await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
+    await page.click('#sheet-add-user .sheet-foot button[type=submit]');
+    await confirm();
+    for (let i = 0; i < 100 && !(await page.eval(() => document.body.innerText.includes('Tessa Brandt') || document.body.innerText.includes('(ACCESS_PREVIEW_REQUIRED)'))); i++) await page.wait(100);
+    check(!(await page.eval(() => document.body.innerText.includes('(ACCESS_PREVIEW_REQUIRED)'))), 'The sheet saved without a preview and was refused with ACCESS_PREVIEW_REQUIRED');
+    await page.open(base + '/admin/users?q=tessa.brandt');
+    check(await page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Tessa Brandt')), 'The new local user is not listed');
+  `)
+})
