@@ -14,6 +14,7 @@ import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { replaceRoleAccess, setPersonRole, type AccessModel, type RoleAccess } from '../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
+import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -38,7 +39,7 @@ beforeAll(async () => {
     INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('build-host', '192.0.2.10', 22, '[]', '[]', 1, 0);
     INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'synthetic', 'ssh-key', 0)`)
-  setPersonRole(db, person, { roleId: 'checked-role', ruleId: null })
+  keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'checked-role', ruleId: null })
   const source = new EmbeddedSecretSource(store), writeLog = join(directory, 'writes.log')
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {},
     adapters: [createHybridAdapter(source, writeLog), createTenableAdapter(source, writeLog), createGhAdapter(source)], sshHosts: new SshHosts(db, key) }).app
