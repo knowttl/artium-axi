@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { AccessEffect, TargetAnswer } from '../src/server/admin/access-changes.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
@@ -14,6 +14,7 @@ import { createCredentialStore, openStore, type MutableCredentialStore } from '.
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { readPersonRole, readRoleAccess, replaceRoleAccess, type AccessModel, type RoleAccess } from '../src/server/store/role-access.js'
 import { falconOpenOperations, falconWriteOperations } from '../src/shared/api.js'
+import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -391,6 +392,7 @@ test('a secret-only credential rotation outside shadow needs no fingerprint', as
 const ruleBody = (roleId: string) => ({ providerId: 'idp', claim: 'groups', value: 'ops-group', roleId, expectedRevision: 1 })
 test('in shadow today\'s rule routes keep working when the rebuild linked someone to the rule, and the link is cleared for the next rebuild', async () => {
   seedTargets(); role('other', 'Other'); db.exec("UPDATE users SET role_rule_id = 'rule-1' WHERE id = 'ana'")
+  const release = keepShadowRebuildCurrent(db); onTestFinished(release)
   const edited = await call('PATCH', '/v1/admin/sso/role-rules/rule-1', ruleBody('other')); expect(edited.statusCode, edited.body).toBe(200)
   expect([db.prepare("SELECT role_id FROM role_rules WHERE id = 'rule-1'").get(), readPersonRole(db, 'ana')]).toEqual([{ role_id: 'other' }, { roleId: 'ops', ruleId: null }])
   db.exec("UPDATE users SET role_id = 'other', role_rule_id = 'rule-1' WHERE id = 'ana'")

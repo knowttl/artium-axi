@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { browserCookie } from '../../src/server/auth/browser.js'
@@ -14,6 +14,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../../src/server/store/provider-credentials.js'
 import { accessModels } from '../../src/server/store/role-access.js'
 import { confirmBrowserRequests } from '../fixtures/confirmation.js'
+import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { seedToolUser } from '../fixtures/tokens.js'
 
@@ -155,6 +156,8 @@ test('role rules CRUD and deletion are revision-checked and audited', async () =
 })
 
 test('moving a role rule to another provider gives it the next free position there', async () => {
+  // The shadow rebuild sets its own starting order, so it is held still to see the route's own positions.
+  onTestFinished(keepShadowRebuildCurrent(db))
   const from = await createProvider({ name: 'From', kind: 'oidc', issuer: 'https://identity.example' }), to = await createProvider({ name: 'To', kind: 'oidc', issuer: 'https://second.example' })
   const create = async (providerId: string, claimValue: string) => {
     const res = await app.inject({ method: 'POST', url: '/v1/admin/sso/role-rules', headers, payload: { providerId, claim: 'groups', value: claimValue, roleId: 'synthetic-role' } })
