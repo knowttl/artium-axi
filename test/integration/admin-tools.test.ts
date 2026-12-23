@@ -223,6 +223,17 @@ test('write-switch and per-person grants reject unknown operations and journal c
   expect(db.prepare("SELECT event, tool FROM audit WHERE event = 'tool-write-access' AND tool = 'az-axi'").all()).toEqual([{ event: 'tool-write-access', tool: 'az-axi' }])
 })
 
+test.each([
+  ['PUT', '/az-axi/raw-api/routes', { get: [], write: [] }],
+  ['PATCH', '/az-axi/raw-api', { mode: 'off' }],
+] as const)('a no-op %s %s with a stale access fingerprint is refused like every other access save', async (method, path, body) => {
+  db.prepare("UPDATE access_settings SET access_model = 'trial'").run(); db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'az-axi'").run(JSON.stringify({ get: [], write: [] }))
+  const revision = (db.prepare("SELECT revision FROM tools WHERE name = 'az-axi'").get() as { revision: number }).revision
+  await failure(await request(method, path, { ...body, expectedRevision: revision, accessFingerprint: 'A'.repeat(43) }), 'ACCESS_PREVIEW_STALE')
+  const preview = await (await request('POST', `${path}/preview/${method.toLowerCase()}`, { ...body, expectedRevision: revision })).json() as { fingerprint: string }
+  expect((await request(method, path, { ...body, expectedRevision: revision, accessFingerprint: preview.fingerprint })).status).toBe(200)
+})
+
 test('Raw API modes, route patterns, role grants, and runtime policy enforcement', async () => {
   await failure(await request('PATCH', '/az-axi/raw-api', { mode: 'read', expectedRevision: 1 }, ordinaryHeaders), 'ADMIN_REQUIRED')
   expect((await request('PATCH', '/az-axi/raw-api', { mode: 'read', expectedRevision: 1 })).status).toBe(200)

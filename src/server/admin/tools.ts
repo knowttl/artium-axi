@@ -193,13 +193,13 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   onAccess(adminToolRoutes.rawApi, 'raw-api-mode', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.rawApi.input, req.body), current = readTool(tool)
     if (!current.rawApi.modes.includes(input.mode)) throw new ArtiumError('INVALID_INPUT', `${tool} does not support Raw API mode ${input.mode}.`, `Choose one of: ${current.rawApi.modes.join(', ') || 'none'}.`)
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.rawApi.mode === input.mode) return current
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.rawApi.mode === input.mode) return save.change(toolReach(tool), [], () => current)
     return save.adminChange(toolReach(tool), `set-tool-raw-api-${input.mode}`, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_mode = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(input.mode, now, actor, tool); return readTool(tool) }, { tool })
   })
   onAccess(adminToolRoutes.rawApiRoutes, 'raw-api-routes', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), { expectedRevision, ...routes } = parse(adminToolRoutes.rawApiRoutes.input, req.body), current = readTool(tool); if (!current.rawApi.modes.length) throw new ArtiumError('INVALID_INPUT', `${tool} has no raw API routes.`)
     validateRawApiRoutes(routes); requireExpectedRevision(current.revision, expectedRevision); const changes = diffSettings(current.rawApi.routes, routes, ['rawApiRoutes'])
-    if (!changes.length && (stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes !== null) return current
+    if (!changes.length && (stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes !== null) return save.change(toolReach(tool), [], () => current)
     return save.adminChange(toolReach(tool), adminToolRoutes.rawApiRoutes.auditEvent, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(routes), now, actor, tool); return readTool(tool) }, { tool, settingsChanges: changes })
   })
   onAccess(adminToolRoutes.saveOrigin, 'instance-save', async (req, _reply, save) => {
