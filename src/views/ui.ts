@@ -267,8 +267,9 @@ export const confirmationDialog = () => modal('confirmation', '', html`<p id="co
   html`${btn({ type: 'button', value: 'cancel', label: 'Cancel', variant: 'ghost', attrs: { 'data-confirm-cancel': '' } })}${btn({ type: 'button', value: 'confirmed', label: 'Confirm', variant: 'primary', attrs: { 'data-confirm-button': '' } })}`,
   { titleAttrs: { 'data-confirm-title-el': '' } })
 
-export const leaveDialog = () => modal('leave', 'Leave without saving?', html`<p data-leave-text="">Your unsaved changes on this page will be lost.</p>`,
-  html`${btn({ type: 'button', label: 'Keep editing', variant: 'ghost', attrs: { 'data-leave-stay': '' } })}${btn({ type: 'button', label: 'Discard changes', variant: 'destructive', attrs: { 'data-leave-go': '' } })}`)
+export const leaveDialog = () => modal('leave', 'Leave without saving?', html`<p id="leave-text" data-leave-text="">Your unsaved changes on this page will be lost.</p>`,
+  html`${btn({ type: 'button', label: 'Keep editing', variant: 'ghost', attrs: { 'data-leave-stay': '' } })}${btn({ type: 'button', label: 'Discard changes', variant: 'destructive', attrs: { 'data-leave-go': '' } })}`,
+  { extra: { 'aria-describedby': 'leave-text' } })
 
 export const reauthDialog = (sso: boolean) => modal('reauth-dialog', sso ? 'Confirm your identity' : 'Confirm it’s you',
   html`<p>Sensitive changes need a confirmation every 15 minutes. ${sso ? 'Confirm with your provider in a new window.' : 'Enter your password.'} Cancel keeps your draft.</p>${!sso ? textInput({ label: 'Password', name: 'password', id: 'reauth-password', type: 'password', autoComplete: 'current-password', required: true }) : ''}<div class="banner banner-error" role="alert" data-reauth-error="" hidden><div class="banner-icon">${icon('alert')}</div><div class="banner-body"><div class="banner-title" data-reauth-error-text=""></div><div class="banner-desc message-detail" data-reauth-error-detail=""></div></div></div>`,

@@ -86,7 +86,7 @@ const partValue = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElemen
 
 // Each changed part is saved through its own route before the form's own route, threading the record revision between calls.
 // A part tied to a tool the same save removes is skipped, because removing the grant also drops that access.
-async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], main: { action: string, method: string, body: Body }, report: Report) {
+async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], main: { action: string, method: string, body: Body }, report: Report, leave: () => void) {
   const changed = changedControls(form)
   const removed = (p: HTMLFieldSetElement) => p.dataset.tool !== undefined && form.querySelector<HTMLInputElement>(`input[name=tools][value="${CSS.escape(p.dataset.tool)}"]`)?.checked === false
   const steps = parts.filter(p => changed.some(c => p.contains(c)) && !removed(p)).map(p => ({
@@ -111,7 +111,7 @@ async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], 
     }
   }
   sessionStorage.setItem(successKey, 'Changes saved.')
-  location.reload()
+  leave(); location.reload()
 }
 
 export async function submitForm(req: SubmitRequest) {
@@ -132,17 +132,6 @@ export async function submitForm(req: SubmitRequest) {
     if (invalidPem) return report(invalidPem)
     report(''); showTest?.({ message: '' })
     if (!validateSelections(form)) return
-    if (reloads && confirmDiscardOthers && !await confirmDiscardOthers(form, button)) { button.disabled = false; button.focus(); return }
-    if (confirmation) {
-      const typedName = await new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve } satisfies ConfirmationRequest })))
-      if (typedName === null) {
-        const dlg = document.getElementById('confirmation') as HTMLDialogElement
-        if (dlg.open) await new Promise(r => dlg.addEventListener('close', r, { once: true }))
-        button.disabled = false; button.focus(); return
-      }
-      body._confirm = token; if (confirmation.typedName) body._confirmName = typedName
-      for (const n of ['_confirmTitle', '_confirmAction', '_confirmText']) delete body[n]
-    }
     let invalid = invalidProfile
     const parts = Array.from(form.querySelectorAll<HTMLFieldSetElement>('fieldset[data-subrequest]')), inPart = (el: Element) => parts.some(p => p.contains(el))
     for (const { name, value, type, checked } of typed.filter(t => !inPart(t.el))) {
@@ -154,8 +143,24 @@ export async function submitForm(req: SubmitRequest) {
       else if (type === 'json') { try { body[name] = JSON.parse(value) } catch { invalid = `Enter valid JSON in ${name}.` } }
     }
     if (invalid) return report(invalid)
+    let leave = () => {}
+    if (reloads && confirmDiscardOthers) {
+      const confirmed = await confirmDiscardOthers(form, button)
+      if (!confirmed) { button.disabled = false; button.focus(); return }
+      leave = confirmed
+    }
+    if (confirmation) {
+      const typedName = await new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve } satisfies ConfirmationRequest })))
+      if (typedName === null) {
+        const dlg = document.getElementById('confirmation') as HTMLDialogElement
+        if (dlg.open) await new Promise(r => dlg.addEventListener('close', r, { once: true }))
+        button.disabled = false; button.focus(); return
+      }
+      body._confirm = token; if (confirmation.typedName) body._confirmName = typedName
+      for (const n of ['_confirmTitle', '_confirmAction', '_confirmText']) delete body[n]
+    }
     for (const el of parts.flatMap(p => Array.from(p.querySelectorAll<Control>('[name]')))) delete body[el.name]
-    if (parts.length) return await submitParts(form, parts, { action, method, body }, report)
+    if (parts.length) return await submitParts(form, parts, { action, method, body }, report, leave)
     const response = await deliver(action, method, body)
     if (!response) return
     if (response.redirected) return location.assign(response.url)
@@ -171,13 +176,13 @@ export async function submitForm(req: SubmitRequest) {
     if (retestUrl) {
       report('Certificate trusted. Testing connection…')
       const outcome = await retestConnection(retestUrl, body._csrf)
-      if ('redirect' in outcome) location.assign(outcome.redirect); else { storeTestOutcome(outcome); location.reload() }
+      leave(); if ('redirect' in outcome) location.assign(outcome.redirect); else { storeTestOutcome(outcome); location.reload() }
       return
     }
     if (saveTool) {
       const { normalizations = [] } = await response.json() as { normalizations?: { field: string, reason: string }[] }
       const tested = testUrl ? await fetch(testUrl, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ _csrf: body._csrf }) }).catch(() => undefined) : undefined
-      if (tested?.redirected) return location.assign(tested.url)
+      leave(); if (tested?.redirected) return location.assign(tested.url)
       const res = tested ? await readTestResponse(tested).catch(() => undefined) : undefined
       let message = !testUrl ? 'Saved.' : !res ? 'Saved. Test could not complete. Run Test connection again.' : res.error ? `Saved. Test failed. ${res.error.message} ${res.error.next}` : 'Saved. Test passed.'
       for (const { field, reason } of normalizations) message += ` ${field}: ${reason}.`
@@ -189,7 +194,7 @@ export async function submitForm(req: SubmitRequest) {
       form.closest('dialog')!.close(); document.dispatchEvent(new CustomEvent(claimLinkEvent, { detail: new URL(claimPath, location.origin).href })); return
     }
     if (onSuccess) return await onSuccess(response)
-    sessionStorage.setItem(successKey, successMessage || 'Change saved.')
+    sessionStorage.setItem(successKey, successMessage || 'Change saved.'); leave()
     if (successUrl?.includes('{id}')) location.assign(successUrl.replace('{id}', encodeURIComponent((await response.json() as { id: string }).id)))
     else if (successUrl) location.assign(successUrl); else location.reload()
   } catch { report('Request could not complete. Reload the page to check the current state before trying again.') }

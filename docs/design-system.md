@@ -383,7 +383,9 @@ Save is never enabled when nothing changed, including Save in an edit sheet that
 Leaving a page with unsaved changes through a link asks "Leave without saving?" with "Keep editing" and "Discard changes", and other navigation uses the browser's own prompt.
 An edit sheet closed with Cancel keeps its draft, so it counts as unsaved changes too.
 Saving one form reloads the page, so when another form on it holds a draft, Save first asks "Discard your other changes?" with the same two choices.
-Only the draft being saved, or a draft the admin chose to discard, leaves without a warning.
+Client-side checks such as valid JSON run before either question.
+The other drafts are only discarded, and the saved form only leaves without the browser's prompt, once the save succeeds and the page reloads.
+A cancelled confirmation, a cancelled sign-in check or a failed save keeps every draft.
 Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
 A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
 When an earlier part of a save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.

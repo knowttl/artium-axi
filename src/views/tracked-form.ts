@@ -72,7 +72,8 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
   return () => forms.filter(f => changedControls(f).length > 0)
 }
 
-export type ConfirmDiscardOthers = (saving: HTMLFormElement, opener: HTMLElement) => Promise<boolean>
+/** Asks before a save that reloads the page drops other drafts. Resolves to the step to run just before that reload, or null to keep editing. */
+export type ConfirmDiscardOthers = (saving: HTMLFormElement, opener: HTMLElement) => Promise<(() => void) | null>
 const saveWording = ['Discard your other changes?', 'Saving reloads this page, so your unsaved changes in other sections of it will be lost.'] as const
 
 /**
@@ -102,14 +103,12 @@ export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFor
   dialog.querySelector('[data-leave-go]')?.addEventListener('click', () => { discard = true; dialog.close() })
   dialog.addEventListener('close', () => { const resolve = answer; answer = null; if (!discard) opener?.focus(); resolve?.(discard) })
   window.addEventListener('beforeunload', e => {
-    if (leaving || !drafts().some(f => !f.hasAttribute('data-submit-pending'))) return
+    if (leaving || !drafts().some(f => !f.hasAttribute('data-leaving'))) return
     e.preventDefault(); e.returnValue = ''
   })
   return async (saving, by) => {
     const others = drafts().filter(f => f !== saving)
-    if (!others.length) return true
-    if (!await ask(by, saveWording)) return false
-    for (const f of others) f.reset()
-    return true
+    if (others.length && !await ask(by, saveWording)) return null
+    return () => { for (const f of others) f.reset(); saving.setAttribute('data-leaving', '') }
   }
 }

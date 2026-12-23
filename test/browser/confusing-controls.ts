@@ -433,6 +433,8 @@ test('saving one form warns before it reloads away another form’s draft', () =
     const asked = await openDialog();
     check(asked && asked.title === 'Discard your other changes?' && asked.buttons.includes('Keep editing') && asked.buttons.includes('Discard changes'), 'Saving the profile did not warn about the roles draft: ' + JSON.stringify(asked));
     check(await page.eval(() => !document.querySelector('#confirmation').open), 'The save confirmation opened before the draft warning was answered');
+    const described = await page.eval(() => document.getElementById(document.querySelector('#leave').getAttribute('aria-describedby'))?.textContent.trim() ?? null);
+    check(described === 'Saving reloads this page, so your unsaved changes in other sections of it will be lost.', 'The draft warning does not describe itself to assistive technology: ' + JSON.stringify(described));
     await clickText('dialog[open] button', 'Keep editing');
     await settle();
     const kept = await draft();
@@ -442,10 +444,12 @@ test('saving one form warns before it reloads away another form’s draft', () =
     await page.wait('#leave[open]');
     await clickText('dialog[open] button', 'Discard changes');
     await page.wait('#confirmation[open]');
+    await page.eval(() => { sessionStorage.removeItem('__unloadWarned'); window.addEventListener('beforeunload', e => sessionStorage.setItem('__unloadWarned', String(e.defaultPrevented))); });
     await page.click('#confirmation [data-confirm-button]');
     await page.wait('input[name=displayName][value="Synthetic Renamed"]');
     await hydrated();
     check((await draft()).role === roleWas, 'The discarded roles draft was saved');
+    check(await page.eval(() => sessionStorage.getItem('__unloadWarned')) === 'false', 'The reload after the save warned about the saved and discarded drafts');
 
     await page.click(roles);
     await settle();
@@ -456,14 +460,71 @@ test('saving one form warns before it reloads away another form’s draft', () =
     });
     await clickText('form[action$="/roles"] [role=region][aria-label="Unsaved changes"] button', 'Save');
     await page.wait('#confirmation[open]');
+    check(await unloadBlocked(), 'Closing the page while the save confirmation is open does not warn about its draft');
     await page.click('#confirmation [data-confirm-button]');
     await page.wait('form[action$="/roles"][data-submit-pending]');
-    check(!await unloadBlocked(), 'The reload after a save warns about the draft being saved');
+    check(await unloadBlocked(), 'Closing the page before the save succeeds does not warn about its draft');
     await page.fill(name, 'Synthetic Edited While Saving');
     await settle();
     check(await unloadBlocked(), 'A pending save hides another form’s draft from the leave warning');
     await page.fill(name, 'Synthetic Renamed');
+    await page.eval(() => document.querySelector('form[action$="/roles"]').reset());
     await settle();
+  `)
+})
+
+test('agreeing to discard other drafts keeps them until the save succeeds', () => {
+  const failures = {
+    cancelled: '',
+    reauth: 'return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })',
+    conflict: 'return Response.json({ error: { code: "REVISION_CONFLICT", message: "This person changed since you opened it.", next: "Reload latest and try again." } }, { status: 409 })',
+    server: 'return Response.json({ error: { code: "INTERNAL_ERROR", message: "The request failed.", next: "Try again." } }, { status: 500 })',
+    network: 'return Promise.reject(new TypeError("Failed to fetch"))',
+    archive: '',
+  }
+  for (const [kind, failure] of Object.entries(failures)) {
+    browser(`${helpers}
+      await page.open(base + '/admin/users/synthetic-development-user');
+      await hydrated();
+      const roleDraft = () => page.eval(() => { const box = document.querySelector('form[action$="/roles"] input[type=checkbox][name=roleIds]'); return { changed: box.checked !== box.defaultChecked, bar: !box.form.querySelector('[data-save-bar]').hidden }; });
+      await page.eval(() => {
+        const orig = window.fetch.bind(window);
+        window.fetch = async (url, opts) => { if (String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH') { ${failure || 'return orig(url, opts)'} } return orig(url, opts); };
+      });
+      await page.click('form[action$="/roles"] input[type=checkbox][name=roleIds]');
+      ${kind === 'archive'
+        ? `await page.eval(() => [...document.querySelectorAll('form[action$="/archive"] button')].find(b => b.textContent.trim().startsWith('Archive')).click());`
+        : `await page.fill('input[name=displayName]', 'Synthetic Not Saved');
+      await settle();
+      await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());`}
+      await page.wait('#leave[open]');
+      await clickText('dialog[open] button', 'Discard changes');
+      await page.wait('#confirmation[open]');
+      check((await roleDraft()).changed, '${kind}: the roles draft was discarded before the save was confirmed');
+      ${kind === 'cancelled' || kind === 'archive' ? "await page.click('#confirmation [data-confirm-cancel]');" : "await page.click('#confirmation [data-confirm-button]');"}
+      ${kind === 'reauth' ? "await page.wait('#reauth-dialog[open]'); await page.click('[data-reauth-cancel]');" : ''}
+      ${kind === 'conflict' || kind === 'server' || kind === 'network' ? `await page.wait('form[action="/v1/admin/users/synthetic-development-user"] [data-sheet-message]:not(:empty)');` : ''}
+      await settle();
+      const left = await roleDraft();
+      check(left.changed && left.bar, '${kind}: the roles draft was lost although nothing was saved: ' + JSON.stringify(left));
+      check(await unloadBlocked(), '${kind}: leaving does not warn about the kept draft');
+      await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+      await settle();
+    `)
+  }
+})
+
+test('invalid JSON is reported before any confirmation opens', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=advanced');
+    await hydrated();
+    await page.fill('textarea[name=nativeSettings]', '{');
+    await settle();
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    await settle();
+    check(await page.eval(() => !document.querySelector('#confirmation').open && !document.querySelector('#leave').open), 'A confirmation opened for invalid JSON');
+    check(await text('[data-sheet-message] [data-message-text]') === 'Enter valid JSON in nativeSettings.', 'Invalid JSON is not reported next to the form: ' + await text('[data-sheet-message]'));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
   `)
 })
 
