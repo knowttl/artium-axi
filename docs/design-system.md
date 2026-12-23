@@ -104,12 +104,10 @@ The hand-written stylesheets switch layouts at these widths:
 
 | Width | Kind | Effect |
 | --- | --- | --- |
-| 760px and narrower | Viewport | The gutter halves, the top bar padding follows it and the Learn label is hidden. The people, roles, tools, invitations, providers and rules tables become stacked cards. Tiles, operation bodies and the credential editor use one column. List rows wrap, and the tool grid, split layouts and steps stack, with a docked sheet above its list. Side sheets fill the width. |
+| 760px and narrower | Viewport | The gutter halves, the top bar padding follows it and the Learn label is hidden. Tiles, operation bodies and the credential editor use one column. List rows wrap, and the tool grid, split layouts and steps stack, with a docked sheet above its list. Side sheets fill the width. |
 | 767px and narrower | Viewport | The desktop side navigation is hidden and the header shows the navigation disclosure. |
 | 1080px and narrower | Viewport | `.grid2` becomes one column. |
-| Narrower than 760px | Container | The SSH events tables and the sessions table become stacked cards. |
-| Narrower than 880px | Container | The audit table becomes stacked cards. |
-| Narrower than 900px | Container | The instances and tokens tables become stacked cards. |
+| Narrower than 760px | Container | Every table becomes stacked cards. `tbl` labels each data cell with its column header, and the card shows that label before the value. |
 
 ## Parity archives
 

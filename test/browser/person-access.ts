@@ -9,6 +9,8 @@ const helpers = `
   const rows = () => page.eval(() => [...document.querySelectorAll('[data-access-row]')].map(r => [...r.children].map(c => c.innerText.replace(/\\s+/g, ' ').trim())));
   const focused = () => page.eval(() => document.activeElement.textContent.trim() || document.activeElement.value);
   const fitsWidth = () => page.eval(() => document.documentElement.scrollWidth <= innerWidth);
+  // Every row is a card and every labelled cell shows its column name before the value.
+  const stacked = heading => page.eval('(' + (h => { const t = document.querySelector(h).closest('section').querySelector('table'), rows = [...t.tBodies[0].rows]; return rows.length > 0 && getComputedStyle(t.tHead).position === 'absolute' && rows.every(r => getComputedStyle(r).display === 'flex' && [...r.cells].filter(c => c.dataset.label).every(c => getComputedStyle(c, '::before').content === JSON.stringify(c.dataset.label + ' '))) }) + ')(' + JSON.stringify(heading) + ')');
 `
 
 test('the administrator changes the role by keyboard after seeing what changes, and the table gives each instance with its reason', () => {
@@ -91,7 +93,7 @@ test('Check a call answers each kind with what decided, and names the Safety lim
   `)
 })
 
-test('the person page fits 390px in both themes, with the table scrolling inside its card', () => {
+test('the person page fits 390px in both themes, with each row of the table a stacked card that names its columns', () => {
   for (const theme of ['light', 'dark']) {
     resize(390, 844)
     browser(`${helpers}
@@ -101,7 +103,7 @@ test('the person page fits 390px in both themes, with the table scrolling inside
       await page.wait('html[data-theme="${theme}"]');
       await page.wait('#effective-access-title');
       check(await fitsWidth(), 'The person page overflows 390px in ${theme}');
-      check(await page.eval(() => getComputedStyle(document.querySelector('#effective-access-title').closest('section').querySelector('table').parentElement).overflowX === 'auto'), 'The table does not scroll in its card');
+      check(await stacked('#effective-access-title'), 'The person table is not stacked cards in ${theme}');
     `)
     resize(1280, 800)
   }
@@ -131,6 +133,7 @@ test('signed in as the person, the Account page lists what they can use with the
       await page.wait('html[data-theme="${theme}"]');
       await page.wait('#your-access-title');
       check(await fitsWidth(), 'The Account page overflows 390px in ${theme}');
+      check(await stacked('#your-access-title'), 'The Account table is not stacked cards in ${theme}');
     `)
     resize(1280, 800)
   }

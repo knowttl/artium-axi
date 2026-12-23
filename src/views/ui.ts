@@ -92,10 +92,20 @@ export function emptyState(o: { title: string, description?: string, headingLeve
 export const emptyCard = (o: Parameters<typeof emptyState>[0]) => html`<div class="card"><div class="card-body">${emptyState(o)}</div></div>`
 
 export type TableCol = string | { label: string, cls?: string, srOnly?: boolean }
+/** Gives each body cell its column's header as `data-label`, which the stacked-card layout shows before the value. Tables never nest, so every `<td` or `<th` in a row starts its next cell. */
+function labelCells(rows: HtmlPart, cols: TableCol[]): RawHtml {
+  const labels = cols.map(c => typeof c === 'string' ? c : c.srOnly ? null : c.label), body = html`${rows}`
+  const labelled = body.value.replace(/<tr\b[\s\S]*?<\/tr>/g, row => {
+    let cell = -1
+    return row.replace(/<(td|th)\b([^>]*)>/g, (tag, name: string, rest: string) => { const label = labels[++cell]; return name === 'td' && label && !/\sdata-label=/.test(rest) ? `<td${attrs({ 'data-label': label }).value}${rest}>` : tag })
+  })
+  return body instanceof SwitchHtml ? new SwitchHtml(labelled) : raw(labelled)
+}
+
 export function tbl(ariaLabel: string, cols: TableCol[], rows: HtmlPart, wrapClass = ''): RawHtml {
   return html`<div class="table-wrap${wrapClass ? ` ${wrapClass}` : ''}"><table class="tbl" aria-label="${ariaLabel}"><thead><tr>${cols.map(c => typeof c === 'string'
     ? html`<th scope="col">${c}</th>`
-    : html`<th scope="col"${attrs({ class: c.cls })}>${c.srOnly ? html`<span class="sr-only">${c.label}</span>` : c.label}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`
+    : html`<th scope="col"${attrs({ class: c.cls })}>${c.srOnly ? html`<span class="sr-only">${c.label}</span>` : c.label}</th>`)}</tr></thead><tbody>${labelCells(rows, cols)}</tbody></table></div>`
 }
 
 export function metaList(items: [string, HtmlPart | false | null | undefined][], cls = ''): RawHtml {

@@ -149,3 +149,52 @@ test('each tool page fits 390px in both themes, with the tabs and the sheet insi
     resize(1280, 800)
   }
 })
+
+// Proposal section 2.5, Tables: one pattern on every list, and below the container breakpoint each row is a stacked card that names its columns.
+const tablePattern = `
+  const tables = () => page.eval(() => [...document.querySelectorAll('main table.tbl')].filter(t => t.getClientRects().length).map(t => {
+    const rows = [...t.tBodies[0].rows], cells = rows.flatMap(r => [...r.cells])
+    return {
+      label: t.getAttribute('aria-label'), width: t.getBoundingClientRect().right <= innerWidth, header: getComputedStyle(t.tHead).position,
+      cards: rows.every(r => getComputedStyle(r).display === 'flex'),
+      named: cells.filter(c => c.dataset.label).every(c => getComputedStyle(c, '::before').content === JSON.stringify(c.dataset.label + ' ')),
+      unnamed: cells.filter(c => c.tagName === 'TD' && !c.dataset.label && !c.classList.contains('actions-cell') && c.textContent.trim()).length,
+      numbers: cells.filter(c => c.classList.contains('num')).map(c => getComputedStyle(c).textAlign),
+      actions: rows.map(r => [...r.cells].findIndex(c => c.classList.contains('actions-cell'))).filter(i => i >= 0).every((i, n) => i === rows[n].cells.length - 1),
+    }
+  }));
+`
+
+test('at desktop width the lists share one table pattern: numbers right, actions last, a real link in the first cell, no stacked cards', () => {
+  browser(`${helpers}${tablePattern}
+    for (const path of ['/admin/users', '/admin/roles', '/admin/tools', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi']) {
+      await page.open(base + path);
+      await page.wait('main table.tbl');
+      for (const t of await tables()) {
+        check(t.header !== 'absolute' && !t.cards, path + ' ' + t.label + ' is stacked at desktop width');
+        check(t.numbers.every(a => a === 'right') && t.actions, path + ' ' + t.label + ' breaks the table pattern: ' + JSON.stringify(t));
+      }
+      check(await page.eval(() => [...document.querySelectorAll('main table.tbl a.row-link')].every(a => a.closest('tr').cells[0].contains(a))), path + ' has a detail link outside its first cell');
+    }
+  `)
+})
+
+test('at 390px every list is stacked cards that name their columns, in both themes', () => {
+  for (const theme of ['light', 'dark']) {
+    resize(390, 844)
+    browser(`${helpers}${tablePattern}
+      for (const path of ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/users/maya', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi', '/admin/tools/kubernetes-axi?tab=limits']) {
+        await page.open(base + path);
+        await page.wait('main');
+        if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
+          await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+          await page.wait('html[data-theme="${theme}"]');
+        }
+        await page.wait('main table.tbl');
+        check(await fitsWidth(), path + ' overflows 390px in ${theme}');
+        for (const t of await tables()) check(t.width && t.header === 'absolute' && t.cards && t.named && t.unnamed === 0, path + ' ' + t.label + ' is not stacked cards in ${theme}: ' + JSON.stringify(t));
+      }
+    `)
+    resize(1280, 800)
+  }
+})
