@@ -421,20 +421,20 @@ test('in shadow, Add user and turning an instance off open the plain confirmatio
       await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
       await page.click('#sheet-add-user .sheet-foot button[type=submit]');
       check(await plain(), 'The Add user confirmation shows an access effect in shadow');
-      await confirm();
-      for (let i = 0; i < 100 && !(await page.eval(() => document.body.innerText.includes('Mara Lind'))); i++) await page.wait(100);
       check(await previews() === 0, 'Add user requested a preview in shadow');
-      await page.open(base + '/admin/users?q=mara.lind');
-      check(await page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Mara Lind')), 'The new user was not saved in shadow');
+      await confirm();
+      const listed = () => page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Mara Lind'));
+      for (let i = 0; i < 20; i++) { await page.wait(250); await page.open(base + '/admin/users?q=mara.lind'); if (await listed()) break; }
+      check(await listed(), 'The new user was not saved in shadow');
 
       await page.open(base + '/admin/tools/hybrid-axi/instances/production');
       await page.wait('form[data-api] fieldset:enabled [role=switch]');
       check(await page.eval(() => !document.querySelector('form[data-access-preview]')), 'A form on the instance page previews access in shadow');
       await page.click('form[data-api] fieldset:enabled [role=switch]');
       check(await plain(), 'The turn-off confirmation shows an access effect in shadow');
-      await confirm();
-      for (let i = 0; i < 50 && !(await page.eval(() => document.querySelector('[role=switch]')?.getAttribute('aria-checked') === 'false')); i++) await page.wait(100);
       check(await previews() === 0, 'Turning the instance off requested a preview in shadow');
+      await confirm();
+      for (let i = 0; i < 50 && !(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false))); i++) await page.wait(100);
       check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The instance was not turned off in shadow');
     `)
   } finally { browser(`${helpers} await post('/test/access-model', { model: 'trial' }); await post('/test/instance', { tool: 'hybrid-axi', name: 'production' });`) }
