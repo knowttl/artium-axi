@@ -256,3 +256,12 @@ test.each([
 ])('%s rejects an unknown or wrong-category code in its Safety limits list %j', async (tool, nativeSettings) => {
   await failure(await request('PATCH', `/${tool}`, { nativeSettings, expectedRevision: 1 }), 'INVALID_INPUT')
 })
+
+test.each([
+  ['kubernetes-axi', { allowedSessionKinds: ['watch', 'logs', 'port-forward'] }],
+  ['shodan-axi', { allowedOperations: { streams: ['OP-046'], scans: ['OP-009'], writes: ['OP-013', 'OP-070'], exports: ['CLI-005', 'CLI-020'] } }],
+])('%s saves a Safety limits list of catalogue codes %j', async (tool, nativeSettings) => {
+  const saved = await request('PATCH', `/${tool}`, { nativeSettings, expectedRevision: 1 })
+  expect(saved.status).toBe(200)
+  expect((await saved.json() as { nativeSettings: unknown }).nativeSettings).toEqual(nativeSettings)
+})
