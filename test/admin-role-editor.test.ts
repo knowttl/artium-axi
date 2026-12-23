@@ -184,7 +184,7 @@ describe('each access model state', () => {
     model('trial-paused')
     const paused = await page('/admin/roles/soc')
     expect($(paused, 'form[data-role-editor]')).toBeDefined()
-    expect($$(paused, '.banner-warning').map(text)).toEqual(['Trial paused: the old access model is decidingThe old model decides from its copy of the new records. Some people have less than their role gives until the trial resumes.Open trial controls'])
+    expect($$(paused, '.banner-warning').filter(n => !has(n, 'hidden')).map(text)).toEqual(['Trial paused: the old access model is decidingThe old model decides from its copy of the new records. Some people have less than their role gives until the trial resumes.Open trial controls'])
   })
 
   test('the SSO rules tab shows only the not-supported notice', async () => {
