@@ -190,7 +190,7 @@ describe('an ordinary tool', () => {
     const person = nodes(parse((await app.inject({ url: opened.headers.location as string, headers: p.headers })).body))
     const target = person.find(e => e.tagName === 'select' && attribute(e, 'name') === 'target')!
     expect(attribute(nodes(target).find(o => o.tagName === 'option' && attribute(o, 'selected') !== undefined)!, 'value')).toBe(`hybrid-axi:${ids.production}`)
-    for (const bad of [{ checkPerson: 'synthetic-nobody', check: `hybrid-axi:${ids.lab}` }, { checkPerson: maya, check: `falcon-axi:${ids.lab}` }])
+    for (const bad of [{ checkPerson: 'synthetic-nobody', check: `hybrid-axi:${ids.lab}` }, { checkPerson: maya, check: `falcon-axi:${ids.lab}` }, { checkPerson: maya, check: 'hybrid-axi:synthetic-missing-instance' }])
       expect((await app.inject({ url: `/admin/tools/hybrid-axi?${new URLSearchParams(bad)}`, headers: p.headers })).statusCode).toBe(400)
   })
 
@@ -278,6 +278,32 @@ describe('SSH, on the same template', () => {
     expect(await instanceButtons('ssh-axi')).toEqual([0, 0])
     expect((await instanceButtons('hybrid-axi')).every(n => n > 0)).toBe(true)
     expect(words((await toolPage('/admin/tools/ssh-axi?tab=access')).all.find(e => e.tagName === 'li' && words(e).startsWith('Analyst'))!)).toMatch(/^Analyst \d+ (person|people)$/)
+  })
+
+  test('in a paused trial an SSH host counts the roles whose people the old model lets use it, as Check a call answers', async () => {
+    db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, trust_verification, enabled, read_only) VALUES ('spare-host', '192.0.2.11', 22, '["${hostKey}"]', '["192.0.2.11"]', 'synthetic-ticket', 1, 0);
+      INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('spare-host', 'synthetic', 'ssh-key', 0);
+      DELETE FROM role_tools; DELETE FROM user_roles; DELETE FROM ssh_grants;
+      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'ssh-axi', 1), ('responder', 'ssh-axi', 1);
+      INSERT INTO user_roles (user_id, role_id, origin) VALUES ('${maya}', 'analyst', 'direct');
+      INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 0)`)
+    setModel('trial-paused')
+    const counts = (await toolPage('/admin/tools/ssh-axi')).table('SSH hosts')!.slice(1).map(r => [r[0]!.split(' ')[0], r[3]])
+    expect(counts).toEqual([['build-host', '1 Roles give 1'], ['spare-host', '0 Roles give 0']])
+    const page = await toolPage(`/admin/users/${maya}`), csrf = attribute(page.all.find(e => e.tagName === 'input' && attribute(e, 'name') === '_csrf')!, 'value')
+    const answer = async (host: string) => { const r = await app.inject({ method: 'POST', url: '/v1/admin/access-check', headers: page.headers, payload: { _csrf: csrf, userId: maya, tool: 'ssh-axi', target: host, call: { kind: 'command' } } }); expect(r.statusCode, r.body).toBe(200); return r.json().result.answer as string }
+    expect([await answer('build-host'), await answer('spare-host')]).toEqual(['allowed', 'denied'])
+  })
+
+  test('the Tools list counts the roles that reach each tool by the model that decides', async () => {
+    db.exec(`DELETE FROM role_tools; DELETE FROM user_roles; DELETE FROM ssh_grants;
+      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 1), ('analyst', 'ssh-axi', 1), ('responder', 'ssh-axi', 1);
+      INSERT INTO user_roles (user_id, role_id, origin) VALUES ('${maya}', 'analyst', 'direct');
+      INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 0)`)
+    const roles = async () => { const rows = (await toolPage('/admin/tools')).table('Tools')!; const col = rows[0]!.indexOf('Roles'); return ['hybrid-axi', 'ssh-axi'].map(t => rows.find(r => r[0]!.includes(t))![col]) }
+    expect(await roles()).toEqual(['2', '1'])
+    setModel('shadow')
+    expect(await roles()).toEqual(['1', '1'])
   })
 
   test('the old SSH hosts address opens the SSH tool page', async () => {

@@ -12,7 +12,7 @@ import { renderPage } from './render-page.js'
 import type { AccessProps } from '../../views/tool-access.js'
 import { ensureShadowRebuild } from '../access-migration/rebuild.js'
 import { accessModel } from '../store/role-access.js'
-import { accessGrid, limitLists, newInstanceRoles, rolesWithAccess, toolTargets } from './tool-page.js'
+import { accessGrid, limitLists, newInstanceRoles, rolesWithAccess, toolRoleCounts, toolTargets } from './tool-page.js'
 import type { ToolProps } from '../../views/tool.js'
 import type { WritesProps } from '../../views/tool-writes.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
@@ -61,7 +61,7 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
   app.get('/admin/tools', async (req, reply) => {
     requireBrowserAdmin(req, false)
     const current = readBrowserSession(req), summaries = getAdminReaders(app).listToolsWithSummary()
-    const roles = new Map((stmt(db, 'SELECT tool, COUNT(*) AS count FROM role_tools GROUP BY tool').all() as { tool: string, count: number }[]).map(r => [r.tool, r.count]))
+    const roles = toolRoleCounts(db, accessModel(db))
     const q = req.query as { show?: string, q?: string }, show = q.show === 'enabled' || q.show === 'attention' ? q.show : 'all', search = typeof q.q === 'string' ? q.q.trim() : ''
     const rows = summaries.map(({ tool, count, configured, failing }) => ({ tool, count, failing, state: tool.name === 'ssh-axi' && configured ? 'hostChecks' as const : toolSetupState({ enabled: tool.enabled, configured, health: tool.health }) }))
     const attention = (r: typeof rows[number]) => r.state === 'failing' || r.state === 'needsCredential', counts = { all: rows.length, enabled: rows.filter(r => r.tool.enabled).length, attention: rows.filter(attention).length }
@@ -78,7 +78,7 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
     const current = readBrowserSession(req), toolId = parseParam(toolSchema, (req.params as { tool: string }).tool), query = req.query as { tab?: string, q?: unknown, show?: string, sheet?: string, view?: string, checkPerson?: unknown, check?: unknown }
     if (query.checkPerson !== undefined) {
       const person = typeof query.checkPerson === 'string' && stmt(db, 'SELECT id FROM users WHERE id = ? AND archived_at IS NULL').get(query.checkPerson) as { id: string } | undefined
-      if (!person || typeof query.check !== 'string' || !query.check.startsWith(`${toolId}:`) || query.check.length > 300) throw new ArtiumError('INVALID_INPUT')
+      if (!person || typeof query.check !== 'string' || !toolTargets(db, toolId).some(t => query.check === `${toolId}:${t.id}`)) throw new ArtiumError('INVALID_INPUT')
       return reply.redirect(`/admin/users/${encodeURIComponent(person.id)}?check=${encodeURIComponent(query.check)}#check-a-call`)
     }
     const api = '/v1/admin/tools/' + toolId, tool = getAdminReaders(app).readTool(toolId), passthrough = Boolean(adapterMap.get(tool.name)?.openPassthroughs?.length), rawCapable = tool.rawApi.modes.length > 0

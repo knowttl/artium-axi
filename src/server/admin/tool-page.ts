@@ -29,9 +29,12 @@ export function accessGrid(db: Database.Database, tool: ToolName, targets: reado
 }
 
 const counted = (rows: unknown[]) => new Map((rows as { target: string; roles: number }[]).map(r => [r.target, r.roles]))
-// The old model: a role with the tool and All instances or that instance. It gives SSH hosts per person, so there it counts the roles that give the SSH tool.
+// The old model gives SSH hosts per person: a role that gives the SSH tool reaches a host when an active member holds a shell grant on it.
+const oldSshReach = (host: string | null) => `EXISTS (SELECT 1 FROM user_roles m JOIN users u ON u.id = m.user_id AND u.archived_at IS NULL AND u.disabled = 0
+  JOIN ssh_grants g ON g.user_id = u.id AND g.shell = 1${host ? ` AND g.host_id = ${host}` : ''} WHERE m.role_id = t.role_id)`
+// The old model: a role with the tool and All instances or that instance.
 const oldModelCounts = (db: Database.Database, tool: ToolName) => counted(tool === 'ssh-axi'
-  ? stmt(db, "SELECT h.id AS target, (SELECT COUNT(*) FROM role_tools WHERE tool = 'ssh-axi') AS roles FROM ssh_hosts h").all()
+  ? stmt(db, `SELECT h.id AS target, (SELECT COUNT(*) FROM role_tools t WHERE t.tool = 'ssh-axi' AND ${oldSshReach('h.id')}) AS roles FROM ssh_hosts h`).all()
   : stmt(db, `SELECT c.id AS target, COUNT(t.role_id) AS roles FROM credentials c LEFT JOIN role_tools t ON t.tool = c.tool
       AND (t.all_instances = 1 OR EXISTS (SELECT 1 FROM role_tool_instances i WHERE i.role_id = t.role_id AND i.tool = c.tool AND i.credential_id = c.id)) WHERE c.tool = ? GROUP BY c.id`).all(tool))
 const roleModelCounts = (db: Database.Database, tool: ToolName) => counted(tool === 'ssh-axi'
@@ -46,6 +49,14 @@ export function rolesWithAccess(db: Database.Database, tool: ToolName, model: Ac
   const enforced = model === 'shadow' || model === 'trial-paused' ? oldModelCounts(db, tool) : roleModelCounts(db, tool)
   const given = model === 'trial-paused' ? roleModelCounts(db, tool) : null
   return target => ({ enforced: enforced.get(target) ?? 0, roleGives: given ? given.get(target) ?? 0 : null })
+}
+
+/** How many roles reach any target of each tool, by the model that decides, for the Tools list. */
+export function toolRoleCounts(db: Database.Database, model: AccessModel): Map<string, number> {
+  const rows = model === 'shadow' || model === 'trial-paused'
+    ? stmt(db, `SELECT tool AS target, COUNT(*) AS roles FROM role_tools t WHERE tool != 'ssh-axi' OR ${oldSshReach(null)} GROUP BY tool`).all()
+    : stmt(db, "SELECT tool AS target, COUNT(DISTINCT role_id) AS roles FROM role_instance_levels GROUP BY tool UNION ALL SELECT 'ssh-axi', COUNT(DISTINCT role_id) FROM role_ssh_hosts").all()
+  return counted(rows)
 }
 
 /**
