@@ -42,7 +42,7 @@ export function roleAccessChanges(before: RoleAccess, after: RoleAccess, names: 
 
 // What a preview twin answers, as far as the review sheet reads it (admin/access-changes.ts AccessEffect).
 interface SshAnswerShape { allowed: boolean, decidedBy?: string }
-interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: SshAnswerShape, command: SshAnswerShape }, sudo?: { command: SshAnswerShape }, roleSudo?: boolean }
+interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: SshAnswerShape, command: SshAnswerShape }, sudo?: { connect?: SshAnswerShape, command: SshAnswerShape }, roleSudo?: boolean }
 export interface EffectTarget { tool: string, targetName: string, before: AnswerShape | null, after: AnswerShape | null }
 export interface LaterEffect { tool: string, before: Level, after: Level }
 export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
@@ -62,8 +62,10 @@ const levelLine = (from: Level, to: Level, subject: string, openOnly = false): E
 const roleDeciders = new Set(['role', 'no-role'])
 
 function sshLines(t: EffectTarget, subject: string): EffectLine[] {
-  const b = t.before, a = t.after, listed = (x: AnswerShape | null) => x?.ordinary?.list.allowed ?? false, sudo = (x: AnswerShape | null) => x?.sudo?.command.allowed ?? false
-  if (listed(a) !== listed(b)) return [listed(a) ? { kind: 'gain', text: `gain ${subject}${sudo(a) ? ' with sudo' : ''}`, write: true } : { kind: 'lose', text: `lose ${subject}`, write: false }]
+  // A host with no ordinary account is never listed and is reached only with sudo, so reaching it at all is what is gained or lost.
+  const b = t.before, a = t.after, sudo = (x: AnswerShape | null) => x?.sudo?.command.allowed ?? false, sudoOnly = (x: AnswerShape | null) => !(x?.ordinary?.list.allowed ?? false) && (x?.sudo?.connect?.allowed ?? false)
+  const reached = (x: AnswerShape | null) => (x?.ordinary?.list.allowed ?? false) || sudoOnly(x)
+  if (reached(a) !== reached(b)) return [reached(a) ? { kind: 'gain', text: `gain ${subject}${sudo(a) || sudoOnly(a) ? ' with sudo' : ''}`, write: true } : { kind: 'lose', text: `lose ${subject}`, write: false }]
   if (sudo(a) !== sudo(b)) return [sudo(a) ? { kind: 'gain', text: `gain sudo on ${subject}`, write: true } : { kind: 'lose', text: `lose sudo on ${subject}`, write: false }]
   const limit = [a?.ordinary?.command, a?.sudo?.command].find(c => c && !c.allowed && c.decidedBy && !roleDeciders.has(c.decidedBy))?.decidedBy
   return [{ kind: 'note', text: `${subject}: what can run there changes${limit ? `, limited by ${deciderWords[limit] ?? limit}` : ''}`, write: false }]

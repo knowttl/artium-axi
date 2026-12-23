@@ -284,6 +284,17 @@ describe('the change and effect wording', () => {
     expect(effectLines({ targets: [{ tool: 'falcon-axi', targetName: 'hunt', before: at('read'), after: at('write') }], later: [] }, { 'falcon-axi': 'Falcon' }).map(l => [l.kind, l.text, l.write]))
       .toEqual([['gain', 'gain raw API changes on Falcon hunt', true]])
   })
+  test('granting or removing a host with only a sudo account reads as gaining or losing the host with sudo, locked or not', () => {
+    // The shape effectiveAccess gives such a host (proposal section 6.2): no ordinary account, so it is never listed and is reached with sudo.
+    const answer = (decidedBy: string) => ({ roleLevel: 'write', roleSudo: true, ordinary: { list: { allowed: false, decidedBy: 'no-ordinary-account' }, connect: { allowed: false, decidedBy: 'no-ordinary-account' }, command: { allowed: false, decidedBy: 'no-ordinary-account' } },
+      sudo: { list: { allowed: false, decidedBy: 'no-ordinary-account' }, connect: { allowed: true, decidedBy: 'role' }, command: { allowed: decidedBy === 'role', decidedBy } } })
+    const lines = (before: ReturnType<typeof answer> | null, after: ReturnType<typeof answer> | null) => effectLines({ targets: [{ tool: 'ssh-axi', targetName: 'vault-01', before, after }], later: [] }, names.tools).map(l => [l.kind, l.text, l.write])
+    for (const decidedBy of ['role', 'instance-lock']) {
+      expect(lines(null, answer(decidedBy)), decidedBy).toEqual([['gain', 'gain SSH vault-01 with sudo', true]])
+      expect(lines(answer(decidedBy), null), decidedBy).toEqual([['lose', 'lose SSH vault-01', false]])
+    }
+  })
+
   test('names the limit on an SSH host from its command answer, and says what changes on instances added later', () => {
     const host = (allowed: boolean, decidedBy: string) => ({ ordinary: { list: { allowed: true, decidedBy: 'role' }, command: { allowed, decidedBy } }, sudo: { command: { allowed: false, decidedBy: 'role' } } })
     expect(effectLines({ targets: [{ tool: 'ssh-axi', targetName: 'bastion-01', before: host(true, 'role'), after: host(false, 'instance-lock') }], later: [] }, names.tools).map(l => l.text))
