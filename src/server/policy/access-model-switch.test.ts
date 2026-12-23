@@ -104,6 +104,12 @@ describe('the mismatch record', () => {
     recordAccessMismatch(db, mismatch(1), 62_000)
     expect(readAccessMismatches(db)).toMatchObject([{ count: 2, firstSeenAt: 1000, lastSeenAt: 62_000 }])
   })
+
+  test('a full throttle forgets only its oldest key, so recent repeats stay throttled', () => {
+    for (let n = 0; n <= accessMismatchLimit; n++) recordAccessMismatch(db, mismatch(n), 1000)
+    recordAccessMismatch(db, mismatch(1), 2000)
+    expect(readAccessMismatches(db).find(m => m.targetId === 'instance-1')).toMatchObject({ count: 1, lastSeenAt: 1000 })
+  })
 })
 
 describe('a change on an instance', () => {
