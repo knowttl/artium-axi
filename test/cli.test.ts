@@ -118,3 +118,33 @@ test('passthrough tool execution forwards args, propagates exit code, and surfac
   expect(denied.stdout + denied.stderr).toContain('TOOL_DISABLED')
   expect(denied.stdout + denied.stderr).not.toContain('CANARY-bearer-secret')
 })
+
+test('tools show adds per-command effects after the existing lines and in --json, and stays unchanged against an older server', async () => {
+  const { toolManifests } = await import('../src/shared/tool-manifests.js')
+  const tool = { name: 'gitea-axi', status: 'ok', version: toolManifests['gitea-axi'].version, instances: [] }
+  const effects = { tool: 'gitea-axi', commands: [{ command: 'repo list', readOnly: true }, { command: 'api', readOnly: false }] }
+  let effectsReply: { status: number, body: unknown } = { status: 200, body: effects }
+  handler = path => path === '/v1/tools' ? { status: 200, body: { tools: [tool] } } : path === '/v1/tools/gitea-axi/commands' ? effectsReply : { status: 404, body: errorResponse(new ArtiumError('NOT_FOUND'), 'req-1') }
+  for (const [cfg, delegated] of [['effects-full', false], ['effects-delegated', true]] as const) {
+    new SessionStore(url, join(directory, cfg, 'artium-axi', 'session.json')).write({ status: 'authenticated', accessToken: 'CANARY-access', refreshToken: 'CANARY-refresh',
+      accessExpiresAt: Date.now() + 600_000, familyExpiresAt: Date.now() + 3_600_000 }, undefined, delegated)
+    if (delegated) Object.assign(tool, { commands: ['repo list', 'api'] })
+    effectsReply = { status: 404, body: errorResponse(new ArtiumError('NOT_FOUND'), 'req-1') }
+    const before = await runInProcessCli(['tools', 'show', 'gitea-axi'], { env: cliEnv(cfg) })
+    expect(before.code, before.stderr).toBe(0)
+    expect(before.stdout).not.toContain('neverWrites')
+    effectsReply = { status: 200, body: effects }
+    const text = await runInProcessCli(['tools', 'show', 'gitea-axi'], { env: cliEnv(cfg) })
+    expect(text.code, text.stderr).toBe(0)
+    expect(text.stdout).toBe(`${before.stdout}neverWrites[1]: "repo list"\n`)
+    const json = await runInProcessCli(['tools', 'show', 'gitea-axi', '--json'], { env: cliEnv(cfg) })
+    expect(json.code, json.stdout + json.stderr).toBe(0)
+    expect(JSON.parse(json.stdout)).toEqual({ tool: 'gitea-axi', ...(delegated ? { commands: ['repo list', 'api'] } : {}), commandEffects: effects.commands })
+    effectsReply = { status: 200, body: { ...effects, tool: 'az-axi' } }
+    expect((await runInProcessCli(['tools', 'show', 'gitea-axi'], { env: cliEnv(cfg) })).code).not.toBe(0)
+  }
+  effectsReply = { status: 200, body: effects }
+  const help = await runInProcessCli(['tools', 'show', 'gitea-axi', '--help'], { env: cliEnv('effects-delegated') })
+  expect(help.code, help.stdout + help.stderr).toBe(0)
+  expect(help.stdout).toMatch(/commands\[2\]: "repo list","api"\n.*neverWrites\[1\]: "repo list"\n$/s)
+})

@@ -128,6 +128,8 @@ export function delegatedDiscoveryRequest(adapter: Adapter<unknown>, args: reado
   return ['home', 'help', 'commands', 'inventory'].includes(command) || (args.some(a => ['--help', '-h'].includes(a)) && !commandRoutes(adapter.name).some(r => commandOperation(adapter.name, r.canonicalCommand ?? r.command) === command))
 }
 
+export const sshReadOnlyRefused: readonly string[] = ['connection open', 'connection set']
+
 export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter: Adapter<unknown>, authorize: (cls: ReturnType<typeof classifyDelegatedCommand>, invocation: string, route: CommandRoute) => void = c => checkDelegation(scopeJson, readOnly, adapter, c.command, c.effect)): string[] {
   const tool = adapter.name
   const commands = commandRoutes(tool).flatMap(route => {
@@ -138,7 +140,7 @@ export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter:
     return commandInvocations(tool, route.command).flatMap(cmd => {
       try {
         if (!managed && !(tool === 'kubernetes-axi' && kubernetesHostedRoutes.some(r => r.command === cmd)) && !(tool === 'proxmox-axi' && (proxmoxHostedRoutes.some(r => r.command === cmd) || proxmox.streamCommands.some(r => r.command === cmd)))) adapter.validateArgs([...cmd.split(' '), '--help'])
-        if (managed && readOnly && ['connection open', 'connection set'].includes(cmd)) return []
+        if (managed && readOnly && sshReadOnlyRefused.includes(cmd)) return []
         authorize(cls, cmd, route); return [cmd]
       } catch { return [] }
     })
@@ -146,6 +148,21 @@ export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter:
   if (tool === 'kubernetes-axi' && commands.some(c => c.startsWith('prepare -- '))) commands.push('preview', 'confirm')
   return [...new Set(commands)].sort()
 }
+
+const readOnlyDelegatedCache = new WeakMap<Adapter<unknown>, ReadonlySet<string>>()
+const readOnlyDelegated = (adapter: Adapter<unknown>) => { let c = readOnlyDelegatedCache.get(adapter); if (!c) readOnlyDelegatedCache.set(adapter, c = new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: adapter.name }] }), true, adapter))); return c }
+const neverWrites = (adapter: Adapter<unknown>, command: string, route: CommandRoute | undefined) => {
+  const dependent = adapter.argumentDependentCommands
+  if (!route || !readOnlyDelegated(adapter).has(command) || adapter.sendsCallerData.includes(command) || dependent === 'all' || dependent.includes(command) || adapter.openPassthroughs?.includes(command) || adapter.rawApi?.commands.some(c => command === c || command.startsWith(c + ' '))
+    || credentialIssuingCommand(adapter.name, command) || requiresExact(adapter.name, command)) return false
+  try { const args = command.split(' '), c = adapter.classify(args); return c.effect === 'read' && c.command === (route.canonicalCommand ?? command) && !(adapter.nestedOperations?.(args) ?? []).some(o => o.effect === 'write') } catch { return false }
+}
+export function commandEffects(adapter: Adapter<unknown>, commands: readonly string[]): { command: string; readOnly: boolean; destructive?: true }[] {
+  const routes = new Map(commandRoutes(adapter.name).map(r => [r.command, r]))
+  return commands.map(command => { const route = routes.get(command); return { command, readOnly: neverWrites(adapter, command, route), ...(route?.effect === 'destructive' ? { destructive: true as const } : {}) } })
+}
+const allCommandsCache = new WeakMap<Adapter<unknown>, string[]>()
+export const allCommands = (adapter: Adapter<unknown>) => { let c = allCommandsCache.get(adapter); if (!c) allCommandsCache.set(adapter, c = delegatedCommands('', false, adapter, () => {})); return c }
 
 interface UserToolGrantCache { allInstances: boolean; instances: Set<string>; rawApiAny: boolean; rawApiAll: boolean; rawApiInstances: Set<string>; writesAny: boolean; writesAll: boolean; writesInstances: Set<string> }
 function loadUserToolGrants(db: Database.Database, userId: string): Map<string, UserToolGrantCache> {
