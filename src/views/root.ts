@@ -4,7 +4,7 @@ import { renderInvitations, renderOverview, renderPeople, renderPerson, renderRo
 import { renderAuditLog, renderKeyVaults, renderSshAudit, renderSshCredentials, renderSshHosts, type AuditProps, type KeyVaultsProps, type SshAuditProps, type SshCredentialsProps, type SshHostsProps } from './pages-ops.js'
 import { renderInstance, renderTool, renderTools, type InstanceProps, type ToolProps, type ToolsProps } from './pages-tools.js'
 import { renderAuth, renderFrame, type AuthProps, type FrameProps } from './shell.js'
-import { confirmationDialog, reauthDialog, toastRegion, withConfirmations, type ConfirmationTokens, type ThemeMode } from './ui.js'
+import { confirmationDialog, leaveDialog, reauthDialog, toastRegion, withConfirmations, type ConfirmationTokens, type ThemeMode } from './ui.js'
 
 export interface ViewProps {
   overview: OverviewProps, auth: AuthProps, people: PeopleProps, person: PersonProps, roles: RolesProps, role: RoleProps,
@@ -29,7 +29,7 @@ export function renderRoot<Name extends ViewName>({ name, props, frame, mode, co
       ? renderAuth({ ...(props as AuthProps), mode })
       : (views[name as Exclude<ViewName, 'auth'>] as (p: ViewProps[Name]) => RawHtml)(props)
     if (!frame) return html`${toastRegion()}${view}`.value
-    return html`${toastRegion()}${renderFrame({ ...frame, mode, children: view })}${confirmationDialog()}${reauthDialog(frame.sso)}`.value
+    return html`${toastRegion()}${renderFrame({ ...frame, mode, children: view })}${confirmationDialog()}${leaveDialog()}${reauthDialog(frame.sso)}`.value
   })
 }
 export const Root = renderRoot
