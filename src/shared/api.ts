@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from './shodan-stream.js'
-import { kubernetesSessionPolicy } from './kubernetes.js'
-import { userGrantPolicyNameSchema } from './user-grants.js'
+import { shodanAllowedOperations, shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from './shodan-stream.js'
+import { kubernetesSessionKind, kubernetesSessionPolicy } from './kubernetes.js'
+import { shodanWriteCommands } from './shodan-write.js'
+import { userGrantPolicies, userGrantPolicyNameSchema } from './user-grants.js'
 import { giteaWriteOperations } from './gitea-writes.js'
 import { instanceNameSchema } from './instance.js'
 import { keyVaultInputSchema, keyVaultSchema } from './key-vault.js'
@@ -65,15 +66,19 @@ export const falconRtrSettingsSchema = obj({ enabled: bool(), commands: z.array(
 export const ghWriteOperations = ghInventory.commands.filter(r => r.effect === 'write').map(r => r.command), falconWriteOperations = falconInventory.commands.filter(r => r.effect === 'write').map(r => r.command)
 export const unifiWriteOperations = unifiInventory.writeOperations, proxmoxWriteOperations = proxmoxInventory.writeOperations, technitiumWriteOperations = technitiumInventory.writeOperations, haWriteOperations = haInventory.writeOperations
 const opRegex = /^[a-z][A-Za-z0-9_.-]{0,255}$/
+const shodanCataloguePolicy = { streams: 'sessions', scans: 'scans', writes: 'writes', exports: 'exports' } as const
+const shodanWriteGrantCodes: ReadonlySet<string> = new Set(Object.values(shodanWriteCommands).flatMap(c => c.grants))
+const inShodanCatalogues = (list: z.infer<typeof shodanAllowedOperations>) => Object.entries(shodanCataloguePolicy).every(([category, policy]) => (list[category as keyof typeof shodanCataloguePolicy] ?? []).every(op =>
+  userGrantPolicies['shodan-axi']![policy]!.operations.some(o => o.id === op) || (category === 'writes' && shodanWriteGrantCodes.has(op))))
 export const nativeSettingsSchemas = {
-  'ssh-axi': obj({ allowWrites: bool().optional() }), 'gitea-axi': writesSchema(giteaWriteOperations as [string, ...string[]]), 'kubernetes-axi': obj({ allowWrites: bool().optional(), collectionDelete: bool().optional(), acquireCredential: bool().optional(), sessions: kubernetesSessionPolicy.optional() }),
+  'ssh-axi': obj({ allowWrites: bool().optional() }), 'gitea-axi': writesSchema(giteaWriteOperations as [string, ...string[]]), 'kubernetes-axi': obj({ allowWrites: bool().optional(), collectionDelete: bool().optional(), acquireCredential: bool().optional(), sessions: kubernetesSessionPolicy.optional(), allowedSessionKinds: uniqueArr(kubernetesSessionKind).optional() }),
   'unifi-axi': writesSchema(unifiWriteOperations as [string, ...string[]]), 'gh-axi': writesSchema(ghWriteOperations as [string, ...string[]]), 'ha-axi': writesSchema(haWriteOperations as [string, ...string[]]),
   'proxmox-axi': obj({ writes: obj({ operations: z.array(z.enum(proxmoxWriteOperations)).max(proxmoxWriteOperations.length) }).optional(), hostWrites: writesObj(z.array(z.enum(proxmoxWriteOperations)).max(proxmoxWriteOperations.length)).optional() }),
   'beyondtrust-axi': obj({ writes: writesObj(z.array(str().regex(opRegex)), true).optional() }), 'checkpoint-axi': obj({ writes: writesObj(z.array(str().regex(opRegex)).min(1).max(126)).optional() }),
   'hybrid-axi': obj({ writes: writesObj(z.array(str())).optional() }), 'tenable-axi': obj({ writes: writesObj(z.array(str().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/)).min(1).max(64)).optional() }),
   'awx-axi': obj({ allowWrites: bool().optional(), allowDeletes: bool().optional(), allowSecurityAdministration: bool().optional(), allowConfigurationWrites: bool().optional() }), 'ldap-axi': obj({}), 'rest-axi': obj({}), 'ado-axi': obj({ allowWrites: bool().optional() }),
   'technitium-axi': obj({ writes: writesObj(z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length)).optional(), hostWrites: writesObj(z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length)).optional() }),
-  'shodan-axi': obj({ sessions: shodanStreamPolicy.optional(), scans: shodanScanPolicy.optional(), writes: shodanWritePolicy.optional(), exports: shodanExportPolicy.optional(), queries: shodanQueryPolicy.optional() }),
+  'shodan-axi': obj({ sessions: shodanStreamPolicy.optional(), scans: shodanScanPolicy.optional(), writes: shodanWritePolicy.optional(), exports: shodanExportPolicy.optional(), queries: shodanQueryPolicy.optional(), allowedOperations: shodanAllowedOperations.refine(inShodanCatalogues, 'Choose operations from each category\'s catalogue.').optional() }),
   'mg-axi': obj({ enabledPacks: z.array(z.enum(['entra', 'security', 'mail'])).min(1).max(3).refine(p => p.includes('entra') && new Set(p).size === p.length).optional(), preview: bool().optional(), writes: writesObj(z.array(str().min(1).max(256)).min(1).max(64)).optional() }),
   'falcon-axi': obj({ allowWrites: bool().optional(), rtr: falconRtrSettingsSchema.optional(), writes: writesObj(z.array(z.enum(falconWriteOperations)).min(1).max(falconWriteOperations.length)).optional() }),
   'vectra-axi': obj({ writes: writesObj(z.array(str().min(1).refine(v => v.trim().length > 0)).min(1)).optional() }),
@@ -93,6 +98,16 @@ export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Rec
   if (mode === 'none') return false
   if (mode === 'writes' || mode === 'hostWrites') return (settings[mode] as { allowWrites?: unknown } | undefined)?.allowWrites === true
   return mode === 'falcon' && settings.writes !== undefined ? (settings.writes as { allowWrites?: unknown }).allowWrites === true : settings.allowWrites === true
+}
+/** Falcon commands that the adapter always lets through outside the write allow-list, so they never count as a named change. */
+export const falconOpenOperations: readonly string[] = ['raw write', 'identity graphql']
+export const checkpointEventActionOperation = /^event\.action\.[a-z][A-Za-z0-9_-]{0,127}$/
+export function toolWriteAllowList(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): readonly string[] | null {
+  if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)
+  const mode = writePolicyMode[tool], key = mode === 'writes' || mode === 'hostWrites' ? mode : mode === 'falcon' && settings.writes !== undefined ? 'writes' : undefined
+  if (!key) return null
+  const operations = (settings[key] as { operations?: unknown } | undefined)?.operations
+  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string') : []
 }
 
 export const toolWriteStateSchema = obj({ capable: bool(), enabled: bool(), reason: nullStr, supportedOperations: z.array(str()).nullable(), allowedOperations: z.array(str()), unlocks: str(), blocked: str() })

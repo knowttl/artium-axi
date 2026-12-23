@@ -10,11 +10,11 @@ import type { ToolName } from '../store/credential-store.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { Adapter, PreparedCall } from './types.js'
-import { toolAllowsWrites, falconWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolAllowsWrites, falconWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
-import { shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from '../../shared/shodan-stream.js'
+import { shodanAllowedOperations, shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from '../../shared/shodan-stream.js'
 export { isCanonicalHttpsOrigin } from './credential-input.js'
 
 type Schema = Record<string, any>
@@ -41,8 +41,8 @@ const dlDesc = 'Artium manages download permissions. This value does not enable 
 
 interface ToolProfilePatch { patch?: (s: Schema) => void; strip?: readonly string[]; extraEnv?: Record<string, string>; caFile?: { field: string, file: string, value: string, always?: boolean }; appendTrustedCaAt?: readonly string[] }
 const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
-  'kubernetes-axi': { strip: ['allowWrites', 'collectionDelete', 'tlsServerName', 'sessions', 'acquireCredential'], appendTrustedCaAt: ['profiles', 'artium', 'certificateAuthority'], patch: s => {
-    Object.assign(s.properties, { allowWrites: { type: 'boolean', title: 'Allow Kubernetes mutation workflows' }, acquireCredential: { type: 'boolean', title: 'Allow private Kubernetes token acquisition' }, sessions: z.toJSONSchema(kubernetesSessionPolicy),
+  'kubernetes-axi': { strip: ['allowWrites', 'collectionDelete', 'tlsServerName', 'sessions', 'acquireCredential', 'allowedSessionKinds'], appendTrustedCaAt: ['profiles', 'artium', 'certificateAuthority'], patch: s => {
+    Object.assign(s.properties, { allowWrites: { type: 'boolean', title: 'Allow Kubernetes mutation workflows' }, acquireCredential: { type: 'boolean', title: 'Allow private Kubernetes token acquisition' }, sessions: z.toJSONSchema(kubernetesSessionPolicy), allowedSessionKinds: z.toJSONSchema(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds),
       collectionDelete: { type: 'boolean', title: 'Allow Kubernetes bulk deletion', description: 'Requires Allow writes and native frozen-target confirmation. Off by default.' },
       tlsServerName: { type: 'string', format: 'hostname', description: 'Certificate DNS name verified by the managed relay. Requires a saved exact certificate pin for this endpoint.' } })
     s.properties.origin.format = 'canonical-https-origin'
@@ -54,8 +54,8 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.properties.caFile = { type: 'string', minLength: 1, title: 'Trusted CA PEM', description: 'PEM certificate contents, not a file path.' }
     s.properties.writes.properties.operations.items.enum = technitiumWriteOperations; s.properties.writes.properties.operations.maxItems = technitiumWriteOperations.length; s.properties.hostWrites = hostWritesSchema(technitiumWriteOperations)
   } },
-  'shodan-axi': { strip: ['sessions', 'scans', 'writes', 'exports', 'queries'], patch: s => {
-    Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })
+  'shodan-axi': { strip: ['sessions', 'scans', 'writes', 'exports', 'queries', 'allowedOperations'], patch: s => {
+    Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), allowedOperations: z.toJSONSchema(shodanAllowedOperations), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })
     s.required = ['auth', 'origin', 'apiKey']; delete s.properties.streamOrigin
   } },
   'gitea-axi': { patch: s => { delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin } } },

@@ -246,3 +246,29 @@ test('saving replacement Azure credentials evicts cached tokens', async () => {
   const ref = store.findInstance('az-axi', 'default')!
   expect(store.readCredential(ref)).toMatchObject({ clientSecret: 'CANARY-azure-rotated' })
 })
+
+test.each([
+  ['kubernetes-axi', { allowedSessionKinds: ['shell'] }],
+  ['shodan-axi', { allowedOperations: { streams: ['OP-999'] } }],
+  ['shodan-axi', { allowedOperations: { scans: ['OP-046'] } }],
+  ['shodan-axi', { allowedOperations: { writes: ['OP-009'] } }],
+  ['shodan-axi', { allowedOperations: { exports: ['OP-013'] } }],
+])('%s rejects an unknown or wrong-category code in its Safety limits list %j', async (tool, nativeSettings) => {
+  await failure(await request('PATCH', `/${tool}`, { nativeSettings, expectedRevision: 1 }), 'INVALID_INPUT')
+})
+
+test.each([
+  ['kubernetes-axi', { allowedSessionKinds: ['watch', 'logs', 'port-forward'] }],
+  ['shodan-axi', { allowedOperations: { streams: ['OP-046'], scans: ['OP-009'], writes: ['OP-013', 'OP-070'], exports: ['CLI-005', 'CLI-020'] } }],
+])('%s saves a Safety limits list of catalogue codes %j', async (tool, nativeSettings) => {
+  const saved = await request('PATCH', `/${tool}`, { nativeSettings, expectedRevision: 1 })
+  expect(saved.status).toBe(200)
+  expect((await saved.json() as { nativeSettings: unknown }).nativeSettings).toEqual(nativeSettings)
+})
+
+test.each([
+  { allowedSessionKinds: ['logs', 'logs'] },
+  { allowedSessionKinds: ['shell'] },
+])('replacing the Kubernetes credential refuses a Safety limits list the tool settings would refuse %j', async settings => {
+  await failure(await request('PUT', '/kubernetes-axi/credential', { value: { ...sampleValues['kubernetes-axi'], ...settings }, expectedRevision: 0, expectedToolRevision: 1 }), 'INVALID_INPUT')
+})
