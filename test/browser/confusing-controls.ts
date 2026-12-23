@@ -21,6 +21,8 @@ const helpers = `
     return d ? { title: d.querySelector('h2')?.textContent.trim(), buttons: [...d.querySelectorAll('button')].filter(b => !b.hidden && b.getClientRects().length).map(b => b.textContent.trim()) } : null;
   });
   const hydrated = () => page.wait('fieldset[data-hydration-gate]:not([disabled])');
+  // Keeps the page when a script navigates away, and records where it was going.
+  const holdNavigation = () => page.eval(() => { window.__heldNavigation = null; navigation.addEventListener('navigate', e => { if (e.cancelable) { window.__heldNavigation = e.destination.url; e.preventDefault(); } }); });
   const unloadBlocked = () => page.eval(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
 `
 
@@ -558,5 +560,79 @@ test('Discard refreshes the native settings JSON check', () => {
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
     await settle();
     check(await status() === saved, 'Discard left a stale JSON check: ' + await status());
+  `)
+})
+
+test('the save bar moves the control it appears over into view', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/roles/synthetic-role');
+    await hydrated();
+    check(await saveBar() === null, 'The role page starts with unsaved changes');
+    const placed = await page.eval(() => {
+      const box = document.querySelector('form[action$="/tools"] input[type=checkbox][name=tools]'), target = box.closest('label') ?? box;
+      for (const place of ['before', 'after']) { const room = document.createElement('div'); room.style.height = '150vh'; box.form[place](room); }
+      window.scrollBy(0, target.getBoundingClientRect().bottom - (innerHeight - 24));
+      box.focus({ preventScroll: true });
+      box.click();
+      return Math.abs(target.getBoundingClientRect().bottom - (innerHeight - 24)) < 2;
+    });
+    check(placed, 'The test could not place a tool near the bottom of the window');
+    await settle();
+    const result = await page.eval(() => {
+      const focused = document.activeElement, target = (focused.closest('label') ?? focused).getBoundingClientRect();
+      const bar = document.querySelector('form[action$="/tools"] [role=region][aria-label="Unsaved changes"]:not([hidden])')?.getBoundingClientRect();
+      return { bar: Boolean(bar), targetBottom: target.bottom, barTop: bar?.top };
+    });
+    check(result.bar && result.targetBottom <= result.barTop, 'The save bar appeared over the control just edited: ' + JSON.stringify(result));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+  `)
+})
+
+test('an edit made while its save is pending is still guarded after the save succeeds', () => {
+  const form = 'form[action="/v1/admin/users/synthetic-development-user"]'
+  browser(`${helpers}
+    await page.open(base + '/admin/users/synthetic-development-user');
+    await hydrated();
+    await page.eval(() => {
+      const orig = window.fetch.bind(window);
+      window.fetch = (url, opts) => String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH'
+        ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
+    });
+    await page.fill('${form} input[name=displayName]', 'Synthetic Submitted Name');
+    await settle();
+    await page.eval(() => [...document.querySelectorAll('${form} button')].find(b => b.textContent.trim() === 'Save').click());
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('${form}[data-submit-pending]');
+    await page.fill('${form} input[name=displayName]', 'Synthetic Edited While Saving');
+    await holdNavigation();
+    await page.eval(() => window.__releaseSave());
+    await page.wait('${form}:not([data-submit-pending])');
+    const held = await page.eval(() => window.__heldNavigation);
+    const guarded = await unloadBlocked();
+    await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(held && guarded, 'Leaving after the save does not warn about an edit made while it was pending: ' + JSON.stringify({ held, guarded }));
+  `)
+})
+
+test('a role save sent to sign in after an earlier part saved still says what was saved', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/roles/synthetic-role');
+    await hydrated();
+    await page.eval(() => {
+      const action = document.querySelector('input[name=tools]').form.getAttribute('action'), orig = window.fetch.bind(window);
+      window.fetch = async (url, opts) => url === action && opts?.method === 'PUT' ? orig('/admin/credentials') : orig(url, opts);
+    });
+    await page.click('input[aria-label="Allow Raw API for Vectra"]');
+    await page.click('input[name=tools][value="az-axi"]');
+    await settle();
+    await holdNavigation();
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
+    const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest'), to: window.__heldNavigation }; });
+    await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(message.text === 'Raw API access for Vectra was saved. Tool access was not saved. Reload latest to see what was saved.' && message.reload && message.to?.endsWith('/admin/tools'), 'A sign-in redirect after a saved part hides what was saved: ' + JSON.stringify(message));
   `)
 })

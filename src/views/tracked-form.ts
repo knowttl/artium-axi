@@ -52,7 +52,13 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
       if (bar && count) {
         const appearing = bar.hidden && changed > 0
         bar.hidden = !changed
-        if (appearing) requestAnimationFrame(() => { count.textContent = words }); else count.textContent = words
+        if (appearing) requestAnimationFrame(() => {
+          count.textContent = words
+          // The bar can appear over the control that was just edited, and scroll padding moves only later focus.
+          const focused = document.activeElement
+          if (focused instanceof HTMLElement && form.contains(focused) && !bar.contains(focused) && focused.getBoundingClientRect().bottom > bar.getBoundingClientRect().top) focused.scrollIntoView({ block: 'nearest' })
+        })
+        else count.textContent = words
       }
       for (const text of Array.from(form.querySelectorAll<HTMLElement>('[data-checked-text]'))) {
         const box = form.querySelector<HTMLInputElement>(`[aria-describedby~="${CSS.escape(text.id)}"]`)
@@ -76,14 +82,22 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
 export type ConfirmDiscardOthers = (saving: HTMLFormElement, opener: HTMLElement) => Promise<(() => void) | null>
 const saveWording = ['Discard your other changes?', 'Saving reloads this page, so your unsaved changes in other sections of it will be lost.'] as const
 
+// What a draft holds now, so a draft edited after it was let go is guarded again.
+const draftState = (form: HTMLFormElement) => JSON.stringify(changedControls(form).map(el => [el.name,
+  el instanceof HTMLInputElement && el.type === 'radio' ? (form.elements.namedItem(el.name) as RadioNodeList).value
+    : el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked
+    : el instanceof HTMLInputElement && el.type === 'file' ? Array.from(el.files ?? [], f => f.name)
+    : el instanceof HTMLSelectElement ? Array.from(el.selectedOptions, o => o.value) : el.value]))
+
 /**
  * Guards every way off the page: links, the browser's own navigation, and the reload after a save.
- * Only the draft being saved, or a draft the admin chose to discard, may be left without a warning.
+ * Only the draft being saved, as it was submitted, or a draft the admin chose to discard, may be left without a warning.
  * Returns the check a save runs before it reloads the page.
  */
 export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFormElement[]): ConfirmDiscardOthers {
   const title = dialog.querySelector('h2'), text = dialog.querySelector('[data-leave-text]'), leaveWording = [title?.textContent ?? '', text?.textContent ?? ''] as const
   let answer: ((discard: boolean) => void) | null = null, opener: HTMLElement | null = null, discard = false, leaving = false
+  const letGo = new WeakMap<HTMLFormElement, string>()
   const ask = (by: HTMLElement, [heading, body]: readonly [string, string]) => new Promise<boolean>(resolve => {
     if (title) title.textContent = heading; if (text) text.textContent = body
     answer = resolve; opener = by; discard = false
@@ -103,12 +117,12 @@ export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFor
   dialog.querySelector('[data-leave-go]')?.addEventListener('click', () => { discard = true; dialog.close() })
   dialog.addEventListener('close', () => { const resolve = answer; answer = null; if (!discard) opener?.focus(); resolve?.(discard) })
   window.addEventListener('beforeunload', e => {
-    if (leaving || !drafts().some(f => !f.hasAttribute('data-leaving'))) return
+    if (leaving || drafts().every(f => letGo.get(f) === draftState(f))) return
     e.preventDefault(); e.returnValue = ''
   })
   return async (saving, by) => {
-    const others = drafts().filter(f => f !== saving)
+    const others = drafts().filter(f => f !== saving), submitted = draftState(saving)
     if (others.length && !await ask(by, saveWording)) return null
-    return () => { for (const f of others) f.reset(); saving.setAttribute('data-leaving', '') }
+    return () => { for (const f of others) letGo.set(f, draftState(f)); letGo.set(saving, submitted) }
   }
 }
