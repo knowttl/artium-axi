@@ -136,7 +136,7 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
 
   app.get(needsReviewPath, async (req, reply) => {
     requireBrowserAdmin(req, false)
-    const current = readBrowserSession(req), { sheet, role, to } = query(req), model = readAccessSettings(db).accessModel, names = usernames()
+    const current = readBrowserSession(req), { sheet, role, to, stale } = query(req), model = readAccessSettings(db).accessModel, names = usernames()
     if (sheet !== undefined && sheet !== 'move') throw new ArtiumError('INVALID_INPUT')
     const roleNames = new Map((stmt(db, 'SELECT id, name FROM roles ORDER BY name').all() as { id: string; name: string }[]).map(r => [r.id, r.name]))
     const generated = readGeneratedRoles(db).filter(g => g.people.length || g.invitations.length), generatedIds = new Set(readGeneratedRoles(db).map(g => g.id))
@@ -160,7 +160,7 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
         const people = effect.groups.flatMap(g => g.people.map(p => ({ name: p.username, href: personHref(p.id), changes: g.targets.map(effectPhrase) })))
         preview = { action: adminRoleAccessRoutes.members.path.replace(':id', encodeURIComponent(target.id)), revision, add: from.people, fingerprint: effect.fingerprint, people, peopleAffected: effect.peopleAffected }
       }
-      props.move = { closeHref: back, role: { id: from.id, name: from.name }, options, selected: target?.id ?? null, formAction: back, preview }
+      props.move = { closeHref: back, role: { id: from.id, name: from.name }, options, selected: target?.id ?? null, formAction: back, stale: stale === '1', preview }
     }
     return renderPage(reply, 'Needs review', 'accessNeedsReview', props, current, 'Generated roles and losses not yet resolved. This page stays until it is empty.', undefined, undefined, { href: migrationPath, label: 'Access migration' })
   })

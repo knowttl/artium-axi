@@ -207,6 +207,24 @@ describe('Needs review', () => {
   })
 })
 
+// Proposal section 6.3: a save whose effect changed since its preview saves nothing, and the screen shows the new effect to save again.
+test('moving people after what the move does changed is refused, and the form names the sheet that previews the move again', async () => {
+  const t = await migrationApp(); await t.ready(); await t.move('trial', (await t.preview('trial')).fingerprint)
+  const roleId = (t.db.prepare("SELECT g.role_id FROM access_migration_generated_roles g JOIN users u ON u.role_id = g.role_id WHERE u.id = 'p3'").get() as { role_id: string }).role_id
+  const sheetUrl = `/admin/access-migration/needs-review?sheet=move&role=${roleId}&to=r1`
+  const form = (await t.view(sheetUrl)).form('/v1/admin/roles/r1/members')[0]!, input = (name: string) => attr(nodes(form).find(e => attr(e, 'name') === name)!, 'value')!
+  replaceRoleAccess(t.db, 'r1', { tools: {}, sshHosts: {} }, null, Date.now())
+  const refused = await t.call('PUT', '/v1/admin/roles/r1/members', { add: JSON.parse(input('add')), remove: [], expectedRevision: Number(input('expectedRevision')), accessFingerprint: fingerprintIn(form) })
+  expect([refused.statusCode, refused.json().error.code], refused.body).toEqual([409, 'ACCESS_PREVIEW_STALE'])
+  const staleUrl = attr(form, 'data-stale-url')!
+  expect(new URL(staleUrl, 'http://localhost').searchParams.get('to')).toBe('r1')
+  const again = await t.view(staleUrl), fresh = again.form('/v1/admin/roles/r1/members')[0]!
+  expect(words(again.main)).toContain('What this change does changed since your preview. Nothing was saved.')
+  expect(fingerprintIn(fresh)).not.toBe(fingerprintIn(form))
+  const saved = await t.call('PUT', '/v1/admin/roles/r1/members', { add: JSON.parse(input('add')), remove: [], expectedRevision: Number(attr(nodes(fresh).find(e => attr(e, 'name') === 'expectedRevision')!, 'value')), accessFingerprint: fingerprintIn(fresh) })
+  expect(saved.statusCode, saved.body).toBe(200)
+})
+
 test('a generated role held only by archived people leaves Needs review', async () => {
   const t = await migrationApp()
   const builtFromR2 = async () => (await t.view('/admin/access-migration/needs-review')).within.filter(e => e.tagName === 'section' && words(e).includes('Built from r2.'))

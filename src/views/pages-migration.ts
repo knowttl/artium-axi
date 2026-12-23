@@ -116,7 +116,7 @@ export interface GeneratedRoleView { id: string, name: string, href: string, sou
 export interface NeedsReviewProps {
   csrf: string, moveUnavailable: string | null, generated: GeneratedRoleView[], losses: PersonChanges[], migrationHref: string
   move: {
-    closeHref: string, role: { id: string, name: string }, options: { id: string, name: string }[], selected: string | null, formAction: string
+    closeHref: string, role: { id: string, name: string }, options: { id: string, name: string }[], selected: string | null, formAction: string, stale: boolean
     preview: { action: string, revision: number, add: string[], fingerprint: string, people: PersonChanges[], peopleAffected: number } | null
   } | null
 }
@@ -124,8 +124,9 @@ export interface NeedsReviewProps {
 function moveRoleSheet(m: NonNullable<NeedsReviewProps['move']>, csrf: string): RawHtml {
   const chooser = html`<form method="get" action="${m.formAction}" class="stack gap-2">${hid('sheet', 'move')}${hid('role', m.role.id)}<div class="field"><label for="move-target">Move to</label><select id="move-target" name="to" class="input" required>${m.options.map(o => html`<option value="${o.id}"${attrs({ selected: o.id === m.selected || undefined })}>${o.name}</option>`)}</select></div><div class="row">${btn({ type: 'submit', label: 'Preview the move', variant: 'secondary', size: 'sm' })}</div></form>`
   const target = m.options.find(o => o.id === m.selected)
-  return sheetFrame({ name: 'move', open: true, query: ['sheet', 'role', 'to'], returnFocusId: `move-${m.role.id}`, closeHref: m.closeHref, title: `Move the people on ${m.role.name}?`, description: 'Choose an existing role. The preview lists what each person gains and loses before you confirm.', children: html`<div class="sheet-body stack gap-3">${chooser}
-    ${m.preview && target ? actionForm({ action: m.preview.action, method: 'PUT', csrf, previewedOnPage: true, successMessage: `People moved to ${target.name}.`, confirmation: { title: `Move ${plural(m.preview.add.length, 'person', 'people')} to ${target.name}?`, action: 'Move people', consequence: `${plural(m.preview.peopleAffected, 'person', 'people')} change access. Each person's access applies on their next call.` }, children: html`<div class="stack gap-3"><p class="message" data-sheet-message="" role="alert" tabindex="-1"></p>
+  return sheetFrame({ name: 'move', open: true, query: ['sheet', 'role', 'to', 'stale'], returnFocusId: `move-${m.role.id}`, closeHref: m.closeHref, title: `Move the people on ${m.role.name}?`, description: 'Choose an existing role. The preview lists what each person gains and loses before you confirm.', children: html`<div class="sheet-body stack gap-3">${chooser}
+    ${m.stale ? banner({ status: 'warning', role: 'alert', title: 'What this change does changed since your preview. Nothing was saved.', description: 'Review the new effect below, then move the people again.' }) : ''}
+    ${m.preview && target ? actionForm({ action: m.preview.action, method: 'PUT', csrf, previewedOnPage: true, staleUrl: `${m.formAction}?${new URLSearchParams({ sheet: 'move', role: m.role.id, to: target.id, stale: '1' })}`, successMessage: `People moved to ${target.name}.`, confirmation: { title: `Move ${plural(m.preview.add.length, 'person', 'people')} to ${target.name}?`, action: 'Move people', consequence: `${plural(m.preview.peopleAffected, 'person', 'people')} change access. Each person's access applies on their next call.` }, children: html`<div class="stack gap-3"><p class="message" data-sheet-message="" role="alert" tabindex="-1"></p>
       <h3>What changes</h3>${m.preview.people.length ? peopleList(m.preview.people, null, 'What changes') : html`<p class="supporting">Nobody's access changes. The generated role is left without people.</p>`}
       ${revisionInput(m.preview.revision)}${hid('add', JSON.stringify(m.preview.add), 'json')}${hid('remove', '[]', 'json')}${hid('accessFingerprint', m.preview.fingerprint)}
       <div class="sheet-foot">${sheetCancel(m.closeHref)}${btn({ type: 'submit', label: 'Move people', variant: 'primary' })}</div></div>` }) : ''}</div>` })
