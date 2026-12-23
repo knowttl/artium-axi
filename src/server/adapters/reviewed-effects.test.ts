@@ -5,7 +5,7 @@ import { proxmoxHostedRoutes } from '../../shared/proxmox-commands.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { createMgAdapter } from './mg.js'
 import { createRestAdapter } from './rest.js'
-import { reviewedEffectSets, unresolvedCommandEffects, type EffectAdapter, type EffectManifest } from './reviewed-effects.js'
+import { classifiedDifferently, reviewedEffectSets, unresolvedCommandEffects, type EffectAdapter, type EffectManifest } from './reviewed-effects.js'
 import { createSshAdapter } from './ssh.js'
 
 const source = { getCredential: async () => ({}) } as never
@@ -45,7 +45,7 @@ test('an unknown or per-call label without a reason fails the check, and a stale
 
 test('a reviewed entry for an unknown tool fails the check', () => {
   expect(unresolvedCommandEffects({}, [], { 'no-such-axi': { reads: new Set(['x']), writes: new Set() } })).toEqual(['no-such-axi: a reviewed entry names an unknown tool'])
-  expect(unresolvedCommandEffects({}, [], {}, ['ado-axi'])).toEqual(expect.arrayContaining(['az-axi: a reviewed entry names an unknown tool', 'hybrid-axi: a reviewed entry names an unknown tool', 'ldap-axi: a reviewed entry names an unknown tool', 'kubernetes-axi: a reviewed entry names an unknown tool']))
+  expect(unresolvedCommandEffects({}, [], {}, ['ado-axi'])).toEqual(expect.arrayContaining(['az-axi: a reviewed entry names an unknown tool', 'hybrid-axi: a reviewed entry names an unknown tool', 'ldap-axi: a reviewed entry names an unknown tool']))
 })
 
 test('a read that sends caller data needs a reviewed reason, and a reviewed caller-data read must still send caller data', () => {
@@ -66,11 +66,16 @@ test('a label the adapter classifies differently fails the check, unless the com
 })
 
 test('a reviewed difference that no longer differs, or is never compared, fails the check', () => {
-  const kubernetes = { commands: [{ command: 'preview', effect: 'read' }] }
-  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', { preview: 'write' })])).toEqual([])
-  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', { preview: 'read' })])).toEqual(['kubernetes-axi preview: reviewed as classified differently but classified as labelled'])
-  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', {}, { classify: () => { throw new Error('bad') } })])).toEqual(['kubernetes-axi preview: labelled read but classified an error (bad)'])
-  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', {}, { argumentDependentCommands: ['preview'] })])).toEqual(['kubernetes-axi preview: reviewed as classified differently but decided per call, so never compared'])
+  const kubernetes = { commands: [{ command: 'preview', effect: 'read' }] }, differs = { 'kubernetes-axi preview': 'A synthetic reviewed difference.' }
+  const check = (adapter: ReturnType<typeof fake>) => unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [adapter], undefined, undefined, differs)
+  expect(check(fake('kubernetes-axi', { preview: 'write' }))).toEqual([])
+  expect(check(fake('kubernetes-axi', { preview: 'read' }))).toEqual(['kubernetes-axi preview: reviewed as classified differently but classified as labelled'])
+  expect(check(fake('kubernetes-axi', {}, { classify: () => { throw new Error('bad') } }))).toEqual(['kubernetes-axi preview: labelled read but classified an error (bad)'])
+  expect(check(fake('kubernetes-axi', {}, { argumentDependentCommands: ['preview'] }))).toEqual(['kubernetes-axi preview: reviewed as classified differently but decided per call, so never compared'])
+})
+
+test('Kubernetes preview is classified as the read it is labelled, and no command is reviewed as classified differently', () => {
+  expect(classifiedDifferently).toEqual({})
 })
 
 test('the Graph scoped role member show command is a read', () => {
