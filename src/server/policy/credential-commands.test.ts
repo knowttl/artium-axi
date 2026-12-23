@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import proxmox from '../../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import technitium from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
+import { shodanWriteCommands } from '../../shared/shodan-write.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { readEffectLabels, reviewedEffectSets, writeEffectLabels } from '../adapters/reviewed-effects.js'
 import { credentialCommands, moreCredentialCommands, secretInputExceptions } from './credential-commands.js'
@@ -26,27 +27,38 @@ function credentialListProblems(inventories: Readonly<Record<string, Inventory>>
     ...sections.flatMap(s => inventories[tool]?.[s] ?? []).filter(r => r.privateResult || r.sensitiveInputs?.length || writes(tool, r) && (secretName.test(r.command) || Object.keys(r.flags ?? {}).some(f => secretOption.test(f)))).map(r => r.command),
     ...(inventories[tool]?.writeContracts ?? []).filter(c => c.secrets.length).map(c => c.command),
   ]
-  for (const tool of Object.keys(inventories)) for (const command of new Set(marked(tool))) if (!named(tool, command) && !Object.hasOwn(exceptions[tool] ?? {}, command)) problems.push(`${tool} ${command}: has a private result, secret input or secret name but is in no credential list or exception`)
+  for (const tool of Object.keys(inventories)) for (const command of new Set(marked(tool))) if (!named(tool, command) && !Object.hasOwn(exceptions[tool] ?? {}, command)) problems.push(`${tool} ${command}: has a private result or a secret input, option or name but is in no credential list or exception`)
   return problems
 }
 
-const inventories: Record<string, Inventory> = { ...toolManifests, 'proxmox-axi': proxmox, 'technitium-axi': technitium }
+/** Shodan writes run through Artium's own binding, so its inventory keeps them outside the shared sections. */
+const shodanWrites = Object.keys(shodanWriteCommands).map(command => ({ command, effect: 'write' }))
+const inventories: Record<string, Inventory> = { ...toolManifests, 'shodan-axi': { ...toolManifests['shodan-axi'], writeCommands: shodanWrites }, 'proxmox-axi': proxmox, 'technitium-axi': technitium }
 const lists: Lists = { first: credentialCommands, more: moreCredentialCommands, exceptions: secretInputExceptions }
 
 test('every credential command is inventoried, and every command with a private result, secret input or secret name is listed or a reasoned exception', () => {
   expect(credentialListProblems(inventories, lists)).toEqual([])
 })
 
+/** The keys of an inventory that hold commands but that the check above does not read. */
+const unreadCommandLists = (manifests: Readonly<Record<string, object>>) => Object.entries(manifests).flatMap(([tool, manifest]) => Object.entries(manifest)
+  .filter(([key, rows]) => Array.isArray(rows) && rows.some(r => typeof r === 'object' && r !== null && 'command' in r) && !(sections as readonly string[]).includes(key) && key !== 'writeContracts').map(([key]) => `${tool} ${key}`))
+
+test('no inventory keeps commands in a list the check does not read', () => {
+  expect(unreadCommandLists({ ...toolManifests, 'proxmox-axi': proxmox, 'technitium-axi': technitium })).toEqual(['shodan-axi confirmedWrites'])
+  expect(toolManifests['shodan-axi'].confirmedWrites.filter(w => w.kind === 'write' && !Object.hasOwn(shodanWriteCommands, w.command))).toEqual([])
+})
+
 test('a marked command missing from both lists, a stale entry and an overlap each fail the check', () => {
   const { 'set /access/password': _, ...proxmoxRest } = moreCredentialCommands['proxmox-axi']!
-  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'proxmox-axi': proxmoxRest } })).toEqual(['proxmox-axi set /access/password: has a private result, secret input or secret name but is in no credential list or exception'])
+  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'proxmox-axi': proxmoxRest } })).toEqual(['proxmox-axi set /access/password: has a private result or a secret input, option or name but is in no credential list or exception'])
   const { 'admin ldap set': __, ...technitiumRest } = moreCredentialCommands['technitium-axi']!
-  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'technitium-axi': technitiumRest } })).toEqual(['technitium-axi admin ldap set: has a private result, secret input or secret name but is in no credential list or exception'])
+  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'technitium-axi': technitiumRest } })).toEqual(['technitium-axi admin ldap set: has a private result or a secret input, option or name but is in no credential list or exception'])
   const { 'user 2fa disable': ___, ...withoutDisable } = moreCredentialCommands['technitium-axi']!
-  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'technitium-axi': withoutDisable, 'gitea-axi': {} } }).sort()).toEqual(['gitea-axi secret set', 'technitium-axi user 2fa disable'].map(c => `${c}: has a private result, secret input or secret name but is in no credential list or exception`))
+  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'technitium-axi': withoutDisable, 'gitea-axi': {} } }).sort()).toEqual(['gitea-axi secret set', 'technitium-axi user 2fa disable'].map(c => `${c}: has a private result or a secret input, option or name but is in no credential list or exception`))
   const { 'user create': _4, 'notification-template edit': _5, ...awxRest } = moreCredentialCommands['awx-axi']!, { 'setting syslog set': _6, ...vectraRest } = moreCredentialCommands['vectra-axi']!
-  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'awx-axi': awxRest, 'vectra-axi': vectraRest } }).sort()).toEqual(['awx-axi notification-template edit', 'awx-axi user create', 'vectra-axi setting syslog set'].map(c => `${c}: has a private result, secret input or secret name but is in no credential list or exception`))
-  expect(credentialListProblems(inventories, { ...lists, exceptions: { ...secretInputExceptions, 'awx-axi': {}, 'gitea-axi': {} } }).sort()).toEqual(['awx-axi job launch', 'awx-axi template launch', 'awx-axi user token-revoke', 'gitea-axi secret delete'].map(c => `${c}: has a private result, secret input or secret name but is in no credential list or exception`))
+  expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'awx-axi': awxRest, 'vectra-axi': vectraRest } }).sort()).toEqual(['awx-axi notification-template edit', 'awx-axi user create', 'vectra-axi setting syslog set'].map(c => `${c}: has a private result or a secret input, option or name but is in no credential list or exception`))
+  expect(credentialListProblems(inventories, { ...lists, exceptions: { ...secretInputExceptions, 'awx-axi': {}, 'gitea-axi': {} } }).sort()).toEqual(['awx-axi job launch', 'awx-axi template launch', 'awx-axi user token-revoke', 'gitea-axi secret delete'].map(c => `${c}: has a private result or a secret input, option or name but is in no credential list or exception`))
   expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'unifi-axi': { 'hotspot voucher mint': 'x' } } })).toEqual(['unifi-axi hotspot voucher mint: in the second list but not inventoried'])
   expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'awx-axi': { ...moreCredentialCommands['awx-axi'], 'user token-create': 'x' } } })).toEqual(['awx-axi user token-create: in both credential lists'])
   expect(credentialListProblems(inventories, { ...lists, exceptions: { ...secretInputExceptions, 'proxmox-axi': { ...secretInputExceptions['proxmox-axi'], 'set /access/password': 'x' } } })).toEqual(['proxmox-axi set /access/password: an exception and also in a credential list'])

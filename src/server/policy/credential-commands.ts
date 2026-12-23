@@ -67,7 +67,7 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
     'credential edit': 'Sets a stored credential\'s secrets.',
     'credential copy': 'Copies a stored credential with its secrets.',
     'team credential-create': 'Creates a stored credential owned by a team.',
-    'user create': 'Creates a user with a password.',
+    'user create': 'Can create a user with a password.',
     'user edit': 'Can set a user\'s password.',
     'notification-template create': 'Sets the notification backend\'s configuration, which can hold its password or token.',
     'notification-template edit': 'Can set the notification backend\'s configuration, which can hold its password or token.',
@@ -77,6 +77,11 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
     'scim user create': 'Can create a user with a password.',
     'scim user replace': 'Can set a user\'s password.',
     'scim user patch': 'Can set a user\'s password.',
+  },
+  'shodan-axi': {
+    'notifier create': 'Sets a notification provider\'s configuration, which can hold its token or webhook URL.',
+    'notifier update': 'Can set a notification provider\'s configuration, which can hold its token or webhook URL.',
+    'alert import': 'Can create notifiers with the provider configuration in the imported file.',
   },
   'vectra-axi': {
     'setting syslog set': 'Replaces the syslog export configuration, including its secrets.',

@@ -69,6 +69,7 @@ test('a reviewed difference that no longer differs, or is never compared, fails 
   const kubernetes = { commands: [{ command: 'preview', effect: 'read' }] }
   expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', { preview: 'write' })])).toEqual([])
   expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', { preview: 'read' })])).toEqual(['kubernetes-axi preview: reviewed as classified differently but classified as labelled'])
+  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', {}, { classify: () => { throw new Error('bad') } })])).toEqual(['kubernetes-axi preview: labelled read but classified an error (bad)'])
   expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', {}, { argumentDependentCommands: ['preview'] })])).toEqual(['kubernetes-axi preview: reviewed as classified differently but decided per call, so never compared'])
 })
 
