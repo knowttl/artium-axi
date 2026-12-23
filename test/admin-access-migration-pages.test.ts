@@ -215,6 +215,20 @@ test('a generated role held only by archived people leaves Needs review', async 
   expect(await builtFromR2()).toEqual([])
 })
 
+test('a claimed or revoked invitation does not keep a generated role on Needs review, and an expired unclaimed one does', async () => {
+  const t = await migrationApp()
+  const builtFromR2 = async () => (await t.view('/admin/access-migration/needs-review')).within.filter(e => e.tagName === 'section' && words(e).includes('Built from r2.'))
+  const roleId = (t.db.prepare("SELECT g.role_id FROM access_migration_generated_roles g JOIN users u ON u.role_id = g.role_id WHERE u.id = 'p2'").get() as { role_id: string }).role_id
+  t.db.prepare("UPDATE users SET disabled = 1, archived_at = 1 WHERE id = 'p2'").run()
+  const invite = t.db.prepare('INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at, claimed_at, revoked_at, role_id) VALUES (?, ?, \'idp\', ?, ?, ?, 1, \'p1\', 2, ?, ?, ?)')
+  t.db.exec("INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example')")
+  invite.run('claimed', 'CANARY-claimed', 'claimed', 'Claimed', 'p1', 2, null, roleId)
+  invite.run('revoked', 'CANARY-revoked', 'revoked', 'Revoked', null, null, 2, roleId)
+  expect(await builtFromR2()).toEqual([])
+  invite.run('expired', 'CANARY-expired', 'expired', 'Expired', null, null, null, roleId)
+  expect(await builtFromR2()).toHaveLength(1)
+})
+
 test('once the move is final, Access migration leaves the navigation when Needs review is empty and no restore review is open', async () => {
   const t = await migrationApp(); t.db.prepare("UPDATE access_settings SET access_model = 'final'").run()
   const linked = async () => (await t.view('/admin')).all.some(e => e.tagName === 'a' && attr(e, 'href') === '/admin/access-migration')
