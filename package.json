@@ -17,7 +17,7 @@
     "build": "node scripts/build.mjs",
     "build:npm": "node scripts/build-npm.mjs",
     "test:containers": "node scripts/container-checks.mjs",
-    "test:browser": "pnpm build && python3 -I scripts/egress-isolation.py node --test --test-concurrency=1 test/browser/admin-shell.ts test/browser/person-access.ts test/browser/role-editor.ts",
+    "test:browser": "pnpm build && python3 -I scripts/egress-isolation.py node --test --test-concurrency=1 test/browser/admin-shell.ts test/browser/person-access.ts test/browser/role-editor.ts test/browser/access-e2e.ts",
     "test:packages": "python3 -I scripts/egress-isolation.py vitest run --config vitest.packages.config.ts",
     "test:axi": "python3 -I scripts/egress-isolation.py node scripts/axi-check.ts",
     "test:walking-skeleton": "pnpm build && node scripts/walking-skeleton.mjs",

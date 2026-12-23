@@ -1,9 +1,15 @@
 /**
  * `fixture` 'role-editor' starts the server in the access trial with a role, three instances and its people.
  * 'access' starts it in the trial with Maya Okafor on SOC Analyst and Vectra instances no role gives (proposal section 2.3).
+ * 'access-e2e' starts it in the trial with Hybrid Analysis and Tenable instances and Noor Haddad, a local user on Night Shift.
  */
-export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access'): {
+export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access' | 'access-e2e'): {
   browser: (script: string) => string
   browserTarget: (path: string) => Promise<string>
   resize: (width: number, height: number) => string
+  /** The fixture's address and the CA file a client needs to trust it, once the fixture has started. */
+  fixture: () => { base: string, ca: string }
 }
+
+/** The built CLI bundle, for journeys that call the server as a person does. */
+export function clientBundle(): string

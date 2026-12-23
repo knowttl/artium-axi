@@ -4,12 +4,16 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { after, before } from 'node:test'
+import { ensureClientInput } from '../fixtures/client-inputs.ts'
 import { assertEgressIsolated } from '../fixtures/egress-isolation.ts'
+
+export const clientBundle = () => ensureClientInput('bundle')
 
 export function useAdminBrowser(name, fixture = '') {
   const environment = { ...process.env, ARTIUM_BROWSER_FIXTURE: fixture, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
   let server
   let base = ''
+  let ca = ''
   let debugPort
 
   const chrome = (args, input) => {
@@ -48,7 +52,9 @@ export function useAdminBrowser(name, fixture = '') {
     const lines = createInterface({ input: server.stdout })
     try {
       const [line] = await once(lines, 'line', { signal: AbortSignal.timeout(15_000) })
-      base = JSON.parse(line).url
+      const started = JSON.parse(line)
+      base = started.url
+      ca = started.ca
     } finally { lines.close() }
     browser(`
       await page.open(base + '/login');
@@ -86,5 +92,5 @@ export function useAdminBrowser(name, fixture = '') {
 
   const resize = (width, height) => chrome(['resize', String(width), String(height)])
 
-  return { browser, browserTarget, resize }
+  return { browser, browserTarget, resize, fixture: () => ({ base, ca }) }
 }
