@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { toolSchema, toolWriteCatalogues } from '../../shared/api.js'
+import { toolSchema } from '../../shared/api.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
 import { createAdoAdapter } from '../adapters/ado.js'
 import { createAwxAdapter } from '../adapters/awx.js'
@@ -13,7 +13,7 @@ import { beyondtrustWritePolicy, checkpointWritePolicy, createBeyondtrustAdapter
 import { createProxmoxAdapter, proxmoxWritePolicy } from '../adapters/proxmox.js'
 import { migrate } from '../store/db.js'
 import { replaceRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type RoleAccess } from '../store/role-access.js'
-import { effectiveAccess, hasTool, rawApiCapabilities, type AccessDecider } from './policy.js'
+import { effectiveAccess, hasTool, rawApiCapabilities, toolWriteCatalogues, type AccessDecider } from './policy.js'
 
 // Every expected answer below is written from the proposal's tables (sections 2.1, 2.4 and 6.2), not computed.
 

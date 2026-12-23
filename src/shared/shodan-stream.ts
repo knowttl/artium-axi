@@ -1,11 +1,10 @@
 import { z } from 'zod'
-import { userGrantPolicies } from './user-grants.js'
 
 const pos = (max: number) => z.number().int().min(1).max(max), obj = z.strictObject, str = z.string
 const grants = (re: RegExp) => z.record(str().min(1).max(128), z.array(str().regex(re)).max(32))
 const opCode = /^OP-\d{3}$/, writeOpCode = /^OP-(013|015|016|019|020|021|022|023|024|027|028|030|037|038|040|070)$/, exportOpCode = /^CLI-(005|020)$/
-const shodanGrants = userGrantPolicies['shodan-axi']!, opList = (policy: string) => { const ids = shodanGrants[policy]!.operations.map(o => o.id); return z.array(z.enum(ids as [string, ...string[]])).max(ids.length).refine(a => new Set(a).size === a.length).optional() }
-export const shodanAllowedOperations = obj({ streams: opList('sessions'), scans: opList('scans'), writes: opList('writes'), exports: opList('exports') })
+const opList = (re: RegExp) => z.array(str().regex(re)).max(32).refine(a => new Set(a).size === a.length).optional()
+export const shodanAllowedOperations = obj({ streams: opList(opCode), scans: opList(opCode), writes: opList(writeOpCode), exports: opList(exportOpCode) })
 export const shodanScanPolicy = obj({ grants: grants(opCode), maxScanCredits: pos(1000000), maxRequests: pos(1000) })
 export const shodanQueryPolicy = obj({ maxQueryCredits: pos(1000) })
 export const shodanWritePolicy = obj({ grants: grants(writeOpCode), maxQueryCredits: pos(1000), maxRequests: pos(1000) })

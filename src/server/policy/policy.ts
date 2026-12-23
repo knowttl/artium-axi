@@ -1,9 +1,16 @@
 import { createHash } from 'node:crypto'
+import btInv from '../../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
+import cpInv from '../../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
+import hyInv from '../../../tools/inventories/hybrid-axi.json' with { type: 'json' }
+import mgInv from '../../../tools/inventories/mg-axi.json' with { type: 'json' }
+import tnInv from '../../../tools/inventories/tenable-axi.json' with { type: 'json' }
+import vcInv from '../../../tools/inventories/vectra-axi.json' with { type: 'json' }
 import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { nativeSettingsSchemas, rawApiRoutesSchema, toolAllowsWrites, toolWriteAllowList, type rawApiModeSchema } from '../../shared/api.js'
+import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, ghWriteOperations, haWriteOperations, nativeSettingsSchemas, proxmoxWriteOperations, rawApiRoutesSchema, technitiumWriteOperations, toolAllowsWrites, toolWriteAllowList, unifiWriteOperations, type rawApiModeSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { giteaWriteOperations } from '../../shared/gitea-writes.js'
 import { kubernetesHostedRoutes, kubernetesSessionKind } from '../../shared/kubernetes.js'
 import type { Adapter } from '../adapters/types.js'
 import type { Audit } from '../audit/audit.js'
@@ -187,6 +194,13 @@ export const rawApiCapabilities: Partial<Record<InstanceTool, { writes: boolean;
   ...(['ado-axi', 'awx-axi', 'az-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'mg-axi', 'tenable-axi', 'vectra-axi'] as const).map(t => [t, { writes: true, openWrites: true }]),
   ['gh-axi', { writes: false, openWrites: false }],
 ])
+/** Each allow-list tool's grantable write operations, mirrored from its adapter write policy. A test keeps them equal to the adapters. */
+export const toolWriteCatalogues: Partial<Record<InstanceTool, readonly string[]>> = {
+  'gitea-axi': giteaWriteOperations, 'unifi-axi': unifiWriteOperations, 'ha-axi': haWriteOperations, 'gh-axi': ghWriteOperations, 'proxmox-axi': proxmoxWriteOperations, 'technitium-axi': technitiumWriteOperations,
+  'falcon-axi': falconWriteOperations.filter(o => !falconOpenOperations.includes(o)), 'beyondtrust-axi': btInv.nativeWriteSettings.supportedOperations, 'checkpoint-axi': cpInv.nativeWriteSettings.supportedOperations,
+  'hybrid-axi': hyInv.nativeWriteSettings.supportedOperations, 'tenable-axi': tnInv.nativeWriteSettings.supportedOperations, 'mg-axi': mgInv.nativeWriteSettings.supportedOperations, 'vectra-axi': vcInv.nativeWriteSettings.supportedOperations,
+}
+const grantableWrite = (tool: InstanceTool, op: string) => toolWriteCatalogues[tool]?.includes(op) === true || (tool === 'checkpoint-axi' && checkpointEventActionOperation.test(op))
 const rank = { none: 0, read: 1, write: 2 } as const, kubernetesReadKinds: readonly string[] = ['watch', 'logs']
 type Cap = readonly [AccessDecider, AccessLevel | false]
 function decide(roleLevel: AccessLevel, roleDecider: 'role' | 'no-role', caps: readonly Cap[]): AccessAnswer {
@@ -198,7 +212,7 @@ const parseSettings = (stored: string): Record<string, unknown> => { const v: un
 const listOrEmpty = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => { const r = schema.safeParse(value); return r.success ? r.data : undefined }
 function namedWritesAllowed(tool: InstanceTool, settings: Record<string, unknown>): boolean {
   if (tool === 'shodan-axi') { const ops = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations); return !!(ops?.scans?.length || ops?.writes?.length || ops?.exports?.length) }
-  const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null || list.length > 0)
+  const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null || list.some(op => grantableWrite(tool, op)))
 }
 function rawApiLimit(tool: InstanceTool, mode: string, storedRoutes: string | null): AccessLevel {
   const capability = rawApiCapabilities[tool]; if (!capability || mode === 'off') return 'none'
