@@ -409,6 +409,20 @@ test('in shadow, Add user and turning an instance off open the plain confirmatio
       await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
       await post('/test/access-model', { model: 'shadow' });
       const previews = () => page.eval(() => performance.getEntriesByType('resource').filter(e => e.name.includes('/preview/')).length);
+      // A save in shadow reloads the page as soon as it is confirmed, so a check that the reload interrupts runs again on the new page.
+      const settled = async fn => { for (let i = 0; ; i++) { try { return await page.eval(fn); } catch (e) { if (i > 20 || !String(e.message).includes('Execution context was destroyed')) throw e; await page.wait(100); } } };
+      const confirmSaved = async () => {
+        await page.click('#confirmation [data-confirm-button]');
+        for (let i = 0; i < 50; i++) {
+          if (await settled(() => document.querySelector('#reauth-dialog')?.open === true)) {
+            await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+            await page.click('#reauth-dialog button[type=submit]');
+            break;
+          }
+          if (!(await settled(() => document.querySelector('#confirmation')?.open === true))) break;
+          await page.wait(100);
+        }
+      };
       const plain = async () => {
         await page.wait('#confirmation[open] [data-confirm-button]:enabled');
         return page.eval(() => document.querySelector('#confirmation [data-access-effect]').hidden);
@@ -422,7 +436,7 @@ test('in shadow, Add user and turning an instance off open the plain confirmatio
       await page.click('#sheet-add-user .sheet-foot button[type=submit]');
       check(await plain(), 'The Add user confirmation shows an access effect in shadow');
       check(await previews() === 0, 'Add user requested a preview in shadow');
-      await confirm();
+      await confirmSaved();
       const listed = () => page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Mara Lind'));
       for (let i = 0; i < 20; i++) { await page.wait(250); await page.open(base + '/admin/users?q=mara.lind'); if (await listed()) break; }
       check(await listed(), 'The new user was not saved in shadow');
@@ -433,8 +447,8 @@ test('in shadow, Add user and turning an instance off open the plain confirmatio
       await page.click('form[data-api] fieldset:enabled [role=switch]');
       check(await plain(), 'The turn-off confirmation shows an access effect in shadow');
       check(await previews() === 0, 'Turning the instance off requested a preview in shadow');
-      await confirm();
-      for (let i = 0; i < 50 && !(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false))); i++) await page.wait(100);
+      await confirmSaved();
+      for (let i = 0; i < 50 && !(await settled(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false))); i++) await page.wait(100);
       check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The instance was not turned off in shadow');
     `)
   } finally { browser(`${helpers} await post('/test/access-model', { model: 'trial' }); await post('/test/instance', { tool: 'hybrid-axi', name: 'production' });`) }
