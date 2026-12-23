@@ -23,7 +23,9 @@ import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
   return { ...original, spawn: (command: string, args: string[], options: import('node:child_process').SpawnOptions) =>
-    original.spawn(command, args[0]?.endsWith('/hosted-session.js') ? [fileURLToPath(new URL('../fake-service/kubernetes-hosted-session.mjs', import.meta.url))] : args, options) }
+    original.spawn(command, args[0]?.endsWith('/hosted-session.js') ? [fileURLToPath(new URL('../fake-service/kubernetes-hosted-session.mjs', import.meta.url))] : args, options),
+  fork: (modulePath: string, args: string[], options: import('node:child_process').ForkOptions) =>
+    original.fork(modulePath, args, modulePath.endsWith('/connection-worker.js') ? { ...options, execArgv: [...options.execArgv ?? [], '--import', new URL('../fixtures/namespace-root-owner.mjs', import.meta.url).href] } : options) }
 })
 
 // Proposal section 7.5: a change applies to the next call, and an open session is re-checked every second and stopped when the check fails.
