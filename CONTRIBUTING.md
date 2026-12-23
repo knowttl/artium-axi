@@ -151,6 +151,7 @@ The private hygiene requirements still apply.
 ### Removed coverage and accepted risk
 
 - `test/browser/admin-shell.ts` keeps the sign-in, token-policy and tool-run journeys.
+  `test/browser/access-migration.ts` drives the move to the new access model on its own fixture server, because finishing the move cannot be undone.
   Removing the wider browser matrix drops live coverage of layout, keyboard navigation, late hydration, audit and permission presentation, certificate recovery, credential draft clearing and credential redaction in rendered errors.
 - `test/browser/confirmations.ts` is removed because the retained admin write covers the normal confirmation and API integration exercises authorization.
   Browser cancellation, focus restoration, pre-hydration and expired-confirmation recovery can regress independently.

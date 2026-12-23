@@ -14,6 +14,7 @@ import { SshHosts } from '../store/ssh-hosts.js'
 import { useOldModelCopyCheck } from './copy.js'
 import { setOperationDecision } from './decisions.js'
 import { heldStep } from './hold.js'
+import { registerAccessMigrationPages } from './pages.js'
 import { buildAccessMigrationReport, reportCsv } from './report.js'
 import { closeEmptyRestoreReview, readRestoreReview, resolveRestoreLine, restoreReview } from './restore-review.js'
 import { AccessMoves, backupDirectoryProblem, moveFailureCode, type AccessBackupDependencies, type AccessMove } from './trial.js'
@@ -31,6 +32,7 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
   const sshHosts = deps.sshHosts ?? new SshHosts(db, noKey), { app } = shell, routes = adminAccessMigrationRoutes
   useOldModelCopyCheck(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
   const moves = new AccessMoves(db, { adapters: deps.adapters, sshHosts, environment: deps.environment, ...(deps.backup ? { backup: deps.backup } : {}), ...(deps.holdLimitMs ? { holdLimitMs: deps.holdLimitMs } : {}) })
+  registerAccessMigrationPages(shell, db, { adapters: deps.adapters, sshHosts, environment: deps.environment, moves })
   app.get(accessMigrationReportRoute.path, async (req, reply) => {
     authorize(req); const { format } = parseBody(accessMigrationReportRoute.input, req.query), report = buildAccessMigrationReport(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
     reply.header('Cache-Control', 'no-store').header('X-Artium-Report-Fingerprint', report.fingerprint)
@@ -57,7 +59,7 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
   app.route({ method: routes.decision.method, url: routes.decision.path, handler: async req => {
     authorize(req); const input = parseBody(routes.decision.input, req.body)
     return auditAdminChange(audit, authorize, req, routes.decision.auditEvent, `${input.tool}:${input.operation}`, (actor, now) => {
-      setOperationDecision(db, input.tool, input.operation, input.choice, actor, now); return routes.decision.response.parse(input)
+      setOperationDecision(db, input.tool, input.operation, input.choice, actor, now, input.confirmName); return routes.decision.response.parse({ tool: input.tool, operation: input.operation, choice: input.choice })
     }, { tool: input.tool, settingsChanges: [{ path: ['decision', input.tool, input.operation], before: null, after: input.choice }] })
   } })
 

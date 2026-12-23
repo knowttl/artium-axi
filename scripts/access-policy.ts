@@ -26,6 +26,7 @@ const accessReaders: Record<string, string> = {
   'server/admin/role-editor.ts': 'The role page lists the role\'s people and the people who could join it, with the SSO rule that set each role',
   'server/admin/invitations.ts': 'Old model: the tools each role gives, on the invitation page',
   'server/admin/providers.ts': 'Old model: the tools each role gives, on the SSO provider page',
+  'server/access-migration/needs-review.ts': 'Needs review and the admin navigation list who is still on each generated role',
 }
 const accessWriters: Record<string, string> = {
   'server/store/schema.ts': 'Migrations',

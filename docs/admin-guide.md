@@ -473,6 +473,21 @@ Poll `/v1/auth/reauth` with the same access token and JSON `{ "deviceCode": "<de
 Send the ticket in `x-artium-reauth-ticket` on administration requests; it authorizes only the initiating CLI family and cannot extend its lifetime.
 Denial, expiry or revocation prevents ticket issuance; approval codes are single use.
 
+### Access migration
+
+`/admin/access-migration` moves the server from the old access model to roles with one level per instance.
+In shadow it shows the gains, losses and later-only differences of the comparison report, one card per Kubernetes or Shodan operation that people hold per person today, the losses per person and the report export.
+Nothing is chosen for you: each card stays on "Needs your decision" until you accept its loss or turn it on for everyone, which needs the operation name typed.
+Start the trial stays disabled, with the reason beside it, until every card is decided, nobody gains access you did not choose and the backup directory is a writable mount outside the data volume.
+During the trial a bar on every admin page states the mode and links back to this page.
+Saving an instance, a tool or a lock ends the open sessions and streams on it.
+Retry the call or open a new session to continue.
+Go back, Resume and Finish each open a sheet with the server's preview, listing who loses or gets back access, and the confirmation sends that preview's fingerprint.
+`/admin/access-migration/needs-review` lists generated roles with the roles they were built from and their people until the people are moved to an existing role, which is offered once the trial runs.
+`/admin/access-restore` lists what a restored backup gives beyond the export, and each line is reduced or accepted by its typed name.
+Resolving the last line closes the review, and a review that starts empty stays open until an administrator closes it there.
+SSO role mapping is deferred in the new model, so where an SSO rule gives a role the page shows the not-supported notice instead of rule-order cards.
+
 ### Check a call
 
 `POST /v1/admin/access-check` answers whether a person may make a call on a tool target, without running or contacting anything.

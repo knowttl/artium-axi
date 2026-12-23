@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, constants, createReadStream, fsyncSync, openSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import Database from 'better-sqlite3'
@@ -61,7 +61,7 @@ export function backupDirectoryProblem(directory: string | null, databaseFile: s
     if (inside(data, real)) return 'The data volume is inside the backup directory. Use a separate mount that holds only backups.'
   }
   if (!probe) return null
-  const file = join(real, `.artium-backup-probe-${process.pid}-${Date.now()}`)
+  const file = join(real, `.artium-backup-probe-${process.pid}-${randomUUID()}`)
   try { const fd = openSync(file, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600); try { writeSync(fd, 'probe'); fsyncSync(fd) } finally { closeSync(fd) } }
   catch { return 'The backup directory is not writable by the server.' }
   finally { rmSync(file, { force: true }) }
@@ -81,8 +81,8 @@ function groupPeople(rows: readonly CopyRow[]): MovePerson[] {
 export class AccessMoves {
   constructor(private readonly db: Database.Database, private readonly deps: AccessMoveDependencies) {}
 
-  /** What a move would do, saving nothing. The fingerprint must be sent back to make the move. */
-  preview(move: AccessMove): MovePreview {
+  /** What a move would do, saving nothing. The fingerprint must be sent back to make the move. A page view passes `probe: false`, so reading writes nothing in the backup directory. */
+  preview(move: AccessMove, { probe = true }: { probe?: boolean } = {}): MovePreview {
     const { db, deps } = this, settings = readAccessSettings(db), [from, to] = moveStates[move]
     if (settings.accessModel !== from) throw refused(settings.accessModel, move)
     const blockers: MoveBlocker[] = []
@@ -101,7 +101,7 @@ export class AccessMoves {
     const backupRequired = move in backedUp
     if (backupRequired) {
       if (!deps.backup) blockers.push({ code: 'backup-unavailable', message: 'This server was started without the store file and master key a backup needs.' })
-      const problem = backupDirectoryProblem(settings.backupDirectory, deps.backup?.databaseFile); if (problem) blockers.push({ code: 'backup-directory', message: problem })
+      const problem = backupDirectoryProblem(settings.backupDirectory, deps.backup?.databaseFile, { probe }); if (problem) blockers.push({ code: 'backup-directory', message: problem })
     }
     const people = groupPeople(rows), effect = { direction, peopleAffected: people.length, people }
     const fingerprint = createHash('sha256').update(JSON.stringify({ move, from, report: report?.fingerprint ?? null, effect: people.map(p => [p.id, p.changes]), blockers: blockers.map(b => b.code), backupDirectory: backupRequired ? settings.backupDirectory : null })).digest('base64url')
