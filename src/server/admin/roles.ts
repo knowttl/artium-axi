@@ -7,6 +7,7 @@ import { describe, rawApiModeWords, toolProducts, toolState } from './design/sta
 import { initials } from './chrome.js'
 import { getAdminReaders, lastChange, parseBody, plural, stmt } from './forms.js'
 import { renderPage } from './render-page.js'
+import { renderRoleEditorPage, showsRoleEditor } from './role-editor.js'
 
 const roleCounts = (db: Database.Database, table: 'user_roles' | 'role_rules' | 'invitation_roles', col: string) => new Map((stmt(db, `SELECT role_id AS id, COUNT(DISTINCT ${col}) AS count FROM ${table} GROUP BY role_id`).all() as { id: string, count: number }[]).map(r => [r.id, r.count]))
 
@@ -22,13 +23,14 @@ export function registerRolesPages(shell: BrowserShell, db: Database.Database, a
   })
   app.get('/admin/roles/:id', async (req, reply) => {
     requireBrowserAdmin(req, false)
+    if (showsRoleEditor(db, req.query)) return renderRoleEditorPage(app, db, req, reply, readBrowserSession(req), parseBody(adminUserParamsSchema, req.params).id)
     const current = readBrowserSession(req), { sheet: open, ...filters } = req.query as Record<string, unknown>, { id } = parseBody(adminUserParamsSchema, req.params), query = parseBody(adminRoleRoutes.members.input, filters)
     if (open !== undefined && open !== 'rename-role') throw new ArtiumError('INVALID_INPUT')
     const path = '/admin/roles/' + encodeURIComponent(id), readers = getAdminReaders(app), role = readers.readRole(id), members = readers.listRoleMembers(id, query), tools = readers.listTools(), toolMap = new Map(tools.map(t => [t.name, t])), mq = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))
     const { rules } = stmt(db, 'SELECT COUNT(*) AS rules FROM role_rules WHERE role_id = ?').get(role.id) as { rules: number }, { invitations } = stmt(db, 'SELECT COUNT(*) AS invitations FROM invitation_roles WHERE role_id = ?').get(role.id) as { invitations: number }
     const blocked = ([[members.totalCount, 'member'], [rules, 'SSO rule'], [invitations, 'invitation']] as const).filter(([c]) => c > 0).map(([c, w]) => plural(c, w)), advice = [members.totalCount ? 'Remove the role from each member.' : '', rules ? 'Remove or retarget its rules in Sign-in & SSO.' : '', invitations ? 'Invitation history keeps the role.' : ''].filter(Boolean).join(' '), roleToolsSet = new Set(role.tools)
     return renderPage(reply, 'Roles', 'role', {
-      csrf: reply.generateCsrf(), path: '/v1' + path, name: role.name, changed: lastChange(db, role),
+      csrf: reply.generateCsrf(), path: '/v1' + path, name: role.name, changed: lastChange(db, role), afterMove: `${path}?view=after-move`,
       tools: toolSchema.options.map(name => { const t = toolMap.get(name)!, granted = roleToolsSet.has(name); return { name, product: toolProducts[name].name, mark: toolProducts[name].mark, granted, state: toolState(t), note: granted && !t.enabled ? 'members can’t use it yet' : null } }),
       rawApi: tools.filter(t => t.rawApi.modes.length > 0 && roleToolsSet.has(t.name)).map(t => ({ name: t.name, product: toolProducts[t.name].name, mode: rawApiModeWords[t.rawApi.mode].label, off: t.rawApi.mode === 'off', allowed: role.rawApiTools.includes(t.name) })),
       writes: tools.filter(t => writeGrantTools.has(t.name) && roleToolsSet.has(t.name)).map(t => ({ name: t.name, product: toolProducts[t.name].name, enabled: t.writeAccess.enabled, operations: t.writeAccess.allowedOperations.length, allowed: role.writeTools.includes(t.name) })),

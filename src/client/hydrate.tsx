@@ -2,6 +2,7 @@ import { evaluateCredentialSchema } from '../views/credential-schema.js'
 import type { CertificateInspection, GithubDeviceStart } from '../views/credentials.js'
 import { esc } from '../views/html.js'
 import { readPem } from '../views/pem.js'
+import { initRoleEditor } from '../views/role-editor-client.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth } from '../views/reauth.js'
 import { diagnosticText, leavesCachedHealth } from '../shared/diagnostic.js'
 import { claimLinkEvent, confirmationEvent, submitForm, successKey, testOutcomeKey, toastEvent, type ConfirmationRequest, type Report, type TestOutcome } from '../views/submit.js'
@@ -110,6 +111,7 @@ function init(rootEl: HTMLElement) {
     })
   }
 
+  initRoleEditor(rootEl)
   const showTest = initTestOutcomes(rootEl), showInspection = initCertificateInspection(rootEl)
   const githubPanels = new Map<HTMLFormElement, (c: GithubDeviceStart, r: Report) => Promise<void>>()
   for (const panel of $$(rootEl, '[data-github-panel]')) { const form = $<HTMLFormElement>(panel, 'form[data-connect-github]'); if (form) githubPanels.set(form, createGithubController(panel)) }

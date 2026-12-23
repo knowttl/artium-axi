@@ -196,16 +196,16 @@ export interface RoleProps {
   rawApi: { name: string, product: string, mode: string, off: boolean, allowed: boolean }[]
   writes?: { name: string, product: string, enabled: boolean, operations: number, allowed: boolean }[]
   members: { people: { href: string, name: string, initials: string, username: string, grants: Status[], state: Status }[], pager: { summary: string, first: string | null, next: string | null } }
-  blocked: string | null, rename: { open: boolean, closeHref: string }
+  blocked: string | null, rename: { open: boolean, closeHref: string }, afterMove?: string
 }
 
-export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = [], members, blocked, rename }: RoleProps): RawHtml {
+export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = [], members, blocked, rename, afterMove }: RoleProps): RawHtml {
   const toggleRow = (product: string, desc: string, action: string, consequence: string, ariaLabel: string, allowed: boolean) => html`<div class="row between center wrap gap-3">
     <div class="stack gap-0"><span class="label-text">${product}</span><span class="supporting">${desc}</span></div>
     ${actionForm({ className: 'row', action, method: 'PUT', csrf, confirmation: { consequence, action: 'Save access' },
       children: html`<div class="row center gap-2">${revisionInput(changed.revision)}${swRow('enabled', 'Allow', undefined, allowed, ariaLabel)}${btn({ type: 'submit', label: 'Save', variant: 'secondary', size: 'sm' })}</div>` })}
   </div>`
-  return html`<div class="stack gap-4">${lastChange(changed.actor, changed.at, changed.revision)}
+  return html`<div class="stack gap-4">${afterMove ? banner({ status: 'info', role: 'note', title: 'The access model is moving to roles with levels', description: 'Today’s settings below still decide. See what this role gives after the move, as a read-only preview.', endContent: btn({ href: afterMove, label: 'After the move', variant: 'secondary', size: 'sm' }) }) : ''}${lastChange(changed.actor, changed.at, changed.revision)}
     ${panel({ title: 'Tools this role grants', description: 'Changes apply to every member on their next call.',
       children: actionForm({ action: path + '/tools', method: 'PUT', csrf, trackChanges: true, confirmation: { consequence: `Replace ${name}’s tool grants? Changes apply to every member on the next call.`, action: 'Save tools' },
         children: html`<div class="stack gap-3">${revisionInput(changed.revision)}<fieldset class="tiles"><legend class="sr-only">Granted tools</legend><input name="tools" type="hidden" disabled data-type="array" />${tools.map(t => html`<label class="tile"><input type="checkbox" name="tools" value="${t.name}"${t.granted ? raw(' checked') : ''} /><span class="tool-ico" aria-hidden="true">${t.mark}</span><span class="tile-text"><strong>${t.product}</strong><span class="status"><span class="dot ${t.state.tone}" aria-hidden="true"></span>${t.state.word}${t.note ? html`<span class="hint">· ${t.note}</span>` : ''}</span></span></label>`)}</fieldset><div class="row between center wrap gap-3"><span class="supporting">Saving replaces the whole selection. A tool must also be enabled before members can run it.</span><div class="row gap-2">${btn({ type: 'submit', label: 'Save tools', variant: 'primary', size: 'sm', ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm', hidden: true, attrs: { 'data-dirty-reset': '' } })}</div></div></div>` }) })}
