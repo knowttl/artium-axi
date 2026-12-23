@@ -30,6 +30,17 @@ test.each([
   ['an instance lock written by REPLACE', 'server/planted.ts', "stmt(db, 'REPLACE INTO credentials (id, read_only) VALUES (?, 1)')", 'server/planted.ts: writes read_only outside the access mutation contract'],
   ['a person role read', 'server/planted.ts', "stmt(db, 'SELECT role_id, role_rule_id FROM users WHERE id = ?')", 'server/planted.ts: queries users.role_id, users.role_rule_id outside the access owners'],
   ['a write switch read from native settings', 'server/planted.ts', 'export const open = JSON.parse(row.native_settings).writes?.allowWrites === true', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list read through a type assertion', 'server/planted.ts', 'export const listed = (s.writes as { operations?: string[] } | undefined)?.operations', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list read through a non-null assertion', 'server/planted.ts', 'export const listed = settings.writes!.operations', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['a write switch destructured', 'server/planted.ts', 'const { allowWrites } = settings.writes\nexport const open = allowWrites', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list destructured from a nested pattern', 'server/planted.ts', 'const { writes: { operations } } = settings\nexport const listed = operations', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list destructured from the writes object', 'server/planted.ts', 'const { operations } = settings.writes\nexport const listed = operations', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list read by string keys through parentheses', 'server/planted.ts', "export const listed = (settings['writes'])['operations']", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['a person role write with a schema prefix', 'server/planted.ts', "stmt(db, 'UPDATE main.users SET role_id = ?')", 'server/planted.ts: writes users.role_id outside the access mutation contract'],
+  ['a role table write with a quoted schema and a comment', 'server/planted.ts', 'stmt(db, \'DELETE FROM /* tidy */ "main"."role_instance_levels" WHERE role_id = ?\')', 'server/planted.ts: writes role_instance_levels outside the access mutation contract'],
+  ['an authorize step called by its string key', 'server/planted.ts', "adapter['authorizeOperation'](command, settings)", 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step called through a non-null assertion', 'server/planted.ts', 'adapter.authorizeOperation!(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step destructured', 'server/planted.ts', 'const { authorizeOperation } = adapter\nauthorizeOperation(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
   ['an allow-list read from native settings', 'server/planted.ts', "export const listed = settings.writes['operations'].includes(command)", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
 ])('it fails on %s', (_label, file, source, failure) => {
   const r = tree({ [file]: source })
@@ -44,6 +55,8 @@ test.each([
   ["the delegations table's own read_only column", 'server/planted.ts', "stmt(db, 'SELECT read_only FROM delegations WHERE id = ?')"],
   ["another table's own role_id", 'server/planted.ts', "stmt(db, 'SELECT role_id FROM invitation_roles WHERE invitation_id = ?')"],
   ['operations that are not the write allow-list', 'server/planted.ts', 'export const names = catalogue.operations.map(o => o.name)'],
+  ['operations destructured from something other than writes', 'server/planted.ts', 'const { operations } = catalogue\nexport const names = operations'],
+  ['a check that an adapter has an authorize step, without calling it', 'server/planted.ts', 'export const gated = Boolean(adapter.authorizeOperation)'],
   ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
 ])('it passes on %s', (_label, file, source) => {
   expect(tree({ [file]: source })).toMatchObject({ status: 0 })
