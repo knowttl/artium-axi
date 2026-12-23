@@ -247,6 +247,16 @@ describe('per-operation cards', () => {
     expect(lists()).toEqual([undefined, { scans: ['OP-009'] }])
     expect(() => setOperationDecision(db, 'shodan-axi', 'writes:OP-009', 'on', 'admin', 1)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
   })
+
+  test('a stored Shodan list with the same operations in another key order is unchanged and keeps its revision', () => {
+    setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1)
+    for (const allowedOperations of [{ scans: ['OP-009'], streams: ['OP-046'] }, { streams: ['OP-046'], scans: ['OP-009'] }]) {
+      db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ allowedOperations }))
+      const revision = () => (db.prepare("SELECT revision FROM tools WHERE name = 'shodan-axi'").get() as { revision: number }).revision, before = revision()
+      expect(writeChosenOperationLists(db, 'admin', 5)).toEqual([])
+      expect(revision()).toBe(before)
+    }
+  })
 })
 
 describe('when the rebuild runs', () => {

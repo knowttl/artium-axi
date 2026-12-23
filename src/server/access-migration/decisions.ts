@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type Database from 'better-sqlite3'
 import { nativeSettingsSchemas } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
@@ -57,7 +58,7 @@ export function writeChosenOperationLists(db: Database.Database, actor: string |
   for (const tool of ['kubernetes-axi', 'shodan-axi'] as const) {
     const row = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string } | undefined; if (!row) continue
     const settings = JSON.parse(row.native_settings) as Record<string, unknown>, key = listKeys[tool], value = lists[tool]
-    if (JSON.stringify(settings[key]) === JSON.stringify(value ?? undefined)) continue
+    if (isDeepStrictEqual(settings[key], value ?? undefined)) continue
     if (value === null) delete settings[key]; else settings[key] = value
     nativeSettingsSchemas[tool].parse(settings)
     stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), now, actor, tool); changed.push(tool)
