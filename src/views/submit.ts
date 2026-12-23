@@ -103,7 +103,7 @@ async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], 
       revision = (await response.json() as { revision?: number }).revision ?? revision; saved++
     } catch (e) {
       if (!saved) throw e
-      return report(`${partlySaved}The rest could not be sent. Reload latest to see what was saved.`, true)
+      return report(`${partlySaved}The rest could not be confirmed. Reload latest to see what was saved.`, true)
     }
   }
   sessionStorage.setItem(successKey, 'Changes saved.')
