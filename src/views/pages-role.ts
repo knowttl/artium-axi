@@ -130,7 +130,7 @@ export const generatedRolesNote = (generated: RoleEditorProps['generated']): Htm
 
 export function renderRoleEditor(p: RoleEditorProps): RawHtml {
   const notice = p.live
-    ? p.accessModel === 'trial-paused' ? banner({ status: 'warning', role: 'status', title: 'The trial is paused', description: 'The old access model decides each call from its copy, so some people can have less than this role gives until the trial resumes. Saving still changes the role.' }) : ''
+    ? ''
     : banner({ status: 'info', role: 'status', title: 'After the move', description: html`A read-only preview of this role in the new access model. Today’s access model still decides, and role changes here start with the trial. <a href="${p.page.split('?')[0]}">Back to today’s role page</a>.` })
   const body = p.tab === 'access' && p.access ? accessTab(p, p.access) : p.tab === 'people' && p.people ? peopleTab(p, p.people) : p.tab === 'history' && p.history ? historyTab(p, p.history) : ssoRoleMappingNotice()
   const review = p.live && p.confirm ? sheetFrame({ name: 'review', open: false, closeHref: p.page, returnFocusId: 'review-and-save', title: `Review changes to ${p.role.name}`, description: 'Nothing is saved yet.',

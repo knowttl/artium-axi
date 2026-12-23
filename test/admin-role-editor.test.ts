@@ -179,12 +179,12 @@ describe('each access model state', () => {
     expect(shown('lab')).toEqual([])
   })
 
-  test('in trial and final the editor is live, and in a paused trial it says that the old model decides from its copy', async () => {
+  test('in trial and final the editor is live, and in a paused trial only the trial bar says that the old model decides from its copy', async () => {
     for (const m of ['trial', 'final'] as const) { model(m); const doc = await page('/admin/roles/soc'); expect($(doc, 'form[data-role-editor]')).toBeDefined(); expect(text(doc)).not.toContain('The trial is paused') }
     model('trial-paused')
     const paused = await page('/admin/roles/soc')
     expect($(paused, 'form[data-role-editor]')).toBeDefined()
-    expect(text($(paused, '.banner-warning'))).toContain('The old access model decides each call from its copy')
+    expect($$(paused, '.banner-warning').map(text)).toEqual(['Trial paused: the old access model is decidingThe old model decides from its copy of the new records. Some people have less than their role gives until the trial resumes.Open trial controls'])
   })
 
   test('the SSO rules tab shows only the not-supported notice', async () => {
