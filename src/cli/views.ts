@@ -19,8 +19,11 @@ export function toolsView(tools: Tools): string {
   return `tools[${tools.length}]{name,status,version,readOnly,instances}:\n${tools.map(t => `  ${t.name},${t.status},${JSON.stringify(t.version)},${t.readOnly ?? true},${t.instances.length}`).join('\n')}\nnext[${ex ? 2 : 1}]:\n  - artium-axi tools show ${tools[0].name}\n${ex}`
 }
 export function instanceAdvice(tools: Tools): string | undefined {
-  const s = tools.filter(t => t.instances.length > 1 && takesInstanceFlag(t.name)).map(t => t.name)
-  return s.length ? `${s.join(', ')} ${s.length > 1 ? 'have' : 'has'} several instances. Run artium-axi tools show <tool> for descriptions. When the user has not named an instance, ask which one to use, reading back the descriptions. Then run artium-axi --instance <name> <tool> ...` : undefined
+  const several = tools.filter(t => t.instances.length > 1), s = several.filter(t => takesInstanceFlag(t.name)).map(t => t.name), rest = several.some(t => t.name === 'rest-axi')
+  const ask = 'When the user has not named an instance, ask which one to use, reading back the descriptions.'
+  const advice = [s.length ? `${s.join(', ')} ${s.length > 1 ? 'have' : 'has'} several instances. Run artium-axi tools show <tool> for descriptions. ${ask} Then run artium-axi --instance <name> <tool> ...` : '',
+    rest ? `rest-axi has several instances. Run artium-axi tools show rest-axi for descriptions. ${ask} Then pass its name as the <instance> argument of artium-axi rest-axi describe, doctor or call.` : ''].filter(Boolean).join(' ')
+  return advice || undefined
 }
 const instancesView = (t: Tools[number]) => `instances[${t.instances.length}]{name,status,readOnly,description}:\n${t.instances.map(i => `  ${i.name},${i.status},${i.readOnly},${JSON.stringify(i.description)}\n`).join('')}`
 export function commandEffectsView(effects: z.infer<typeof commandEffectsResponseSchema>['commands'] | undefined): string {

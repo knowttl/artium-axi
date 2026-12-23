@@ -45,7 +45,11 @@ test('a tool takes --instance exactly when its adapter has no prepareForCaller, 
 })
 
 test('skill and admin guidance recommend --instance only for tools that take it', () => {
-  expect(withInstanceGuidance('# rest-axi\n', 'rest-axi')).toBe('# rest-axi\n')
+  const rest = withInstanceGuidance('# rest-axi\n', 'rest-axi')
+  expect(rest).toContain('## Instances\n')
+  expect(rest).toContain('ask the user which one to use, reading back the descriptions, and never guess.\nThen pass its name as the `<instance>` argument of `artium-axi rest-axi describe`, `doctor` or `call`.\n')
+  expect(rest).not.toContain('--instance')
+  expect(withInstanceGuidance('# ssh-axi\n', 'ssh-axi')).toBe('# ssh-axi\n')
   expect(withInstanceGuidance('# gitea-axi\n', 'gitea-axi')).toContain('artium-axi --instance <name> gitea-axi ...')
   const page = (tool: string) => renderInstances({ csrf: 'synthetic-csrf', name: tool, product: tool, panel: { page: `/admin/tools/${tool}`, ssh: false, testGuide: null, rows: [], github: null,
     addInstance: { tool, product: tool, api: `/v1/admin/tools/${tool}`, toolRevision: 1, open: true, awx: false, hasInstances: true, editor: null } } }).value
