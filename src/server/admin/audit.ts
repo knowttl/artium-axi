@@ -18,7 +18,7 @@ export function registerAuditPage(shell: BrowserShell, db: Database.Database, au
     requireBrowserAdmin(req, false)
     // The Time select sends range=any for Any time, so choosing it also drops the custom From and To still in the form.
     const current = readBrowserSession(req), { range: chosenRange, record: selectedId, ...given } = Object.fromEntries(Object.entries(req.query as Record<string, unknown>).filter(([, v]) => v !== ''))
-    const range = chosenRange === 'any' ? undefined : chosenRange, { from: _from, to: _to, ...unbounded } = given, query = parseBody(adminAuditRoute.input, chosenRange === 'any' ? unbounded : given)
+    const range = chosenRange === 'any' ? undefined : chosenRange, { from: _from, to: _to, ...unbounded } = given, query = parseBody(adminAuditRoute.input, chosenRange === 'any' || chosenRange === '24h' || chosenRange === '7d' ? unbounded : given)
     if ((range !== undefined && range !== '24h' && range !== '7d' && range !== 'custom') || (selectedId !== undefined && !/^[1-9]\d{0,15}$/.test(String(selectedId)))) throw new ArtiumError('INVALID_INPUT')
     const preset = range === '24h' || range === '7d' ? ranges[range] : undefined, applied = { ...query, ...(preset ? { from: new Date(Date.now() - preset.ms).toISOString(), to: undefined } : {}) }
     const page = adminAuditRoute.response.parse(audit.query(applied)), users = stmt(db, 'SELECT id, username FROM users ORDER BY username').all() as { id: string, username: string }[]

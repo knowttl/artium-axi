@@ -39,7 +39,7 @@ export interface SessionsProps { csrf: string, path: string, sessions: SessionRo
 export function renderSignOutEverywhere({ csrf, path, sessions, inMenu = false }: SessionsProps & { inMenu?: boolean }): RawHtml {
   return actionForm({
     action: path + '/revoke', method: 'POST', csrf,
-    confirmation: { consequence: `Sign out all ${sessions.length} active browser and CLI sessions now?${sessions.some(s => s.current) ? ' This includes this browser.' : ''}`, title: 'Sign out everywhere?', action: 'Sign out everywhere' },
+    confirmation: { consequence: `${sessions.length === 1 ? 'The one active session ends now.' : `All ${sessions.length} active browser and CLI sessions end now.`}${sessions.some(s => s.current) ? ' This includes this browser.' : ''}`, title: 'Sign out everywhere?', action: 'Sign out everywhere' },
     children: inMenu ? btn({ type: 'submit', label: 'Sign out everywhere…', variant: 'ghost', icon: 'logout' }) : btn({ type: 'submit', label: 'Sign out everywhere', variant: 'secondary', size: 'sm' }),
   })
 }
@@ -53,7 +53,7 @@ export function renderSessions({ csrf, path, sessions }: SessionsProps): RawHtml
       <tbody>${sessions.map(s => html`<tr>
         <th scope="row"><div class="row center gap-2">${icon(s.kind === 'browser' ? 'monitor' : 'terminal')}<div class="stack gap-0"><span class="label-text">${s.kind === 'browser' ? 'Browser' : 'CLI'}${s.current ? ' (This browser)' : ''}</span><span class="supporting"><code>${s.id}</code></span></div></div></th>
         <td data-label="Signed in">${timeEl(s.createdAt)}</td><td data-label="Last browser activity">${timeEl(s.lastSeenAt, 'Not tracked for CLI')}</td><td data-label="Expires">${timeEl(s.expiresAt)}</td>
-        <td class="actions-cell">${actionForm({ action: `${path}/${encodeURIComponent(s.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this session?', action: 'Revoke', consequence: `Revoke this ${s.kind === 'browser' ? 'browser session' : 'CLI session and all its access and refresh tokens'}?${s.current ? ' This signs you out now.' : ''}` }, children: btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' }) })}</td>
+        <td class="actions-cell">${actionForm({ action: `${path}/${encodeURIComponent(s.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this session?', action: 'Revoke', consequence: `${s.kind === 'browser' ? 'The browser session ends now.' : 'The CLI session and all its access and refresh tokens end now.'}${s.current ? ' This signs you out now.' : ''}` }, children: btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' }) })}</td>
       </tr>`)}</tbody>
     </table></div>` : html`<p class="supporting">No active sessions. A new session appears when they sign in.</p>`,
   })
@@ -207,7 +207,7 @@ export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = 
   const accessRow = (tool: string, product: string, desc: string, action: string, ariaLabel: string, part: string, allowed: boolean) => subrequest({ action, method: 'PUT', legend: ariaLabel, part, tool,
     children: html`<div class="row between center wrap gap-3"><div class="stack gap-0"><span class="label-text">${product}</span><span class="supporting">${desc}</span></div><label class="check"><input type="checkbox" name="enabled" data-type="boolean" aria-label="${ariaLabel}"${allowed ? raw(' checked') : ''} /><span>Allow</span></label></div>` })
   return html`<div class="stack gap-4">${afterMove ? banner({ status: 'info', role: 'note', title: 'The access model is moving to roles with levels', description: 'Today’s settings below still decide. See what this role gives after the move, as a read-only preview.', endContent: btn({ href: afterMove, label: 'After the move', variant: 'secondary', size: 'sm' }) }) : ''}${lastChange(changed.actor, changed.at)}
-    ${trackedForm({ action: path + '/tools', method: 'PUT', csrf, attributes: { 'data-part': 'tool access' }, confirmation: { title: `Save changes to ${name}?`, action: 'Save changes', consequence: `Save these changes to ${name}? They apply to every member on their next call.` },
+    ${trackedForm({ action: path + '/tools', method: 'PUT', csrf, attributes: { 'data-part': 'tool access' }, confirmation: { title: `Save changes to ${name}?`, action: 'Save changes', consequence: 'They apply to every member on their next call.' },
       children: html`<div class="stack gap-4">${revisionInput(changed.revision)}
         ${panel({ title: 'Tools this role grants', description: 'Changes apply to every member on their next call. A tool must also be enabled before members can run it.',
           children: html`<fieldset class="tiles"><legend class="sr-only">Granted tools</legend><input name="tools" type="hidden" disabled data-type="array" />${tools.map(t => html`<label class="tile"><input type="checkbox" name="tools" value="${t.name}"${t.granted ? raw(' checked') : ''} /><span class="tool-ico" aria-hidden="true">${t.mark}</span><span class="tile-text"><strong>${t.product}</strong><span class="status"><span class="dot ${t.state.tone}" aria-hidden="true"></span>${t.state.word}${t.note ? html`<span class="hint">· ${t.note}</span>` : ''}</span></span></label>`)}</fieldset>` })}

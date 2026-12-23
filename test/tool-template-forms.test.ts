@@ -173,6 +173,15 @@ describe('an ordinary tool', () => {
     expect(nodes(list).filter(e => e.tagName === 'a' && words(e) === 'Check a call').map(e => attribute(e, 'href'))).toEqual(['/admin/tools/hybrid-axi?tab=access&sheet=check-analyst'])
   })
 
+  test('Check a call links to its role by an encoded id, so a role id with & still opens its own picker', async () => {
+    db.exec("INSERT INTO roles (id, name, description) VALUES ('synthetic&tab=limits', 'Odd', '')")
+    replaceRoleAccess(db, 'synthetic&tab=limits', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.lab]: 'read' } } }, sshHosts: {} }, null, 1000)
+    setPersonRole(db, maya, { roleId: 'synthetic&tab=limits', ruleId: null })
+    const href = (await toolPage('/admin/tools/hybrid-axi?tab=access')).all.find(e => e.tagName === 'a' && attribute(e, 'aria-label') === 'Check a call for Odd')!
+    const opened = await toolPage(attribute(href, 'href')!)
+    expect([opened.tabs.find(([, current]) => current === 'page')?.[0], attribute(opened.all.find(e => attribute(e, 'id') === 'sheet-check-synthetic&tab=limits')!, 'open')]).toEqual(['Access 3', ''])
+  })
+
   test('Check a call opens a picker of the role\'s people and the instances it reaches, which works as a plain GET form and opens that person\'s Check a call', async () => {
     db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-ari', 'ari.mendes', 'Ari Mendes', 'CANARY-hash', 0)").run()
     setPersonRole(db, 'synthetic-ari', { roleId: 'analyst', ruleId: null })
@@ -306,6 +315,14 @@ describe('SSH, on the same template', () => {
     expect(await roles()).toEqual(['1', '1'])
   })
 
+  test('Revoke session, Sign out everywhere and the shadow role save say only what happens under their question', async () => {
+    createBrowserSession(db, maya, 'CANARY-csrf-maya'); setModel('shadow')
+    const consequence = async (path: string, action: (a: string) => boolean) => (await toolPage(path)).all.filter(e => e.tagName === 'form' && action(attribute(e, 'action') ?? '')).map(f => attribute(f, 'data-confirm'))
+    const revoke = await consequence(`/admin/users/${maya}`, a => a.endsWith('/revoke'))
+    const save = await consequence('/admin/roles/analyst', a => a === '/v1/admin/roles/analyst/tools')
+    expect([revoke, save]).toEqual([['The one active session ends now.', 'The one active session ends now.', 'The browser session ends now.'], ['They apply to every member on their next call.']])
+  })
+
   test('the old SSH hosts address opens the SSH tool page', async () => {
     const r = await app.inject({ url: '/admin/ssh', headers: headers() })
     expect([r.statusCode, r.headers.location]).toEqual([302, '/admin/tools/ssh-axi'])
@@ -360,6 +377,15 @@ describe('the filter row', () => {
     expect(nodes(custom.form).some(e => attribute(e, 'name') === 'from')).toBe(true)
     const any = await filterRowOf('/admin/audit?range=any&from=2026-01-01T00:00:00Z')
     expect([nodes(any.form).some(e => attribute(e, 'name') === 'from'), any.clear]).toEqual([false, undefined])
+  })
+
+  test('a preset range on the audit log drops a stale From and To from every link it builds', async () => {
+    new Audit(db).record({ event: 'denial', userId: maya, tool: 'hybrid-axi', outcome: 'PERMISSION_DENIED', requestId: 'synthetic-denial', clientAddress: '192.0.2.4' })
+    const h = headers(), body = (await app.inject({ url: '/admin/audit?range=24h&from=2020-01-01T00:00:00Z&to=2020-01-02T00:00:00Z', headers: h })).body
+    const links = nodes(parse(body)).flatMap(e => e.tagName === 'a' && attribute(e, 'href')?.includes('/audit') ? [decodeURIComponent(attribute(e, 'href')!)] : [])
+    expect(links.filter(l => l.includes('record=')).length).toBeGreaterThan(0)
+    expect(links.filter(l => l.startsWith('/admin/audit') && /[?&](from|to)=/.test(l))).toEqual([])
+    expect(links.filter(l => l.includes('2020-') || /[?&]to=/.test(l))).toEqual([])
   })
 
   test('the role Access tab uses the same row with Only limited by a lock or tool limit, and its Clear shows once a filter is set', async () => {
