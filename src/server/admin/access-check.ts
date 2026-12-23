@@ -26,6 +26,7 @@ export interface AccessCheckContext { db: Database.Database; adapters: readonly 
 /** Gates the runner reaches only while the call is prepared, beyond the Safety limits the tool-limit wrapper reports as decided live. */
 const decidedWhenPrepared: Partial<Record<ToolName, string>> = {
   'gh-axi': 'A change runs only with the confirmation value its preview returns, which is checked when the call is prepared.',
+  'vectra-axi': "Only allow-list entries for the instance's own kind, qux or rux, count. The kind is in the instance's credential, which is read when the call is prepared.",
 }
 // The role would allow what the old model refuses, so the pause is what decides.
 const pausedDenial = (denial: Extract<Answer, { answer: 'denied' }>): Answer => ({ ...denial, decidedBy: 'trial-paused', reason: { ...denial.reason,
@@ -53,9 +54,9 @@ async function commandAnswer({ db, resolver }: AccessCheckContext, adapter: Adap
   const { run } = step
   if (run.resolutionFailure) throw run.resolutionFailure.error
   if (isRestAdapter(adapter) || adapter.prepareForCaller) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The call is prepared for the person when it runs.')
+  const prepared = prepareLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (prepared !== undefined) throw toolLimitRefusal(db, prepared)
   if (run.continuation && !run.continuation.help) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The request recorded when it was prepared.')
   const change = requestWrites(adapter, run.args, run.input), command = adapter.classify(run.args, run.input).command
-  const prepared = prepareLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (prepared !== undefined) throw toolLimitRefusal(db, prepared)
   // The runner gates a change only when the request executes it. Without its confirmation the request previews the change and makes none.
   if (change && !run.executing && !run.apiCall) { const live = toolLimitsDecidedLive[adapter.name]; return live ? depends(live) : allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote }) }
   if (change) {
