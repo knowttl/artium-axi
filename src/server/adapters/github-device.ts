@@ -9,7 +9,7 @@ export const githubClientId = '178c6fc778ccc68e1d6a', githubScopes = 'repo read:
 const sec = z.number().int().positive().max(86400)
 const deviceRes = z.object({ device_code: z.string().min(1), user_code: z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/), verification_uri: z.string(), expires_in: sec, interval: sec.default(5) })
 const tokenRes = z.object({ access_token: z.string().min(1).regex(/^\S+$/), token_type: z.literal('bearer'), expires_in: z.number().int().positive().optional() })
-interface Connection { id: string, actor: string, origin: string, deviceCode: string, expiresAt: number, interval: number, nextAt: number, expectedRevision: number, expectedToolRevision: number, expectedCredentialId?: string, instance?: string, trust: readonly CredentialTrust[], busy: boolean }
+interface Connection { id: string, actor: string, origin: string, deviceCode: string, expiresAt: number, interval: number, nextAt: number, expectedRevision: number, expectedToolRevision: number, expectedCredentialId?: string, instance?: string, accessFingerprint?: string, trust: readonly CredentialTrust[], busy: boolean }
 
 export class GithubDeviceFlow {
   private connection?: Connection
@@ -22,7 +22,7 @@ export class GithubDeviceFlow {
   private post(origin: string, path: string, fields: Record<string, string>, trust: readonly CredentialTrust[]) {
     return this.json(origin + path, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: githubClientId, ...fields }).toString() }, trust)
   }
-  async start(actor: string, input: { origin: string, expectedRevision: number, expectedToolRevision: number, expectedCredentialId?: string, instance?: string }, trust: readonly CredentialTrust[]) {
+  async start(actor: string, input: { origin: string, expectedRevision: number, expectedToolRevision: number, expectedCredentialId?: string, instance?: string, accessFingerprint?: string }, trust: readonly CredentialTrust[]) {
     const gen = ++this.generation; this.connection = undefined
     const p = deviceRes.safeParse(await this.post(input.origin, '/login/device/code', { scope: githubScopes }, trust))
     if (gen !== this.generation) throw new ArtiumError('REVISION_CONFLICT')

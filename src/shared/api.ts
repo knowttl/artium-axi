@@ -185,3 +185,21 @@ export const adminRoleRoutes = {
   rawApi: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/raw-api', toggleRev, adminRoleSchema, null), writes: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/writes', toggleRev, adminRoleSchema, null),
 } as const
 export const adminRoleToolParamsSchema = adminUserParamsSchema.extend({ tool: toolSchema })
+
+export const accessLevels = ['none', 'read', 'write'] as const
+export const roleToolAccessSchema = obj({ laterLevel: z.enum(accessLevels), rawApi: bool(), instances: z.record(accountId, z.enum(['read', 'write'])) })
+/** A role's whole access. Instances are keyed by credential id and hosts by SSH host id. A missing instance or host means No access, and a host entry means Read/write. */
+export const roleAccessSchema = obj({ tools: z.partialRecord(toolSchema.exclude(['ssh-axi']), roleToolAccessSchema), sshHosts: z.record(accountId, obj({ sudo: bool() })) })
+const roleAccessVersionSchema = obj({ revision: posInt(), actor: accountId.nullable(), savedAt: int(), access: roleAccessSchema })
+export const effectiveAccessTargetSchema = obj({ tool: toolSchema, targetId: accountId, targetName: str(), access: z.record(str(), z.unknown()) })
+/** The role model's own routes. All but `effectiveAccess` are refused while `access_model` is `shadow`. */
+export const adminRoleAccessRoutes = {
+  access: adminRoute('PUT', '/v1/admin/roles/:id/access', obj({ access: roleAccessSchema, expectedRevision: posInt() }), obj({ roleId: accountId, revision: posInt(), version: posInt(), access: roleAccessSchema }), 'replace-role-access'),
+  members: adminRoute('PUT', '/v1/admin/roles/:id/members', obj({ add: uniqueArr(accountId).refine(a => a.length <= 1000), remove: uniqueArr(accountId).refine(a => a.length <= 1000), expectedRevision: posInt() }).refine(i => i.add.length + i.remove.length > 0 && !i.add.some(id => i.remove.includes(id))), obj({ roleId: accountId, revision: posInt(), memberCount: nonNegInt() }), 'replace-role-members'),
+  history: adminRoute('GET', '/v1/admin/roles/:id/history', obj({ beforeRevision: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().min(1).max(100).default(20) }), obj({ versions: z.array(roleAccessVersionSchema), nextBeforeRevision: posInt().nullable() }), null),
+  personRole: adminRoute('PUT', '/v1/admin/users/:id/role', obj({ roleId: accountId.nullable(), expectedRevision: posInt() }), obj({ userId: accountId, roleId: accountId.nullable(), roleRuleId: accountId.nullable(), revision: posInt() }), 'set-user-role'),
+  effectiveAccess: adminRoute('GET', '/v1/admin/users/:id/effective-access', emptyInput, obj({
+    accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']), answeredBy: z.literal('role-model'), enforcedBy: z.enum(['old-model', 'role-model']),
+    role: obj({ id: accountId, name: str(), roleRuleId: accountId.nullable() }).nullable(), targets: z.array(effectiveAccessTargetSchema),
+  }), null),
+} as const

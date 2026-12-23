@@ -10,6 +10,7 @@ import { Audit } from '../audit/audit.js'
 import { serverDefaults } from '../config.js'
 import type { KeyVaultSecrets } from '../key-vault.js'
 import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
+import { accessModel, copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
 
 export type ToolName = z.infer<typeof toolSchema>
@@ -201,6 +202,12 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
     }).immediate(); nativeSettingsMigrated.add(db)
   }
   const findInstance = (tool: ToolName, name: string) => { const r = stmt(db, `${instanceSelect} WHERE tool = ? AND name = ?`).get(tool, name) as InstanceRow | undefined; return r && toInstance(r) }
+  // Every path that creates an instance goes through this one step, so the roles' "added later" levels are copied in the same transaction.
+  const insertInstance = (tool: ToolName, { name, description }: { name: string, description: string }, value: unknown, readOnly: boolean, actor: string, now: number) => {
+    const row = encryptJson(randomUUID(), tool, value, key)
+    stmt(db, 'INSERT INTO credentials (id, tool, name, description, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at, updated_by) VALUES (@id, @tool, @name, @description, @readOnly, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @now, @actor)').run({ ...row, name, description, readOnly: Number(readOnly), now, actor })
+    copyLaterLevels(db, tool, row.id)
+  }
   const requireInstance = (tool: ToolName, name: string, expectedId: string, expectedRevision: number) => { const cur = findInstance(tool, name); if (cur?.id !== expectedId || cur.revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT'); return cur }
   return {
     readCredentialTrust: ref => readCredentialTrust(db, ref),
@@ -214,15 +221,16 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
     replaceCredential(tool, value, expectedRevision, actor, now, expectedId) {
       const rows = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as { id: string, revision: number }[]; if (rows.length > 1) throw new ArtiumError('INVALID_INPUT')
       const cur = rows[0]; if ((cur?.revision ?? 0) !== expectedRevision || (expectedId !== undefined && cur?.id !== expectedId)) throw new ArtiumError('REVISION_CONFLICT')
-      const id = cur?.id ?? randomUUID(), revision = (cur?.revision ?? 0) + 1; upsertEncryptedRow(db, 'credentials', id, tool, value, key, revision, now, actor); nativeSettingsMigrated.delete(db); return { id, tool, revision }
+      if (cur) upsertEncryptedRow(db, 'credentials', cur.id, tool, value, key, cur.revision + 1, now, actor)
+      else insertInstance(tool, { name: 'default', description: '' }, value, accessModel(db) !== 'shadow', actor, now)
+      nativeSettingsMigrated.delete(db); const row = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ?').get(tool) as { id: string, revision: number }; return { id: row.id, tool, revision: row.revision }
     },
     listInstances: tool => (stmt(db, `${instanceSelect} WHERE tool = ? ORDER BY name`).all(tool) as InstanceRow[]).map(toInstance),
     findInstance,
     createInstance(tool, { name, description }, value, actor, now) {
       if (!instanceNameSchema.safeParse(name).success || description.length > 500) throw new ArtiumError('INVALID_INPUT')
       if (findInstance(tool, name)) throw new ArtiumError('REVISION_CONFLICT')
-      stmt(db, 'INSERT INTO credentials (id, tool, name, description, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at, updated_by) VALUES (@id, @tool, @name, @description, 1, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @now, @actor)').run({ ...encryptJson(randomUUID(), tool, value, key), name, description, now, actor })
-      nativeSettingsMigrated.delete(db)
+      insertInstance(tool, { name, description }, value, true, actor, now); nativeSettingsMigrated.delete(db)
       return findInstance(tool, name)!
     },
     replaceInstance(tool, name, value, expectedId, expectedRevision, actor, now) {

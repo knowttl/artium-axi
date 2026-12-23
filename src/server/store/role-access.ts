@@ -1,29 +1,19 @@
 import type Database from 'better-sqlite3'
-import { z } from 'zod'
-import { toolSchema } from '../../shared/api.js'
+import type { z } from 'zod'
+import { accessLevels, roleAccessSchema, roleToolAccessSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { stmt, type ToolName } from './db.js'
 
 // The only module that writes the role access tables and a person's role.
-// Writes here are for tests and the mutation-contract slice until every admin change goes through that contract.
+// Admin writes reach it only through the access mutation contract in admin/access-changes.ts.
 
-export const accessLevels = ['none', 'read', 'write'] as const
+export { accessLevels, roleAccessSchema, roleToolAccessSchema }
 export type AccessLevel = typeof accessLevels[number]
 export type InstanceLevel = Exclude<AccessLevel, 'none'>
 export const accessModels = ['shadow', 'trial', 'trial-paused', 'final'] as const
 export type AccessModel = typeof accessModels[number]
 export type InstanceTool = Exclude<ToolName, 'ssh-axi'>
 
-const id = z.string().min(1)
-export const roleToolAccessSchema = z.strictObject({
-  laterLevel: z.enum(accessLevels),
-  rawApi: z.boolean(),
-  instances: z.record(id, z.enum(['read', 'write'])),
-})
-export const roleAccessSchema = z.strictObject({
-  tools: z.partialRecord(toolSchema.exclude(['ssh-axi']), roleToolAccessSchema),
-  sshHosts: z.record(id, z.strictObject({ sudo: z.boolean() })),
-})
 /** A role's whole access. Instances are keyed by credential id and hosts by SSH host id. A missing instance or host means No access, and a host entry means Read/write. */
 export type RoleAccess = z.infer<typeof roleAccessSchema>
 export type RoleToolAccess = z.infer<typeof roleToolAccessSchema>
@@ -66,6 +56,17 @@ function insertInstanceLevel(db: Database.Database, roleId: string, tool: Instan
 function insertSshHost(db: Database.Database, roleId: string, hostId: string, sudo: boolean) {
   if (!stmt(db, 'SELECT 1 FROM ssh_hosts WHERE id = ?').get(hostId)) throw new ArtiumError('NOT_FOUND')
   stmt(db, 'INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES (?, ?, ?)').run(roleId, hostId, Number(sudo))
+}
+
+/**
+ * The one step that gives roles a level on a target the moment it is created (proposal section 6.1).
+ * Every role whose "added later" level for the tool is not No access gets that level on the new instance.
+ * For an SSH host, a role whose "added later" level is Read/write gets the host with sudo off. The schema keeps that level at No access today, so no role gets a new host.
+ * Callers run it in the transaction that inserts the target, and only on the first insert.
+ */
+export function copyLaterLevels(db: Database.Database, tool: ToolName, targetId: string): void {
+  if (tool === 'ssh-axi') stmt(db, "INSERT INTO role_ssh_hosts (role_id, host_id, sudo) SELECT role_id, ?, 0 FROM role_tool_access WHERE tool = 'ssh-axi' AND later_level = 'write'").run(targetId)
+  else stmt(db, "INSERT INTO role_instance_levels (role_id, tool, credential_id, level) SELECT role_id, tool, ?, later_level FROM role_tool_access WHERE tool = ? AND later_level != 'none'").run(targetId, tool)
 }
 
 /** Undefined when the person does not exist. Null when they have no role. */

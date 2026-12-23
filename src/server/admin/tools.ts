@@ -49,7 +49,8 @@ import { hasSshConfiguration, type SshHosts } from '../store/ssh-hosts.js'
 import type { KeyVaultSecrets } from '../key-vault.js'
 import { certificateFields } from './certificate.js'
 import { registerCertificateAdmin } from './certificates.js'
-import { auditAdminChange, groupBy, parseBody, parseParam, registerAdminReaders, requireExpectedRevision, stmt, type ToolSummary } from './forms.js'
+import { groupBy, parseBody, parseParam, registerAdminReaders, requireExpectedRevision, stmt, type ToolSummary } from './forms.js'
+import { accessRouteContext, applyAccessChange, onAccessChange, refuseReplacedAccessRoute, type AccessChangeKind, type AccessReach, type AccessSave } from './access-changes.js'
 
 export interface ToolAdminOptions { adapters: readonly Adapter<unknown>[]; runner: Runner; store?: MutableCredentialStore; health: ToolHealth; credentialProfiles: Partial<Record<ToolName, CredentialProfile>>; sshHosts?: SshHosts; keyVaults?: KeyVaultSecrets; environment?: NodeJS.ProcessEnv }
 
@@ -69,6 +70,8 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   const { app } = shell, { adapters, store, health, credentialProfiles } = options, adapterMap = new Map(adapters.map(a => [a.name, a]))
   registerCertificateAdmin(shell, db, audit, authorize, store, health)
   const on = <R extends { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, handler: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) => app.route({ method: r.method, url: r.path, handler })
+  const access = accessRouteContext(shell, db, audit, authorize), toolReach = (tool: ToolName): AccessReach => ({ people: 'everyone', tools: [tool] })
+  const onAccess = <R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>) => onAccessChange(access, r, kind, handler)
   const schemaFor = (tool: ToolName) => tool === 'rest-axi' ? (adapterMap.get(tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() })) : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
   const parse = <S extends z.ZodType>(schema: S, value: unknown, rest = false): z.output<S> => parseBody(schema, value, err => rest ? err.issues.map(i => `${(i.path[0] === 'defaultHeaders' ? 'defaultHeaders' : i.path.join('.')) || 'REST configuration'}: ${i.code === 'unrecognized_keys' ? 'Unknown field.' : i.message}`).join(' ') : (c => c.length ? c.map(i => i.message).join(' ') : undefined)(err.issues.filter(i => i.code === 'custom')))
   const toolName = (req: FastifyRequest): ToolName => parseParam(adminToolParamsSchema, { tool: (req.params as { tool?: unknown }).tool }).tool
@@ -137,10 +140,12 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   const finishReplacements = async (tool: ToolName, replacements: CredentialReference[], fallback: z.infer<typeof adminToolSchema>) => { replacements.forEach(invalidate); if (!replacements.length) return fallback; await health.refresh(tool, true); return readTool(tool) }
 
   const githubDevice = new GithubDeviceFlow(), githubRevisions = (expRev: number, expToolRev: number, expCredId: string | undefined, inst: string | undefined) => { const cur = find('gh-axi', inst); if (readTool('gh-axi').revision !== expToolRev || (cur?.revision ?? 0) !== expRev || cur?.id !== expCredId) throw new ArtiumError('REVISION_CONFLICT') }
-  on(githubDeviceRoutes.start, async (req, reply) => {
+  // The credential is written when a later poll connects, so the start checks the effect of creating the instance and the poll saves with the same fingerprint.
+  onAccess(githubDeviceRoutes.start, 'instance-save', async (req, reply, save) => {
     const actor = authorize(req), input = parse(githubDeviceRoutes.start.input, req.body); if (!isCanonicalHttpsOrigin(input.origin)) throw new ArtiumError('INVALID_INPUT')
     const ref = find('gh-axi', input.instance), expCredId = input.instance === undefined ? ref?.id : input.expectedId; githubRevisions(input.expectedRevision, input.expectedToolRevision, expCredId, input.instance)
-    const stored = ref ? credentialStore().readCredential(ref) as Record<string, unknown> : undefined, res = await githubDevice.start(actor, { ...input, expectedCredentialId: expCredId }, ref && stored?.origin === input.origin ? readCredentialTrust(db, ref) : [])
+    const accessFingerprint = save.deferred(toolReach('gh-axi'), () => { githubRevisions(input.expectedRevision, input.expectedToolRevision, expCredId, input.instance); if (!find('gh-axi', input.instance)) writeCredential('gh-axi', input.instance, {}, expCredId, input.expectedRevision, actor, Date.now()) })
+    const stored = ref ? credentialStore().readCredential(ref) as Record<string, unknown> : undefined, res = await githubDevice.start(actor, { ...input, expectedCredentialId: expCredId, accessFingerprint }, ref && stored?.origin === input.origin ? readCredentialTrust(db, ref) : [])
     authorize(req); githubRevisions(input.expectedRevision, input.expectedToolRevision, expCredId, input.instance); return reply.header('Cache-Control', 'no-store').send(githubDeviceRoutes.start.response.parse(res))
   })
   on(githubDeviceRoutes.cancel, async req => { githubDevice.cancel(authorize(req), parse(githubDeviceRoutes.cancel.input, req.body).connectionId); return githubDeviceRoutes.cancel.response.parse({ status: 'cancelled' }) })
@@ -148,13 +153,13 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const actor = authorize(req), { connectionId } = parse(githubDeviceRoutes.poll.input, req.body), conn = githubDevice.current(actor, connectionId); githubRevisions(conn.expectedRevision, conn.expectedToolRevision, conn.expectedCredentialId, conn.instance)
     const res = await githubDevice.poll(actor, connectionId); authorize(req); if (res.status === 'pending') return reply.header('Cache-Control', 'no-store').send(githubDeviceRoutes.poll.response.parse(res))
     let replacement: CredentialReference | undefined; const ev: AuditEvent = { event: 'admin-change', action: 'connect-github-device', targetId: 'gh-axi', userId: actor, tool: 'gh-axi', instance: conn.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip }
-    const credential = audit.change(ev, () => {
+    const credential = audit.change(ev, () => applyAccessChange(db, { kind: 'instance-save', ...toolReach('gh-axi') }, conn.accessFingerprint, access.environment, () => {
       authorize(req); githubRevisions(conn.expectedRevision, conn.expectedToolRevision, conn.expectedCredentialId, conn.instance)
       const val = parse(ghCredentialSchema, res.value), old = find('gh-axi', conn.instance), stored = old ? credentialStore().readCredential(old) as Record<string, unknown> : undefined, now = Date.now()
       replacement = writeCredential('gh-axi', conn.instance, val, conn.expectedCredentialId, conn.expectedRevision, actor, now); ev.credentialId = replacement.id; ev.instance = credentialStore().listInstances('gh-axi').find(i => i.id === replacement!.id)!.name
       if (stored?.origin !== conn.origin) stmt(db, 'DELETE FROM trusted_certificates WHERE credential_id = ?').run(replacement.id)
       stmt(db, 'DELETE FROM tool_health WHERE credential_id = ?').run(replacement.id); stmt(db, 'UPDATE tools SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(now, actor, 'gh-axi'); return readCredentialView('gh-axi', conn.instance)
-    }).value
+    })).value
     invalidate(replacement); try { await health.checkReplacement('gh-axi', actor, req.id, req.ip, () => { authorize(req) }, replacement!.id) } catch (e) { authorize(req); if (!(e instanceof ArtiumError)) throw e }
     return reply.header('Cache-Control', 'no-store').send(githubDeviceRoutes.poll.response.parse({ status: 'connected', credential }))
   })
@@ -162,14 +167,14 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   on(adminToolRoutes.list, async req => { authorize(req); parse(adminToolRoutes.list.input, req.query); return adminToolRoutes.list.response.parse({ tools: loadAllTools(false).map(s => s.tool) }) })
   on(adminToolRoutes.credential, async req => { authorize(req); parse(adminToolRoutes.credential.input, req.query); return readCredential(toolName(req)) })
   on(adminToolRoutes.get, async req => { authorize(req); parse(adminToolRoutes.get.input, req.query); return readTool(toolName(req)) })
-  on(adminToolRoutes.writeAccess, async req => {
+  onAccess(adminToolRoutes.writeAccess, 'safety-limits', async (req, _reply, save) => {
     const actor = authorize(req), tool = toolName(req), input = parse(adminToolRoutes.writeAccess.input, req.body), current = readTool(tool); requireExpectedRevision(current.revision, input.expectedRevision)
     const settings = writePolicies[tool].update(current.nativeSettings, input), events = writeChange(req, actor, tool, current.nativeSettings, settings); let replacements: CredentialReference[] = []
-    const result = audit.change(events, () => { authorize(req); const now = Date.now(); replacements = bumpInstances(tool, actor, now); if (events.length) stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), now, actor, tool); if (events.length || replacements.length) stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool); return readTool(tool) }).value
+    const result = save.change(toolReach(tool), events, () => { authorize(req); const now = Date.now(); replacements = bumpInstances(tool, actor, now); if (events.length) stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), now, actor, tool); if (events.length || replacements.length) stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool); return readTool(tool) })
     return finishReplacements(tool, replacements, result)
   })
   on(adminToolRoutes.userGrants, async req => {
-    const actor = authorize(req), tool = toolName(req), input = parse(adminToolRoutes.userGrants.input, req.body), policy = userGrantPolicies[tool]?.[input.policy]; if (!policy) throw new ArtiumError('INVALID_INPUT', `${tool} has no per-person ${input.policy} grants.`)
+    authorize(req); refuseReplacedAccessRoute(db); const actor = authorize(req), tool = toolName(req), input = parse(adminToolRoutes.userGrants.input, req.body), policy = userGrantPolicies[tool]?.[input.policy]; if (!policy) throw new ArtiumError('INVALID_INPUT', `${tool} has no per-person ${input.policy} grants.`)
     const catalogue = policy.operations.map(o => o.id), ev: Extract<AuditEvent, { event: 'admin-change' }> = { event: 'admin-change', action: adminToolRoutes.userGrants.auditEvent, targetId: tool, userId: actor, tool, outcome: 'success', requestId: req.id, clientAddress: req.ip }, events: AuditEvent[] = []; let replacements: CredentialReference[] = []
     const result = audit.change(events, () => {
       authorize(req); const current = readTool(tool); requireExpectedRevision(current.revision, input.expectedRevision)
@@ -185,43 +190,43 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     }).value
     return finishReplacements(tool, replacements, result)
   })
-  on(adminToolRoutes.rawApi, async req => {
+  onAccess(adminToolRoutes.rawApi, 'raw-api-mode', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.rawApi.input, req.body), current = readTool(tool)
     if (!current.rawApi.modes.includes(input.mode)) throw new ArtiumError('INVALID_INPUT', `${tool} does not support Raw API mode ${input.mode}.`, `Choose one of: ${current.rawApi.modes.join(', ') || 'none'}.`)
     requireExpectedRevision(current.revision, input.expectedRevision); if (current.rawApi.mode === input.mode) return current
-    return auditAdminChange(audit, authorize, req, `set-tool-raw-api-${input.mode}`, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_mode = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(input.mode, now, actor, tool); return readTool(tool) }, { tool })
+    return save.adminChange(toolReach(tool), `set-tool-raw-api-${input.mode}`, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_mode = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(input.mode, now, actor, tool); return readTool(tool) }, { tool })
   })
-  on(adminToolRoutes.rawApiRoutes, async req => {
+  onAccess(adminToolRoutes.rawApiRoutes, 'raw-api-routes', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), { expectedRevision, ...routes } = parse(adminToolRoutes.rawApiRoutes.input, req.body), current = readTool(tool); if (!current.rawApi.modes.length) throw new ArtiumError('INVALID_INPUT', `${tool} has no raw API routes.`)
     validateRawApiRoutes(routes); requireExpectedRevision(current.revision, expectedRevision); const changes = diffSettings(current.rawApi.routes, routes, ['rawApiRoutes'])
     if (!changes.length && (stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes !== null) return current
-    return auditAdminChange(audit, authorize, req, adminToolRoutes.rawApiRoutes.auditEvent, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(routes), now, actor, tool); return readTool(tool) }, { tool, settingsChanges: changes })
+    return save.adminChange(toolReach(tool), adminToolRoutes.rawApiRoutes.auditEvent, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(routes), now, actor, tool); return readTool(tool) }, { tool, settingsChanges: changes })
   })
-  on(adminToolRoutes.saveOrigin, async req => {
+  onAccess(adminToolRoutes.saveOrigin, 'instance-save', async (req, _reply, save) => {
     const actor = authorize(req), input = parse(adminToolRoutes.saveOrigin.input, req.body); if (!isCanonicalHttpsOrigin(input.origin)) throw new ArtiumError('INVALID_INPUT', 'origin must be an HTTPS origin without a path, query, fragment or embedded credentials.')
     const tool = 'awx-axi', ev: AuditEvent = { event: 'admin-change', action: adminToolRoutes.saveOrigin.auditEvent, targetId: tool, userId: actor, tool, instance: input.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip }; let replacement: CredentialReference | undefined
-    const result = audit.change(ev, () => {
+    const result = save.change(toolReach(tool), ev, () => {
       authorize(req); requireExpectedRevision(readTool(tool).revision, input.expectedToolRevision); const ref = find(tool, input.instance); expectIdentity(input.instance, ref, input.expectedId)
       const stored = ref ? credentialStore().readCredential(ref) as Record<string, unknown> : {}, same = stored.origin === input.origin, now = Date.now()
       replacement = writeCredential(tool, input.instance, same ? splitSettings(tool, stored).credential : { origin: input.origin }, input.expectedId, input.expectedRevision, actor, now); ev.credentialId = replacement.id; ev.instance = credentialStore().listInstances(tool).find(i => i.id === replacement!.id)!.name
       if (!same) stmt(db, 'DELETE FROM trusted_certificates WHERE credential_id = ?').run(replacement.id); stmt(db, 'DELETE FROM tool_health WHERE credential_id = ?').run(replacement.id); stmt(db, 'UPDATE tools SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(now, actor, tool); return readCredentialView(tool, input.instance)
-    }).value
+    })
     invalidate(replacement); await health.refresh(tool, true, replacement!.id); return result
   })
-  on(adminToolRoutes.patch, async req => {
+  onAccess(adminToolRoutes.patch, 'tool-settings', async (req, _reply, save) => {
     const actor = authorize(req), tool = toolName(req), input = parse(adminToolRoutes.patch.input, req.body); if (input.enabled && !adapterMap.has(tool)) throw new ArtiumError('TOOL_DISABLED')
     const ev: Extract<AuditEvent, { event: 'admin-change' }> = { event: 'admin-change', action: adminToolRoutes.patch.auditEvent, targetId: tool, userId: actor, tool, outcome: 'success', requestId: req.id, clientAddress: req.ip }, events: AuditEvent[] = [ev]; let replacements: CredentialReference[] = []
-    const result = audit.change(events, () => {
+    const result = save.change(toolReach(tool), events, () => {
       authorize(req); const current = readTool(tool); requireExpectedRevision(current.revision, input.expectedRevision); const sub = input.nativeSettings
       if (sub) for (const k of Object.keys(userGrantPolicies[tool] ?? {})) { const p = sub[k]; if (p !== null && typeof p === 'object' && !Array.isArray(p) && Object.hasOwn(p, 'grants')) throw new ArtiumError('INVALID_INPUT', 'Per-person grants cannot be edited here.', 'Use the Access tab to manage per-person grants.') }
       const settings = sub === undefined ? undefined : parse(nativeSettingsSchemas[tool], preserveUserGrants(tool, sub, current.nativeSettings)), now = Date.now()
       if (settings !== undefined) { ev.settingsChanges = settingsChanges(tool, current.nativeSettings, settings); events.push(...writeChange(req, actor, tool, current.nativeSettings, settings)); replacements = bumpInstances(tool, actor, now, settings); stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool) }
       stmt(db, 'UPDATE tools SET enabled = ?, native_settings = ?, pinned_version = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.enabled ?? current.enabled), JSON.stringify(settings ?? current.nativeSettings), toolManifests[tool].version, now, actor, tool); return readTool(tool)
-    }).value
+    })
     return finishReplacements(tool, replacements, result)
   })
 
-  for (const route of [adminToolRoutes.replace, adminToolRoutes.save, adminInstanceRoutes.create, adminInstanceRoutes.replace, adminInstanceRoutes.save]) on(route, async req => {
+  for (const route of [adminToolRoutes.replace, adminToolRoutes.save, adminInstanceRoutes.create, adminInstanceRoutes.replace, adminInstanceRoutes.save]) onAccess(route, 'instance-save', async (req, _reply, save) => {
     const actor = authorize(req), tool = toolName(req), input = parse(route.input, req.body) as { value: unknown, expectedToolRevision: number, expectedRevision?: number, expectedId?: string, name?: string, description?: string }
     if (tool === 'ssh-axi') throw new ArtiumError('INVALID_INPUT', 'SSH uses dedicated host bindings and credentials.')
     const saving = route === adminToolRoutes.save || route === adminInstanceRoutes.save || route === adminInstanceRoutes.create, name = route === adminInstanceRoutes.create ? input.name : instanceName(req), expectedRevision = input.expectedRevision ?? 0, profile = credentialProfiles[tool]
@@ -236,6 +241,12 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     await options.keyVaults?.assertReferences(value)
     const awx = tool === 'awx-axi', norm = profile ? (saving || awx ? profile.normalizeInput(value) : profile.parseInput(value)) : undefined, normalizations = [...(norm?.normalizations ?? [])]
     if (norm) value = norm.value; else if (!saving) value = parse(schemaFor(tool), value, tool === 'rest-axi') as Record<string, unknown>
+    // Only creating the instance and the tool-level settings can change access, so the preview writes those without contacting the controller.
+    if (save.previewing) return save.change(toolReach(tool), [], () => {
+      const actor = authorize(req), current = readTool(tool); requireExpectedRevision(current.revision, input.expectedToolRevision); const ref = find(tool, name); if (saving) requireExpectedRevision(ref?.revision ?? 0, expectedRevision); expectIdentity(name, ref, input.expectedId)
+      if (!ref) writeCredential(tool, name, {}, input.expectedId, expectedRevision, actor, Date.now(), input.description)
+      if (name === undefined && !saving) stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(splitSettings(tool, value).settings), tool)
+    })
     if (awx) {
       const ref = find(tool, name)
       if (awxPasswordRequested(value)) { requireExpectedRevision(readTool(tool).revision, input.expectedToolRevision); requireExpectedRevision(ref?.revision ?? 0, expectedRevision); expectIdentity(name, ref, input.expectedId); if (options.keyVaults) value = await options.keyVaults.resolve(value) as Record<string, unknown> }
@@ -243,7 +254,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       if (!saving && profile) { const p = profile.parseInput(value); value = p.value; normalizations.push(...p.normalizations) }
     }
     let replacement: CredentialReference | undefined; const ev: Extract<AuditEvent, { event: 'admin-change' }> = { event: 'admin-change', action: route.auditEvent, targetId: tool, userId: actor, tool, instance: name, outcome: 'success', requestId: req.id, clientAddress: req.ip }, events: AuditEvent[] = [ev]
-    const result = audit.change(events, () => {
+    const result = save.change(toolReach(tool), events, () => {
       authorize(req); const current = readTool(tool); requireExpectedRevision(current.revision, input.expectedToolRevision); const ref = find(tool, name); if (saving) requireExpectedRevision(ref?.revision ?? 0, expectedRevision); expectIdentity(name, ref, input.expectedId)
       let next = value; const stored = ref ? credentialStore().readCredential(ref) as Record<string, unknown> : {}
       if (saving) {
@@ -263,7 +274,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       ev.credentialId = replacement.id; ev.instance = credentialStore().listInstances(tool).find(i => i.id === replacement!.id)!.name
       if (name === undefined) stmt(db, 'UPDATE tools SET native_settings = ?, pinned_version = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), toolManifests[tool].version, now, actor, tool)
       stmt(db, 'DELETE FROM tool_health WHERE credential_id = ?').run(replacement.id); return { ...readCredentialView(tool, name), ...(normalizations.length ? { normalizations } : {}) }
-    }).value
+    })
     invalidate(replacement); await health.refresh(tool, true, replacement!.id); return result
   })
 
@@ -274,16 +285,16 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   })
   on(adminInstanceRoutes.list, async req => { authorize(req); parse(adminInstanceRoutes.list.input, req.query); return adminInstanceRoutes.list.response.parse({ instances: listInstances(toolName(req)) }) })
   on(adminInstanceRoutes.get, async req => { authorize(req); parse(adminInstanceRoutes.get.input, req.query); return readInstance(toolName(req), instanceName(req)!) })
-  on(adminInstanceRoutes.update, async req => {
+  onAccess(adminInstanceRoutes.update, 'instance-flags', async (req, _reply, save) => {
     const actor = authorize(req), tool = toolName(req), name = instanceName(req)!, input = parse(adminInstanceRoutes.update.input, req.body); requireInstance(tool, name)
     const base = { event: 'admin-change' as const, targetId: tool, userId: actor, tool, instance: name, credentialId: input.expectedId, outcome: 'success' as const, requestId: req.id, clientAddress: req.ip }
     const events: AuditEvent[] = [...(input.enabled === undefined ? [] : [{ ...base, action: input.enabled ? 'enable-instance' : 'disable-instance' }]), ...(input.readOnly === undefined ? [] : [{ ...base, action: input.readOnly ? 'set-instance-read-only' : 'set-instance-writable' }]), ...(input.description === undefined ? [] : [{ ...base, action: 'edit-instance-description' }])]
-    const result = audit.change(events, () => { authorize(req); credentialStore().setInstanceFlags(tool, name, { enabled: input.enabled, readOnly: input.readOnly, description: input.description }, input.expectedId, input.expectedRevision, actor, Date.now()); return readInstance(tool, name) }).value
+    const result = save.change(toolReach(tool), events, () => { authorize(req); credentialStore().setInstanceFlags(tool, name, { enabled: input.enabled, readOnly: input.readOnly, description: input.description }, input.expectedId, input.expectedRevision, actor, Date.now()); return readInstance(tool, name) })
     if (result.enabled) await health.refresh(tool, true, result.id); return result
   })
-  on(adminInstanceRoutes.remove, async req => {
+  onAccess(adminInstanceRoutes.remove, 'instance-delete', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), name = instanceName(req)!, input = parse(adminInstanceRoutes.remove.input, req.body); requireInstance(tool, name)
-    auditAdminChange(audit, authorize, req, adminInstanceRoutes.remove.auditEvent, tool, () => { credentialStore().deleteInstance(tool, name, input.expectedId, input.expectedRevision) }, { tool, instance: name, credentialId: input.expectedId })
+    save.adminChange(toolReach(tool), adminInstanceRoutes.remove.auditEvent, tool, () => { credentialStore().deleteInstance(tool, name, input.expectedId, input.expectedRevision) }, { tool, instance: name, credentialId: input.expectedId })
     invalidate({ id: input.expectedId, tool, revision: input.expectedRevision }); return { removed: true as const }
   })
 }

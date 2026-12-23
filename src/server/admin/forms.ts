@@ -30,12 +30,13 @@ export const requireExpectedRevision = (actual: number, expected: number, messag
 export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: string, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
   const actor = authorize(req)
   try { return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip, ...extra } as AuditEvent, () => { authorize(req); return fn(actor, Date.now()) }).value }
-  catch (e) {
-    if (e instanceof Error && e.message === 'LAST_ADMINISTRATOR') throw new ArtiumError('LAST_ADMINISTRATOR')
-    if (e instanceof Error && e.message === 'GENERATED_ROLE') throw new ArtiumError('NOT_FOUND')
-    if (e instanceof Error && 'code' in e && ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(e.code))) throw new ArtiumError('INVALID_INPUT')
-    throw e
-  }
+  catch (e) { throw adminChangeError(e) }
+}
+export function adminChangeError(e: unknown): unknown {
+  if (e instanceof Error && e.message === 'LAST_ADMINISTRATOR') return new ArtiumError('LAST_ADMINISTRATOR')
+  if (e instanceof Error && e.message === 'GENERATED_ROLE') return new ArtiumError('NOT_FOUND')
+  if (e instanceof Error && 'code' in e && ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(e.code))) return new ArtiumError('INVALID_INPUT')
+  return e
 }
 export const iso = (v: number | null): string | null => v === null ? null : new Date(v).toISOString()
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`

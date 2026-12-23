@@ -21,6 +21,10 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | ADMIN_REQUIRED | artium-axi | 403 | 1 | Administrator capability is required. | Ask an administrator to perform this operation. |
 | REVISION_CONFLICT | artium-axi | 409 | 1 | The record changed since it was read. | Read the current record revision and retry your edit. |
 | LAST_ADMINISTRATOR | artium-axi | 409 | 1 | The last enabled administrator must remain enabled. | Enable another administrator before changing this account. |
+| ACCESS_PREVIEW_REQUIRED | artium-axi | 428 | 1 | This change can alter access and needs a preview first. | Preview the change, review the people it affects, then save it again with the preview fingerprint. |
+| ACCESS_PREVIEW_STALE | artium-axi | 409 | 1 | What this change does to access changed since the preview. Nothing was saved. | Review the new effect returned with this error, then save again with its fingerprint. |
+| ACCESS_ROUTE_REPLACED | artium-axi | 410 | 1 | This access route was replaced by the role access model. | Change access on the role with PUT /v1/admin/roles/:id/access, and a person's role with PUT /v1/admin/users/:id/role or PUT /v1/admin/roles/:id/members. |
+| ACCESS_MODEL_NOT_STARTED | artium-axi | 409 | 1 | The role access model is only a preview until the trial starts, because the current access model still decides. | Use the current role and grant settings until the access trial starts. |
 | USERNAME_INVALID | artium-axi | 400 | 1 | The local username is invalid. | Supply a nonempty username without whitespace or control characters. |
 | PASSWORD_FILE_INVALID | artium-axi | 400 | 1 | The password file is missing or unreadable. | Supply a readable UTF-8 password file containing the exact password, without an added newline. |
 | BOOTSTRAP_INCONSISTENT | artium-axi | 503 | 1 | The store contains data without a bootstrap marker. | Stop the server and restore a consistent bootstrapped store and matching master key. |

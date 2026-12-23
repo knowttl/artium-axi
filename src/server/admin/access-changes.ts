@@ -1,0 +1,190 @@
+import { createHash } from 'node:crypto'
+import type Database from 'better-sqlite3'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import { ArtiumError } from '../../shared/errors.js'
+import type { Audit, AuditEvent } from '../audit/audit.js'
+import { effectiveAccess, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import type { MountedShell, PluginApp } from '../shell.js'
+import type { ToolName } from '../store/credential-store.js'
+import { accessModel, type AccessLevel, type AccessModel } from '../store/role-access.js'
+import { adminChangeError, auditAdminChange, stmt } from './forms.js'
+
+// The one contract for every change to anything effectiveAccess reads (proposal section 6.3).
+// Every admin route that writes such a table or setting is registered with onAccessChange, which also registers its preview twin.
+
+export const accessChangeKinds = [
+  'role-access', 'role-members', 'role-delete', 'person-role', 'person-create', 'person-status', 'person-archive',
+  'instance-save', 'instance-flags', 'instance-delete', 'ssh-host-save', 'ssh-host-delete', 'ssh-binding-save', 'ssh-credential-delete',
+  'tool-settings', 'safety-limits', 'raw-api-mode', 'raw-api-routes', 'sso-rule-create', 'sso-rule-edit', 'sso-rule-delete', 'invitation-create', 'invitation-resend',
+] as const
+export type AccessChangeKind = typeof accessChangeKinds[number]
+/** Who a change can affect, resolved before and after the write. Archived people are left out unless named by id. */
+export type AccessPeople = 'everyone' | 'nobody' | { readonly ids: readonly string[] } | { readonly role: string } | { readonly rule: string }
+/** `tools` narrows the targets that are compared, for changes that cannot affect other tools. */
+export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[] }
+export interface AccessChange extends AccessReach { readonly kind: AccessChangeKind }
+
+export type TargetAnswer = Omit<InstanceAccess, 'target' | 'tool' | 'credentialId'> | Omit<SshHostAccess, 'target' | 'hostId'>
+/** A target whose answer differs. Null means the person's role gives no level on it. */
+export interface TargetEffect { tool: ToolName; targetId: string; targetName: string; before: TargetAnswer | null; after: TargetAnswer | null }
+export interface LaterLevelEffect { tool: ToolName; before: AccessLevel; after: AccessLevel }
+/** People whose effect is identical share one group. */
+export interface AccessEffectGroup {
+  count: number; people: { id: string; username: string; displayName: string }[]
+  role: { before: string | null; after: string | null }; targets: TargetEffect[]; later: LaterLevelEffect[]
+}
+export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string; roleName: string }
+/** What a change does to access. `laterInstances` is the per-role "instances added later" level that changed. The fingerprint covers everything except names. */
+export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; fingerprint: string }
+
+interface PersonState { role: string | null; targets: Map<string, RoleTarget>; later: Map<ToolName, AccessLevel> }
+const noPerson: PersonState = { role: null, targets: new Map(), later: new Map() }
+
+const userIds = (db: Database.Database, sql: string, ...args: string[]) => (stmt(db, sql).all(...args) as { id: string }[]).map(r => r.id)
+function resolvePeople(db: Database.Database, people: AccessPeople): string[] {
+  if (people === 'nobody') return []
+  if (people === 'everyone') return userIds(db, 'SELECT id FROM users WHERE archived_at IS NULL ORDER BY id')
+  if ('ids' in people) return [...new Set(people.ids)]
+  return 'role' in people ? userIds(db, 'SELECT id FROM users WHERE role_id = ? AND archived_at IS NULL ORDER BY id', people.role) : userIds(db, 'SELECT id FROM users WHERE role_rule_id = ? AND archived_at IS NULL ORDER BY id', people.rule)
+}
+function answerOf(access: InstanceAccess | SshHostAccess): TargetAnswer {
+  if (access.target === 'ssh-host') { const { target: _t, hostId: _h, ...answer } = access; return answer }
+  const { target: _t, tool: _tool, credentialId: _c, ...answer } = access; return answer
+}
+/** One target the person's role gives a level on, with what effectiveAccess answers for it now. */
+export interface RoleTarget { tool: ToolName; targetId: string; targetName: string; answer: TargetAnswer }
+/** Every target the person's role gives a level on, answered by effectiveAccess. Empty when they have no role. */
+export function roleTargets(db: Database.Database, userId: string, environment: NodeJS.ProcessEnv, tools?: ReadonlySet<ToolName>): RoleTarget[] {
+  const rows = stmt(db, `SELECT l.tool, c.id, c.name FROM users u JOIN role_instance_levels l ON l.role_id = u.role_id JOIN credentials c ON c.id = l.credential_id WHERE u.id = ?
+    UNION ALL SELECT 'ssh-axi' AS tool, h.id, h.id AS name FROM users u JOIN role_ssh_hosts g ON g.role_id = u.role_id JOIN ssh_hosts h ON h.id = g.host_id WHERE u.id = ? ORDER BY 1, 3`).all(userId, userId) as { tool: ToolName; id: string; name: string }[]
+  return rows.flatMap(r => { if (tools && !tools.has(r.tool)) return []; const access = effectiveAccess(db, userId, r.tool, r.id, environment); return access ? [{ tool: r.tool, targetId: r.id, targetName: r.name, answer: answerOf(access) }] : [] })
+}
+// Only targets the person's role gives are measured: on any other target the role level is No access, so every limit leaves the answer at No access.
+function personState(db: Database.Database, userId: string, tools: ReadonlySet<ToolName> | undefined, environment: NodeJS.ProcessEnv): PersonState {
+  const user = stmt(db, 'SELECT role_id FROM users WHERE id = ?').get(userId) as { role_id: string | null } | undefined
+  if (!user?.role_id) return noPerson
+  const targets = new Map(roleTargets(db, userId, environment, tools).map(t => [`${t.tool}\0${t.targetId}`, t]))
+  const later = new Map((stmt(db, "SELECT tool, later_level FROM role_tool_access WHERE role_id = ? AND later_level != 'none'").all(user.role_id) as { tool: ToolName; later_level: AccessLevel }[]).map(r => [r.tool, r.later_level]))
+  return { role: user.role_id, targets, later }
+}
+const roleLaterLevels = (db: Database.Database) => new Map((stmt(db, 'SELECT a.role_id, r.name, a.tool, a.later_level FROM role_tool_access a JOIN roles r ON r.id = a.role_id').all() as { role_id: string; name: string; tool: ToolName; later_level: AccessLevel }[]).map(r => [`${r.role_id}\0${r.tool}`, r]))
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+function personEffect(before: PersonState, after: PersonState): Omit<AccessEffectGroup, 'count' | 'people'> | undefined {
+  const targets = [...new Set([...before.targets.keys(), ...after.targets.keys()])].flatMap(key => {
+    const b = before.targets.get(key), a = after.targets.get(key), { tool, targetId, targetName } = (a ?? b)!
+    return same(b?.answer, a?.answer) ? [] : [{ tool, targetId, targetName, before: b?.answer ?? null, after: a?.answer ?? null }]
+  }).sort((x, y) => x.tool.localeCompare(y.tool) || x.targetName.localeCompare(y.targetName) || x.targetId.localeCompare(y.targetId))
+  const later = [...new Set([...before.later.keys(), ...after.later.keys()])].sort().flatMap(tool => {
+    const b = before.later.get(tool) ?? 'none', a = after.later.get(tool) ?? 'none'; return b === a ? [] : [{ tool, before: b, after: a }]
+  })
+  return targets.length || later.length || before.role !== after.role ? { role: { before: before.role, after: after.role }, targets, later } : undefined
+}
+function fingerprintOf(kind: AccessChangeKind, model: AccessModel, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[]): string {
+  const canonical = { kind, model, groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => p.id), targets: targets.map(({ targetName: _n, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('base64url')
+}
+function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessModel, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>): AccessEffect {
+  const byEffect = new Map<string, { effect: Omit<AccessEffectGroup, 'count' | 'people'>; ids: string[] }>()
+  for (const [id, effect] of people) { const key = JSON.stringify(effect), group = byEffect.get(key); if (group) group.ids.push(id); else byEffect.set(key, { effect, ids: [id] }) }
+  const names = new Map((stmt(db, 'SELECT id, username, display_name AS displayName FROM users WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...people.keys()])) as { id: string; username: string; displayName: string }[]).map(u => [u.id, u]))
+  const groups = [...byEffect.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, { effect, ids }]) => ({ count: ids.length, people: ids.sort().map(id => names.get(id) ?? { id, username: id, displayName: id }), ...effect }))
+  const laterInstances = [...new Set([...laterBefore.keys(), ...laterAfter.keys()])].sort().flatMap(key => {
+    const b = laterBefore.get(key), a = laterAfter.get(key), { role_id: roleId, name: roleName, tool } = (a ?? b)!, before = b?.later_level ?? 'none', after = a?.later_level ?? 'none'
+    return before === after ? [] : [{ roleId, roleName, tool, before, after }]
+  })
+  return { kind, accessModel: model, peopleAffected: people.size, groups, laterInstances, fingerprint: fingerprintOf(kind, model, groups, laterInstances) }
+}
+
+/** Runs the write and works out its effect from effectiveAccess before and after, in the caller's transaction. */
+function measure<T>(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, write: () => T): { value: T; effect: AccessEffect } {
+  const model = accessModel(db), tools = change.tools && new Set(change.tools), beforeIds = resolvePeople(db, change.people)
+  const before = new Map(beforeIds.map(id => [id, personState(db, id, tools, environment)])), laterBefore = roleLaterLevels(db)
+  const value = write()
+  const effects = new Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>()
+  for (const id of new Set([...beforeIds, ...resolvePeople(db, change.people)])) { const e = personEffect(before.get(id) ?? noPerson, personState(db, id, tools, environment)); if (e) effects.set(id, e) }
+  return { value, effect: effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db)) }
+}
+
+const rollback = Symbol('preview rollback')
+/** `preview(change)`: saves nothing. The write runs in a transaction that is always rolled back. */
+export function previewAccessChange(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, write: () => unknown): AccessEffect {
+  let effect: AccessEffect | undefined
+  try { db.transaction(() => { effect = measure(db, change, environment, write).effect; throw rollback }).immediate() } catch (e) { if (e !== rollback) throw adminChangeError(e) }
+  return effect!
+}
+
+/**
+ * `apply(change, fingerprint)`: runs inside the save transaction, recomputes the effect and refuses unless it is the one previewed.
+ * The fingerprint may be left out only while the access model is `shadow`, so the current screens keep working there.
+ */
+export function applyAccessChange<T>(db: Database.Database, change: AccessChange, fingerprint: string | undefined, environment: NodeJS.ProcessEnv, write: () => T): T {
+  if (!db.inTransaction) throw new ArtiumError('INTERNAL_ERROR', 'An access change must run inside its save transaction.')
+  const { value, effect } = measure(db, change, environment, write)
+  requirePreviewed(effect, fingerprint); afterAccessChange(db, change, effect)
+  return value
+}
+function requirePreviewed(effect: AccessEffect, fingerprint: string | undefined): void {
+  if (fingerprint === undefined && effect.accessModel !== 'shadow') throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
+  if (fingerprint !== undefined && fingerprint !== effect.fingerprint) { const stale = new ArtiumError('ACCESS_PREVIEW_STALE'); stale.accessEffect = effect; throw stale }
+}
+
+/** The one point after every access change is written and before it commits. The trial slice rewrites the old model's copy here for the people in `effect`. */
+function afterAccessChange(_db: Database.Database, _change: AccessChange, _effect: AccessEffect): void {}
+
+export const previewPath = (route: { method: string; path: string }): string => `${route.path}/preview/${route.method.toLowerCase()}`
+export interface AccessSave {
+  readonly previewing: boolean
+  /** Runs the write as this route's access change in one audited transaction. For the preview twin it rolls the write back and answers with the effect. */
+  change<T>(reach: AccessReach, events: AuditEvent | AuditEvent[], write: () => T): T
+  /** The same as `change`, audited as `auditAdminChange` does. */
+  adminChange<T>(reach: AccessReach, action: string, targetId: string, write: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T
+  /** For a route whose write happens in a later request: checks the fingerprint against the effect of `write` without saving it, and returns the fingerprint for `applyAccessChange` in that request. */
+  deferred(reach: AccessReach, write: () => unknown): string | undefined
+}
+export interface AccessRouteContext { app: PluginApp; db: Database.Database; audit: Audit; authorize: (request: FastifyRequest) => string; environment: NodeJS.ProcessEnv }
+export const accessRouteContext = (shell: MountedShell, db: Database.Database, audit: Audit, authorize: (request: FastifyRequest) => string): AccessRouteContext => ({ app: shell.app, db, audit, authorize, environment: shell.services.environment })
+class Previewed { constructor(readonly effect: AccessEffect) {} }
+const fingerprintPattern = /^[A-Za-z0-9_-]{43}$/
+function takeFingerprint(req: FastifyRequest): string | undefined {
+  const body = req.body; if (body === null || typeof body !== 'object' || Array.isArray(body) || !Object.hasOwn(body, 'accessFingerprint')) return undefined
+  const { accessFingerprint, ...rest } = body as Record<string, unknown>; req.body = rest
+  if (typeof accessFingerprint !== 'string' || !fingerprintPattern.test(accessFingerprint)) throw new ArtiumError('INVALID_INPUT', 'accessFingerprint must be the fingerprint a preview returned.')
+  return accessFingerprint
+}
+
+/**
+ * Registers an access-changing admin route and its preview twin, `POST <path>/preview/<method>`, which takes the same input and answers with the effect.
+ * Outside `shadow` the route refuses a request without `accessFingerprint` before the handler runs, and the save refuses a fingerprint that no longer matches.
+ */
+export function onAccessChange<R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string }>(ctx: AccessRouteContext, route: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>): void {
+  const { app, db, audit, authorize, environment } = ctx
+  app.route({ method: route.method, url: route.path, handler: async (req, reply) => {
+    authorize(req); const fingerprint = takeFingerprint(req)
+    if (fingerprint === undefined && accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
+    return handler(req, reply, {
+      previewing: false,
+      change: (reach, events, write) => audit.change(events, () => applyAccessChange(db, { kind, ...reach }, fingerprint, environment, write)).value,
+      adminChange: (reach, action, targetId, write, extra) => auditAdminChange(audit, authorize, req, action, targetId, (actor, now) => applyAccessChange(db, { kind, ...reach }, fingerprint, environment, () => write(actor, now)), extra),
+      deferred: (reach, write) => { requirePreviewed(previewAccessChange(db, { kind, ...reach }, environment, () => { authorize(req); return write() }), fingerprint); return fingerprint },
+    })
+  } })
+  app.route({ method: 'POST', url: previewPath(route), handler: async (req, reply) => {
+    authorize(req); takeFingerprint(req); reply.header('Cache-Control', 'no-store')
+    const preview = (reach: AccessReach, write: () => unknown) => new Previewed(previewAccessChange(db, { kind, ...reach }, environment, write))
+    try {
+      await handler(req, reply, {
+        previewing: true,
+        change: (reach, _events, write) => { throw preview(reach, () => { authorize(req); return write() }) },
+        adminChange: (reach, _action, _targetId, write) => { throw preview(reach, () => write(authorize(req), Date.now())) },
+        deferred: (reach, write) => { throw preview(reach, () => { authorize(req); return write() }) },
+      })
+    } catch (e) { if (e instanceof Previewed) return reply.code(200).send(e.effect); throw e }
+    return reply.code(200).send(previewAccessChange(db, { kind, people: 'nobody' }, environment, () => undefined))
+  } })
+}
+
+/** Old access routes are refused in every state after `shadow`, so nothing changes access outside this contract. */
+export function refuseReplacedAccessRoute(db: Database.Database): void { if (accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_ROUTE_REPLACED') }
+/** The role model's own routes are refused in `shadow`, where the old model decides. */
+export function requireRoleAccessModel(db: Database.Database): AccessModel { const model = accessModel(db); if (model === 'shadow') throw new ArtiumError('ACCESS_MODEL_NOT_STARTED'); return model }
