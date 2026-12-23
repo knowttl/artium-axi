@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -41,6 +41,20 @@ test('custom formats declare normalization policy and save-boundary normalizes o
   const pemProfile = new CredentialProfile({ type: 'object', properties: { value: { type: 'string', contentMediaType: 'application/x-pem-file', pattern: '^-----BEGIN [\\s\\S]*-----END KEY-----$' } } })
   expect(pemProfile.parseInput({ value: ' \r\n-----BEGIN KEY-----\r\nLINE\r\n-----END KEY-----\r\n' }).value.value).toBe('-----BEGIN KEY-----\nLINE\n-----END KEY-----')
   expect(() => new CredentialProfile({ type: 'object', properties: { enabled: { type: 'boolean' } } }).parseInput({ enabled: ' true ' })).toThrow('enabled must be boolean.')
+})
+
+test('an LDAP address with white space, control characters or an @ sign is refused at save but still runs once stored', () => {
+  const schemaFile = join(process.cwd(), 'tools/node_modules/@knowttl/ldap-axi/axi-credential.schema.json'), ldap = loadCredentialProfile('ldap-axi', schemaFile)!
+  const fields = { auth: 'simple', bindDn: 'uid=s', bindPassword: 'CANARY pw', startTls: false }
+  for (const url of ['ldaps://directory.test ', 'ldaps://directory\t.test', 'ldaps://directory\u0001.test', 'ldaps://directory.test\u00a0', 'ldaps://@directory.test']) {
+    expect(() => ldap.parseInput({ ...fields, url })).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: expect.stringMatching(/^url must not contain white space, control characters or an @ sign\./) }))
+    expect(() => ldap.prepare('ldap-axi', { ...fields, url }, undefined, true)).not.toThrow()
+  }
+  expect(ldap.parseInput({ ...fields, url: 'ldaps://directory.test' }).value.url).toBe('ldaps://directory.test')
+  const unpatterned = JSON.parse(readFileSync(schemaFile, 'utf8')); delete unpatterned.properties.url.pattern
+  const caseBlind = new CredentialProfile(unpatterned, 'ldap-axi')
+  expect(() => caseBlind.parseInput({ ...fields, url: 'LDAP://directory.test' })).toThrow('startTls must be true for this URL.')
+  expect(() => caseBlind.parseInput({ ...fields, url: 'LDAPS://directory.test', startTls: true })).toThrow('startTls must be false for this URL.')
 })
 
 test('schema diagnostics report concrete field errors, oneOf/anyOf conflicts, and bounds without leaking secrets', () => {
