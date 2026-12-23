@@ -113,7 +113,7 @@ function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
   }
   function sshHost(userId: string, hostId: string, listed: ReadonlySet<string>): Answer[] {
     const a = effectiveAccess(db, userId, 'ssh-axi', hostId, environment) as SshHostAccess, h = stmt(db, 'SELECT read_only FROM ssh_hosts WHERE id = ?').get(hostId) as { read_only: number }
-    const commandsOpen = !(environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) && h.read_only === 0 && toolAllowsWrites('ssh-axi', settingsOf('ssh-axi'))
+    const commandsOpen = !(environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) && h.read_only === 0
     const out: Answer[] = [{ call: 'ssh-list', detail: 'ordinary', old: listed.has(hostId), new: a.ordinary.list.allowed }]
     for (const sudo of [false, true]) {
       const connect = allowed(() => sshBinding(db, deps.sshHosts, owner(userId), hostId, sudo)), actions = sudo ? a.sudo : a.ordinary, detail = sudo ? 'sudo' : 'ordinary'

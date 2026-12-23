@@ -231,6 +231,7 @@ describe('when the rebuild runs', () => {
     const before = newRecords(), revision = sourceRevision()
     expect(forceShadowRebuild(db)).toBe(true)
     expect([newRecords(), sourceRevision()]).toEqual([before, revision])
+    expect(db.prepare('SELECT COUNT(*) AS n FROM role_access_versions').get()).toEqual({ n: 0 })
     o.hold('lee', 'a')
     expect(personRole('lee')).toBeNull()
     expect(ensureShadowRebuild(db)).toBe(true)

@@ -237,7 +237,9 @@ export function applyRebuildPlan(db: Database.Database, plan: RebuildPlan): void
   }
   for (const { role_id: id } of stmt(db, 'SELECT role_id FROM access_migration_generated_roles ORDER BY role_id').all() as { role_id: string }[]) if (!plan.generated.has(id))
     stmt(db, 'DELETE FROM roles WHERE id = ? AND NOT EXISTS (SELECT 1 FROM user_roles WHERE role_id = ?) AND NOT EXISTS (SELECT 1 FROM role_tools WHERE role_id = ?) AND NOT EXISTS (SELECT 1 FROM role_rules WHERE role_id = ?) AND NOT EXISTS (SELECT 1 FROM invitation_roles WHERE role_id = ?)').run(id, id, id, id, id)
-  for (const [id, position] of plan.rulePositions) stmt(db, 'UPDATE role_rules SET position = ? WHERE id = ? AND position IS NOT ?').run(position, id, position)
+  const moved = [...plan.rulePositions].filter(([id, position]) => (stmt(db, 'SELECT position FROM role_rules WHERE id = ?').get(id) as { position: number | null }).position !== position)
+  for (const [id] of moved) stmt(db, 'UPDATE role_rules SET position = NULL WHERE id = ?').run(id)
+  for (const [id, position] of moved) stmt(db, 'UPDATE role_rules SET position = ? WHERE id = ?').run(position, id)
   writeToolList(db, 'kubernetes-axi', 'allowedSessionKinds', plan.kubernetesSessionKinds, !plan.kubernetesSessionKinds.length)
   writeToolList(db, 'shodan-axi', 'allowedOperations', plan.shodanOperations, !Object.keys(plan.shodanOperations).length)
 }
