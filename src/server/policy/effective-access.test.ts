@@ -1,16 +1,17 @@
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { toolSchema } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolSchema } from '../../shared/api.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
 import { createAdoAdapter } from '../adapters/ado.js'
 import { createAwxAdapter } from '../adapters/awx.js'
 import { createAzAdapter } from '../adapters/az.js'
-import { createGhAdapter, ghWritePolicy } from '../adapters/gh.js'
+import { createGhAdapter } from '../adapters/gh.js'
+import { writePolicies } from '../admin/tools.js'
 import { createKubernetesAdapter } from '../adapters/kubernetes.js'
-import { beyondtrustWritePolicy, checkpointWritePolicy, createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTechnitiumAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter,
-  falconWritePolicy, giteaWritePolicy, haWritePolicy, hybridWritePolicy, mgWritePolicy, technitiumWritePolicy, tenableWritePolicy, unifiWritePolicy, vectraWritePolicy } from '../adapters/standard.js'
-import { createProxmoxAdapter, proxmoxWritePolicy } from '../adapters/proxmox.js'
+import { checkpointWritePolicy, createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTechnitiumAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter,
+  vectraWritePolicy } from '../adapters/standard.js'
+import { createProxmoxAdapter } from '../adapters/proxmox.js'
 import { migrate } from '../store/db.js'
 import { replaceRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type RoleAccess } from '../store/role-access.js'
 import { effectiveAccess, hasTool, rawApiCapabilities, toolWriteCatalogues, type AccessDecider } from './policy.js'
@@ -227,9 +228,15 @@ test('the raw API capability table matches every adapter', async () => {
 })
 
 test('the write catalogues match every adapter write policy', () => {
-  const policies = { 'gitea-axi': giteaWritePolicy, 'unifi-axi': unifiWritePolicy, 'ha-axi': haWritePolicy, 'gh-axi': ghWritePolicy, 'proxmox-axi': proxmoxWritePolicy, 'technitium-axi': technitiumWritePolicy, 'falcon-axi': falconWritePolicy,
-    'beyondtrust-axi': beyondtrustWritePolicy, 'checkpoint-axi': checkpointWritePolicy, 'hybrid-axi': hybridWritePolicy, 'tenable-axi': tenableWritePolicy, 'mg-axi': mgWritePolicy, 'vectra-axi': vectraWritePolicy }
   const sorted = (a: readonly string[] | null | undefined) => [...a ?? []].sort()
+  const withCatalogue = Object.entries(writePolicies).filter(([, p]) => p.read({}).supportedOperations !== null)
   expect(Object.fromEntries(Object.keys(toolWriteCatalogues).map(t => [t, sorted(toolWriteCatalogues[t as keyof typeof toolWriteCatalogues])])))
-    .toEqual(Object.fromEntries(Object.entries(policies).map(([t, p]) => [t, sorted(p.read({}).supportedOperations)])))
+    .toEqual(Object.fromEntries(withCatalogue.map(([t, p]) => [t, sorted(p.read({}).supportedOperations)])))
+  const dynamic = checkpointWritePolicy.read({ writes: { allowWrites: true, operations: ['event.action.release', 'email.release'] } }).supportedOperations
+  expect([dynamic?.includes('event.action.release'), dynamic?.includes('email.release')]).toEqual([true, false])
+})
+
+test('the Shodan writes list accepts every code a write command needs, including OP-040 for alert domain', () => {
+  const parse = (writes: string[]) => nativeSettingsSchemas['shodan-axi'].safeParse({ allowedOperations: { writes } }).success
+  expect([parse(['OP-013', 'OP-019', 'OP-040']), parse(['OP-046'])]).toEqual([true, false])
 })

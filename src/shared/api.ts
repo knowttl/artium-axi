@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { shodanAllowedOperations, shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from './shodan-stream.js'
 import { kubernetesSessionKind, kubernetesSessionPolicy } from './kubernetes.js'
+import { shodanWriteCommands } from './shodan-write.js'
 import { userGrantPolicies, userGrantPolicyNameSchema } from './user-grants.js'
 import { giteaWriteOperations } from './gitea-writes.js'
 import { instanceNameSchema } from './instance.js'
@@ -66,7 +67,9 @@ export const ghWriteOperations = ghInventory.commands.filter(r => r.effect === '
 export const unifiWriteOperations = unifiInventory.writeOperations, proxmoxWriteOperations = proxmoxInventory.writeOperations, technitiumWriteOperations = technitiumInventory.writeOperations, haWriteOperations = haInventory.writeOperations
 const opRegex = /^[a-z][A-Za-z0-9_.-]{0,255}$/
 const shodanCataloguePolicy = { streams: 'sessions', scans: 'scans', writes: 'writes', exports: 'exports' } as const
-const inShodanCatalogues = (list: z.infer<typeof shodanAllowedOperations>) => Object.entries(shodanCataloguePolicy).every(([category, policy]) => (list[category as keyof typeof shodanCataloguePolicy] ?? []).every(op => userGrantPolicies['shodan-axi']![policy]!.operations.some(o => o.id === op)))
+const shodanWriteGrantCodes: ReadonlySet<string> = new Set(Object.values(shodanWriteCommands).flatMap(c => c.grants))
+const inShodanCatalogues = (list: z.infer<typeof shodanAllowedOperations>) => Object.entries(shodanCataloguePolicy).every(([category, policy]) => (list[category as keyof typeof shodanCataloguePolicy] ?? []).every(op =>
+  userGrantPolicies['shodan-axi']![policy]!.operations.some(o => o.id === op) || (category === 'writes' && shodanWriteGrantCodes.has(op))))
 export const nativeSettingsSchemas = {
   'ssh-axi': obj({ allowWrites: bool().optional() }), 'gitea-axi': writesSchema(giteaWriteOperations as [string, ...string[]]), 'kubernetes-axi': obj({ allowWrites: bool().optional(), collectionDelete: bool().optional(), acquireCredential: bool().optional(), sessions: kubernetesSessionPolicy.optional(), allowedSessionKinds: uniqueArr(kubernetesSessionKind).optional() }),
   'unifi-axi': writesSchema(unifiWriteOperations as [string, ...string[]]), 'gh-axi': writesSchema(ghWriteOperations as [string, ...string[]]), 'ha-axi': writesSchema(haWriteOperations as [string, ...string[]]),
