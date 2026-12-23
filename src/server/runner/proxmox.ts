@@ -7,7 +7,7 @@ import { proxmoxProfile } from '../adapters/proxmox.js'
 import type { PreparedCall } from '../adapters/types.js'
 import { toolFailure, toolFailureCode } from '../health/diagnostic.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { checkToolPolicy } from '../policy/policy.js'
+import { checkToolPolicy, effectiveAccess, roleModelDecides } from '../policy/policy.js'
 import type { ProtectedResults, ResultScope } from '../protected-results.js'
 import { stmt } from '../store/db.js'
 import type { CredentialReference } from '../store/credential-store.js'
@@ -62,7 +62,9 @@ export class ProxmoxAccess {
   valid(owner: ResultScope): boolean {
     try {
       if (this.closed || !owner.familyId || !owner.trustRevision) return false
-      checkToolPolicy(this.db, owner.userId, 'proxmox-axi', owner.credential.id)
+      // The role model's one decider answers the re-check too, so an instance turned off or a person disabled stops the stream even when no revision changed.
+      if (roleModelDecides(this.db)) { if ((effectiveAccess(this.db, owner.userId, 'proxmox-axi', owner.credential.id)?.level ?? 'none') === 'none') return false }
+      else checkToolPolicy(this.db, owner.userId, 'proxmox-axi', owner.credential.id)
       if (!stmt(this.db, 'SELECT 1 FROM session_families f JOIN users u ON u.id=f.user_id WHERE f.id=? AND f.user_id=? AND f.revoked_at IS NULL AND f.expires_at>? AND u.disabled=0').get(owner.familyId, owner.userId, Date.now())) return false
       const cur = stmt(this.db, "SELECT id,revision FROM credentials WHERE tool='proxmox-axi' AND id=?").get(owner.credential.id) as { id: string; revision: number } | undefined
       return cur?.id === owner.credential.id && cur.revision === owner.credential.revision && proxmoxTrust(this.db, owner.credential) === owner.trustRevision

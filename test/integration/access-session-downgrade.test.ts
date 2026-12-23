@@ -65,6 +65,9 @@ const toolOff = (tool: InstanceTool | 'ssh-axi'): Change => ({ name: 'the tool i
 // Saving an instance also raises its revision, which ends the open sessions bound to it for good, so this change is not in the given-back tests.
 const saveEnabled = (tool: InstanceTool, enabled: boolean) => { const [c] = store.listInstances(tool); store.setInstanceFlags(tool, c!.name, { enabled }, c!.id, c!.revision, user, Date.now()) }
 const instanceOff = (tool: InstanceTool): Change => ({ name: 'the instance is turned off', lower: () => saveEnabled(tool, false), giveBack: () => saveEnabled(tool, true) })
+// Only the flag changes here, with no revision change, so the re-check itself must see the instance is off or locked.
+const instanceFlagOff = (tool: InstanceTool): Change => ({ name: 'the instance is turned off without a revision change', lower: () => set('credentials', 'enabled', instanceId(tool), 0), giveBack: () => set('credentials', 'enabled', instanceId(tool), 1) })
+const lock = (tool: InstanceTool): Change => ({ name: 'the instance is locked', lower: () => set('credentials', 'read_only', instanceId(tool), 1), giveBack: () => set('credentials', 'read_only', instanceId(tool), 0) })
 const lowered = (tool: InstanceTool, to: InstanceLevel | 'none', name: string): Change => ({ name, lower: () => level(tool, to), giveBack: () => level(tool, 'write') })
 const readOnlyRole = (tool: InstanceTool) => lowered(tool, 'read', 'the role is lowered to Read only')
 const noAccess = (tool: InstanceTool) => lowered(tool, 'none', 'the role no longer gives the instance')
@@ -77,7 +80,6 @@ describe('Proxmox streams', () => {
   const tool = 'proxmox-axi', prefix = '/v1/tools/proxmox-axi/streams', operation = 'OP-POST-04add518d5'
   const readArgs = ['transfer', 'get', '/nodes/{node}/rrd', '--api-node', 'synthetic']
   const writeArgs = ['duplex', 'create', '/nodes/{node}/termproxy', '--api-node', 'synthetic', '--confirm', `00000000-0000-4000-8000-000000000000.${'a'.repeat(64)}`]
-  const lock: Change = { name: 'the instance is locked', lower: () => set('credentials', 'read_only', instanceId(tool), 1), giveBack: () => set('credentials', 'read_only', instanceId(tool), 0) }
   beforeEach(async () => {
     configure(tool, { origin: 'https://127.0.0.1:1', auth: 'api-token', tokenId: 'synthetic@pve!stream', token: 'CANARY-proxmox-token' }, { hostWrites: { allowWrites: true, operations: [operation] } })
     level(tool, 'write'); await startApp({ adapters: [createProxmoxAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))] })
@@ -87,8 +89,8 @@ describe('Proxmox streams', () => {
   const close = (id: string) => call('DELETE', `${prefix}/${id}`)
 
   test.each([
-    ...[otherRole('instance'), noAccess(tool), toolOff(tool), instanceOff(tool)].map(change => ({ effect: 'read', args: readArgs, change })),
-    ...[otherRole('instance'), readOnlyRole(tool), lock, toolOff(tool)].map(change => ({ effect: 'write', args: writeArgs, change })),
+    ...[otherRole('instance'), noAccess(tool), toolOff(tool), instanceOff(tool), instanceFlagOff(tool)].map(change => ({ effect: 'read', args: readArgs, change })),
+    ...[otherRole('instance'), readOnlyRole(tool), lock(tool), toolOff(tool)].map(change => ({ effect: 'write', args: writeArgs, change })),
   ])('an open $effect stream is stopped at its next re-check once $change.name', async ({ args, change }) => {
     const id = await open(args)
     change.lower(); await eventually(() => expect(leases()).toEqual([])); change.giveBack()
@@ -97,7 +99,7 @@ describe('Proxmox streams', () => {
 
   test('an open write stream stays open when the access is given back before the next re-check', async () => {
     const id = await open(writeArgs)
-    flicker([otherRole('instance'), readOnlyRole(tool), noAccess(tool), lock, toolOff(tool)]); await threeRechecks()
+    flicker([otherRole('instance'), readOnlyRole(tool), noAccess(tool), lock(tool), toolOff(tool), instanceFlagOff(tool)]); await threeRechecks()
     expect((await close(id)).statusCode).toBe(204)
   })
 
@@ -126,7 +128,7 @@ describe('Kubernetes sessions', () => {
 
   test.each([
     ...[otherRole('instance'), noAccess(tool), toolOff(tool), instanceOff(tool)].map(change => ({ kind: 'logs' as const, change })),
-    ...[otherRole('instance'), readOnlyRole(tool), toolOff(tool)].map(change => ({ kind: 'exec' as const, change })),
+    ...[otherRole('instance'), readOnlyRole(tool), lock(tool), toolOff(tool)].map(change => ({ kind: 'exec' as const, change })),
   ])('an open $kind session is stopped at its next re-check once $change.name', async ({ kind, change }) => {
     const id = await open(kind); expect(ended()).toEqual([])
     change.lower(); await eventually(() => expect(ended()).toEqual([{ outcome: 'interrupted' }])); change.giveBack()
@@ -135,7 +137,7 @@ describe('Kubernetes sessions', () => {
 
   test('an open exec session keeps running when the access is given back before the next re-check', async () => {
     const id = await open('exec')
-    flicker([otherRole('instance'), readOnlyRole(tool), noAccess(tool), toolOff(tool)]); await threeRechecks()
+    flicker([otherRole('instance'), readOnlyRole(tool), noAccess(tool), lock(tool), toolOff(tool)]); await threeRechecks()
     expect((await show(id)).json()).toMatchObject({ state: 'running' })
   })
 
