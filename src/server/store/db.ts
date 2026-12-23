@@ -9,7 +9,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { Audit } from '../audit/audit.js'
 import { serverDefaults } from '../config.js'
 import type { KeyVaultSecrets } from '../key-vault.js'
-import { ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
+import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
 
 export type ToolName = z.infer<typeof toolSchema>
@@ -152,7 +152,7 @@ function baselineSchemaEntries(): SchemaEntry[] {
 function currentSchemaEntries(): SchemaEntry[] {
   if (cachedCurrentSchema) return cachedCurrentSchema
   const mem = new Database(':memory:')
-  try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); mem.exec(ACCESS_MODEL_SQL); return (cachedCurrentSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
+  try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); mem.exec(ACCESS_MODEL_SQL); mem.exec(ACCESS_MIGRATION_SQL); return (cachedCurrentSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
 }
 function applyAccessModel(db: Database.Database): void {
   if (stmt(db, 'SELECT 1 FROM identities GROUP BY user_id HAVING COUNT(*) > 1 LIMIT 1').get()) throw new ArtiumError('STORE_SCHEMA_INVALID', 'A person has two linked SSO identities, which the role-based access model cannot carry over.', 'Keep one linked identity per person with the earlier image, then start this image again.')
@@ -252,6 +252,7 @@ export function migrate(db: Database.Database, directory?: string): number[] {
           if (!applied.has(42)) { db.exec(PERF_INDEXES_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (42)').run(); upgraded.push(42) }
         }
         if (!applied.has(ACCESS_MODEL_VERSION)) { applyAccessModel(db); upgraded.push(ACCESS_MODEL_VERSION) }
+        if (!applied.has(ACCESS_MIGRATION_VERSION)) { db.exec(ACCESS_MIGRATION_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_MIGRATION_VERSION); upgraded.push(ACCESS_MIGRATION_VERSION) }
       } else {
         const files = loadDirMigrations(directory), supported = new Set(files.map(m => m.version))
         if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')

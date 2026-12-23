@@ -38,7 +38,7 @@ const oldAnswers = () => ['admin', 'local', 'sso', 'sso-2'].flatMap(u => ['lab',
 
 test('upgrading a database with data adds the access model without changing old rows or old answers', () => {
   const before = snapshot(), answers = oldAnswers()
-  expect(migrate(db)).toEqual([43])
+  expect(migrate(db)).toEqual([43, 44])
   expect(snapshot()).toEqual(before)
   expect(oldAnswers()).toEqual(answers)
   expect(db.prepare('SELECT id, role_id, role_rule_id FROM users ORDER BY id').all()).toEqual(['admin', 'local', 'sso', 'sso-2'].map(id => ({ id, role_id: null, role_rule_id: null })))
@@ -59,7 +59,7 @@ test('an upgraded database has exactly the schema of a new one', () => {
     migrate(fresh)
     const schema = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
     expect(schema(db)).toEqual(schema(fresh))
-    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 43 })
+    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 44 })
   } finally { fresh.close() }
 })
 

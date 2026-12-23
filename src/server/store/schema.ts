@@ -16,7 +16,8 @@ export const BASELINE_SCHEMA = [
 ].join('\n')
 
 export const ACCESS_MODEL_VERSION = 43
-export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION] as const
+export const ACCESS_MIGRATION_VERSION = 44
+export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION] as const
 export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
@@ -40,4 +41,24 @@ CREATE TRIGGER role_instance_levels_tool_update BEFORE UPDATE OF tool, credentia
 CREATE TRIGGER credentials_tool_levels BEFORE UPDATE OF tool ON credentials WHEN NEW.tool IS NOT OLD.tool AND EXISTS (SELECT 1 FROM role_instance_levels WHERE credential_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'INSTANCE_TOOL_MISMATCH'); END;`,
   `UPDATE role_rules SET position = (SELECT COUNT(*) FROM role_rules AS earlier WHERE earlier.provider_id = role_rules.provider_id AND earlier.rowid <= role_rules.rowid);
 INSERT INTO access_settings (id) VALUES (1);`,
+].join('\n')
+
+// Every write to an old access record or a migration decision bumps source_revision, so the shadow rebuild knows its output is stale.
+const sourceTriggers: [table: string, events: string[]][] = [
+  ['users', ['INSERT', 'DELETE', 'UPDATE OF disabled, archived_at']], ['roles', ['INSERT', 'DELETE', 'UPDATE OF name']], ['user_roles', ['INSERT', 'DELETE', 'UPDATE']],
+  ['role_tools', ['INSERT', 'DELETE', 'UPDATE']], ['role_tool_instances', ['INSERT', 'DELETE', 'UPDATE']], ['role_rules', ['INSERT', 'DELETE', 'UPDATE OF provider_id, role_id']],
+  ['invitations', ['INSERT', 'DELETE', 'UPDATE OF claimed_at, revoked_at']], ['invitation_roles', ['INSERT', 'DELETE', 'UPDATE']], ['credentials', ['INSERT', 'DELETE', 'UPDATE OF read_only, tool']],
+  ['tools', ['UPDATE OF native_settings, raw_api_mode, raw_api_routes']], ['ssh_hosts', ['INSERT', 'DELETE']], ['ssh_grants', ['INSERT', 'DELETE', 'UPDATE']], ['access_migration_decisions', ['INSERT', 'DELETE', 'UPDATE']],
+]
+export const ACCESS_MIGRATION_SQL = [
+  `CREATE TABLE access_migration_decisions ( tool TEXT NOT NULL CHECK (tool IN ('kubernetes-axi', 'shodan-axi')), operation TEXT NOT NULL CHECK (length(operation) BETWEEN 1 AND 64), choice TEXT NOT NULL CHECK (choice IN ('off', 'on')), decided_by TEXT REFERENCES users(id), decided_at INTEGER NOT NULL, PRIMARY KEY (tool, operation) );
+CREATE TABLE access_migration_generated_roles ( role_id TEXT PRIMARY KEY REFERENCES roles(id) ON DELETE CASCADE );
+CREATE TABLE access_migration_state ( id INTEGER PRIMARY KEY CHECK (id = 1), source_revision INTEGER NOT NULL DEFAULT 1 CHECK (source_revision > 0), rebuilt_revision INTEGER NOT NULL DEFAULT 0 CHECK (rebuilt_revision >= 0) );
+INSERT INTO access_migration_state (id) VALUES (1);`,
+  `CREATE TRIGGER access_migration_role_delete BEFORE DELETE ON roles WHEN (SELECT access_model FROM access_settings WHERE id = 1) = 'shadow' BEGIN UPDATE users SET role_id = NULL, role_rule_id = NULL WHERE role_id = OLD.id; UPDATE invitations SET role_id = NULL WHERE role_id = OLD.id; END;
+CREATE TRIGGER access_migration_rule_delete BEFORE DELETE ON role_rules WHEN (SELECT access_model FROM access_settings WHERE id = 1) = 'shadow' BEGIN UPDATE users SET role_rule_id = NULL WHERE role_rule_id = OLD.id; END;
+CREATE TRIGGER access_migration_rule_role BEFORE UPDATE OF role_id ON role_rules WHEN NEW.role_id IS NOT OLD.role_id AND (SELECT access_model FROM access_settings WHERE id = 1) = 'shadow' BEGIN UPDATE users SET role_rule_id = NULL WHERE role_rule_id = OLD.id; END;
+DROP TRIGGER role_rules_role_users;
+CREATE TRIGGER role_rules_role_users BEFORE UPDATE OF role_id ON role_rules WHEN NEW.role_id IS NOT OLD.role_id AND (SELECT access_model FROM access_settings WHERE id = 1) != 'shadow' AND EXISTS (SELECT 1 FROM users WHERE role_rule_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'ROLE_RULE_MISMATCH'); END;`,
+  sourceTriggers.flatMap(([table, events]) => events.map(event => `CREATE TRIGGER access_migration_source_${table}_${event.split(' ')[0]!.toLowerCase()} AFTER ${event} ON ${table} BEGIN UPDATE access_migration_state SET source_revision = source_revision + 1 WHERE id = 1; END;`)).join('\n'),
 ].join('\n')
