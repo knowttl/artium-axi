@@ -4,7 +4,8 @@ import { toolSchema } from '../../shared/api.js'
 import { instanceGranted, rawApiGranted } from '../policy/policy.js'
 import { migrate, validateSchema } from './db.js'
 import { accessBackupDirectory, accessModel, readAccessSettings, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole, type RoleAccess } from './role-access.js'
-import { BASELINE_SCHEMA } from './schema.js'
+import { recordAccessMismatch, readAccessMismatches } from './access-mismatches.js'
+import { ACCESS_MODEL_SQL, BASELINE_SCHEMA } from './schema.js'
 
 const oldTables = ['users', 'roles', 'role_rules', 'user_roles', 'role_tools', 'role_tool_instances', 'invitations', 'invitation_roles', 'identities', 'credentials', 'ssh_hosts', 'ssh_grants', 'tools', 'delegation_settings']
 const newColumns: Record<string, string[]> = { users: ['role_id', 'role_rule_id'], roles: ['description', 'needs_review'], role_rules: ['position'], invitations: ['role_id', 'role_names'] }
@@ -38,7 +39,7 @@ const oldAnswers = () => ['admin', 'local', 'sso', 'sso-2'].flatMap(u => ['lab',
 
 test('upgrading a database with data adds the access model without changing old rows or old answers', () => {
   const before = snapshot(), answers = oldAnswers()
-  expect(migrate(db)).toEqual([43, 44])
+  expect(migrate(db)).toEqual([43, 44, 45])
   expect(snapshot()).toEqual(before)
   expect(oldAnswers()).toEqual(answers)
   expect(db.prepare('SELECT id, role_id, role_rule_id FROM users ORDER BY id').all()).toEqual(['admin', 'local', 'sso', 'sso-2'].map(id => ({ id, role_id: null, role_rule_id: null })))
@@ -59,8 +60,21 @@ test('an upgraded database has exactly the schema of a new one', () => {
     migrate(fresh)
     const schema = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
     expect(schema(db)).toEqual(schema(fresh))
-    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 44 })
+    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 45 })
   } finally { fresh.close() }
+})
+
+test('a database already at version 43 upgrades to the mismatch table and keeps its access model rows', () => {
+  db.exec(ACCESS_MODEL_SQL); db.exec('INSERT INTO migrations (version) VALUES (43)')
+  db.prepare("UPDATE access_settings SET access_model = 'trial'").run(); setPersonRole(db, 'local', { roleId: 'writer', ruleId: null })
+  expect(() => validateSchema(db)).not.toThrow()
+  expect(() => db.prepare('SELECT 1 FROM access_mismatches').get()).toThrow(/no such table/)
+  expect(migrate(db)).toEqual([44, 45])
+  expect(() => validateSchema(db)).not.toThrow()
+  expect(accessModel(db)).toBe('trial'); expect(readPersonRole(db, 'local')).toMatchObject({ roleId: 'writer' })
+  recordAccessMismatch(db, { userId: 'local', tool: 'gitea-axi', targetId: 'lab', kind: 'instance', oldAnswer: 'allowed', newAnswer: 'denied' }, 5)
+  expect(readAccessMismatches(db)).toMatchObject([{ userId: 'local', targetId: 'lab', count: 1, firstSeenAt: 5 }])
+  expect(migrate(db)).toEqual([])
 })
 
 test('the upgrade refuses a database where a person has two linked identities, and changes nothing', () => {

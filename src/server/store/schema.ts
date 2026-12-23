@@ -17,7 +17,8 @@ export const BASELINE_SCHEMA = [
 
 export const ACCESS_MODEL_VERSION = 43
 export const ACCESS_MIGRATION_VERSION = 44
-export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION] as const
+export const ACCESS_MISMATCHES_VERSION = 45
+export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION] as const
 export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
@@ -41,8 +42,6 @@ CREATE TRIGGER role_instance_levels_tool_update BEFORE UPDATE OF tool, credentia
 CREATE TRIGGER credentials_tool_levels BEFORE UPDATE OF tool ON credentials WHEN NEW.tool IS NOT OLD.tool AND EXISTS (SELECT 1 FROM role_instance_levels WHERE credential_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'INSTANCE_TOOL_MISMATCH'); END;`,
   `UPDATE role_rules SET position = (SELECT COUNT(*) FROM role_rules AS earlier WHERE earlier.provider_id = role_rules.provider_id AND earlier.rowid <= role_rules.rowid);
 INSERT INTO access_settings (id) VALUES (1);`,
-  `CREATE TABLE access_mismatches ( user_id TEXT NOT NULL, tool TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 200), old_answer TEXT NOT NULL, new_answer TEXT NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1 CHECK (count > 0), PRIMARY KEY (user_id, tool, target_id, kind, old_answer, new_answer) );
-CREATE INDEX access_mismatches_last_seen ON access_mismatches(last_seen_at);`,
 ].join('\n')
 
 // In shadow, every write to an old access record or a migration decision bumps source_revision, so the shadow rebuild knows its output is stale.
@@ -75,3 +74,5 @@ CREATE TRIGGER role_rules_role_users BEFORE UPDATE OF role_id ON role_rules WHEN
   sourceTriggers.flatMap(([table, events]) => events.map(event => `CREATE TRIGGER access_migration_source_${table}_${event.split(' ')[0]!.toLowerCase()} AFTER ${event} ON ${table} WHEN ${inShadow} BEGIN ${bumpSource} END;`)).join('\n'),
   `CREATE TRIGGER access_migration_source_shadow AFTER UPDATE OF access_model ON access_settings WHEN NEW.access_model = 'shadow' AND OLD.access_model != 'shadow' BEGIN ${bumpSource} END;`,
 ].join('\n')
+export const ACCESS_MISMATCHES_SQL = `CREATE TABLE access_mismatches ( user_id TEXT NOT NULL, tool TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 200), old_answer TEXT NOT NULL, new_answer TEXT NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1 CHECK (count > 0), PRIMARY KEY (user_id, tool, target_id, kind, old_answer, new_answer) );
+CREATE INDEX access_mismatches_last_seen ON access_mismatches(last_seen_at);`
