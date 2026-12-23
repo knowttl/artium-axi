@@ -428,6 +428,10 @@ export function namedWritesAllowed(tool: InstanceTool, settings: Record<string, 
   if (tool === 'shodan-axi') { const ops = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations); return !!(ops?.scans?.length || ops?.writes?.length || ops?.exports?.length) }
   return (toolWriteAllowList(tool, settings) ?? ['*']).some(op => namedWriteAllowed(tool, op, settings))
 }
+/** What Read/write can change on an unlocked instance of the tool today: named changes, open writes and Raw API changes. `instanceAccess` caps each role level with it. */
+export interface WriteReach { named: boolean; open: readonly string[]; rawWrites: boolean }
+export const writeReach = (tool: InstanceTool, settings: Record<string, unknown>, rawMode: string, rawRoutes: string | null): WriteReach =>
+  ({ named: namedWritesAllowed(tool, settings), open: openWriteCommands[tool] ?? [], rawWrites: rawApiLimit(tool, rawMode, rawRoutes) === 'write' })
 function rawApiLimit(tool: InstanceTool, mode: string, storedRoutes: string | null): AccessLevel {
   const capability = rawApiCapabilities[tool]; if (!capability || mode === 'off') return 'none'
   if (mode !== 'read-writes' || !capability.writes) return 'read'
@@ -470,10 +474,10 @@ function instanceAccess(db: Database.Database, userId: string, tool: InstanceToo
   if (!r) return undefined
   const settings = parseSettings(r.native_settings), roleLevel: AccessLevel = r.level ?? 'none', roleDecider = r.role_id === null ? 'no-role' : 'role'
   const off: Cap[] = [['person-disabled', (r.disabled === 1 || r.archived_at !== null) && 'none'], ['tool-off', r.tool_enabled !== 1 && 'none'], ['instance-off', r.enabled !== 1 && 'none'], ['instance-lock', r.read_only === 1 && 'read']]
-  const named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !changesAllowed(tool, settings) && 'read']])
+  const reach = writeReach(tool, settings, r.raw_api_mode, r.raw_api_routes), named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !(reach.named || reach.open.length) && 'read']])
   const rawLimit = rawApiLimit(tool, r.raw_api_mode, r.raw_api_routes), rawDecision = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
   const rawApi: AccessAnswer = rawLimit === 'none' && rawDecision.decidedBy === roleDecider ? { level: 'none', decidedBy: 'tool-limit' } : rawDecision
-  const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, namedChanges: named.level === 'write' && namedWritesAllowed(tool, settings), roleLevel, rawApi }
+  const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, namedChanges: named.level === 'write' && reach.named, roleLevel, rawApi }
   if (tool === 'kubernetes-axi') access.kubernetesSessions = (listOrEmpty(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds, settings.allowedSessionKinds) ?? [])
     .filter(k => named.level === 'write' || (named.level === 'read' && kubernetesReadKinds.includes(k)))
   if (tool === 'shodan-axi') {

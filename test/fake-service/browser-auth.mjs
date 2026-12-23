@@ -19,6 +19,7 @@ import { createMgAdapter } from '../../dist/src/server/adapters/mg.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
 import { loadCredentialProfile } from '../../dist/src/server/adapters/credential-profile.js'
 import { createTestCertificates } from './certificates.ts'
+import { replaceRoleAccess, setPersonRole } from '../../dist/src/server/store/role-access.js'
 
 const directory = mkdtempSync(join(tmpdir(), 'artium-browser-'))
 createTestCertificates(directory, ['localhost'], 1)
@@ -60,6 +61,22 @@ if (process.env.ARTIUM_BROWSER_ACCESS_FIXTURE === '1') {
   setPersonRole(db, 'synthetic-development-user', { roleId: 'responder', ruleId: null })
   db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
 }
+// The role editor journeys run in the access trial, where the role page is the live editor (proposal section 7.3).
+const roleEditor = process.env.ARTIUM_BROWSER_FIXTURE === 'role-editor'
+if (roleEditor) {
+  const repo = name => store.createInstance('gh-axi', { name, description: `Synthetic ${name} repositories` }, { origin: 'https://github.com', auth: 'token', token: `CANARY-github-${name}` }, 'synthetic-development-user', 1000).id
+  const ids = { production: repo('production'), lab: repo('lab'), 'eu-prod': repo('eu-prod') }
+  db.exec(`UPDATE credentials SET read_only = 0; UPDATE tools SET enabled = 1; UPDATE tools SET native_settings = '{"writes":{"allowWrites":true,"operations":["issue comment"]}}' WHERE name = 'gh-axi';
+    INSERT INTO roles (id, name) VALUES ('soc-analyst', 'SOC Analyst'), ('night-shift', 'Night Shift');
+    INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0), ('ssh-sudo-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
+    INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('bastion-01', '192.0.2.10', 22, '[]', '[]', 1, 0), ('build-02', '192.0.2.11', 22, '[]', '[]', 1, 1);
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic', 'ssh-key', 0), ('bastion-01', 'synthetic-root', 'ssh-sudo-key', 1), ('build-02', 'synthetic', 'ssh-key', 0)`)
+  for (const [id, displayName] of [['maya', 'Maya Okafor'], ['tessa', 'Tessa Brandt'], ['lee', 'Lee Tanaka'], ['noor', 'Noor Haddad']])
+    db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(id, id, displayName)
+  replaceRoleAccess(db, 'soc-analyst', { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: Object.fromEntries(Object.values(ids).map(id => [id, 'read'])) } }, sshHosts: {} }, null, Date.now())
+  for (const id of ['maya', 'tessa', 'lee']) setPersonRole(db, id, { roleId: 'soc-analyst', ruleId: null })
+  db.exec("UPDATE access_settings SET access_model = 'trial'")
+}
 const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
   credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' } })
 const realNow = Date.now.bind(Date)
@@ -95,6 +112,15 @@ server.post('/test/trust-ca', async () => {
   setDefaultCACertificates([...getCACertificates('default'), readFileSync(join(directory, 'ca.crt'), 'utf8')])
   return { trusted: true }
 })
+// Stands for another administrator changing the role's people while a review is open.
+if (roleEditor) server.post('/test/role-member', async request => { setPersonRole(db, request.body.userId, request.body.roleId ? { roleId: request.body.roleId, ruleId: null } : null); return { ok: true } })
+// Each journey sets the role access and the access model it starts from, so it passes on its own.
+if (roleEditor) server.post('/test/role-access', async request => {
+  const { roleId, tools = {}, sshHosts = {} } = request.body, byName = (tool, levels) => Object.fromEntries(Object.entries(levels).map(([name, level]) => [store.findInstance(tool, name).id, level]))
+  replaceRoleAccess(db, roleId, { tools: Object.fromEntries(Object.entries(tools).map(([tool, t]) => [tool, { laterLevel: 'none', rawApi: false, ...t, instances: byName(tool, t.instances ?? {}) }])), sshHosts }, null, Date.now())
+  return { ok: true }
+})
+if (roleEditor) server.post('/test/access-model', async request => { db.prepare('UPDATE access_settings SET access_model = ?').run(request.body.model); return { ok: true } })
 const address = new URL(await server.listen({ host: '127.0.0.1', port: 0 }))
 const proxy = createServer({ key: readFileSync(join(directory, 'server.key')),
   cert: readFileSync(join(directory, 'server.crt'), 'utf8') + readFileSync(join(directory, 'ca.crt'), 'utf8') }, (request, response) => {

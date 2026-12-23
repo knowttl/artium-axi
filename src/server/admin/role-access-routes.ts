@@ -4,7 +4,7 @@ import { adminRoleAccessRoutes, adminUserParamsSchema } from '../../shared/api.j
 import { ArtiumError } from '../../shared/errors.js'
 import { ensureShadowRebuild } from '../access-migration/rebuild.js'
 import { diffSettings, type SettingChange } from '../audit/settings-diff.js'
-import { accessModel, clearPersonRoles, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole } from '../store/role-access.js'
+import { accessModel, clearPersonRoles, readPersonRole, readRoleAccess, readRoleAccessVersions, replaceRoleAccess, setPersonRole } from '../store/role-access.js'
 import { onAccessChange, requireRoleAccessModel, roleTargets, type AccessReach, type AccessRouteContext, type RoleTarget } from './access-changes.js'
 import { parseBody, requireExpectedRevision, stmt } from './forms.js'
 
@@ -105,9 +105,7 @@ export function registerRoleAccessAdmin(ctx: AccessRouteContext): void {
 
   app.route({ method: adminRoleAccessRoutes.history.method, url: adminRoleAccessRoutes.history.path, handler: async req => {
     authorize(req); requireRoleAccessModel(db); const id = idOf(req.params), { beforeRevision, limit } = parseBody(adminRoleAccessRoutes.history.input, req.query); readRole(db, id)
-    const rows = stmt(db, 'SELECT revision, actor, saved_at AS savedAt, access FROM role_access_versions WHERE role_id = ? AND revision < ? ORDER BY revision DESC LIMIT ?').all(id, beforeRevision ?? Number.MAX_SAFE_INTEGER, limit + 1) as { revision: number; actor: string | null; savedAt: number; access: string }[]
-    const page = rows.slice(0, limit)
-    return adminRoleAccessRoutes.history.response.parse({ versions: page.map(r => ({ ...r, access: JSON.parse(r.access) })), nextBeforeRevision: rows.length > limit ? page.at(-1)!.revision : null })
+    return adminRoleAccessRoutes.history.response.parse(readRoleAccessVersions(db, id, beforeRevision, limit))
   } })
 
   app.route({ method: adminRoleAccessRoutes.effectiveAccess.method, url: adminRoleAccessRoutes.effectiveAccess.path, handler: async req => {

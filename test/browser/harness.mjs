@@ -6,8 +6,8 @@ import { createInterface } from 'node:readline'
 import { after, before } from 'node:test'
 import { assertEgressIsolated } from '../fixtures/egress-isolation.ts'
 
-export function useAdminBrowser(name) {
-  const environment = { ...process.env, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
+export function useAdminBrowser(name, fixture = '') {
+  const environment = { ...process.env, ARTIUM_BROWSER_FIXTURE: fixture, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
   let server
   let base = ''
   let debugPort
@@ -44,7 +44,7 @@ export function useAdminBrowser(name) {
     await new Promise((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
     environment.CHROME_DEVTOOLS_AXI_CHROME_ARGS += ` --remote-debugging-port=${debugPort}`
 
-    server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    server = spawn(process.execPath, ['test/fake-service/browser-auth.mjs'], { stdio: ['ignore', 'pipe', 'inherit'], env: environment })
     const lines = createInterface({ input: server.stdout })
     try {
       const [line] = await once(lines, 'line', { signal: AbortSignal.timeout(15_000) })
