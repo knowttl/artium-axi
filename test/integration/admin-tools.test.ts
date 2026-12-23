@@ -246,3 +246,13 @@ test('saving replacement Azure credentials evicts cached tokens', async () => {
   const ref = store.findInstance('az-axi', 'default')!
   expect(store.readCredential(ref)).toMatchObject({ clientSecret: 'CANARY-azure-rotated' })
 })
+
+test.each([
+  ['kubernetes-axi', { allowedSessionKinds: ['shell'] }],
+  ['shodan-axi', { allowedOperations: { streams: ['OP-999'] } }],
+  ['shodan-axi', { allowedOperations: { scans: ['OP-046'] } }],
+  ['shodan-axi', { allowedOperations: { writes: ['OP-009'] } }],
+  ['shodan-axi', { allowedOperations: { exports: ['OP-013'] } }],
+])('%s rejects an unknown or wrong-category code in its Safety limits list %j', async (tool, nativeSettings) => {
+  await failure(await request('PATCH', `/${tool}`, { nativeSettings, expectedRevision: 1 }), 'INVALID_INPUT')
+})
