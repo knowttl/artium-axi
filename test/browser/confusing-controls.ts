@@ -172,6 +172,7 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     check(!await fieldError(), 'Validation message stays after fixing the field');
     await page.eval(() => { document.querySelector('form[action$="/write-access"] input[name=expectedRevision]').value = '999'; });
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    // This fixture runs in shadow, where the old model decides, so the save confirms as it did before previews and the conflict comes from the save.
     await page.wait('#confirmation[open]');
     await page.click('#confirmation [data-confirm-button]');
     await page.wait('form[action$="/write-access"] [data-sheet-message]:not(:empty)');

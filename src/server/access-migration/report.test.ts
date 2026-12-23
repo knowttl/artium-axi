@@ -135,7 +135,7 @@ describe('the comparison report on seeded data', () => {
   test('turning an operation on by name is a chosen gain, never a gain, and changes the fingerprint', () => {
     seedMixed()
     const before = report()
-    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1)
+    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1, 'exec')
     const after = report()
     expect(gainsOf(after)).toEqual([])
     expect(find(after, { subject: 'maya', call: 'kubernetes-session', detail: 'exec', scenario: 'now' })).toEqual([])
@@ -156,7 +156,7 @@ describe('the comparison report on seeded data', () => {
   })
 
   test('neither the rebuild nor the report changes the tools table, so an open Shodan session keeps its binding', () => {
-    seedMixed(); setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1); setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1)
+    seedMixed(); setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1, 'streams:OP-046'); setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1, 'exec')
     db.prepare("INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family', 'maya', 1, ?)").run(Date.now() + 3_600_000)
     const credential = { id: 's1', tool: 'shodan-axi' as const, revision: (db.prepare("SELECT revision FROM credentials WHERE id = 's1'").get() as { revision: number }).revision }
     const state = () => [shodanBinding(db, { user: 'maya', family: 'family' }, credential, 'OP-046').hash, db.prepare('SELECT name, native_settings, revision FROM tools ORDER BY name').all()]
@@ -257,8 +257,8 @@ describe('property', () => {
     }
     o.kubernetesSessions(k8s); o.shodanGrants(grants)
     for (let i = 0; i < Math.floor(next() * 3); i++) o.invitation(`inv${i}`, [...new Set(some(roles, 0.5))], pick(['pending', 'expired', 'claimed', 'revoked'] as const))
-    for (const kind of some(kubernetesSessionKind.options, 0.15)) setOperationDecision(db, 'kubernetes-axi', kind, pick(['on', 'off'] as const), 'admin', 1)
-    if (chance(0.2)) setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1)
+    for (const kind of some(kubernetesSessionKind.options, 0.15)) setOperationDecision(db, 'kubernetes-axi', kind, pick(['on', 'off'] as const), 'admin', 1, kind)
+    if (chance(0.2)) setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1, 'streams:OP-046')
   }
 
   test.each(Array.from({ length: 4 }, (_, i) => i))('random old states have zero gains apart from chosen ones (batch %i)', batch => {

@@ -168,3 +168,21 @@ test('unauthenticated or missing-session requests cannot bypass confirmation', a
   expect(res.statusCode).toBe(401)
   expect(revoked()).toEqual([])
 })
+
+// Proposal section 6.3: outside shadow an access change saves only with its preview's fingerprint, which a form posted without the page script cannot carry.
+test('outside shadow a native post to an access change answers with the page-script page, before and after its confirmation, and saves nothing', async () => {
+  db.exec("INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('provider-one', 'Provider', 'oidc', 'https://example.test', 1)")
+  const url = '/v1/admin/sso/role-rules', inputs = { _csrf: csrf, providerId: 'provider-one', claim: 'groups', value: 'Group.One', roleId: 'synthetic-role' }
+  const session = headers.cookie!.split(`${browserCookie}=`)[1]!.split(';')[0]!
+  const sessionId = (await app.inject({ method: 'GET', url: '/reauth?status=1', headers: { cookie: `${browserCookie}=${session}` } })).json().sessionId
+  expect((await postForm(url, inputs)).body).toContain('name="_confirm"')
+  for (const model of ['trial', 'trial-paused', 'final']) {
+    db.prepare('UPDATE access_settings SET access_model = ?').run(model)
+    for (const extra of [{}, { _confirm: mintConfirmation(sessionId, 'POST', url, '') }] as Record<string, string>[]) {
+      const response = await postForm(url, { ...inputs, ...extra })
+      expect([response.statusCode, response.headers['content-type']], `${model} ${Object.keys(extra)}`).toEqual([409, expect.stringMatching(/^text\/html/)])
+      expect(response.body).toContain('Page script required')
+    }
+  }
+  expect(db.prepare('SELECT COUNT(*) AS n FROM role_rules').get()).toEqual({ n: 0 })
+})

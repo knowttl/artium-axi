@@ -23,8 +23,10 @@ const accessReaders: Record<string, string> = {
   'server/admin/overview.ts': 'Old model: the Overview counts of roles and tools',
   'server/admin/pages.ts': 'Old model: the role and person pages',
   'server/admin/roles.ts': 'Old model: the role pages',
+  'server/admin/role-editor.ts': 'The role page lists the role\'s people and the people who could join it, with the SSO rule that set each role',
   'server/admin/invitations.ts': 'Old model: the tools each role gives, on the invitation page',
   'server/admin/providers.ts': 'Old model: the tools each role gives, on the SSO provider page',
+  'server/access-migration/needs-review.ts': 'Needs review and the admin navigation list who is still on each generated role',
 }
 const accessWriters: Record<string, string> = {
   'server/store/schema.ts': 'Migrations',
@@ -32,6 +34,8 @@ const accessWriters: Record<string, string> = {
   'server/store/db.ts': 'The credential store saves an instance and its lock for the instance routes under the contract',
   'server/access-migration/rebuild.ts': 'The shadow rebuild of the role model from the old records',
   'server/access-migration/report.ts': 'Writes synthetic arrivals only inside a transaction it rolls back, to measure the report',
+  'server/access-migration/copy.ts': 'The old model copy (proposal section 7.3), written from the role model when the trial starts and after every access change in a running or paused trial',
+  'server/access-migration/restore-review.ts': 'Restore review reductions (section 7.3), which only take access away: remove a person\'s role, lock or turn off a target, while only administrators are let in',
   'server/admin/role-access-routes.ts': 'The role model routes under the contract. Deleting a role removes its old rows',
   'server/admin/ssh.ts': 'SSH host routes under the contract, with the host lock. Old model: per-person SSH grants, refused after shadow',
   'server/admin/api.ts': 'Person routes under the contract. Old model: role and person role routes, refused after shadow',
@@ -44,12 +48,20 @@ const toolLimitReaders: Record<string, string> = {
   'shared/api.ts': 'Defines toolAllowsWrites and toolWriteAllowList',
   'server/access-migration/rebuild.ts': 'The rebuild decides what was writable per tool, as proposal section 7.1 says',
   'server/access-migration/report.ts': 'The report lists each named change the Safety limits allow',
+  'server/access-migration/copy.ts': 'The old model copy decides whether the old code could change an instance, as proposal section 7.3 says',
   'server/app.ts': 'The read-only flag in the tool listing, in every state. To move behind the wrapper',
   'server/auth/delegations.ts': 'The change commands a delegated token is offered, in every state. To move behind the wrapper',
   'server/health/health.ts': 'The read-only flag in tool health, in every state. To move behind the wrapper',
   'server/admin/tools.ts': 'The write-access audit compares the saved allow-lists before and after a save, to record what changed',
   'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch, in every state. To move behind the wrapper',
 }
+// Proposal section 6.3: a form the shared submit sends is marked data-api, and only actionForm marks it, from the list of access change routes,
+// so a form posting to an access change always previews it in the confirmation. Another builder of such forms could leave the mark out.
+const formBuilders: Record<string, string> = {
+  'views/ui.ts': 'actionForm, which marks every form posting to an access change route with its preview twin',
+  'client/hydrate.tsx': 'The shared submit, which sends only marked forms',
+}
+const formMark = /\bdata-api(?![\w-])/
 
 const roleTables = ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']
 const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'ssh_grants']
@@ -113,6 +125,8 @@ function truthinessOnly(node: ts.Node): boolean {
   // The left of && is the result only when it is falsy. Otherwise a logical operand is the result, so it is safe only where the result is.
   return op === ts.SyntaxKind.AmpersandAmpersandToken && holder.left === value || (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) && truthinessOnly(holder)
 }
+// Setting dataset.api marks a form as the data-api attribute does.
+const datasetMark = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'api' && ownerName(node) === 'dataset'
 const authorizeRead = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'authorizeOperation' && (ts.isBindingElement(node) || !truthinessOnly(node))
 const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
 
@@ -126,10 +140,12 @@ export function accessPolicyFailures(root: string): string[] {
       const name = relative(root, path).split(sep).join('/')
       const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
       const reads = new Set<string>(), written = new Set<string>(), limits = new Set<string>()
+      let forms = false
       const visit = (node: ts.Node) => {
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
-          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w))
+          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w)); if (formMark.test(node.getText(source))) forms = true
         }
+        if (datasetMark(node)) forms = true
         if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
         if (authorizeRead(node)) limits.add('authorizeOperation')
         if (allowListRead(node)) limits.add('native_settings allow-list')
@@ -138,6 +154,7 @@ export function accessPolicyFailures(root: string): string[] {
       visit(source)
       if (reads.size && !accessReaders[name] && !accessWriters[name]) failures.push(`${name}: queries ${[...reads].sort().join(', ')} outside the access owners`)
       if (written.size && !accessWriters[name]) failures.push(`${name}: writes ${[...written].sort().join(', ')} outside the access mutation contract`)
+      if (forms && !formBuilders[name]) failures.push(`${name}: builds a data-api form outside actionForm, so an access change it posts could skip its preview`)
       if (limits.size && !toolLimitReaders[name] && !isAdapter(name)) failures.push(`${name}: reads ${[...limits].sort().join(', ')} outside the tool-limit wrapper, policy.ts and the adapters`)
     }
   }
@@ -149,5 +166,5 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)))
   const failures = accessPolicyFailures(root)
   if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
-  console.log('Access policy: only the listed owners query or write access and read tool limits')
+  console.log('Access policy: only the listed owners query or write access and read tool limits, and only actionForm builds submitted forms')
 }

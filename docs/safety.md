@@ -31,9 +31,14 @@ For shared-credential tools, `POST /v1/tools/:tool/run` accepts an optional `ins
 When no name is supplied, exactly one usable instance granted to the caller is selected automatically; multiple granted, usable instances return `INSTANCE_REQUIRED`.
 Origin-only AWX credentials are not usable instances; see [instance health and administration](runbook.md#backup-restore-and-upgrade-rollback).
 An unknown or disabled name is refused, and an instance marked read-only blocks writes while allowing supported previews, except Shodan scan, write and export previews.
-A role grants a tool either on all of its instances, including instances added later, or on selected instances only; grants add up across a person's roles.
+A role in shadow mode grants a tool either on all of its instances, including instances added later, or on selected instances only, and grants add up across a person's roles.
+Once the trial starts, a person has one role or no role, and each existing instance has a level of **No access**, **Read only** or **Read/write** on the role.
+The role's level for instances added later applies when an instance is created.
+Effective access also respects tool and instance enablement, instance locks and the tool's safety limits.
+During a paused trial, the old model decides from its reduced copy of the role model and can grant less access than the role specifies.
+See [Access migration](admin-guide.md#access-migration) for moving between these states.
 An instance outside the caller's grants returns `INSTANCE_NOT_FOUND`, whether it exists or not.
-Administrators edit this on the tool's Access tab or with `PUT /v1/admin/roles/:id/tools/:tool/instances`.
+Administrators edit scope on the tool's Access tab in shadow mode and in the role editor after the trial starts.
 SSH uses caller-specific credentials and rejects an `instance` field.
 See the [command reference](commands.md) for CLI instance selection syntax and exclusions.
 Kubernetes workspace and session creation APIs accept an optional instance name and bind subsequent ID-based operations to that instance.
@@ -65,13 +70,13 @@ Local integration tests execute installed commands and plugin exports; actual ag
 
 ## Raw API access
 
-Raw API calls require both the tool's `raw_api_mode` and a current role tool grant with `raw_api = 1`, in addition to ordinary tool access.
-For a shared-credential tool, the same role tool grant must also cover the selected instance, either through all-instance access or an explicit instance grant.
-Raw access on one role does not extend to an instance granted only by another role.
+Raw API calls require an enabled tool raw API mode and the role's raw API permission, in addition to ordinary instance access.
+In shadow mode, the role granting raw access must also cover the selected instance.
+In the role model, raw access respects the level of the selected instance, so raw writes require **Read/write** as well as an unlocked instance and a tool raw API mode that permits writes.
 Passthrough writes bypass administrator Allow writes and native confirmation, subject to the tool-specific restrictions below.
 Other raw writes retain their tool's write gates.
-New tool rows default to mode `off`; new role tool grants default to no raw access, including grants removed and later re-added.
-Saving a role's tool selection preserves raw access on retained grants.
+New tool rows default to mode `off`.
+In shadow mode, new role tool grants default to no raw access, including grants removed and later re-added, and saving a role's tool selection preserves raw access on retained grants.
 Administrators set the tool mode and the role grant in the browser or through the [administration API](runbook.md#roles-credentials-and-health).
 The governed routes are `api` for GitHub, Azure, Azure DevOps and Gitea, `api get`, `api post`, `api put`, `api patch` and `api delete` for Microsoft Graph and AWX, `api get`, `api post`, `api put`, `api patch` and `api delete` for Vectra and Hybrid Analysis, `raw get` and `raw write` for Falcon and Tenable, `api` and `ws` for Home Assistant, and `native --` for Kubernetes.
 The reviewed inventories still determine which commands and flags are accepted; raw permission never widens that boundary.
@@ -355,7 +360,10 @@ Use `artium-axi gitea-axi issue view 42 --repo OWNER/NAME --help` for native rea
 
 SSH admits caller-filtered `host list`, `host show <host>` and `doctor <host>` through the published hosted entry point.
 Doctor authenticates without opening a remote command channel.
-Hosts must be enabled, have an ordinary binding and grant the signed-in caller shell access in addition to the normal Artium tool grant.
+In shadow mode, hosts must be enabled, have an ordinary binding and grant the signed-in caller shell access in addition to the normal Artium tool grant.
+In the role model, the person's role grants a specific host, with an optional sudo permission.
+Host listing and ordinary connections require an ordinary account binding.
+A sudo-only host with sudo permission and a sudo account can be reached with sudo even though it is absent from host listings.
 Unknown and unauthorized host handles both return `NOT_FOUND`.
 Private keys, optional passphrases and passwords remain in the dedicated encrypted SSH credential store and become SecretRefs in a private profile under the [credential custody contract](credential-standard.md#9-hosted-contract-artium-axi).
 Generic tenant credentials cannot configure or override SSH bindings.
@@ -437,7 +445,9 @@ Bulk deletion in the guarded workflow additionally requires administrator `colle
 Preparation freezes each selected target and confirmation preserves its UID/resourceVersion preconditions.
 Workspace and byte-session commands stage regular files and admit one bounded operation per worker.
 Workspaces require ordinary tool access and a configured credential, without a session-kind grant or Allow writes.
-Every session kind requires an explicit per-caller grant on the tool's [Access tab](admin-guide.md#browser-administration); `exec`, `attach`, `apply`, `create`, `cp` and `port-forward` additionally require Allow writes and a writable instance.
+In shadow mode, every session kind requires an explicit per-caller grant on the tool's Access tab.
+In the role model, the tool-wide `allowedSessionKinds` setting permits session kinds for callers with the required level on the instance.
+`exec`, `attach`, `apply`, `create`, `cp` and `port-forward` additionally require Allow writes and a writable instance, including the **Read/write** role level in the role model.
 `logs` and `watch` keep their native read model and start immediately without confirmation.
 Mutation preparation opens no execution stream; confirmation requires the native exact preview digest and never automatically replays an uncertain command.
 Handles bind the user, sign-in family and credential revision; expiry, revocation, cancellation and shutdown fence work and remove private profiles before cleanup is acknowledged.
@@ -522,7 +532,7 @@ The [reviewed inventory](../tools/inventories/ha-axi.json) lists the hosted comm
 Artium refuses `--config` and `--profile` before credential access.
 The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
 Diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards read commands always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
-Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) default off and require administrator write enablement with the matching grant ID in `writes.operations` plus a role write grant for the selected instance.
+Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) default off and require administrator write enablement with the matching grant ID in `writes.operations` plus permission to write on the selected instance through the caller's role.
 Dedicated writes preview without `--execute` (running with `HA_AXI_READ_ONLY=true`) and require `--execute --confirm <digest>` to dispatch with the tool's durable intent journal; commands whose targets support state inspection perform readback verification, while fire-and-forget writes such as `events fire` record `executed_unverified`.
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
 Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
@@ -555,7 +565,8 @@ Targeted scan submission requires administrator scan grants, explicit budgets an
 Scan preview, start and status require an owner session bound to the caller and original sign-in family; delegated tokens cannot use them.
 Optional collection reads the banner stream and filters records to the target networks; matching records do not prove scan ownership or complete upstream delivery.
 See [scan usage and terminal outcomes](commands.md#shodan) and [scan and stream grants](tool-credentials.md#shodan).
-Confirmed alert, notifier and organization membership changes require an owner session, an exact per-user operation grant, a writable instance and budgets within administrator ceilings; see [write grants](tool-credentials.md#shodan).
+Confirmed alert, notifier and organization membership changes require an owner session, an exact permitted operation, a writable instance and budgets within administrator ceilings.
+Shodan operation permissions are per-person in shadow mode and tool-wide with role-level restrictions in the role model, as described in [Shodan setup](tool-credentials.md#shodan).
 POST `/v1/tools/shodan-axi/writes/preview` with the [write input](../src/shared/shodan-stream.ts) and optional `instance` to bind a preview to the observed upstream state.
 Repeat the same input and instance with the returned `confirm` in POST `/v1/tools/shodan-axi/writes/execute` using the same user and sign-in family; confirmation is single-use and expires as described in the [command reference](commands.md#shodan-confirmed-writes).
 Notifier previews expose argument names rather than values, and organization removal reports downgrade as an effect.

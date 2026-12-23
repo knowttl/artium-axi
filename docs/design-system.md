@@ -142,7 +142,7 @@ The React root passes that mode to `Frame` or `Auth` for the shared `ThemeSwitch
 React therefore finds the markup it rendered and owns later style changes.
 Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/role.tsx`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx`, `src/views/tool-writes.tsx` and `src/views/tool-access.tsx`) is the eighth.
 The Tools list offers no action of its own: enabling and disabling a tool is on the tool page.
-The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` alone in an `ActionForm`, which applies at once after a "Turn on" or "Turn off" confirmation), the tab links (Astryx link buttons marking the current tab with `aria-current="page"`, so tabs work without JavaScript) and one panel per tab.
+The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` alone in an `ActionForm`, which applies at once after a "Turn on" or "Turn off" confirmation), the shared tab links (see [Navigation](#navigation)) and one panel per tab.
 The Write permissions, Raw API and Advanced tabs are Astryx views.
 The operation picker in `src/views/tool-writes.tsx` derives filtered rows and selection counts for both server rendering and the interactive view.
 The search and view inputs belong to the `ops-filter` GET form through the `form` attribute, and the operation checkboxes belong to the write permissions form.
@@ -206,8 +206,11 @@ See [Sign-in settings](admin-guide.md#sign-in-settings) for copying and dismissi
 The provider choice stays a native `select` inside an Astryx `Field`, and the lifetime in days is sent as a number.
 The Roles list opens its New role sheet from `?sheet=new-role`, and the earlier `?dialog=new-role` link redirects there.
 The role detail page opens its Rename role sheet from `?sheet=rename-role`.
-Its tool tiles, dedicated write and Raw API checkboxes stay native checkboxes, because Astryx checkboxes emit inline SVG shapes.
-They form one tracked form saved once through its save bar, and each write or Raw API row is a `subrequest` saved through its existing per-tool route.
+In shadow, its legacy tool tiles, dedicated write and Raw API checkboxes stay native checkboxes in one tracked form, with per-tool `subrequest` saves.
+The new role editor (`src/views/pages-role.ts`) appears outside shadow and as the read-only After the move preview in shadow.
+It uses native radio controls for access levels and native checkboxes for raw API and SSH sudo, with a shared save bar labelled Review and save.
+Its review sheet uses a server preview and submits the fingerprint with the single role access update.
+The edit controls remain disabled before scripts load while the page and tab links remain readable.
 `renderPage()` takes an optional heading that replaces the page title in the `h1` and the breadcrumb while the document title and help topic keep the section name.
 The Sign-in & SSO list (`SignIn` in `src/views/sign-in.tsx`, route `/admin/settings/sign-in`) is the tenth page on the seam and the who-matches page (`SignInMatches` in `src/views/sign-in-matches.tsx`, route `/admin/settings/sign-in/:id/matches/:ruleId`) is the eleventh.
 The list shows the sign-in mode, break-glass readiness and pending invitations as three summary cards, then a Providers panel with each provider's kind, issuer, status and a link to its page; it also opens the Add provider sheets from `?add=choose` (a GET chooser), `?add=entra` and `?add=oidc` (the create form on the shared `Sheet` and `ActionForm`, with its tier 2 confirmation).
@@ -219,7 +222,8 @@ The provider page (`Provider` in `src/views/provider.tsx`, route `/admin/setting
 It shows the provider's identity, its status and the Enable or Disable sign-in control, the shared `Tabs` strip, and either the setup checklist with its readiness banner and copy fields, the credential form, the role rules or the Provider settings form.
 For the setup checklist, the server sends state (whether a credential is saved, whether a break-glass administrator is ready, the readiness problems and the redirect URIs) and the view owns the checklist copy.
 Enable and Disable sign-in is an `ActionForm` that patches `/activation` with `expectedRevision` and the opposite `enabled` value; a provider that is not ready shows a disabled button and no form, and the server still refuses activation without a usable credential and break-glass administrator.
-The Role rules tab (`?tab=rules`, `RoleRules` in `src/views/role-rules.tsx`) lists each rule with its role, the tools that role grants and its match count, which links to the who-matches page.
+Outside shadow, the Sign-in & SSO list, provider and who-matches pages display the deferred role mapping notice.
+In shadow, the Role rules tab (`?tab=rules`, `renderRoleRules` in `src/views/pages-access.ts`) lists each rule with its role, the tools that role grants and its match count, which links to the who-matches page.
 Its row menu holds Edit rule, a link to `?tab=rules&rule=<id>`, and Remove rule, an `ActionForm` that sends `DELETE` with `expectedRevision` and needs the rule's value typed to confirm.
 Add rule opens the `add-rule` sheet in place and uses `?tab=rules&rule=new` for navigation without JavaScript.
 Dismiss Edit rule to return focus to the edited row's menu summary.
@@ -262,7 +266,7 @@ Wrap migrated administration form controls, including submit buttons, in the sha
 It renders a disabled `fieldset` (`data-hydration-gate`, shown as `display: contents`) until React hydrates.
 `ActionForm` and `Sheet` apply the gate for API submissions, and `FilterForm` applies it for list filters.
 For a custom form such as the provider-kind chooser, place the gate inside the form around its controls.
-`ActionForm` leaves the fieldset enabled for routes with a `native` entry in `src/shared/confirmation-routes.ts`, so those forms can post to the server confirmation page without JavaScript.
+`ActionForm` leaves the fieldset enabled for routes with a `native` entry in `src/shared/confirmation-routes.ts` when no access preview is required, so those forms can post to the server confirmation page without JavaScript.
 See [browser administration](admin-guide.md#browser-administration) for the actions that support server confirmation.
 The New role and Rename sheets pass no confirmation text, so they submit without a confirmation dialog.
 Astryx checkboxes emit inline SVG shapes, so the role and administrator checkboxes stay native.
@@ -307,8 +311,8 @@ The private key, passphrase and password fields are native uncontrolled controls
 The Account page (`Account` in `src/views/account.tsx`, route `/account`) is the eighteenth page on the seam and the last page to leave the legacy shell.
 It is available to every signed-in person: administrators get the usual sidebar, and other people get the same frame with the brand and account menu only and no administration links (the navigation landmark is labelled Account instead of Administration).
 The header carries the person's name, sign-in method and roles, and a Change password action for local accounts.
-The cards come in this order: Your tools, Set up the CLI and Saving files from tools (`AccountGuide`), Temporary access tokens (`AccountTokens` in `src/views/account-tokens.tsx`) and Sessions.
-Your tools lists each granted tool with Available or Turned off by admin.
+The cards come in this order: Your access, Set up the CLI and Saving files from tools, Temporary access tokens and Sessions.
+Your access (`renderYourAccess` in `src/views/access.ts`) uses the shared access table rows with the person’s role, effective access, raw API status and CLI guidance.
 Set up the CLI has three steps: the verified download commands for this server, the sign-in commands for a local or SSO account, and a radio group of four agent hosts that shows one setup command at a time with CSS only, each command in a native copy block.
 Saving files from tools is a native `details` disclosure shown only when a granted tool saves files, with guidance for exactly those tools and a table of the latest 20 archive transfers.
 The guide receives text and `code` fragments rather than markup strings.
@@ -376,7 +380,7 @@ For a launcher inside a menu, focus returns to the menu summary.
 **Forms and saving.**
 There are two ways to change something.
 A switch applies at once, after one confirmation when the change is risky.
-Everything else is edited in place in a `trackedForm` and saved with its sticky save bar, which appears only when something changed and shows "N unsaved changes", Discard and Save.
+Everything else is edited in place in a `trackedForm` and saved with its sticky save bar, which appears only when something changed and shows "N unsaved changes", Discard and Save (Review and save for the new role editor).
 While the save bar shows, the page reserves scroll padding below it, so a focused control is never hidden underneath it (WCAG 2.2, 2.4.11).
 `trackedForm` and `subrequest` reject a switch at type level, because `html` marks any markup containing an `asSwitch` control, and they throw at render time for a switch the types cannot see.
 Save is never enabled when nothing changed, including Save in an edit sheet that sets `trackChanges`.
@@ -388,7 +392,7 @@ The other drafts are only discarded, and the saved form only leaves without the 
 A cancelled confirmation, a cancelled sign-in check or a failed save keeps every draft.
 Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
 A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
-When an earlier part of a save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.
+When an earlier part of a legacy multi-request save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.
 
 **Tables.**
 The pager is hidden when the whole list fits on one page.
@@ -415,7 +419,10 @@ API forms choose their tier:
 
 `data-success-url` sends the person to another page after success; `{id}` in it is replaced with the created record's id.
 Recent-auth confirmation and CSRF apply to every tier; revision-checked mutations also include `expectedRevision`.
-Confirmed browser requests carry a server-issued confirmation token; CSRF, revision checks and recent authentication still apply.
+Confirmed browser requests carry a server-issued confirmation token.
+For access mutations, `src/shared/access-change-routes.ts` owns the list of routes and `actionForm` derives the shared dialog preview from that list outside shadow.
+A form with its own preview supplies `previewedOnPage` and `staleUrl`, and a `subrequest` cannot use a listed access-changing route.
+See [Browser administration](admin-guide.md#browser-administration) for what the preview displays and how stale effects are handled.
 
 **Interstitials.**
 Sign-in, password, identity confirmation, CLI approval, results and error pages use the `Auth` view in `src/views/auth.tsx`, with an Astryx `Card` inside `.auth` and `.auth-wrap` and an optional `.auth-foot`.
@@ -430,7 +437,9 @@ See [sheet behavior](#patterns) for server-rendered add and edit views and [brow
 
 ## Navigation
 
-The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Access tokens, Audit log).
+The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Key Vaults, Access tokens, Audit log and, while pending, Access migration).
+The frame shows the access trial bar to administrators during trial and paused trial.
+Shared `tabsNav` links in `src/views/ui.ts` mark the current tab with `aria-current="page"` and a contrasting underline, and continue to work without JavaScript.
 The current section is derived from the request path.
 In the render-seam page frame, the sidebar is an Astryx `SideNav` that gives way to a navigation disclosure in the header at the viewport width listed in [Layout breakpoints](#layout-breakpoints).
 The header stays one row there, and the recent-auth pill and the colour theme switch move into that disclosure.

@@ -4,12 +4,13 @@ import { nativeSettingsSchemas, toolSchema, toolWriteAllowList } from '../../sha
 import { ArtiumError } from '../../shared/errors.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
 import type { Adapter } from '../adapters/types.js'
-import { checkRawApiPolicy, checkToolPolicy, effectiveAccess, hasTool, instanceGranted, kubernetesBinding, namedWriteAllowed, openWriteCommands, parseRawApiRoutes, roleWriteGranted, shodanBinding, shodanExportBinding, shodanScanBinding, shodanWriteBinding, sshBinding, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import { answeringFrom, checkRawApiPolicy, checkToolPolicy, effectiveAccess, hasTool, instanceGranted, kubernetesBinding, namedWriteAllowed, openWriteCommands, parseRawApiRoutes, roleWriteGranted, shodanBinding, shodanExportBinding, shodanScanBinding, shodanWriteBinding, sshBinding, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
 import type { RawApiCall } from '../policy/raw-api.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, setPersonRole, type AccessLevel, type AccessModel, type InstanceTool } from '../store/role-access.js'
 import type { SshHosts } from '../store/ssh-hosts.js'
 import { readOperationDecisions, shodanOperation, writeChosenOperationLists, type OperationChoice, type OperationDecision, type OperationTool, type ShodanOperationCategory } from './decisions.js'
+import { generatedRoleInvitationsSql, generatedRolePeopleSql } from './needs-review.js'
 import { ensureShadowRebuild } from './rebuild.js'
 
 // The comparison report of proposal section 7.2.
@@ -155,10 +156,14 @@ function decidedOn(decisions: readonly OperationDecision[]) {
 
 const reportUser = (kind: string, id: string) => `access-report-${kind}:${id}`
 /** Inside the rolled-back transaction: every person enabled with a scratch session, plus one synthetic arrival per SSO rule and per open invitation. */
-function seedSubjects(db: Database.Database, now: number): Subject[] {
-  const people = stmt(db, 'SELECT id, username, disabled, archived_at FROM users ORDER BY username').all() as { id: string; username: string; disabled: number; archived_at: number | null }[], subjects: Subject[] = []
+function seedPeople(db: Database.Database): Subject[] {
+  const people = stmt(db, 'SELECT id, username, disabled, archived_at FROM users ORDER BY username').all() as { id: string; username: string; disabled: number; archived_at: number | null }[]
   stmt(db, 'UPDATE users SET disabled = 0, archived_at = NULL WHERE disabled = 1 OR archived_at IS NOT NULL').run()
-  for (const p of people) subjects.push({ userId: p.id, subject: { kind: 'person', id: p.id, username: p.username, state: p.archived_at !== null ? 'archived' : p.disabled ? 'disabled' : 'enabled' } })
+  return people.map(p => ({ userId: p.id, subject: { kind: 'person', id: p.id, username: p.username, state: p.archived_at !== null ? 'archived' : p.disabled ? 'disabled' : 'enabled' } }))
+}
+const seedSessions = (db: Database.Database, subjects: readonly Subject[], now: number) => { for (const s of subjects) stmt(db, 'INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(`access-report:${s.userId}`, s.userId, now, now + 3_600_000) }
+function seedSubjects(db: Database.Database, now: number): Subject[] {
+  const subjects = seedPeople(db)
   const arrival = (kind: 'sso-rule' | 'invitation', id: string) => { const userId = reportUser(kind, id); stmt(db, "INSERT INTO users (id, username, display_name, source, must_change) VALUES (?, ?, 'Arrival', 'sso', 0)").run(userId, userId); subjects.push({ userId, subject: { kind, id } }); return userId }
   for (const r of stmt(db, 'SELECT id, role_id FROM role_rules ORDER BY id').all() as { id: string; role_id: string }[]) {
     const userId = arrival('sso-rule', r.id); stmt(db, 'INSERT INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run(userId, r.role_id, r.id); setPersonRole(db, userId, { roleId: r.role_id, ruleId: r.id })
@@ -166,7 +171,7 @@ function seedSubjects(db: Database.Database, now: number): Subject[] {
   for (const i of stmt(db, 'SELECT id, role_id FROM invitations WHERE claimed_at IS NULL AND revoked_at IS NULL ORDER BY id').all() as { id: string; role_id: string | null }[]) {
     const userId = arrival('invitation', i.id); stmt(db, 'INSERT OR IGNORE INTO user_roles (user_id, role_id) SELECT ?, role_id FROM invitation_roles WHERE invitation_id = ?').run(userId, i.id); setPersonRole(db, userId, i.role_id === null ? null : { roleId: i.role_id, ruleId: null })
   }
-  for (const s of subjects) stmt(db, 'INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(`access-report:${s.userId}`, s.userId, now, now + 3_600_000)
+  seedSessions(db, subjects, now)
   return subjects
 }
 /** Creates a new instance or host as the role model would, copying each role's "added later" level. SSH hosts copy nothing, because "added later" is always No access there. */
@@ -243,19 +248,61 @@ export function buildAccessMigrationReport(db: Database.Database, deps: AccessMi
   rows.sort((a, b) => byCodeUnits(a.category, b.category) || byCodeUnits(rowKey(a), rowKey(b)))
   const count = (c: ReportCategory) => rows.filter(r => r.category === c).length
   const fingerprint = createHash('sha256').update(JSON.stringify({ decisions: decisions.map(d => [d.tool, d.operation, d.choice]), rows: rows.filter(r => r.category === 'gain' || r.category === 'loss').map(r => [r.category, rowKey(r), r.old, r.new]) })).digest('hex')
-  const generated = stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[]
-  const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id), rawApi = new Map<string, InstanceTool[]>()
+  const rawApi = new Map<string, InstanceTool[]>()
   for (const r of stmt(db, 'SELECT role_id, tool FROM role_tool_access WHERE raw_api = 1 ORDER BY role_id, tool').all() as { role_id: string; tool: InstanceTool }[]) (rawApi.get(r.role_id) ?? rawApi.set(r.role_id, []).get(r.role_id)!).push(r.tool)
   const ruleOrder = new Map<string, string[]>()
   for (const r of stmt(db, 'SELECT provider_id, id FROM role_rules ORDER BY provider_id, position, rowid').all() as { provider_id: string; id: string }[]) (ruleOrder.get(r.provider_id) ?? ruleOrder.set(r.provider_id, []).get(r.provider_id)!).push(r.id)
   return {
     accessModel: accessModel(db), fingerprint, summary: { compared, gains: count('gain'), losses: count('loss'), later: count('later'), chosen: count('chosen') }, rows,
     cards: operationCards(db, decisions, levels, people), decisions,
-    generatedRoles: generated.map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids('SELECT id FROM users WHERE role_id = ? ORDER BY id', g.id), invitations: ids('SELECT id FROM invitations WHERE role_id = ? ORDER BY id', g.id) })),
+    generatedRoles: readGeneratedRoles(db),
     rawApiRoles: [...rawApi].map(([roleId, tools]) => ({ roleId, tools })),
     sshGrantsWithoutTool: (stmt(db, "SELECT g.user_id, g.host_id FROM ssh_grants g WHERE g.shell = 1 AND NOT EXISTS (SELECT 1 FROM user_roles u JOIN role_tools t ON t.role_id = u.role_id AND t.tool = 'ssh-axi' WHERE u.user_id = g.user_id) ORDER BY g.user_id, g.host_id").all() as { user_id: string; host_id: string }[]).map(g => ({ userId: g.user_id, hostId: g.host_id })),
     ruleOrder: [...ruleOrder].map(([providerId, ruleIds]) => ({ providerId, ruleIds })),
   }
+}
+
+/**
+ * The generated roles with the roles they were built from, their active people and the open invitations that point at them. They stay on Needs review until none has either.
+ * An archived person cannot gain a role, so cannot be moved off one, and is left out. A role held only by archived people counts as resolved.
+ */
+export function readGeneratedRoles(db: Database.Database): AccessMigrationReport['generatedRoles'] {
+  const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id)
+  return (stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[])
+    .map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids(`${generatedRolePeopleSql('?')} ORDER BY id`, g.id), invitations: ids(`${generatedRoleInvitationsSql('?')} ORDER BY id`, g.id) }))
+}
+
+/** One person's answer that differs between the old code on the old model's copy and the role model, now. */
+export type CopyRow = Pick<ReportRow, 'subject' | 'tool' | 'target' | 'targetName' | 'call' | 'detail' | 'old' | 'new'>
+/**
+ * Compares the old code reading the old model's copy with the role model, for every person, target and kind of call (proposal section 7.3), in a transaction that is always rolled back.
+ * Every person is treated as enabled, as in the report. `violations` break the copy rule: the old code allows what the role model does not. `losses` are what a paused trial takes away.
+ */
+export function compareOldModelCopy(db: Database.Database, deps: AccessMigrationDependencies): { violations: CopyRow[]; losses: CopyRow[] } {
+  const rows = answeringFrom('old-model', () => rolledBack(db, () => {
+    const { evaluate, targetsOf } = evaluator(db, deps), subjects = seedPeople(db); seedSessions(db, subjects, Date.now())
+    return evaluate(subjects, toolSchema.options.flatMap(tool => [{ tool, id: null, name: null }, ...targetsOf(tool)]))
+      .flatMap(e => e.answers.filter(a => a.old !== a.new).map(a => ({ subject: e.subject, tool: e.target.tool, target: e.target.id, targetName: e.target.name, call: a.call, detail: a.detail, old: a.old, new: a.new })))
+  }))
+  rows.sort((a, b) => byCodeUnits(answerKey(a), answerKey(b)))
+  return { violations: rows.filter(r => r.old), losses: rows.filter(r => r.new) }
+}
+
+/** One call a person can make right now, as `person\0tool\0target\0call\0detail`. */
+export const accessKey = (r: { person: string; tool: ToolName; target: string | null; call: ReportCall; detail: string }) => [r.person, r.tool, r.target ?? '', r.call, r.detail].join('\0')
+/**
+ * Every call each person can make right now, answered by the model that enforces calls in the current state, with people's real enabled and archived states.
+ * The restore procedure of proposal section 7.3 exports this from the store being replaced and compares the restored store with it.
+ */
+export function enforcedAccess(db: Database.Database, deps: AccessMigrationDependencies): string[] {
+  const model = accessModel(db), oldDecides = model === 'shadow' || model === 'trial-paused'
+  const keys = answeringFrom('old-model', () => rolledBack(db, () => {
+    const { evaluate, targetsOf } = evaluator(db, deps), people = stmt(db, 'SELECT id, username FROM users ORDER BY username').all() as { id: string; username: string }[]
+    const subjects: Subject[] = people.map(p => ({ userId: p.id, subject: { kind: 'person', id: p.id, username: p.username, state: 'enabled' } })); seedSessions(db, subjects, Date.now())
+    return evaluate(subjects, toolSchema.options.flatMap(tool => [{ tool, id: null, name: null }, ...targetsOf(tool)]))
+      .flatMap(e => e.answers.filter(a => oldDecides ? a.old : a.new).map(a => accessKey({ person: e.userId, tool: e.target.tool, target: e.target.id, call: a.call, detail: a.detail })))
+  }))
+  return [...new Set(keys)].sort(byCodeUnits)
 }
 
 const csvColumns = ['category', 'subject_kind', 'subject', 'person_state', 'tool', 'target', 'target_name', 'call', 'detail', 'scenario', 'old', 'new'] as const
