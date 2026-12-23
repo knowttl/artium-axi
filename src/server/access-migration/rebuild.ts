@@ -250,7 +250,7 @@ function rebuild(db: Database.Database, force: boolean): boolean {
  * Triggers on every old access table bump a change counter, so this is one indexed read when nothing changed. Call it before reading the new records in shadow.
  */
 export const ensureShadowRebuild = (db: Database.Database): boolean => rebuild(db, false)
-const scheduled = new WeakSet<Database.Database>(), loggedFailures = new Set<string>()
+const scheduled = new WeakSet<Database.Database>(), loggedFailures = new WeakMap<Database.Database, Set<string>>()
 /** Runs `ensureShadowRebuild` once, after the current call and its transaction, however often it is asked for meanwhile. */
 export function scheduleShadowRebuild(db: Database.Database): void {
   if (scheduled.has(db)) return
@@ -260,7 +260,8 @@ export function scheduleShadowRebuild(db: Database.Database): void {
     scheduled.delete(db); if (!db.open) return
     try { ensureShadowRebuild(db) } catch (e) {
       const failure = { errorClass: e instanceof Error ? e.constructor.name : typeof e, message: e instanceof Error ? e.message.slice(0, 200) : null }, key = JSON.stringify(failure)
-      if (!loggedFailures.has(key)) { loggedFailures.add(key); log('error', 'shadow-rebuild', failure) }
+      const logged = loggedFailures.get(db) ?? new Set<string>(); loggedFailures.set(db, logged)
+      if (!logged.has(key)) { logged.add(key); log('error', 'shadow-rebuild', failure) }
     }
   })
 }
