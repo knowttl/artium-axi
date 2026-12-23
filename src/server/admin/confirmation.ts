@@ -1,7 +1,9 @@
 import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
+import { isAccessChangeRoute } from '../../shared/access-change-routes.js'
 import { confirmationRouteFor, confirmationRoutes } from '../../shared/confirmation-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { accessModel } from '../store/role-access.js'
 import { checkConfirmation, mintConfirmation } from './confirmation-token.js'
 import { stmt } from './forms.js'
 import { renderAuthPage } from './render-page.js'
@@ -54,6 +56,8 @@ export function registerConfirmationGate(shell: BrowserShell, db: Database.Datab
     const scriptRequired = () => { reply.code(409); return renderAuthPage(reply, { title: 'Page script required', mark: { icon: 'alert', tone: 'warn' }, blocks: [{ kind: 'text', parts: ['This change needs the page to finish loading. Nothing was changed. Reload the page, wait for it to finish loading, and submit it again.'] }, { kind: 'buttons', buttons: [{ label: 'Go back', tone: 'primary', href: back }] }] }, session) }
     if (!route) return scriptRequired()
     const body = req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Fields : undefined, { _confirm, _confirmName, ...input } = body ?? {}; if (body) req.body = input
+    // Outside shadow an access change saves only with the fingerprint of a preview that the page script fetches, so a form posted without it cannot complete.
+    if (native && isAccessChangeRoute(req.method, path) && accessModel(db) !== 'shadow' && !Object.hasOwn(input, 'accessFingerprint')) return scriptRequired()
     const name = route.tier === 3 ? confirmationNames[key]?.(db, req.params as Fields, input) : '', state = name === undefined ? 'invalid' : checkConfirmation(_confirm, session.id, req.method, path, name), typed = route.tier === 2 || _confirmName === name
     if (state === 'confirmed' && typed) { if (native) nativeConfirmations.set(req, path.startsWith('/v1/account/') ? '/account' : '/admin'); return }
     if (!native) { if (state === 'lapsed' && typed) reply.header('x-artium-confirmation', mintConfirmation(session.id, req.method, path, name!)); throw new ArtiumError('CONFIRMATION_REQUIRED') }
