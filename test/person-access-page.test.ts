@@ -25,13 +25,13 @@ import { seedToolUser } from './fixtures/tokens.js'
 type Element = DefaultTreeAdapterMap['element']
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 8).toString('base64') })
 const admin = 'synthetic-development-user', maya = 'synthetic-maya', password = 'CANARY-local-password'
-let directory: string, db: ReturnType<typeof openStore>, app: ReturnType<typeof createAppShell>['app'], bearer: Record<string, string>, reset: () => void
+let directory: string, db: ReturnType<typeof openStore>, store: ReturnType<typeof createCredentialStore>, app: ReturnType<typeof createAppShell>['app'], bearer: Record<string, string>, reset: () => void
 let ids: Record<'lab' | 'production' | 'restricted', string>
 
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-person-access-page-'))
   db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db)
-  const store = createCredentialStore(db, key)
+  store = createCredentialStore(db, key)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'ssh-axi');
     INSERT INTO roles (id, name, description) VALUES ('analyst', 'Analyst', 'Investigates detections.'), ('responder', 'Responder', 'Contains incidents.');
     INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0), ('root-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
@@ -109,6 +109,16 @@ describe('the person page in the trial', () => {
     expect(rows[2]![4]).toMatch(/locked for everyone\. Connections can still open/)
   })
 
+  test('Read/write that only open writes reach says so, where the Safety limits turn named changes off', async () => {
+    const sensor = store.createInstance('falcon-axi', { name: 'sensor', description: '' }, { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id
+    db.prepare("UPDATE tools SET enabled = 1, native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: ['raw write'] } }))
+    db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(sensor)
+    replaceRoleAccess(db, 'analyst', { tools: { 'falcon-axi': { laterLevel: 'none', rawApi: false, instances: { [sensor]: 'write' } } }, sshHosts: {} }, null, 1000)
+    expect((await personPage()).table('effective-access-title')).toEqual([
+      ['FA CrowdStrike Falcon', 'sensor', 'Read/write', 'No', 'From role Analyst. Only open writes work. The Safety limits turn named changes off for everyone.'],
+    ])
+  })
+
   test('Change role shows what changes before saving, and the save with that fingerprint is the one the preview twin measured', async () => {
     const p = await personPage('?sheet=change-role&role=responder')
     const sheet = p.byId('sheet-change-role')!
@@ -163,6 +173,12 @@ describe('Check a call as a plain form post', () => {
     expect(c.answer).toMatch(/^Allowed|^Depends on the request/)
     expect(c.sentence).not.toContain('CANARY-check-secret')
     expect(c.sentence).toMatch(/^Maya Okafor, Hybrid Analysis production, the command submit url: /)
+  })
+
+  test('an exact change without its confirmation is a preview that changes nothing, and the answer says so', async () => {
+    const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'exact-command', command: 'submit url --url https://example.com/page --environment-id 160' })
+    expect(c.answer).toContain('Allowed')
+    expect(c.sentence).toBe('Maya Okafor, Hybrid Analysis production, the command submit url: Allowed. The request submit url would be authorized now, without running it. This request previews the change and makes none. Check the request with its confirmation to see whether the change is allowed.')
   })
 
   test('a locked instance is denied by the lock, which a role change will not fix', async () => {

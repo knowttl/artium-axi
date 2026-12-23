@@ -15,8 +15,11 @@ import { readEffectiveAccess } from './role-access-routes.js'
 
 type Answer = z.infer<typeof accessCheckAnswerSchema>
 interface Target { tool: ToolName; targetId: string; targetName: string }
-/** What can be used on one target now. `rawApi` is null for a tool with no Raw API. For an SSH host `sudo` says whether commands can run with sudo. */
-export interface UsableAccess { level: AccessLevel; decidedBy: AccessDecider | null; reason: string | null; rawApi: AccessLevel | null; sudo: boolean | null; connect: boolean }
+/**
+ * What can be used on one target now. `rawApi` is null for a tool with no Raw API. For an SSH host `sudo` says whether commands can run with sudo.
+ * `openWritesOnly` is Read/write where the Safety limits turn the named changes off, which only the role model answers.
+ */
+export interface UsableAccess { level: AccessLevel; decidedBy: AccessDecider | null; reason: string | null; rawApi: AccessLevel | null; sudo: boolean | null; connect: boolean; openWritesOnly: boolean }
 
 const rank = { none: 0, read: 1, write: 2 } as const
 const levelWord = { none: 'No access', read: 'Read only', write: 'Read/write' } as const
@@ -33,9 +36,9 @@ export function roleModelUsable(access: Omit<InstanceAccess, 'target' | 'tool' |
   if ('ordinary' in access) {
     const { ordinary, sudo } = access, command = ordinary.command.allowed || sudo.command.allowed, connect = ordinary.connect.allowed || sudo.connect.allowed
     const blocked = !command ? (ordinary.connect.allowed ? ordinary.command.decidedBy : ordinary.connect.decidedBy) : null
-    return { level: command || connect ? 'write' : 'none', decidedBy: blocked ?? 'role', reason: null, rawApi: null, sudo: sudo.command.allowed, connect }
+    return { level: command || connect ? 'write' : 'none', decidedBy: blocked ?? 'role', reason: null, rawApi: null, sudo: sudo.command.allowed, connect, openWritesOnly: false }
   }
-  return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, connect: access.level !== 'none' }
+  return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, connect: access.level !== 'none', openWritesOnly: access.level === 'write' && !access.namedChanges }
 }
 
 // The old model's answer for one target, from the same gates Check a call runs. Undefined when the tool is not installed.
@@ -46,11 +49,11 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
     if (!ctx.sshHosts) return undefined
     const [list, connect, command, sudo] = await Promise.all((['list', 'connect', 'command', 'sudo-command'] as const).map(ask))
     const usable = connect!.answer !== 'denied' || list!.answer !== 'denied', blocked = deniedBy(command!) ?? null
-    return { usable: { level: usable ? 'write' : 'none', ...(usable ? blocked ?? { decidedBy: 'role', reason: null } : deniedBy(connect!)!), rawApi: null, sudo: sudo!.answer !== 'denied', connect: connect!.answer !== 'denied' } }
+    return { usable: { level: usable ? 'write' : 'none', ...(usable ? blocked ?? { decidedBy: 'role', reason: null } : deniedBy(connect!)!), rawApi: null, sudo: sudo!.answer !== 'denied', connect: connect!.answer !== 'denied', openWritesOnly: false } }
   }
   const adapter = ctx.adapters.find(a => a.name === tool); if (!adapter) return undefined
   const read = await ask('read'), readDenied = deniedBy(read)
-  const usable: UsableAccess = { level: 'none', decidedBy: null, reason: null, rawApi: adapter.rawApi ? 'none' : null, sudo: null, connect: false }
+  const usable: UsableAccess = { level: 'none', decidedBy: null, reason: null, rawApi: adapter.rawApi ? 'none' : null, sudo: null, connect: false, openWritesOnly: false }
   if (readDenied) return { usable: { ...usable, ...readDenied } }
   const change = await ask('change'), changeDenied = deniedBy(change)
   Object.assign(usable, changeDenied ? { level: 'read', ...changeDenied } : { level: 'write', decidedBy: 'role' }, { connect: true })
@@ -93,11 +96,14 @@ function sshLevel(usable: UsableAccess): { status: AccessRow['level']; sudo: str
   return { status: describe('level', 'write'), sudo: usable.sudo ? 'With sudo' : 'Without sudo' }
 }
 
+const openWritesWords = 'Only open writes work. The Safety limits turn named changes off for everyone.'
+
 function row(target: Target, usable: UsableAccess, why: string, limited: boolean, roleGives: string | null): AccessRow {
   const ssh = target.tool === 'ssh-axi', { status, sudo } = ssh ? sshLevel(usable) : { status: describe('level', usable.level), sudo: null }
   return {
     toolId: target.tool, tool: toolProducts[target.tool].name, mark: toolProducts[target.tool].mark, target: target.targetName, ssh, level: status, sudo,
-    rawApi: usable.rawApi === null ? null : rawWord[usable.level === 'none' ? 'none' : usable.rawApi], why, limited, roleGives,
+    rawApi: usable.rawApi === null ? null : rawWord[usable.level === 'none' ? 'none' : usable.rawApi],
+    why: usable.openWritesOnly ? [why, openWritesWords].filter(Boolean).join(' ') : why, limited: limited || usable.openWritesOnly, roleGives,
     cli: ssh ? `artium-axi ssh-axi exec ${target.targetName}${usable.sudo ? ' [--sudo]' : ''} --command <text> --confirm` : `artium-axi --instance ${target.targetName} ${target.tool}`,
   }
 }

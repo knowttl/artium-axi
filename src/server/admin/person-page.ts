@@ -124,7 +124,8 @@ function answerProps(result: Answer, roleGives: Answer | undefined, subject: str
   const base = { routes: [] as string[], safetyLimits: null as string | null, next: null as string | null, decided: null as string | null }
   const props: CheckAnswerProps = result.answer === 'denied' ? { ...base, title: 'Denied', tone: 'error', detail: result.reason.message, next: result.reason.next, decided: result.decidedBy ? deciderWords[result.decidedBy] : deniedCodeWords[result.reason.code] ?? null, sentence: '', roleGives: null }
     : result.answer === 'allowed' ? { ...base, title: 'Allowed', tone: 'success', decided: deciderWords.role, sentence: '', roleGives: null,
-      detail: `${result.command ? `${result.effect === 'write' ? 'The change' : 'The read'} ${result.command}` : 'This call'} would be authorized now, without running it. This does not promise that the remote system accepts it.` }
+      detail: result.note ? `${result.command ? `The request ${result.command}` : 'This call'} would be authorized now, without running it. ${result.note}`
+        : `${result.command ? `${result.effect === 'write' ? 'The change' : 'The read'} ${result.command}` : 'This call'} would be authorized now, without running it. This does not promise that the remote system accepts it.` }
     : result.answer === 'allowed-for-listed-actions' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, sentence: '', roleGives: null,
       detail: "Read/write here. Which changes are allowed is set by the tool's Safety limits list. Give the exact command for a yes or no." }
     : result.answer === 'allowed-for-listed-routes' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, routes: result.routes, sentence: '', roleGives: null,
