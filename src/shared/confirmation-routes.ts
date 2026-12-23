@@ -16,7 +16,7 @@ const t2 = [
   'PATCH /v1/admin/tools/:tool/write-access', 'PATCH /v1/admin/tools/:tool/raw-api', 'PATCH /v1/admin/tools/:tool/instances/:name', 'PATCH /v1/admin/tools/:tool/instances/:name/credential',
   'DELETE /v1/admin/tools/:tool/certificates', 'DELETE /v1/admin/tools/:tool/instances/:name/certificates',
   'PUT /v1/admin/access-migration/backup-directory', 'PUT /v1/admin/access-migration/decisions', 'POST /v1/admin/access-migration/trial', 'POST /v1/admin/access-migration/pause',
-  'POST /v1/admin/access-migration/resume', 'POST /v1/admin/access-migration/finish', 'POST /v1/admin/access-restore/review/resolve',
+  'POST /v1/admin/access-migration/resume', 'POST /v1/admin/access-migration/finish', 'POST /v1/admin/access-restore/review/resolve', 'POST /v1/admin/access-restore/review/close',
 ]
 const t3 = [
   'POST /v1/admin/users/:id/archive', 'POST /v1/admin/ssh/credential-delete', 'POST /v1/admin/ssh/host-delete',

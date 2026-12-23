@@ -1041,10 +1041,12 @@ The export is a new mode-0600 JSON file that lists people, invitations, targets,
 Pass it to the restore with `--access-export /backups/access-export.json`.
 The review then lists every tool, target, unlocked target, enabled person, open invitation and access the backup has that the export did not, and each line is reduced or accepted by its typed name.
 Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
-Accepting or confirming never changes who is an administrator.
+A person who is an administrator in the backup but not in the export gets a line that can demote them, and the last enabled administrator can never be demoted or disabled.
+The review closes when its last line is resolved, and a review that starts with no lines is closed by an administrator from Access migration.
 
 Starting the access trial and finishing it each write a verified backup to the backup directory set in Access migration.
 That directory must be an existing, writable directory on a separate mount outside the data volume.
+The check compares paths, not devices, so mount the backup directory as a separate bind mount outside the data volume rather than as another path onto the same disk.
 Each backup has a mode-0600 manifest beside it with its SHA-256 hash, size, key ID, server version, the access model it holds and `ARTIUM_AXI_IMAGE_DIGEST` when the container sets it.
 
 Before every upgrade, stop the server, take a pre-upgrade backup, and record the previous immutable image digest and matching key ID.

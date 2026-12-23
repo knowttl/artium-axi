@@ -5,16 +5,17 @@ import { adminAccessMigrationRoutes, adminAccessRestoreRoutes } from '../../shar
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
 import { previewPath } from '../admin/access-changes.js'
-import { adminChangeError, auditAdminChange, parseBody, requireExpectedRevision } from '../admin/forms.js'
+import { auditAdminChange, parseBody, requireExpectedRevision } from '../admin/forms.js'
 import type { Adapter } from '../adapters/types.js'
 import type { BrowserShell } from '../shell.js'
 import { stmt } from '../store/db.js'
 import { readAccessSettings, type AccessModel } from '../store/role-access.js'
 import { SshHosts } from '../store/ssh-hosts.js'
+import { useOldModelCopyCheck } from './copy.js'
 import { setOperationDecision } from './decisions.js'
 import { heldStep } from './hold.js'
 import { buildAccessMigrationReport, reportCsv } from './report.js'
-import { readRestoreReview, resolveRestoreLine, restoreReview } from './restore-review.js'
+import { closeEmptyRestoreReview, readRestoreReview, resolveRestoreLine, restoreReview } from './restore-review.js'
 import { AccessMoves, backupDirectoryProblem, moveFailureCode, type AccessBackupDependencies, type AccessMove } from './trial.js'
 
 export const accessMigrationReportRoute = { method: 'GET', path: '/v1/admin/access-migration/report', input: z.strictObject({ format: z.enum(['json', 'csv']).default('json') }) } as const
@@ -28,6 +29,7 @@ export interface AccessMigrationAdminDependencies { adapters: readonly Adapter<u
 /** `GET /v1/admin/access-migration/report`, with the same access rule and no-store header as the audit export, and the moves of proposal section 7.3 with their preview twins. */
 export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authorize: (req: FastifyRequest) => string, deps: AccessMigrationAdminDependencies): void {
   const sshHosts = deps.sshHosts ?? new SshHosts(db, noKey), { app } = shell, routes = adminAccessMigrationRoutes
+  useOldModelCopyCheck(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
   const moves = new AccessMoves(db, { adapters: deps.adapters, sshHosts, environment: deps.environment, ...(deps.backup ? { backup: deps.backup } : {}), ...(deps.holdLimitMs ? { holdLimitMs: deps.holdLimitMs } : {}) })
   app.get(accessMigrationReportRoute.path, async (req, reply) => {
     authorize(req); const { format } = parseBody(accessMigrationReportRoute.input, req.query), report = buildAccessMigrationReport(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
@@ -37,7 +39,7 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
 
   const state = () => {
     const s = readAccessSettings(db), review = readRestoreReview(db)
-    return routes.state.response.parse({ accessModel: s.accessModel, revision: s.revision, backupDirectory: s.backupDirectory, backupDirectoryProblem: backupDirectoryProblem(s.backupDirectory, deps.backup?.databaseFile), held: heldStep(db) ?? null, moves: offered[s.accessModel], restoreReview: review })
+    return routes.state.response.parse({ accessModel: s.accessModel, revision: s.revision, backupDirectory: s.backupDirectory, backupDirectoryProblem: backupDirectoryProblem(s.backupDirectory, deps.backup?.databaseFile, { probe: false }), held: heldStep(db) ?? null, moves: offered[s.accessModel], restoreReview: review })
   }
   app.route({ method: routes.state.method, url: routes.state.path, handler: async (req, reply) => { authorize(req); parseBody(routes.state.input, req.query ?? {}); reply.header('Cache-Control', 'no-store'); return state() } })
 
@@ -73,13 +75,19 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
     } })
   }
 
-  const review = () => { const r = restoreReview(db, { adapters: deps.adapters, sshHosts, environment: deps.environment }); return adminAccessRestoreRoutes.review.response.parse(r ? { open: r.lines.length > 0, ...r } : { open: false, mode: null, startedAt: null, lines: [] }) }
-  app.route({ method: adminAccessRestoreRoutes.review.method, url: adminAccessRestoreRoutes.review.path, handler: async (req, reply) => { authorize(req); parseBody(adminAccessRestoreRoutes.review.input, req.query ?? {}); reply.header('Cache-Control', 'no-store'); return review() } })
-  app.route({ method: adminAccessRestoreRoutes.resolve.method, url: adminAccessRestoreRoutes.resolve.path, handler: async req => {
-    authorize(req); const input = parseBody(adminAccessRestoreRoutes.resolve.input, req.body)
-    try {
-      return auditAdminChange(audit, authorize, req, adminAccessRestoreRoutes.resolve.auditEvent, input.line.replaceAll('\0', '/').slice(0, 200), (actor, now) => { resolveRestoreLine(db, { adapters: deps.adapters, sshHosts, environment: deps.environment }, input.line, input.action, input.confirmName, actor, now); return review() },
-        { tool: null, settingsChanges: [{ path: ['restoreReview', input.action], before: null, after: input.line }] })
-    } catch (e) { throw adminChangeError(e) }
+  const restoreDeps = { adapters: deps.adapters, sshHosts, environment: deps.environment }, restore = adminAccessRestoreRoutes
+  const review = () => { const r = restoreReview(db, restoreDeps); return restore.review.response.parse(r ? { open: true, ...r } : { open: false, mode: null, startedAt: null, lines: [] }) }
+  app.route({ method: restore.review.method, url: restore.review.path, handler: async (req, reply) => { authorize(req); parseBody(restore.review.input, req.query ?? {}); reply.header('Cache-Control', 'no-store'); return review() } })
+  app.route({ method: restore.resolve.method, url: restore.resolve.path, handler: async req => {
+    authorize(req); const input = parseBody(restore.resolve.input, req.body)
+    return auditAdminChange(audit, authorize, req, restore.resolve.auditEvent, input.line.replaceAll('\0', '/').slice(0, 200), (actor, now) => { resolveRestoreLine(db, restoreDeps, input.line, input.action, input.confirmName, actor, now); return review() },
+      { tool: null, settingsChanges: [{ path: ['restoreReview', input.action], before: null, after: input.line }] })
+  } })
+  // Closing changes no access, so its preview twin only shows the review that would close.
+  app.route({ method: 'POST', url: previewPath(restore.close), handler: async (req, reply) => { authorize(req); parseBody(restore.close.input, req.body ?? {}); reply.header('Cache-Control', 'no-store'); return review() } })
+  app.route({ method: restore.close.method, url: restore.close.path, handler: async req => {
+    authorize(req); parseBody(restore.close.input, req.body ?? {})
+    return auditAdminChange(audit, authorize, req, restore.close.auditEvent, 'access_restore_review', () => { closeEmptyRestoreReview(db, restoreDeps); return review() },
+      { tool: null, settingsChanges: [{ path: ['restoreReview'], before: 'open', after: 'closed' }] })
   } })
 }

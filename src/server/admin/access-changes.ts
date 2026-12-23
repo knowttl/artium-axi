@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
+import { toolAllowsWrites, toolWriteAllowList } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { scheduleShadowRebuild } from '../access-migration/rebuild.js'
@@ -9,7 +10,7 @@ import type { MountedShell, PluginApp } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
 import { accessModel, type AccessLevel, type AccessModel } from '../store/role-access.js'
 import { adminChangeError, auditAdminChange, stmt } from './forms.js'
-import { writeOldModelCopy } from '../access-migration/copy.js'
+import { writeCheckedOldModelCopy } from '../access-migration/copy.js'
 import { heldStep, noteAccessChange, refuseWhileHeld } from '../access-migration/hold.js'
 
 // The one contract for every change to anything effectiveAccess reads (proposal section 6.3).
@@ -142,9 +143,10 @@ function measureRolledBack(db: Database.Database, change: AccessChange, environm
  */
 export function applyAccessChange<T>(db: Database.Database, change: AccessChange, fingerprint: string | undefined, environment: NodeJS.ProcessEnv, write: () => T, rule: FingerprintRule = 'always'): T {
   if (!db.inTransaction) throw new ArtiumError('INTERNAL_ERROR', 'An access change must run inside its save transaction.')
+  const held = heldStep(db) !== undefined, limitsBefore = held ? toolLimitParts(db) : null
   const measured = measure(db, change, environment, rule, write)
   requirePreviewed(measured, fingerprint)
-  if (heldStep(db) && givesAccess(measured.effect)) throw new ArtiumError('ACCESS_CHANGE_HELD')
+  if (held && (givesAccess(measured.effect) || widens(limitsBefore!, toolLimitParts(db)))) throw new ArtiumError('ACCESS_CHANGE_HELD')
   afterAccessChange(db, change, measured.effect)
   return measured.value
 }
@@ -155,10 +157,34 @@ function allowedParts(a: TargetAnswer | null): Set<string> {
   const rank = { none: 0, read: 1, write: 2 } as const
   for (let r = 1; r <= rank[a.level]; r++) parts.add(`level:${r}`)
   for (let r = 1; r <= rank[a.rawApi.level]; r++) parts.add(`raw:${r}`)
+  if (a.namedChanges) parts.add('named')
   for (const k of a.kubernetesSessions ?? []) parts.add(`kubernetes:${k}`)
   for (const [category, ops] of Object.entries(a.shodanOperations ?? {})) for (const op of ops) parts.add(`shodan:${category}:${op}`)
   return parts
 }
+const rawModeRank: Record<string, number> = { off: 0, read: 1, 'read-writes': 2 }
+const listed = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+/**
+ * Everything the tool-wide limits allow: the write switch, each listed named change, Shodan operation and Kubernetes session kind, the Raw API mode and each Raw API route.
+ * A part is a name, not a set of calls, so replacing a route with a narrower one still counts as new. That holds more than needed and never less.
+ * An answer can stay the same while these widen, for example a new operation on a tool whose named changes were already usable, so a held step compares them too.
+ */
+function toolLimitParts(db: Database.Database): Set<string> {
+  const parts = new Set<string>()
+  for (const t of stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[]) {
+    const settings = JSON.parse(t.native_settings) as Record<string, unknown>, add = (...p: string[]) => parts.add([t.name, ...p].join('\0'))
+    if (toolAllowsWrites(t.name, settings)) add('writes')
+    for (const op of toolWriteAllowList(t.name, settings) ?? []) add('named', op)
+    for (const [category, ops] of Object.entries((settings.allowedOperations ?? {}) as Record<string, unknown>)) for (const op of listed(ops)) add('shodan', category, op)
+    for (const kind of listed(settings.allowedSessionKinds)) add('kubernetes', kind)
+    for (let r = 1; r <= (rawModeRank[t.raw_api_mode] ?? 0); r++) add('raw', String(r))
+    const routes = t.raw_api_routes === null ? {} : JSON.parse(t.raw_api_routes) as Record<string, unknown>
+    // An empty route list lets every read through, and every write through an open passthrough, so it counts as the widest list.
+    for (const kind of ['get', 'write']) { const patterns = listed(routes[kind]); if (!patterns.length) add('route', kind, '*'); for (const pattern of patterns) add('route', kind, pattern) }
+  }
+  return parts
+}
+const widens = (before: ReadonlySet<string>, after: ReadonlySet<string>): boolean => [...after].some(p => !before.has(p))
 /** Whether a change gives anyone something they could not do before, now or on instances added later. Such changes are held while a step of section 7.3 runs. */
 export function givesAccess(effect: AccessEffect): boolean {
   const rank = { none: 0, read: 1, write: 2 } as const
@@ -173,12 +199,13 @@ function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, finge
 /**
  * The one point after every access change is written and before it commits. It counts the change for a held step.
  * In shadow the save changed the old records, so the rebuild catches up once the save has committed.
- * In a running or paused trial it rewrites the old model's copy (proposal section 7.3). The whole copy is rewritten, which covers the people in `effect` and keeps the copy a function of the role model alone.
+ * In a running or paused trial it rewrites the old model's copy and checks it (proposal section 7.3), refusing the save if the copy would give anyone more than the role model.
+ * The whole copy is rewritten, which covers the people in `effect` and keeps the copy a function of the role model alone.
  */
 function afterAccessChange(db: Database.Database, _change: AccessChange, effect: AccessEffect): void {
   noteAccessChange(db)
   if (accessModel(db) === 'shadow') scheduleShadowRebuild(db)
-  else if (effect.accessModel === 'trial' || effect.accessModel === 'trial-paused') writeOldModelCopy(db)
+  else if (effect.accessModel === 'trial' || effect.accessModel === 'trial-paused') writeCheckedOldModelCopy(db, undefined, 'This save would let the old model copy give someone more than the role model. Nothing was saved.')
 }
 
 export const previewPath = (route: { method: string; path: string }): string => `${route.path}/preview/${route.method.toLowerCase()}`

@@ -235,15 +235,16 @@ export const adminAccessMigrationRoutes = {
   finish: adminRoute('POST', '/v1/admin/access-migration/finish', moveInput, accessMoveResultSchema, 'access-trial-finish'),
 } as const
 const restoreLineSchema = obj({
-  key: str(), kind: z.enum(['tool-on', 'target-on', 'target-unlocked', 'person-enabled', 'invitation-open', 'access', 'role-members']),
-  reduction: z.enum(['turn-off-tool', 'turn-off-target', 'lock-target', 'disable-person', 'revoke-invitation', 'remove-role']).nullable(), confirmName: str(), subject: str(),
+  key: str(), kind: z.enum(['tool-on', 'target-on', 'target-unlocked', 'person-enabled', 'administrator', 'invitation-open', 'access', 'role-members']),
+  reduction: z.enum(['turn-off-tool', 'turn-off-target', 'lock-target', 'disable-person', 'demote-administrator', 'revoke-invitation', 'remove-role']).nullable(), confirmName: str(), subject: str(),
   tool: toolSchema.nullable(), target: nullStr, call: nullStr, detail: nullStr, members: z.array(str()).optional(),
 })
 const restoreReviewSchema = obj({ open: bool(), mode: z.enum(['export', 'no-export']).nullable(), startedAt: nullInt, lines: z.array(restoreLineSchema) })
-/** The restore review of proposal section 7.3. While it is open only administrators are let in. It closes when `lines` is empty. */
+/** The restore review of proposal section 7.3. While it is open only administrators are let in. It closes when its last line is resolved, or by `close` when it started empty. */
 export const adminAccessRestoreRoutes = {
   review: adminRoute('GET', '/v1/admin/access-restore/review', emptyInput, restoreReviewSchema, null),
   resolve: adminRoute('POST', '/v1/admin/access-restore/review/resolve', obj({ line: str().min(1).max(2000), action: z.enum(['reduce', 'accept', 'confirm']), confirmName: str().max(512).optional() }), restoreReviewSchema, 'resolve-access-restore-line'),
+  close: adminRoute('POST', '/v1/admin/access-restore/review/close', emptyInput, restoreReviewSchema, 'close-access-restore-review'),
 } as const
 /** The role model's own routes. All but `effectiveAccess` are refused while `access_model` is `shadow`. */
 export const adminRoleAccessRoutes = {

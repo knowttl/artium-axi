@@ -133,6 +133,7 @@ export function refreshTokens(db: Database.Database, token: string, audit: Audit
       if (r.expires_at <= now || r.family_expires_at <= now || (r.delegation_expires_at !== null && r.delegation_expires_at <= now)) throw new ArtiumError('TOKEN_EXPIRED')
       if (r.consumed_at !== null) { reused = r; throw new ArtiumError('TOKEN_INVALID') }
       if (r.disabled) throw new ArtiumError('USER_DISABLED')
+      refuseDuringRestoreReview(db, r.user_id)
       if (r.delegation_id !== null) requireActiveDelegation(db, r.user_id, now)
       stmt(db, 'UPDATE tokens SET consumed_at = ? WHERE hash = ?').run(now, hashToken(token))
       return issuePair(db, r.family_id, r.user_id, r.family_expires_at, now)

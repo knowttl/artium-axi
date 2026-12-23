@@ -1,8 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import type Database from 'better-sqlite3'
+import { toolAllowsWrites } from '../../shared/api.js'
+import { ArtiumError } from '../../shared/errors.js'
+import { changesAllowed, openWriteCommands, parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
 import { stmt, type ToolName } from '../store/db.js'
 import type { InstanceTool, InstanceLevel } from '../store/role-access.js'
-import { changesWorkToday, readToolRecords, roleWriteGrantTools } from './rebuild.js'
+import { readToolRecords, roleWriteGrantTools, type OldRecords } from './rebuild.js'
+import { compareOldModelCopy, type AccessMigrationDependencies, type CopyRow } from './report.js'
 
 // The old model's copy of proposal section 7.3: the old tables written as a whole from the role model, so the old enforcement code can run on them in a paused trial.
 // The rule: for every person, target and kind of call, the old code reading the copy answers the same as the role model or less. Where the old model cannot say what the role says, the copy says less.
@@ -13,8 +17,27 @@ const shodanKeys = { streams: 'sessions', scans: 'scans', writes: 'writes', expo
 type Grants = Record<string, string[]>
 interface RoleCopy { tools: Map<InstanceTool, { rawApi: boolean; writes: boolean; instances: string[] }>; hosts: Map<string, boolean>; reaches: Set<InstanceTool>; writes: Set<InstanceTool> }
 
+/**
+ * Whether the old code could let this role change this unlocked instance by any path: a named change, an open write or passthrough, Raw API, a Kubernetes session, a Shodan grant or the role write grant.
+ * It must never answer no where the old code would allow a change, because the copy keeps a Read only instance only when the answer is no.
+ * The rebuild's "changes work today" test answers differently on purpose for tools with a role write grant, where it may lose access but the copy must never give it.
+ */
+export function oldCodeCouldChange(tools: OldRecords['tools']) {
+  const settingsOf = (tool: InstanceTool) => tools.get(tool)?.settings ?? {}
+  const rawWrites = (tool: InstanceTool) => { const t = tools.get(tool), cap = rawApiCapabilities[tool]; return !!t && !!cap?.writes && t.rawApiMode === 'read-writes' && (cap.openWrites || parseRawApiRoutes(t.rawApiRoutes).write.length > 0) }
+  return (tool: InstanceTool, instance: { locked: boolean }, roleTool: { rawApi: boolean; writes: boolean }, person: { shodanChanges: boolean }): boolean => {
+    if (instance.locked) return false
+    if (roleTool.rawApi && rawWrites(tool)) return true
+    if (openWriteCommands[tool]?.length) return true
+    if (tool === 'shodan-axi') return person.shodanChanges
+    if (tool === 'kubernetes-axi') return toolAllowsWrites(tool, settingsOf(tool))
+    if (roleWriteGrantTools.has(tool)) return roleTool.writes && changesAllowed(tool, settingsOf(tool))
+    return changesAllowed(tool, settingsOf(tool))
+  }
+}
+
 function planCopy(db: Database.Database): Map<string, RoleCopy> {
-  const tools = readToolRecords(db), changesWork = changesWorkToday(tools), roles = new Map<string, RoleCopy>()
+  const tools = readToolRecords(db), changesWork = oldCodeCouldChange(tools), roles = new Map<string, RoleCopy>()
   const shodanOps = (tools.get('shodan-axi')?.settings.allowedOperations ?? {}) as Partial<Record<keyof typeof shodanKeys, string[]>>
   const shodanChanges = !!(shodanOps.scans?.length || shodanOps.writes?.length || shodanOps.exports?.length)
   const roleOf = (id: string) => roles.get(id) ?? roles.set(id, { tools: new Map(), hosts: new Map(), reaches: new Set(), writes: new Set() }).get(id)!
@@ -79,4 +102,19 @@ export function writeOldModelCopy(db: Database.Database): void {
     const settings = JSON.parse(row.native_settings) as Record<string, unknown>, next = personLists(settings, tool, members)
     if (!isDeepStrictEqual(settings, next)) stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(next), tool)
   }
+}
+
+const checks = new WeakMap<Database.Database, AccessMigrationDependencies>()
+/** The adapters and hosts the copy check of every save in a trial runs with. The admin API sets them when it starts. */
+export const useOldModelCopyCheck = (db: Database.Database, deps: AccessMigrationDependencies): void => { checks.set(db, deps) }
+
+/**
+ * Writes the copy and checks the copy rule for every person, target and kind of call, in the caller's transaction. A copy that would give anyone more than the role model throws, so the caller's transaction undoes everything.
+ * Without `deps` it uses those set by `useOldModelCopyCheck`, and refuses when there are none, because an unchecked copy must never be written.
+ */
+export function writeCheckedOldModelCopy(db: Database.Database, deps: AccessMigrationDependencies | undefined = checks.get(db), refusal?: string): void {
+  if (!deps) throw new ArtiumError('INTERNAL_ERROR', 'The old model copy cannot be checked on this server.')
+  writeOldModelCopy(db)
+  const { violations } = compareOldModelCopy(db, deps)
+  if (violations.length) { const e = new ArtiumError('ACCESS_COPY_INVALID', refusal); e.accessEffect = { violations } satisfies { violations: CopyRow[] }; throw e }
 }

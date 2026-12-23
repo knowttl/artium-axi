@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, constants, fsyncSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, constants, createReadStream, fsyncSync, openSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import Database from 'better-sqlite3'
 import { ArtiumError, type ErrorCode } from '../../shared/errors.js'
@@ -9,7 +9,7 @@ import { backupStore, verifyBackup } from '../store/backup.js'
 import { stmt } from '../store/db.js'
 import type { KeyProvider } from '../store/key-provider.js'
 import { readAccessSettings, type AccessModel } from '../store/role-access.js'
-import { writeOldModelCopy } from './copy.js'
+import { writeCheckedOldModelCopy } from './copy.js'
 import { writeChosenOperationLists } from './decisions.js'
 import { accessChangeCount, holdAccessChanges, type HeldStep } from './hold.js'
 import { forceShadowRebuild } from './rebuild.js'
@@ -40,25 +40,31 @@ export interface AccessBackup { file: string; manifest: string; sha256: string; 
 export interface MoveResult { accessModel: AccessModel; revision: number; backup: AccessBackup | null; copyChecked: boolean; startedOver: number }
 
 const defaultHoldLimitMs = 120_000
-const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
+const sha256File = async (file: string): Promise<string> => { const hash = createHash('sha256'); for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer); return hash.digest('hex') }
 const blocked = (preview: MovePreview) => { const e = new ArtiumError('ACCESS_MOVE_BLOCKED', `The access model cannot move yet. ${preview.blockers.map(b => b.message).join(' ')} Nothing switched.`); e.accessEffect = preview; return e }
 const refused = (from: AccessModel, move: AccessMove) => new ArtiumError('ACCESS_MOVE_REFUSED', from === 'final' ? 'The access model is final, so it cannot go back or move again.' : `The ${move} move is not allowed while the access model is ${from}.`)
 
-/** Why a directory cannot hold the access backups, or null when it can. It must exist, be writable and lie outside the data volume, which holds the store's directory. */
-export function backupDirectoryProblem(directory: string | null, databaseFile: string | undefined): string | null {
+/**
+ * Why a directory cannot hold the access backups, or null when it can. It must exist, be writable and lie outside the data volume, which holds the store's directory.
+ * Paths are compared, not devices. Writability is tested by writing a probe file, which reads leave out with `probe: false`.
+ */
+export function backupDirectoryProblem(directory: string | null, databaseFile: string | undefined, { probe = true }: { probe?: boolean } = {}): string | null {
   if (directory === null) return 'No backup directory is set.'
   if (!isAbsolute(directory)) return 'The backup directory must be an absolute path.'
   let real: string
   try { real = realpathSync(directory); if (!statSync(real).isDirectory()) return 'The backup directory is not a directory.' } catch { return 'The backup directory does not exist.' }
   if (databaseFile) {
-    const data = realpathSync(dirname(databaseFile)), inside = (a: string, b: string) => { const r = relative(b, a); return r === '' || (!r.startsWith(`..${sep}`) && r !== '..' && !isAbsolute(r)) }
+    let data: string
+    try { data = realpathSync(dirname(databaseFile)) } catch { return 'The data volume cannot be read, so the backup directory cannot be checked against it.' }
+    const inside = (a: string, b: string) => { const r = relative(b, a); return r === '' || (!r.startsWith(`..${sep}`) && r !== '..' && !isAbsolute(r)) }
     if (inside(real, data)) return 'The backup directory is inside the data volume, so losing the volume would lose the backup too. Mount a separate writable directory.'
     if (inside(data, real)) return 'The data volume is inside the backup directory. Use a separate mount that holds only backups.'
   }
-  const probe = join(real, `.artium-backup-probe-${process.pid}-${Date.now()}`)
-  try { const fd = openSync(probe, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600); try { writeSync(fd, 'probe'); fsyncSync(fd) } finally { closeSync(fd) } }
+  if (!probe) return null
+  const file = join(real, `.artium-backup-probe-${process.pid}-${Date.now()}`)
+  try { const fd = openSync(file, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600); try { writeSync(fd, 'probe'); fsyncSync(fd) } finally { closeSync(fd) } }
   catch { return 'The backup directory is not writable by the server.' }
-  finally { rmSync(probe, { force: true }) }
+  finally { rmSync(file, { force: true }) }
   return null
 }
 
@@ -120,10 +126,13 @@ export class AccessMoves {
         const marks = this.marks(), backup = await this.writeBackup(move, preview)
         if (Date.now() >= hold.until) { rmBackup(backup); throw new ArtiumError('ACCESS_MOVE_BLOCKED', 'The hold on access changes reached its time limit before the move could finish. Nothing switched.', 'Preview the move again and confirm it.') }
         if (this.marks() !== marks) { rmBackup(backup); continue }
-        return commit(() => {
-          if (this.marks() !== marks) throw new ArtiumError('ACCESS_PREVIEW_STALE')
-          return move === 'trial' ? this.startTrial(actor, backup, startedOver) : this.switchTo('final', actor, backup, startedOver, false)
-        }, [{ path: ['accessModel'], before: from, after: to }, { path: ['backup'], before: null, after: { file: backup.file, sha256: backup.sha256, keyId: backup.keyId } }])
+        // A step that fails after its backup was written switched nothing, so the backup goes too.
+        try {
+          return commit(() => {
+            if (this.marks() !== marks) throw new ArtiumError('ACCESS_PREVIEW_STALE')
+            return move === 'trial' ? this.startTrial(actor, backup, startedOver) : this.switchTo('final', actor, backup, startedOver, false)
+          }, [{ path: ['accessModel'], before: from, after: to }, { path: ['backup'], before: null, after: { file: backup.file, sha256: backup.sha256, keyId: backup.keyId } }])
+        } catch (error) { rmBackup(backup); throw error }
       }
     } finally { hold.release() }
   }
@@ -150,9 +159,7 @@ export class AccessMoves {
   private startTrial(actor: string, backup: AccessBackup, startedOver: number): MoveResult {
     const now = Date.now(); writeChosenOperationLists(this.db, actor, now)
     const result = this.switchTo('trial', actor, backup, startedOver, true)
-    writeOldModelCopy(this.db)
-    const { violations } = compareOldModelCopy(this.db, this.deps)
-    if (violations.length) { const e = new ArtiumError('ACCESS_COPY_INVALID'); e.accessEffect = { violations }; throw e }
+    writeCheckedOldModelCopy(this.db, this.deps)
     return result
   }
 
@@ -166,7 +173,7 @@ export class AccessMoves {
       const single = new Database(file, { fileMustExist: true }); try { single.pragma('journal_mode = DELETE') } finally { single.close() }
       const verified = verifyBackup(file, backup.keyProvider), expected = moveStates[move][0]
       if (verified.access_model !== expected) throw new ArtiumError('BACKUP_FAILED', `The backup holds access model ${verified.access_model}, not ${expected}.`)
-      const bytes = readFileSync(file), written: AccessBackup = { file, manifest, sha256: sha256(bytes), bytes: bytes.length, keyId: verified.key_id, accessModel: expected }
+      const written: AccessBackup = { file, manifest, sha256: await sha256File(file), bytes: statSync(file).size, keyId: verified.key_id, accessModel: expected }
       writeFileSync(manifest, `${JSON.stringify({ format: 'artium-access-backup', version: 1, step: move === 'trial' ? 'trial-start' : 'finish', createdAt: new Date().toISOString(), accessModel: expected, file: file.slice(dirname(file).length + 1), sha256: written.sha256, bytes: written.bytes, keyId: written.keyId, serverVersion: cliVersion, imageDigest: this.deps.environment.ARTIUM_AXI_IMAGE_DIGEST ?? null, reportFingerprint: preview.report?.fingerprint ?? null }, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
       return written
     } catch (error) {

@@ -5,7 +5,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { revokeUserSessions } from '../auth/tokens.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, accessModels, setPersonRole } from '../store/role-access.js'
-import { writeOldModelCopy } from './copy.js'
+import { writeCheckedOldModelCopy } from './copy.js'
 import { enforcedAccess, type AccessMigrationDependencies } from './report.js'
 
 // The restore procedure of proposal section 7.3. A restore cannot trust the audit log to say what was removed since the backup, so it works from an export of the store being replaced.
@@ -41,8 +41,8 @@ export function buildAccessExport(db: Database.Database, deps: AccessMigrationDe
   }
 }
 
-export type RestoreLineKind = 'tool-on' | 'target-on' | 'target-unlocked' | 'person-enabled' | 'invitation-open' | 'access' | 'role-members'
-export type RestoreReduction = 'turn-off-tool' | 'turn-off-target' | 'lock-target' | 'disable-person' | 'revoke-invitation' | 'remove-role' | null
+export type RestoreLineKind = 'tool-on' | 'target-on' | 'target-unlocked' | 'person-enabled' | 'administrator' | 'invitation-open' | 'access' | 'role-members'
+export type RestoreReduction = 'turn-off-tool' | 'turn-off-target' | 'lock-target' | 'disable-person' | 'demote-administrator' | 'revoke-invitation' | 'remove-role' | null
 /**
  * One thing the restore gives beyond the export, or one role whose people need confirming. `confirmName` is what the administrator types to accept or confirm it.
  * `reduction` is the offered change that removes it, or null for a role confirmation.
@@ -82,7 +82,10 @@ function exportLines(db: Database.Database, deps: AccessMigrationDependencies, e
     if (t.enabled && !before?.enabled) lines.push(line('target-on', 'turn-off-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool, target: t.id }))
     if (!t.locked && before?.locked !== false) lines.push(line('target-unlocked', 'lock-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool, target: t.id }))
   }
-  for (const p of now.people) if (p.state === 'enabled' && people.get(p.id)?.state !== 'enabled') lines.push(line('person-enabled', 'disable-person', p.id, p.username, p.username))
+  for (const p of now.people) {
+    if (p.state === 'enabled' && people.get(p.id)?.state !== 'enabled') lines.push(line('person-enabled', 'disable-person', p.id, p.username, p.username))
+    if (p.administrator && !people.get(p.id)?.administrator) lines.push(line('administrator', 'demote-administrator', p.id, p.username, p.username))
+  }
   for (const i of now.invitations) if (open(i.state) && !open(invitations.get(i.id)?.state ?? 'revoked')) lines.push(line('invitation-open', 'revoke-invitation', i.id, i.id, i.id))
   const usernames = new Map(now.people.map(p => [p.id, p.username])), before = new Set(exported.access)
   for (const key of now.access) {
@@ -101,16 +104,22 @@ function roleLines(db: Database.Database): RestoreLine[] {
   return [...roles].map(([id, r]) => line('role-members', null, id, r.name, r.name, { members: r.members }))
 }
 
-/** The open review with what is still left, or null when no review is open. A review whose list is empty is closed here, and the server serves everyone again. */
+/** The open review with what is still left, or null when no review is open. Reading it changes nothing, so a review whose list is empty stays open until an administrator closes it. */
 export function restoreReview(db: Database.Database, deps: AccessMigrationDependencies): RestoreReview | null {
   const r = reviewRow(db); if (!r) return null
   const accepted = new Set((stmt(db, 'SELECT line FROM access_restore_accepted').all() as { line: string }[]).map(a => a.line))
   const lines = r.mode === 'export' ? exportLines(db, deps, accessExportSchema.parse(JSON.parse(r.access_export!))).filter(l => !accepted.has(l.key)) : roleLines(db)
-  if (!lines.length) { closeRestoreReview(db); return { mode: r.mode, startedAt: r.started_at, lines } }
   return { mode: r.mode, startedAt: r.started_at, lines }
 }
 function closeRestoreReview(db: Database.Database): void {
-  db.transaction(() => { for (const table of ['access_restore_accepted', 'access_restore_confirmed_roles', 'access_restore_review']) stmt(db, `DELETE FROM ${table}`).run() }).immediate()
+  for (const table of ['access_restore_accepted', 'access_restore_confirmed_roles', 'access_restore_review']) stmt(db, `DELETE FROM ${table}`).run()
+}
+/** Closes an open review whose list is empty, in the caller's transaction, so the server serves everyone again. A review with lines left is refused. */
+export function closeEmptyRestoreReview(db: Database.Database, deps: AccessMigrationDependencies): void {
+  const review = restoreReview(db, deps)
+  if (!review) throw new ArtiumError('NOT_FOUND', 'No restore review is open.', 'Reload the access migration state.')
+  if (review.lines.length) throw new ArtiumError('INVALID_INPUT', `The restore review still has ${review.lines.length} line${review.lines.length === 1 ? '' : 's'} to resolve.`, 'Reduce, accept or confirm every line first.')
+  closeRestoreReview(db)
 }
 
 export type RestoreAction = 'reduce' | 'accept' | 'confirm'
@@ -124,7 +133,8 @@ export function resolveRestoreLine(db: Database.Database, deps: AccessMigrationD
     if (action === 'accept') stmt(db, 'INSERT INTO access_restore_accepted (line, accepted_by, accepted_at) VALUES (?, ?, ?)').run(found.key, actor, now)
     else if (action === 'confirm') stmt(db, 'INSERT INTO access_restore_confirmed_roles (role_id, confirmed_by, confirmed_at) VALUES (?, ?, ?)').run(found.key.slice('role-members:'.length), actor, now)
     else reduce(db, found, actor, now)
-    const model = accessModel(db); if (action === 'reduce' && (model === 'trial' || model === 'trial-paused')) writeOldModelCopy(db)
+    const model = accessModel(db); if (action === 'reduce' && (model === 'trial' || model === 'trial-paused')) writeCheckedOldModelCopy(db, deps)
+    if (!restoreReview(db, deps)!.lines.length) closeRestoreReview(db)
   }).immediate()
   return found
 }
@@ -135,6 +145,7 @@ function reduce(db: Database.Database, l: RestoreLine, actor: string, now: numbe
     case 'turn-off-target': stmt(db, `UPDATE ${table} SET enabled = 0, revision = revision + 1 WHERE id = ?`).run(target); return
     case 'lock-target': stmt(db, `UPDATE ${table} SET read_only = 1, revision = revision + 1 WHERE id = ?`).run(target); return
     case 'disable-person': stmt(db, 'UPDATE users SET disabled = 1, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id); revokeUserSessions(db, id, now); return
+    case 'demote-administrator': stmt(db, 'UPDATE users SET administrator = 0, break_glass = 0, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id); revokeUserSessions(db, id, now); return
     case 'revoke-invitation': stmt(db, 'UPDATE invitations SET revoked_at = ?, revision = revision + 1 WHERE id = ? AND revoked_at IS NULL AND claimed_at IS NULL').run(now, id); return
     case 'remove-role': {
       const person = id.split('\0')[0]!
