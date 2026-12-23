@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, keylessSshHosts, oldRecords } from './fixtures/access-migration.js'
 import { giteaRoutes, trialKey, trialStore, type TrialStore } from './fixtures/access-trial.js'
 import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
-import { heldStep, holdAccessChanges } from '../src/server/access-migration/hold.js'
+import { accessChangeCount, heldStep, holdAccessChanges } from '../src/server/access-migration/hold.js'
 import { applyAccessChange, previewAccessChange, previewPath, type AccessChangeKind } from '../src/server/admin/access-changes.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
@@ -186,12 +186,34 @@ describe('the hold on access changes', () => {
     })
   })
 
+  test.each([
+    ['awx-axi', ['allowDeletes'], true], ['awx-axi', ['allowSecurityAdministration'], true], ['beyondtrust-axi', ['writes', 'allowDeletes'], true],
+    ['kubernetes-axi', ['acquireCredential'], true], ['kubernetes-axi', ['collectionDelete'], true],
+    ['shodan-axi', ['queries', 'maxQueryCredits'], 20], ['shodan-axi', ['queries', 'maxQueryCredits'], undefined],
+  ] as const)('in the trial, a save that widens %s %j to %j is held', async (tool, path, value) => {
+    const t = await trialApp(); await t.setBackupDirectory(t.s.backups); expect((await t.run('trial')).statusCode).toBe(200)
+    const read = () => JSON.parse((t.db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, Record<string, unknown>>
+    const set = (settings: unknown) => {
+      const change = { kind: 'safety-limits' as const, people: 'everyone' as const, tools: [tool] }, write = () => { t.db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool) }
+      const fingerprint = previewAccessChange(t.db, change, {}, write).fingerprint
+      try { t.db.transaction(() => applyAccessChange(t.db, change, fingerprint, {}, write)).immediate(); return 'saved' } catch (e) { return (e as { code: string }).code }
+    }
+    const withValue = (v: unknown) => { const s = read(), [first, second] = path as readonly string[]; if (second === undefined) { if (v === undefined) delete s[first!]; else s[first!] = v as never } else { s[first!] = { ...s[first!] }; if (v === undefined) delete s[first!]![second]; else s[first!]![second] = v } return s }
+    expect(set(withValue(typeof value === 'boolean' ? false : 10))).toBe('saved')
+    const before = read(), hold = holdAccessChanges(t.db, 'finish', 60_000)
+    try { expect(set(withValue(value))).toBe('ACCESS_CHANGE_HELD') } finally { hold.release() }
+    expect(read()).toEqual(before)
+  })
+
   test('in the trial, a save whose old model copy would give more than the role model is refused with nothing saved', async () => {
     const t = await trialApp(); await t.setBackupDirectory(t.s.backups); expect((await t.run('trial')).statusCode).toBe(200)
     t.db.exec("CREATE TEMP TRIGGER widen_copy AFTER INSERT ON user_roles WHEN NEW.user_id = 'p1' BEGIN INSERT INTO user_roles (user_id, role_id) VALUES ('p4', 'r1'); END")
     const body = { roleId: 'r1', expectedRevision: (t.db.prepare("SELECT revision FROM users WHERE id = 'p2'").get() as { revision: number }).revision }
     const effect = await t.call('POST', '/v1/admin/users/p2/role/preview/put', body); expect(effect.statusCode, effect.body).toBe(200)
+    const counted = accessChangeCount(t.db)
     expect(failure(await t.call('PUT', '/v1/admin/users/p2/role', { ...body, accessFingerprint: effect.json().fingerprint }))).toEqual([500, 'ACCESS_COPY_INVALID'])
+    // A held move starts over when the count moves, so a refused save must not count.
+    expect(accessChangeCount(t.db)).toBe(counted)
     expect(t.db.prepare("SELECT role_id FROM users WHERE id = 'p2'").pluck().get()).not.toBe('r1')
     expect(t.db.prepare("SELECT COUNT(*) FROM user_roles WHERE user_id = 'p4'").pluck().get()).toBe(0)
   })

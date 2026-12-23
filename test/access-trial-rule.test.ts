@@ -20,7 +20,7 @@ import { kubernetesSessionKind } from '../src/shared/kubernetes.js'
 // Each run prints its seed. Rerun one with ACCESS_TRIAL_SEED=<seed>.
 
 const people = ['p1', 'p2', 'p3', 'p4'] as const, roles = ['r1', 'r2', 'r3'] as const, environment = {}
-const rawTools = ['gitea-axi', 'ha-axi', 'kubernetes-axi', 'falcon-axi'] as const, namedTools = ['gitea-axi', 'ha-axi', 'kubernetes-axi'] as const, routeTools = ['gitea-axi', 'ha-axi'] as const
+const rawTools = ['gitea-axi', 'ha-axi', 'kubernetes-axi', 'falcon-axi'] as const, namedTools = ['gitea-axi', 'ha-axi', 'kubernetes-axi'] as const, routeTools = rawTools
 type Level = 'none' | 'read' | 'write'
 type RawMode = 'off' | 'read' | 'read-writes'
 type RawTool = typeof rawTools[number]
@@ -150,7 +150,7 @@ const haSettings = (named: boolean, op = haOperation) => ({ writes: { allowWrite
 const kubernetesSettings = (m: Model) => ({ allowWrites: m.named['kubernetes-axi'], sessions: { grants: {} }, allowedSessionKinds: m.kinds })
 const shodanPolicy = { maxQueryCredits: 10, maxRequests: 10 }, streamPolicy = { perUser: 1, perCredential: 1, total: 1, sessionEvents: 1, totalEvents: 1, sessionBytes: 1, totalBytes: 1, retentionSeconds: 1, leaseSeconds: 1 }
 const shodanSettings = (m: Model) => ({ sessions: { grants: {}, ...streamPolicy }, scans: { grants: {}, maxScanCredits: 10, maxRequests: 10 }, writes: { grants: {}, ...shodanPolicy }, exports: { grants: {}, ...shodanPolicy, maxRecords: 1, maxBytes: 1, retentionSeconds: 1 }, allowedOperations: m.shodan })
-const routesOf = (m: Model, tool: RawTool) => JSON.stringify({ get: ['**'], write: tool === 'gitea-axi' || tool === 'ha-axi' ? m.writeRoutes[tool] ? ['POST **'] : [] : ['POST **'] })
+const routesOf = (m: Model, tool: RawTool) => JSON.stringify({ get: ['**'], write: m.writeRoutes[tool] ? ['POST **'] : [] })
 
 async function startTrial(s: TrialStore, moves: AccessMoves): Promise<void> {
   s.db.prepare('UPDATE access_settings SET backup_directory = ?').run(s.backups)
@@ -178,7 +178,7 @@ describe('the trial rule over seeded random sequences of access changes, pauses 
       person: Object.fromEntries(people.map(p => [p, { role: pick([...roles, null]), enabled: true }])),
       locked: Object.fromEntries(targets.map(t => [t.id, t.name === 'c'])), hostLocked: { h1: false, h2: false },
       named: { 'gitea-axi': true, 'ha-axi': true, 'kubernetes-axi': true }, rawMode: { 'gitea-axi': 'read-writes', 'ha-axi': 'read-writes', 'kubernetes-axi': 'read-writes', 'falcon-axi': 'read-writes' },
-      writeRoutes: { 'gitea-axi': true, 'ha-axi': false }, kinds: [...kubernetesKinds], shodan: { streams: [...shodanCatalogue.streams], scans: [...shodanCatalogue.scans], writes: [...shodanCatalogue.writes], exports: [...shodanCatalogue.exports] },
+      writeRoutes: { 'gitea-axi': true, 'ha-axi': false, 'kubernetes-axi': true, 'falcon-axi': false }, kinds: [...kubernetesKinds], shodan: { streams: [...shodanCatalogue.streams], scans: [...shodanCatalogue.scans], writes: [...shodanCatalogue.writes], exports: [...shodanCatalogue.exports] },
     }
     const tool = (name: string, kind: AccessChangeKind, sql: string, ...args: unknown[]) => save({ kind, people: 'everyone', tools: [name as InstanceTool] }, () => { db.prepare(sql).run(...args) })
     const writeSettings = (name: string) => tool(name, 'safety-limits', 'UPDATE tools SET native_settings = ? WHERE name = ?', JSON.stringify(
@@ -210,7 +210,7 @@ describe('the trial rule over seeded random sequences of access changes, pauses 
   afterAll(() => {
     if (process.env.ACCESS_TRIAL_SEED) return
     const calls = ['read', 'change', 'raw-read', 'raw-change'], every = [...calls, ...['ha-axi', 'kubernetes-axi', 'falcon-axi'].flatMap(tool => calls.map(c => `${c} ${tool}`)), 'read shodan-axi',
-      ...kubernetesKinds.map(k => `session ${k} kubernetes-axi`), ...Object.entries(shodanCatalogue).flatMap(([c, ops]) => ops.map(op => `shodan ${c} ${op} shodan-axi`)), 'ssh-list', 'ssh-command', 'ssh-command-sudo']
+      ...kubernetesKinds.map(k => `session ${k} kubernetes-axi`), ...Object.entries(shodanCatalogue).flatMap(([c, ops]) => ops.map(op => `shodan ${c} ${op} shodan-axi`)), 'ssh-list', 'ssh-connect', 'ssh-connect-sudo', 'ssh-command', 'ssh-command-sudo']
     expect(every.filter(k => !allowedInTrial.has(k)), 'kinds of call the trial never allowed').toEqual([])
   })
 })
