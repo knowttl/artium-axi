@@ -372,10 +372,17 @@ function decide(roleLevel: AccessLevel, roleDecider: 'role' | 'no-role', caps: r
 const sshAnswer = (a: AccessAnswer): SshAnswer => ({ allowed: a.level !== 'none', decidedBy: a.decidedBy })
 const parseSettings = (stored: string): Record<string, unknown> => { const v: unknown = JSON.parse(stored); return v && typeof v === 'object' ? v as Record<string, unknown> : {} }
 const listOrEmpty = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => { const r = schema.safeParse(value); return r.success ? r.data : undefined }
+/**
+ * Whether the tool's write switch and Safety limits let one named change run today: a catalogue code, or `*` for a tool with no operations list.
+ * It is the per-operation answer every adapter's write policy gives, which the adapters key by command and some only with the request's arguments.
+ */
+export function namedWriteAllowed(tool: Exclude<InstanceTool, 'shodan-axi'>, operation: string, settings: Record<string, unknown>): boolean {
+  const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null ? operation === '*' : list.includes(operation) && grantableWrite(tool, operation))
+}
 /** Whether the tool's write switch and Safety limits let any named change run today. */
 export function namedWritesAllowed(tool: InstanceTool, settings: Record<string, unknown>): boolean {
   if (tool === 'shodan-axi') { const ops = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations); return !!(ops?.scans?.length || ops?.writes?.length || ops?.exports?.length) }
-  const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null || list.some(op => grantableWrite(tool, op)))
+  return (toolWriteAllowList(tool, settings) ?? ['*']).some(op => namedWriteAllowed(tool, op, settings))
 }
 function rawApiLimit(tool: InstanceTool, mode: string, storedRoutes: string | null): AccessLevel {
   const capability = rawApiCapabilities[tool]; if (!capability || mode === 'off') return 'none'

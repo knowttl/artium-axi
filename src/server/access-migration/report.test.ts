@@ -26,7 +26,7 @@ function seedMixed() {
   for (const id of ['ravi', 'sam']) o.person(id, { sso: true })
   o.person('dis', { disabled: true }); o.person('arc', { archived: true })
   for (const id of ['soc', 'ops', 'resp', 'readers']) o.role(id)
-  o.instance('prod', 'gitea-axi'); o.instance('lab', 'gitea-axi', { locked: true }); o.settings('gitea-axi', { writes: { allowWrites: true, operations: ['issue create', 'issue close'] } })
+  o.instance('prod', 'gitea-axi'); o.instance('lab', 'gitea-axi', { locked: true }); o.settings('gitea-axi', { writes: { allowWrites: true, operations: ['issueCreateIssue', 'issueEditIssue'] } })
   o.rawApi('gitea-axi', 'read-writes', { get: ['repos/*', 'orgs/**'], write: ['POST repos/*/issues'] })
   o.instance('v1', 'vectra-axi'); o.rawApi('vectra-axi', 'read-writes', { get: [], write: ['POST detections/*'] })
   o.instance('k1', 'kubernetes-axi'); o.instance('k2', 'kubernetes-axi', { locked: true }); o.settings('kubernetes-axi', { allowWrites: true })
@@ -99,7 +99,17 @@ describe('the comparison report on seeded data', () => {
   test('lists a change that would start working after an unlock as a difference that only matters later', () => {
     seedMixed()
     expect(find(report(), { subject: 'lee', target: 'h2', call: 'ssh-command', scenario: 'unlocked' })).toEqual([])
-    expect(find(report(), { subject: 'maya', target: 'lab', call: 'change', scenario: 'unlocked' }).map(x => [x.detail, x.category, x.old, x.new])).toEqual([['issue close', 'later', true, false], ['issue create', 'later', true, false]])
+    expect(find(report(), { subject: 'maya', target: 'lab', call: 'change', scenario: 'unlocked' }).map(x => [x.detail, x.category, x.old, x.new])).toEqual([['issueCreateIssue', 'later', true, false], ['issueEditIssue', 'later', true, false]])
+  })
+
+  test('a named change the Safety limits refuse on both sides is no difference, so a list of codes the tool does not have reports no loss', () => {
+    o.person('maya'); o.role('dev'); o.instance('prod', 'gitea-axi'); o.roleTool('dev', 'gitea-axi'); o.hold('maya', 'dev')
+    o.settings('gitea-axi', { writes: { allowWrites: true, operations: ['issue create', 'notAGiteaOperation'] } })
+    const r = report()
+    expect(find(r, { subject: 'maya', call: 'change' })).toEqual([])
+    expect(r.summary.losses).toBe(0)
+    o.settings('gitea-axi', { writes: { allowWrites: true, operations: ['issue create', 'issueCreateIssue'] } })
+    expect(find(report(), { subject: 'maya', call: 'change' })).toEqual([])
   })
 
   test('turning an operation on by name is a chosen gain, never a gain, and changes the fingerprint', () => {
@@ -155,7 +165,8 @@ describe('the comparison report on seeded data', () => {
     const before = report().fingerprint
     db.prepare("UPDATE users SET last_sso_sign_in_at = 5 WHERE id = 'ravi'").run(); o.person('newcomer'); o.role('unused')
     expect(report().fingerprint).toBe(before)
-    o.hold('newcomer', 'soc')
+    // Like nora, a role that reaches no instance of a tool loses the empty tool.
+    o.hold('newcomer', 'readers')
     expect(report().fingerprint).not.toBe(before)
   })
 
@@ -205,7 +216,7 @@ describe('property', () => {
     const rawWriteTools = (Object.keys(rawApiCapabilities) as InstanceTool[]).filter(t => rawApiCapabilities[t]?.writes).sort()
     const tools = [...new Set([...rawWriteTools, 'gitea-axi', 'shodan-axi'] as ToolName[])], instances: Record<string, string[]> = {}
     for (const tool of tools) { instances[tool] = []; for (let i = 0; i < Math.floor(next() * 3); i++) { const id = `${tool.split('-')[0]}${i}`; o.instance(id, tool, { locked: chance(0.4), enabled: chance(0.8) }); instances[tool]!.push(id) } if (chance(0.15)) o.toolOff(tool) }
-    if (chance(0.6)) o.settings('gitea-axi', { writes: { allowWrites: true, operations: some(['issue create', 'issue close'], 0.7) } })
+    if (chance(0.6)) o.settings('gitea-axi', { writes: { allowWrites: true, operations: some(['issueCreateIssue', 'issueEditIssue'], 0.7) } })
     if (chance(0.5)) o.settings('ha-axi', { writes: { allowWrites: true, operations: ['actions.call'] } })
     o.settings('kubernetes-axi', { allowWrites: chance(0.5) })
     for (const tool of rawWriteTools) o.rawApi(tool, pick(['off', 'read', 'read-writes'] as const), chance(0.5) ? { get: some(['repos/*', 'x/**']), write: some(['POST repos/*', 'DELETE x/*']) } : undefined)

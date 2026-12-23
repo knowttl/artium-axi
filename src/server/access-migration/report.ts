@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import { nativeSettingsSchemas, toolAllowsWrites, toolSchema, toolWriteAllowList } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolSchema, toolWriteAllowList } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
 import type { Adapter } from '../adapters/types.js'
-import { checkRawApiPolicy, checkToolPolicy, effectiveAccess, hasTool, instanceGranted, kubernetesBinding, parseRawApiRoutes, roleWriteGranted, shodanBinding, shodanExportBinding, shodanScanBinding, shodanWriteBinding, sshBinding, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import { checkRawApiPolicy, checkToolPolicy, effectiveAccess, hasTool, instanceGranted, kubernetesBinding, namedWriteAllowed, parseRawApiRoutes, roleWriteGranted, shodanBinding, shodanExportBinding, shodanScanBinding, shodanWriteBinding, sshBinding, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
 import type { RawApiCall } from '../policy/raw-api.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, setPersonRole, type AccessLevel, type AccessModel, type InstanceTool } from '../store/role-access.js'
@@ -89,8 +89,9 @@ function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
       { call: 'read', detail: '', old: read, new: a.level !== 'none' },
     ]
     if (tool !== 'shodan-axi') {
-      const list = toolWriteAllowList(tool, settings), change = read && !locked && toolAllowsWrites(tool, settings) && (!adapter?.requiresRoleWriteGrant || roleWriteGranted(db, userId, tool, credentialId))
-      for (const action of list ?? ['*']) out.push({ call: 'change', detail: action, old: change, new: a.level === 'write' })
+      // Each named change goes through the same Safety limits step on both sides, so a refused operation is no difference and only the role model can make one.
+      const change = read && !locked && (!adapter?.requiresRoleWriteGrant || roleWriteGranted(db, userId, tool, credentialId))
+      for (const action of (toolWriteAllowList(tool, settings) ?? ['*']).filter(op => namedWriteAllowed(tool, op, settings))) out.push({ call: 'change', detail: action, old: change, new: a.level === 'write' })
     }
     const probe = rawApiProbeArguments[tool]
     if (adapter?.rawApi && probe) {
