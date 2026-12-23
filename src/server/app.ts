@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
+import { ensureShadowRebuild } from './access-migration/rebuild.js'
 import { registerAccessCheck } from './admin/access-check.js'
 import { registerAdminParityApi } from './admin/parity-api.js'
 import { registerSecretIntake } from './admin/secret-intake.js'
@@ -117,7 +118,8 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     browserShell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/')
   }
 
-  app.addHook('onReady', async () => { health.start() })
+  // The shadow comparison skips calls while the rebuild is stale, so catch up once at start rather than on the first report or effective-access read.
+  app.addHook('onReady', async () => { ensureShadowRebuild(db); health.start() })
   app.get('/health/live', async () => ({ status: 'ok' }))
   registerCliDownload(app)
   app.get('/health/ready', async (_req, reply) => { try { stmt(db, 'SELECT version FROM migrations').all(); return { status: 'ok' } } catch { return reply.code(503).send({ status: 'unavailable' }) } })
