@@ -176,27 +176,27 @@ export async function submitForm(req: SubmitRequest) {
     if (retestUrl) {
       report('Certificate trusted. Testing connection…')
       const outcome = await retestConnection(retestUrl, body._csrf)
-      leave(); if ('redirect' in outcome) location.assign(outcome.redirect); else { storeTestOutcome(outcome); location.reload() }
+      if ('redirect' in outcome) location.assign(outcome.redirect); else { storeTestOutcome(outcome); leave(); location.reload() }
       return
     }
     if (saveTool) {
       const { normalizations = [] } = await response.json() as { normalizations?: { field: string, reason: string }[] }
       const tested = testUrl ? await fetch(testUrl, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ _csrf: body._csrf }) }).catch(() => undefined) : undefined
-      leave(); if (tested?.redirected) return location.assign(tested.url)
+      if (tested?.redirected) return location.assign(tested.url)
       const res = tested ? await readTestResponse(tested).catch(() => undefined) : undefined
       let message = !testUrl ? 'Saved.' : !res ? 'Saved. Test could not complete. Run Test connection again.' : res.error ? `Saved. Test failed. ${res.error.message} ${res.error.next}` : 'Saved. Test passed.'
       for (const { field, reason } of normalizations) message += ` ${field}: ${reason}.`
       storeTestOutcome({ message, detail: res?.error && `Error code: ${res.error.code}.`, health: res?.health, summary: res?.error ? `${res.error.message} ${res.error.next}` : '' })
-      return location.reload()
+      leave(); return location.reload()
     }
     if (claimLink) {
       const { claimPath } = await response.json() as { claimPath: string }
       form.closest('dialog')!.close(); document.dispatchEvent(new CustomEvent(claimLinkEvent, { detail: new URL(claimPath, location.origin).href })); return
     }
     if (onSuccess) return await onSuccess(response)
+    const destination = successUrl?.includes('{id}') ? successUrl.replace('{id}', encodeURIComponent((await response.json() as { id: string }).id)) : successUrl
     sessionStorage.setItem(successKey, successMessage || 'Change saved.'); leave()
-    if (successUrl?.includes('{id}')) location.assign(successUrl.replace('{id}', encodeURIComponent((await response.json() as { id: string }).id)))
-    else if (successUrl) location.assign(successUrl); else location.reload()
+    if (destination) location.assign(destination); else location.reload()
   } catch { report('Request could not complete. Reload the page to check the current state before trying again.') }
   finally { button.disabled = false; form.removeAttribute('data-submit-pending') }
 }
