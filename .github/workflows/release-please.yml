@@ -13,7 +13,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  id-token: write
 
 jobs:
   release-please:
@@ -22,6 +21,7 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created || steps.existing.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name || steps.existing.outputs.tag_name }}
       version: ${{ steps.release.outputs.version || steps.existing.outputs.version }}
+      sha: ${{ steps.release.outputs.sha || steps.existing.outputs.sha }}
     steps:
       - uses: googleapis/release-please-action@v4
         id: release
@@ -34,6 +34,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           REF: ${{ github.ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ "$REF" != "refs/heads/main" ]; then
             echo "::error::Publishing an existing tag must be dispatched from main."
@@ -43,22 +44,31 @@ jobs:
             echo "::error::Tag must look like v1.2.3."
             exit 1
           fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           {
             echo "release_created=true"
             echo "tag_name=$TAG"
             echo "version=${TAG#v}"
+            echo "sha=$sha"
           } >> "$GITHUB_OUTPUT"
 
-  containers:
+  verify:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        check: [test:gate, test:containers]
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
       - name: Take container acceptance tooling from the workflow ref for an existing tag
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ matrix.check == 'test:containers' && github.event_name == 'workflow_dispatch' }}
         run: |
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- scripts/container-checks.mjs scripts/build-fake-service-image.mjs scripts/mg-headless-check.mjs scripts/runner-container-check.mjs scripts/host-limits.mjs test/runner/probe.mjs
@@ -70,18 +80,24 @@ jobs:
         run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Cache the pinned gh before egress isolation
+        if: ${{ matrix.check == 'test:gate' }}
+        run: node scripts/install-gh.mjs tools/gh-source.json "$RUNNER_TEMP/gh"
       - run: docker pull moby/buildkit:buildx-stable-1
-      - id: acceptance
-        run: pnpm test:containers
+        if: ${{ matrix.check == 'test:containers' }}
+      - run: pnpm ${{ matrix.check }}
 
   publish:
-    needs: [release-please, containers]
+    needs: [release-please, verify]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.release-please.outputs.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -111,7 +127,7 @@ jobs:
           fi
 
   publish-image:
-    needs: [release-please, publish]
+    needs: [release-please, verify, publish]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -127,7 +143,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.release-please.outputs.sha }}
       - name: Record release revision
         id: revision
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

@@ -95,6 +95,7 @@ To run another command the same way, prefix it with `python3 -I scripts/egress-i
 `test/egress-isolation.test.ts` proves that unmodified Python and Node children get `ENETUNREACH` for TCP, HTTPS and DNS traffic to documentation-only IPv4 and IPv6 addresses and fail name lookups, while they still reach loopback.
 
 Dependency, provenance and image downloads stay in separate setup steps, such as `pnpm install` and `docker pull`, that run before and outside the isolated commands.
+`src/server/runner/pinned-http.test.ts` installs the pinned `gh` from its verified cache, so on a fresh host run `node scripts/install-gh.mjs tools/gh-source.json <scratch-directory>/gh` once before the gate to fill that cache.
 The network namespace does not cover Unix sockets with a filesystem path, so host daemons such as Docker, D-Bus and, on hosts that use it for `.local` names, Avahi stay reachable.
 `pnpm test:full` relies on this to run the container smoke through the Docker daemon, which keeps that container's `--network=none` isolation.
 The container acceptance scripts (`test:containers`, `test:walking-skeleton`, `test:fake-services`, `test:runner-container`, `test:mg-headless` and `test:build-image`) are not wrapped.
@@ -172,7 +173,7 @@ The private hygiene requirements still apply.
 
 Run `pnpm test:containers` for image builds and the release runtime probes.
 `pnpm test:full` includes the isolated readiness smoke.
-After release-please creates a release, the release workflow's `containers` job runs acceptance against the release tag and must pass before npm and image publication.
+After release-please creates a release, the release workflow's `verify` job runs acceptance and `pnpm test:gate` against the release commit, and both must pass before npm and image publication, as described in [npm client releases](docs/runbook.md#npm-client-releases).
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.
 Until an owner installs it, `main` has no scheduled container acceptance.
