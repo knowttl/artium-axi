@@ -11,7 +11,7 @@ import type { ToolName } from '../store/credential-store.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import type { GithubConnectionProps } from '../../views/github-connection.js'
 import type { InstancesProps } from '../../views/tool-instances.js'
-import type { NewInstanceRole, SshToolHostsProps } from '../../views/pages-tools.js'
+import type { NewInstanceRole, RoleReach, SshToolHostsProps } from '../../views/pages-tools.js'
 import { credentialTlsSettings } from '../credential-tls-settings.js'
 import { credentialEditor, editorProfile } from './credential-form.js'
 import { describe, describeWrites, setupStatus, toolProducts, toolSetupState, type Tone } from './design/status.js'
@@ -32,26 +32,26 @@ export function readInstanceRows(app: PluginApp, db: Database.Database, tool: To
 }
 const githubConnection = (tool: Tool, inst?: Instance): GithubConnectionProps => ({ action: githubDeviceRoutes.start.path, toolRevision: tool.revision, origin: String(inst?.metadata.origin ?? 'https://github.com'), instance: inst ? { id: inst.id, name: inst.name, revision: inst.revision } : null, connected: inst?.metadata.auth === 'device' ? { login: String(inst.metadata.login), expiresAt: iso(inst.metadata.accessTokenExpiresAt ? Number(inst.metadata.accessTokenExpiresAt) : null) } : null, expired: inst?.health.errorCode === 'CREDENTIAL_EXPIRED' })
 
-export function instancesPanel(options: { tool: Tool, rows: InstanceRow[], profile: CredentialProfile, sheet?: string, roles: Map<string, number>, newRoles: NewInstanceRole[], shadow: boolean }): InstancesProps {
+export function instancesPanel(options: { tool: Tool, rows: InstanceRow[], profile: CredentialProfile, sheet?: string, roles: (target: string) => RoleReach, newRoles: NewInstanceRole[], shadow: boolean }): InstancesProps {
   const { tool, rows, profile } = options, product = toolProducts[tool.name].name, api = `/v1/admin/tools/${tool.name}`, page = `/admin/tools/${tool.name}`, awx = tool.name === 'awx-axi'
   return {
     page, testGuide: testGuide[tool.name], github: tool.name === 'gh-axi' ? githubConnection(tool) : null,
-    rows: rows.map(r => ({ name: r.name, description: r.description, endpoint: r.endpoint, href: r.href, status: r.status, locked: r.readOnly, roles: (r.instance && options.roles.get(r.instance.id)) ?? 0, instance: r.instance ? { path: `${api}/instances/${r.instance.name}`, id: r.instance.id, revision: r.instance.revision, enabled: r.instance.enabled, readOnly: r.instance.readOnly, description: r.instance.description, editOpen: options.sheet === `edit-${r.instance.name}` } : null })),
+    rows: rows.map(r => ({ name: r.name, description: r.description, endpoint: r.endpoint, href: r.href, status: r.status, locked: r.readOnly, roles: r.instance ? options.roles(r.instance.id) : { enforced: 0, roleGives: null }, instance: r.instance ? { path: `${api}/instances/${r.instance.name}`, id: r.instance.id, revision: r.instance.revision, enabled: r.instance.enabled, readOnly: r.instance.readOnly, description: r.instance.description, editOpen: options.sheet === `edit-${r.instance.name}` } : null })),
     addInstance: { tool: tool.name, product, api, toolRevision: tool.revision, open: options.sheet === 'add-instance', awx, hasInstances: rows.length > 0, editor: awx ? null : credentialEditor(tool.name, profile, {}, false), roles: options.newRoles, shadow: options.shadow },
   }
 }
 
 /** The SSH tool's Hosts tab: the same table and sheets as every tool's instances (proposal section 2.5, Instance management). */
-export function sshHostsPanel(db: Database.Database, roles: Map<string, number>, newRoles: NewInstanceRole[], shadow: boolean, sheet: string | undefined): SshToolHostsProps {
+export function sshHostsPanel(db: Database.Database, roles: (target: string) => RoleReach, newRoles: NewInstanceRole[], shadow: boolean, sheet: string | undefined): SshToolHostsProps {
   const hosts = stmt(db, 'SELECT id, address, port, approved_host_keys AS keys, allowed_addresses AS addresses, enabled, read_only AS readOnly, command_seconds AS commandSeconds, output_bytes AS outputBytes, idle_minutes AS idleMinutes, trust_verification AS verification, revision FROM ssh_hosts ORDER BY id').all() as
     { id: string, address: string, port: number, keys: string, addresses: string, enabled: number, readOnly: number, commandSeconds: number, outputBytes: number, idleMinutes: number, verification: string | null, revision: number }[]
-  const bindings = stmt(db, 'SELECT host_id AS host, sudo, username FROM ssh_bindings').all() as { host: string, sudo: number, username: string }[]
-  const account = (host: string, sudo: number) => bindings.find(b => b.host === host && b.sudo === sudo)?.username ?? null
+  const bindings = stmt(db, 'SELECT host_id AS host, sudo, username, credential_id AS credential, revision FROM ssh_bindings').all() as { host: string, sudo: number, username: string, credential: string, revision: number }[]
+  const account = (host: string, sudo: number) => { const b = bindings.find(b => b.host === host && b.sudo === sudo); return b ? { username: b.username, credential: b.credential, revision: b.revision } : null }
   return {
     page: '/admin/tools/ssh-axi', credentials: (stmt(db, 'SELECT id FROM ssh_credentials ORDER BY id').all() as { id: string }[]).map(c => c.id), add: { open: sheet === 'add-host', roles: newRoles, shadow },
     rows: hosts.map(h => ({
       host: { id: h.id, revision: h.revision, address: h.address, port: h.port, approvedHostKeys: JSON.parse(h.keys) as string[], allowedAddresses: JSON.parse(h.addresses) as string[], independentVerification: h.verification ?? '', enabled: Boolean(h.enabled), readOnly: Boolean(h.readOnly), commandSeconds: h.commandSeconds, outputBytes: h.outputBytes, idleMinutes: h.idleMinutes },
-      status: h.enabled ? setupStatus('hostChecks') : describe('health', 'disabled'), roles: roles.get(h.id) ?? 0, accounts: { ordinary: account(h.id, 0), sudo: account(h.id, 1) }, editOpen: sheet === `edit-${h.id}`, accountsOpen: sheet === `accounts-${h.id}`,
+      status: h.enabled ? setupStatus('hostChecks') : describe('health', 'disabled'), roles: roles(h.id), accounts: { ordinary: account(h.id, 0), sudo: account(h.id, 1) }, editOpen: sheet === `edit-${h.id}`, accountsOpen: sheet === `accounts-${h.id}`,
     })),
   }
 }

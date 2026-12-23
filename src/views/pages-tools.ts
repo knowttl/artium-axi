@@ -34,7 +34,7 @@ export function renderSetup(setup: ({ title: string, detail: string, at: string 
 }
 
 export interface NewInstanceRole { name: string, level: string }
-interface InstanceRow { name: string, description: string, endpoint: string, href: string | null, status: Status, locked: boolean, roles: number, instance: { path: string, id: string, revision: number, enabled: boolean, readOnly: boolean, description: string, editOpen: boolean } | null }
+interface InstanceRow { name: string, description: string, endpoint: string, href: string | null, status: Status, locked: boolean, roles: RoleReach, instance: { path: string, id: string, revision: number, enabled: boolean, readOnly: boolean, description: string, editOpen: boolean } | null }
 export interface AddInstanceProps { tool: string, product: string, api: string, toolRevision: number, open: boolean, awx: boolean, hasInstances: boolean, editor: CredentialEditorProps | null, roles: NewInstanceRole[], shadow: boolean }
 export interface InstancesProps { page: string, testGuide: string | null, rows: InstanceRow[], github: GithubConnectionProps | null, addInstance: AddInstanceProps | null }
 
@@ -55,7 +55,7 @@ export function renderInstances({ csrf, name, product, panel: { page, testGuide,
         const inst = row.instance, sh = `edit-${row.name}`
         return html`<tr>
           <th scope="row"><div class="stack gap-0">${row.href ? html`<a class="row-link" href="${row.href}"><strong>${row.name}</strong></a>` : html`<strong>${row.name}</strong>`}<span class="supporting">${row.description || row.endpoint || 'No description'}</span></div></th>
-          <td data-label="Status">${statusBadge(row.status)}</td><td data-label="Lock">${lockBadge(row.locked, false)}</td><td data-label="Roles with access" class="num">${row.roles}</td>
+          <td data-label="Status">${statusBadge(row.status)}</td><td data-label="Lock">${lockBadge(row.locked, false)}</td><td data-label="Roles with access" class="num">${reachCell(row.roles)}</td>
           <td class="actions-cell">${!inst ? '' : html`<div class="row end center gap-1">
             ${testable ? actionForm({ action: `${inst.path}/test`, method: 'POST', csrf, successMessage: 'Test passed.', children: btn({ type: 'submit', label: 'Test', variant: 'secondary', size: 'sm', icon: 'test' }) }) : ''}
             ${btn({ href: `${page}?sheet=${sh}`, label: 'Edit', variant: 'ghost', size: 'sm', icon: 'pen', attrs: sheetTriggerAttrs(`sheet-${sh}`) })}
@@ -95,9 +95,16 @@ export function renderInstances({ csrf, name, product, panel: { page, testGuide,
 }
 
 export interface SshHostFields { id: string, revision: number, address: string, port: number, approvedHostKeys: string[], allowedAddresses: string[], independentVerification: string, enabled: boolean, readOnly: boolean, commandSeconds: number, outputBytes: number, idleMinutes: number }
+/** How many roles reach a target by the deciding model, and in a paused trial how many the role model gives. */
+export interface RoleReach { enforced: number, roleGives: number | null }
+const reachCell = (r: RoleReach) => r.roleGives === null ? String(r.enforced) : html`<div class="stack gap-0"><span>${r.enforced}</span><span class="supporting">Roles give ${r.roleGives}</span></div>`
+
+/** One host account and the encrypted credential it signs in with. */
+export interface SshAccount { username: string, credential: string, revision: number }
+
 export interface SshToolHostsProps {
   page: string, credentials: string[], add: { open: boolean, roles: NewInstanceRole[], shadow: boolean }
-  rows: { host: SshHostFields, status: Status, roles: number, accounts: { ordinary: string | null, sudo: string | null }, editOpen: boolean, accountsOpen: boolean }[]
+  rows: { host: SshHostFields, status: Status, roles: RoleReach, accounts: { ordinary: SshAccount | null, sudo: SshAccount | null }, editOpen: boolean, accountsOpen: boolean }[]
 }
 const sshProof = raw('<input type="hidden" name="confirm" data-type="boolean" value="true" />')
 const hostLines = (values: string[]) => values.join('\n')
@@ -118,14 +125,16 @@ function hostFields(p: string, h: SshHostFields | null): RawHtml {
 }
 const hostLockBox = (p: string, checked: boolean) => chk('readOnly', 'Host locked: commands blocked', { id: `${p}-readOnly`, checked, bool: true, follow: { checked: 'No command runs on this host for anyone. Connections can still open.', unchecked: 'Roles that give this host can run commands on it.' } })
 
+const describeAccount = (a: SshAccount | null) => a ? `${a.username} with credential ${a.credential}, revision ${a.revision}` : 'None'
+
 export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows } }: { csrf: string, panel: SshToolHostsProps }): RawHtml {
   return html`<div class="stack gap-4">
     ${panel({
       title: 'Hosts', description: 'Each host is one named SSH server with its own verified keys, accounts and lock.',
       actions: btn({ href: `${page}?sheet=add-host`, label: 'Add host', variant: 'primary', size: 'sm', icon: 'plus', attrs: sheetTriggerAttrs('sheet-add-host') }),
       children: rows.length ? tbl('SSH hosts', ['Host', 'Status', 'Lock', { label: 'Roles with access', cls: 'num' }, { label: 'Actions', srOnly: true }], rows.map(({ host: h, status, roles, accounts }) => html`<tr>
-        <th scope="row"><div class="stack gap-0"><strong class="mono">${h.id}</strong><span class="supporting">${h.address}:${h.port} · ${accounts.ordinary ? `Account ${accounts.ordinary}` : 'No ordinary account'}${accounts.sudo ? ` · Sudo ${accounts.sudo}` : ''}</span></div></th>
-        <td data-label="Status">${statusBadge(status)}</td><td data-label="Lock">${lockBadge(h.readOnly, true)}</td><td data-label="Roles with access" class="num">${roles}</td>
+        <th scope="row"><div class="stack gap-0"><strong class="mono">${h.id}</strong><span class="supporting">${h.address}:${h.port} · ${accounts.ordinary ? `Account ${accounts.ordinary.username} (${accounts.ordinary.credential})` : 'No ordinary account'}${accounts.sudo ? ` · Sudo ${accounts.sudo.username} (${accounts.sudo.credential})` : ''}</span></div></th>
+        <td data-label="Status">${statusBadge(status)}</td><td data-label="Lock">${lockBadge(h.readOnly, true)}</td><td data-label="Roles with access" class="num">${reachCell(roles)}</td>
         <td class="actions-cell"><div class="row end center gap-1">
           ${btn({ href: `${page}?sheet=edit-${h.id}`, label: 'Edit', variant: 'ghost', size: 'sm', icon: 'pen', attrs: sheetTriggerAttrs(`sheet-edit-${h.id}`) })}
           ${moreMenu(`More actions for ${h.id}`, html`
@@ -149,7 +158,7 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
       name: `accounts-${h.id}`, open: accountsOpen, closeHref: page, title: `Accounts for ${h.id}`, description: 'Ordinary and sudo accounts must use different usernames and credentials.',
       submit: 'Save account', action: '/v1/admin/ssh/binding', method: 'POST', csrf, confirmation: { title: `Save this account on ${h.id}?`, action: 'Save account', consequence: 'Ordinary and sudo accounts and credentials must differ.' },
       children: html`<div class="stack gap-3">${sshProof}${revisionInput(h.revision)}${hid('host', h.id)}
-        ${metaList([['Ordinary account', accounts.ordinary ?? 'None'], ['Sudo account', accounts.sudo ?? 'None']])}
+        ${metaList([['Ordinary account', describeAccount(accounts.ordinary)], ['Sudo account', describeAccount(accounts.sudo)]])}
         ${chk('sudo', 'Sudo account', { bool: true, desc: 'Save the separate sudo account instead of the ordinary one.' })}
         ${textInput({ label: 'Account username', id: `accounts-${h.id}-username`, name: 'username', required: true, autoComplete: 'off', spellCheck: false })}
         ${fieldWrap({ label: 'Encrypted credential', inputId: `accounts-${h.id}-credential`, children: html`<select class="select" id="accounts-${h.id}-credential" name="credential" required><option value="">Select a credential</option>${credentials.map(id => html`<option value="${id}">${id}</option>`)}</select>` })}

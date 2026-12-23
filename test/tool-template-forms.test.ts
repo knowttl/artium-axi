@@ -117,6 +117,15 @@ describe('an ordinary tool', () => {
     expect(rows.slice(1).map(r => [r[0]!.split(' ')[0], r[2], r[3]])).toEqual([['lab', 'Not locked', '2'], ['production', 'Not locked', '2'], ['restricted', 'Not locked', '0']])
   })
 
+  test('in a paused trial the roles column counts by the old model, which decides, with what the roles give beside it', async () => {
+    db.exec("DELETE FROM role_tools; INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 1)")
+    const counts = async () => (await toolPage('/admin/tools/hybrid-axi')).table('Hybrid Analysis instances')!.slice(1).map(r => [r[0]!.split(' ')[0], r[3]])
+    setModel('trial-paused')
+    expect(await counts()).toEqual([['lab', '1 Roles give 2'], ['production', '1 Roles give 2'], ['restricted', '1 Roles give 0']])
+    setModel('shadow')
+    expect(await counts()).toEqual([['lab', '1'], ['production', '1'], ['restricted', '1']])
+  })
+
   test('Lock read only in the More menu asks a question, previews the change and locks the instance, and the Access grid then shows read only with why', async () => {
     const p = await toolPage('/admin/tools/hybrid-axi')
     const lock = p.form(`/v1/admin/tools/hybrid-axi/instances/production`, 'Lock read only')!
@@ -202,6 +211,14 @@ describe('SSH, on the same template', () => {
     expect(previewed?.peopleAffected).toBe(1)
     expect(saved.statusCode, saved.body).toBe(200)
     expect(db.prepare("SELECT username, credential_id AS credential FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 1").get()).toEqual({ username: 'root', credential: 'root-key' })
+  })
+
+  test('the host row and its Accounts sheet name the encrypted credential each account signs in with, and the sheet its revision', async () => {
+    db.exec("INSERT INTO ssh_bindings (host_id, username, credential_id, sudo, revision) VALUES ('build-host', 'root', 'root-key', 1, 3)")
+    const p = await toolPage('/admin/tools/ssh-axi?sheet=accounts-build-host')
+    expect(p.table('SSH hosts')![1]![0]).toBe('build-host 192.0.2.10:22 · Account synthetic (ssh-key) · Sudo root (root-key)')
+    const sheet = p.all.find(e => e.tagName === 'dialog' && attribute(e, 'id') === 'sheet-accounts-build-host')!
+    expect(nodes(sheet).filter(e => e.tagName === 'dd').map(words)).toEqual(['synthetic with credential ssh-key, revision 1', 'root with credential root-key, revision 3'])
   })
 
   test('the Add host sheet starts locked, says no role gets a new host, and adds a host from structured fields', async () => {

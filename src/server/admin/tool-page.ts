@@ -3,7 +3,7 @@ import { roleEffectiveAccess } from '../policy/policy.js'
 import type { ToolName } from '../store/credential-store.js'
 import { readLaterLevels, type AccessModel } from '../store/role-access.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
-import type { AccessGridRole, NewInstanceRole, SessionListProps } from '../../views/pages-tools.js'
+import type { AccessGridRole, NewInstanceRole, RoleReach, SessionListProps } from '../../views/pages-tools.js'
 import { describe } from './design/status.js'
 import { stmt } from './forms.js'
 import { roleCell, toolRawChangesOnly } from './person-access.js'
@@ -28,20 +28,24 @@ export function accessGrid(db: Database.Database, tool: ToolName, targets: reado
   })
 }
 
+const counted = (rows: unknown[]) => new Map((rows as { target: string; roles: number }[]).map(r => [r.target, r.roles]))
+// The old model: a role with the tool and All instances or that instance. It gives SSH hosts per person, so there it counts the roles that give the SSH tool.
+const oldModelCounts = (db: Database.Database, tool: ToolName) => counted(tool === 'ssh-axi'
+  ? stmt(db, "SELECT h.id AS target, (SELECT COUNT(*) FROM role_tools WHERE tool = 'ssh-axi') AS roles FROM ssh_hosts h").all()
+  : stmt(db, `SELECT c.id AS target, COUNT(t.role_id) AS roles FROM credentials c LEFT JOIN role_tools t ON t.tool = c.tool
+      AND (t.all_instances = 1 OR EXISTS (SELECT 1 FROM role_tool_instances i WHERE i.role_id = t.role_id AND i.tool = c.tool AND i.credential_id = c.id)) WHERE c.tool = ? GROUP BY c.id`).all(tool))
+const roleModelCounts = (db: Database.Database, tool: ToolName) => counted(tool === 'ssh-axi'
+  ? stmt(db, 'SELECT h.id AS target, COUNT(g.role_id) AS roles FROM ssh_hosts h LEFT JOIN role_ssh_hosts g ON g.host_id = h.id GROUP BY h.id').all()
+  : stmt(db, 'SELECT c.id AS target, COUNT(l.role_id) AS roles FROM credentials c LEFT JOIN role_instance_levels l ON l.credential_id = c.id AND l.tool = c.tool WHERE c.tool = ? GROUP BY c.id').all(tool))
+
 /**
- * How many roles reach each target, by the model that decides. In shadow that is the old model: a role with the tool and All instances or that instance.
- * The old model gives SSH hosts per person, so there it counts the roles that give the SSH tool.
+ * How many roles reach each target, by the model that decides: the old model in shadow and in a paused trial, the role model otherwise.
+ * A paused trial also gives the role model's count, so the page shows what the roles give beside what is enforced (proposal section 2.2, Paused trial).
  */
-export function rolesWithAccess(db: Database.Database, tool: ToolName, model: AccessModel): Map<string, number> {
-  const rows = model === 'shadow'
-    ? tool === 'ssh-axi'
-      ? stmt(db, "SELECT h.id AS target, (SELECT COUNT(*) FROM role_tools WHERE tool = 'ssh-axi') AS roles FROM ssh_hosts h").all()
-      : stmt(db, `SELECT c.id AS target, COUNT(t.role_id) AS roles FROM credentials c LEFT JOIN role_tools t ON t.tool = c.tool
-          AND (t.all_instances = 1 OR EXISTS (SELECT 1 FROM role_tool_instances i WHERE i.role_id = t.role_id AND i.tool = c.tool AND i.credential_id = c.id)) WHERE c.tool = ? GROUP BY c.id`).all(tool)
-    : tool === 'ssh-axi'
-      ? stmt(db, 'SELECT h.id AS target, COUNT(g.role_id) AS roles FROM ssh_hosts h LEFT JOIN role_ssh_hosts g ON g.host_id = h.id GROUP BY h.id').all()
-      : stmt(db, 'SELECT c.id AS target, COUNT(l.role_id) AS roles FROM credentials c LEFT JOIN role_instance_levels l ON l.credential_id = c.id AND l.tool = c.tool WHERE c.tool = ? GROUP BY c.id').all(tool)
-  return new Map((rows as { target: string; roles: number }[]).map(r => [r.target, r.roles]))
+export function rolesWithAccess(db: Database.Database, tool: ToolName, model: AccessModel): (target: string) => RoleReach {
+  const enforced = model === 'shadow' || model === 'trial-paused' ? oldModelCounts(db, tool) : roleModelCounts(db, tool)
+  const given = model === 'trial-paused' ? roleModelCounts(db, tool) : null
+  return target => ({ enforced: enforced.get(target) ?? 0, roleGives: given ? given.get(target) ?? 0 : null })
 }
 
 /**
