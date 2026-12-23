@@ -109,17 +109,17 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | --- | --- |
 | `/admin` | Overview: enabled tools, health, people with access and write state; items that need attention, each with the action that fixes it; the setup checklist; enabled tools and recent administration changes. Older `/admin?…` users-list links redirect to `/admin/users`. |
 | `/admin/users` | People: search and filter by sign-in, status or role; add local users from the Add user sheet (`?sheet=add-user` opens it without JavaScript; submission requires JavaScript). |
-| `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call; the **…** menu resets local passwords, signs out everywhere and sets break-glass designation; unlock appears while locked; disable and archive are in the danger zone. |
+| `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call. The **…** menu resets local passwords, signs out everywhere and sets break-glass designation. Unlock appears while locked. Disable and archive are in the danger zone. |
 | `/admin/invitations` | Prepare and resend SSO invitations from sheets (`?sheet=new-invitation` opens creation without JavaScript; submission requires JavaScript); revoke from the table; a banner explains when no enabled provider can accept claims; see [Sign-in settings](admin-guide.md#sign-in-settings). |
 | `/account` | Review your roles and tools, set up the CLI, manage temporary access tokens and sessions, and change your local-account password. |
-| `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, granting roles and last checked time; filter by All, Enabled or Needs attention or by name; the server-wide trusted CA bundle appears as a read-only card at the bottom. |
-| `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and tabs: Instances, Write permissions, Access and Advanced. Instances lists the tool's named instances and opens the Add instance and Edit sheets. Access lists the granting roles and their instance scopes. In shadow, scopes and Kubernetes or Shodan per-person grants can be edited here. After shadow, change access on the role page. See [SSH setup](tool-credentials.md#ssh) for its separate host binding requirements. |
+| `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, the roles that reach each tool under the deciding access model and last checked time. Filter by name or show All, Enabled or Needs attention. The server-wide trusted CA bundle appears as a read-only card at the bottom. |
+| `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and the same tabs on every tool: Instances, Access, Safety limits and Advanced. Instances manages each named connection. For SSH the tab is Hosts (see [SSH setup](tool-credentials.md#ssh)). In a paused trial the roles column counts by the old model, with what the roles give beside it. Access is a read-only grid of roles by instances with a fixed role column on wide layouts, showing what the role model gives after locks and limits, with a link to each role and a Check a call shortcut that asks which of the role's people to check. Beyond six instances it becomes a list per role of the instances that role reaches. Access is edited on the role page once the trial starts. In a paused trial the grid shows the role model and each person’s page shows what is enforced. In shadow, Access keeps the old role scopes and per-person grants with an After the move preview. Safety limits (`?tab=limits`) holds write permissions, Raw API and the tool-wide session or operation lists. The old `?tab=writes` and `?tab=raw-api` addresses open Safety limits. |
 | `/admin/tools/:tool/instances/:name` | Instance detail: header with status, writes, **Test connection** and an **Enabled** switch for this instance, a setup strip, the Connection editor, Trusted certificates and a danger zone that deletes the instance after its name is typed. |
-| `/admin/ssh` | SSH hosts, host-key trust, account bindings and legacy caller grants (editable in shadow), with links to the credentials and audit screens; see [SSH setup](tool-credentials.md#ssh). |
+| `/admin/ssh` | Redirects to the SSH tool page, `/admin/tools/ssh-axi`, where hosts, host-key trust and accounts are managed. See [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/credentials` | Save, replace or delete dedicated encrypted SSH credentials; stored secrets are never shown. See [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/audit` | Retained SSH executions with escaped output samples, recent connection events and denials, and a metadata-only export of the page. |
 | `/admin/credentials` | Redirect to the merged tools index. |
-| `/admin/roles` | List roles with their tools, member and SSO rule counts, and create a role. |
+| `/admin/roles` | List roles with their tools, member and SSO rule counts, search them by name, and create a role. |
 | `/admin/roles/:id` | Configure access, review members and rename or delete a role. See the role editor guidance below. |
 | `/admin/access-migration` | Review and move between access models. See [Access migration](#access-migration). |
 | `/admin/audit` | Filter, page through and export authentication, administration and tool-call records, and open one in a detail panel. |
@@ -130,15 +130,17 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | `/device` | Approve or deny a CLI sign-in or identity confirmation code. |
 | `/admin/secret-intake` | Enter the secrets an administrator's CLI requested with `--browser-secret-intake`; see [Browser secret intake](#browser-secret-intake). |
 
-The filter fields on People, Audit and Tools require JavaScript.
-Changing a dropdown applies the current filters automatically once the fields are enabled.
+People, Roles, Tools, Audit and the role Access and People tabs use a shared filter row.
+Select **Apply** to submit filters before scripts load.
+Once interactive, dropdown changes apply automatically and the role Access tab filters its rows as you type.
 For Audit's **Custom** range, use **Apply** to submit the UTC date fields.
 On Tools, press Enter in **Filter tools** to search within the current **Show** view.
-Filter submissions omit empty fields from the URL.
+Interactive filter submissions omit empty fields from the URL.
 
 Tool State reflects cached instance health even while the tool is disabled; Enabled is shown separately, with its switch on the tool detail page.
 See the [health aggregation rules](runbook.md#backup-restore-and-upgrade-rollback).
 The Needs attention filter includes Failing and Needs credential states.
+SSH uses the **Changes allowed** tool badge, with each host’s command lock shown separately.
 
 For users granted Hybrid Analysis, Check Point, Microsoft Graph or BeyondTrust, `/account` also shows artifact warnings, CLI save guidance for [Hybrid Analysis archives](client-reference.md#hybrid-analysis-archive-saving), [Check Point emails and attachments](client-reference.md#check-point-email-and-attachment-saving), [Microsoft Graph mail](client-reference.md#microsoft-graph-mail-saving) and [BeyondTrust endpoint content](client-reference.md#beyondtrust-pm-cloud), and metadata for their latest 20 transfers, including delivery and client-save receipts.
 The browser receives no artifact bytes and never saves, renders, opens or executes an artifact.
@@ -268,8 +270,9 @@ Archived users cannot be enabled through the UI or API; use Disable for temporar
 
 Each tool holds named instances.
 An instance is one credential with a permanent name, a description that agents read, an enabled switch and a read-only setting.
-The **Instances** tab (`?tab=instances`, the default) lists them with endpoint, status, writes, last checked time, and the row actions Test, Edit and a **…** menu to disable, enable or delete.
-**Add instance** opens a sheet with the name, the description and the credential editor, except for AWX as described below.
+The **Instances** tab (`?tab=instances`, the default) lists them with description or endpoint, status, lock and roles with access.
+Use **Test** where available, **Edit**, or the **…** menu to lock, unlock, disable, enable or delete.
+**Add instance** opens a sheet with the name, description, the roles that get the new instance and at what level, and a **Connection details** disclosure containing the credential editor, except for AWX as described below.
 The name is 1 to 32 lowercase letters, digits and hyphens, never starts with a hyphen, never changes and is what agents type after `--instance`.
 New instances start enabled and read-only.
 Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` when more than one enabled, configured instance is granted to the caller; handle-based commands use their existing handle instead, as described in the [command reference](commands.md).
@@ -281,7 +284,7 @@ Open an instance to change its connection, test it, inspect and trust its certif
 Certificate trust is per instance because it belongs to the instance's credential.
 Deleting needs the instance name typed and removes its credential, certificate trust and health; audit history is kept.
 The tools list shows each tool's instance count, and a note such as "1 of 3 failing" under the state when only some instances fail.
-SSH hosts appear as instances in these listings and open `/admin/ssh`, where hosts, bindings and grants stay managed; SSH has no instance editor.
+SSH hosts appear as instances in these listings and are managed on the Hosts tab of the SSH tool page. SSH has no instance detail page.
 
 Shared-credential editors pre-fill non-secret values and never return stored secrets.
 For SSH, follow [dedicated host setup](tool-credentials.md#ssh) instead of the editor and connection-test flow below.
@@ -320,7 +323,7 @@ When selected, it runs a harmless credential check after the save and shows the 
 After saving, the page reports applied normalizations and reloads stored non-secret values; secret notices name only the field and change, never the value.
 See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`) for API inputs and complete replacement semantics.
 See [credential rotation](runbook.md#roles-credentials-and-health).
-Use the **Write permissions** tab (`?tab=writes`) on a tool page to change writes without replacing other native settings.
+Use the **Safety limits** tab on a tool page to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
@@ -347,7 +350,8 @@ The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 Omitting write settings disables the permissions those settings control.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save, including when replacing its single credential.
-The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` Safety limits are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
+The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
+Review these lists on **Safety limits** and edit them on **Advanced**.
 The [access migration](#access-migration) review establishes their initial values when the trial starts.
 Each save records an `admin-change` audit event; changes to Kubernetes session grants or Shodan scan, stream, write and export grants include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).
 In shadow, per-person grants stay per person and can be managed as follows.
@@ -592,8 +596,11 @@ The check records no audit event and no shadow mismatch.
 ### Audit screen and API
 
 Audit supports exact request ID, token ID, user, tool, credential instance, exact event, exact outcome, exact error code and inclusive UTC From/To filters, plus **Failed runs only**.
-The screen provides request ID, Token ID, User, Tool, Instance, Event, Outcome and failed-run filters, and an Instance column (historic rows show `default/unknown`); set an exact error code with `errorCode=<code>` in the page URL, which displays a removable filter.
-Its **24 h** and **7 days** time ranges set From to that long before each page request and clear To; **Custom** shows the inclusive UTC From and To fields, and **Any time** removes the time bounds.
+The screen provides request ID, Token ID, User, Tool, Instance, Event and Outcome filters and the **Runs** selector, which includes **Failed runs only**.
+The Instance column shows `default/unknown` for historic rows.
+Set an exact error code with `errorCode=<code>` in the page URL to display the Error code selector.
+The **Time** filter's **Last 24 h** and **Last 7 days** set From to that long before each page request and clear To.
+**Custom** shows the inclusive UTC From and To fields, and **Any time** removes the time bounds.
 Use `requestId=<id>` to correlate a call's records.
 Use `failed=1` to select only `run-terminal` records with a non-zero or missing exit code, or an outcome other than `completed`; omit it or use `failed=0` to disable this restriction.
 This filter does not change stored outcomes: a non-zero tool exit can still have outcome `completed`.
@@ -693,16 +700,16 @@ See the [API contract](../src/shared/api.ts) and [retention and export runbook](
 | `ARTIUM_AXI_ADO_API_WRITE_PATHS` | Deprecated. Read once at startup to seed the Azure DevOps write routes described below; ignored afterwards. |
 
 Raw API access has two administrator settings, both separate from enabling a tool, granting it to a role or enabling Allow writes.
-Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
+For tools with raw API routes, set **Raw API mode** on the tool's **Safety limits** tab to Off, Read, or Read and writes.
 Allow raw calls for a role using **Allow raw API calls** on the role editor's Access tab.
 In shadow, use the **Raw API access** card on the original role page, which saves together with tool grants and dedicated write access.
 Both settings must permit a call.
 See [Raw API access](safety.md#raw-api-access) for the access model and each tool's write gates.
 Changes are recorded as `admin-change` audit events, with actions such as `set-tool-raw-api-read` and `replace-role-access` (`grant-role-raw-api` for a legacy raw API role grant in shadow).
 
-Each tool with raw API routes also has route patterns, set under **Route patterns** on its **Raw API** tab.
+Each tool with raw API routes also has route patterns, set under **Route patterns** on **Safety limits**.
 They are never accepted from a client or forwarded to the tool, and each change is an `admin-change` event with action `set-tool-raw-api-routes` listing the added and removed patterns.
-The tab shows whether write routes are optional for the tool.
+The route patterns card shows whether write routes are optional for the tool.
 Tools whose raw routes can only read show GET routes only.
 Each write route is a method and a relative path, such as `PATCH _apis/wit/workitems/*`; the method is `POST`, `PATCH`, `PUT` or `DELETE`.
 GET routes are optional relative paths; with none, raw reads may use any path, and with some, a raw read must match one.
@@ -767,7 +774,7 @@ Credentials are encrypted with AES-256-GCM and retrieved only after authorizatio
 Tools use shared credentials; external secret sources and per-user credentials are unsupported.
 See [instance administration](runbook.md#backup-restore-and-upgrade-rollback) for named instance and command execution limitations.
 See [credential instance boundaries](safety.md#credential-instances) for shared identities and selection limits.
-SSH uses [dedicated host bindings and caller grants](safety.md#ssh-reads).
+SSH uses [dedicated host accounts and access to each host](safety.md#ssh-reads).
 Audit excludes injected credentials, request bodies, stdin, uploaded contents and output streams, and redacts Azure query arguments, including positional KQL.
 Failure to persist admission prevents execution; failure to persist the terminal event withholds the result.
 Startup recovery records interrupted calls without replay.

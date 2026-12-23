@@ -12,6 +12,7 @@ const accessReaders: Record<string, string> = {
   'server/policy/policy.ts': 'effectiveAccess, and the old-model gates decideAccess switches between',
   'server/admin/access-changes.ts': 'The mutation contract measures each effect from effectiveAccess and the rows it reads',
   'server/admin/instances.ts': 'Shows the SSH host lock on the host list',
+  'server/admin/tool-page.ts': 'The tool page counts the roles that reach each instance and lists the people of each role on its Access grid. Old model: the same count in shadow',
   'server/runner/run.ts': 'The re-check before spawn reads the instance lock for checkInstanceChange',
   'server/proxmox-streams.ts': 'Reads the instance lock for checkInstanceChange',
   'server/transfer-routes.ts': 'Reads the instance lock for checkInstanceChange',

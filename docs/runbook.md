@@ -499,7 +499,7 @@ Review actor, change time and revision before saving; reload stale forms instead
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
 Administrator switches for named writes default to off independently of whether the tool is enabled.
-Follow [browser administration](admin-guide.md#browser-administration) to use the **Write permissions** tab or preserve write policy when replacing settings on the Advanced tab.
+Follow [browser administration](admin-guide.md#browser-administration) to use **Safety limits** or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
 Saving write access, even without changing it, or saving native settings advances every instance's credential revision and invalidates revision-bound work.
@@ -595,13 +595,13 @@ Use “Test connection” on the instance page for a current check and inspect c
 Use [SSH setup](tool-credentials.md#ssh) to manage dedicated credentials and host trust.
 For replacement, supply the complete new credential; omitted secrets are not retained.
 At `/admin/ssh/credentials`, choose **Use a private key** and enter the replacement key and optional passphrase, or choose **Use a password** and enter the replacement password.
-Either method can replace the other; the username remains on the host account binding.
+Either method can replace the other; the username remains on the host's account.
 Replacement advances the encrypted credential revision and never returns stored secrets.
 Any credential revision change fences its bindings, closes their live connections and interrupts active commands; inspect remote state before preparing another uncertain command.
-For server-key rotation, independently verify the replacement, save it alongside the old key on `/admin/ssh`, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
+For server-key rotation, independently verify the replacement, save it alongside the old key in the host's Edit sheet on the SSH tool page, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
 At most two approved server keys may overlap, and all resolved addresses must remain approved.
 Reload after each save to obtain the current revision; a stale edit must be reviewed against the latest state before resubmission.
-Deleting a credential removes all its account bindings; deleting a host removes its bindings and caller grants.
+Deleting a credential removes every host account that uses it. Deleting a host removes its accounts, every level a role gives it and its per-person grants from before the move.
 Recreating either ID advances its retired revision, so old drafts remain stale.
 Local fake-service checks do not establish live host acceptance; upstream key installation and retirement remain owner operations.
 
@@ -1079,7 +1079,7 @@ Mint a new token using the [API write grant syntax](client-reference.md#delegate
 Review existing Raw API modes, route patterns and role raw grants on writable instances during upgrade.
 An existing `read-writes` setting can admit the newly supported writes under the [Raw API access rules](safety.md#raw-api-access), even with the named write switch off.
 Review writable SSH host grants against the [SSH execution boundary](safety.md#ssh-reads).
-The Write permissions tab ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
+The write permissions form on Safety limits ignores a legacy Falcon `raw write` operation and removes it when write permissions are saved successfully.
 Tenable's retired `raw-write` selection is also ignored and removed on a successful save.
 If that was the only selected operation, the tab shows named writes as disabled.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.

@@ -464,13 +464,32 @@ export function effectiveAccess(db: Database.Database, userId: string, tool: 'ss
 export function effectiveAccess(db: Database.Database, userId: string, tool: InstanceTool, targetId: string, environment?: NodeJS.ProcessEnv): InstanceAccess | undefined
 export function effectiveAccess(db: Database.Database, userId: string, tool: ToolName, targetId: string, environment?: NodeJS.ProcessEnv): InstanceAccess | SshHostAccess | undefined
 export function effectiveAccess(db: Database.Database, userId: string, tool: ToolName, targetId: string, environment: NodeJS.ProcessEnv = process.env): InstanceAccess | SshHostAccess | undefined {
-  return tool === 'ssh-axi' ? sshHostAccess(db, userId, targetId, environment) : instanceAccess(db, userId, tool, targetId)
+  return tool === 'ssh-axi' ? sshHostAccess(db, { user: userId }, targetId, environment) : instanceAccess(db, { user: userId }, tool, targetId)
 }
 
-function instanceAccess(db: Database.Database, userId: string, tool: InstanceTool, credentialId: string): InstanceAccess | undefined {
+/**
+ * `effectiveAccess` for an enabled person who holds the role, so a screen can show what the role really gives after locks and limits (proposal section 2.2, the tool's Access tab).
+ * Returns undefined when the role or the target does not exist, or the target belongs to another tool.
+ */
+export function roleEffectiveAccess(db: Database.Database, roleId: string, tool: 'ssh-axi', targetId: string, environment?: NodeJS.ProcessEnv): SshHostAccess | undefined
+export function roleEffectiveAccess(db: Database.Database, roleId: string, tool: InstanceTool, targetId: string, environment?: NodeJS.ProcessEnv): InstanceAccess | undefined
+export function roleEffectiveAccess(db: Database.Database, roleId: string, tool: ToolName, targetId: string, environment?: NodeJS.ProcessEnv): InstanceAccess | SshHostAccess | undefined
+export function roleEffectiveAccess(db: Database.Database, roleId: string, tool: ToolName, targetId: string, environment: NodeJS.ProcessEnv = process.env): InstanceAccess | SshHostAccess | undefined {
+  if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(roleId)) return undefined
+  return tool === 'ssh-axi' ? sshHostAccess(db, { role: roleId }, targetId, environment) : instanceAccess(db, { role: roleId }, tool, targetId)
+}
+
+type AccessSubject = { user: string } | { role: string }
+/** The person columns `effectiveAccess` reads, for a real person or for an enabled holder of a role. The subject's parameter comes first. */
+const subjectSql = (s: AccessSubject) => 'user' in s
+  ? { from: 'users u', where: 'WHERE u.id = ?', id: s.user }
+  : { from: '(SELECT 0 AS disabled, NULL AS archived_at, ? AS role_id) u', where: '', id: s.role }
+
+function instanceAccess(db: Database.Database, subject: AccessSubject, tool: InstanceTool, credentialId: string): InstanceAccess | undefined {
+  const u = subjectSql(subject), args = 'user' in subject ? [credentialId, tool, u.id] : [u.id, credentialId, tool]
   const r = stmt(db, `SELECT u.disabled, u.archived_at, u.role_id, t.enabled AS tool_enabled, t.native_settings, t.raw_api_mode, t.raw_api_routes, c.enabled, c.read_only, l.level, a.raw_api
-    FROM users u JOIN credentials c ON c.id = ? AND c.tool = ? JOIN tools t ON t.name = c.tool
-    LEFT JOIN role_instance_levels l ON l.role_id = u.role_id AND l.credential_id = c.id AND l.tool = c.tool LEFT JOIN role_tool_access a ON a.role_id = u.role_id AND a.tool = c.tool WHERE u.id = ?`).get(credentialId, tool, userId) as
+    FROM ${u.from} JOIN credentials c ON c.id = ? AND c.tool = ? JOIN tools t ON t.name = c.tool
+    LEFT JOIN role_instance_levels l ON l.role_id = u.role_id AND l.credential_id = c.id AND l.tool = c.tool LEFT JOIN role_tool_access a ON a.role_id = u.role_id AND a.tool = c.tool ${u.where}`).get(...args) as
     { disabled: number; archived_at: number | null; role_id: string | null; tool_enabled: number; native_settings: string; raw_api_mode: string; raw_api_routes: string | null; enabled: number; read_only: number; level: InstanceLevel | null; raw_api: number | null } | undefined
   if (!r) return undefined
   const settings = parseSettings(r.native_settings), roleLevel: AccessLevel = r.level ?? 'none', roleDecider = r.role_id === null ? 'no-role' : 'role'
@@ -488,10 +507,11 @@ function instanceAccess(db: Database.Database, userId: string, tool: InstanceToo
   return access
 }
 
-function sshHostAccess(db: Database.Database, userId: string, hostId: string, environment: NodeJS.ProcessEnv): SshHostAccess | undefined {
+function sshHostAccess(db: Database.Database, subject: AccessSubject, hostId: string, environment: NodeJS.ProcessEnv): SshHostAccess | undefined {
+  const u = subjectSql(subject), args = 'user' in subject ? [hostId, u.id] : [u.id, hostId]
   const r = stmt(db, `SELECT u.disabled, u.archived_at, u.role_id, t.enabled AS tool_enabled, h.enabled, h.read_only, g.sudo AS role_sudo,
     EXISTS (SELECT 1 FROM ssh_bindings b WHERE b.host_id = h.id AND b.sudo = 0) AS ordinary_account, EXISTS (SELECT 1 FROM ssh_bindings b WHERE b.host_id = h.id AND b.sudo = 1) AS sudo_account
-    FROM users u JOIN ssh_hosts h ON h.id = ? JOIN tools t ON t.name = 'ssh-axi' LEFT JOIN role_ssh_hosts g ON g.role_id = u.role_id AND g.host_id = h.id WHERE u.id = ?`).get(hostId, userId) as
+    FROM ${u.from} JOIN ssh_hosts h ON h.id = ? JOIN tools t ON t.name = 'ssh-axi' LEFT JOIN role_ssh_hosts g ON g.role_id = u.role_id AND g.host_id = h.id ${u.where}`).get(...args) as
     { disabled: number; archived_at: number | null; role_id: string | null; tool_enabled: number; enabled: number; read_only: number; role_sudo: number | null; ordinary_account: number; sudo_account: number } | undefined
   if (!r) return undefined
   const roleDecider = r.role_id === null ? 'no-role' : 'role', roleLevel = r.role_sudo === null ? 'none' : 'write', roleSudo = r.role_sudo === 1

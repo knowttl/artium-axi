@@ -11,7 +11,7 @@ The credential test runs doctor with a bounded About read.
 For a token 404, the upstream tool reports `AUTH_ENDPOINT_NOT_FOUND` and hints at the documented -services host form; the tool never switches hosts automatically.
 See [credential diagnostic guidance](runbook.md#scripted-administrator-sessions) for the hosted test's category and stage.
 
-Enable exact writes.operations through the Write permissions tab and review the [supported capability boundary](safety.md#beyondtrust-endpoint-privilege-management) before enabling writes or deletes.
+Enable exact writes.operations through [Safety limits](admin-guide.md#browser-administration) and review the [supported capability boundary](safety.md#beyondtrust-endpoint-privilege-management) before enabling writes or deletes.
 The advanced settings editor accepts the same writes object; downloads.allow is host-owned and cannot enable ordinary downloads.
 See [BeyondTrust client usage](client-reference.md#beyondtrust-pm-cloud) for authenticated downloads.
 Live authentication, permissions and every API operation remain subject to owner commissioning after offline build.
@@ -82,7 +82,7 @@ Its optional `connectAddress` selects the connection IP while certificate identi
 Certificate chain, validity, identity and fingerprint verification remain required.
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for inspection and administrator-confirmed trust.
 After saving, testing, enabling and granting the tool, use `artium-axi unifi-axi info` for the first managed read.
-For writes, use an API key authorized for the intended vendor operations, enable **Allow writes** and select the exact operation and management/action variant grants on **Write permissions**.
+For writes, use an API key authorized for the intended vendor operations, enable **Allow writes** and select the exact operation and management/action variant grants on **Safety limits**.
 For example, unmanaged network creation needs both `createNetwork` and `createNetwork:UNMANAGED`.
 Preview first with a private JSON `--body-file`, then execute the identical request with `--execute --confirm <digest> --request-id <stable-id>`.
 Changing credentials or write settings requires a new preview.
@@ -90,26 +90,29 @@ See [write safety and recovery](safety.md#network-appliance-reads) before enabli
 
 #### SSH
 
-SSH uses a dedicated encrypted credential store and per-host account bindings.
+SSH uses a dedicated encrypted credential store and per-host accounts, an ordinary one and an optional sudo one.
 The generic tenant credential editor cannot configure SSH.
-Open **Manage hosts, account bindings and grants** on the SSH tool page, or `/admin/ssh`.
+Manage hosts and their accounts on the Hosts tab of the SSH tool page, `/admin/tools/ssh-axi`.
 At `/admin/ssh/credentials`, choose **Use a private key** with an optional passphrase, or **Use a password**.
-Enter the username on the host account binding, not in the credential.
+Enter the username in the host's **Accounts** sheet under its More menu.
+The sheet displays each saved account, its encrypted credential ID and revision.
 Keys, passphrases and passwords are write-only and never displayed after saving; replacement requires the complete new credential.
 Short passwords can cause executions to fail; see the [SSH capability boundary](safety.md#ssh-reads) for password scanning guidance.
 For scripted password authentication, send `POST /v1/admin/ssh/credential` with `id`, `expectedRevision`, `confirm: true` and `password` in the JSON body.
 Use revision `0` for a new credential and the current revision for replacement; the API accepts a password or a private key with an optional passphrase, not both.
 Supply secrets through protected input, never command arguments, and follow the [administrator API authentication requirements](runbook.md#scripted-administrator-sessions).
-Register a disabled, read-only host with independently verified exact server public keys, approved literal addresses and a verification reference.
+Use **Add host** to register a host with independently verified exact server public keys, approved literal addresses and a verification reference in **Connection details**.
+New hosts start turned off and locked by default.
 At most two server keys may overlap during rotation; every resolved address must remain in the approved address set.
 Choose an ordinary account and credential, enable the host, then grant access through the [SSH access boundary](safety.md#ssh-reads).
-Use the per-person SSH grants in shadow mode or the person's role editor once the trial starts.
+Use the SSH tool’s Access tab for per-person grants in shadow mode or the person's role editor once the trial starts.
 Sudo bindings require a different account and credential and never substitute for an ordinary binding.
 All changes require administrator identity, recent confirmation and the displayed current revision; reload after each save before another edit.
 Host and credential changes are audited without secret content.
 See [SSH rotation](runbook.md#ssh-rotation) for credential replacement, server-key overlap and deletion.
 After an approved binding is available, use `artium-axi ssh-axi host list`, `host show <host>` and `doctor <host>`.
-To authorize arbitrary commands, clear **Keep this host read only** on the selected host; execution does not need the tool's **Allow writes** switch.
+The host’s More menu contains Lock and Unlock controls.
+See the [SSH access boundary](safety.md#ssh-reads) for the effect of the host lock on command execution.
 For sudo, select the separate sudo permission and configure its account and credential.
 See [SSH command usage](commands.md#ssh), the [capability boundary](safety.md#ssh-reads) and [execution recovery](runbook.md#ssh-execution-recovery-and-retention).
 
@@ -158,7 +161,7 @@ For a fingerprint pin, **Use fingerprint instead of hostname verification** perm
 This intentional Proxmox-only exception skips only hostname comparison; the exact leaf fingerprint remains mandatory on every connection, including when endpoint CA trust is also saved.
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for inspection and administrator-confirmed trust.
 After saving, testing, enabling and granting the tool, use `artium-axi proxmox-axi get /version` for the first managed read.
-JSON writes require exact operation IDs in native `writes.operations` and the independent host grant list controlled by **Write permissions**.
+JSON writes require exact operation IDs in native `writes.operations` and the independent host grant list controlled by **Safety limits**.
 For example, starting a virtual machine requires `OP-POST-f879c7c9f8` in both lists and the host **Allow writes** switch enabled.
 Set native `writes.operations` on **Advanced**; selecting host grants does not silently grant native permission.
 Use `create /nodes/{node}/qemu/{vmid}/status/start --api-node <node> --api-vmid <id> --preview`, then repeat the identical command with the exact returned `--confirm` instead of `--preview`.
@@ -468,7 +471,7 @@ When regenerating the inventory for a new pinned gh-axi release, review the upst
 `api` accepts `[GET] <relative-path>` with optional output shaping; GraphQL, other methods, request fields, headers and input bodies are refused.
 
 GitHub writes default off.
-An administrator enables exact operations on the **Write permissions** tab, persisted as `{"writes":{"allowWrites":true,"operations":["issue comment"]}}` in native settings.
+An administrator enables exact operations on **Safety limits**, persisted as `{"writes":{"allowWrites":true,"operations":["issue comment"]}}` in native settings.
 The collaboration and repository tiers describe capabilities; selecting one operation never enables its siblings.
 For exact operation names and tier membership, use the `effect: "write"` command entries and their `tier` fields in the [reviewed inventory](../tools/inventories/gh-axi.json).
 
@@ -582,7 +585,7 @@ See the [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) fo
 Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assistant administrator account in the managed credential editor.
 Artium encrypts the token and supplies a private SecretRef for each invocation.
 To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
-Dedicated writes default off and use native settings `writes.allowWrites` and `writes.operations`, configured in the tool's **Write permissions** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
+Dedicated writes default off and use native settings `writes.allowWrites` and `writes.operations`, configured on the tool's **Safety limits** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
 In shadow mode, configure the Home Assistant role write grant and instance scope on the role's page (or use `PUT /v1/admin/roles/:id/tools/ha-axi/writes` and `PUT /v1/admin/roles/:id/tools/ha-axi/instances`).
 Once the trial starts, set the selected instance to **Read/write** in the role editor.
 Raw `api` and `ws` writes follow [Raw API access](safety.md#raw-api-access).

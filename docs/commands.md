@@ -486,7 +486,7 @@ artium-axi ssh-axi exec synthetic-host --command 'uname -s' --confirm
 ```
 
 Every arbitrary command requires `--confirm`, including commands intended only to read remote state.
-Execution needs a writable host and caller grants but not the administrator **Allow writes** switch; a read-only host or token refuses it.
+See the [SSH execution gates](safety.md#ssh-reads) for the interaction of host locks, access and Allow writes.
 `--sudo` uses the separately approved sudo binding under the [SSH capability boundary](safety.md#ssh-reads).
 `--timeout 30s` selects a deadline from 1s to 600s, default 60s, within the host ceiling.
 `--output-limit <bytes>` accepts 0-1048576, default 65536, within the host ceiling; managed output samples have a separate [retention cap](runbook.md#ssh-execution-recovery-and-retention).

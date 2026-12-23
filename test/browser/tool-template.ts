@@ -1,0 +1,298 @@
+import { test } from 'node:test'
+import { useAdminBrowser } from './harness.mjs'
+
+// The tool template from proposal section 2.5 and line 826, on Vectra, SSH and Kubernetes.
+// The fixture gives SOC Analyst Vectra production and lab at Read/write with later instances at Read/write, Readers lab at Read only, and locks lab and the SSH host build-02.
+const { browser, resize } = useAdminBrowser('tool-template', 'tool-template')
+const helpers = `
+  const q = value => JSON.stringify(value);
+  const rows = label => page.eval('[...document.querySelectorAll("table[aria-label=" + ' + q(q(label)) + ' + "] tbody tr")].map(r => [...r.children].map(c => c.innerText.replace(/\\\\s+/g, " ").trim()))');
+  const tabs = () => page.eval(() => [...document.querySelectorAll('nav.tabs a')].map(a => a.textContent.replace(/\\s+/g, ' ').trim()));
+  const focused = () => page.eval(() => { const e = document.activeElement; return (e.matches('input, textarea, select') ? e.name : e.textContent.trim() || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' '); });
+  // Each grid cell's level, without the supporting line that says why.
+  const levels = label => page.eval('[...document.querySelectorAll("table[aria-label=" + ' + q(q(label)) + ' + "] tbody tr")].map(r => [...r.children].map(c => (c.querySelector(".badge") ?? c).innerText.replace(/\\\\s+/g, " ").trim()))');
+  const fitsWidth = () => page.eval(() => document.documentElement.scrollWidth <= innerWidth);
+  const tabTo = async (label, limit = 90) => { for (let i = 0; i < limit && await focused() !== label; i++) await page.press('Tab'); check(await focused() === label, 'Tab did not reach ' + label + ': ' + await focused()); };
+  const hydrated = () => page.wait('fieldset[data-hydration-gate]:not([disabled])');
+  const confirmByKeyboard = async () => {
+    await page.wait('#confirmation[open] [data-confirm-button]:enabled');
+    await tabTo(await page.eval(() => document.querySelector('#confirmation [data-confirm-button]').textContent.trim()), 6);
+    await page.press('Enter');
+    for (let i = 0; i < 50; i++) {
+      if (await page.eval(() => document.querySelector('#reauth-dialog')?.open === true)) {
+        await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+        await page.click('#reauth-dialog button[type=submit]');
+        break;
+      }
+      if (!(await page.eval(() => document.querySelector('#confirmation').open))) break;
+      await page.wait(100);
+    }
+  };
+`
+
+test('Vectra: the same four tabs, an instance unlocked from its More menu by keyboard, and the Access grid then shows the level the role gives', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi');
+    await hydrated();
+    check(JSON.stringify(await tabs()) === q(['Instances 3', 'Access 2', 'Safety limits', 'Advanced']), 'Wrong tabs: ' + JSON.stringify(await tabs()));
+    const before = await rows('Vectra instances');
+    check(JSON.stringify(before.map(r => [r[0].split(' ')[0], r[2], r[3]])) === q([['eu-prod', 'Not locked', '0'], ['lab', 'Locked read only', '2'], ['production', 'Not locked', '1']]), 'Wrong instance table: ' + JSON.stringify(before));
+    await page.eval(() => document.querySelector('summary[aria-label="More actions for lab"]').focus());
+    await page.press('Enter');
+    await page.wait('details.more-menu[open]');
+    await tabTo('Unlock', 3);
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    check(await page.eval(() => document.querySelector('#confirmation h2').textContent.trim()) === 'Unlock lab?', 'The confirmation is not the question');
+    await page.wait('#confirmation[open] [data-access-effect]');
+    await confirmByKeyboard();
+    for (let i = 0; i < 50 && (await rows('Vectra instances'))[1]?.[2] !== 'Not locked'; i++) await page.wait(100);
+    check((await rows('Vectra instances'))[1][2] === 'Not locked', 'lab stayed locked: ' + JSON.stringify(await rows('Vectra instances')));
+
+    await page.eval(() => [...document.querySelectorAll('nav.tabs a')].find(a => a.textContent.includes('Access')).focus());
+    await page.press('Enter');
+    await page.wait('table[aria-label="Who can use Vectra"]');
+    const grid = await levels('Who can use Vectra');
+    check(JSON.stringify(grid.map(r => r.slice(0, 5))) === q([['Readers', '1', 'No access', 'Read only', 'No access'], ['SOC Analyst', '1', 'No access', 'Read/write', 'Read/write']]), 'Wrong grid: ' + JSON.stringify(grid));
+    check(await page.eval(() => [...document.querySelectorAll('table[aria-label="Who can use Vectra"] a.row-link')].map(a => a.getAttribute('href')).join()) === '/admin/roles/readers,/admin/roles/soc-analyst', 'The grid does not link to each role');
+    check(await page.eval(() => !document.querySelector('main form[action^="/v1/admin/roles"]')), 'The grid edits a role');
+    await tabTo('Check a call');
+    await page.press('Enter');
+    await page.wait('#sheet-check-readers[open]');
+    const picked = await page.eval(() => [...document.querySelectorAll('#sheet-check-readers select')].map(s => [s.name, [...s.options].map(o => o.textContent.trim())]));
+    check(JSON.stringify(picked) === q([['checkPerson', ['Lee Tanaka (lee)']], ['check', ['lab']]]), 'The picker does not list the people and instances of Readers: ' + JSON.stringify(picked));
+    await tabTo('Open Check a call', 8);
+    await page.press('Enter');
+    await page.wait('#check-a-call');
+    check(await page.eval(() => location.pathname === '/admin/users/lee' && new URLSearchParams(location.search).get('check')?.startsWith('vectra-axi:') && document.querySelector('#check-a-call select[name=target]').value === new URLSearchParams(location.search).get('check')), 'Check a call did not open the person with the tool chosen');
+  `)
+})
+
+test('Vectra: the Add instance sheet names who gets the new instance and keeps the connection collapsed', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi');
+    await hydrated();
+    await tabTo('Add instance');
+    await page.press('Enter');
+    await page.wait('#sheet-add-instance[open]');
+    const roles = await page.eval(() => [...document.querySelectorAll('#sheet-add-instance [data-new-instance-roles] li')].map(li => li.innerText.replace(/\\s+/g, ' ').trim()));
+    check(JSON.stringify(roles) === q(['Readers Read only', 'SOC Analyst Read/write (starts locked read only)']), 'Wrong roles: ' + JSON.stringify(roles));
+    check(await page.eval(() => { const d = document.querySelector('#sheet-add-instance details.connection-details'); return d && !d.open; }), 'Connection details is not collapsed');
+    await page.press('Escape');
+    await page.wait('#sheet-add-instance:not([open])');
+  `)
+})
+
+test('SSH: a host is edited from structured fields by keyboard and locked from its More menu, on the same table', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/ssh-axi');
+    await hydrated();
+    check(JSON.stringify(await tabs()) === q(['Hosts 2', 'Access 1', 'Safety limits', 'Advanced']), 'Wrong tabs: ' + JSON.stringify(await tabs()));
+    check(JSON.stringify((await rows('SSH hosts')).map(r => r[2])) === q(['Not locked', 'Locked: commands blocked']), 'Wrong lock column');
+    await page.eval(() => document.querySelector('a[href$="sheet=edit-bastion-01"]').focus());
+    await page.press('Enter');
+    await page.wait('#sheet-edit-bastion-01[open]');
+    await tabTo('Connection details');
+    await page.press('Enter');
+    await tabTo('allowedAddresses', 10);
+    await page.eval(() => { const t = document.activeElement; t.setSelectionRange(t.value.length, t.value.length); });
+    await page.press('Enter');
+    await page.type('192.0.2.99');
+    await tabTo('Save host', 20);
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    await confirmByKeyboard();
+    let host;
+    for (let i = 0; i < 50 && !host?.allowedAddresses.includes('192.0.2.99'); i++) { await page.wait(100); host = await page.eval(() => fetch('/v1/admin/ssh/hosts').then(r => r.json()).then(b => b.hosts.find(h => h.id === 'bastion-01'))); }
+    check(host?.allowedAddresses.at(-1) === '192.0.2.99' && host.approvedHostKeys.length === 1, 'The addresses were not saved as a list: ' + JSON.stringify(host));
+
+    await page.open(base + '/admin/tools/ssh-axi');
+    await hydrated();
+    await page.eval(() => document.querySelector('summary[aria-label="More actions for bastion-01"]').focus());
+    await page.press('Enter');
+    await tabTo('Lock: block commands', 4);
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    await confirmByKeyboard();
+    for (let i = 0; i < 50 && (await rows('SSH hosts'))[0]?.[2] !== 'Locked: commands blocked'; i++) await page.wait(100);
+    check((await rows('SSH hosts'))[0][2] === 'Locked: commands blocked', 'bastion-01 was not locked');
+    host = await page.eval(() => fetch('/v1/admin/ssh/hosts').then(r => r.json()).then(b => b.hosts.find(h => h.id === 'bastion-01')));
+    check(host.allowedAddresses.includes('192.0.2.99') && host.enabled, 'Locking changed the rest of the host: ' + JSON.stringify(host));
+  `)
+})
+
+test('Kubernetes: Safety limits lists the session kinds anyone may start, and Add instance has no raw JSON field', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/kubernetes-axi?tab=limits');
+    await page.wait('table[aria-label="Sessions"]');
+    const kinds = Object.fromEntries((await rows('Sessions')).map(r => [r[0], r[1]]));
+    check(kinds.logs === 'Allowed' && kinds.exec === 'Allowed' && kinds.attach === 'Not allowed', 'Wrong session kinds: ' + JSON.stringify(kinds));
+    check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))), 'No write access on Safety limits');
+    await page.open(base + '/admin/tools/kubernetes-axi?sheet=add-instance');
+    await page.wait('#sheet-add-instance[open]');
+    check(await page.eval(() => !document.querySelector('#sheet-add-instance [data-type=json], #sheet-add-instance [data-profile-type=json]:not(select)')), 'The Add instance sheet has a raw JSON field');
+  `)
+})
+
+test('each tool page fits 390px in both themes, with the tabs and the sheet inside the screen', () => {
+  for (const theme of ['light', 'dark']) {
+    resize(390, 844)
+    browser(`${helpers}
+      for (const path of ['/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi?sheet=edit-bastion-01', '/admin/tools/kubernetes-axi?tab=limits']) {
+        await page.open(base + path);
+        await page.wait('nav.tabs');
+        if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
+          await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+          await page.wait('html[data-theme="${theme}"]');
+          await page.wait('nav.tabs');
+        }
+        check(await fitsWidth(), path + ' overflows 390px in ${theme}');
+        check(await page.eval(() => [...document.querySelectorAll('nav.tabs a')].every(a => { const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), path + ' has a tab outside the screen in ${theme}');
+        check(await page.eval(() => [...document.querySelectorAll('dialog.sheet[open]')].every(d => d.getBoundingClientRect().right <= innerWidth)), path + ' has a sheet wider than the screen in ${theme}');
+      }
+    `)
+    resize(1280, 800)
+  }
+})
+
+// Proposal section 2.5, Tables: one pattern on every list, and below the container breakpoint each row is a stacked card that names its columns.
+const tablePattern = `
+  const tables = () => page.eval(() => [...document.querySelectorAll('main table.tbl')].filter(t => t.getClientRects().length).map(t => {
+    const rows = [...t.tBodies[0].rows], cells = rows.flatMap(r => [...r.cells])
+    return {
+      label: t.getAttribute('aria-label'), width: t.getBoundingClientRect().right <= innerWidth, header: getComputedStyle(t.tHead).position,
+      cards: rows.every(r => getComputedStyle(r).display === 'flex'),
+      named: cells.filter(c => c.dataset.label).every(c => getComputedStyle(c, '::before').content === JSON.stringify(c.dataset.label + ' ')),
+      unnamed: cells.filter(c => c.tagName === 'TD' && c.cellIndex > 0 && !c.dataset.label && !c.classList.contains('actions-cell') && c.textContent.trim()).length,
+      titled: rows.every(r => getComputedStyle(r.cells[0], '::before').content === 'none' && r.cells[0].getBoundingClientRect().width >= r.getBoundingClientRect().width - 40),
+      numbers: cells.filter(c => c.classList.contains('num')).map(c => getComputedStyle(c).textAlign),
+      actions: rows.map(r => [...r.cells].findIndex(c => c.classList.contains('actions-cell'))).filter(i => i >= 0).every((i, n) => i === rows[n].cells.length - 1),
+    }
+  }));
+`
+
+test('at desktop width the lists share one table pattern: numbers right, actions last, a real link in the first cell, no stacked cards', () => {
+  browser(`${helpers}${tablePattern}
+    for (const path of ['/admin/users', '/admin/roles', '/admin/tools', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi']) {
+      await page.open(base + path);
+      await page.wait('main table.tbl');
+      for (const t of await tables()) {
+        check(t.header !== 'absolute' && !t.cards, path + ' ' + t.label + ' is stacked at desktop width');
+        check(t.numbers.every(a => a === 'right') && t.actions, path + ' ' + t.label + ' breaks the table pattern: ' + JSON.stringify(t));
+      }
+      check(await page.eval(() => [...document.querySelectorAll('main table.tbl a.row-link')].every(a => a.closest('tr').cells[0].contains(a))), path + ' has a detail link outside its first cell');
+      check(await page.eval(() => [...document.querySelectorAll('main table.access-grid tr')].every(r => getComputedStyle(r.cells[0]).position === 'sticky')), path + ' scrolls the role column away');
+    }
+  `)
+})
+
+test('at 390px every list is stacked cards that name their columns, in both themes', () => {
+  for (const theme of ['light', 'dark']) {
+    resize(390, 844)
+    browser(`${helpers}${tablePattern}
+      for (const path of ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/users/maya', '/admin/roles/soc-analyst?tab=people', '/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi', '/admin/tools/kubernetes-axi?tab=limits']) {
+        await page.open(base + path);
+        await page.wait('main');
+        if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
+          await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+          await page.wait('html[data-theme="${theme}"]');
+        }
+        await page.wait('main table.tbl');
+        check(await fitsWidth(), path + ' overflows 390px in ${theme}');
+        for (const t of await tables()) check(t.width && t.header === 'absolute' && t.cards && t.named && t.unnamed === 0 && t.titled, path + ' ' + t.label + ' is not stacked cards in ${theme}: ' + JSON.stringify(t));
+      }
+    `)
+    resize(1280, 800)
+  }
+})
+
+// Proposal section 2.5, Filters: one row on every list, search left, selects that look like selects, the count right and Clear once a filter is set.
+const filterRow = `
+  const lists = ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/roles/soc-analyst', '/admin/roles/soc-analyst?tab=people'];
+  const filtersReady = () => page.wait('main form.filter-row [data-hide-on-hydrate][hidden]');
+  const row = () => page.eval(() => {
+    const f = document.querySelector('main form.filter-row'), shown = e => e.getClientRects().length > 0;
+    const parts = [...f.querySelectorAll('input:not([type=hidden]), select, button, a, .count-note')].filter(shown);
+    const box = e => e.getBoundingClientRect(), search = f.querySelector('input[type=search]'), count = f.querySelector('.count-note');
+    return {
+      method: f.method, first: parts[0] === search, last: parts.at(-1) === count,
+      countRight: shown(count) && parts.filter(e => e !== count && box(e).top === box(count).top).every(e => box(e).right <= box(count).left),
+      selects: [...f.querySelectorAll('select')].every(s => getComputedStyle(s).appearance !== 'none' || getComputedStyle(s).backgroundImage !== 'none'),
+      inside: parts.every(e => box(e).left >= 0 && box(e).right <= innerWidth),
+      clear: shown(f.querySelector('[data-filter-clear]') ?? document.createElement('i')),
+    };
+  });
+`
+
+test('every list has the same filter row at desktop width, and a filter set by GET shows Clear and narrows the list', () => {
+  browser(`${helpers}${filterRow}
+    for (const path of lists) {
+      await page.open(base + path);
+      await page.wait('main form.filter-row');
+      const r = await row();
+      check(r.method === 'get' && r.first && r.last && r.countRight && r.selects && r.inside && !r.clear, path + ' has a different filter row: ' + JSON.stringify(r));
+    }
+    await page.open(base + '/admin/roles');
+    await hydrated();
+    await page.fill('main form.filter-row input[name=q]', 'read');
+    await page.press('Enter');
+    await page.wait('main form.filter-row [data-filter-clear]');
+    const searched = await page.eval(() => [location.search, document.querySelector('main form.filter-row .count-note').textContent.trim()]);
+    check(JSON.stringify(searched) === q(['?q=read', '1 of 3 roles']), 'Searching roles did not narrow the list by its address: ' + JSON.stringify(searched));
+    check(JSON.stringify((await rows('Roles and tool grants')).map(r => r[0].split(' ')[0])) === q(['Readers']), 'Wrong roles: ' + JSON.stringify(await rows('Roles and tool grants')));
+    await page.open(base + '/admin/tools');
+    await filtersReady();
+    await page.eval(() => { const s = document.querySelector('main form.filter-row select[name=show]'); s.value = 'attention'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.wait('main form.filter-row [data-filter-clear]');
+    check(await page.eval(() => location.search === '?show=attention'), 'Choosing Needs attention did not submit the form by GET: ' + await page.eval(() => location.search));
+    await page.click('main form.filter-row [data-filter-clear]');
+    await page.wait('main form.filter-row:not(:has([data-filter-clear]))');
+    check(await page.eval(() => location.pathname === '/admin/tools' && location.search === ''), 'Clear did not return to the whole list');
+    await page.open(base + '/admin/roles/soc-analyst');
+    await hydrated();
+    await page.fill('main form.filter-row input[name=q]', 'vectra');
+    await page.wait('main form.filter-row [data-filter-clear]:not([hidden])');
+    check(await page.eval(() => /^1 of \\d+ tools shown$/.test(document.querySelector('[data-tools-shown]').textContent.trim())), 'The role Access tab did not filter as you type');
+  `)
+})
+
+test('the filter row fits 390px on every list in both themes', () => {
+  for (const theme of ['light', 'dark']) {
+    resize(390, 844)
+    browser(`${helpers}${filterRow}
+      for (const path of lists) {
+        await page.open(base + path);
+        await page.wait('main form.filter-row');
+        if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
+          await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+          await page.wait('html[data-theme="${theme}"]');
+        }
+        const r = await row();
+        check(await fitsWidth() && r.first && r.last && r.inside, path + ' filter row does not fit 390px in ${theme}: ' + JSON.stringify(r));
+      }
+    `)
+    resize(1280, 800)
+  }
+})
+
+test('a check sent while the page reloads runs on the new page, a started or unprovable one is never repeated, and any other error fails at once', () => {
+  browser(`
+    await page.open(base + '/admin/tools/vectra-axi');
+    const first = await page.eval(() => { setTimeout(() => location.reload(), 200); return performance.timeOrigin; });
+    let reloaded = false;
+    for (const until = Date.now() + 5000; !reloaded && Date.now() < until;) reloaded = await page.eval(() => performance.timeOrigin) !== first;
+    check(reloaded, 'The page never reloaded, so nothing was checked');
+    const refused = message => message.startsWith('The page navigated while a check ran') && message.includes('Execution context was destroyed');
+    await page.eval(() => { localStorage.setItem('runs', '0'); setTimeout(() => location.reload(), 300); });
+    const started = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    check(refused(started), 'A check that started before the reload was not refused: ' + started);
+    check(await page.eval(() => localStorage.getItem('runs')) === '1', 'A check that started before the reload ran again');
+    const cleared = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); sessionStorage.clear(); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    check(refused(cleared), 'A check whose mark was cleared was not refused: ' + cleared);
+    check(await page.eval(() => localStorage.getItem('runs')) === '2', 'A check whose mark was cleared ran again');
+    const at = Date.now(), thrown = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); throw new Error('synthetic failure'); }).then(() => '', e => e.message);
+    check(thrown.includes('synthetic failure') && !thrown.startsWith('The page navigated') && Date.now() - at < 1000 && await page.eval(() => localStorage.getItem('runs')) === '3', 'Another error was retried: ' + thrown);
+    check(await page.eval('function () { return 7 }()') === 7 && await page.eval('[1, 2].length // a trailing comment') === 2 && await page.eval('() => 5') === 5, 'An IIFE, a commented expression or a function string was wrapped wrongly');
+    await page.eval(() => localStorage.removeItem('runs'));
+  `)
+})

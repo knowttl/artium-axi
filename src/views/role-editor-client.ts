@@ -188,12 +188,13 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
 
 function initToolFilters(rootEl: HTMLElement, tools: HTMLElement[]) {
   const f = $<HTMLFormElement>(rootEl, 'form[data-role-filter]'); if (!f) return
-  const search = $<HTMLInputElement>(f, '[data-tool-filter]'), limited = $<HTMLInputElement>(f, '[data-limited-filter]'), showInput = $<HTMLInputElement>(f, '[data-show-input]'), shown = $(f, '[data-tools-shown]'), empty = $(rootEl, '[data-tools-empty]')
+  const search = $<HTMLInputElement>(f, '[data-tool-filter]'), limited = $<HTMLInputElement>(f, '[data-limited-filter]'), showInput = $<HTMLInputElement>(f, '[data-show-input]'), shown = $(f, '[data-tools-shown]'), clear = $(f, '[data-filter-clear]'), empty = $(rootEl, '[data-tools-empty]')
   let show = showInput && !showInput.disabled ? 'all' : 'with-access'
   const applyFilters = () => {
     const q = (search?.value ?? '').trim().toLowerCase(); let visible = 0
     for (const t of tools) { const on = (show === 'all' || t.hasAttribute('data-has-access')) && (!limited?.checked || t.hasAttribute('data-limited')) && (t.dataset.toolSearch ?? '').includes(q); t.hidden = !on; if (on) visible++ }
     if (shown) shown.textContent = `${visible} of ${tools.length} tools shown`; if (empty) empty.hidden = visible > 0
+    if (clear) clear.hidden = !q && show !== 'all' && !limited?.checked
     for (const a of $$<HTMLAnchorElement>(rootEl, 'a[data-show]')) { const current = a.dataset.show === show && a.closest('form') === f; if (a.closest('form') !== f) continue; a.className = `btn btn-${current ? 'secondary' : 'ghost'} btn-sm`; current ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current') }
     const url = new URL(location.href); for (const [k, v] of [['q', q], ['show', show === 'all' ? 'all' : ''], ['limited', limited?.checked ? '1' : '']] as const) { if (v) url.searchParams.set(k, v); else url.searchParams.delete(k) }
     history.replaceState(null, '', url)

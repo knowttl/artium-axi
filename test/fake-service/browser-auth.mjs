@@ -126,6 +126,27 @@ if (accessE2e) {
   setPersonRole(db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
   db.exec("UPDATE access_settings SET access_model = 'trial'")
 }
+// The tool template journeys (proposal sections 2.5 and 8, phase 3) run in the trial on Vectra, an ordinary tool, on SSH and on Kubernetes.
+// lab and build-02 are locked. SOC Analyst gives Read/write and gets new Vectra instances at Read/write, Readers gives lab Read only.
+const toolTemplate = process.env.ARTIUM_BROWSER_FIXTURE === 'tool-template'
+if (toolTemplate) {
+  const vectra = name => store.createInstance('vectra-axi', { name, description: `Synthetic ${name} appliance` }, { kind: 'qux', apiVersion: '2.5', origin: 'https://vectra.example.test', auth: 'token', token: `CANARY-vectra-${name}` }, 'synthetic-development-user', 1000).id
+  const cluster = name => store.createInstance('kubernetes-axi', { name, description: `Synthetic ${name} cluster` }, { origin: 'https://cluster.example.test', auth: 'token', token: `CANARY-kubernetes-${name}` }, 'synthetic-development-user', 1000).id
+  const v = { production: vectra('production'), lab: vectra('lab'), 'eu-prod': vectra('eu-prod') }, k = { 'cluster-a': cluster('cluster-a'), 'cluster-b': cluster('cluster-b') }
+  db.exec(`UPDATE credentials SET read_only = 0; UPDATE credentials SET read_only = 1 WHERE name = 'lab'; UPDATE tools SET enabled = 1 WHERE name IN ('vectra-axi', 'ssh-axi', 'kubernetes-axi');
+    UPDATE tools SET raw_api_mode = 'read', native_settings = '{"writes":{"allowWrites":true,"operations":["qux.account.note.add"]}}' WHERE name = 'vectra-axi';
+    UPDATE tools SET native_settings = '{"allowWrites":true,"allowedSessionKinds":["logs","exec"]}' WHERE name = 'kubernetes-axi';
+    INSERT INTO roles (id, name) VALUES ('soc-analyst', 'SOC Analyst'), ('readers', 'Readers');
+    INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0), ('ssh-sudo-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
+    INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only, trust_verification) VALUES ('bastion-01', '192.0.2.10', 22, '["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISyntheticBastion"]', '["192.0.2.10"]', 1, 0, 'Synthetic console record'), ('build-02', '192.0.2.11', 22, '["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISyntheticBuild"]', '["192.0.2.11"]', 1, 1, 'Synthetic console record');
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic', 'ssh-key', 0), ('bastion-01', 'synthetic-root', 'ssh-sudo-key', 1), ('build-02', 'synthetic', 'ssh-key', 0)`)
+  for (const [id, displayName] of [['maya', 'Maya Okafor'], ['lee', 'Lee Tanaka']]) db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(id, id, displayName)
+  replaceRoleAccess(db, 'soc-analyst', { tools: { 'vectra-axi': { laterLevel: 'write', rawApi: true, instances: { [v.production]: 'write', [v.lab]: 'write' } }, 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [k['cluster-a']]: 'write' } } },
+    sshHosts: { 'bastion-01': { sudo: true }, 'build-02': { sudo: false } } }, null, Date.now())
+  replaceRoleAccess(db, 'readers', { tools: { 'vectra-axi': { laterLevel: 'read', rawApi: false, instances: { [v.lab]: 'read' } }, 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [k['cluster-b']]: 'read' } } }, sshHosts: {} }, null, Date.now())
+  setPersonRole(db, 'maya', { roleId: 'soc-analyst', ruleId: null }); setPersonRole(db, 'lee', { roleId: 'readers', ruleId: null })
+  db.exec("UPDATE access_settings SET access_model = 'trial'")
+}
 const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
   credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
   ...(accessMigration ? { accessBackup: { databaseFile: join(directory, 'artium.db'), keyProvider: key } } : {}) })

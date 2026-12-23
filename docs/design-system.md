@@ -104,12 +104,10 @@ The hand-written stylesheets switch layouts at these widths:
 
 | Width | Kind | Effect |
 | --- | --- | --- |
-| 760px and narrower | Viewport | The gutter halves, the top bar padding follows it and the Learn label is hidden. The people, roles, tools, invitations, providers and rules tables become stacked cards. Tiles, operation bodies and the credential editor use one column. List rows wrap, and the tool grid, split layouts and steps stack, with a docked sheet above its list. Side sheets fill the width. |
+| 760px and narrower | Viewport | The gutter halves, the top bar padding follows it and the Learn label is hidden. Tiles, operation bodies and the credential editor use one column. List rows wrap, and the tool grid, split layouts and steps stack, with a docked sheet above its list. Side sheets fill the width. |
 | 767px and narrower | Viewport | The desktop side navigation is hidden and the header shows the navigation disclosure. |
 | 1080px and narrower | Viewport | `.grid2` becomes one column. |
-| Narrower than 760px | Container | The SSH events tables and the sessions table become stacked cards. |
-| Narrower than 880px | Container | The audit table becomes stacked cards. |
-| Narrower than 900px | Container | The instances and tokens tables become stacked cards. |
+| Narrower than 760px | Container | Every table becomes stacked cards. The first cell is the card's title across its full width. `tbl` supplies column header labels for data cells, excluding the first cell, row headers and visually hidden column headings. The card shows each label before its value. |
 
 ## Parity archives
 
@@ -143,18 +141,17 @@ React therefore finds the markup it rendered and owns later style changes.
 Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/role.tsx`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx`, `src/views/tool-writes.tsx` and `src/views/tool-access.tsx`) is the eighth.
 The Tools list offers no action of its own: enabling and disabling a tool is on the tool page.
 The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` alone in an `ActionForm`, which applies at once after a "Turn on" or "Turn off" confirmation), the shared tab links (see [Navigation](#navigation)) and one panel per tab.
-The Write permissions, Raw API and Advanced tabs are Astryx views.
-The operation picker in `src/views/tool-writes.tsx` derives filtered rows and selection counts for both server rendering and the interactive view.
+The tool panels are rendered in `src/views/pages-tools.ts`, with the shared tab structure described in [Browser administration](admin-guide.md#browser-administration).
+The operation picker in `renderWrites` derives filtered rows and selection counts for server rendering, and the client picker updates them interactively.
 The search and view inputs belong to the `ops-filter` GET form through the `form` attribute, and the operation checkboxes belong to the write permissions form.
-The write permissions fieldset keeps the search, view and operation controls disabled until React hydrates, while the native `details` groups can be opened or closed during page load.
-The Instances tab (`src/views/tool-instances.tsx`) is an Astryx table with the Test, Edit, Enable or Disable, and Delete actions, and the Edit sheet on the shared `Sheet`; the actions menu stays a native `details` with the `more-menu` class, and the page's `Card` allows overflow so the menu is not clipped.
-The table sits in an `instances-list` container, with the instance name and description wrapping in their column.
-The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints), so every action stays inside its card.
-Its row props carry the displayed instance details and status, action paths, identity and revision, but no credential values or raw metadata.
-The Access tab (`src/views/tool-access.tsx`) is a "Roles that grant" panel with an Astryx `List` row and an instance access `Sheet` per role, and for Kubernetes and Shodan one panel per grant policy with a row and an edit `Sheet` per person.
-When the policy can be created and an eligible person has no grant, an add `Sheet` offers a native `select` of people without a grant; the sheets keep their `instances-<role>` and `grants-<policy>-<person or add>` names and `?sheet=` open state.
-Its props are the people, role scopes and grants an administrator already sees, and no credential values.
-The Add instance sheet (`AddInstanceSheet` in `src/views/tool-instances.tsx`) is on the shared `Sheet` and `ActionForm`, with Astryx `TextInput`, `TextArea` and `Banner` for the instance name, description and warning, and `CredentialEditor` (`src/views/credential-editor.tsx`) for the credential fields.
+The write permissions fieldset gates its controls until scripts load, while the native `details` groups can be opened or closed during page load.
+The Instances and Hosts tabs use `tbl` and the shared `moreMenu` disclosure with the responsive layout described in [Layout breakpoints](#layout-breakpoints).
+Their row props carry displayed target details and status, action paths, identity and revision, but no credential values or raw metadata.
+The Access grid uses `roleEffectiveAccess` through `accessGrid` in `src/server/admin/tool-page.ts`, so it evaluates the role as a person's role with the same locks and limits.
+The Check a call picker uses a GET form, and the tool page route checks that the selected person and target exist before redirecting to the person page.
+The legacy role scopes and per-person grant sheets still render in shadow, keeping their `instances-<role>` and `grants-<policy>-<person or add>` names and `?sheet=` open state.
+Their props contain the people, role scopes and grants an administrator already sees, and no credential values.
+The Add instance sheet uses the shared `sheet` and `actionForm` helpers in `src/views/ui.ts` and `renderCredentialEditor` in `src/views/credentials.ts`.
 `credentialEditor()` in `src/server/admin/credential-form.ts` builds the editor's props once from the credential profile, for the Add instance sheet and the instance page's Connection card, so the profile alone decides which fields are secret and the view never infers it from a name.
 The sign-in provider's Credential tab renders the same `CredentialEditor`, built by `credentialEditor()` from the provider credential profile.
 Credentials are write-only in the editor: a field the profile marks secret is a native, uncontrolled `textarea` with `autocomplete="off"` and no value, inside an Astryx `Field`, so a typed secret is never in React state, in the hydration data or in the markup, and the editor empties it when the sheet closes.
@@ -195,10 +192,7 @@ The Astryx dialog renders the inspection in React and mounts the applicable form
 Both forms report through the `onMessage` prop of `ActionForm` to a shared message area that resets when the dialog closes.
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for the available actions and recovery steps.
 The GitHub connection card on this page is the same `GithubConnection` view, above the Connection card.
-The Tools list's Show filter is a row of Astryx link buttons that mark the current view with `aria-current="page"`.
-Tools, People and Audit use the shared React [`FilterForm`](../src/views/filter-form.tsx) for their GET forms.
-Links for preset views remain available during page load.
-See [Browser administration](admin-guide.md#browser-administration) for filter availability and submission behavior.
+See the shared filter row below and [Browser administration](admin-guide.md#browser-administration) for filter availability and submission behavior.
 Invitation creation, resend and linking an existing user use the shared React `ActionForm` with `claimLink`.
 After a successful submission, `submitForm` closes the sheet and emits the absolute claim URL with the `artium-claim-link` event.
 The React [`ClaimLinkDialog`](../src/views/claim-link.tsx) focuses and selects the URL field when it opens.
@@ -264,46 +258,48 @@ After certificate trust is saved, `submitForm` tests with `X-Artium-Retest: 1` a
 Once React handles a submit, `submitForm` holds a page-wide submit lock and captures the submitted values before waiting for `astryx-hydrated`, when the dialog listeners are ready.
 Wrap migrated administration form controls, including submit buttons, in the shared [`HydrationGate`](../src/views/hydrated.tsx).
 It renders a disabled `fieldset` (`data-hydration-gate`, shown as `display: contents`) until React hydrates.
-`ActionForm` and `Sheet` apply the gate for API submissions, and `FilterForm` applies it for list filters.
+`actionForm` and `sheet` in `src/views/ui.ts` apply the gate for API submissions.
 For a custom form such as the provider-kind chooser, place the gate inside the form around its controls.
 `ActionForm` leaves the fieldset enabled for routes with a `native` entry in `src/shared/confirmation-routes.ts` when no access preview is required, so those forms can post to the server confirmation page without JavaScript.
 See [browser administration](admin-guide.md#browser-administration) for the actions that support server confirmation.
 The New role and Rename sheets pass no confirmation text, so they submit without a confirmation dialog.
 Astryx checkboxes emit inline SVG shapes, so the role and administrator checkboxes stay native.
-`ActionForm` in `src/views/action-form.tsx` owns the `data-api` form attributes (method, consequence, title, action, typed name, success URL and success message) and the submission itself, and `Sheet` builds on it, so a view writes an API form without repeating them.
+`actionForm` in `src/views/ui.ts` owns the `data-api` form attributes (method, consequence, title, action, typed name, success URL and success message), and `sheet` builds on it, so a view writes an API form without repeating them.
+It rejects a confirmation whose consequence begins with its title, which the dialog already displays.
 The person detail page's "More actions" overflow menu keeps a native `details` disclosure, because Astryx dropdown components need runtime inline styles (see issue 462), and builds its items from Astryx `Button` and `ActionForm`.
 The Sessions card (`Sessions` in `src/views/sessions.tsx`) is also on the Account page; see the Account rendering details below.
-The People filter chips are native `select` elements.
+The shared list filter, `filterRow` in `src/views/ui.ts`, renders a GET form with the search first, native `select` elements where needed, an Apply button that normally hides once scripts load, Clear when a filter is set and the count last.
+It is available before scripts load (see [Browser administration](admin-guide.md#browser-administration)).
 Views render timestamps with `Time` in `src/views/time.tsx`.
 See [browser administration](admin-guide.md#browser-administration) for the timestamp display behavior.
 The CLI approval page's Go back button (`BackButton` in `src/views/auth.tsx`) renders hidden and appears once hydrated when the browser has history.
 Views avoid Astryx components that emit inline SVG or style values the hoister rejects (`Avatar`, `ProgressBar`, the default `Stepper` and `Banner` icons, and `Table` without its own `scrollWrapper`).
 See the `base.css` and `tables.css` entries under [Files](#files) for which fallback selectors apply inside the Astryx root.
-The Audit log (`AuditLog` in `src/views/audit.tsx`, route `/admin/audit`) is the fourteenth page on the seam.
-It is a GET filter form (Request ID and Token ID search, the Time range link group, the Failed runs only link, native `select` chips for User, Tool, Instance, Event and Outcome, the Error code chip that appears only when the query sets it, and the From and To fields of a custom range), an Export menu (a native `details` with the CSV and JSON lines download links to `/v1/admin/audit/export` for the applied filters), the records table and a cursor pager.
+The Audit log (`renderAuditLog` in `src/views/pages-ops.ts`, route `/admin/audit`) is the fourteenth page on the seam.
+It is a filter row (Request ID and Token ID search, native `select` elements for Time, Runs, User, Tool, Instance, Event and Outcome, the Error code select that appears only when the query sets it, and the From and To fields of a custom range), an Export menu (a native `details` with the CSV and JSON lines download links to `/v1/admin/audit/export` for the applied filters), the records table and a cursor pager.
 Its props carry what a row displays (time, event, break-glass flag, actor name, tool, instance and outcome word and tone) and no other stored field; the open record is a separate `detail` prop.
-The record detail panel (`AuditDetail` in `src/views/audit-detail.tsx`, opened by `?record=<id>`) is a docked `aside` beside the list with a Close details link, the facts (actor, tool, instance, outcome, a read-only Request ID with a copy button, client address, sign-in method, action and error code), the Settings changes of an admin change, the Failure diagnostic of a run, and a native `details` disclosure listing every stored field.
+The record detail panel (`renderAuditDetail` in `src/views/pages-ops.ts`, opened by `?record=<id>`) is a docked `aside` beside the list with a Close details link, the facts (actor, tool, instance, outcome, a read-only Request ID with a copy button, client address, sign-in method, action and error code), the Settings changes of an admin change, the Failure diagnostic of a run, and a native `details` disclosure listing every stored field.
 Its props are exactly what the panel displays: the heading, time, record number, facts, settings changes as text, the diagnostic as text, and each stored field as text (or an ISO time) with `null` for a field that has no value, so no markup string reaches the page or the hydration data.
 A record that is gone shows "Record not found" with the same Close link.
 The records table uses an inline-size container on `.audit-list`.
 Below the container threshold in [Layout breakpoints](#layout-breakpoints), each row becomes a stacked card that wraps its values, so no column is clipped or scrolled.
 
-The SSH audit (`SshAudit` in `src/views/ssh-audit.tsx`, route `/admin/ssh/audit`) is the fifteenth page on the seam.
-The header actions link to Hosts, bindings and grants and to the metadata-only export, which keeps the page's query.
+The SSH audit (`renderSshAudit` in `src/views/pages-ops.ts`, route `/admin/ssh/audit`) is the fifteenth page on the seam.
+The header actions link to the SSH tool page's Hosts and to the metadata-only export, which keeps the page's query.
 Each retained execution is an article with its outcome and Sudo badges, its facts (host, account, start, finish, remote exit, termination, request ID and output sample state), the command, the diagnostic, the retained standard output and error as text blocks with byte counts, and a native `details` disclosure with the rest of the stored record.
 Output is untrusted: it is rendered as text only and its markup characters are escaped in the page and in the hydration data.
-Connection events and denials, and the bindings and grants tables of the SSH hosts page, use the `ssh-events` container and set column minimums to keep short values on one line in the table layout.
+Connection events and denials use the `ssh-events` container and set column minimums to keep short values on one line in the table layout.
 The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
 Identifiers wrap at their separators and break mid-word only when no other room remains.
 The page keeps the SSH help topic Tools, which `renderPage` takes as its last argument.
 
-The SSH hosts page (`SshHosts` in `src/views/ssh-hosts.tsx`, route `/admin/ssh`) is the sixteenth page on the seam.
-Each host is a panel with its revision and Enabled and read-only state, a native `details` disclosure "Edit trust and policy" holding the host form, the Account binding and Caller grant forms, and Delete host with its typed-name confirmation; Register host and the Current bindings and grants tables follow.
-Every form keeps its URL, method, `confirm` and `expectedRevision` fields, field names, ids, `data-type` values, defaults (a new host starts disabled and read only) and confirmation text; the integration test compares them with a recorded copy of the previous forms.
-The port and three numeric host limits are native number inputs; the client converts them to numbers before sending.
-The credential and person selects and the sudo checkboxes stay native.
+SSH host management uses `renderSshToolHosts` in `src/views/pages-tools.ts` and the shared instance table (see [SSH setup](tool-credentials.md#ssh)).
+The Edit and Add host sheets keep the address, port, server keys, allowed addresses, verification reference and limits in a collapsed Connection details group.
+Keys and addresses are one per line and the client sends them as lists. The port and the three limits are native number inputs that the client sends as numbers.
+The Accounts sheet saves the ordinary or sudo account with a native credential select.
+`test/tool-template-forms.test.ts` posts each of these forms to its route and checks the saved host.
 
-The SSH credentials page (`SshCredentials` in `src/views/ssh-credentials.tsx`, route `/admin/ssh/credentials`) is the seventeenth page on the seam and the last SSH page to move there.
+The SSH credentials page (`renderSshCredentials` in `src/views/pages-ops.ts`, route `/admin/ssh/credentials`) is the seventeenth page on the seam and the last SSH page to move there.
 Each stored credential is a panel with its revision, the two exclusive native `details` choices "Use a private key" and "Use a password" with their forms, and Delete credential with its typed-name confirmation; New encrypted credential follows with the same two forms and a Credential ID field.
 Every form keeps its URL, method, `confirm` and `expectedRevision` fields, field names, ids, `autocomplete` values, required flags, labels, the password hint and the confirmation text; the integration test compares the form contract with a recorded copy of the previous forms, excluding CSS classes and CSRF controls.
 The private key, passphrase and password fields are native uncontrolled controls: they are never given a value and are not in React state or in the hydration data; the credential props carry ids and revisions only, and a `pagehide` listener clears the fields when that event fires.

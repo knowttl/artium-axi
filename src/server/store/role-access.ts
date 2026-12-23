@@ -76,6 +76,12 @@ export function copyLaterLevels(db: Database.Database, tool: ToolName, targetId:
   else stmt(db, "INSERT INTO role_instance_levels (role_id, tool, credential_id, level) SELECT role_id, tool, ?, later_level FROM role_tool_access WHERE tool = ? AND later_level != 'none'").run(targetId, tool)
 }
 
+/** The roles `copyLaterLevels` gives a new instance or host of the tool, and at what level, so a screen can say so before it is created. */
+export function readLaterLevels(db: Database.Database, tool: ToolName): { roleId: string; name: string; level: InstanceLevel }[] {
+  return stmt(db, `SELECT a.role_id AS roleId, r.name, a.later_level AS level FROM role_tool_access a JOIN roles r ON r.id = a.role_id
+    WHERE a.tool = ? AND (a.later_level = 'write' OR (a.later_level = 'read' AND a.tool != 'ssh-axi')) ORDER BY r.name, r.id`).all(tool) as { roleId: string; name: string; level: InstanceLevel }[]
+}
+
 /** Undefined when the person does not exist. Null when they have no role. */
 export function readPersonRole(db: Database.Database, userId: string): PersonRole | null | undefined {
   const r = stmt(db, 'SELECT role_id, role_rule_id FROM users WHERE id = ?').get(userId) as { role_id: string | null; role_rule_id: string | null } | undefined

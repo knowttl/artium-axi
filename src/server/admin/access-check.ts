@@ -91,7 +91,7 @@ async function kindAnswer({ db, resolver }: AccessCheckContext, adapter: Adapter
     checkRawApiCall(db, userId, adapter, effect, open, reference.id, 'defer-route')
     if (effect === 'write') checkInstanceChange(db, userId, tool, reference.id, readOnly, () => true)
     const routes = rawApiRouteList((stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes, effect)
-    return routes.length ? { answer: 'allowed-for-listed-routes', title: 'Allowed for listed routes', decidedBy: 'tool-limit', safetyLimits: `/admin/tools/${tool}?tab=raw-api`, routes: [...routes] } : depends(routesDepend)
+    return routes.length ? { answer: 'allowed-for-listed-routes', title: 'Allowed for listed routes', decidedBy: 'tool-limit', safetyLimits: `/admin/tools/${tool}?tab=limits`, routes: [...routes] } : depends(routesDepend)
   }
   checkInstanceChange(db, userId, tool, reference.id, readOnly, () => true)
   if (adapter.requiresRoleWriteGrant && !roleWriteGranted(db, userId, tool, reference.id)) throw roleWriteRefusal()
@@ -99,7 +99,7 @@ async function kindAnswer({ db, resolver }: AccessCheckContext, adapter: Adapter
   if (!changesAllowed(tool as InstanceTool, settings)) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
   const live = toolLimitsDecidedLive[tool]; if (live) return depends(live)
   if (openWrites && !namedWritesAllowed(tool as InstanceTool, settings)) return depends(`Only ${openWrites.join(' and ')} runs, because the tool's other changes are off in its Safety limits.`)
-  return { answer: 'allowed-for-listed-actions', title: 'Allowed for listed actions', decidedBy: 'tool-limit', safetyLimits: `/admin/tools/${tool}?tab=writes` }
+  return { answer: 'allowed-for-listed-actions', title: 'Allowed for listed actions', decidedBy: 'tool-limit', safetyLimits: `/admin/tools/${tool}?tab=limits` }
 }
 
 // SSH kinds are complete: a host command's access never depends on the command, only on the host, the account and the limits.

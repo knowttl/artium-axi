@@ -1,6 +1,6 @@
 import { renderAccessTable, renderChangeRoleSheet, renderCheckCall, renderRoleCard, type PersonAccessProps } from './access.js'
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
-import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterForm, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, ssoRoleMappingNotice, sheetTriggerAttrs, statusBadge, subrequest, tbl, textInput, timeEl, tokenChip, trackedForm, type RoleOption, type Status, type Tone } from './ui.js'
+import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterRow, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, ssoRoleMappingNotice, sheetTriggerAttrs, statusBadge, subrequest, tbl, textInput, timeEl, tokenChip, trackedForm, type RoleOption, type Status, type Tone } from './ui.js'
 
 export interface OverviewProps {
   stats: { label: string, value: string, note: string, tone?: Tone }[]
@@ -39,7 +39,7 @@ export interface SessionsProps { csrf: string, path: string, sessions: SessionRo
 export function renderSignOutEverywhere({ csrf, path, sessions, inMenu = false }: SessionsProps & { inMenu?: boolean }): RawHtml {
   return actionForm({
     action: path + '/revoke', method: 'POST', csrf,
-    confirmation: { consequence: `Sign out all ${sessions.length} active browser and CLI sessions now?${sessions.some(s => s.current) ? ' This includes this browser.' : ''}`, title: 'Sign out everywhere?', action: 'Sign out everywhere' },
+    confirmation: { consequence: `${sessions.length === 1 ? 'The one active session ends now.' : `All ${sessions.length} active browser and CLI sessions end now.`}${sessions.some(s => s.current) ? ' This includes this browser.' : ''}`, title: 'Sign out everywhere?', action: 'Sign out everywhere' },
     children: inMenu ? btn({ type: 'submit', label: 'Sign out everywhere…', variant: 'ghost', icon: 'logout' }) : btn({ type: 'submit', label: 'Sign out everywhere', variant: 'secondary', size: 'sm' }),
   })
 }
@@ -51,9 +51,9 @@ export function renderSessions({ csrf, path, sessions }: SessionsProps): RawHtml
     children: sessions.length ? html`<div class="table-wrap session-list"><table class="tbl session-table" aria-label="${sessions.length} active sessions">
       <thead><tr><th scope="col">Session</th><th scope="col">Signed in</th><th scope="col">Last browser activity</th><th scope="col">Expires</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
       <tbody>${sessions.map(s => html`<tr>
-        <td><div class="row center gap-2">${icon(s.kind === 'browser' ? 'monitor' : 'terminal')}<div class="stack gap-0"><span class="label-text">${s.kind === 'browser' ? 'Browser' : 'CLI'}${s.current ? ' (This browser)' : ''}</span><span class="supporting"><code>${s.id}</code></span></div></div></td>
+        <th scope="row"><div class="row center gap-2">${icon(s.kind === 'browser' ? 'monitor' : 'terminal')}<div class="stack gap-0"><span class="label-text">${s.kind === 'browser' ? 'Browser' : 'CLI'}${s.current ? ' (This browser)' : ''}</span><span class="supporting"><code>${s.id}</code></span></div></div></th>
         <td data-label="Signed in">${timeEl(s.createdAt)}</td><td data-label="Last browser activity">${timeEl(s.lastSeenAt, 'Not tracked for CLI')}</td><td data-label="Expires">${timeEl(s.expiresAt)}</td>
-        <td>${actionForm({ action: `${path}/${encodeURIComponent(s.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this session?', action: 'Revoke', consequence: `Revoke this ${s.kind === 'browser' ? 'browser session' : 'CLI session and all its access and refresh tokens'}?${s.current ? ' This signs you out now.' : ''}` }, children: btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' }) })}</td>
+        <td class="actions-cell">${actionForm({ action: `${path}/${encodeURIComponent(s.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this session?', action: 'Revoke', consequence: `${s.kind === 'browser' ? 'The browser session ends now.' : 'The CLI session and all its access and refresh tokens end now.'}${s.current ? ' This signs you out now.' : ''}` }, children: btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' }) })}</td>
       </tr>`)}</tbody>
     </table></div>` : html`<p class="supporting">No active sessions. A new session appears when they sign in.</p>`,
   })
@@ -68,15 +68,12 @@ export interface PeopleProps {
 
 export function renderPeople({ filters, people, empty, pager, addUser }: PeopleProps): RawHtml {
   return html`<div class="stack gap-4">
-    ${filterForm({
-      action: '/admin/users', apply: 'until-hydrated',
-      trailing: html`${filters.clear ? btn({ href: '/admin/users', label: 'Clear', variant: 'ghost', size: 'sm' }) : ''}<span class="count-note supporting">${filters.count}</span>`,
-      children: html`${textInput({ label: 'Search', hideLabel: true, type: 'search', name: 'q', value: filters.q, size: 'sm', startIcon: 'search', placeholder: 'Search name or username', maxLength: 256 })}
-        ${filters.selects.map(s => html`<label class="filter${s.value ? ' set' : ''}">${!s.value ? icon('plus') : ''}<span>${s.label}</span><select name="${s.name}"><option value="">Any</option>${s.options.map(([v, t]) => html`<option value="${v}"${v === s.value ? raw(' selected') : ''}>${t}</option>`)}</select></label>`)}
-        ${hid('limit', filters.limit)}`,
+    ${filterRow({
+      action: '/admin/users', label: 'Filter people', search: { name: 'q', label: 'Search people', value: filters.q, placeholder: 'Search name or username', maxLength: 256 },
+      selects: filters.selects.map(f => ({ ...f, any: `Any ${f.label.toLowerCase()}` })), hidden: hid('limit', filters.limit), count: filters.count, clearHref: filters.clear ? '/admin/users' : null,
     })}
     ${people.length ? html`<div class="card card-flush"><h2 class="sr-only">People</h2>${tbl('People', ['Name', 'Sign-in', 'Roles', 'Status', { label: 'Open', srOnly: true }], people.map(p => html`<tr${p.enabled ? '' : raw(' class="dim"')}>
-      <td><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><div class="stack gap-0"><a class="row-link" href="${p.href}"><strong>${p.name}</strong></a><span class="supporting">${p.username}${p.you ? ' · you' : ''}</span></div></div></td>
+      <th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><div class="stack gap-0"><a class="row-link" href="${p.href}"><strong>${p.name}</strong></a><span class="supporting">${p.username}${p.you ? ' · you' : ''}</span></div></div></th>
       <td><div class="row wrap gap-1">${statusBadge(p.signIn)}${p.administrator ? badge('Admin', 'neutral') : ''}</div></td>
       <td>${p.roles.length ? html`<div class="row wrap gap-1">${p.roles.map(r => tokenChip(r.label, { href: r.href, className: 'row-chip' }))}</div>` : html`<span class="supporting">No roles</span>`}</td>
       <td>${statusBadge(p.status)}</td><td class="num">${icon('chev')}</td>
@@ -145,11 +142,11 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
         ${panel({ title: 'Danger zone', children: html`<div class="stack gap-3">
           ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Lets them sign in again. Revoked sessions stay signed out.',
             actionForm({ action: active.path, method: 'PATCH', csrf: active.csrf,
-              confirmation: active.enabled ? { consequence: `Disable ${username}? Sign-in is blocked and all their browser and CLI sessions are revoked immediately.`, title: `Disable ${username}?`, action: 'Disable' } : { consequence: `Enable ${username}? They can sign in again; revoked sessions stay signed out.`, title: `Enable ${username}?`, action: 'Enable' },
+              confirmation: active.enabled ? { consequence: 'Sign-in is blocked and all their browser and CLI sessions are revoked immediately.', title: `Disable ${username}?`, action: 'Disable' } : { consequence: 'They can sign in again. Revoked sessions stay signed out.', title: `Enable ${username}?`, action: 'Enable' },
               children: html`${revisionInput(active.revision)}${hid('enabled', String(!active.enabled), 'boolean')}${btn({ type: 'submit', label: active.enabled ? 'Disable…' : 'Enable…', variant: active.enabled ? 'destructive' : 'secondary', size: 'sm' })}` }))}
           ${dangerRow('Archive person', 'Permanent. Hides them from People, blocks sign-in and revokes all sessions. History and role membership are kept.',
             actionForm({ action: active.path + '/archive', method: 'POST', csrf: active.csrf, successUrl: '/admin/users',
-              confirmation: { title: `Archive ${username}?`, action: 'Archive', typedName: username, consequence: `Archive ${username}? All browser and CLI sessions are revoked, sign-in is blocked, and history is retained. This cannot be undone here.` },
+              confirmation: { title: `Archive ${username}?`, action: 'Archive', typedName: username, consequence: `All browser and CLI sessions are revoked, sign-in is blocked, and history is retained. This cannot be undone here.` },
               children: html`${revisionInput(active.revision)}${btn({ type: 'submit', label: 'Archive…', variant: 'destructive', size: 'sm' })}` }))}
         </div>` })}
       </div>` : archived ? html`<div class="stack gap-4">${panel({ title: 'Roles', description: 'Membership is retained. This account stays archived.', children: html`${archived.roles.length ? chips(archived.roles) : html`<p class="supporting">No retained roles remain.</p>`}${grants}` })}</div>` : ''}
@@ -168,7 +165,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
     ${active?.reset ? sheet({
       name: 'reset-password', open: active.reset.open, closeHref: active.reset.closeHref, title: 'Reset password', description: `Set a new temporary password for ${username}.`,
       submit: 'Reset password', action: active.path + '/password-reset', csrf: active.csrf,
-      confirmation: { title: `Reset ${username}’s password?`, action: 'Reset password', consequence: `Reset ${username}’s password? All their sessions are revoked and they must change the temporary password on next sign-in.` },
+      confirmation: { title: `Reset ${username}’s password?`, action: 'Reset password', consequence: `All their sessions are revoked and they must change the temporary password on next sign-in.` },
       children: html`${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}${banner({ status: 'warning', title: 'All their sessions end', description: 'They are signed out everywhere and must change the temporary password at their next sign-in.' })}`,
     }) : ''}
   </div>`
@@ -176,20 +173,22 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
 
 export interface RolesProps {
   roles: { href: string, name: string, tools: { name: string, enabled: boolean }[], members: number, rules: number }[]
-  pager: { summary: string, first: string | null, next: string | null }, newRole: { open: boolean, closeHref: string, csrf: string }
+  filters: { q: string, count: string }, pager: { summary: string, first: string | null, next: string | null }, newRole: { open: boolean, closeHref: string, csrf: string }
 }
 
-export function renderRoles({ roles, pager, newRole }: RolesProps): RawHtml {
+export function renderRoles({ roles, filters, pager, newRole }: RolesProps): RawHtml {
   const toolChips = (tools: RolesProps['roles'][number]['tools']) => {
     if (!tools.length) return html`<span class="supporting">No tools yet</span>`
     const shown = tools.length > 4 ? 3 : 4, rest = tools.slice(shown).map(t => t.name).join(', ')
     return html`<div class="row wrap gap-1">${tools.slice(0, shown).map(t => t.enabled ? tokenChip(t.name) : html`<span title="Tool disabled">${tokenChip(t.name, { dotOff: true })}<span class="sr-only"> (disabled)</span></span>`)}${rest ? html`<span title="${rest}">${tokenChip(`+${tools.length - shown}`)}<span class="sr-only"> more: ${rest}</span></span>` : ''}</div>`
   }
   return html`<div class="stack gap-4">
+    ${filterRow({ action: '/admin/roles', label: 'Filter roles', search: { name: 'q', label: 'Search roles', value: filters.q, placeholder: 'Search roles', maxLength: 100 }, count: filters.count, clearHref: filters.q ? '/admin/roles' : null })}
     ${roles.length ? html`<div class="card card-flush"><h2 class="sr-only">Roles</h2>${tbl('Roles and tool grants', ['Role', 'Tools', { label: 'Members', cls: 'count' }, { label: 'SSO rules', cls: 'count' }, { label: 'Open', srOnly: true }], roles.map(r => html`<tr>
       <th scope="row"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a></th><td>${toolChips(r.tools)}</td>
       <td class="count" data-label="Members">${r.members}</td><td class="${r.rules ? 'count' : 'count faint'}" data-label="SSO rules">${r.rules}</td><td class="num">${icon('chev')}</td>
     </tr>`), 'link-rows roles-list')}<div class="card-note row center gap-2"><span class="dot off" aria-hidden="true"></span><span class="supporting">Grey dot: the tool is disabled, so members can't use it yet.</span></div>${pagerFooter(pager.summary, { href: pager.first, label: 'First' }, { href: pager.next, label: 'Next' })}</div>`
+      : filters.q ? emptyCard({ title: 'No roles match', headingLevel: 2, description: `No role name contains "${filters.q}".`, actions: btn({ href: '/admin/roles', label: 'Clear', variant: 'secondary' }) })
       : emptyCard({ title: 'No roles yet', headingLevel: 2, description: 'A role is a set of tools. Create one, choose its tools, then give it to people.', actions: btn({ href: '/admin/roles?sheet=new-role', label: 'New role', variant: 'primary', icon: 'plus', attrs: sheetTriggerAttrs('sheet-new-role') }) })}
     ${sheet({ name: 'new-role', open: newRole.open, closeHref: newRole.closeHref, title: 'New role', description: 'Name it for the people who need it, such as Read-only analysts. You choose its tools next.', submit: 'Create role', action: '/v1/admin/roles', csrf: newRole.csrf, successUrl: '/admin/roles/{id}', successMessage: 'Role created. Choose the tools it grants.', children: textInput({ label: 'Role name', name: 'name', autoComplete: 'off', required: true }) })}
   </div>`
@@ -208,7 +207,7 @@ export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = 
   const accessRow = (tool: string, product: string, desc: string, action: string, ariaLabel: string, part: string, allowed: boolean) => subrequest({ action, method: 'PUT', legend: ariaLabel, part, tool,
     children: html`<div class="row between center wrap gap-3"><div class="stack gap-0"><span class="label-text">${product}</span><span class="supporting">${desc}</span></div><label class="check"><input type="checkbox" name="enabled" data-type="boolean" aria-label="${ariaLabel}"${allowed ? raw(' checked') : ''} /><span>Allow</span></label></div>` })
   return html`<div class="stack gap-4">${afterMove ? banner({ status: 'info', role: 'note', title: 'The access model is moving to roles with levels', description: 'Today’s settings below still decide. See what this role gives after the move, as a read-only preview.', endContent: btn({ href: afterMove, label: 'After the move', variant: 'secondary', size: 'sm' }) }) : ''}${lastChange(changed.actor, changed.at)}
-    ${trackedForm({ action: path + '/tools', method: 'PUT', csrf, attributes: { 'data-part': 'tool access' }, confirmation: { title: `Save changes to ${name}?`, action: 'Save changes', consequence: `Save these changes to ${name}? They apply to every member on their next call.` },
+    ${trackedForm({ action: path + '/tools', method: 'PUT', csrf, attributes: { 'data-part': 'tool access' }, confirmation: { title: `Save changes to ${name}?`, action: 'Save changes', consequence: 'They apply to every member on their next call.' },
       children: html`<div class="stack gap-4">${revisionInput(changed.revision)}
         ${panel({ title: 'Tools this role grants', description: 'Changes apply to every member on their next call. A tool must also be enabled before members can run it.',
           children: html`<fieldset class="tiles"><legend class="sr-only">Granted tools</legend><input name="tools" type="hidden" disabled data-type="array" />${tools.map(t => html`<label class="tile"><input type="checkbox" name="tools" value="${t.name}"${t.granted ? raw(' checked') : ''} /><span class="tool-ico" aria-hidden="true">${t.mark}</span><span class="tile-text"><strong>${t.product}</strong><span class="status"><span class="dot ${t.state.tone}" aria-hidden="true"></span>${t.state.word}${t.note ? html`<span class="hint">· ${t.note}</span>` : ''}</span></span></label>`)}</fieldset>` })}
@@ -223,7 +222,7 @@ export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = 
         <td><div class="row wrap gap-1">${p.grants.map(statusBadge)}</div></td><td>${statusBadge(p.state)}</td>
       </tr>`), 'link-rows people-list')}${pagerFooter(members.pager.summary, { href: members.pager.first, label: 'First' }, { href: members.pager.next, label: 'Next' }, false)}</div>` : html`<p class="supporting">No members yet. Give this role to people on their page in People.</p>` })}
     ${panel({ title: 'Delete role', description: blocked ?? 'Deletes the role and its tool grants. This cannot be undone.',
-      actions: blocked ? btn({ label: 'Delete…', variant: 'destructive', size: 'sm', disabled: true }) : actionForm({ action: path, method: 'DELETE', csrf, successUrl: '/admin/roles', successMessage: 'Role deleted.', confirmation: { title: `Delete ${name}?`, consequence: `Delete ${name}? Its tool grants will be removed. This cannot be undone.`, action: 'Delete role', typedName: name }, children: html`${revisionInput(changed.revision)}${btn({ type: 'submit', label: 'Delete…', variant: 'destructive', size: 'sm' })}` }) })}
+      actions: blocked ? btn({ label: 'Delete…', variant: 'destructive', size: 'sm', disabled: true }) : actionForm({ action: path, method: 'DELETE', csrf, successUrl: '/admin/roles', successMessage: 'Role deleted.', confirmation: { title: `Delete ${name}?`, consequence: 'Its tool grants will be removed. This cannot be undone.', action: 'Delete role', typedName: name }, children: html`${revisionInput(changed.revision)}${btn({ type: 'submit', label: 'Delete…', variant: 'destructive', size: 'sm' })}` }) })}
     ${sheet({ name: 'rename-role', open: rename.open, closeHref: rename.closeHref, title: 'Rename role', description: 'Renaming keeps its members and grants.', submit: 'Rename', action: path, method: 'PATCH', csrf, trackChanges: true, successMessage: 'Role renamed.', children: html`${revisionInput(changed.revision)}${textInput({ label: 'Role name', name: 'name', value: name, autoComplete: 'off', required: true })}` })}
   </div>`
 }
@@ -244,7 +243,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
       <td><code>${i.username}</code></td><td><span class="supporting">${i.provider}</span></td>
       <td>${i.roles.length ? html`<div class="row wrap gap-1">${i.roles.map(r => tokenChip(r))}</div>` : html`<span class="supporting">None</span>`}</td>
       <td>${statusBadge(i.status)}</td><td><span class="supporting">${timeEl(i.expiresAt)}</span></td>
-      <td>${i.actions ? html`<div class="row center gap-1">${btn({ href: i.actions.resend.href, label: 'Resend', variant: 'ghost', size: 'sm', attrs: sheetTriggerAttrs(`sheet-resend-${i.id}`) })}${actionForm({ action: `${path}/${encodeURIComponent(i.id)}/revoke`, method: 'POST', csrf, confirmation: { consequence: 'Revoke this invitation? The link can no longer be claimed. Existing accounts and access are unchanged.', title: 'Revoke this invitation?', action: 'Revoke' }, children: html`${revisionInput(i.actions.revision)}${btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' })}` })}</div>` : ''}</td>
+      <td>${i.actions ? html`<div class="row center gap-1">${btn({ href: i.actions.resend.href, label: 'Resend', variant: 'ghost', size: 'sm', attrs: sheetTriggerAttrs(`sheet-resend-${i.id}`) })}${actionForm({ action: `${path}/${encodeURIComponent(i.id)}/revoke`, method: 'POST', csrf, confirmation: { consequence: 'The link can no longer be claimed. Existing accounts and access are unchanged.', title: 'Revoke this invitation?', action: 'Revoke' }, children: html`${revisionInput(i.actions.revision)}${btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' })}` })}</div>` : ''}</td>
     </tr>`), 'invitations-list')}${pagerFooter(pager.summary, { href: pager.first, label: 'First page' }, { href: pager.next, label: 'Next' })}</div>`
       : emptyCard({ title: 'No invitations yet', headingLevel: 2, description: 'Create an invitation to let someone sign in with SSO for the first time. To keep a local account’s history, open that person and choose Link to SSO.' })}
     ${create ? sheet({

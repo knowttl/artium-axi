@@ -84,7 +84,7 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
  */
 export const rawChangesOnlyWords = (reach: WriteReach): string | null => !reach.named && !reach.open.length && reach.rawWrites
   ? "Named changes are off in the tool's Safety limits for everyone. Raw API changes still follow the role's Raw API checkbox and the listed routes." : null
-function toolRawChangesOnly(db: Database.Database, tool: ToolName): string | null {
+export function toolRawChangesOnly(db: Database.Database, tool: ToolName): string | null {
   if (tool === 'ssh-axi') return null
   const r = stmt(db, 'SELECT native_settings, raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(tool) as { native_settings: string; raw_api_mode: string; raw_api_routes: string | null }
   return rawChangesOnlyWords(writeReach(tool, JSON.parse(r.native_settings), r.raw_api_mode, r.raw_api_routes))
@@ -123,6 +123,19 @@ function sshLevel(usable: UsableAccess): { status: AccessRow['level']; sudo: str
   if (usable.level === 'none') return { status: describe('level', 'none'), sudo: null }
   if (usable.decidedBy !== 'role') return { status: { word: usable.connect ? 'Commands blocked' : 'No access', tone: 'warn' }, sudo: null }
   return { status: describe('level', 'write'), sudo: usable.sudoOnly ? 'Only with sudo' : usable.sudo ? 'With sudo' : 'Without sudo' }
+}
+
+/**
+ * One cell of a tool's Access grid: what a role really gives on one target after locks and limits, worded as the person page words it.
+ * `limit` says what the role gives and what lowered it, and is null where the role alone decided.
+ */
+export function roleCell(access: InstanceAccess | SshHostAccess, rawOnly: string | null): { level: AccessRow['level']; sudo: string | null; limit: string | null } {
+  const ssh = access.target === 'ssh-host', usable = roleModelUsable(access, ssh ? 'ssh-axi' : access.tool), { status, sudo } = ssh ? sshLevel(usable) : { status: describe('level', usable.level), sudo: null }
+  const noun = ssh ? 'Host' : 'Instance', decider = usable.decidedBy
+  const offWords = decider === 'tool-off' ? 'Tool turned off for everyone' : decider === 'instance-off' ? `${noun} turned off for everyone` : decider === 'no-ordinary-account' ? 'No ordinary account on this host' : ''
+  const why = limitInWords(usable, ssh, rawOnly) || offWords || (usable.openWritesOnly ? 'Only open writes work' : usable.noSudoAccount ? 'No sudo account on this host' : '')
+  const limited = (decider !== 'role' && decider !== 'no-role' && decider !== null) || usable.openWritesOnly || usable.noSudoAccount
+  return { level: status, sudo, limit: limited ? `Role gives ${levelWord[access.roleLevel].toLowerCase()}. ${why}.`.replace(/\.\.$/, '.') : null }
 }
 
 const openWritesWords = 'Only open writes work. The Safety limits turn named changes off for everyone.'

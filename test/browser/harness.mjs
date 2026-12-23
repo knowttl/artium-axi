@@ -25,14 +25,42 @@ export function useAdminBrowser(name, fixture = '') {
 
   const browser = script => chrome(['run'], `const base = ${JSON.stringify(base)};
     const check = (value, message) => { if (!value) throw new Error(message); };
+    const contextLost = error => String(error?.message ?? '').includes('Execution context was destroyed');
     const wait = page.wait.bind(page);
     page.wait = async (...args) => {
       try { await wait(...args); }
       catch (error) {
-        if (!error.message.includes('Execution context was destroyed')) throw error;
+        if (!contextLost(error)) throw error;
         await wait(...args);
       }
     };
+    // A confirmed change reloads the page, so a check sent during the reload can lose its document.
+    // Each check marks sessionStorage when it starts and when it ends. After a lost document it is sent again only when the mark still shows the previous check ended,
+    // which proves this one never started. A started, cleared, unreadable or missing mark fails closed, so a change is never made twice.
+    {
+      const evaluate = page.eval.bind(page), nl = String.fromCharCode(10);
+      let evals = 0, previous = null;
+      const mark = value => 'try { sessionStorage.setItem("artium-eval", ' + JSON.stringify(value) + '); } catch {}';
+      const readMark = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try { return await evaluate('() => { try { return sessionStorage.getItem("artium-eval"); } catch { return null; } }'); }
+          catch (error) { if (attempt === 20 || !contextLost(error)) return null; await wait(100); }
+        }
+      };
+      page.eval = async js => {
+        if (previous === null) previous = await evaluate('() => { ' + mark('done:start') + ' return sessionStorage.getItem("artium-eval") === "done:start" ? "start" : null; }').catch(() => null);
+        const id = String(++evals) + ':' + Math.random(), before = previous;
+        const marked = 'async () => { ' + mark('started:' + id) + ' try { const value = (' + nl + String(js) + nl + '); return await (typeof value === "function" ? value() : value); } finally { ' + mark('done:' + id) + ' } }';
+        for (let attempt = 0; ; attempt++) {
+          try { const result = await evaluate(marked); previous = id; return result; }
+          catch (error) {
+            if (!contextLost(error)) { previous = id; throw error; }
+            await wait(100);
+            if (attempt === 20 || before === null || await readMark() !== 'done:' + before) { previous = null; throw new Error('The page navigated while a check ran, or it cannot be shown not to have started, so it is not sent again: ' + error.message); }
+          }
+        }
+      };
+    }
     ${script}`)
 
   before(async () => {

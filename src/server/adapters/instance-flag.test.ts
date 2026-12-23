@@ -51,8 +51,8 @@ test('skill and admin guidance recommend --instance only for tools that take it'
   expect(rest).not.toContain('--instance')
   expect(withInstanceGuidance('# ssh-axi\n', 'ssh-axi')).toBe('# ssh-axi\n')
   expect(withInstanceGuidance('# gitea-axi\n', 'gitea-axi')).toContain('artium-axi --instance <name> gitea-axi ...')
-  const page = (tool: string) => renderInstances({ csrf: 'synthetic-csrf', name: tool, product: tool, panel: { page: `/admin/tools/${tool}`, ssh: false, testGuide: null, rows: [], github: null,
-    addInstance: { tool, product: tool, api: `/v1/admin/tools/${tool}`, toolRevision: 1, open: true, awx: false, hasInstances: true, editor: null } } }).value
+  const page = (tool: string) => renderInstances({ csrf: 'synthetic-csrf', name: tool, product: tool, panel: { page: `/admin/tools/${tool}`, testGuide: null, rows: [], github: null,
+    addInstance: { tool, product: tool, api: `/v1/admin/tools/${tool}`, toolRevision: 1, open: true, awx: false, hasInstances: true, editor: null, roles: [], shadow: false } } }).value
   expect(page('rest-axi')).not.toContain('--instance')
   expect(page('rest-axi')).toContain('artium-axi rest-axi describe &lt;name&gt;')
   expect(page('gitea-axi')).toContain('Calls that omit --instance fail with INSTANCE_REQUIRED')
