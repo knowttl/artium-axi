@@ -230,7 +230,7 @@ function operationCards(db: Database.Database, decisions: readonly OperationDeci
 }
 
 /**
- * Builds the comparison report, rebuilding the new records first when in shadow. Reads only: every scratch change is rolled back.
+ * Builds the comparison report, rebuilding the new records first when in shadow. The rebuild commits to the new-model tables and generated roles only, and every scratch change of the comparison is rolled back.
  * Gains must be zero apart from `chosen` rows before the trial may start, and every loss must be accepted on the review page.
  */
 export function buildAccessMigrationReport(db: Database.Database, deps: AccessMigrationDependencies): AccessMigrationReport {

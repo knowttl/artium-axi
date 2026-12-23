@@ -18,7 +18,7 @@ const generatedRoleOf = (userId: string) => { const r = personRole(userId); expe
 const roleRow = (id: string) => db.prepare('SELECT name, description, needs_review AS needsReview FROM roles WHERE id = ?').get(id) as { name: string; description: string; needsReview: number }
 const sources = (id: string) => (db.prepare('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY 1').all(id) as { id: string }[]).map(r => r.id)
 const sourceRevision = () => (db.prepare('SELECT source_revision AS n FROM access_migration_state').get() as { n: number }).n
-const giteaWrites = { writes: { allowWrites: true, operations: ['issue create'] } }
+const giteaWrites = { writes: { allowWrites: true, operations: ['issueCreateIssue'] } }
 
 describe('what an existing role carries over', () => {
   test('instance levels follow "changes work today" per tool, and "added later" follows All instances', () => {
@@ -61,6 +61,14 @@ describe('what an existing role carries over', () => {
     o.roleTool('home', 'ha-axi', { rawApi: true }); o.hold('maya', 'home')
     ensureShadowRebuild(db)
     expect(role('home').tools['ha-axi']).toEqual({ laterLevel: 'read', rawApi: true, instances: { ha1: 'read' } })
+  })
+
+  test('a Safety limits list that names no change the tool has gives no write, as no named change runs today', () => {
+    o.person('maya'); o.role('analyst'); o.instance('prod', 'gitea-axi')
+    o.settings('gitea-axi', { writes: { allowWrites: true, operations: ['not-a-real-op'] } })
+    o.roleTool('analyst', 'gitea-axi'); o.hold('maya', 'analyst')
+    ensureShadowRebuild(db)
+    expect(role('analyst').tools['gitea-axi']?.instances).toEqual({ prod: 'read' })
   })
 
   test('the role-write-grant tools match the adapters', async () => {

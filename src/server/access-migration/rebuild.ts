@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import { toolAllowsWrites, toolWriteAllowList } from '../../shared/api.js'
-import { parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
+import { toolAllowsWrites } from '../../shared/api.js'
+import { namedWritesAllowed, parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, readPersonRole, readRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type PersonRole, type RoleAccess, type RoleToolAccess } from '../store/role-access.js'
 import { readOperationDecisions, type OperationDecision } from './decisions.js'
@@ -73,7 +73,7 @@ const toolEntries = (a: RoleAccess) => Object.entries(a.tools) as [InstanceTool,
 /** Builds the "changes work today" test of proposal section 7.1 for each tool and instance. */
 function changesWorkToday(old: OldRecords) {
   const named = new Map<ToolName, boolean>(), raw = new Map<ToolName, boolean>()
-  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { const s = old.tools.get(tool)?.settings ?? {}, list = toolWriteAllowList(tool, s); named.set(tool, v = toolAllowsWrites(tool, s) && (list === null || list.length > 0)) } return v }
+  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = namedWritesAllowed(tool, old.tools.get(tool)?.settings ?? {})) } return v }
   const rawOn = (tool: InstanceTool) => {
     let v = raw.get(tool)
     if (v === undefined) { const t = old.tools.get(tool), cap = rawApiCapabilities[tool]; raw.set(tool, v = !!t && !!cap?.writes && t.rawApiMode === 'read-writes' && (cap.openWrites || parseRawApiRoutes(t.rawApiRoutes).write.length > 0)) }
@@ -207,7 +207,7 @@ function writeRoleAccess(db: Database.Database, roleId: string, access: RoleAcce
   for (const [hostId, h] of Object.entries(access.sshHosts)) stmt(db, 'INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES (?, ?, ?)').run(roleId, hostId, Number(h.sudo))
 }
 /** Writes a plan. Every write is skipped when the stored value already matches, so applying the same plan twice changes nothing. */
-export function applyRebuildPlan(db: Database.Database, plan: RebuildPlan): void {
+function applyRebuildPlan(db: Database.Database, plan: RebuildPlan): void {
   stmt(db, 'UPDATE access_migration_state SET rebuilding = 1 WHERE id = 1').run()
   try { writePlan(db, plan) } finally { stmt(db, 'UPDATE access_migration_state SET rebuilding = 0 WHERE id = 1').run() }
 }

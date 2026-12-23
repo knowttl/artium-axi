@@ -210,7 +210,8 @@ function decide(roleLevel: AccessLevel, roleDecider: 'role' | 'no-role', caps: r
 const sshAnswer = (a: AccessAnswer): SshAnswer => ({ allowed: a.level !== 'none', decidedBy: a.decidedBy })
 const parseSettings = (stored: string): Record<string, unknown> => { const v: unknown = JSON.parse(stored); return v && typeof v === 'object' ? v as Record<string, unknown> : {} }
 const listOrEmpty = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => { const r = schema.safeParse(value); return r.success ? r.data : undefined }
-function namedWritesAllowed(tool: InstanceTool, settings: Record<string, unknown>): boolean {
+/** Whether the tool's write switch and Safety limits let any named change run today. */
+export function namedWritesAllowed(tool: InstanceTool, settings: Record<string, unknown>): boolean {
   if (tool === 'shodan-axi') { const ops = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations); return !!(ops?.scans?.length || ops?.writes?.length || ops?.exports?.length) }
   const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null || list.some(op => grantableWrite(tool, op)))
 }
