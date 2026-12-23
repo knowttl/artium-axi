@@ -1,5 +1,7 @@
-import { attrs, html, type HtmlPart, type RawHtml } from './html.js'
+import { toolProducts } from '../shared/tool-products.js'
+import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth, type ReauthState } from './reauth.js'
+import { confirmationEffectHtml, type AccessEffectShape } from './role-access-changes.js'
 import { banner, btn, hid, icon, metaList, sheetTriggerAttrs, textArea, textInput, themeSwitch, timeEl, type IconName, type ThemeMode, type ThemeSwitchProps } from './ui.js'
 export { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth, type ReauthState }
 
@@ -76,15 +78,18 @@ export type AuthBlock =
   | { kind: 'details', rows: { label: string, value: string, mono?: true, time?: true, copyLabel?: string }[] }
   | { kind: 'buttons', buttons: AuthButton[], row?: true }
   | { kind: 'form', action: string, fields: AuthField[], blocks: AuthBlock[], post?: { csrf: string, hidden?: Record<string, string> } }
+  | { kind: 'access-effect', effect: AccessEffectShape }
 export interface AuthProps {
   title: string, description?: string, mark?: { icon: IconName, tone: 'ok' | 'warn' | 'neutral' }, brand: { name: string, href: string }
   blocks: AuthBlock[], footnote?: string, signedIn?: { name: string, csrf: string, sso: boolean }, help: string[], themeSwitch?: ThemeSwitchProps
 }
 
+const toolNames = Object.fromEntries(Object.entries(toolProducts).map(([tool, p]) => [tool, p.name]))
 function renderAuthBlock(b: AuthBlock): RawHtml {
   switch (b.kind) {
     case 'text': return html`<p${b.hint ? attrs({ class: 'supporting' }) : ''}>${b.parts.map(p => typeof p === 'string' ? p : html`<code>${p.code}</code>`)}</p>`
     case 'divider': return html`<div class="divider"><span>${b.label}</span></div>`
+    case 'access-effect': return raw(confirmationEffectHtml(b.effect, toolNames))
     case 'banner': return banner({ status: b.status, title: b.text })
     case 'code': return html`<div class="card card-muted"><div role="group" aria-label="Code"><p class="auth-code">${b.value}</p></div></div>`
     case 'details': return metaList(b.rows.map(({ label, value, mono, time, copyLabel }) => [label, copyLabel

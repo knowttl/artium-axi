@@ -1,13 +1,13 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { replaceRoleAccess, setPersonRole } from '../src/server/store/role-access.js'
 import { accessFingerprintOf, adminId, auditRows, Browser, cliHeaders, createIntakeServer, csrfOf, falconCreate, otherAdminId, pollIntake, startIntake, type IntakeServer } from './fixtures/secret-intake.js'
 import { seedBrowserSso } from './fixtures/sso.js'
 
 let server: IntakeServer
 beforeEach(async () => { server = await createIntakeServer() })
-afterEach(async () => { await server.close() })
+afterEach(async () => { vi.useRealTimers(); await server.close() })
 
 const secret = 'CANARY-intake-client-secret'
 const instances = () => server.store.listInstances('falcon-axi')
@@ -282,7 +282,7 @@ describe('in the access trial', () => {
     const review = await browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code: started.userCode, 'secret.clientSecret': secret })
     expect(review.statusCode, review.body).toBe(200)
     expect(text(review.body)).toContain('Check what this change does to access')
-    expect(text(review.body)).toContain('Noor Haddad (noor.haddad)')
+    expect(text(review.body)).toContain('Noor Haddad noor.haddad')
     expect(text(review.body)).toMatch(/CrowdStrike Falcon prod/)
     expect(review.body).not.toContain(secret)
     expect(instances()).toEqual([])
@@ -304,12 +304,74 @@ describe('in the access trial', () => {
     const stale = await browser.confirmAccess(started.userCode, review)
     expect(stale.statusCode).toBe(409)
     expect(text(stale.body)).toContain('changed since you looked. Nothing was saved.')
-    expect(text(stale.body)).toContain('Lee Tanaka (lee.tanaka)')
+    expect(text(stale.body)).toContain('Lee Tanaka lee.tanaka')
     expect(accessFingerprintOf(stale)).not.toBe(accessFingerprintOf(review))
     expect(instances()).toEqual([])
     expect(writes()).toEqual([])
     expect((await browser.confirmAccess(started.userCode, stale)).body).toContain('Secrets saved')
     expect(instances()).toHaveLength(1)
+  })
+
+  const review = async (browser: Browser, code: string) => {
+    const page = await browser.get(`/admin/secret-intake?code=${code}`)
+    return browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code, 'secret.clientSecret': secret })
+  }
+  const cancel = (headers: Record<string, string>, intakeToken: string) => server.app.inject({ method: 'POST', url: '/v1/admin/secret-intake/cancel', headers, payload: { intakeToken } })
+
+  test('a CLI cancel while the administrator reviews the effect closes the request, so the review can no longer be confirmed', async () => {
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
+    const shown = await review(browser, started.userCode)
+    expect(text(shown.body)).toContain('Check what this change does to access')
+    expect((await cancel(headers, started.intakeToken)).json()).toEqual({ status: 'cancelled' })
+    const confirmed = await browser.confirmAccess(started.userCode, shown)
+    expect(confirmed.body).not.toContain('Secrets saved')
+    expect(instances()).toEqual([])
+    expect((await browser.get(`/admin/secret-intake?code=${started.userCode}`)).body).toContain('This request is closed')
+    expect((await pollIntake(server, headers, started.intakeToken)).json()).toEqual({ status: 'cancelled' })
+  })
+
+  test('a request waiting on its review counts toward the 50 open requests', async () => {
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server))
+    await review(await signedIn(), started.userCode)
+    const create = (index: number) => server.app.inject({ method: 'POST', url: '/v1/admin/secret-intake', headers, payload: falconCreate(server, `lab-${index}`), remoteAddress: `192.0.2.${100 + Math.floor(index / 20)}` })
+    for (let index = 0; index < 49; index++) expect((await create(index)).statusCode).toBe(200)
+    const capped = await create(49)
+    expect([capped.statusCode, capped.json().error.code]).toEqual([429, 'AUTH_RATE_LIMITED'])
+  })
+
+  test('a review left past the request lifetime reports expired to the CLI and the browser, and its confirmation saves nothing', async () => {
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
+    const shown = await review(browser, started.userCode)
+    vi.useFakeTimers({ toFake: ['Date'], now: started.expiresAt })
+    expect((await pollIntake(server, headers, started.intakeToken)).json()).toEqual({ status: 'expired' })
+    expect((await cancel(headers, started.intakeToken)).json()).toEqual({ status: 'expired' })
+    const confirmed = await browser.confirmAccess(started.userCode, shown)
+    expect(confirmed.statusCode).toBe(400)
+    expect(confirmed.body).toContain('secret intake request expired')
+    expect(instances()).toEqual([])
+  })
+
+  test('an abandoned review is swept from memory without any further request', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    await server.restart()
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
+    await review(browser, started.userCode)
+    vi.advanceTimersByTime(2 * (started.expiresAt - Date.now()) + 60_000)
+    const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)
+    expect(page.statusCode).toBe(400)
+    expect(page.body).toContain('secret intake code is invalid')
+  })
+
+  test('the review lists the people a change reaches as the shared confirmation does, folded away past ten people', async () => {
+    for (let n = 0; n < 11; n++) {
+      server.db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(`synthetic-${n}`, `person.${n}`, `Person ${n}`)
+      setPersonRole(server.db, `synthetic-${n}`, { roleId: 'night-shift', ruleId: null })
+    }
+    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server))
+    const shown = await review(await signedIn(), started.userCode)
+    expect(text(shown.body)).toContain('13 people affected')
+    expect(shown.body).toMatch(/<details><summary>13 people<\/summary><ul class="effect-people">/)
+    expect(shown.body).toContain('<li>Noor Haddad <span class="supporting">noor.haddad</span></li>')
   })
 
   test('cancelling the review saves nothing and closes the request', async () => {
