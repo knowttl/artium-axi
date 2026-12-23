@@ -511,6 +511,7 @@ export const validateFalconArgs = (args: readonly string[], input: RunnerInput =
 export function createFalconAdapter(source: SecretSource, writeLog = fcDefaultLog, profile = falconProfile): Adapter<unknown> {
   return createInventoryAdapter({
     name: 'falcon-axi', index: fcIndex, credentialProfile: profile, timeoutMs: fcInv.requirements.timeoutMs, openPassthroughs: fcOpen, rawApi: { commands: ['raw get', 'raw write'], writes: true }, authorizeOperation: fcAuth, parse: parseFc,
+    previewOperation: c => !c.executing && c.operation && fcPreviewed.has(c.operation) && !fcOpenSet.has(c.invocation.command) ? c.operation : undefined,
     classify(a, i) { if (a[0] !== 'identity' || a[1] !== 'graphql') return classifyCommand(fcInv.commands, validateFalconArgs, a, i); try { const c = parseFc(a, i); return { command: c.invocation.command, effect: c.executing ? 'write' : 'read' } } catch { return { command: 'unknown', effect: 'write' } } },
     async prepare(call, _a, ref) {
       if (ref.tool !== 'falcon-axi') throw new ArtiumError('CREDENTIAL_INVALID')

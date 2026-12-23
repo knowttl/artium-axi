@@ -41,6 +41,12 @@ const refusalOf = (check: () => void): unknown => { try { check() } catch (e) { 
  * An adapter with no authorize step is answered from the tool's write switch. Raw API calls are limited by `checkRawApiPolicy`, not here.
  * Errors from classification, which means invalid input, are thrown.
  */
+/** The tool-limit refusal of a preview that the adapter prepares with the write enabled, or undefined when the preview needs no write or the limits allow it. */
+export function previewLimitRefusal(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): unknown {
+  const operation = adapter.previewOperation?.(args, input)
+  return operation && adapter.authorizeOperation ? refusalOf(() => adapter.authorizeOperation!(operation, settings)) : undefined
+}
+
 export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): ToolLimitAnswer {
   const cls = adapter.classify(args, input), open = (command: string) => !!adapter.openPassthroughs?.includes(command)
   const authorize = (command: string, withRequest: boolean) => () => {

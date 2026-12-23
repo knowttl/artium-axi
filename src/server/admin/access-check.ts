@@ -8,7 +8,7 @@ import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { answeringFrom, changesAllowed, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
 import { rawApiCall } from '../policy/raw-api.js'
-import { toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
+import { previewLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestWrites, roleWriteRefusal, runAuthorization } from '../runner/run.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -27,6 +27,7 @@ export interface AccessCheckContext { db: Database.Database; adapters: readonly 
 const decidedWhenPrepared: Partial<Record<ToolName, string>> = {
   'gh-axi': 'A change runs only with the confirmation value its preview returns, which is checked when the call is prepared.',
 }
+const previewNote = 'This request previews the change and makes none. Check the request with its confirmation to see whether the change is allowed.'
 const readDepends = 'The exact command. This level allows read commands, and the check validates and classifies a command only when it is given.'
 const routesDepend = "The exact raw request. The tool's Safety limits list no routes for this kind of raw call, so give the method and path."
 const deciders: Partial<Record<ErrorCode, AccessDecider>> = { READ_ONLY_ACCESS: 'role', USER_DISABLED: 'person-disabled', TOOL_DISABLED: 'tool-off', INSTANCE_DISABLED: 'instance-off' }
@@ -38,7 +39,7 @@ function denied(error: unknown): Answer {
   return { answer: 'denied', title: 'Denied', ...(decidedBy ? { decidedBy } : {}), reason: { code: error.code, message: error.message, next: error.next } }
 }
 const depends = (dependsOn: string): Answer => ({ answer: 'depends-on-the-request', title: 'Depends on the request', dependsOn })
-const allowed = (fields: { command?: string; effect?: 'read' | 'write'; route?: string | null } = {}): Answer => ({ answer: 'allowed', title: 'Allowed', decidedBy: 'role', ...fields })
+const allowed = (fields: { command?: string; effect?: 'read' | 'write'; route?: string | null; note?: string } = {}): Answer => ({ answer: 'allowed', title: 'Allowed', decidedBy: 'role', ...fields })
 const toolSettings = (db: Database.Database, tool: ToolName): Record<string, unknown> => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings)
 const rawEffect = (kind: string): 'read' | 'write' => kind === 'raw-change' ? 'write' : 'read'
 
@@ -51,6 +52,9 @@ async function commandAnswer({ db, resolver }: AccessCheckContext, adapter: Adap
   if (isRestAdapter(adapter) || adapter.prepareForCaller) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The call is prepared for the person when it runs.')
   if (run.continuation && !run.continuation.help) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The request recorded when it was prepared.')
   const change = requestWrites(adapter, run.args, run.input), command = adapter.classify(run.args, run.input).command
+  const preview = previewLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (preview !== undefined) throw toolLimitRefusal(db, preview)
+  // The runner gates a change only when the request executes it. Without its confirmation the request previews the change and makes none.
+  if (change && !run.executing && !run.apiCall) return allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote })
   if (change) {
     const limits = toolLimits(adapter, run.args, run.input, toolSettings(db, adapter.name))
     // The runner leaves the write switch of an adapter with no authorize step to the adapter's prepare step, which the wrapper answers.

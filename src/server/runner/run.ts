@@ -44,7 +44,7 @@ export interface RunAuthorization {
 }
 export interface AuthorizedRun extends RunAuthorization {
   userId: string; delegation: ReturnType<typeof verifyPrincipal>['delegation']; familyId: string | undefined; readOnly: boolean; instanceReadOnly: boolean; readGrant: boolean; rawReadWrites: boolean
-  credentialCommands: string[]; resolutionFailure?: { error: unknown; credentialId?: string; instance?: string }
+  credentialCommands: string[]; executing: boolean; resolutionFailure?: { error: unknown; credentialId?: string; instance?: string }
   continuation: ReturnType<NonNullable<Adapter<unknown>['kubernetesContinuation']>>; continuationCommand: string | undefined; args: string[]; input: RunRequestInput; decodedFiles: Map<string, Buffer> | undefined
 }
 export function runAuthorization(adapter: Adapter<unknown>, request: unknown): RunAuthorization {
@@ -70,7 +70,7 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
   authenticate: (db: Database.Database, token: string) => string = verifyAccessToken): Promise<{ discovery: RunnerResult & { instance?: string } } | { run: AuthorizedRun }> {
   const started = Date.now()
   let userId: string, delegation: ReturnType<typeof verifyPrincipal>['delegation'], familyId: string | undefined, readOnly = false
-  let instanceReadOnly = false, readGrant = false, rawReadWrites = false, credentialCommands: string[] = [], resolutionFailure: AuthorizedRun['resolutionFailure']
+  let instanceReadOnly = false, executing = false, readGrant = false, rawReadWrites = false, credentialCommands: string[] = [], resolutionFailure: AuthorizedRun['resolutionFailure']
   let continuation: AuthorizedRun['continuation'], continuationCommand: string | undefined, decodedFiles: Map<string, Buffer> | undefined
   const resolveReference = async (uid: string, del: { scopeJson: string } | null | undefined, command?: string, eligible?: (c: CredentialInstance) => boolean) => {
     const sel = await resolver.resolveForRun(uid, adapter.name, auth.instance, del, command, eligible); instanceReadOnly = sel.readOnly
@@ -129,7 +129,8 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
     const raw = checkRawApiPolicy(db, userId, adapter, args, input, reference.id, auth.apiCall); rawReadWrites = raw.readWrites; auth.apiRoute = raw.route
   }
   if (!resolutionFailure) {
-    const execWrite = (instanceReadOnly || adapter.authorizeOperation) && writeRequested() && (adapter.executesWrite?.(args, input) ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(a => /^--(?:confirm|execute)(?:=|$)/.test(a))))
+    executing = writeRequested() && (adapter.executesWrite?.(args, input) ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(a => /^--(?:confirm|execute)(?:=|$)/.test(a))))
+    const execWrite = (instanceReadOnly || adapter.authorizeOperation) && executing
     if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
     if (execWrite && adapter.authorizeOperation) {
       const limits = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings))
@@ -142,7 +143,7 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
     readGrant = !!ops[0] && passthroughReadOnly(principal.delegation.scopeJson, adapter, ops[0].command, reference.id)
   }
   if (adapter.name === 'shodan-axi') checkShodanQueryCredits(db, args)
-  return { run: { ...auth, userId, delegation, familyId, readOnly, instanceReadOnly, readGrant, rawReadWrites, credentialCommands, ...(resolutionFailure ? { resolutionFailure } : {}), continuation, continuationCommand, args, input, decodedFiles } }
+  return { run: { ...auth, userId, delegation, familyId, readOnly, instanceReadOnly, readGrant, rawReadWrites, credentialCommands, executing, ...(resolutionFailure ? { resolutionFailure } : {}), continuation, continuationCommand, args, input, decodedFiles } }
 }
 
 export async function runTool<Credential>(

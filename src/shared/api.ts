@@ -197,7 +197,7 @@ export const accessCheckKinds = ['read', 'change', 'raw-read', 'raw-change'] as 
 /** The four answers of "Check a call" (proposal section 2.2). `decidedBy` is set where the gate that answers names it. */
 export const accessCheckAnswerSchema = z.discriminatedUnion('answer', [
   obj({ answer: z.literal('denied'), title: z.literal('Denied'), decidedBy: accessDeciderSchema.optional(), reason: obj({ code: errorCodeEnum, message: str(), next: str() }) }),
-  obj({ answer: z.literal('allowed'), title: z.literal('Allowed'), decidedBy: z.literal('role'), command: str().optional(), effect: z.enum(['read', 'write']).optional(), route: str().nullable().optional() }),
+  obj({ answer: z.literal('allowed'), title: z.literal('Allowed'), decidedBy: z.literal('role'), command: str().optional(), effect: z.enum(['read', 'write']).optional(), route: str().nullable().optional(), note: str().optional() }),
   obj({ answer: z.literal('allowed-for-listed-actions'), title: z.literal('Allowed for listed actions'), decidedBy: z.literal('tool-limit'), safetyLimits: str() }),
   obj({ answer: z.literal('allowed-for-listed-routes'), title: z.literal('Allowed for listed routes'), decidedBy: z.literal('tool-limit'), safetyLimits: str(), routes: z.array(str()) }),
   obj({ answer: z.literal('depends-on-the-request'), title: z.literal('Depends on the request'), dependsOn: str().min(1) }),

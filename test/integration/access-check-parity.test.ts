@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
+import { createHaAdapter } from '../../src/server/adapters/ha.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
@@ -32,10 +33,14 @@ const hybridWrite: Request = { args: ['submit', 'url', '--url', 'https://example
 const rawRead: Request = { args: ['raw', 'get', '--path', '/api/v1/t1/tags'] }
 const rawWrite: Request = { args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', '-'], stdin: '{}' }
 const falconOpenWrite: Request = { args: ['identity', 'graphql', '--query', 'mutation { synthetic }'] }
+// Unconfirmed changes: the request previews the change and makes none. Falcon prepares this preview with the write enabled, so its limits apply.
+const hybridPreview: Request = { args: ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160'] }
+const falconPreview: Request = { args: ['identity', 'rule', 'delete', 'synthetic-rule'] }
+const haDelete: Request = { args: ['automations', 'delete', '--execute', '--confirm', 'synthetic'] }, haPreview: Request = { args: ['automations', 'delete'] }
 
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, runner: Runner, audit: Audit, resolver: SharedIdentityResolver
-let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>
-let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string }
+let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>, ha: Adapter<unknown>
+let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string; home: string; cabin: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-check-'))
   db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
@@ -48,13 +53,15 @@ beforeAll(async () => {
     scanner: store.createInstance('tenable-axi', { name: 'scanner', description: '' }, { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }, admin, 1000).id,
     other: store.createInstance('tenable-axi', { name: 'other', description: '' }, { accessKey: 'CANARY-tenable-other', secretKey: 'CANARY-tenable-other-secret' }, admin, 1000).id,
     sensor: store.createInstance('falcon-axi', { name: 'sensor', description: '' }, { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
+    home: store.createInstance('ha-axi', { name: 'home', description: '' }, { origin: 'https://ha.example.test', token: 'CANARY-ha-home' }, admin, 1000).id,
+    cabin: store.createInstance('ha-axi', { name: 'cabin', description: '' }, { origin: 'https://ha.example.test', token: 'CANARY-ha-cabin' }, admin, 1000).id,
     spare: store.createInstance('falcon-axi', { name: 'spare', description: '' }, { clientId: 'CANARY-falcon-spare-id', clientSecret: 'CANARY-falcon-spare', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
   }
   keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
   const source = new EmbeddedSecretSource(store)
-  hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log'))
+  hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log')); ha = createHaAdapter(source, join(directory, 'writes.log'))
   resolver = new SharedIdentityResolver(store, db); audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
-  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon], credentialStore: store, resolver, environment: {} }).app
+  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon, ha], credentialStore: store, resolver, environment: {} }).app
   await app.ready()
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
   const authorization = `Bearer ${login.json().accessToken as string}`
@@ -85,7 +92,7 @@ const outcome = (answer: { answer: string; reason?: { code: string } }) => answe
 // `no tool` gives nothing on the tool. `none` gives only the tool's other instance, so the person has the tool but not this instance.
 interface Cell { level: InstanceLevel | 'none' | 'no tool'; locked: boolean; toolOn: boolean; instanceOn: boolean }
 const cells: Cell[] = (['no tool', 'none', 'read', 'write'] as const).flatMap(level => [false, true].flatMap(locked => [true, false].flatMap(toolOn => [true, false].map(instanceOn => ({ level, locked, toolOn, instanceOn })))))
-function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
+function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi' | 'ha-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
   const instances = level === 'no tool' ? {} : level === 'none' ? { [other]: 'read' as const } : { [target]: level, [other]: 'read' as const }
   replaceRoleAccess(db, 'grid-role', { tools: { [tool]: { laterLevel: 'none', rawApi, instances } }, sshHosts: {} }, null, 1000)
   db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE id = ?').run(Number(locked), Number(instanceOn), target)
@@ -100,12 +107,13 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
     for (const cell of cells) for (const [limit, settings] of Object.entries(limits)) {
       model(state); seed('hybrid-axi', ids.lab, ids.production, cell)
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify(settings))
-      for (const request of [hybridRead, hybridWrite]) {
+      for (const request of [hybridRead, hybridWrite, hybridPreview]) {
         const before = counts(), answer = await check('hybrid-axi', ids.lab, request)
         expect(counts(), 'the check records nothing').toEqual(before)
         expect(answer.answeredBy).toBe('role-model')
         const real = await realCall(hybrid, 'lab', request)
-        expect(outcome(answer.result), `${JSON.stringify(cell)} ${limit} ${request.args[0]}`).toBe(real)
+        expect(outcome(answer.result), `${JSON.stringify(cell)} ${limit} ${request.args.join(' ')}`).toBe(real)
+        if (request === hybridPreview && real === 'allowed') expect(answer.result).toMatchObject({ effect: 'read', note: expect.stringContaining('previews the change') })
         seen.add(real)
       }
     }
@@ -122,10 +130,45 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
       expect(counts(), 'the check records nothing').toEqual(before)
       const real = await realCall(falcon, 'sensor', falconOpenWrite)
       expect(outcome(answer.result), JSON.stringify(cell)).toBe(real)
+      for (const operations of [['raw write'], ['identity rule delete']]) {
+        db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { allowWrites: operations[0] !== 'raw write', operations } }))
+        const preview = await realCall(falcon, 'sensor', falconPreview)
+        expect(outcome((await check('falcon-axi', ids.sensor, falconPreview)).result), `${JSON.stringify(cell)} preview ${operations}`).toBe(preview)
+        seen.add(`preview ${preview}`)
+      }
+      db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: ['raw write'] } }))
       if (real === 'allowed') expect((await check('falcon-axi', ids.sensor, { kind: 'change' })).result).toMatchObject({ answer: 'depends-on-the-request', dependsOn: expect.stringContaining('identity graphql') })
       seen.add(real)
     }
+    expect([...seen]).toEqual(expect.arrayContaining(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED', 'preview allowed', 'preview denied:FLAG_BLOCKED']))
+  })
+
+  // Home Assistant writes need the role's own write grant as well as the Safety limits.
+  test('every role-write-grant cell answers as the real call does, for a confirmed change and its preview', async () => {
+    const seen = new Set<string>()
+    for (const cell of cells) for (const operations of [['automations.delete'], ['events.fire']]) {
+      model(state); seed('ha-axi', ids.home, ids.cabin, cell)
+      db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations } }))
+      for (const request of [haDelete, haPreview]) {
+        const before = counts(), answer = await check('ha-axi', ids.home, request)
+        expect(counts(), 'the check records nothing').toEqual(before)
+        const real = await realCall(ha, 'home', request)
+        expect(outcome(answer.result), `${JSON.stringify(cell)} ${operations} ${request.args.join(' ')}`).toBe(real)
+        seen.add(real)
+      }
+    }
     expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED'])
+  })
+
+  test('a disabled person is denied as the real call denies them', async () => {
+    model(state); seed('hybrid-axi', ids.lab, ids.production, { level: 'write', locked: false, toolOn: true, instanceOn: true })
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify(limits.listed))
+    db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(person)
+    for (const request of [hybridRead, hybridWrite]) {
+      const answer = await check('hybrid-axi', ids.lab, request), real = await realCall(hybrid, 'lab', request)
+      expect(real).not.toBe('allowed')
+      expect(outcome(answer.result)).toBe(real)
+    }
   })
 
   test('every Raw API cell answers as the real call does, for the raw command and for its method and path', async () => {
