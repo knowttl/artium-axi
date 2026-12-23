@@ -203,3 +203,72 @@ test('at 390px every list is stacked cards that name their columns, in both them
     resize(1280, 800)
   }
 })
+
+// Proposal section 2.5, Filters: one row on every list, search left, selects that look like selects, the count right and Clear once a filter is set.
+const filterRow = `
+  const lists = ['/admin/users', '/admin/roles', '/admin/tools', '/admin/audit', '/admin/roles/soc-analyst'];
+  const filtersReady = () => page.wait('main form.filter-row [data-hide-on-hydrate][hidden]');
+  const row = () => page.eval(() => {
+    const f = document.querySelector('main form.filter-row'), shown = e => e.getClientRects().length > 0;
+    const parts = [...f.querySelectorAll('input:not([type=hidden]), select, button, a, .count-note')].filter(shown);
+    const box = e => e.getBoundingClientRect(), search = f.querySelector('input[type=search]'), count = f.querySelector('.count-note');
+    return {
+      method: f.method, first: parts[0] === search, last: parts.at(-1) === count,
+      countRight: shown(count) && parts.filter(e => e !== count && box(e).top === box(count).top).every(e => box(e).right <= box(count).left),
+      selects: [...f.querySelectorAll('select')].every(s => getComputedStyle(s).appearance !== 'none' || getComputedStyle(s).backgroundImage !== 'none'),
+      inside: parts.every(e => box(e).left >= 0 && box(e).right <= innerWidth),
+      clear: shown(f.querySelector('[data-filter-clear]') ?? document.createElement('i')),
+    };
+  });
+`
+
+test('every list has the same filter row at desktop width, and a filter set by GET shows Clear and narrows the list', () => {
+  browser(`${helpers}${filterRow}
+    for (const path of lists) {
+      await page.open(base + path);
+      await page.wait('main form.filter-row');
+      const r = await row();
+      check(r.method === 'get' && r.first && r.last && r.countRight && r.selects && r.inside && !r.clear, path + ' has a different filter row: ' + JSON.stringify(r));
+    }
+    await page.open(base + '/admin/roles');
+    await hydrated();
+    await page.fill('main form.filter-row input[name=q]', 'read');
+    await page.press('Enter');
+    await page.wait('main form.filter-row [data-filter-clear]');
+    const searched = await page.eval(() => [location.search, document.querySelector('main form.filter-row .count-note').textContent.trim()]);
+    check(JSON.stringify(searched) === q(['?q=read', '1 of 3 roles']), 'Searching roles did not narrow the list by its address: ' + JSON.stringify(searched));
+    check(JSON.stringify((await rows('Roles and tool grants')).map(r => r[0].split(' ')[0])) === q(['Readers']), 'Wrong roles: ' + JSON.stringify(await rows('Roles and tool grants')));
+    await page.open(base + '/admin/tools');
+    await filtersReady();
+    await page.eval(() => { const s = document.querySelector('main form.filter-row select[name=show]'); s.value = 'attention'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.wait('main form.filter-row [data-filter-clear]');
+    check(await page.eval(() => location.search === '?show=attention'), 'Choosing Needs attention did not submit the form by GET: ' + await page.eval(() => location.search));
+    await page.click('main form.filter-row [data-filter-clear]');
+    await page.wait('main form.filter-row:not(:has([data-filter-clear]))');
+    check(await page.eval(() => location.pathname === '/admin/tools' && location.search === ''), 'Clear did not return to the whole list');
+    await page.open(base + '/admin/roles/soc-analyst');
+    await hydrated();
+    await page.fill('main form.filter-row input[name=q]', 'vectra');
+    await page.wait('main form.filter-row [data-filter-clear]:not([hidden])');
+    check(await page.eval(() => /^1 of \\d+ tools shown$/.test(document.querySelector('[data-tools-shown]').textContent.trim())), 'The role Access tab did not filter as you type');
+  `)
+})
+
+test('the filter row fits 390px on every list in both themes', () => {
+  for (const theme of ['light', 'dark']) {
+    resize(390, 844)
+    browser(`${helpers}${filterRow}
+      for (const path of lists) {
+        await page.open(base + path);
+        await page.wait('main form.filter-row');
+        if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
+          await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+          await page.wait('html[data-theme="${theme}"]');
+        }
+        const r = await row();
+        check(await fitsWidth() && r.first && r.last && r.inside, path + ' filter row does not fit 390px in ${theme}: ' + JSON.stringify(r));
+      }
+    `)
+    resize(1280, 800)
+  }
+})

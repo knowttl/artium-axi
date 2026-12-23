@@ -112,14 +112,14 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call. The **…** menu resets local passwords, signs out everywhere and sets break-glass designation. Unlock appears while locked. Disable and archive are in the danger zone. |
 | `/admin/invitations` | Prepare and resend SSO invitations from sheets (`?sheet=new-invitation` opens creation without JavaScript; submission requires JavaScript); revoke from the table; a banner explains when no enabled provider can accept claims; see [Sign-in settings](admin-guide.md#sign-in-settings). |
 | `/account` | Review your roles and tools, set up the CLI, manage temporary access tokens and sessions, and change your local-account password. |
-| `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, granting roles and last checked time; filter by All, Enabled or Needs attention or by name; the server-wide trusted CA bundle appears as a read-only card at the bottom. |
+| `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, granting roles and last checked time; filter by name or show All, Enabled or Needs attention; the server-wide trusted CA bundle appears as a read-only card at the bottom. |
 | `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and the same tabs on every tool: Instances, Access, Safety limits and Advanced. Instances is one table of name, status, lock, roles with access and row actions, with the Add instance and Edit sheets. The Add sheet lists which roles get the new instance and at what level. For SSH the tab is Hosts, and its sheets also edit host keys, allowed addresses, limits and accounts. Access is a read-only grid of roles by instances showing what really applies after locks and limits, with a link to each role and a Check a call shortcut. Access is edited on the role page. Before the move to the role model, Access keeps the old role scopes and per-person grants with an After the move preview. Safety limits holds write permissions, Raw API and the tool-wide session or operation lists. The old `?tab=writes` and `?tab=raw-api` addresses open Safety limits. |
 | `/admin/tools/:tool/instances/:name` | Instance detail: header with status, writes, **Test connection** and an **Enabled** switch for this instance, a setup strip, the Connection editor, Trusted certificates and a danger zone that deletes the instance after its name is typed. |
 | `/admin/ssh` | Redirects to the SSH tool page, `/admin/tools/ssh-axi`, where hosts, host-key trust and accounts are managed. See [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/credentials` | Save, replace or delete dedicated encrypted SSH credentials; stored secrets are never shown. See [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/audit` | Retained SSH executions with escaped output samples, recent connection events and denials, and a metadata-only export of the page. |
 | `/admin/credentials` | Redirect to the merged tools index. |
-| `/admin/roles` | List roles with their tools, member and SSO rule counts, and create a role. |
+| `/admin/roles` | List roles with their tools, member and SSO rule counts, search them by name, and create a role. |
 | `/admin/roles/:id` | Configure access, review members and rename or delete a role. See the role editor guidance below. |
 | `/admin/access-migration` | Review and move between access models. See [Access migration](#access-migration). |
 | `/admin/audit` | Filter, page through and export authentication, administration and tool-call records, and open one in a detail panel. |
@@ -593,7 +593,8 @@ The check records no audit event and no shadow mismatch.
 
 Audit supports exact request ID, token ID, user, tool, credential instance, exact event, exact outcome, exact error code and inclusive UTC From/To filters, plus **Failed runs only**.
 The screen provides request ID, Token ID, User, Tool, Instance, Event, Outcome and failed-run filters, and an Instance column (historic rows show `default/unknown`); set an exact error code with `errorCode=<code>` in the page URL, which displays a removable filter.
-Its **24 h** and **7 days** time ranges set From to that long before each page request and clear To; **Custom** shows the inclusive UTC From and To fields, and **Any time** removes the time bounds.
+The **Time** filter's **Last 24 h** and **Last 7 days** set From to that long before each page request and clear To.
+**Custom** shows the inclusive UTC From and To fields, and **Any time** removes the time bounds.
 Use `requestId=<id>` to correlate a call's records.
 Use `failed=1` to select only `run-terminal` records with a non-zero or missing exit code, or an outcome other than `completed`; omit it or use `failed=0` to disable this restriction.
 This filter does not change stored outcomes: a non-zero tool exit can still have outcome `completed`.

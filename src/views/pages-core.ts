@@ -1,6 +1,6 @@
 import { renderAccessTable, renderChangeRoleSheet, renderCheckCall, renderRoleCard, type PersonAccessProps } from './access.js'
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
-import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterForm, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, ssoRoleMappingNotice, sheetTriggerAttrs, statusBadge, subrequest, tbl, textInput, timeEl, tokenChip, trackedForm, type RoleOption, type Status, type Tone } from './ui.js'
+import { actionForm, badge, badgeVariants, banner, btn, chk, claimLinkDialog, emptyCard, fieldWrap, filterRow, hid, icon, lastChange, moreMenu, pagerFooter, panel, revisionInput, roleOptions, sheet, ssoRoleMappingNotice, sheetTriggerAttrs, statusBadge, subrequest, tbl, textInput, timeEl, tokenChip, trackedForm, type RoleOption, type Status, type Tone } from './ui.js'
 
 export interface OverviewProps {
   stats: { label: string, value: string, note: string, tone?: Tone }[]
@@ -68,12 +68,9 @@ export interface PeopleProps {
 
 export function renderPeople({ filters, people, empty, pager, addUser }: PeopleProps): RawHtml {
   return html`<div class="stack gap-4">
-    ${filterForm({
-      action: '/admin/users', apply: 'until-hydrated',
-      trailing: html`${filters.clear ? btn({ href: '/admin/users', label: 'Clear', variant: 'ghost', size: 'sm' }) : ''}<span class="count-note supporting">${filters.count}</span>`,
-      children: html`${textInput({ label: 'Search', hideLabel: true, type: 'search', name: 'q', value: filters.q, size: 'sm', startIcon: 'search', placeholder: 'Search name or username', maxLength: 256 })}
-        ${filters.selects.map(s => html`<label class="filter${s.value ? ' set' : ''}">${!s.value ? icon('plus') : ''}<span>${s.label}</span><select name="${s.name}"><option value="">Any</option>${s.options.map(([v, t]) => html`<option value="${v}"${v === s.value ? raw(' selected') : ''}>${t}</option>`)}</select></label>`)}
-        ${hid('limit', filters.limit)}`,
+    ${filterRow({
+      action: '/admin/users', label: 'Filter people', search: { name: 'q', label: 'Search people', value: filters.q, placeholder: 'Search name or username', maxLength: 256 },
+      selects: filters.selects.map(f => ({ ...f, any: `Any ${f.label.toLowerCase()}` })), hidden: hid('limit', filters.limit), count: filters.count, clearHref: filters.clear ? '/admin/users' : null,
     })}
     ${people.length ? html`<div class="card card-flush"><h2 class="sr-only">People</h2>${tbl('People', ['Name', 'Sign-in', 'Roles', 'Status', { label: 'Open', srOnly: true }], people.map(p => html`<tr${p.enabled ? '' : raw(' class="dim"')}>
       <td><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><div class="stack gap-0"><a class="row-link" href="${p.href}"><strong>${p.name}</strong></a><span class="supporting">${p.username}${p.you ? ' · you' : ''}</span></div></div></td>
@@ -176,20 +173,22 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
 
 export interface RolesProps {
   roles: { href: string, name: string, tools: { name: string, enabled: boolean }[], members: number, rules: number }[]
-  pager: { summary: string, first: string | null, next: string | null }, newRole: { open: boolean, closeHref: string, csrf: string }
+  filters: { q: string, count: string }, pager: { summary: string, first: string | null, next: string | null }, newRole: { open: boolean, closeHref: string, csrf: string }
 }
 
-export function renderRoles({ roles, pager, newRole }: RolesProps): RawHtml {
+export function renderRoles({ roles, filters, pager, newRole }: RolesProps): RawHtml {
   const toolChips = (tools: RolesProps['roles'][number]['tools']) => {
     if (!tools.length) return html`<span class="supporting">No tools yet</span>`
     const shown = tools.length > 4 ? 3 : 4, rest = tools.slice(shown).map(t => t.name).join(', ')
     return html`<div class="row wrap gap-1">${tools.slice(0, shown).map(t => t.enabled ? tokenChip(t.name) : html`<span title="Tool disabled">${tokenChip(t.name, { dotOff: true })}<span class="sr-only"> (disabled)</span></span>`)}${rest ? html`<span title="${rest}">${tokenChip(`+${tools.length - shown}`)}<span class="sr-only"> more: ${rest}</span></span>` : ''}</div>`
   }
   return html`<div class="stack gap-4">
+    ${filterRow({ action: '/admin/roles', label: 'Filter roles', search: { name: 'q', label: 'Search roles', value: filters.q, placeholder: 'Search roles', maxLength: 100 }, count: filters.count, clearHref: filters.q ? '/admin/roles' : null })}
     ${roles.length ? html`<div class="card card-flush"><h2 class="sr-only">Roles</h2>${tbl('Roles and tool grants', ['Role', 'Tools', { label: 'Members', cls: 'count' }, { label: 'SSO rules', cls: 'count' }, { label: 'Open', srOnly: true }], roles.map(r => html`<tr>
       <th scope="row"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a></th><td>${toolChips(r.tools)}</td>
       <td class="count" data-label="Members">${r.members}</td><td class="${r.rules ? 'count' : 'count faint'}" data-label="SSO rules">${r.rules}</td><td class="num">${icon('chev')}</td>
     </tr>`), 'link-rows roles-list')}<div class="card-note row center gap-2"><span class="dot off" aria-hidden="true"></span><span class="supporting">Grey dot: the tool is disabled, so members can't use it yet.</span></div>${pagerFooter(pager.summary, { href: pager.first, label: 'First' }, { href: pager.next, label: 'Next' })}</div>`
+      : filters.q ? emptyCard({ title: 'No roles match', headingLevel: 2, description: `No role name contains "${filters.q}".`, actions: btn({ href: '/admin/roles', label: 'Clear', variant: 'secondary' }) })
       : emptyCard({ title: 'No roles yet', headingLevel: 2, description: 'A role is a set of tools. Create one, choose its tools, then give it to people.', actions: btn({ href: '/admin/roles?sheet=new-role', label: 'New role', variant: 'primary', icon: 'plus', attrs: sheetTriggerAttrs('sheet-new-role') }) })}
     ${sheet({ name: 'new-role', open: newRole.open, closeHref: newRole.closeHref, title: 'New role', description: 'Name it for the people who need it, such as Read-only analysts. You choose its tools next.', submit: 'Create role', action: '/v1/admin/roles', csrf: newRole.csrf, successUrl: '/admin/roles/{id}', successMessage: 'Role created. Choose the tools it grants.', children: textInput({ label: 'Role name', name: 'name', autoComplete: 'off', required: true }) })}
   </div>`

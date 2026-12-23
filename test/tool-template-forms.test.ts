@@ -230,3 +230,62 @@ describe('SSH, on the same template', () => {
     expect([r.statusCode, r.headers.location]).toEqual([302, '/admin/tools/ssh-axi'])
   })
 })
+
+// Proposal section 2.5, Filters: one row above every list, search left, native selects, count right, Clear while a filter is set, and it filters as a plain GET form before scripts load.
+describe('the filter row', () => {
+  async function filterRowOf(path: string) {
+    const p = await toolPage(path), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'role') === 'search')!
+    const parts = nodes(form).filter(e => ['input', 'select', 'a', 'span'].includes(e.tagName) && (e.tagName !== 'input' || !['hidden', 'checkbox'].includes(attribute(e, 'type') ?? '')) && (e.tagName !== 'span' || attribute(e, 'class')?.includes('count-note')))
+      .filter(e => e.tagName !== 'a' || attribute(e, 'data-filter-clear') !== undefined)
+    return {
+      p, form, method: attribute(form, 'method'), gated: nodes(form).some(e => attribute(e, 'disabled') !== undefined && attribute(e, 'type') !== 'hidden'),
+      order: parts.map(e => e.tagName === 'input' ? `search:${attribute(e, 'name')}` : e.tagName === 'select' ? `select:${attribute(e, 'name')}` : e.tagName === 'a' ? 'clear' : 'count'),
+      selects: nodes(form).filter(e => e.tagName === 'select').map(s => [attribute(s, 'class'), words(nodes(s).find(o => o.tagName === 'option')!)]),
+      count: words(parts.at(-1)!), clear: nodes(form).find(e => attribute(e, 'data-filter-clear') !== undefined),
+    }
+  }
+
+  test('People, Roles, Tools and Audit share one row: search first, native selects starting at Any, Clear only when filtered, count last, and no control waits for scripts', async () => {
+    const people = await filterRowOf('/admin/users')
+    expect([people.method, people.gated, people.order, people.clear]).toEqual(['get', false, ['search:q', 'select:source', 'select:status', 'select:role', 'count'], undefined])
+    expect(people.selects).toEqual([['select', 'Any sign-in'], ['select', 'Any status'], ['select', 'Any role']])
+    const roles = await filterRowOf('/admin/roles')
+    expect([roles.method, roles.gated, roles.order, roles.count]).toEqual(['get', false, ['search:q', 'count'], '3 roles'])
+    const tools = await filterRowOf('/admin/tools')
+    expect([tools.gated, tools.order, tools.selects[0]![1]]).toEqual([false, ['search:q', 'select:show', 'count'], expect.stringMatching(/^All tools \d+$/)])
+    expect(tools.p.all.filter(e => e.tagName === 'a' && attribute(e, 'href')?.startsWith('/admin/tools?show='))).toEqual([])
+    const audit = await filterRowOf('/admin/audit')
+    expect([audit.gated, audit.order.slice(0, 3), audit.order.at(-1), audit.selects.slice(0, 2)]).toEqual([false, ['search:requestId', 'search:delegationId', 'select:range'], 'count', [['select', 'Any time'], ['select', 'All runs']]])
+    expect(audit.p.all.filter(e => attribute(e, 'class')?.split(' ').includes('filter'))).toEqual([])
+  })
+
+  test('each list filters from its address, says how many are shown and offers Clear back to the whole list', async () => {
+    const roles = await filterRowOf('/admin/roles?q=resp')
+    expect([roles.count, attribute(roles.clear!, 'href')]).toEqual(['1 of 3 roles', '/admin/roles'])
+    expect(roles.p.table('Roles and tool grants')!.slice(1).map(r => r[0])).toEqual(['Responder'])
+    expect((await filterRowOf('/admin/roles?q=nothing-matches')).p.all.some(e => e.tagName === 'h2' && words(e) === 'No roles match')).toBe(true)
+    const people = await filterRowOf('/admin/users?q=maya')
+    expect([people.count, attribute(people.clear!, 'href')]).toEqual(['1 person', '/admin/users'])
+    db.exec("UPDATE tools SET enabled = 0 WHERE name = 'ssh-axi'")
+    const tools = await filterRowOf('/admin/tools?show=enabled')
+    expect([tools.count, attribute(tools.clear!, 'href'), tools.p.table('Tools')!.length - 1]).toEqual([expect.stringMatching(/^1 of \d+ tools$/), '/admin/tools', 1])
+    const audit = await filterRowOf('/admin/audit?failed=1&range=24h')
+    const chosen = (name: string) => attribute(nodes(nodes(audit.form).find(e => attribute(e, 'name') === name)!).find(o => o.tagName === 'option' && attribute(o, 'selected') !== undefined)!, 'value')
+    expect([chosen('failed'), chosen('range'), attribute(audit.clear!, 'href')]).toEqual(['1', '24h', '/admin/audit'])
+  })
+
+  test('Any time on the audit log drops a custom range still in the form', async () => {
+    const custom = await filterRowOf('/admin/audit?range=custom&from=2026-01-01T00:00:00Z')
+    expect(nodes(custom.form).some(e => attribute(e, 'name') === 'from')).toBe(true)
+    const any = await filterRowOf('/admin/audit?range=any&from=2026-01-01T00:00:00Z')
+    expect([nodes(any.form).some(e => attribute(e, 'name') === 'from'), any.clear]).toEqual([false, undefined])
+  })
+
+  test('the role Access tab uses the same row with Only limited by a lock or tool limit, and its Clear shows once a filter is set', async () => {
+    const plain = await filterRowOf('/admin/roles/analyst')
+    expect([plain.method, plain.order[0], plain.order.at(-1), attribute(plain.clear!, 'hidden')]).toEqual(['get', 'search:q', 'count', ''])
+    expect(nodes(plain.form).some(e => e.tagName === 'label' && words(e) === 'Only limited by a lock or tool limit')).toBe(true)
+    const filtered = await filterRowOf('/admin/roles/analyst?q=hybrid')
+    expect([attribute(filtered.clear!, 'hidden'), filtered.count]).toEqual([undefined, expect.stringMatching(/^1 of \d+ tools shown$/)])
+  })
+})

@@ -1,6 +1,6 @@
 import type { KeyVault } from '../shared/key-vault.js'
 import { attrs, html, raw, type RawHtml } from './html.js'
-import { actionForm, badge, breakable, btn, chk, emptyCard, emptyState, fieldWrap, filterForm, hid, icon, metaList, mono, pagerFooter, panel, revisionInput, sheet, sheetTriggerAttrs, statusBadge, tbl, textArea, textInput, timeEl, type Status } from './ui.js'
+import { actionForm, badge, breakable, btn, chk, emptyCard, emptyState, fieldWrap, filterRow, hid, icon, metaList, mono, pagerFooter, panel, revisionInput, sheet, sheetTriggerAttrs, statusBadge, tbl, textArea, textInput, timeEl, type FilterSelect, type Status } from './ui.js'
 
 export interface AuditDetailProps {
   closeHref: string, id: string
@@ -12,9 +12,7 @@ export interface AuditDetailProps {
 }
 export interface AuditProps {
   filters: {
-    requestId: string, delegationId: string, range: { label: string, href: string, current: boolean }[], failed: { on: boolean, href: string }
-    chips: { name: string, label: string, value: string, clearHref: string | null, options: { value: string, text: string }[] }[]
-    errorCode: { value: string, clearHref: string } | null, hidden: { name: string, value: string }[], custom: { from: string, to: string } | null, clear: boolean
+    requestId: string, delegationId: string, selects: FilterSelect[], hidden: { name: string, value: string }[], custom: { from: string, to: string } | null, clear: boolean
   }
   exports: { csv: string, jsonl: string }
   rows: { href: string, current: boolean, time: string, event: string, breakGlass: boolean, actor: string | null, tool: string | null, instance: string | null, outcome: Status }[]
@@ -43,15 +41,10 @@ export function renderAuditLog({ filters: f, exports: exp, rows, pager, detail }
   return html`<div class="split${detail ? ' has-aside' : ''}">
     <div class="split-main stack gap-4">
       <div class="audit-toolbar">
-        ${filterForm({ action: '/admin/audit', apply: f.custom ? 'always' : 'until-hydrated', trailing: f.clear ? btn({ href: '/admin/audit', label: 'Clear filters', variant: 'ghost', size: 'sm' }) : undefined,
-          children: html`${textInput({ label: 'Request ID', hideLabel: true, name: 'requestId', value: f.requestId, size: 'sm', startIcon: 'search', placeholder: 'Request ID', maxLength: 100 })}
-            ${textInput({ label: 'Token ID', hideLabel: true, name: 'delegationId', value: f.delegationId, size: 'sm', placeholder: 'Token ID' })}
-            <div class="row gap-1" role="group" aria-label="Time range">${f.range.map(l => btn({ href: l.href, label: l.label, variant: l.current ? 'secondary' : 'ghost', size: 'sm', attrs: { 'aria-current': l.current ? 'true' : undefined } }))}</div>
-            ${f.failed.on ? html`<a class="filter set" href="${f.failed.href}" aria-label="Clear filter: Failed runs only"><strong>Failed runs only</strong>${icon('x')}</a>` : html`<a class="filter" href="${f.failed.href}">${icon('plus')}Failed runs only</a>`}
-            ${f.chips.map(c => html`<span class="filter${c.value ? ' set' : ''}">${c.value ? html`<span>${c.label}</span>` : icon('plus')}<select name="${c.name}" aria-label="${c.label}"><option value="">${c.label}</option>${c.options.map(o => html`<option value="${o.value}"${o.value === c.value ? raw(' selected') : ''}>${o.text}</option>`)}</select>${c.clearHref ? html`<a href="${c.clearHref}" aria-label="Clear ${c.label.toLowerCase()} filter">${icon('x')}</a>` : ''}</span>`)}
-            ${f.errorCode ? html`<span class="filter set"><span>Error code</span><strong>${f.errorCode.value}</strong>${hid('errorCode', f.errorCode.value)}<a href="${f.errorCode.clearHref}" aria-label="Clear error code filter">${icon('x')}</a></span>` : ''}
-            ${f.hidden.map(h => hid(h.name, h.value))}
-            ${f.custom ? html`<div class="row wrap gap-2">${textInput({ label: 'From (UTC)', id: 'audit-from', name: 'from', value: f.custom.from, size: 'sm', placeholder: '2026-01-01T00:00:00Z', controlClassName: 'mono' })}${textInput({ label: 'To (UTC)', id: 'audit-to', name: 'to', value: f.custom.to, size: 'sm', placeholder: '2026-01-31T23:59:59Z', controlClassName: 'mono' })}</div>` : ''}` })}
+        ${filterRow({ action: '/admin/audit', label: 'Filter the audit log', search: { name: 'requestId', label: 'Request ID', value: f.requestId, placeholder: 'Request ID', maxLength: 100 }, selects: f.selects, apply: f.custom ? 'always' : 'until-hydrated',
+          alsoSearch: textInput({ label: 'Token ID', hideLabel: true, name: 'delegationId', value: f.delegationId, size: 'sm', placeholder: 'Token ID', maxLength: 100 }),
+          extra: html`${f.custom ? html`<div class="row wrap gap-2">${textInput({ label: 'From (UTC)', id: 'audit-from', name: 'from', value: f.custom.from, size: 'sm', placeholder: '2026-01-01T00:00:00Z', controlClassName: 'mono' })}${textInput({ label: 'To (UTC)', id: 'audit-to', name: 'to', value: f.custom.to, size: 'sm', placeholder: '2026-01-31T23:59:59Z', controlClassName: 'mono' })}</div>` : ''}`,
+          hidden: f.hidden.map(h => hid(h.name, h.value)), count: pager.summary, clearHref: f.clear ? '/admin/audit' : null })}
         <details class="menu"><summary class="btn btn-secondary">${icon('download')}Export${icon('chevd')}</summary><div class="popover"><p class="popover-note">Uses the current filters. Downloads include all retained records matching the applied filters, across every page.</p><a download href="${exp.csv}">${icon('download')}CSV</a><a download href="${exp.jsonl}">${icon('download')}JSON lines</a></div></details>
       </div>
       ${rows.length ? html`<div class="card card-flush">${tbl('Audit records', ['Time', 'Event', 'Actor', 'Tool', 'Instance', 'Outcome'], rows.map(r => html`<tr${r.current ? raw(' class="sel"') : ''}>

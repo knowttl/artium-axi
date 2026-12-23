@@ -1,17 +1,17 @@
 import { renderCertificateInspectionDialog, renderCredentialEditor, renderGithubConnection, type CredentialEditorProps, type GithubConnectionProps, type TrustOptions } from './credentials.js'
 import { attrs, html, raw, type RawHtml } from './html.js'
 import { takesInstanceFlag } from '../shared/instance-flag.js'
-import { actionForm, asSwitch, badge, banner, btn, chk, emptyCard, emptyState, fieldWrap, filterForm, hid, icon, lastChange, metaList, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textArea, textInput, timeEl, trackedForm, type IconName, type Status, type TabLink } from './ui.js'
+import { actionForm, asSwitch, badge, banner, btn, chk, emptyCard, emptyState, fieldWrap, filterRow, hid, icon, lastChange, metaList, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textArea, textInput, timeEl, trackedForm, type FilterSelect, type IconName, type Status, type TabLink } from './ui.js'
 
 export interface ToolsProps {
-  filters: { show: 'all' | 'enabled' | 'attention', q: string, links: { label: string, count: number, href: string, current: boolean }[] }
+  filters: { q: string, show: FilterSelect, count: string, filtered: boolean }
   tools: { href: string, name: string, product: string, mark: string, version: string, instances: string, failing: string | null, state: Status, enabled: boolean, writes: Status, rawApi: string, roles: number, checkedAt: string | null }[]
   certificates: { subject: string, issuer: string, expiresAt: string, fingerprint: string }[]
 }
 
 export function renderTools({ filters, tools, certificates }: ToolsProps): RawHtml {
   return html`<div class="stack gap-4">
-    ${filterForm({ action: '/admin/tools', children: html`<div class="row gap-1" role="group" aria-label="Show">${filters.links.map(l => btn({ href: l.href, label: `${l.label} ${l.count}`, variant: l.current ? 'secondary' : 'ghost', size: 'sm', attrs: { 'aria-current': l.current ? 'page' : undefined } }))}</div>${filters.show !== 'all' ? hid('show', filters.show) : ''}${textInput({ label: 'Filter tools', hideLabel: true, type: 'search', name: 'q', value: filters.q, size: 'sm', startIcon: 'search', placeholder: 'Filter tools' })}` })}
+    ${filterRow({ action: '/admin/tools', label: 'Filter tools', search: { name: 'q', label: 'Filter tools', value: filters.q, placeholder: 'Filter tools', maxLength: 100 }, selects: [filters.show], count: filters.count, clearHref: filters.filtered ? '/admin/tools' : null })}
     ${tools.length ? html`<div class="card card-flush"><h2 class="sr-only">Tools</h2>${tbl('Tools', ['Tool', 'Instances', 'State', 'Enabled', 'Writes', 'Raw API', 'Roles', 'Last checked'], tools.map(t => html`<tr>
       <th scope="row"><div class="row center gap-2"><span class="tool-ico" aria-hidden="true">${t.mark}</span><div class="stack gap-0"><a class="row-link" href="${t.href}"><strong>${t.product}</strong></a><span class="supporting">${t.name} · ${t.version}</span></div></div></th>
       <td data-label="Instances"><span class="supporting">${t.instances}</span></td>
