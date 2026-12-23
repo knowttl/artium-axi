@@ -391,6 +391,18 @@ describe('a host with only a sudo account that the person is not given', () => {
   })
 })
 
+test('in shadow, reading the Account page with SSH_AXI_READ_ONLY records no comparison for a sudo-only host the two models answer differently', async () => {
+  // Proposal section 7.2: the comparison log holds real calls where the models disagree, and a page that only reads answers is not a call.
+  db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('old-sudo-host', '192.0.2.21', 22, '[]', '[]', 1, 0);
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('old-sudo-host', 'root', 'root-key', 1);
+    INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'old-sudo-host', 1, 1)`)
+  environment.SSH_AXI_READ_ONLY = '1'; setModel('shadow')
+  const mismatches = () => (db.prepare('SELECT COUNT(*) AS n FROM access_mismatches').get() as { n: number }).n
+  const before = mismatches()
+  expect((await account()).table('your-access-title')!.find(r => r[1] === 'old-sudo-host')![2]).toMatch(/^Commands blocked/)
+  expect(mismatches()).toBe(before)
+})
+
 describe('the CLI line for a host with only a sudo account whose commands are blocked', () => {
   // Proposal section 2.2: the Account page gives the exact flag, and such a host is reached only with --sudo.
   const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'build-host'") }

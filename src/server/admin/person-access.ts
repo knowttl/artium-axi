@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { accessCheckKinds, sshAccessCheckKinds, type accessCheckAnswerSchema } from '../../shared/api.js'
-import { effectiveAccess, rawApiCapabilities, writeReach, type AccessDecider, type InstanceAccess, type SshHostAccess, type WriteReach } from '../policy/policy.js'
+import { answeringFrom, effectiveAccess, rawApiCapabilities, writeReach, type AccessDecider, type InstanceAccess, type SshHostAccess, type WriteReach } from '../policy/policy.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { AccessLevel, AccessModel, InstanceTool } from '../store/role-access.js'
 import type { AccessRow } from '../../views/access.js'
@@ -45,8 +45,9 @@ export function roleModelUsable(access: Omit<InstanceAccess, 'target' | 'tool' |
   return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, sudoOnly: false, noSudoAccount: false, connect: access.level !== 'none', openWritesOnly: access.level === 'write' && !access.namedChanges }
 }
 
+// Asked from the old model as Check a call is, so reading a page records no shadow comparison.
 function reaches(sshHosts: NonNullable<AccessCheckContext['sshHosts']>, userId: string, hostId: string): boolean {
-  try { sshHosts.executionBinding(userId, hostId, true); return true } catch { return false }
+  return answeringFrom('old-model', () => { try { sshHosts.executionBinding(userId, hostId, true); return true } catch { return false } })
 }
 
 // The old model's answer for one target, from the same gates Check a call runs. Undefined when the tool is not installed.
