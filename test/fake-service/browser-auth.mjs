@@ -46,7 +46,7 @@ for (const adapter of adapters) {
 }
 // The access journey's fixture (proposal section 2.3): a local user on a role that gives Vectra production Read/write and lab Read only, in the trial.
 // No role gives the restricted instance, so the person must never see its name.
-if (process.env.ARTIUM_BROWSER_ACCESS_FIXTURE === '1') {
+if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') {
   const hash = db.prepare("SELECT password_hash FROM users WHERE id = 'synthetic-development-user'").get().password_hash
   const now = Date.now()
   for (const name of ['production', 'lab', 'eu-prod', 'restricted']) store.createInstance('vectra-axi', { name, description: '' }, { kind: 'qux', apiVersion: '2.5', origin: 'https://vectra.example.test', auth: 'token', token: `CANARY-vectra-${name}` }, 'synthetic-development-user', now)
@@ -88,7 +88,7 @@ server.post('/test/clock', async request => {
   return { now: Date.now() }
 })
 // Locks a Vectra instance between a preview and its save, so the journey sees the save refused as stale.
-if (process.env.ARTIUM_BROWSER_ACCESS_FIXTURE === '1') server.post('/test/lock-instance', async request => {
+if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') server.post('/test/lock-instance', async request => {
   db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'vectra-axi' AND name = ?").run(request.body.name)
   return { locked: request.body.name }
 })

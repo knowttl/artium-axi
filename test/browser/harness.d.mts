@@ -1,5 +1,8 @@
-/** `fixture` 'role-editor' starts the server in the access trial with a role, three instances and its people. */
-export function useAdminBrowser(name: string, fixture?: '' | 'role-editor'): {
+/**
+ * `fixture` 'role-editor' starts the server in the access trial with a role, three instances and its people.
+ * 'access' starts it in the trial with Maya Okafor on SOC Analyst and Vectra instances no role gives (proposal section 2.3).
+ */
+export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access'): {
   browser: (script: string) => string
   browserTarget: (path: string) => Promise<string>
   resize: (width: number, height: number) => string

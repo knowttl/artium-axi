@@ -3,8 +3,7 @@ import { useAdminBrowser } from './harness.mjs'
 
 // The journey from proposal section 2.2: an administrator changes a person's role after seeing what changes, reads what the person can use and why, checks calls, and the person then sees only what they can use.
 // It runs on the access fixture: Maya Okafor on SOC Analyst (production Read/write, lab Read only) in the trial, with eu-prod and restricted given by no role.
-process.env.ARTIUM_BROWSER_ACCESS_FIXTURE = '1'
-const { browser, resize } = useAdminBrowser('person-access')
+const { browser, resize } = useAdminBrowser('person-access', 'access')
 const person = '/admin/users/synthetic-maya'
 const helpers = `
   const rows = () => page.eval(() => [...document.querySelectorAll('[data-access-row]')].map(r => [...r.children].map(c => c.innerText.replace(/\\s+/g, ' ').trim())));
