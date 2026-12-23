@@ -9,6 +9,8 @@ import type { MountedShell, PluginApp } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
 import { accessModel, type AccessLevel, type AccessModel } from '../store/role-access.js'
 import { adminChangeError, auditAdminChange, stmt } from './forms.js'
+import { writeOldModelCopy } from '../access-migration/copy.js'
+import { heldStep, noteAccessChange, refuseWhileHeld } from '../access-migration/hold.js'
 
 // The one contract for every change to anything effectiveAccess reads (proposal section 6.3).
 // Every admin route that writes such a table or setting is registered with onAccessChange, which also registers its preview twin.
@@ -141,8 +143,27 @@ function measureRolledBack(db: Database.Database, change: AccessChange, environm
 export function applyAccessChange<T>(db: Database.Database, change: AccessChange, fingerprint: string | undefined, environment: NodeJS.ProcessEnv, write: () => T, rule: FingerprintRule = 'always'): T {
   if (!db.inTransaction) throw new ArtiumError('INTERNAL_ERROR', 'An access change must run inside its save transaction.')
   const measured = measure(db, change, environment, rule, write)
-  requirePreviewed(measured, fingerprint); afterAccessChange(db, change, measured.effect)
+  requirePreviewed(measured, fingerprint)
+  if (heldStep(db) && givesAccess(measured.effect)) throw new ArtiumError('ACCESS_CHANGE_HELD')
+  afterAccessChange(db, change, measured.effect)
   return measured.value
+}
+// Everything an answer allows, so that "gives access" is "allows something it did not allow before".
+function allowedParts(a: TargetAnswer | null): Set<string> {
+  const parts = new Set<string>(); if (!a) return parts
+  if ('ordinary' in a) { for (const [account, actions] of [['ordinary', a.ordinary], ['sudo', a.sudo]] as const) for (const [action, answer] of Object.entries(actions)) if (answer.allowed) parts.add(`${account}:${action}`); return parts }
+  const rank = { none: 0, read: 1, write: 2 } as const
+  for (let r = 1; r <= rank[a.level]; r++) parts.add(`level:${r}`)
+  for (let r = 1; r <= rank[a.rawApi.level]; r++) parts.add(`raw:${r}`)
+  for (const k of a.kubernetesSessions ?? []) parts.add(`kubernetes:${k}`)
+  for (const [category, ops] of Object.entries(a.shodanOperations ?? {})) for (const op of ops) parts.add(`shodan:${category}:${op}`)
+  return parts
+}
+/** Whether a change gives anyone something they could not do before, now or on instances added later. Such changes are held while a step of section 7.3 runs. */
+export function givesAccess(effect: AccessEffect): boolean {
+  const rank = { none: 0, read: 1, write: 2 } as const
+  if (effect.laterInstances.some(l => rank[l.after] > rank[l.before])) return true
+  return effect.groups.some(g => g.later.some(l => rank[l.after] > rank[l.before]) || g.targets.some(t => { const before = allowedParts(t.before); return [...allowedParts(t.after)].some(p => !before.has(p)) }))
 }
 function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, fingerprint: string | undefined): void {
   if (fingerprint === undefined && needsFingerprint) throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
@@ -150,10 +171,15 @@ function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, finge
 }
 
 /**
- * The one point after every access change is written and before it commits. The trial slice rewrites the old model's copy here for the people in `effect`.
+ * The one point after every access change is written and before it commits. It counts the change for a held step.
  * In shadow the save changed the old records, so the rebuild catches up once the save has committed.
+ * In a running or paused trial it rewrites the old model's copy (proposal section 7.3). The whole copy is rewritten, which covers the people in `effect` and keeps the copy a function of the role model alone.
  */
-function afterAccessChange(db: Database.Database, _change: AccessChange, _effect: AccessEffect): void { if (accessModel(db) === 'shadow') scheduleShadowRebuild(db) }
+function afterAccessChange(db: Database.Database, _change: AccessChange, effect: AccessEffect): void {
+  noteAccessChange(db)
+  if (accessModel(db) === 'shadow') scheduleShadowRebuild(db)
+  else if (effect.accessModel === 'trial' || effect.accessModel === 'trial-paused') writeOldModelCopy(db)
+}
 
 export const previewPath = (route: { method: string; path: string }): string => `${route.path}/preview/${route.method.toLowerCase()}`
 export interface AccessSave {
@@ -207,7 +233,7 @@ export function onAccessChange<R extends { method: 'POST' | 'PUT' | 'PATCH' | 'D
   } })
 }
 
-/** Old access routes are refused in every state after `shadow`, so nothing changes access outside this contract. */
-export function refuseReplacedAccessRoute(db: Database.Database): void { if (accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_ROUTE_REPLACED') }
+/** Old access routes are refused in every state after `shadow`, so nothing changes access outside this contract. In shadow they are refused while a step holds changes, because their effect is not measured. */
+export function refuseReplacedAccessRoute(db: Database.Database): void { if (accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_ROUTE_REPLACED'); refuseWhileHeld(db) }
 /** The role model's own routes are refused in `shadow`, where the old model decides. */
 export function requireRoleAccessModel(db: Database.Database): AccessModel { const model = accessModel(db); if (model === 'shadow') throw new ArtiumError('ACCESS_MODEL_NOT_STARTED'); return model }

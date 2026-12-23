@@ -68,7 +68,8 @@ const answer = (a: TargetAnswer | null) => a && 'level' in a ? { level: a.level,
 const levelsOn = (credentialId: string) => db.prepare('SELECT role_id AS roleId, level FROM role_instance_levels WHERE credential_id = ? ORDER BY role_id').all(credentialId)
 
 // Proposal section 7.3: the role model is edited only after shadow, and decides real calls only in trial and final.
-test.each([['shadow', 'ACCESS_MODEL_NOT_STARTED', 'TOOL_NOT_GRANTED'], ['trial', null, null], ['trial-paused', null, 'TOOL_NOT_GRANTED'], ['final', null, null]] as const)('in %s a role saved through the contract decides real calls only where the role model enforces', async (model, saveRefusal, callRefusal) => {
+// In a paused trial the old code decides on the old model's copy, which every save rewrites, so a Read only level on a locked instance reaches the call there too.
+test.each([['shadow', 'ACCESS_MODEL_NOT_STARTED', 'TOOL_NOT_GRANTED'], ['trial', null, null], ['trial-paused', null, null], ['final', null, null]] as const)('in %s a role saved through the contract decides real calls only where the role model enforces', async (model, saveRefusal, callRefusal) => {
   setModel(model); const lab = instance('lab'); role('ops', 'Ops'); person('ana', 'ops')
   const body = { access: falconAccess({ [lab]: 'read' }), expectedRevision: revision('roles', 'ops') }
   if (saveRefusal) expect(failure(await call('POST', '/v1/admin/roles/ops/access/preview/put', body))[1]).toBe(saveRefusal)
@@ -142,7 +143,8 @@ const concrete = (path: string) => path.replace(':tool', 'falcon-axi').replace('
 const confirmNames: Record<string, string> = { '/v1/admin/users/:id/archive': 'ana', '/v1/admin/roles/:id': 'Ops', '/v1/admin/sso/role-rules/:id': 'ops-group', '/v1/admin/tools/:tool/instances/:name': 'lab', '/v1/admin/ssh/host-delete': 'host-1', '/v1/admin/ssh/credential-delete': 'cred-1' }
 
 test('every route in the contract has a preview twin, and every route but the credential saves refuses a save without a fingerprint in every state after shadow', async () => {
-  const twins = routes.filter(r => /^POST \/v1\/admin\/.*\/preview\/(post|put|patch|delete)$/.test(r)).sort()
+  // The moves between access models have preview twins of their own, outside the contract (proposal section 7.3).
+  const twins = routes.filter(r => /^POST \/v1\/admin\/.*\/preview\/(post|put|patch|delete)$/.test(r) && !r.startsWith('POST /v1/admin/access-migration/')).sort()
   expect(twins).toEqual(contractRoutes.map(([m, p]) => `POST ${p}/preview/${m.toLowerCase()}`).sort())
   for (const model of ['trial', 'trial-paused', 'final'] as const) {
     reset(); seedTargets(); setModel(model); const before = db.prepare('SELECT COUNT(*) AS n FROM audit').get()

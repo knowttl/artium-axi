@@ -30,9 +30,10 @@ export interface RebuildPlan {
 }
 
 const grantsOf = (value: unknown): Record<string, string[]> => (value as { grants?: Record<string, string[]> } | undefined)?.grants ?? {}
-export function readOldRecords(db: Database.Database): OldRecords {
-  const tools = new Map((stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[])
+export const readToolRecords = (db: Database.Database): OldRecords['tools'] => new Map((stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[])
     .map(t => [t.name, { settings: JSON.parse(t.native_settings) as Record<string, unknown>, rawApiMode: t.raw_api_mode, rawApiRoutes: t.raw_api_routes }]))
+export function readOldRecords(db: Database.Database): OldRecords {
+  const tools = readToolRecords(db)
   const shodan = tools.get('shodan-axi')?.settings ?? {}, shodanChangers = new Set((['scans', 'writes', 'exports'] as const).flatMap(k => Object.entries(grantsOf(shodan[k])).filter(([, ops]) => ops.length).map(([user]) => user)))
   const held = new Map<string, OldPerson['held']>(), sshGrants = new Map<string, Map<string, boolean>>()
   for (const r of stmt(db, 'SELECT user_id, role_id, origin FROM user_roles ORDER BY user_id, role_id, origin').all() as { user_id: string; role_id: string; origin: string }[])
@@ -70,19 +71,22 @@ export const canonicalAccess = (a: RoleAccess): string => JSON.stringify({
 })
 const toolEntries = (a: RoleAccess) => Object.entries(a.tools) as [InstanceTool, RoleToolAccess][]
 
-/** Builds the "changes work today" test of proposal section 7.1 for each tool and instance. */
-function changesWorkToday(old: OldRecords) {
+/**
+ * Builds the "changes work today" test of proposal section 7.1 for each tool and instance: whether the old code lets this role, and this person, change the instance.
+ * The old model's copy uses the same test (section 7.3), so "writable" means the same in both places.
+ */
+export function changesWorkToday(tools: OldRecords['tools']) {
   const named = new Map<ToolName, boolean>(), raw = new Map<ToolName, boolean>()
-  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = changesAllowed(tool, old.tools.get(tool)?.settings ?? {})) } return v }
+  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = changesAllowed(tool, tools.get(tool)?.settings ?? {})) } return v }
   const rawOn = (tool: InstanceTool) => {
     let v = raw.get(tool)
-    if (v === undefined) { const t = old.tools.get(tool), cap = rawApiCapabilities[tool]; raw.set(tool, v = !!t && !!cap?.writes && t.rawApiMode === 'read-writes' && (cap.openWrites || parseRawApiRoutes(t.rawApiRoutes).write.length > 0)) }
+    if (v === undefined) { const t = tools.get(tool), cap = rawApiCapabilities[tool]; raw.set(tool, v = !!t && !!cap?.writes && t.rawApiMode === 'read-writes' && (cap.openWrites || parseRawApiRoutes(t.rawApiRoutes).write.length > 0)) }
     return v
   }
-  return (tool: InstanceTool, instance: { locked: boolean }, roleTool: RoleTool, person: OldPerson | null): boolean => {
+  return (tool: InstanceTool, instance: { locked: boolean }, roleTool: Pick<RoleTool, 'rawApi' | 'writes'>, person: Pick<OldPerson, 'shodanChanges'> | null): boolean => {
     if (instance.locked) return false
     if (tool === 'shodan-axi') return !!person?.shodanChanges
-    if (tool === 'kubernetes-axi') return toolAllowsWrites(tool, old.tools.get(tool)?.settings ?? {})
+    if (tool === 'kubernetes-axi') return toolAllowsWrites(tool, tools.get(tool)?.settings ?? {})
     // The new model has no per-role write grant, so Raw API changes alone never lift such a tool to write: that would give its named changes to everyone in the role.
     if (roleWriteGrantTools.has(tool)) return namedOn(tool) && roleTool.writes
     return namedOn(tool) || (roleTool.rawApi && rawOn(tool))
@@ -91,7 +95,7 @@ function changesWorkToday(old: OldRecords) {
 
 /** What a role would have to contain to give exactly what these old roles give, with the person's own SSH grants and Shodan permissions when a person is given. */
 function profiler(old: OldRecords) {
-  const changesWork = changesWorkToday(old)
+  const changesWork = changesWorkToday(old.tools)
   return (roleIds: readonly string[], person: OldPerson | null): RoleAccess => {
     const tools: RoleAccess['tools'] = {}, sshHosts: RoleAccess['sshHosts'] = {}
     for (const roleId of roleIds) for (const [tool, rt] of old.roleTools.get(roleId) ?? []) {

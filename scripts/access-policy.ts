@@ -31,6 +31,8 @@ const accessWriters: Record<string, string> = {
   'server/store/db.ts': 'The credential store saves an instance and its lock for the instance routes under the contract',
   'server/access-migration/rebuild.ts': 'The shadow rebuild of the role model from the old records',
   'server/access-migration/report.ts': 'Writes synthetic arrivals only inside a transaction it rolls back, to measure the report',
+  'server/access-migration/copy.ts': 'The old model copy (proposal section 7.3), written from the role model when the trial starts and after every access change in a running or paused trial',
+  'server/access-migration/restore-review.ts': 'Restore review reductions (section 7.3), which only take access away: remove a person\'s role, lock or turn off a target, while only administrators are let in',
   'server/admin/role-access-routes.ts': 'The role model routes under the contract. Deleting a role removes its old rows',
   'server/admin/ssh.ts': 'SSH host routes under the contract, with the host lock. Old model: per-person SSH grants, refused after shadow',
   'server/admin/api.ts': 'Person routes under the contract. Old model: role and person role routes, refused after shadow',
