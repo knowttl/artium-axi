@@ -9,6 +9,9 @@ const isChanged = (el: Control) => el instanceof HTMLSelectElement ? Array.from(
   : el instanceof HTMLInputElement && el.type === 'file' ? Boolean(el.files?.length)
   : el.value !== el.defaultValue
 
+// A form whose saved value differs from what it shows, such as retired operations a save removes, starts with one change that Discard cannot undo.
+const unsavedCount = (form: HTMLFormElement) => changedControls(form).length + (form.hasAttribute('data-saved-differs') ? 1 : 0)
+
 /** The changed controls of a form, with one entry per radio group. */
 export function changedControls(form: HTMLFormElement): Control[] {
   const groups = new Set<string>(), changed: Control[] = []
@@ -47,7 +50,7 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
     for (const select of Array.from(form.querySelectorAll('select'))) if (!Array.from(select.options).some(o => o.defaultSelected)) for (const o of Array.from(select.options)) o.defaultSelected = o.selected
     const bar = form.querySelector<HTMLElement>('[data-save-bar]'), count = bar?.querySelector<HTMLElement>('[data-save-count]'), submit = form.querySelector<HTMLButtonElement>('[data-dirty-submit]')
     const sync = () => {
-      const changed = changedControls(form).length, words = changed ? `${changed} unsaved ${changed === 1 ? 'change' : 'changes'}` : ''
+      const changed = unsavedCount(form), words = changed ? `${changed} unsaved ${changed === 1 ? 'change' : 'changes'}` : ''
       if (submit) changed ? submit.removeAttribute('aria-disabled') : submit.setAttribute('aria-disabled', 'true')
       if (bar && count) {
         const appearing = bar.hidden && changed > 0
@@ -71,11 +74,11 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
       const restored = changedControls(form)
       queueMicrotask(() => { for (const el of restored) for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true })); sync() })
     })
-    form.addEventListener('submit', e => { if (!changedControls(form).length) { e.preventDefault(); e.stopImmediatePropagation() } })
+    form.addEventListener('submit', e => { if (!unsavedCount(form)) { e.preventDefault(); e.stopImmediatePropagation() } })
     submit?.addEventListener('click', e => { if (submit.getAttribute('aria-disabled') === 'true') { e.preventDefault(); e.stopImmediatePropagation() } })
     sync()
   }
-  return () => forms.filter(f => changedControls(f).length > 0)
+  return () => forms.filter(f => unsavedCount(f) > 0)
 }
 
 /** Asks before a save that reloads the page drops other drafts. Resolves to the step to run just before that reload, or null to keep editing. */
@@ -90,9 +93,12 @@ const saveWording = ['Discard your other changes?', 'Saving reloads this page, s
 export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFormElement[]): ConfirmDiscardOthers {
   const title = dialog.querySelector('h2'), text = dialog.querySelector('[data-leave-text]'), leaveWording = [title?.textContent ?? '', text?.textContent ?? ''] as const
   let answer: ((discard: boolean) => void) | null = null, opener: HTMLElement | null = null, discard = false, leaving = false
-  const letGo = new WeakSet<HTMLFormElement>(), unedited = new WeakSet<HTMLFormElement>()
-  // A save or a script may change a form's fields, so only the admin's own edit after the save started guards it again.
-  for (const type of ['input', 'change']) document.addEventListener(type, e => { const form = (e.target as Element | null)?.closest?.('form'); if (e.isTrusted && form) { letGo.delete(form); unedited.delete(form) } }, true)
+  const letGo = new WeakSet<HTMLFormElement>(), unedited = new WeakSet<HTMLFormElement>(), submitted = new WeakSet<HTMLFormElement>()
+  // A save or a script may change a form's fields, so only the admin's own edit after the save started guards it again. Select all and Clear all are such edits.
+  const edited = (e: Event) => { const form = (e.target as Element | null)?.closest?.('form'); if (e.isTrusted && form) { letGo.delete(form); unedited.delete(form) } }
+  for (const type of ['input', 'change']) document.addEventListener(type, edited, true)
+  document.addEventListener('click', e => { if ((e.target as Element | null)?.closest?.('button[data-ops-select]')) edited(e) }, true)
+  document.addEventListener('submit', e => { if (e.target instanceof HTMLFormElement) { unedited.add(e.target); submitted.add(e.target) } }, true)
   const ask = (by: HTMLElement, [heading, body]: readonly [string, string]) => new Promise<boolean>(resolve => {
     if (title) title.textContent = heading; if (text) text.textContent = body
     answer = resolve; opener = by; discard = false
@@ -117,8 +123,10 @@ export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFor
   })
   return async (saving, by) => {
     const others = drafts().filter(f => f !== saving)
+    if (!submitted.has(saving)) unedited.add(saving)
+    submitted.delete(saving)
     if (others.length && !await ask(by, saveWording)) return null
-    unedited.add(saving)
-    return () => { for (const f of others) letGo.add(f); if (unedited.has(saving)) letGo.add(saving) }
+    for (const f of others) unedited.add(f)
+    return () => { for (const f of [...others, saving]) if (unedited.has(f)) letGo.add(f) }
   }
 }

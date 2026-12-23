@@ -637,3 +637,85 @@ test('an edit made while its save is pending is still guarded after the save suc
     check(held && guarded, 'Leaving after the save does not warn about an edit made while it was pending: ' + JSON.stringify({ held, guarded }));
   `)
 })
+
+test('retired saved operations are one unsaved change that only Save removes', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=writes');
+    await hydrated();
+    check(await saveBar() === null, 'The write permissions start with unsaved changes');
+    check(await page.eval(async () => (await fetch('/test/retired-operation', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tool: 'vectra-axi', operation: 'qux.retired.operation' }) })).ok), 'The fixture could not save a retired operation');
+    await page.open(base + '/admin/tools/vectra-axi?tab=writes');
+    await hydrated();
+    await settle();
+    const retired = () => page.eval(() => document.body.textContent.includes('Unsupported operations saved'));
+    check(await retired() && (await saveBar())?.text.startsWith('1 unsaved change'), 'Retired operations are not offered as a change to save: ' + JSON.stringify(await saveBar()));
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+    await settle();
+    check((await saveBar())?.text.startsWith('1 unsaved change'), 'Discard hid the retired operations that only a save removes');
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('[data-toast-region] .toast');
+    await hydrated();
+    await settle();
+    check(!await retired() && await saveBar() === null, 'Saving did not remove the retired operations: ' + JSON.stringify(await saveBar()));
+  `)
+})
+
+test('another draft or a Select all made while a save is pending is still guarded after the save succeeds', () => {
+  const profile = 'form[action="/v1/admin/users/synthetic-development-user"]', roles = 'form[action$="/roles"] input[type=checkbox][name=roleIds]'
+  browser(`${helpers}
+    await page.open(base + '/admin/users/synthetic-development-user');
+    await hydrated();
+    await page.eval(() => {
+      const orig = window.fetch.bind(window);
+      window.fetch = (url, opts) => String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH'
+        ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
+    });
+    await page.click('${roles}');
+    await page.fill('${profile} input[name=displayName]', 'Synthetic Submitted Name');
+    await settle();
+    await page.eval(() => [...document.querySelectorAll('${profile} button')].find(b => b.textContent.trim() === 'Save').click());
+    await page.wait('#leave[open]');
+    await clickText('dialog[open] button', 'Discard changes');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('${profile}[data-submit-pending]');
+    await page.click('${roles}');
+    await page.click('${roles}');
+    await holdNavigation();
+    await page.eval(() => window.__releaseSave());
+    await page.wait('${profile}:not([data-submit-pending])');
+    const otherDraft = { held: await page.eval(() => window.__heldNavigation), guarded: await unloadBlocked() };
+    await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(otherDraft.held && otherDraft.guarded, 'Leaving after the save does not warn about another draft edited while it was pending: ' + JSON.stringify(otherDraft));
+
+    await page.open(base + '/admin/tools/vectra-axi?tab=writes');
+    await hydrated();
+    await page.eval(() => {
+      for (const d of document.querySelectorAll('[data-ops-group]')) d.open = true;
+      const orig = window.fetch.bind(window);
+      window.fetch = (url, opts) => String(url).endsWith('/write-access') && opts?.method === 'PATCH'
+        ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
+    });
+    await page.click('form[action$="/write-access"] input[name=enabled]');
+    await page.eval(() => [...document.querySelectorAll('form[action$="/write-access"] input[name=operations]')].find(b => b.getClientRects().length && !b.checked).click());
+    await settle();
+    await clickText('form[action$="/write-access"] [role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('form[action$="/write-access"][data-submit-pending]');
+    const selectAll = 'form[action$="/write-access"] .ops-actions:not([hidden]) button[data-ops-select="all"]';
+    const before = await page.eval(() => document.querySelector('[data-ops-selected]').textContent);
+    await page.eval('() => document.querySelector(' + JSON.stringify(selectAll) + ').focus()');
+    await page.press('Enter');
+    await settle();
+    check(await page.eval(() => document.querySelector('[data-ops-selected]').textContent) !== before, 'Select all changed nothing while the save was pending');
+    await holdNavigation();
+    await page.eval(() => window.__releaseSave());
+    await page.wait('form[action$="/write-access"]:not([data-submit-pending])');
+    const selected = { held: await page.eval(() => window.__heldNavigation), guarded: await unloadBlocked() };
+    await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(selected.held && selected.guarded, 'Leaving after the save does not warn about a Select all made while it was pending: ' + JSON.stringify(selected));
+  `)
+})
