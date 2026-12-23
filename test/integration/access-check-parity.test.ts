@@ -1,12 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
+import { createGhAdapter } from '../../src/server/adapters/gh.js'
+import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createHaAdapter } from '../../src/server/adapters/ha.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
+import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
+import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
+import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createAppShell } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
@@ -27,7 +33,7 @@ import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tok
 const admin = 'synthetic-development-user', person = 'grid-person', password = 'CANARY-local-password'
 const nativeResult: RunnerResult = { stdout: '', stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: 0, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 5).toString('base64') })
-type Request = { args: string[]; stdin?: string }
+type Request = { args: string[]; stdin?: string; files?: { name: string; contentBase64: string }[] }
 const hybridRead: Request = { args: ['quota'] }
 const hybridWrite: Request = { args: ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160', '--execute', '--confirm', 'synthetic'] }
 const rawRead: Request = { args: ['raw', 'get', '--path', '/api/v1/t1/tags'] }
@@ -37,11 +43,21 @@ const falconOpenWrite: Request = { args: ['identity', 'graphql', '--query', 'mut
 // Unconfirmed changes: the request previews the change and makes none. Falcon prepares this preview with the write enabled, so its limits apply.
 const hybridPreview: Request = { args: ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160'] }
 const falconPreview: Request = { args: ['identity', 'rule', 'delete', 'synthetic-rule'] }
+// Previews whose adapters check the Safety limits while preparing them, so a preview is refused where the limits refuse the change.
+const ghPreview: Request = { args: ['issue', 'comment', '1', '-R', 'example/project', '--body', 'synthetic'] }
+const giteaPreview: Request = { args: ['issue', 'edit', '42', '--repo', 'example/project', '--title', 'Synthetic', '--allow-write', 'issueEditIssue', '--preview'] }
+const technitiumPreview: Request = { args: ['allowed', 'add', '--input-file', 'input.json'], files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: {} })).toString('base64') }] }
+// Changes whose own switches the adapters check while preparing, on a dry run as on a confirmed change.
+// Each with the switches it needs.
+const awxRequests: [Request, string[]][] = [[{ args: ['job', 'launch', '1', '--dry-run'] }, ['allowWrites']],
+  ...['--dry-run', '--confirm'].flatMap(flag => [[{ args: ['template', 'delete', '1', flag] }, ['allowWrites', 'allowDeletes']], [{ args: ['organization', 'delete', '1', flag] }, ['allowWrites', 'allowDeletes', 'allowSecurityAdministration']]] as [Request, string[]][])]
+const kubernetesConfirm: [Request, string[]] = [{ args: ['confirm', '11111111-1111-4111-8111-111111111111', '--digest', 'a'.repeat(64)] }, ['allowWrites']]
+const vectraClose: Request = { args: ['detection', 'close', '--id', '1', '--execute'] }
 const haDelete: Request = { args: ['automations', 'delete', '--execute', '--confirm', 'synthetic'] }, haPreview: Request = { args: ['automations', 'delete'] }
 
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, runner: Runner, audit: Audit, resolver: SharedIdentityResolver
-let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>, ha: Adapter<unknown>
-let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string; home: string; cabin: string }
+let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>, ha: Adapter<unknown>, gh: Adapter<unknown>, gitea: Adapter<unknown>, awx: Adapter<unknown>, vectra: Adapter<unknown>, kubernetes: Adapter<unknown>, technitium: Adapter<unknown>
+let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string; home: string; cabin: string; repo: string; fork: string; forge: string; mirror: string; dns: string; backup: string; tower: string; spare_tower: string; detect: string; spare_detect: string; cluster: string; spare_cluster: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-check-'))
   db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
@@ -54,15 +70,30 @@ beforeAll(async () => {
     scanner: store.createInstance('tenable-axi', { name: 'scanner', description: '' }, { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }, admin, 1000).id,
     other: store.createInstance('tenable-axi', { name: 'other', description: '' }, { accessKey: 'CANARY-tenable-other', secretKey: 'CANARY-tenable-other-secret' }, admin, 1000).id,
     sensor: store.createInstance('falcon-axi', { name: 'sensor', description: '' }, { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
+    repo: store.createInstance('gh-axi', { name: 'repo', description: '' }, { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-repo' }, admin, 1000).id,
+    fork: store.createInstance('gh-axi', { name: 'fork', description: '' }, { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-fork' }, admin, 1000).id,
+    forge: store.createInstance('gitea-axi', { name: 'forge', description: '' }, { origin: 'https://forge.example.test', tokenOrigin: 'https://forge.example.test', token: 'CANARY-gitea-forge' }, admin, 1000).id,
+    mirror: store.createInstance('gitea-axi', { name: 'mirror', description: '' }, { origin: 'https://forge.example.test', tokenOrigin: 'https://forge.example.test', token: 'CANARY-gitea-mirror' }, admin, 1000).id,
+    dns: store.createInstance('technitium-axi', { name: 'dns', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-dns' }, admin, 1000).id,
+    backup: store.createInstance('technitium-axi', { name: 'backup', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-backup' }, admin, 1000).id,
     home: store.createInstance('ha-axi', { name: 'home', description: '' }, { origin: 'https://ha.example.test', token: 'CANARY-ha-home' }, admin, 1000).id,
     cabin: store.createInstance('ha-axi', { name: 'cabin', description: '' }, { origin: 'https://ha.example.test', token: 'CANARY-ha-cabin' }, admin, 1000).id,
+    tower: store.createInstance('awx-axi', { name: 'tower', description: '' }, { origin: 'https://awx.example.test', token: 'CANARY-awx-tower' }, admin, 1000).id,
+    spare_tower: store.createInstance('awx-axi', { name: 'tower-spare', description: '' }, { origin: 'https://awx.example.test', token: 'CANARY-awx-spare' }, admin, 1000).id,
+    detect: store.createInstance('vectra-axi', { name: 'detect', description: '' }, { kind: 'rux', apiVersion: '3.4', origin: 'https://vectra.example.test', auth: 'oauth', clientId: 'synthetic-id', clientSecret: 'CANARY-vectra-detect' }, admin, 1000).id,
+    spare_detect: store.createInstance('vectra-axi', { name: 'detect-spare', description: '' }, { kind: 'rux', apiVersion: '3.4', origin: 'https://vectra.example.test', auth: 'oauth', clientId: 'synthetic-id', clientSecret: 'CANARY-vectra-spare' }, admin, 1000).id,
+    cluster: store.createInstance('kubernetes-axi', { name: 'cluster', description: '' }, { origin: 'https://cluster.example.test', auth: 'token', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-cluster' }, admin, 1000).id,
+    spare_cluster: store.createInstance('kubernetes-axi', { name: 'cluster-spare', description: '' }, { origin: 'https://cluster.example.test', auth: 'token', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-spare' }, admin, 1000).id,
     spare: store.createInstance('falcon-axi', { name: 'spare', description: '' }, { clientId: 'CANARY-falcon-spare-id', clientSecret: 'CANARY-falcon-spare', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
   }
   keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
   const source = new EmbeddedSecretSource(store)
   hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log')); ha = createHaAdapter(source, join(directory, 'writes.log'))
+  gh = createGhAdapter(source); gitea = createGiteaAdapter(source, join(directory, 'writes.log')); technitium = createTechnitiumAdapter(source, join(directory, 'writes.log'))
+  awx = createAwxAdapter(source); vectra = createVectraAdapter(source, join(directory, 'writes.log')); mkdirSync(join(directory, 'workflows'))
+  kubernetes = await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'workflows'))
   resolver = new SharedIdentityResolver(store, db); audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
-  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon, ha], credentialStore: store, resolver, environment: {} }).app
+  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon, ha, gh, gitea, technitium, awx, vectra, kubernetes], credentialStore: store, resolver, environment: {} }).app
   await app.ready()
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
   const authorization = `Bearer ${login.json().accessToken as string}`
@@ -85,15 +116,18 @@ async function realCall(adapter: Adapter<unknown>, instance: string, request: Re
   const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult), started = () => native.mock.calls.filter(c => c[0] === person).length
   try {
     const result = await runTool(db, audit, runner, issueTestAccessToken(db, person), { ...request, instance }, adapter, resolver, { requestId: `grid-${requests++}`, clientAddress: '192.0.2.1' })
-    return started() === 1 && result.exitCode === 0 ? 'allowed' : `not run: exit ${result.exitCode}`
+    // A preview the server answers itself starts no process.
+    const previewed = result.stdout.includes('No operation was sent')
+    return (started() === 1 || previewed) && result.exitCode === 0 ? 'allowed' : `not run: exit ${result.exitCode}`
   } catch (e) { return `denied:${(e as { code?: string }).code}` } finally { native.mockRestore() }
 }
+const roleRefusal = /^denied:(?:READ_ONLY_ACCESS|TOOL_NOT_GRANTED|TOOL_DISABLED|INSTANCE_DISABLED|INSTANCE_NOT_FOUND)$/
 const outcome = (answer: { answer: string; reason?: { code: string } }) => answer.answer === 'denied' ? `denied:${answer.reason!.code}` : answer.answer
 
 // `no tool` gives nothing on the tool. `none` gives only the tool's other instance, so the person has the tool but not this instance.
 interface Cell { level: InstanceLevel | 'none' | 'no tool'; locked: boolean; toolOn: boolean; instanceOn: boolean }
 const cells: Cell[] = (['no tool', 'none', 'read', 'write'] as const).flatMap(level => [false, true].flatMap(locked => [true, false].flatMap(toolOn => [true, false].map(instanceOn => ({ level, locked, toolOn, instanceOn })))))
-function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi' | 'ha-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
+function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi' | 'ha-axi' | 'gh-axi' | 'gitea-axi' | 'technitium-axi' | 'awx-axi' | 'vectra-axi' | 'kubernetes-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
   const instances = level === 'no tool' ? {} : level === 'none' ? { [other]: 'read' as const } : { [target]: level, [other]: 'read' as const }
   replaceRoleAccess(db, 'grid-role', { tools: { [tool]: { laterLevel: 'none', rawApi, instances } }, sshHosts: {} }, null, 1000)
   db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE id = ?').run(Number(locked), Number(instanceOn), target)
@@ -159,6 +193,59 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
       }
     }
     expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED'])
+  })
+
+  test.each([
+    ['gh-axi', 'repo', 'fork', () => gh, ghPreview, { writes: { allowWrites: true, operations: ['issue comment'] } }, { writes: { allowWrites: false, operations: ['issue comment'] } }],
+    ['gitea-axi', 'forge', 'mirror', () => gitea, giteaPreview, { writes: { allowWrites: true, operations: ['issueEditIssue'] } }, { writes: { allowWrites: false, operations: ['issueEditIssue'] } }],
+    ['technitium-axi', 'dns', 'backup', () => technitium, technitiumPreview, { writes: { allowWrites: true, operations: ['OP-057'] }, hostWrites: { allowWrites: true, operations: ['OP-057'] } },
+      { writes: { allowWrites: true, operations: ['OP-057'] }, hostWrites: { allowWrites: true, operations: [] } }],
+  ] as const)('every unconfirmed %s write preview answers as the real call does, where the Safety limits allow the change and where they refuse it', async (tool, target, other, adapter, request, allows, refuses) => {
+    const seen = new Set<string>()
+    for (const cell of cells) for (const settings of [allows, refuses]) {
+      model(state); seed(tool, ids[target], ids[other], cell)
+      db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool)
+      const before = counts(), answer = await check(tool, ids[target], request)
+      expect(counts(), 'the check records nothing').toEqual(before)
+      const real = await realCall(adapter(), target, request)
+      expect(outcome(answer.result), `${JSON.stringify(cell)} ${JSON.stringify(settings)}`).toBe(real)
+      seen.add(real)
+    }
+    // A preview is a read, so Read access is enough for it.
+    expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED'])
+  })
+
+  // Where a switch the change needs is off, the check refuses it as the real call does. With them on, the check may say the answer depends on what is decided when the call is prepared.
+  test.each([
+    ['awx-axi', 'tower', 'spare_tower', () => awx, awxRequests, { allowWrites: true, allowDeletes: true, allowSecurityAdministration: true }, [{ allowWrites: false, allowDeletes: true, allowSecurityAdministration: true }, { allowWrites: true, allowDeletes: false, allowSecurityAdministration: true }, { allowWrites: true, allowDeletes: true, allowSecurityAdministration: false }]],
+    ['kubernetes-axi', 'cluster', 'spare_cluster', () => kubernetes, [kubernetesConfirm], { allowWrites: true }, [{ allowWrites: false }]],
+  ] as const)('every %s change its prepare step refuses is refused by the check as the real call refuses it', async (tool, target, other, adapter, requests, allows, refusals) => {
+    const seen = new Set<string>()
+    for (const cell of cells) for (const settings of [allows, ...refusals]) for (const [request, needs] of requests) {
+      model(state); seed(tool, ids[target], ids[other], cell)
+      db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool)
+      const before = counts(), answer = await check(tool, ids[target], request)
+      expect(counts(), 'the check records nothing').toEqual(before)
+      const real = await realCall(adapter(), target, request), label = `${JSON.stringify(cell)} ${JSON.stringify(settings)} ${request.args.join(' ')}`
+      const refused = needs.some(name => (settings as Record<string, boolean>)[name] === false)
+      if (!refused && answer.result.answer === 'depends-on-the-request') expect(real, label).not.toMatch(roleRefusal)
+      else expect(outcome(answer.result), label).toBe(real)
+      seen.add(outcome(answer.result))
+    }
+    expect([...seen].sort()).toEqual(['denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED', 'depends-on-the-request'])
+  })
+
+  // A Vectra allow-list entry counts only for the instance's own kind, which is in its credential, so the check cannot know it and says so.
+  test('a confirmed vectra-axi change the allow-list gives only to the other kind depends on the instance kind', async () => {
+    const seen = new Set<string>()
+    for (const operation of ['rux.detection.close', 'qux.detection.close']) {
+      model(state); seed('vectra-axi', ids.detect, ids.spare_detect, { level: 'write', locked: false, toolOn: true, instanceOn: true })
+      db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'vectra-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: [operation] } }))
+      const answer = await check('vectra-axi', ids.detect, vectraClose)
+      expect(answer.result, operation).toMatchObject({ answer: 'depends-on-the-request', dependsOn: expect.stringContaining("instance's own kind") })
+      seen.add(await realCall(vectra, 'detect', vectraClose))
+    }
+    expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED'])
   })
 
   test('a disabled person is denied as the real call denies them', async () => {

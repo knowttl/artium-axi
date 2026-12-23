@@ -94,11 +94,15 @@ export interface ProxmoxAdapter extends Adapter<unknown> { prepareStream(args: r
 export type ProxmoxStreamSelection = NonNullable<NonNullable<PreparedCall['proxmox']>['stream']> & { write: boolean }
 const streamSel = (c: ReturnType<typeof argumentsForCall>): ProxmoxStreamSelection => ({ duplex: c.route.command.startsWith('duplex '), spice: /\/(spiceproxy|spiceshell)$/.test(c.route.path ?? ''), upload: c.route.path?.endsWith('/upload') === true, preview: c.write && !c.executing, operation: c.route.operationId!, write: c.write })
 
+// A write and every operation nested in its body are authorized, previewed or executed.
+function pmLimits(call: ReturnType<typeof argumentsForCall>, s: Record<string, unknown>) {
+  if (call.write) { authorizeOperation(call.route.command, s); requireOperations(call.route, call.values, proxmoxWritePolicy.read(s).allowedOperations, call.body?.secrets ?? {}) }
+}
 export function createProxmoxAdapter(source: SecretSource, writeLog?: string): ProxmoxAdapter {
   const check = (args: readonly string[], ref: CredentialReference, input?: RunnerInput, streaming = false) => {
     const call = argumentsForCall(args, input, streaming); if (streaming && call.invocation.help) throw new ArtiumError('INVALID_INPUT'); if (ref.tool !== 'proxmox-axi') throw new ArtiumError('CREDENTIAL_INVALID')
     const settings = source.getSettings?.(ref) ?? {}, state = proxmoxWritePolicy.read(settings)
-    if (call.write) { authorizeOperation(call.route.command, settings); requireOperations(call.route, call.values, state.allowedOperations, call.body?.secrets ?? {}) }
+    pmLimits(call, settings)
     if ((call.write || !call.invocation.help && (call.invocation.command.startsWith('journal ') || call.args.includes('--journal'))) && (!writeLog || !isAbsolute(writeLog))) throw new ArtiumError('TEMP_UNAVAILABLE')
     return { call, state }
   }
@@ -114,7 +118,7 @@ export function createProxmoxAdapter(source: SecretSource, writeLog?: string): P
       limits: { timeoutMs: runnerLimits.timeoutMs, ...((val.certificatePin as { replaceHostname?: boolean } | undefined)?.replaceHostname ? { proxmoxReplaceHostname: String(val.origin) } : {}) } }
   }
   const base = createInventoryAdapter({
-    name: 'proxmox-axi', index, credentialProfile: proxmoxProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: () => true, authorizeOperation, parse: (a, i) => argumentsForCall(a, i),
+    name: 'proxmox-axi', sendsCallerData: [], argumentDependentCommands: [], index, credentialProfile: proxmoxProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: () => true, authorizeOperation, prepareLimits: pmLimits, parse: (a, i) => argumentsForCall(a, i),
     nestedOperations(a, i) { const ops: { command: string, effect: 'read' | 'write' }[] = []; argumentsForCall(a, i, false, r => ops.push({ command: r.command, effect: r.effect === 'read' ? 'read' : 'write' })); return ops.slice(1) },
     classify: (args, input) => classifyCommand(classifyRoutes, (a, i) => {
       if (a[0] === 'result') { resolveProxmoxResult(a); return { command: 'result take' } }

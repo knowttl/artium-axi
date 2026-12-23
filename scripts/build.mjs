@@ -69,7 +69,6 @@ if (reusable) {
   }
   cpSync('package.json', 'dist/package.json')
   if (existsSync('tools/inventories')) cpSync('tools/inventories', 'dist/tools/inventories', { recursive: true })
-  if (existsSync('src/server/store/migrations')) cpSync('src/server/store/migrations', 'dist/src/server/store/migrations', { recursive: true })
   if (existsSync('src/server/admin/client')) cpSync('src/server/admin/client', 'dist/src/server/admin/client', { recursive: true })
   if (existsSync('test/fake-service')) cpSync('test/fake-service', 'dist/test/fake-service', { recursive: true, filter: path => !path.endsWith('.ts') })
   if (JSON.stringify(buildInputs()) !== JSON.stringify(inputs)) throw new Error('Build inputs changed during compilation')

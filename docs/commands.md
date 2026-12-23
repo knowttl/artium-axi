@@ -18,6 +18,7 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi whoami` | Show identity, session expiry and server, with roles for full sessions or a delegation label for delegated sessions. |
 | `artium-axi tools` | List granted enabled tools with status, pinned versions and the number of instances you can use. |
 | `artium-axi tools show <tool>` | Show one available tool, its instances with status, read-only state and description, vetted upstream help and a first call using `--instance <name>` where supported; delegated sessions receive their permitted command list and an example. |
+| `artium-axi tools show <tool> --json` | Print the tool and a `commandEffects` list of `{command, readOnly, destructive?}`, plus the permitted command list for delegated sessions. The text form adds a `neverWrites` line, and a `destructive` line where the inventory states that effect. See [command effects](#command-effects). |
 | `artium-axi doctor` | Check the server, certificate, token, client version and cached tool health, including the server's category for each failed tool. |
 | `artium-axi update` | Download and verify the server client, replace this file and retain a .bak backup; npm installs use npm instead. |
 | `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>] [--sso]` | Preview or explicitly verify and save administrator-enabled artifacts; see the [supported capability boundaries](safety.md) and `artium-axi download --help` for operations and guards. |
@@ -35,7 +36,7 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources, send [native passthrough writes](safety.md#kubernetes-reads) or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
 | `artium-axi ssh-axi [<args>]` | Discover granted SSH hosts, check authentication and run [confirmed managed commands](#ssh). |
 | `artium-axi --managed-session <command> [<args>]` | Supply and persist caller-owned sessions through private pipes; see `artium-axi --managed-session --help`. |
-| `artium-axi --instance <name> <tool> [<args>]` | Select one named instance of a tool for this run, before the tool name; refused for `ssh-axi`, Proxmox `result`, Kubernetes `tunnel`, `credential` and workspace or session commands other than `workspace create` and `session start`, Shodan `radar` and stream session commands other than `preview` and `start`, and against servers that predate instances. |
+| `artium-axi --instance <name> <tool> [<args>]` | Select one named instance of a tool for this run, before the tool name; refused for `ssh-axi`, `rest-axi` (which takes the instance name as a positional argument), Proxmox `result`, Kubernetes `tunnel`, `credential` and workspace or session commands other than `workspace create` and `session start`, Shodan `radar` and stream session commands other than `preview` and `start`, and against servers that predate instances. |
 | `artium-axi falcon-axi [<args>]` | Run Falcon commands with managed credentials; [tool reference](https://github.com/knowttl/falcon-axi#readme). |
 | `artium-axi vectra-axi [<args>]` | Run Vectra commands with managed credentials and send API passthrough writes under [Raw API access](safety.md#raw-api-access); [tool reference](https://www.npmjs.com/package/@knowttl/vectra-axi). |
 | `artium-axi az-axi [<args>]` | Run Azure commands with the managed identity; [tool reference](https://www.npmjs.com/package/@knowttl/az-axi). |
@@ -511,3 +512,22 @@ The command prints `open:` and `code:` on stderr, waits for the submission and n
 It cannot be combined with another secret source, and `--dry-run` creates no intake.
 The `account sessions list`, `account sessions revoke` and `account sessions revoke-all` commands manage your own sessions.
 Administrators receive the bundled admin skill during setup, which describes safe secret intake and clearing reauthentication after each task.
+
+## Command effects
+
+`tools show` reports which commands never write, so an agent can choose a command that cannot change anything.
+`readOnly: true` means that no accepted form of the command writes, whatever flags, positional arguments, methods, bodies or uploaded input it is given.
+It is `false` for any command whose effect depends on its arguments, such as `gitea-axi api`, `falcon-axi identity graphql` or `ha-axi states set`.
+It is also `false` for raw and passthrough commands, commands that take `--execute` or `--confirm`, credential-issuing commands and anything the server cannot classify.
+It is `false` for every command a read-only delegation refuses, such as `ssh-axi connection open` and `connection set`, which start a worker and record connection events, and the `kubernetes-axi` and `proxmox-axi` downloads.
+It is `false` for reads that send caller-supplied data to the vendor, which today are `hybrid-axi quick-scan file` and `quick-scan url`.
+Those two still run under a read-only grant, so keep them out of any allowlist that must not disclose samples or URLs.
+Writes to Artium's own local records do not count.
+Updating a local journal, as `proxmox-axi task status` and `task wait --journal` and `unifi-axi write reconcile` do, and handing a result to one-time protected download custody still count as never writing.
+`hybrid-axi search run` starts a vendor query job and is reported as never writing, because it changes no vendor data.
+`destructive: true` appears only where the tool inventory states a destructive effect, which today is some `az-axi` commands.
+It is never inferred from a command name, so `awx-axi` reports no destructive commands even though it gates some by name.
+This is information for choosing commands.
+It grants nothing, and the server still authorizes every call against your roles, delegation and tool settings.
+The values come from the same classification the server uses to gate writes and from the read-only delegation filter, through each adapter's `argumentDependentCommands` and `sendsCallerData` declarations.
+An older server without this information leaves the existing output unchanged.

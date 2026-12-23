@@ -99,15 +99,17 @@ function readBack(call: ReturnType<typeof adoArguments>): PreparedCall['write'] 
   return { operation: call.command, target: id ?? repo ?? call.flags.get('path') ?? call.flags.get('name') ?? 'new resource', checkArgs, ...(afterCheck ? { afterCheck } : {}) }
 }
 
+// A named write needs the tool's write switch.
+const adoLimits = (call: ReturnType<typeof adoArguments>, s: Record<string, unknown>) => { if (call.effect === 'write' && !openPassthroughs.includes(call.command) && !toolAllowsWrites('ado-axi', s)) throw new ArtiumError('FLAG_BLOCKED') }
 export function createAdoAdapter(source: SecretSource, cache = new AzureTokenCache()): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'ado-axi', index, credentialProfile: adoProfile, openPassthroughs, parse: adoArguments, invalidateCredential: r => { cache.replace(r.id, r.revision!) }, rawApi: { commands: ['api'], writes: true },
+    name: 'ado-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index, credentialProfile: adoProfile, openPassthroughs, prepareLimits: adoLimits, parse: adoArguments, invalidateCredential: r => { cache.replace(r.id, r.revision!) }, rawApi: { commands: ['api'], writes: true },
     sensitiveArguments: a => ({ flags: sensitiveFlags, positions: a.map((_, i) => i).filter(i => i > 0 && !a[i].startsWith('-')) }),
     classify(a, i) { let w = false; const r = classifyCommand(inventory.commands, (x, y) => { const c = adoArguments(x, y), m = c.flags.get('method') ?? (/^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS)$/i.test(c.positionals[0] ?? '') ? c.positionals[0] : 'GET'); w = c.command === 'api' && m.toUpperCase() !== 'GET'; return c.invocation }, a, i); return w ? { ...r, effect: 'write' } : r },
     async prepare(call, _a, ref) {
       if (ref.tool !== 'ado-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const passthrough = call.effect === 'write' && openPassthroughs.includes(call.command), namedWrite = call.effect === 'write' && !passthrough
-      if (namedWrite && source.getSettings && !toolAllowsWrites('ado-axi', source.getSettings(ref))) throw new ArtiumError('FLAG_BLOCKED')
+      if (source.getSettings) adoLimits(call, source.getSettings(ref))
       const value = await loadCheckedCredential('ado-axi', source, ref, adoCredentialSchema); if (namedWrite && !toolAllowsWrites('ado-axi', value)) throw new ArtiumError('FLAG_BLOCKED')
       const isCs = value.auth === 'client-secret'; if (isCs && !ref.revision) throw new ArtiumError('CREDENTIAL_INVALID')
       const minted = isCs ? (await cache.acquire({ id: ref.id, revision: ref.revision!, credential: { auth: 'secret', tenantId: value.tenantId as string, clientId: value.clientId as string, clientSecret: value.clientSecret as string }, trust: source.getTrust?.(ref) }, { required: ['devops'], optional: [] })).devops! : undefined

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { toolManifests } from '../shared/tool-manifests.js'
-import { toolsView, toolView } from './views.js'
+import { takesInstanceFlag } from '../shared/instance-flag.js'
+import { instanceAdvice, toolsView, toolView } from './views.js'
 
 const instances = [
   { name: 'lab', status: 'ok' as const, readOnly: false, description: 'Lab tenant, safe for tests.' },
@@ -38,4 +39,26 @@ test('delegated tool detail includes the instance block and neutral example', ()
   expect(view).toContain('instances[2]{name,status,readOnly,description}:\n')
   expect(view).toContain('example: artium-axi --instance <name> falcon-axi ...\n')
   expect(view).not.toContain('note:')
+})
+
+test('tools show renders the full-session detail for every tool in the manifest list', () => {
+  for (const name of Object.keys(toolManifests) as (keyof typeof toolManifests)[]) {
+    const view = toolView({ name, status: 'ok', version: toolManifests[name].version, instances: [] })
+    const selector = takesInstanceFlag(name) ? '--instance <name> ' : ''
+    expect(view, name).toContain(`\nexample: artium-axi ${selector}${name} `)
+    expect(view, name).toMatch(/\nupstreamHelp: ".+"\n$/s)
+  }
+})
+
+test('delegated tool detail and instance advice offer --instance only for tools that take it', () => {
+  const tool = (name: keyof typeof toolManifests) => ({ name, status: 'ok' as const, version: toolManifests[name].version, instances, commands: ['list'] })
+  for (const name of ['rest-axi', 'ssh-axi', 'gitea-axi'] as const) expect(toolView(tool(name)), name).toContain(`\nexample: artium-axi ${takesInstanceFlag(name) ? '--instance <name> ' : ''}${name} ...\n`)
+  expect(toolView(tool('rest-axi'))).not.toContain('--instance')
+  const restAdvice = 'rest-axi has several instances. Run artium-axi tools show rest-axi for descriptions. When the user has not named an instance, ask which one to use, reading back the descriptions. Then pass its name as the <instance> argument of artium-axi rest-axi describe, doctor or call.'
+  expect(instanceAdvice([tool('rest-axi')])).toBe(restAdvice)
+  expect(instanceAdvice([{ ...tool('rest-axi'), instances: instances.slice(0, 1) }])).toBeUndefined()
+  const both = instanceAdvice([tool('rest-axi'), tool('gitea-axi')])
+  expect(both).toMatch(/^gitea-axi has several instances\..*artium-axi --instance <name> <tool> \.\.\. rest-axi has several/)
+  expect(both?.endsWith(restAdvice)).toBe(true)
+  expect(restAdvice).not.toContain('--instance')
 })

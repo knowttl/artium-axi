@@ -8,8 +8,8 @@ import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { answeringFrom, changesAllowed, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
 import { rawApiTargetCall } from '../policy/raw-api.js'
-import { previewLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
-import { authorizeRun, requestWrites, roleWriteRefusal, runAuthorization } from '../runner/run.js'
+import { prepareLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
+import { authorizeRun, requestsWrite, roleWriteRefusal, runAuthorization } from '../runner/run.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
 import { accessModel, type InstanceTool } from '../store/role-access.js'
@@ -26,6 +26,7 @@ export interface AccessCheckContext { db: Database.Database; adapters: readonly 
 /** Gates the runner reaches only while the call is prepared, beyond the Safety limits the tool-limit wrapper reports as decided live. */
 const decidedWhenPrepared: Partial<Record<ToolName, string>> = {
   'gh-axi': 'A change runs only with the confirmation value its preview returns, which is checked when the call is prepared.',
+  'vectra-axi': "Only allow-list entries for the instance's own kind, qux or rux, count. The kind is in the instance's credential, which is read when the call is prepared.",
 }
 // The role would allow what the old model refuses, so the pause is what decides.
 const pausedDenial = (denial: Extract<Answer, { answer: 'denied' }>): Answer => ({ ...denial, decidedBy: 'trial-paused', reason: { ...denial.reason,
@@ -53,11 +54,11 @@ async function commandAnswer({ db, resolver }: AccessCheckContext, adapter: Adap
   const { run } = step
   if (run.resolutionFailure) throw run.resolutionFailure.error
   if (isRestAdapter(adapter) || adapter.prepareForCaller) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The call is prepared for the person when it runs.')
+  const prepared = prepareLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (prepared !== undefined) throw toolLimitRefusal(db, prepared)
   if (run.continuation && !run.continuation.help) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The request recorded when it was prepared.')
-  const change = requestWrites(adapter, run.args, run.input), command = adapter.classify(run.args, run.input).command
-  const preview = previewLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (preview !== undefined) throw toolLimitRefusal(db, preview)
+  const change = requestsWrite(adapter, run.args, run.input), command = adapter.classify(run.args, run.input).command
   // The runner gates a change only when the request executes it. Without its confirmation the request previews the change and makes none.
-  if (change && !run.executing && !run.apiCall) return allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote })
+  if (change && !run.executing && !run.apiCall) { const live = toolLimitsDecidedLive[adapter.name]; return live ? depends(live) : allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote }) }
   if (change) {
     const limits = toolLimits(adapter, run.args, run.input, toolSettings(db, adapter.name))
     // The runner leaves the write switch of an adapter with no authorize step to the adapter's prepare step, which the wrapper answers.

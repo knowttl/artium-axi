@@ -61,7 +61,7 @@ export const beyondtrustWritePolicy = writePolicy({ allowDeletes: true, supporte
 const btIndex = indexInventory(btInv.commands, beyondtrustManifest.unsafeOverrides, beyondtrustManifest.inputFileFlags), btBool = new Set(['help', 'full', 'all', 'execute', 'force', 'auto-assign', 'offline']), btDl = new Set(beyondtrustManifest.downloadCommands)
 export function createBeyondtrustAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'beyondtrust-axi', index: btIndex, credentialProfile: beyondtrustProfile, timeoutMs: 75_000,
+    name: 'beyondtrust-axi', sendsCallerData: [], argumentDependentCommands: [], index: btIndex, credentialProfile: beyondtrustProfile, timeoutMs: 75_000,
     parse: (a, i) => parseStandardArgs(a, i, { tool: 'beyondtrust-axi', index: btIndex, downloadCommands: btDl, rejectExtraUploads: true, isBooleanFlag: (n, r) => btBool.has(n) || (n === 'default' && r.command === 'group create') }),
     authorizeOperation: (c, s) => beyondtrustWritePolicy.authorize(s, a => a === (c === 'user preferences set' ? 'user.preferences' : c.replaceAll(' ', '.'))),
     prepareArtifact: (args, reference, scope) => prepareArtifactCall({ tool: 'beyondtrust-axi', source, writeLog, profile: beyondtrustProfile, policy: beyondtrustWritePolicy, args, reference, scope, checkTransferTool: true, patchData: d => ({ ...d, downloads: { allow: true }, writes: { allowWrites: false, allowDeletes: false, operations: [] } }) }),
@@ -84,7 +84,7 @@ export const checkpointWritePolicy = wrapPolicy((s, ops) => ({ pol: cpPol(ops ??
 const parseCp = memoizeParse((a, i) => parseStandardArgs(a, i, { tool: 'checkpoint-axi', index: cpIndex, booleanFlags: cpBool, downloadCommands: cpDl, rejectExtraUploads: true, onRoute(r, t) { if (r.command === 'exception remove' && ['malware', 'url', 'dlp'].includes(t[2])) throw new ArtiumError('FLAG_BLOCKED', 'These delete endpoints remain unverified and unavailable.') } }))
 export function createCheckpointAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'checkpoint-axi', index: cpIndex, credentialProfile: checkpointProfile, parse: parseCp,
+    name: 'checkpoint-axi', sendsCallerData: [], argumentDependentCommands: [], index: cpIndex, credentialProfile: checkpointProfile, parse: parseCp,
     authorizeOperation(cmd, s, args, input) {
       const n = args && parseCp(args, input).args, op = n && (cmd === 'event action' ? `event.action.${n.includes('--name') ? n[n.indexOf('--name') + 1] : ''}` : cmd.startsWith('exception ') ? `exception.${n[2]}.${cmd.slice(10)}` : undefined)
       checkpointWritePolicy.authorize(s, a => op ? a === op : cmd === 'event action' ? a.startsWith('event.action.') : cmd.startsWith('exception ') ? /^exception\.[^.]+\./.test(a) && a.endsWith(`.${cmd.slice(10)}`) : a === cmd.replaceAll(' ', '.'))
@@ -107,7 +107,7 @@ const hyIndex = indexInventory(hyInv.commands, hybridManifest.unsafeOverrides, h
 const hyOps: Record<string, string> = { 'hunting matches': 'huntingMatches', 'hunting yara create': 'yaraCreate', 'hunting yara update': 'yaraUpdate', 'hunting yara delete': 'yaraDelete', 'quick-scan submit': 'convertQuickScan', 'submit dropped-file': 'submitDroppedFile', 'submit file': 'submitFile', 'submit url': 'submitUrl' }
 export function createHybridAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'hybrid-axi', index: hyIndex, credentialProfile: hybridProfile, openPassthroughs: [...apiOpen4], rawApi: { commands: ['api get', ...apiOpen4], writes: true },
+    name: 'hybrid-axi', sendsCallerData: ['quick-scan file', 'quick-scan url'], argumentDependentCommands: [], index: hyIndex, credentialProfile: hybridProfile, openPassthroughs: [...apiOpen4], rawApi: { commands: ['api get', ...apiOpen4], writes: true },
     parse: (a, i) => parseStandardArgs(a, i, { tool: 'hybrid-axi', index: hyIndex, booleanFlags: new Set(hybridBooleanFlags), openPassthroughs: apiOpen4Set, blockedCommands: hybridManifest.blockedCommands, downloadCommands: new Set(['hash file', 'report file']), allowStdinFileFlags: new Set(['body-file']), rejectDashValue: false, blockTerminator: false, keepInlineWhen: (_n, t, isF) => !isF && ['submit', 'quick-scan', 'hunting'].includes(t[0]), onBlockedDownload() { throw new ArtiumError('FLAG_BLOCKED', 'Use artium-axi download for authenticated archive saving.', `Run artium-axi download --help for native preview, execute and exact confirmation. ${transferWarning}`) } }),
     authorizeOperation: (c, s) => hybridWritePolicy.authorize(s, a => a === hyOps[c]),
     prepareArtifact: (args, reference, scope) => prepareArtifactCall({ tool: 'hybrid-axi', source, writeLog, profile: hybridProfile, policy: hybridWritePolicy, args, reference, scope, readOnly: false, patchData: (d, sc) => ({ ...d, writes: { allowWrites: true, operations: [sc.selection.operation] } }) }),
@@ -128,7 +128,7 @@ const tnOps: Record<string, string> = { 'combination create': 'combinations-crea
 export function createTenableAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
-    name: 'tenable-axi', index: tnIndex, credentialProfile: tenableProfile, openPassthroughs: ['raw write'], rawApi: { commands: ['raw get', 'raw write'], writes: true }, authorizeOperation: (c, s) => tenableWritePolicy.authorize(s, a => a === tnOps[c]),
+    name: 'tenable-axi', sendsCallerData: [], argumentDependentCommands: [], index: tnIndex, credentialProfile: tenableProfile, openPassthroughs: ['raw write'], rawApi: { commands: ['raw get', 'raw write'], writes: true }, authorizeOperation: (c, s) => tenableWritePolicy.authorize(s, a => a === tnOps[c]),
     parse(args, input = {}) {
       const tokens = args.length ? [...args] : ['home'], ver = tokens.length === 1 && ['--version', '-v', '-V', '--help'].includes(tokens[0]), matched = matchPrefixRoute(tnIndex, tokens), route = matched?.route
       if (!ver && !route) { if (tokens[0].startsWith('-')) throw unknownFlag('tenable-axi', 'home', tokens[0], Object.keys(tnIndex.byCommand.get('home')!.flags).filter(n => !tnIndex.unsafeSet.has(n))); throw invalidCommand('tenable-axi', tokens, tnIndex.visibleCommands) }
@@ -166,7 +166,7 @@ const ldBundled = new CredentialProfile(ldInv.credentialSchema, 'ldap-axi'), ldI
 export const ldapCredentialSchema = ldBundled.credentialSchema
 export function createLdapAdapter(source: SecretSource, profile = loadCredentialProfile('ldap-axi') ?? ldBundled): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'ldap-axi', index: ldIndex, credentialProfile: profile, classifyRoutes: ldClassify, sensitiveArguments: a => ({ flags: ldSens, positions: ldPos.test(a.slice(0, 2).join(' ')) ? [2] : [] }),
+    name: 'ldap-axi', sendsCallerData: [], argumentDependentCommands: [], index: ldIndex, credentialProfile: profile, classifyRoutes: ldClassify, sensitiveArguments: a => ({ flags: ldSens, positions: ldPos.test(a.slice(0, 2).join(' ')) ? [2] : [] }),
     parse(args, input = {}) {
       if (input.stdin !== undefined || input.files?.length) throw new ArtiumError('UNSUPPORTED_INPUT')
       const cmd = !args.length || args[0].startsWith('-') ? 'home' : args[0] === 'server' ? 'server' : args.slice(0, 2).join(' '), route = ldIndex.byCommand.get(cmd)
@@ -199,7 +199,7 @@ const ufIndex = indexInventory(ufInv.commands, ufInv.adapterBoundary.unsafeOverr
 const ufAuth = (c: string, s: Record<string, unknown>) => unifiWritePolicy.authorize(s, a => a === ufIndex.byCommand.get(c)?.operation)
 export function createUnifiAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'unifi-axi', index: ufIndex, credentialProfile: unifiProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: (_a, i) => Boolean(i?.files?.length), authorizeOperation: ufAuth,
+    name: 'unifi-axi', sendsCallerData: [], argumentDependentCommands: [], index: ufIndex, credentialProfile: unifiProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: (_a, i) => Boolean(i?.files?.length), authorizeOperation: ufAuth,
     parse(args, input = {}) {
       if (input.stdin !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
       if (args.some(a => a.startsWith('--') && ufIndex.unsafeSet.has(a.slice(2).split('=')[0]))) throw new ArtiumError('FLAG_BLOCKED')
@@ -294,7 +294,7 @@ export const haHostedHelp = (stdout: string, commands: readonly string[] = haInv
 }
 export function createHaAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'ha-axi', index: haIndex, credentialProfile: haProfile, openPassthroughs: haOpen, requiresRoleWriteGrant: true, sensitiveArguments: 'dynamic-flags-and-positions', rawApi: { commands: haOpen, writes: true }, authorizeOperation: haAuth, parse: parseHa,
+    name: 'ha-axi', sendsCallerData: [], argumentDependentCommands: [...haOpen, ...haInv.commands.filter(r => r.effect !== 'read').map(r => r.command)], index: haIndex, credentialProfile: haProfile, openPassthroughs: haOpen, requiresRoleWriteGrant: true, sensitiveArguments: 'dynamic-flags-and-positions', rawApi: { commands: haOpen, writes: true }, authorizeOperation: haAuth, parse: parseHa,
     classify(args, input) { const c = classifyCommand(haInv.commands, (a, i) => parseHa(a, i).invocation, args, input); if (c.command === 'unknown') return c; try { return { ...c, effect: parseHa(args, input).effect } } catch { return { command: 'unknown', effect: 'write' } } },
     async prepare(call, _a, ref) {
       if (ref.tool !== 'ha-axi') throw new ArtiumError('CREDENTIAL_INVALID')
@@ -354,7 +354,7 @@ const parseVc = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
 export function createVectraAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('vectra-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
-    name: 'vectra-axi', index: vcIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? vectraCredentialSchema, openPassthroughs: [...apiOpen4], parse: parseVc,
+    name: 'vectra-axi', sendsCallerData: [], argumentDependentCommands: [], index: vcIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? vectraCredentialSchema, openPassthroughs: [...apiOpen4], parse: parseVc,
     sensitiveArguments: a => ({ flags: apiOpen4Set.has(a.slice(0, 2).join(' ')) ? ['--note', '--body', '--query'] : ['--note', '--body'], positions: [] }),
     authorizeOperation: (c, s, a) => vectraWritePolicy.authorize(s, al => vcOpAccepts(c, al.replace(/^(?:qux|rux)\./, ''), a)),
     rawApi: { commands: ['api get', ...apiOpen4], writes: true, async pathPrefix(ref) { const c = vectraCredentialSchema.safeParse(await source.getCredential(ref)); if (!c.success) throw new ArtiumError('CREDENTIAL_INVALID'); return `/api/v${c.data.apiVersion}/` } },
@@ -423,6 +423,11 @@ function mgArguments(args: readonly string[], input: RunnerInput = {}, artifact 
   return { args: upload && !help ? norm : [...args], fileArguments: help ? [] : fileArguments, invocation: { command: route.command, help }, effect: execW ? 'write' as const : 'read' as const }
 }
 const parseMg = memoizeParse((a: readonly string[], i?: RunnerInput) => mgArguments(a, i, false))
+// A command pack is usable only once the administrator opts in to it, for reads as well as writes.
+const mgLimits = (norm: { invocation: { command: string } }, s: Record<string, unknown>) => {
+  const pack = (mgManifest.commandPacks as Record<string, string>)[norm.invocation.command]
+  if (pack && !(s.enabledPacks as string[] | undefined)?.includes(pack)) throw new ArtiumError('FLAG_BLOCKED', `Command requires the administrator enabledPacks: ["entra", "${pack}"] opt-in.`)
+}
 export function createMgAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('mg-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   async function prepareCall(args: readonly string[], ref: Parameters<Adapter<unknown>['prepare']>[1], input?: RunnerInput, { artifact = false, rawReadWrites = false } = {}) {
@@ -432,7 +437,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
     if (profile && pack === 'mail' && (!value || typeof value !== 'object' || !('mode' in value) || value.mode !== applicationMode.properties.mode.const)) throw new ArtiumError('CREDENTIAL_INVALID', 'Hosted mail requires an application-mode credential profile.')
     const parsed = (profile?.credentialSchema ?? mgCredentialSchema).safeParse(value); if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
     const settings = source.getSettings?.(ref) ?? parsed.data
-    if (pack && !(settings.enabledPacks as string[] | undefined)?.includes(pack)) throw new ArtiumError('FLAG_BLOCKED', `Command requires the administrator enabledPacks: ["entra", "${pack}"] opt-in.`)
+    mgLimits(norm, settings)
     if (artifact) { const st = mgWritePolicy.read(settings); if (!st.enabled || !st.allowedOperations.includes(norm.invocation.command.replaceAll(' ', '.'))) throw new ArtiumError('FLAG_BLOCKED') }
     const query = norm.invocation.command === 'security hunting query' && input?.files?.[0] ? Buffer.from(input.files[0].contentBase64, 'base64').toString('utf8').trim() : undefined
     const rawW = !norm.invocation.help && apiOpen4Set.has(norm.invocation.command), rawLift = rawReadWrites && !norm.invocation.help && norm.invocation.command.startsWith('api '), effect = rawW ? { effect: 'write' as const } : {}
@@ -447,7 +452,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
       secrets: [...new Set([sec, c.auth === 'secret' ? sec.trim() : sec.includes('\n') ? sec : sec.replace(/\\n/g, '\n'), ...(query ? [query] : [])])], limits: { timeoutMs: runnerLimits.timeoutMs, nodeHeapMiB: 512 } }
   }
   return createInventoryAdapter({
-    name: 'mg-axi', index: mgIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? mgCredentialSchema, openPassthroughs: [...apiOpen4], classifyRoutes: mgClassify, parse: parseMg, rawApi: { commands: ['api get', ...apiOpen4], writes: true },
+    name: 'mg-axi', sendsCallerData: [], argumentDependentCommands: ['api post'], index: mgIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? mgCredentialSchema, openPassthroughs: [...apiOpen4], classifyRoutes: mgClassify, prepareLimits: mgLimits, parse: parseMg, rawApi: { commands: ['api get', ...apiOpen4], writes: true },
     sensitiveArguments: a => ({ flags: mgSens, positions: a.slice(0, 3).join(' ') === 'security hunting query' ? a.map((_, i) => i) : [] }), authorizeOperation: (c, s) => mgWritePolicy.authorize(s, a => a === (mgOps[c] ?? c.replaceAll(' ', '.'))),
     nestedOperations(args, input) {
       if (parseMg(args, input).invocation.command !== 'api post') return []
@@ -472,6 +477,8 @@ const fcCap = writePolicy({ supportedOperations: fcGranted, unlocks: 'Exact sear
 const fcCapSet = (s: Record<string, unknown>) => { const w = s?.writes as { allowWrites: boolean, operations: string[] } | undefined; return { writes: w ? { ...w, operations: w.operations.filter(o => fcGranted.includes(o)) } : { allowWrites: s?.allowWrites === true, operations: typeof s?.allowWrites === 'boolean' ? ['rtr run'] : [] } } }
 export const falconWritePolicy = { read: (s: Record<string, unknown>) => fcCap.read(fcCapSet(s)), authorize: (s: Record<string, unknown>, a: (o: string) => boolean) => fcCap.authorize(fcCapSet(s), a), update(s: Record<string, unknown>, i: Parameters<typeof fcCap.update>[1]) { const { allowWrites: _, writes: __, ...r } = s; return { ...r, ...fcCap.update(fcCapSet(s), i) } } }
 const fcAuth = (c: string, s: Record<string, unknown>) => falconWritePolicy.authorize(s, a => a === c)
+// A previewed operation is prepared with its write enabled, so its limits apply to the preview too.
+const fcPrepareLimits = (call: ReturnType<typeof parseFc>, s: Record<string, unknown>) => { if ((call.executing || call.operation && fcPreviewed.has(call.operation)) && !fcOpenSet.has(call.invocation.command)) fcAuth(call.operation!, s) }
 export const falconCredentialFiles = z.object({ clientIdFile: z.string().min(1), clientSecretFile: z.string().min(1), region: z.string().min(1), memberCid: z.string().min(1).optional() }).strict()
 export type FalconCredentialFiles = z.infer<typeof falconCredentialFiles>
 function graphqlWrites(src: string): boolean {
@@ -510,13 +517,13 @@ const parseFc = memoizeParse((orig: readonly string[], input: RunnerInput = {}) 
 export const validateFalconArgs = (args: readonly string[], input: RunnerInput = {}): NonNullable<PreparedCall['invocation']> => parseFc(args, input).invocation
 export function createFalconAdapter(source: SecretSource, writeLog = fcDefaultLog, profile = falconProfile): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'falcon-axi', index: fcIndex, credentialProfile: profile, timeoutMs: fcInv.requirements.timeoutMs, openPassthroughs: fcOpen, rawApi: { commands: ['raw get', 'raw write'], writes: true }, authorizeOperation: fcAuth, parse: parseFc,
-    previewOperation: c => !c.executing && c.operation && fcPreviewed.has(c.operation) && !fcOpenSet.has(c.invocation.command) ? c.operation : undefined,
+    name: 'falcon-axi', sendsCallerData: [], argumentDependentCommands: ['identity graphql'], index: fcIndex, credentialProfile: profile, timeoutMs: fcInv.requirements.timeoutMs, openPassthroughs: fcOpen, rawApi: { commands: ['raw get', 'raw write'], writes: true }, authorizeOperation: fcAuth, parse: parseFc,
+    prepareLimits: fcPrepareLimits,
     classify(a, i) { if (a[0] !== 'identity' || a[1] !== 'graphql') return classifyCommand(fcInv.commands, validateFalconArgs, a, i); try { const c = parseFc(a, i); return { command: c.invocation.command, effect: c.executing ? 'write' : 'read' } } catch { return { command: 'unknown', effect: 'write' } } },
     async prepare(call, _a, ref) {
       if (ref.tool !== 'falcon-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const previewed = Boolean(call.operation && fcPreviewed.has(call.operation)), open = fcOpenSet.has(call.invocation.command)
-      if ((call.executing || previewed) && !open) fcAuth(call.operation!, source.getSettings?.(ref) ?? {})
+      fcPrepareLimits(call, source.getSettings?.(ref) ?? {})
       const prep = profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open)
       if (previewed) { const cfg = JSON.parse(String(prep.files[0].content)); cfg.profiles.artium.writes = { allowWrites: true, operations: [call.operation!.replaceAll(' ', '-')] }; prep.files[0].content = JSON.stringify(cfg) }
       return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...call.args], invocation: call.invocation, fileArguments: call.fileArguments.map(i => i + 1), effect: call.effect, ...prep, files: [...prep.files, ...(call.queryFile ? [call.queryFile] : [])], environment: { ...prep.environment, FALCON_AXI_CREDENTIAL_REVISION: `${ref.id}:${ref.revision}` }, limits: { ...fcLimits, ...(call.device ? { falconRtrDevice: call.device } : {}) } }
@@ -585,9 +592,11 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   return { args: forwarded, fileArguments, mutation, operations, apiMutation: cmd === 'api' && method !== 'GET', secretInput: !help && (cmd === 'secret set' || rawSec && rawMut), confirmation: String(parsed.values.confirm ?? ''), effect: rawMut || mutation && parsed.values.confirm ? 'write' as const : 'read' as const, invocation: { command: cmd === 'dashboard' ? 'home' : cmd, help } }
 })
 const gtAuth = (_c: string, s: Record<string, unknown>, args?: readonly string[], input?: RunnerInput) => { if (!args) throw new ArtiumError('FLAG_BLOCKED'); const call = parseGt(args, input); if (call.invocation.help) return; const ops = 'operations' in call && call.operations || []; if (!ops.length) throw new ArtiumError('FLAG_BLOCKED'); for (const op of ops) giteaWritePolicy.authorize(s, a => a === op) }
+// A mutation is authorized while it is previewed as well as when it is confirmed.
+const gtLimits = (call: ReturnType<typeof parseGt>, s: Record<string, unknown>, args: readonly string[], input?: RunnerInput) => { if ('mutation' in call && call.mutation) gtAuth(call.invocation.command, s, args, input) }
 export function createGiteaAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'gitea-axi', index: gtIndex, credentialProfile: giteaProfile, openPassthroughs: ['api'], rawApi: { commands: ['api'], writes: true }, authorizeOperation: gtAuth, parse: parseGt, sensitiveInput: (a, i) => { const c = parseGt(a, i); return 'secretInput' in c && Boolean(c.secretInput) },
+    name: 'gitea-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index: gtIndex, credentialProfile: giteaProfile, openPassthroughs: ['api'], rawApi: { commands: ['api'], writes: true }, authorizeOperation: gtAuth, prepareLimits: gtLimits, parse: parseGt, sensitiveInput: (a, i) => { const c = parseGt(a, i); return 'secretInput' in c && Boolean(c.secretInput) },
     classify(args, input) { let apiMut = false; const res = classifyCommand(gtInv.commands, (a, i) => { const c = parseGt(a, i); apiMut = 'apiMutation' in c && Boolean(c.apiMutation); return c.invocation }, args, input); return apiMut ? { ...res, effect: 'write' } : res },
     async prepareArtifact(args, ref, scope) {
       if (ref.tool !== 'gitea-axi' || transferTool(scope.selection.operation) !== 'gitea-axi' || ref.revision !== scope.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
@@ -597,7 +606,7 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
     async prepare(call, args, ref, input) {
       if (ref.tool !== 'gitea-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const settings = source.getSettings?.(ref) ?? {}, state = giteaWritePolicy.read(settings)
-      if ('mutation' in call && call.mutation) gtAuth(call.invocation.command, settings, args, input)
+      gtLimits(call, settings, args, input)
       if (state.enabled && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Gitea writes require an absolute server-owned journal path')
       const apiWrite = 'apiMutation' in call && call.apiMutation && !call.invocation.help, profile = giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, !state.enabled && !apiWrite)
       const prot = 'secretInput' in call && call.secretInput ? [input?.stdin, ...(input?.files ?? []).map(f => Buffer.from(f.contentBase64, 'base64').toString('utf8'))].filter((v): v is string => Boolean(v)) : []
@@ -643,13 +652,15 @@ async function tcJournalReceipt(call: ReturnType<typeof parseTc>, writeLog: stri
     capture(mutationReceiptSchema.parse({ auditId: entry.auditId, operation: entry.operation, status: entry.state === 'completed' ? 'ok' : entry.state, ...(tokenKind === 'single-use' && ['completed', 'partial'].includes(entry.state) ? { credential: 'consumed' } : {}), ...(entry.state === 'revoke-failed' ? { revoked: false, localRemoved: entry.localRemoved } : {}), cluster, journal: { digest: entry.digest, state: entry.state, postconditionHash: entry.postconditionHash, resyncSerial: entry.resyncSerial } }))
   } finally { bytes?.fill(0); await h.close() }
 }
+// Every native-input write is authorized, previewed or executed.
+const tcLimits = (call: ReturnType<typeof parseTc>, s: Record<string, unknown>, args: readonly string[], input?: RunnerInput) => tcAuth(call.invocation.command, s, args, input)
 export function createTechnitiumAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'technitium-axi', index: tcIndex, credentialProfile: technitiumProfile, authorizeOperation: tcAuth, parse: parseTc, sensitiveArguments: a => ({ flags: a.filter(x => x.startsWith('--')).map(x => x.split('=')[0]), positions: [] }), sensitiveInput: () => true,
+    name: 'technitium-axi', sendsCallerData: [], argumentDependentCommands: ['dns-client resolve'], index: tcIndex, credentialProfile: technitiumProfile, authorizeOperation: tcAuth, prepareLimits: tcLimits, parse: parseTc, sensitiveArguments: a => ({ flags: a.filter(x => x.startsWith('--')).map(x => x.split('=')[0]), positions: [] }), sensitiveInput: () => true,
     classify(a, i) { const c = classifyCommand(tcInv.commands, (x, y) => parseTc(x, y).invocation, a, i); return c.command === 'dns-client resolve' && (a.length === 2 || !parseTc(a, i).write) ? { ...c, effect: 'read' } : c },
     async prepare(call, args, ref, input) {
       if (ref.tool !== 'technitium-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      const settings = source.getSettings?.(ref) ?? {}, state = technitiumWritePolicy.read(settings); tcAuth(call.invocation.command, settings, args, input)
+      const settings = source.getSettings?.(ref) ?? {}, state = technitiumWritePolicy.read(settings); tcLimits(call, settings, args, input)
       if (call.body && (!writeLog || !isAbsolute(writeLog))) throw new ArtiumError('TEMP_UNAVAILABLE')
       const cred = await source.getCredential(ref), prep = technitiumProfile.prepare('technitium-axi', cred, writeLog, !state.enabled), natArgs = [toolPaths['technitium-axi'], ...call.args], childArgs = call.body ? ['technitium-input.mjs', ...natArgs] : natArgs
       if (call.body) { prep.files.push({ name: 'technitium-input.mjs', content: tcLauncher }); Object.assign(prep.environment, call.body.secrets); prep.secrets.push(...Object.values(call.body.secrets ?? {}).filter(v => v.length > 0)) }
@@ -675,7 +686,7 @@ const shGetOut = (c: string) => { if (!shOutCompiled.has(c)) { const r = shOutRa
 const validDom = (n: string) => n.length <= 253 && n.split('.').every(l => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(l))
 export function createShodanAdapter(source: SecretSource): Adapter<unknown> {
   return createInventoryAdapter({
-    name: 'shodan-axi', index: shIndex, credentialProfile: shodanProfile, sensitiveArguments: 'dynamic-flags-and-positions',
+    name: 'shodan-axi', sendsCallerData: [], argumentDependentCommands: [], index: shIndex, credentialProfile: shodanProfile, sensitiveArguments: 'dynamic-flags-and-positions',
     parse(args, input = {}) {
       if (input.stdin !== undefined || input.files?.length) throw new ArtiumError('UNSUPPORTED_INPUT')
       if (args.length === 1 && ['version', '--version', '-v', '-V'].includes(args[0])) return { args: [...args], invocation: { command: 'version', help: false }, operation: undefined, effect: 'read' as const }
@@ -726,15 +737,19 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
     const invocation = { command: wf === 'prepare' || wf === 'server-dry-run' ? `${wf} -- ${parsed.command.path}` : wf ?? cmd, help: parsed.help }, pw = !parsed.help && kbOpenSet.has(cmd), activeWf = parsed.help ? undefined : parsed.workflow
     return { args: [...args], invocation, workflow: activeWf, acquisition: parsed.command.path === 'create token' && !parsed.help, passthroughWrite: pw, effect: activeWf?.kind === 'confirm' || pw ? 'write' as const : 'read' as const }
   })
+  // A workflow other than a preview writes, and a credential acquisition needs its own grant, whatever the request executes.
+  const kbLimits = ({ workflow, acquisition }: Pick<ReturnType<typeof parseKube>, 'workflow' | 'acquisition'>, s: Record<string, unknown>) => {
+    if (workflow && workflow.kind !== 'preview' && !kubernetesWritePolicy.read(s).enabled) throw new ArtiumError('FLAG_BLOCKED')
+    if (acquisition) kbAuth('create token', s)
+  }
   return createInventoryAdapter({
-    name: 'kubernetes-axi', executable, index: kbIndex, credentialProfile: kubernetesProfile, timeoutMs: kbInv.requirements.timeoutMs, openPassthroughs: kbOpen, rawApi: { commands: ['native'], writes: true }, authorizeOperation: kbAuth, parse: parseKube,
+    name: 'kubernetes-axi', sendsCallerData: [], argumentDependentCommands: [], executable, index: kbIndex, credentialProfile: kubernetesProfile, timeoutMs: kbInv.requirements.timeoutMs, openPassthroughs: kbOpen, rawApi: { commands: ['native'], writes: true }, authorizeOperation: kbAuth, prepareLimits: kbLimits, parse: parseKube,
     kubernetesContinuation(a, i) { const { invocation, workflow } = parseKube(a, i); if (invocation.help && (invocation.command === 'preview' || invocation.command === 'confirm')) return { command: invocation.command, help: true }; if (workflow && 'key' in workflow) return { command: workflow.kind, help: false, root: workflowRoot, key: workflow.key } },
     classify: (a, i) => classifyCommand(kbClassify, (x, y) => { const c = resolveKubernetesHostedCommand(x); return c ? { command: c, help: ['workspace', 'session'].includes(c) } : parseKube(x, y).invocation }, a, i),
     async prepare({ workflow: selWf, acquisition, passthroughWrite, ...call }, _a, ref) {
       const wf = selWf?.kind; if (ref.tool !== 'kubernetes-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const settings = source.getSettings?.(ref) ?? {}, writable = wf && wf !== 'preview'
-      if (writable && !kubernetesWritePolicy.read(settings).enabled) throw new ArtiumError('FLAG_BLOCKED')
-      if (acquisition) kbAuth('create token', settings); if (wf && !workflowRoot) throw new ArtiumError('TEMP_UNAVAILABLE')
+      kbLimits({ workflow: selWf, acquisition }, settings); if (wf && !workflowRoot) throw new ArtiumError('TEMP_UNAVAILABLE')
       const value = await source.getCredential(ref), profile = kubernetesProfile.prepare('kubernetes-axi', value, undefined, !writable && !passthroughWrite), c = value as { origin: string, auth: string, clientCertificate: string, privateKey: string, tlsServerName?: string }
       return { ...call, executable: process.execPath, args: [executable, ...call.args], ...profile, ...(wf === 'prepare' || wf === 'server-dry-run' ? { nativeReadOnlyPreview: true } : {}), ...(wf ? { kubernetesWorkflowRoot: workflowRoot } : {}),
         ...(wf === 'confirm' && settings.acquireCredential === true ? { protectedResult: { source: 'pipe' as const, operation: 'token-create', flag: '--credential-fd', argumentIndex: 1 } } : {}),

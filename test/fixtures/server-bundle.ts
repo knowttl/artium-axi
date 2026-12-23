@@ -71,7 +71,7 @@ export function serverBundlePath(): string {
       platform: 'node',
       format: 'esm',
       banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' },
-      external: ['argon2', 'better-sqlite3', 'ssh2'],
+      external: ['argon2', 'better-sqlite3'],
     })
     chmodSync(stagedBundle, 0o444)
     try {
