@@ -42,6 +42,15 @@ test.each([
   ['an authorize step called through a non-null assertion', 'server/planted.ts', 'adapter.authorizeOperation!(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
   ['an authorize step destructured', 'server/planted.ts', 'const { authorizeOperation } = adapter\nauthorizeOperation(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
   ['an allow-list read from native settings', 'server/planted.ts', "export const listed = settings.writes['operations'].includes(command)", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an authorize step called through call', 'server/planted.ts', 'adapter.authorizeOperation.call(adapter, command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step applied', 'server/planted.ts', 'adapter.authorizeOperation.apply(adapter, [command, settings])', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step bound', 'server/planted.ts', 'export const check = adapter.authorizeOperation.bind(adapter)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step copied to a name', 'server/planted.ts', 'const check = adapter.authorizeOperation\ncheck(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step copied through a fallback', 'server/planted.ts', 'export const check = adapter.authorizeOperation || (() => undefined)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an authorize step called by a parenthesized key', 'server/planted.ts', "adapter[('authorizeOperation')](command, settings)", 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
+  ['an allow-list read by a key typed as const', 'server/planted.ts', "export const listed = settings.writes['operations' as const]", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['an allow-list destructured by a computed string key', 'server/planted.ts', "const { ['allowWrites']: open } = settings.writes\nexport const on = open", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
+  ['a person role write after a line comment', 'server/planted.ts', "stmt(db, `UPDATE -- tidy\n users SET role_id = ?`)", 'server/planted.ts: writes users.role_id outside the access mutation contract'],
 ])('it fails on %s', (_label, file, source, failure) => {
   const r = tree({ [file]: source })
   expect(r.status).toBe(1)
@@ -57,6 +66,9 @@ test.each([
   ['operations that are not the write allow-list', 'server/planted.ts', 'export const names = catalogue.operations.map(o => o.name)'],
   ['operations destructured from something other than writes', 'server/planted.ts', 'const { operations } = catalogue\nexport const names = operations'],
   ['a check that an adapter has an authorize step, without calling it', 'server/planted.ts', 'export const gated = Boolean(adapter.authorizeOperation)'],
+  ['a variable named like the write switch used as a key', 'server/planted.ts', 'const allowWrites = key\nexport const value = row[allowWrites]'],
+  ['a variable named like the allow-list used as a key', 'server/planted.ts', 'const operations = key\nexport const value = settings.writes[operations]'],
+  ['a guard that an adapter has an authorize step', 'server/planted.ts', 'if (adapter.authorizeOperation && !(adapter.authorizeOperation as unknown)) run()\nexport const gated = adapter.authorizeOperation ? 1 : 0'],
   ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
 ])('it passes on %s', (_label, file, source) => {
   expect(tree({ [file]: source })).toMatchObject({ status: 0 })

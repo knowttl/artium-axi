@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 // Proposal section 6.4: only listed owners may query the access tables and columns, write them, or read the tool's write switch and allow-list.
 // Paths are relative to src/. Each entry is a reviewed line with its reason.
-// Limit: table names built by interpolation or string concatenation are not seen.
+// Limit: table names built by interpolation or string concatenation are not seen, nor allow-list members reached through a computed key.
 
 // "Old model" entries are today's gates and screens that still read the old tables, in shadow and in a paused trial. Phase 4 removes each one.
 const accessReaders: Record<string, string> = {
@@ -54,8 +54,8 @@ const toolLimitReaders: Record<string, string> = {
 const roleTables = ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']
 const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'ssh_grants']
 const word = (w: string) => new RegExp(`\\b${w}\\b`, 'i')
-// The verb, then any comments and a schema such as main., quoted or not, before the table.
-const writeVerb = String.raw`\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s*(?:\/\*[\s\S]*?\*\/\s*)*(?:["\x60\[]?\w+["\x60\]]?\s*\.\s*)?["\x60\[]?`
+// The verb, then any block or line comments and a schema such as main., quoted or not, before the table.
+const writeVerb = String.raw`\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s*(?:(?:\/\*[\s\S]*?\*\/|--[^\n]*(?:\n|$))\s*)*(?:["\x60\[]?\w+["\x60\]]?\s*\.\s*)?["\x60\[]?`
 const writes = (table: string) => new RegExp(`${writeVerb}(?:${table})\\b`, 'i')
 const lockColumn = word('read_only'), lockTables = /\b(?:credentials|ssh_hosts)\b/i
 
@@ -77,13 +77,15 @@ const toolLimitNames = new Set(['toolAllowsWrites', 'toolWriteAllowList'])
 // The write switch and allow-list inside a tool's native_settings, read directly rather than through the wrapper.
 // Parentheses and type assertions do not change what is read.
 const unwrap = (node: ts.Node): ts.Node => ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node) || ts.isTypeAssertionExpression(node) ? unwrap(node.expression) : node
-const keyText = (key: ts.Node | undefined): string | undefined => key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) ? key.text : undefined
+const literalKey = (key: ts.Node): string | undefined => { const node = unwrap(key); return ts.isStringLiteralLike(node) ? node.text : undefined }
+// A binding names its member by an identifier, a string or a computed string. An element access names it only by a string.
+const bindingKey = (key: ts.PropertyName | ts.BindingName): string | undefined => ts.isIdentifier(key) ? key.text : ts.isComputedPropertyName(key) ? literalKey(key.expression) : ts.isStringLiteralLike(key) ? key.text : undefined
 // The member a property access, a string-keyed element access or a destructured binding reads.
 function memberName(target: ts.Node): string | undefined {
   const node = unwrap(target)
   if (ts.isPropertyAccessExpression(node)) return node.name.text
-  if (ts.isElementAccessExpression(node)) return keyText(node.argumentExpression)
-  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) return keyText(node.propertyName ?? node.name)
+  if (ts.isElementAccessExpression(node)) return literalKey(node.argumentExpression)
+  if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) return bindingKey(node.propertyName ?? node.name)
   return undefined
 }
 // What a member is read from: the accessed object, or for a binding the member its pattern is bound to or the value it destructures.
@@ -98,13 +100,20 @@ const allowListRead = (node: ts.Node): boolean => {
   const name = memberName(node)
   return name === 'allowWrites' || (name === 'operations' && ownerName(node) === 'writes')
 }
-// A call of the adapter's authorize step, however the call is written, or a destructured copy of it.
-function authorizeRead(node: ts.Node): boolean {
-  if (!memberRead(node) || memberName(node) !== 'authorizeOperation') return false
-  if (ts.isBindingElement(node)) return true
-  let call = node.parent; while (unwrap(call) !== call) call = call.parent
-  return ts.isCallExpression(call) && unwrap(call.expression) === node
+// Only a check that the adapter has an authorize step may name it: any other use calls, binds or copies it.
+function truthinessOnly(node: ts.Node): boolean {
+  let value = node; while (unwrap(value.parent) !== value.parent) value = value.parent
+  const holder = value.parent
+  if (ts.isPrefixUnaryExpression(holder)) return holder.operator === ts.SyntaxKind.ExclamationToken
+  if (ts.isCallExpression(holder)) return ts.isIdentifier(holder.expression) && holder.expression.text === 'Boolean'
+  if (ts.isIfStatement(holder) || ts.isWhileStatement(holder) || ts.isDoStatement(holder)) return holder.expression === value
+  if (ts.isConditionalExpression(holder)) return holder.condition === value
+  if (!ts.isBinaryExpression(holder)) return false
+  const op = holder.operatorToken.kind
+  // The left of && is the result only when it is falsy. Otherwise a logical operand is the result, so it is safe only where the result is.
+  return op === ts.SyntaxKind.AmpersandAmpersandToken && holder.left === value || (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) && truthinessOnly(holder)
 }
+const authorizeRead = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'authorizeOperation' && (ts.isBindingElement(node) || !truthinessOnly(node))
 const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
 
 export function accessPolicyFailures(root: string): string[] {
