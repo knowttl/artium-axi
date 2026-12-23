@@ -135,7 +135,7 @@ test('Kubernetes: Safety limits lists the session kinds anyone may start, and Ad
   `)
 })
 
-test('Vectra: Restrict commands sits at the top of Safety limits, and turning it off by keyboard previews who gains what, then hides the limits until it is on again', () => {
+test('Vectra: Restrict commands sits at the top of Safety limits, and turning it off by keyboard previews the writes that open, then keeps only the limits that still apply until it is on again', () => {
   browser(`${helpers}
     await page.open(base + '/admin/tools/vectra-axi?tab=limits');
     await hydrated();
@@ -150,8 +150,10 @@ test('Vectra: Restrict commands sits at the top of Safety limits, and turning it
     for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('#confirmation [data-access-checking]'))); i++) await page.wait(100);
     const effect = await page.eval(() => document.querySelector('#confirmation [data-access-effect]').innerText.replace(/\\s+/g, ' ').trim());
     check(effect.length > 0 && !effect.includes('Checking'), 'The preview did not load: ' + effect);
+    check(/\\d+ operations become allowed/.test(effect) && effect.includes('Read/write is held by') && !effect.includes('Nobody'), 'The preview does not name the writes that open: ' + effect);
     await confirmByKeyboard();
-    for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))); i++) await page.wait(100);
+    for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]')))); i++) await page.wait(100);
+    check(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply] form[action$="/write-access"]')) && document.querySelector('[data-limits-still-apply] h2').textContent.trim() === 'Limits that still apply'), 'The write settings that still apply are not shown under their heading');
     const text = await page.eval(() => document.querySelector('main').innerText.replace(/\\s+/g, ' '));
     check(text.includes("Off. Vectra's own permissions decide, and commands that handle credentials stay limited."), 'The off sentence is missing: ' + text);
     check(await page.eval(() => document.querySelector('form[action$="/restrict-commands"] button[role=switch]')?.getAttribute('aria-checked')) === 'false', 'The switch does not show off');
@@ -161,7 +163,7 @@ test('Vectra: Restrict commands sits at the top of Safety limits, and turning it
     await page.wait('#confirmation[open]');
     check(await page.eval(() => document.querySelector('#confirmation h2').textContent.trim()) === 'Turn on Restrict commands for Vectra?', 'The confirmation to turn it on is not the question');
     await confirmByKeyboard();
-    for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]')))); i++) await page.wait(100);
+    for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]'))); i++) await page.wait(100);
     check(await page.eval(() => [...document.querySelectorAll('input[name=operations][checked]')].map(i => i.value).join()) === 'qux.account.note.add', 'The stored operations did not come back');
   `)
 })

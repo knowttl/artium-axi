@@ -317,7 +317,7 @@ export interface SessionListProps { title: string, description: string, items: {
  * The "Restrict commands" switch. `kept` names why a tool keeps its limits whatever the switch says, and then no switch is shown.
  * `waiting` says why the switch has no effect yet: the old access model decides in shadow and in a paused trial.
  */
-export interface RestrictProps { on: boolean, kept: string | null, waiting: 'shadow' | 'paused' | null }
+export interface RestrictProps { on: boolean, kept: string | null, waiting: 'shadow' | 'paused' | null, stillApply: { protectedCommands: string[], keptOperations: string[] } }
 export interface LimitsProps { restrict: RestrictProps | null, writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
 
 function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, api: string, product: string, revision: number, raw: RawApiProps }): RawHtml {
@@ -341,15 +341,29 @@ function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: s
     children: r.waiting ? html`<p class="supporting" data-restrict-waiting="">${restrictWaiting[r.waiting]}</p>` : '' })
 }
 
+const namesList = (title: string, names: readonly string[]) => names.length ? html`<details${names.length <= 8 ? raw(' open') : ''}><summary>${title} (${names.length})</summary><ul class="item-list">${names.map(n => html`<li><code>${n}</code></li>`)}</ul></details>` : ''
+
 export function renderLimits({ csrf, name, api, product, revision, panel: l }: { csrf: string, name: string, api: string, product: string, revision: number, panel: LimitsProps }): RawHtml {
-  // With the switch off and in effect the stored limits are kept but not shown, because they do not apply.
-  const hidden = l.restrict !== null && !l.restrict.on && !l.restrict.kept && !l.restrict.waiting
+  const r = l.restrict, raw_ = l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''
+  // With the switch off and in effect, a stored limit that no longer decides anything is hidden. The ones that still decide something stay, editable as before.
+  if (r && !r.on && !r.kept && !r.waiting) {
+    const { protectedCommands, keptOperations } = r.stillApply, writes = l.writes.capable && (protectedCommands.length > 0 || keptOperations.length > 0)
+    return html`<div class="stack gap-4">
+    ${renderRestrict({ csrf, api, product, revision, restrict: r })}
+    <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
+      <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the operations listed here. ' : keptOperations.length ? 'The operations listed here keep their stored settings, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
+      ${namesList('Commands that handle credentials', protectedCommands)}${namesList('Operations kept as listed', keptOperations)}
+      ${writes ? renderWrites({ csrf, name, api, product, revision, panel: l.writes }) : ''}
+      ${raw_}
+    </section>
+  </div>`
+  }
   return html`<div class="stack gap-4">
-    ${l.restrict ? renderRestrict({ csrf, api, product, revision, restrict: l.restrict }) : ''}
-    ${hidden ? '' : html`<p class="supporting">Limits apply to everyone, whatever their role. A role can never go above them.</p>
+    ${r ? renderRestrict({ csrf, api, product, revision, restrict: r }) : ''}
+    <p class="supporting">Limits apply to everyone, whatever their role. A role can never go above them.</p>
     ${renderWrites({ csrf, name, api, product, revision, panel: l.writes })}
-    ${l.lists ? panel({ title: l.lists.title, description: l.lists.description, children: tbl(l.lists.title, ['Kind', 'Allowed for everyone'], l.lists.items.map(i => html`<tr><th scope="row">${i.label}</th><td data-label="Allowed for everyone">${i.allowed}</td></tr>`)) }) : ''}`}
-    ${l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''}
+    ${l.lists ? panel({ title: l.lists.title, description: l.lists.description, children: tbl(l.lists.title, ['Kind', 'Allowed for everyone'], l.lists.items.map(i => html`<tr><th scope="row">${i.label}</th><td data-label="Allowed for everyone">${i.allowed}</td></tr>`)) }) : ''}
+    ${raw_}
   </div>`
 }
 

@@ -62,6 +62,8 @@ function inventoried(tool: ToolName, command: string): boolean {
 
 const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
 const shodanCatalogue = (policy: string) => userGrantPolicies['shodan-axi']![policy]!.operations.map(o => o.id)
+/** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
+export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)
 /**
  * The tool's settings with every permission the vendor decides opened, and every other setting as stored.
  * Kept as stored: budgets and limits, scopes such as Azure subscriptions, Graph preview, Raw API writes kept in an allow-list (Tenable raw-write),

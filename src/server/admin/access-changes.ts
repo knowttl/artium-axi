@@ -27,7 +27,8 @@ export type AccessChangeKind = typeof accessChangeKinds[number]
 /** Who a change can affect, resolved before and after the write. Archived people are left out unless named by id. */
 export type AccessPeople = 'everyone' | 'nobody' | { readonly ids: readonly string[] } | { readonly role: string } | { readonly rule: string }
 /** `tools` narrows the targets that are compared, for changes that cannot affect other tools. */
-export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[] }
+/** `writes` names what a tool allows for Read/write holders, so the effect lists the writes a save opens or closes where no level changes. */
+export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[]; readonly writes?: (db: Database.Database, tool: ToolName) => string[] }
 export interface AccessChange extends AccessReach { readonly kind: AccessChangeKind }
 
 export type TargetAnswer = Omit<InstanceAccess, 'target' | 'tool' | 'credentialId'> | Omit<SshHostAccess, 'target' | 'hostId'>
@@ -44,7 +45,9 @@ export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string;
  * What a change does to access. `laterInstances` is the per-role "instances added later" level that changed.
  * The fingerprint covers everything except people's and roles' display names. It names a target by tool and name, and a person the change creates by username, because each gets a new id in the save.
  */
-export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; fingerprint: string }
+/** Writes a tool allows for Read/write holders that a save opens or closes, without any instance changing level, and the roles that hold Read/write on it. */
+export interface OperationEffect { tool: ToolName; opened: string[]; closed: string[]; writers: { roles: string[]; people: number } }
+export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; operations: OperationEffect[]; fingerprint: string }
 
 interface PersonState { role: string | null; targets: Map<string, RoleTarget>; later: Map<ToolName, AccessLevel> }
 const noPerson: PersonState = { role: null, targets: new Map(), later: new Map() }
@@ -91,11 +94,11 @@ function personEffect(before: PersonState, after: PersonState): Omit<AccessEffec
   })
   return targets.length || later.length || before.role !== after.role ? { role: { before: before.role, after: after.role }, targets, later } : undefined
 }
-function fingerprintOf(kind: AccessChangeKind, model: AccessModel, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[], created: ReadonlySet<string>): string {
-  const fields = { kind, model, groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => created.has(p.id) ? { created: p.username } : p.id), targets: targets.map(({ targetId: _id, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
+function fingerprintOf(kind: AccessChangeKind, model: AccessModel, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[], operations: OperationEffect[], created: ReadonlySet<string>): string {
+  const fields = { kind, model, operations: operations.map(({ writers: _w, ...o }) => o), groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => created.has(p.id) ? { created: p.username } : p.id), targets: targets.map(({ targetId: _id, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
   return createHash('sha256').update(canonical(fields)).digest('base64url')
 }
-function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessModel, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>, created: ReadonlySet<string>): AccessEffect {
+function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessModel, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>, operations: OperationEffect[], created: ReadonlySet<string>): AccessEffect {
   const byEffect = new Map<string, { effect: Omit<AccessEffectGroup, 'count' | 'people'>; ids: string[] }>()
   for (const [id, effect] of people) { const key = canonical(effect), group = byEffect.get(key); if (group) group.ids.push(id); else byEffect.set(key, { effect, ids: [id] }) }
   const names = new Map((stmt(db, 'SELECT id, username, display_name AS displayName FROM users WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...people.keys()])) as { id: string; username: string; displayName: string }[]).map(u => [u.id, u]))
@@ -104,7 +107,7 @@ function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessMo
     const b = laterBefore.get(key), a = laterAfter.get(key), { role_id: roleId, name: roleName, tool } = (a ?? b)!, before = b?.later_level ?? 'none', after = a?.later_level ?? 'none'
     return before === after ? [] : [{ roleId, roleName, tool, before, after }]
   })
-  return { kind, accessModel: model, peopleAffected: people.size, groups, laterInstances, fingerprint: fingerprintOf(kind, model, groups, laterInstances, created) }
+  return { kind, accessModel: model, peopleAffected: people.size, groups, laterInstances, operations, fingerprint: fingerprintOf(kind, model, groups, laterInstances, operations, created) }
 }
 
 /** Whether a save without a fingerprint is allowed outside `shadow`: never, or only when it changes nothing effectiveAccess reads. */
@@ -115,17 +118,32 @@ const accessInputs = (db: Database.Database) => canonical([
     .map(t => ({ ...t, native_settings: JSON.parse(t.native_settings) as unknown, raw_api_routes: t.raw_api_routes === null ? null : JSON.parse(t.raw_api_routes) as unknown })),
   stmt(db, 'SELECT id, enabled, read_only FROM credentials ORDER BY id').all(), stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all(),
 ])
+const allTools = (db: Database.Database) => (stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: ToolName }[]).map(t => t.name)
+function writersOf(db: Database.Database, tool: ToolName): OperationEffect['writers'] {
+  const roles = `SELECT role_id FROM role_instance_levels WHERE tool = ? AND level = 'write' UNION SELECT role_id FROM role_tool_access WHERE tool = ? AND later_level = 'write'`
+  return {
+    roles: (stmt(db, `SELECT name FROM roles WHERE id IN (${roles}) ORDER BY name`).all(tool, tool) as { name: string }[]).map(r => r.name),
+    people: (stmt(db, `SELECT count(*) AS n FROM users WHERE role_id IN (${roles})`).get(tool, tool) as { n: number }).n,
+  }
+}
+function operationEffects(db: Database.Database, writes: NonNullable<AccessReach['writes']>, before: ReadonlyMap<ToolName, string[]>): OperationEffect[] {
+  return [...before].flatMap(([tool, b]) => {
+    const a = writes(db, tool), opened = a.filter(o => !b.includes(o)), closed = b.filter(o => !a.includes(o))
+    return opened.length || closed.length ? [{ tool, opened, closed, writers: writersOf(db, tool) }] : []
+  })
+}
 interface Measured<T> { value: T; effect: AccessEffect; needsFingerprint: boolean }
 /** Runs the write and works out its effect from effectiveAccess before and after, in the caller's transaction. */
 function measure<T>(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, rule: FingerprintRule, write: () => T): Measured<T> {
   const model = accessModel(db), tools = change.tools && new Set(change.tools), beforeIds = resolvePeople(db, change.people)
   const existed = new Set(userIds(db, 'SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(beforeIds)))
   const before = new Map(beforeIds.map(id => [id, personState(db, id, tools, environment)])), laterBefore = roleLaterLevels(db), inputsBefore = rule === 'always' ? '' : accessInputs(db)
+  const writes = model === 'shadow' ? undefined : change.writes, writesBefore = new Map(writes ? (change.tools ?? allTools(db)).map(t => [t, writes(db, t)]) : [])
   const value = write()
   const effects = new Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>(), afterIds = new Set([...beforeIds, ...resolvePeople(db, change.people)])
   for (const id of afterIds) { const e = personEffect(before.get(id) ?? noPerson, personState(db, id, tools, environment)); if (e) effects.set(id, e) }
-  const effect = effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db), new Set([...afterIds].filter(id => !existed.has(id))))
-  return { value, effect, needsFingerprint: model !== 'shadow' && (rule === 'always' || effect.peopleAffected > 0 || effect.laterInstances.length > 0 || inputsBefore !== accessInputs(db)) }
+  const effect = effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db), writes ? operationEffects(db, writes, writesBefore) : [], new Set([...afterIds].filter(id => !existed.has(id))))
+  return { value, effect, needsFingerprint: model !== 'shadow' && (rule === 'always' || effect.peopleAffected > 0 || effect.laterInstances.length > 0 || effect.operations.length > 0 || inputsBefore !== accessInputs(db)) }
 }
 
 const rollback = Symbol('preview rollback')
@@ -199,7 +217,7 @@ const widens = (before: ReadonlyMap<string, ToolLimits>, after: ReadonlyMap<stri
 /** Whether a change gives anyone something they could not do before, now or on instances added later. Such changes are held while a step of section 7.3 runs. */
 export function givesAccess(effect: AccessEffect): boolean {
   const rank = { none: 0, read: 1, write: 2 } as const
-  if (effect.laterInstances.some(l => rank[l.after] > rank[l.before])) return true
+  if (effect.laterInstances.some(l => rank[l.after] > rank[l.before]) || effect.operations.some(o => o.opened.length > 0)) return true
   return effect.groups.some(g => g.later.some(l => rank[l.after] > rank[l.before]) || g.targets.some(t => { const before = allowedParts(t.before); return [...allowedParts(t.after)].some(p => !before.has(p)) }))
 }
 function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, fingerprint: string | undefined): void {

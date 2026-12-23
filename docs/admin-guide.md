@@ -325,11 +325,14 @@ See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`
 See [credential rotation](runbook.md#roles-credentials-and-health).
 The **Safety limits** tab on a tool page starts with the **Restrict commands** switch.
 **Read only** and **Read/write** on each role are the recommended way to control what agents can run, and the limits below the switch are an optional extra that narrows them.
-With the switch off, the limits are hidden but kept, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
+With the switch off, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
+The tab then shows only the settings that still apply, under **Limits that still apply**, editable as before: the write settings when the tool has commands that handle credentials or operations kept as stored, which it names, and the Raw API settings.
+The limits that no longer decide anything are hidden but kept.
 The Tools list and the tool header then say **Restrict commands off** in place of the write state.
-Turning the switch off or on asks for confirmation, previews whose access changes, and records an `admin-change` audit event.
+Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
+The confirmation previews whose access changes, the writes that become allowed or refused for Read/write holders, and the roles that hold Read/write.
 In shadow and in a paused trial the switch has no effect yet, and the tab says why.
-Kubernetes has no switch, because it keeps its limits.
+Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
 Use the limits on the tab to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.

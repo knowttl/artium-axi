@@ -35,6 +35,7 @@ import { parseRawApiRoutes, rawApiModes, toolReadOnly } from '../policy/policy.j
 import { validateRawApiRoutes } from '../policy/raw-api.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
 import { toolUnrestricted } from '../policy/tool-settings.js'
+import { appliedWrites } from './restrict-commands.js'
 import type { Adapter } from '../adapters/types.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
@@ -211,8 +212,8 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.restrictCommands.input, req.body), current = readTool(tool)
     if (settingsKeptTools[tool]) throw new ArtiumError('INVALID_INPUT', `${tool} keeps its safety limits whatever "Restrict commands" says.`, settingsKeptTools[tool])
     const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.restrictCommands === input.restrict) return save.change(toolReach(tool), [], saved)
-    return save.adminChange(toolReach(tool), `set-tool-restrict-commands-${input.restrict ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET restrict_commands = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.restrict), now, actor, tool); return readTool(tool) }, { tool })
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.restrictCommands === input.restrict) return save.change({ ...toolReach(tool), writes: appliedWrites }, [], saved)
+    return save.adminChange({ ...toolReach(tool), writes: appliedWrites }, `set-tool-restrict-commands-${input.restrict ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET restrict_commands = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.restrict), now, actor, tool); return readTool(tool) }, { tool })
   })
   onAccess(adminToolRoutes.saveOrigin, 'instance-save', async (req, _reply, save) => {
     const actor = authorize(req), input = parse(adminToolRoutes.saveOrigin.input, req.body); if (!isCanonicalHttpsOrigin(input.origin)) throw new ArtiumError('INVALID_INPUT', 'origin must be an HTTPS origin without a path, query, fragment or embedded credentials.')

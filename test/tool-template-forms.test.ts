@@ -19,6 +19,9 @@ import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
+import { toolWriteCatalogues } from '../src/server/policy/policy.js'
+import { protectedCommand } from '../src/server/policy/credential-commands.js'
+import { confirmationEffectHtml, nobodyAffectedText, type AccessEffectShape } from '../src/views/role-access-changes.js'
 
 // The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
 // Expected words and levels come from the proposal and from the roles the test gives, not from the code that renders them.
@@ -76,7 +79,7 @@ async function toolPage(path: string) {
   return { all, table, form, headers: h, tabs: (tabNav ? nodes(tabNav) : []).filter(e => e.tagName === 'a').map(t => [words(t), attribute(t, 'aria-current')]) }
 }
 
-let previewed: { fingerprint: string, peopleAffected: number } | undefined
+let previewed: AccessEffectShape | undefined
 /** The body the page script sends for a form: named controls, checked boxes only, each `data-type` decoded, plus the confirmation token and the preview's fingerprint. */
 async function post(form: Element, h: Record<string, string>, edit: Record<string, string | boolean> = {}) {
   previewed = undefined
@@ -241,6 +244,7 @@ describe('Restrict commands', () => {
     expect(off.statusCode, off.body).toBe(200)
     // Analyst gives Read/write on production, which the stored limits held to read only.
     expect(previewed!.peopleAffected).toBe(1)
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
     expect(restricted()).toEqual({ restrict: 0, settings: stored })
     expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-restrict-commands-%'").all()).toEqual([{ action: 'set-tool-restrict-commands-off', tool: 'hybrid-axi' }])
 
@@ -255,9 +259,49 @@ describe('Restrict commands', () => {
     const back = switchForm(after)!
     expect(attribute(back, 'data-confirm-title')).toBe('Turn on Restrict commands for Hybrid Analysis?')
     expect((await post(back, after.headers)).statusCode).toBe(200)
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [], closed: [...toolWriteCatalogues['hybrid-axi']!].sort(), writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
     expect(restricted()).toEqual({ restrict: 1, settings: stored })
     expect(writeForm(await toolPage('/admin/tools/hybrid-axi?tab=limits'))).toBeDefined()
     expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all)).not.toContain('Restrict commands off')
+  })
+
+  test('with writes partly open, the preview names only the operations that open, says who holds Read/write, and never says nobody changes', async () => {
+    const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), opened = toolWriteCatalogues['hybrid-axi']!.filter(o => o !== 'submitUrl').sort()
+    expect((await post(switchForm(on)!, on.headers)).statusCode).toBe(200)
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened, closed: [], writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
+    const shown = confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0 }, { 'hybrid-axi': 'Hybrid Analysis' })
+    expect(shown).not.toContain(nobodyAffectedText)
+    expect(shown).toContain(`${opened.length} operations become allowed`)
+    expect(shown).toContain('Read/write is held by the roles Analyst, Responder, 1 person.')
+    for (const o of opened) expect(shown).toContain(`<code>${o}</code>`)
+  })
+
+  test('with Raw API on, the Raw API settings stay shown and editable under Limits that still apply, and the limits with no effect are hidden', async () => {
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', restrict_commands = 0 WHERE name = 'hybrid-axi'").run()
+    const p = await toolPage('/admin/tools/hybrid-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+    expect(words(nodes(still).find(e => e.tagName === 'h2')!)).toBe('Limits that still apply')
+    expect(words(still)).toContain('Raw API calls still follow the Raw API settings below.')
+    expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action')?.startsWith('/v1/admin/tools/hybrid-axi/raw-api'))).toBe(true)
+    expect(writeForm(p)).toBeUndefined()
+    expect(words(p.all.find(e => e.tagName === 'main')!)).not.toContain('Limits apply to everyone')
+  })
+
+  test('a tool with commands that handle credentials keeps its write settings editable under Limits that still apply, and lists those commands', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'vectra-axi'").run()
+    const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+    expect(words(still)).toContain('The write settings below still decide the commands that handle credentials')
+    const listed = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials'))!).filter(e => e.tagName === 'code').map(words)
+    expect(listed.length).toBeGreaterThan(0)
+    for (const c of listed) expect(protectedCommand('vectra-axi', c)).toBe(true)
+    expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
+  })
+
+  test('Shodan has no write settings but its grants change, so it gets the switch, and its notifier grants still apply', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'shodan-axi'").run()
+    const p = await toolPage('/admin/tools/shodan-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+    expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/shodan-axi/restrict-commands')).toBe(true)
+    expect(nodes(still).filter(e => e.tagName === 'code').map(words)).toEqual(['writes OP-027', 'writes OP-030'])
+    expect((await toolPage('/admin/tools/ldap-axi?tab=limits')).all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/ldap-axi/restrict-commands')).toBe(false)
   })
 
   test('in shadow and in a paused trial the switch says it has no effect yet and why, and the limits stay shown', async () => {
