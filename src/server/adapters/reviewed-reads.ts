@@ -4,7 +4,7 @@ export const mgReadCommands = new Set([
   'home', 'doctor', 'config path', 'auth status', 'api get', 'security hunting query', ...expand('profile ', [['', ls]]),
   ...expand('mail ', [['attachment', 'list'], ['settings', 'show'], ['rule', ls], ['category', 'list'], ['message', ls], ['folder', ls]]),
   ...expand('entra ', [
-    ['user', ls], ['user authentication-method', 'list'], ['registration', 'list'], ['group', ls], ['group member', 'list'], ['group member-of', 'list'], ['directory-role', ls], ['directory-role-template', ls], ['directory-role member', 'list'], ['directory-role scoped-member', 'list'], ['scoped-role-membership', ls], ['role-assignment', 'list'],
+    ['user', ls], ['user authentication-method', 'list'], ['registration', 'list'], ['group', ls], ['group member', 'list'], ['group member-of', 'list'], ['directory-role', ls], ['directory-role-template', ls], ['directory-role member', 'list'], ['directory-role scoped-member', ls], ['scoped-role-membership', ls], ['role-assignment', 'list'],
     ['pim eligible', 'list'], ['pim active', 'list'], ['pim group-assignment-schedule', ls], ['pim group-assignment-instance', ls], ['pim group-eligibility-schedule', ls], ['pim group-eligibility-instance', ls], ['pim group-eligibility-request', ls],
     ['device', 'list show owners users'], ['administrative-unit', ls], ['administrative-unit member', 'list'], ['organization', ls], ['organization branding', 'show'], ['organization branding-localization', ls], ['domain', ls], ['domain verification-dns-record', ls], ['domain service-configuration-record', ls], ['domain-dns-record', ls],
     ['certificate-auth-pki', lsc], ['certificate-authority', lsc], ['subscription', lsc], ['on-premises-synchronization', ls], ['agreement', ls], ['agreement acceptance', ls], ['agreement-acceptance', ls], ['directory-object', lsc],
@@ -24,4 +24,18 @@ export const mgReadCommands = new Set([
 export const vectraReadCommands = new Set([
   'home', 'doctor', 'auth status', 'profile list', 'config path', 'api get', 'lockdown list',
   ...expand('', [['detection', ls], ['detection event', 'list'], ['detection note', 'list'], ['detection tag', 'list'], ['host', ls], ['host note', 'list'], ['host tag', 'list'], ['account', ls], ['account note', 'list'], ['account tag', 'list'], ['entity', ls], ['entity scoring', 'list'], ['assignment', 'list'], ['threat-feed', ls], ['match enablement', 'show'], ['match ruleset', 'show'], ['match assignment', 'list'], ['setting internal-network', 'show'], ['notification destination', ls], ['proxy', ls], ['assignment outcome', ls], ['user', ls], ['audit', 'list'], ['group', ls], ['group member', 'list'], ['triage rule', ls], ['health', ls], ['health event', 'list']]),
+])
+// Every inventoried command outside the read set above, reviewed as a change. The effect coverage test fails on a command in neither set.
+export const mgWriteCommands = new Set([
+  'login', 'auth login', 'auth logout', 'profile create', 'setup', 'setup hooks', 'api post', 'api put', 'api patch', 'api delete',
+  ...expand('entra ', [['user', 'update revoke-sessions'], ['group member', 'add'], ['risky-user', 'dismiss'], ['conditional-access policy', 'update']]),
+  ...expand('mail ', [['folder', 'create delete'], ['category', 'create'], ['rule', 'create update delete'], ['message', 'tag flag mark move copy trash']]),
+])
+export const vectraWriteCommands = new Set([
+  'setup', 'setup hooks', 'host close', 'account close', 'host key-asset set', 'api post', 'api put', 'api patch', 'api delete',
+  ...expand('', [['detection triage', 'set clear'], ['detection fixed', 'set'], ['detection', 'close open']]),
+  ...['detection', 'host', 'account'].flatMap(e => expand(`${e} `, [['tag', 'set bulk-set bulk-delete'], ['note', 'bulk-add add edit delete']])),
+  ...expand('', [['assignment', 'set resolve'], ['threat-feed', 'create edit delete'], ['threat-feed file', 'set delete'], ['match enablement', 'set'], ['match ruleset', 'upload delete'], ['match assignment', 'set delete']]),
+  ...expand('', [['setting internal-network', 'set'], ['setting syslog', 'set'], ['setting kafka', 'set'], ['notification destination', 'create edit delete'], ['proxy', 'create edit delete'], ['assignment outcome', 'create edit delete']]),
+  ...expand('', [['group', 'create edit delete'], ['group member', 'add remove set'], ['triage rule', 'create edit delete']]),
 ])
