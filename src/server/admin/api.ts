@@ -18,6 +18,7 @@ import { registerKeyVaultAdmin } from './key-vaults.js'
 import { registerRoleRuleAdmin } from './role-rules.js'
 import { registerInvitationAdmin } from './invitations.js'
 import { registerSshAdmin } from './ssh.js'
+import { registerAccessMigrationAdmin } from '../access-migration/routes.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
 import type { ToolName } from '../store/credential-store.js'
 import { rawApiModes } from '../policy/policy.js'
@@ -68,6 +69,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
   registerAdminReaders(app, { listUsers, readUserDetail, listRoles, allRoles, readRole, listRoleMembers })
   registerToolAdmin(shell, db, audit, authorize, tools); registerSshAdmin(shell, db, audit, authorize, tools.sshHosts); registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
   registerRoleRuleAdmin(shell, db, audit, authorize); registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults); registerInvitationAdmin(shell, db, audit, authorize)
+  registerAccessMigrationAdmin(shell, db, authorize, { adapters: tools.adapters, ...(tools.sshHosts ? { sshHosts: tools.sshHosts } : {}) })
 
   const change = <T>(req: FastifyRequest, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void, tool: ToolName | null = null): T => auditAdminChange(audit, authorize, req, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool })
   const bumpRole = (id: string, now: number, actor: string) => stmt(db, 'UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
