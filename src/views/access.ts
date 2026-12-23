@@ -49,7 +49,7 @@ export interface ChangeRoleProps {
   open: boolean, closeHref: string, pageHref: string, personName: string
   roles: { id: string, name: string, detail: string, current: boolean }[], chosen: string | null, current: string | null
   preview: { lines: string[], peopleAffected: number } | null, stale: boolean, error: string | null
-  save: { action: string, csrf: string, revision: number }, ready: { roleId: string | null, roleName: string, fingerprint: string, consequence: string, title: string } | null
+  save: { action: string, csrf: string, revision: number }, ready: { roleId: string | null, roleName: string, fingerprint: string, consequence: string, title: `${string}?` } | null
 }
 export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
   const option = (value: string, name: string, detail: string, current: boolean) => html`<label class="check"><input type="radio" name="role" value="${value}"${attrs({ checked: p.chosen === value || undefined })} /><span><strong>${name}${current ? ' (current)' : ''}</strong><span>${detail}</span></span></label>`

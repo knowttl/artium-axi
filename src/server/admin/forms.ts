@@ -66,4 +66,4 @@ export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): stri
   }
   return Object.hasOwn(help, title) ? help[title]! : ['Use the navigation to return to your account or an administration screen.']
 }
-export const lastChange = (db: Database.Database, item: { updatedBy: string | null, updatedAt: number | null, revision: number }) => ({ actor: item.updatedBy ? (stmt(db, 'SELECT username FROM users WHERE id = ?').get(item.updatedBy) as { username: string } | undefined)?.username ?? item.updatedBy : 'System', at: iso(item.updatedAt), revision: item.revision })
+export const lastChange = (db: Database.Database, item: { updatedBy: string | null, updatedAt: number | null, revision: number }) => ({ actor: item.updatedBy ? (stmt(db, 'SELECT username FROM users WHERE id = ?').get(item.updatedBy) as { username: string } | undefined)?.username ?? item.updatedBy : null, at: iso(item.updatedAt), revision: item.revision })

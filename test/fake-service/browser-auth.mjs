@@ -130,6 +130,12 @@ server.get('/api/v3/user', async request => {
   if (request.headers.authorization !== 'Bearer gho_CANARY-browser-device') throw new Error('Unexpected device token')
   return { login: 'synthetic-machine' }
 })
+server.post('/test/retired-operation', async request => {
+  const { tool, operation } = request.body, settings = JSON.parse(db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool).native_settings)
+  settings.writes = { ...settings.writes, operations: [...settings.writes?.operations ?? [], operation] }
+  db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool)
+  return { saved: true }
+})
 server.post('/test/trust-ca', async () => {
   setDefaultCACertificates([...getCACertificates('default'), readFileSync(join(directory, 'ca.crt'), 'utf8')])
   return { trusted: true }

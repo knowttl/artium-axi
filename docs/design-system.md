@@ -142,7 +142,7 @@ The React root passes that mode to `Frame` or `Auth` for the shared `ThemeSwitch
 React therefore finds the markup it rendered and owns later style changes.
 Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/role.tsx`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx`, `src/views/tool-writes.tsx` and `src/views/tool-access.tsx`) is the eighth.
 The Tools list offers no action of its own: enabling and disabling a tool is on the tool page.
-The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` in an `ActionForm`, which keeps the confirmation text and the button label as the dialog action), the tab links (Astryx link buttons marking the current tab with `aria-current="page"`, so tabs work without JavaScript) and one panel per tab.
+The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` alone in an `ActionForm`, which applies at once after a "Turn on" or "Turn off" confirmation), the tab links (Astryx link buttons marking the current tab with `aria-current="page"`, so tabs work without JavaScript) and one panel per tab.
 The Write permissions, Raw API and Advanced tabs are Astryx views.
 The operation picker in `src/views/tool-writes.tsx` derives filtered rows and selection counts for both server rendering and the interactive view.
 The search and view inputs belong to the `ops-filter` GET form through the `form` attribute, and the operation checkboxes belong to the write permissions form.
@@ -206,7 +206,8 @@ See [Sign-in settings](admin-guide.md#sign-in-settings) for copying and dismissi
 The provider choice stays a native `select` inside an Astryx `Field`, and the lifetime in days is sent as a number.
 The Roles list opens its New role sheet from `?sheet=new-role`, and the earlier `?dialog=new-role` link redirects there.
 The role detail page opens its Rename role sheet from `?sheet=rename-role`.
-Its tool tiles and Raw API switches stay native checkboxes, because Astryx checkboxes emit inline SVG shapes, and its tool grants form sets `trackChanges` on `ActionForm`, so Save tools stays disabled and Discard hidden until a checkbox differs from its saved state.
+Its tool tiles, dedicated write and Raw API checkboxes stay native checkboxes, because Astryx checkboxes emit inline SVG shapes.
+They form one tracked form saved once through its save bar, and each write or Raw API row is a `subrequest` saved through its existing per-tool route.
 `renderPage()` takes an optional heading that replaces the page title in the `h1` and the breadcrumb while the document title and help topic keep the section name.
 The Sign-in & SSO list (`SignIn` in `src/views/sign-in.tsx`, route `/admin/settings/sign-in`) is the tenth page on the seam and the who-matches page (`SignInMatches` in `src/views/sign-in-matches.tsx`, route `/admin/settings/sign-in/:id/matches/:ruleId`) is the eleventh.
 The list shows the sign-in mode, break-glass readiness and pending invitations as three summary cards, then a Providers panel with each provider's kind, issuer, status and a link to its page; it also opens the Add provider sheets from `?add=choose` (a GET chooser), `?add=entra` and `?add=oidc` (the create form on the shared `Sheet` and `ActionForm`, with its tier 2 confirmation).
@@ -227,7 +228,7 @@ Both sheets send `providerId`, `claim`, `value` and `roleId` to the role-rules A
 The Credential tab (`?tab=credential`, `ProviderCredential` in `src/views/provider-credential.tsx`) is an `ActionForm` that patches `/credential` with `expectedRevision` (the saved credential's revision), `expectedProviderRevision` and the shared `CredentialEditor`, under a tier 2 confirmation that names disabling the provider.
 It shows non-secret values (the client ID, tenant, authentication method and thumbprint), a Saved or Needs credential badge and when the credential last changed; a secret field is empty, a blank secret keeps the stored one for the same identity, and a changed tenant, client or authentication method needs a new secret.
 The Access tokens page (`Tokens` in `src/views/tokens.tsx`, route `/admin/tokens`) is the thirteenth page on the seam, with a Settings, an All tokens and a Revoke all panel.
-Settings is an `ActionForm` that patches `/v1/admin/token-settings` under a tier 2 confirmation; its checkbox and two number inputs stay native and uncontrolled, and its `bodyFrom` converts the hours and days to milliseconds before `submitForm` sends them.
+Settings is a tracked form that patches `/v1/admin/token-settings` under a tier 2 confirmation; its checkbox and two number inputs stay native and uncontrolled, and its `bodyFrom` converts the hours and days to milliseconds before `submitForm` sends them.
 All tokens is an Astryx table with a Revoke `ActionForm` on each token that is not revoked (a tier 2 confirmation, `POST /v1/admin/tokens/<id>/revoke`) and Revoke all is one `ActionForm` that posts to `/v1/admin/tokens/revoke-all`; there is no row menu, so nothing can clip.
 The table sits in a `tokens-list` container and gives the Creator column a minimum width in the table layout.
 The rows become stacked cards below the container threshold in [Layout breakpoints](#layout-breakpoints).
@@ -372,6 +373,26 @@ Close, Cancel and Escape dismiss the modal and return focus to the actual in-pag
 For a launcher inside a menu, focus returns to the menu summary.
 `Sheet` wraps `SheetFrame` with an `ActionForm` and uses `FormMessage` to show and focus plain-form errors inside the open dialog.
 
+**Forms and saving.**
+There are two ways to change something.
+A switch applies at once, after one confirmation when the change is risky.
+Everything else is edited in place in a `trackedForm` and saved with its sticky save bar, which appears only when something changed and shows "N unsaved changes", Discard and Save.
+While the save bar shows, the page reserves scroll padding below it, so a focused control is never hidden underneath it (WCAG 2.2, 2.4.11).
+`trackedForm` and `subrequest` reject a switch at type level, because `html` marks any markup containing an `asSwitch` control, and they throw at render time for a switch the types cannot see.
+Save is never enabled when nothing changed, including Save in an edit sheet that sets `trackChanges`.
+Leaving a page with unsaved changes through a link asks "Leave without saving?" with "Keep editing" and "Discard changes", and other navigation uses the browser's own prompt.
+An edit sheet closed with Cancel keeps its draft, so it counts as unsaved changes too.
+Saving one form reloads the page, so when another form on it holds a draft, Save first asks "Discard your other changes?" with the same two choices.
+Client-side checks such as valid JSON run before either question.
+The other drafts are only discarded, and the saved form only leaves without the browser's prompt, once the save succeeds and the page reloads.
+A cancelled confirmation, a cancelled sign-in check or a failed save keeps every draft.
+Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
+A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
+When an earlier part of a save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.
+
+**Tables.**
+The pager is hidden when the whole list fits on one page.
+
 **Destructive placement.**
 Destructive actions live in a danger zone card at the bottom of detail pages, or in an overflow menu, never next to Save.
 
@@ -388,8 +409,8 @@ Administrator-added Check Point event actions appear by exact code under Other o
 API forms choose their tier:
 
 - Tier 1 has an empty or absent `data-confirm`: the change saves without an action confirmation dialog, and `data-success-message` (default "Change saved.") is shown in the toast after the page reloads.
-- Tier 2 sets `data-confirm` to the consequence and `data-confirm-action` to the verb (the button text when absent), which labels its confirm button and, by default, titles the dialog.
-  `data-confirm-title` overrides the dialog title.
+- Tier 2 sets `data-confirm` to the consequence, `data-confirm-title` to the action as a question, such as "Turn off Vectra?", and `data-confirm-action` to the verb that labels the confirm button, such as "Turn off".
+  The `Confirmation` type requires both, and the title must end with a question mark, so the label of the control that opened the dialog never becomes its title or button.
 - Tier 3 also sets `data-confirm-name`: the dialog asks for that name and shows a red confirm button, which stays disabled until that exact name is typed.
 
 `data-success-url` sends the person to another page after success; `{id}` in it is replaced with the created record's id.
