@@ -80,6 +80,23 @@ if (roleEditor) {
   for (const id of ['maya', 'tessa', 'lee']) setPersonRole(db, id, { roleId: 'soc-analyst', ruleId: null })
   db.exec("UPDATE access_settings SET access_model = 'trial'")
 }
+// The role editor closeout journeys (proposal section 8, phase 2) run in the trial on every tool with three instances each, three SSH hosts of which two have a sudo account,
+// and Operations, a role of 500 synthetic people.
+const roleEditorScale = process.env.ARTIUM_BROWSER_FIXTURE === 'role-editor-scale'
+if (roleEditorScale) {
+  const { toolSchema } = await import('../../dist/src/shared/cli-api.js')
+  for (const tool of toolSchema.options.filter(t => t !== 'ssh-axi'))
+    for (const name of ['production', 'lab', 'eu-prod']) store.createInstance(tool, { name, description: `Synthetic ${name}` }, { token: `CANARY-${tool}-${name}` }, 'synthetic-development-user', 1000)
+  db.exec(`UPDATE credentials SET read_only = 0; UPDATE tools SET enabled = 1; UPDATE tools SET raw_api_mode = 'read' WHERE name = 'vectra-axi';
+    UPDATE tools SET native_settings = '{"writes":{"allowWrites":true,"operations":["issue comment"]}}' WHERE name = 'gh-axi';
+    INSERT INTO roles (id, name) VALUES ('operations', 'Operations');
+    INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0), ('ssh-sudo-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
+    INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('bastion-01', '192.0.2.10', 22, '[]', '[]', 1, 0), ('build-02', '192.0.2.11', 22, '[]', '[]', 1, 0), ('jump-03', '192.0.2.12', 22, '[]', '[]', 1, 0);
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic', 'ssh-key', 0), ('bastion-01', 'synthetic-root', 'ssh-sudo-key', 1), ('build-02', 'synthetic', 'ssh-key', 0), ('jump-03', 'synthetic', 'ssh-key', 0), ('jump-03', 'synthetic-root', 'ssh-sudo-key', 1)`)
+  const person = db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change, role_id) VALUES (?, ?, ?, 'CANARY-hash', 0, 'operations')")
+  db.transaction(() => { for (let n = 1; n <= 500; n++) { const id = String(n).padStart(3, '0'); person.run(`member-${id}`, `member-${id}`, `Synthetic Member ${id}`) } })()
+  db.exec("UPDATE access_settings SET access_model = 'trial'")
+}
 // The access migration journey adds a second person, a writable Gitea instance, a per-person Kubernetes session grant for its decision card, and a backup directory outside the data directory.
 const accessMigration = process.env.ARTIUM_BROWSER_FIXTURE === 'access-migration'
 const backupDirectory = accessMigration ? mkdtempSync(join(tmpdir(), 'artium-browser-backups-')) : undefined
@@ -161,7 +178,7 @@ server.post('/test/trust-ca', async () => {
 // Stands for another administrator changing the role's people while a review is open.
 if (roleEditor || accessE2e) server.post('/test/role-member', async request => { setPersonRole(db, request.body.userId, request.body.roleId ? { roleId: request.body.roleId, ruleId: null } : null); return { ok: true } })
 // Each journey sets the role access and the access model it starts from, so it passes on its own.
-if (roleEditor || accessE2e) server.post('/test/role-access', async request => {
+if (roleEditor || accessE2e || roleEditorScale) server.post('/test/role-access', async request => {
   const { roleId, tools = {}, sshHosts = {} } = request.body, byName = (tool, levels) => Object.fromEntries(Object.entries(levels).map(([name, level]) => [store.findInstance(tool, name).id, level]))
   replaceRoleAccess(db, roleId, { tools: Object.fromEntries(Object.entries(tools).map(([tool, t]) => [tool, { laterLevel: 'none', rawApi: false, ...t, instances: byName(tool, t.instances ?? {}) }])), sshHosts }, null, Date.now())
   return { ok: true }

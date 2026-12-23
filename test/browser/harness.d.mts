@@ -3,8 +3,9 @@
  * 'access-migration' adds a second person, a writable Gitea instance, a Kubernetes session grant and a backup directory outside the data directory.
  * 'access' starts it in the trial with Maya Okafor on SOC Analyst and Vectra instances no role gives (proposal section 2.3).
  * 'access-e2e' starts it in the trial with Hybrid Analysis and Tenable instances and Noor Haddad, a local user on Night Shift.
+ * 'role-editor-scale' starts it in the trial with three instances of every tool, three SSH hosts and Operations, a role of 500 synthetic people.
  */
-export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access' | 'access-migration' | 'access-e2e'): {
+export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access' | 'access-migration' | 'access-e2e' | 'role-editor-scale'): {
   browser: (script: string) => string
   browserTarget: (path: string) => Promise<string>
   resize: (width: number, height: number) => string
