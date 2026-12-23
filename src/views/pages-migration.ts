@@ -145,12 +145,16 @@ export function renderNeedsReview(p: NeedsReviewProps): RawHtml {
 }
 
 export interface RestoreLineView { key: string, title: string, detail: string, reduction: string | null, confirmName: string, accept: 'accept' | 'confirm', members: string[] }
-export interface RestoreReviewProps { csrf: string, action: string, open: boolean, mode: 'export' | 'no-export' | null, lines: RestoreLineView[] }
+export interface RestoreReviewProps { csrf: string, action: string, closeAction: string, open: boolean, mode: 'export' | 'no-export' | null, lines: RestoreLineView[] }
 
 export function renderRestoreReview(p: RestoreReviewProps): RawHtml {
   if (!p.open) return emptyCard({ title: 'No restore review is open', description: 'After a backup is restored, this page lists what the restore gives beyond the export of the replaced store. Everyone is let in again.', actions: btn({ href: '/admin', label: 'Open the overview', variant: 'secondary' }) })
+  if (!p.lines.length) return html`<div class="stack gap-4">
+    ${banner({ status: 'warning', role: 'status', title: 'Nothing is left to resolve. Only administrators are let in until you close the review.', description: 'The restore gives nothing beyond the replaced store. Closing the review lets everyone in again.' })}
+    ${actionForm({ action: p.closeAction, method: 'POST', csrf: p.csrf, successMessage: 'Restore review closed.', successUrl: '/admin/access-restore', confirmation: { title: 'Close the restore review?', action: 'Close the review', consequence: 'Everyone is let in again. This changes no access.' }, children: btn({ type: 'submit', label: 'Close the review', variant: 'primary' }) })}
+  </div>`
   return html`<div class="stack gap-4">
-    ${banner({ status: 'warning', role: 'status', title: `${plural(p.lines.length, 'line')} left. Only administrators are let in.`, description: p.mode === 'export' ? 'Each line is something the restore gives beyond the export of the replaced store. Apply the offered reduction, or accept it by typing its name. Everyone is let in again when the list is empty.' : 'The replaced store could not be read, so every open invitation was revoked. Confirm the people on each role by typing its name.' })}
+    ${banner({ status: 'warning', role: 'status', title: `${plural(p.lines.length, 'line')} left. Only administrators are let in.`, description: p.mode === 'export' ? 'Each line is something the restore gives beyond the export of the replaced store. Apply the offered reduction, or accept it by typing its name. Everyone is let in again when the last line is resolved.' : 'The replaced store could not be read, so every open invitation was revoked. Confirm the people on each role by typing its name.' })}
     ${tbl('Restore review', ['What the restore gives', { label: 'Resolve', cls: 'end' }], p.lines.map((l, i) => html`<tr><td data-label="What the restore gives"><div class="stack gap-0"><strong>${l.title}</strong><span class="supporting">${l.detail}</span>${l.members.length ? html`<span class="supporting">People: ${names(l.members)}</span>` : ''}</div></td>
       <td data-label="Resolve" class="end"><div class="stack gap-2">
         ${l.reduction ? actionForm({ action: p.action, method: 'POST', csrf: p.csrf, successMessage: 'Reduction applied.', confirmation: { title: `${l.reduction}?`, action: l.reduction, consequence: `${l.title}. ${l.detail} This only takes access away.` }, children: html`${hid('line', l.key)}${hid('action', 'reduce')}${btn({ type: 'submit', label: l.reduction, variant: 'secondary', size: 'sm' })}` }) : ''}

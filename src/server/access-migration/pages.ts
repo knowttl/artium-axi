@@ -87,6 +87,7 @@ const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) =>
     case 'target-on': return { title: `${l.subject} is on`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was off in the replaced store.`, reduction: `Turn off ${l.subject}`, accept: 'accept' }
     case 'target-unlocked': return { title: `${l.subject} is unlocked`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was locked read only in the replaced store.`, reduction: `Lock ${l.subject} read only`, accept: 'accept' }
     case 'person-enabled': return { title: `${l.subject} is enabled`, detail: 'This person was disabled or archived in the replaced store.', reduction: `Disable ${l.subject}`, accept: 'accept' }
+    case 'administrator': return { title: `${l.subject} is an administrator`, detail: 'This person was not an administrator in the replaced store.', reduction: `Remove administrator from ${l.subject}`, accept: 'accept' }
     case 'invitation-open': return { title: `Invitation ${l.subject} is open`, detail: 'This invitation was claimed or revoked in the replaced store.', reduction: 'Revoke the invitation', accept: 'accept' }
     case 'access': return { title: `${l.subject} has ${callWords[l.call as ReportRow['call']]?.(l.detail ?? '') ?? l.call} on ${where}`, detail: 'The replaced store did not give this.', reduction: `Remove ${l.subject}'s role`, accept: 'accept' }
     case 'role-members': return { title: `People on ${l.subject}`, detail: 'Confirm that these people should keep this role.', reduction: null, accept: 'confirm' }
@@ -118,7 +119,7 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
         ssoNotice: report.ruleOrder.length > 0, decisionAction: adminAccessMigrationRoutes.decision.path, cards: report.cards.map(c => cardOf(c, username)), losses,
         generated: { roles: generated.length, people: new Set(generated.flatMap(g => g.people)).size },
       }
-      const problem = backupDirectoryProblem(settings.backupDirectory, deps.databaseFile)
+      const problem = backupDirectoryProblem(settings.backupDirectory, deps.databaseFile, { probe: false })
       props.start = { sheetHref: `${migrationPath}?sheet=start-trial`, allowed: preview.allowed, blockers: preview.blockers.map(b => b.message), backup: { directory: settings.backupDirectory ?? '', problem: settings.backupDirectory === null ? null : problem, revision: settings.revision, action: adminAccessMigrationRoutes.backupDirectory.path } }
       if (move === 'trial') props.sheet = moveSheet(move, preview)
     } else if (model === 'trial') props.controls = { goBackHref: `${migrationPath}?sheet=go-back`, finishHref: `${migrationPath}?sheet=finish` }
@@ -166,7 +167,7 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
     const current = readBrowserSession(req), review = restoreReview(db, deps)
     const targetName = (tool: ToolName, id: string) => tool === 'ssh-axi' ? id : (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id
     return renderPage(reply, 'Restore review', 'accessRestore', {
-      csrf: reply.generateCsrf(), action: adminAccessRestoreRoutes.resolve.path, open: !!review?.lines.length, mode: review?.mode ?? null,
+      csrf: reply.generateCsrf(), action: adminAccessRestoreRoutes.resolve.path, closeAction: adminAccessRestoreRoutes.close.path, open: review !== null, mode: review?.mode ?? null,
       lines: (review?.lines ?? []).map(l => ({ key: l.key, confirmName: l.confirmName, members: l.members ?? [], ...restoreText(l, targetName) })),
     }, current, 'What a restored backup gives beyond the store it replaced. Only administrators are let in until the list is empty.')
   })

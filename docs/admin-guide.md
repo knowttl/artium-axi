@@ -483,6 +483,7 @@ During the trial a bar on every admin page states the mode and links back to thi
 Go back, Resume and Finish each open a sheet with the server's preview, listing who loses or gets back access, and the confirmation sends that preview's fingerprint.
 `/admin/access-migration/needs-review` lists generated roles with the roles they were built from and their people until the people are moved to an existing role, which is offered once the trial runs.
 `/admin/access-restore` lists what a restored backup gives beyond the export, and each line is reduced or accepted by its typed name.
+Resolving the last line closes the review, and a review that starts empty stays open until an administrator closes it there.
 SSO role mapping is deferred in the new model, so where an SSO rule gives a role the page shows the not-supported notice instead of rule-order cards.
 
 ### Check a call

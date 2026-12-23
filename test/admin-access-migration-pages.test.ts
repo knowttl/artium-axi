@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, oldRecords } from './fixtures/access-migration.js'
 import { trialKey, trialStore, type TrialStore } from './fixtures/access-trial.js'
 import { writeOldModelCopy } from '../src/server/access-migration/copy.js'
-import { openRestoreReview } from '../src/server/access-migration/restore-review.js'
+import { buildAccessExport, openRestoreReview } from '../src/server/access-migration/restore-review.js'
 import { previewPath } from '../src/server/admin/access-changes.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
@@ -194,5 +194,26 @@ describe('the restore review', () => {
     const resolved = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line: attr(nodes(rows[0]!).find(e => attr(e, 'name') === 'line')!, 'value'), action: 'confirm', confirmName: 'r1' })
     expect(resolved.statusCode, resolved.body).toBe(200)
     expect((await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr').slice(1)).toHaveLength(1)
+  })
+
+  test('a review that starts empty stays open on view until an administrator closes it', async () => {
+    const t = await migrationApp(); openRestoreReview(t.db, buildAccessExport(t.db, { adapters, sshHosts: new SshHosts(t.db, trialKey), environment: {} }))
+    for (let i = 0; i < 2; i++) expect((await t.view('/admin/access-restore')).form('/v1/admin/access-restore/review/close')).toHaveLength(1)
+    expect((await t.call('GET', '/v1/admin/access-restore/review')).json()).toMatchObject({ open: true, lines: [] })
+    expect((await t.call('POST', '/v1/admin/access-restore/review/close', {})).statusCode).toBe(200)
+    expect(words((await t.view('/admin/access-restore')).main)).toContain('No restore review is open')
+  })
+
+  test('a new administrator is offered the demotion, and reducing the last line closes the review', async () => {
+    const t = await migrationApp(); openRestoreReview(t.db, buildAccessExport(t.db, { adapters, sshHosts: new SshHosts(t.db, trialKey), environment: {} }))
+    t.db.prepare("UPDATE users SET administrator = 1 WHERE id = 'p1'").run()
+    const row = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr' && words(e).includes('p1 is an administrator'))
+    expect(row).toHaveLength(1)
+    const reduce = nodes(row[0]!).find(e => e.tagName === 'form' && nodes(e).some(i => attr(i, 'name') === 'action' && attr(i, 'value') === 'reduce'))!
+    expect(words(reduce)).toContain('Remove administrator from p1')
+    const line = attr(nodes(reduce).find(e => attr(e, 'name') === 'line')!, 'value')
+    expect((await t.call('POST', '/v1/admin/access-restore/review/resolve', { line, action: 'reduce' })).statusCode).toBe(200)
+    expect(t.db.prepare("SELECT administrator FROM users WHERE id = 'p1'").get()).toEqual({ administrator: 0 })
+    expect(words((await t.view('/admin/access-restore')).main)).toContain('No restore review is open')
   })
 })
