@@ -261,11 +261,14 @@ export function buildAccessMigrationReport(db: Database.Database, deps: AccessMi
   }
 }
 
-/** The generated roles with the roles they were built from, their people and the invitations that point at them. They stay on Needs review until none has people. */
+/**
+ * The generated roles with the roles they were built from, their active people and the open invitations that point at them. They stay on Needs review until none has either.
+ * An archived person cannot gain a role, so cannot be moved off one, and is left out. A role held only by archived people counts as resolved.
+ */
 export function readGeneratedRoles(db: Database.Database): AccessMigrationReport['generatedRoles'] {
   const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id)
   return (stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[])
-    .map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids('SELECT id FROM users WHERE role_id = ? ORDER BY id', g.id), invitations: ids('SELECT id FROM invitations WHERE role_id = ? ORDER BY id', g.id) }))
+    .map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids('SELECT id FROM users WHERE role_id = ? AND archived_at IS NULL ORDER BY id', g.id), invitations: ids('SELECT id FROM invitations WHERE role_id = ? AND claimed_at IS NULL AND revoked_at IS NULL ORDER BY id', g.id) }))
 }
 
 /** One person's answer that differs between the old code on the old model's copy and the role model, now. */

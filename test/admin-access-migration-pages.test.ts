@@ -16,7 +16,7 @@ import { createBrowserSession } from '../src/server/auth/sessions.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore } from '../src/server/store/db.js'
-import { readRoleAccess, replaceRoleAccess } from '../src/server/store/role-access.js'
+import { readRoleAccess, replaceRoleAccess, setPersonRole } from '../src/server/store/role-access.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { adminAccessMigrationRoutes as routes } from '../src/shared/api.js'
 
@@ -191,6 +191,10 @@ describe('Needs review', () => {
 
     await t.ready(); await t.move('trial', (await t.preview('trial')).fingerprint)
     const roleId = (t.db.prepare("SELECT g.role_id FROM access_migration_generated_roles g JOIN users u ON u.role_id = g.role_id WHERE u.id = 'p3'").get() as { role_id: string }).role_id
+    // An archived person on the same generated role is neither shown nor moved, because an archived person cannot gain a role.
+    setPersonRole(t.db, 'p1', { roleId, ruleId: null }); t.db.prepare("UPDATE users SET disabled = 1, archived_at = 1 WHERE id = 'p1'").run()
+    const listed = (await t.view('/admin/access-migration/needs-review')).within.filter(e => e.tagName === 'section' && words(e).includes('Built from r1, r2.'))
+    expect(words(listed[0]!)).not.toContain('p1')
     const sheet = await t.view(`/admin/access-migration/needs-review?sheet=move&role=${roleId}&to=r1`), form = sheet.form('/v1/admin/roles/r1/members')[0]!
     expect(words(nodes(form).find(e => attr(e, 'aria-label') === 'What changes')!)).toContain('p3')
     const add = nodes(form).find(e => attr(e, 'name') === 'add')!
@@ -201,6 +205,14 @@ describe('Needs review', () => {
     expect(after.within.filter(e => e.tagName === 'section' && words(e).includes('Built from r1, r2.'))).toEqual([])
     expect(words(after.main)).not.toContain('Nothing needs review')
   })
+})
+
+test('a generated role held only by archived people leaves Needs review', async () => {
+  const t = await migrationApp()
+  const builtFromR2 = async () => (await t.view('/admin/access-migration/needs-review')).within.filter(e => e.tagName === 'section' && words(e).includes('Built from r2.'))
+  expect(words((await builtFromR2())[0]!)).toContain('p2')
+  t.db.prepare("UPDATE users SET disabled = 1, archived_at = 1 WHERE id = 'p2'").run()
+  expect(await builtFromR2()).toEqual([])
 })
 
 describe('the restore review', () => {
