@@ -25,6 +25,7 @@ import { seedToolUser } from './fixtures/tokens.js'
 type Element = DefaultTreeAdapterMap['element']
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 8).toString('base64') })
 const admin = 'synthetic-development-user', maya = 'synthetic-maya', password = 'CANARY-local-password'
+const environment: NodeJS.ProcessEnv = {}
 let directory: string, db: ReturnType<typeof openStore>, store: ReturnType<typeof createCredentialStore>, app: ReturnType<typeof createAppShell>['app'], bearer: Record<string, string>, reset: () => void
 let ids: Record<'lab' | 'production' | 'restricted', string>
 
@@ -47,7 +48,7 @@ beforeAll(async () => {
   keepShadowRebuildCurrent(db)
   const sshHosts = new SshHosts(db, key)
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))],
-    credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
+    credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment, sshHosts }).app
   await app.ready()
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
   const authorization = `Bearer ${login.json().accessToken as string}`
@@ -58,7 +59,7 @@ beforeEach(() => {
   reset()
   replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'read' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
   replaceRoleAccess(db, 'responder', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
-  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial')
+  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial'); delete environment.SSH_AXI_READ_ONLY
 })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
@@ -369,5 +370,36 @@ describe('a host with only a sudo account', () => {
     const { person, account: own } = await sshRows()
     expect(person!.slice(2)).toEqual(['Commands blocked', 'Not offered', 'Analyst gives read/write, but this host is locked for everyone. Connections can still open and no command runs.'])
     expect(own![2]).toBe('Commands blocked Host locked for everyone. Commands are blocked.')
+  })
+})
+
+describe('a host with only a sudo account that the person is not given', () => {
+  // Proposal sections 2.2 and 6.2: a host the person cannot reach is never named to them, and Check a call answers it as the real call does, not found, whatever limit applies.
+  const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'secret-sudo-host'") }
+  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => Object.keys(blocks).map(b => [m, b] as const))
+  test.each(cases)('in %s with %s nothing about it shows on either page or in Check a call', async (m, block) => {
+    db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('secret-sudo-host', '192.0.2.20', 22, '[]', '[]', 1, 0);
+      INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('secret-sudo-host', 'root', 'root-key', 1);
+      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
+    blocks[block](); setModel(m)
+    const c = await check({ target: 'ssh-axi:secret-sudo-host', call: 'sudo-command' })
+    expect(c.answer).toContain('What decided: The role gives no access here')
+    expect(c.sentence).toBe('Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The endpoint does not exist. Use a supported API endpoint and tool name.')
+    expect((await personPage('?denied=1')).table('effective-access-title')!.find(r => r[1] === 'secret-sudo-host')!.slice(2, 3)).toEqual(['No access'])
+    expect((await account()).body).not.toContain('secret-sudo-host')
+  })
+})
+
+describe('the CLI line for a host with only a sudo account whose commands are blocked', () => {
+  // Proposal section 2.2: the Account page gives the exact flag, and such a host is reached only with --sudo.
+  const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'build-host'") }
+  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => Object.keys(blocks).map(b => [m, b] as const))
+  test.each(cases)('in %s with %s still names --sudo', async (m, block) => {
+    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0;
+      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
+    blocks[block](); setModel(m)
+    const row = (await account()).table('your-access-title')!.find(r => r[0] === 'SH SSH')!
+    expect(row[2]).toMatch(/^Commands blocked/)
+    expect(row[4]).toBe('artium-axi ssh-axi exec build-host --sudo --command <text> --confirm')
   })
 })

@@ -40,7 +40,7 @@ export function roleModelUsable(access: Omit<InstanceAccess, 'target' | 'tool' |
     const via = ordinary.connect.decidedBy === 'no-ordinary-account' && access.roleSudo ? sudo : ordinary
     const blocked = !command ? (via.connect.allowed ? via.command.decidedBy : via.connect.decidedBy) : null
     return { level: command || connect ? 'write' : 'none', decidedBy: blocked ?? 'role', reason: null, rawApi: null, sudo: sudo.command.allowed, connect, openWritesOnly: false,
-      sudoOnly: !ordinary.command.allowed && sudo.command.allowed, noSudoAccount: ordinary.command.allowed && !sudo.command.allowed && sudo.command.decidedBy === 'no-sudo-account' }
+      sudoOnly: !ordinary.connect.allowed && sudo.connect.allowed, noSudoAccount: ordinary.command.allowed && !sudo.command.allowed && sudo.command.decidedBy === 'no-sudo-account' }
   }
   return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, sudoOnly: false, noSudoAccount: false, connect: access.level !== 'none', openWritesOnly: access.level === 'write' && !access.namedChanges }
 }
@@ -55,7 +55,7 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
     if (!stmt(ctx.db, 'SELECT 1 FROM ssh_bindings WHERE host_id = ? AND sudo = 0').get(targetId)) {
       // A host with no ordinary account is used only with sudo. A lock or SSH_AXI_READ_ONLY blocks its commands while sudo connections still open.
       const withSudo = sudo!.answer !== 'denied', limited = !withSudo && (sudo!.decidedBy === 'instance-lock' || sudo!.decidedBy === 'tool-limit')
-      return { usable: { level: withSudo || limited ? 'write' : 'none', ...(withSudo ? { decidedBy: 'role', reason: null } : deniedBy(sudo!)!), rawApi: null, sudo: withSudo, connect: withSudo || limited, openWritesOnly: false, sudoOnly: withSudo, noSudoAccount: false } }
+      return { usable: { level: withSudo || limited ? 'write' : 'none', ...(withSudo ? { decidedBy: 'role', reason: null } : deniedBy(sudo!)!), rawApi: null, sudo: withSudo, connect: withSudo || limited, openWritesOnly: false, sudoOnly: withSudo || limited, noSudoAccount: false } }
     }
     const usable = connect!.answer !== 'denied' || list!.answer !== 'denied', ordinary = command!.answer !== 'denied', withSudo = sudo!.answer !== 'denied'
     const blocked = !ordinary && !withSudo ? deniedBy(command!)! : null
