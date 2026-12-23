@@ -73,7 +73,7 @@ function instanceLines(t: EffectTarget, subject: string): EffectLine[] {
   if (!level && to === 'write' && from === 'write' && !!a?.namedChanges !== !!b?.namedChanges)
     lines.push(a?.namedChanges ? { kind: 'gain', text: `gain named changes on ${subject}`, write: true } : { kind: 'lose', text: `lose named changes on ${subject}, only open writes still run`, write: false })
   const rawFrom = b?.rawApi?.level ?? 'none', rawTo = a?.rawApi?.level ?? 'none'
-  if (rank(rawTo) > rank(rawFrom)) lines.push({ kind: 'gain', text: `gain raw API ${rawTo === 'write' ? 'reads and changes' : 'reads'} on ${subject}`, write: rawTo === 'write' })
+  if (rank(rawTo) > rank(rawFrom)) lines.push({ kind: 'gain', text: `gain raw API ${rawTo === 'write' ? rawFrom === 'read' ? 'changes' : 'reads and changes' : 'reads'} on ${subject}`, write: rawTo === 'write' })
   if (rank(rawTo) < rank(rawFrom)) lines.push({ kind: 'lose', text: rawTo === 'none' ? `lose raw API calls on ${subject}` : `lose raw API changes on ${subject}`, write: false })
   if (lines.length) return lines
   if (a && (a.roleLevel ?? 'none') !== (b?.roleLevel ?? 'none') && a.decidedBy && a.decidedBy !== 'role')

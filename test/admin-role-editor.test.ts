@@ -279,6 +279,11 @@ describe('the change and effect wording', () => {
     ], later: [] }, { 'falcon-axi': 'Falcon' })
     expect(lines.map(l => [l.kind, l.text, l.write])).toEqual([['gain', 'gain read/write on Falcon hunt, only open writes run', true], ['gain', 'gain raw API reads and changes on Falcon hunt', true]])
   })
+  test('says only changes are gained when raw API reads were already allowed', () => {
+    const at = (rawApi: 'read' | 'write') => ({ level: 'write' as const, roleLevel: 'write' as const, decidedBy: 'role', namedChanges: true, rawApi: { level: rawApi } })
+    expect(effectLines({ targets: [{ tool: 'falcon-axi', targetName: 'hunt', before: at('read'), after: at('write') }], later: [] }, { 'falcon-axi': 'Falcon' }).map(l => [l.kind, l.text, l.write]))
+      .toEqual([['gain', 'gain raw API changes on Falcon hunt', true]])
+  })
   test('names the limit on an SSH host from its command answer, and says what changes on instances added later', () => {
     const host = (allowed: boolean, decidedBy: string) => ({ ordinary: { list: { allowed: true, decidedBy: 'role' }, command: { allowed, decidedBy } }, sudo: { command: { allowed: false, decidedBy: 'role' } } })
     expect(effectLines({ targets: [{ tool: 'ssh-axi', targetName: 'bastion-01', before: host(true, 'role'), after: host(false, 'instance-lock') }], later: [] }, names.tools).map(l => l.text))

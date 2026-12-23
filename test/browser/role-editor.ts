@@ -75,7 +75,7 @@ test('a change to the role’s people after the preview reopens the review with 
     await page.click('[data-review]');
     await page.wait('#sheet-review[open] [data-review-save]:enabled');
     check((await page.eval(() => document.querySelector('[data-review-content]').innerText)).includes('3 people affected'), 'The first preview does not count three people');
-    await page.eval(() => fetch('/test/role-member', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId: 'noor', roleId: 'soc-analyst' }) }));
+    await member('noor', 'soc-analyst');
     await page.click('[data-review-save]');
     await page.wait('#sheet-review [data-review-content] [role=alert]');
     const stale = await page.eval(() => [document.querySelector('#sheet-review').open, document.activeElement.matches('[role=alert]'), document.querySelector('[data-review-content]').innerText]);
@@ -181,6 +181,9 @@ test('Add people shows what each chosen person gains, asks again when that chang
     await page.wait('a[data-sheet-trigger], a[href*="sheet=add-people"]');
     await page.eval(() => [...document.querySelectorAll('a, button')].find(b => b.textContent.trim() === 'Add people').click());
     await page.wait('#sheet-add-people[open] [data-candidate] input:enabled');
+    await page.fill('[data-candidate-filter]', 'nobody-by-this-name');
+    const empty = await page.eval(() => [...document.querySelectorAll('#sheet-add-people [data-candidates-empty]')].map(e => [e.hidden, e.textContent]));
+    check(JSON.stringify(empty) === JSON.stringify([[false, 'Nobody listed matches. Press Enter to search everyone.']]), 'A filter matching nobody listed shows: ' + JSON.stringify(empty));
     await page.fill('[data-candidate-filter]', 'may');
     const visible = () => page.eval(() => [...document.querySelectorAll('[data-candidate]')].filter(c => !c.hidden).map(c => c.dataset.candidate).join(','));
     check(await visible() === 'maya', 'Search shows ' + await visible());
@@ -193,8 +196,7 @@ test('Add people shows what each chosen person gains, asks again when that chang
     await page.wait('[data-add-submit]:not([aria-disabled])');
     await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { lab: 'write' } } } });
     await page.click('[data-add-submit]');
-    await page.wait('[data-candidate=maya] [data-candidate-effect] li.effect-gain');
-    await page.wait(300);
+    await page.wait('#sheet-add-people [data-sheet-message]:not(:empty)');
     const stale = await page.eval(() => [document.querySelector('#sheet-add-people [data-sheet-message]').textContent, document.querySelector('[data-candidate=maya]').innerText]);
     check(stale[0].includes('changed since the preview') && stale[1].includes('read/write on GitHub lab'), 'The stale add: ' + JSON.stringify(stale));
     await page.click('[data-add-submit]');
