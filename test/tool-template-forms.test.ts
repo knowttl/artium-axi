@@ -126,6 +126,14 @@ describe('an ordinary tool', () => {
     expect(await counts()).toEqual([['lab', '1'], ['production', '1'], ['restricted', '1']])
   })
 
+  test('Disable, Enable and Delete in the More menu ask their question once, in the title, and the consequence only says what happens', async () => {
+    db.exec(`UPDATE credentials SET enabled = 0 WHERE id = '${ids.lab}'`)
+    const p = await toolPage('/admin/tools/hybrid-axi')
+    const asked = ['Disable', 'Enable', 'Delete…'].flatMap(b => p.all.filter(e => e.tagName === 'form' && nodes(e).some(n => n.tagName === 'button' && words(n) === b)).map(f => [attribute(f, 'data-confirm-title'), attribute(f, 'data-confirm')]))
+    expect(asked.map(([title]) => title)).toEqual(['Disable production?', 'Disable restricted?', 'Enable lab?', 'Delete lab?', 'Delete production?', 'Delete restricted?'])
+    expect(asked.filter(([title, consequence]) => consequence!.includes(title!))).toEqual([])
+  })
+
   test('Lock read only in the More menu asks a question, previews the change and locks the instance, and the Access grid then shows read only with why', async () => {
     const p = await toolPage('/admin/tools/hybrid-axi')
     const lock = p.form(`/v1/admin/tools/hybrid-axi/instances/production`, 'Lock read only')!
@@ -170,6 +178,14 @@ describe('an ordinary tool', () => {
     expect(attribute(nodes(target).find(o => o.tagName === 'option' && attribute(o, 'selected') !== undefined)!, 'value')).toBe(`hybrid-axi:${ids.production}`)
     for (const bad of [{ checkPerson: 'synthetic-nobody', check: `hybrid-axi:${ids.lab}` }, { checkPerson: maya, check: `falcon-axi:${ids.lab}` }])
       expect((await app.inject({ url: `/admin/tools/hybrid-axi?${new URLSearchParams(bad)}`, headers: p.headers })).statusCode).toBe(400)
+  })
+
+  test('Check a call from the SSH Access grid opens the person with the host chosen and Run a command as the kind of call', async () => {
+    const h = headers(), check = 'ssh-axi:build-host'
+    const opened = await app.inject({ url: `/admin/tools/ssh-axi?${new URLSearchParams({ tab: 'access', checkPerson: maya, check })}`, headers: h })
+    const person = nodes(parse((await app.inject({ url: opened.headers.location as string, headers: h })).body))
+    const chosen = (name: string) => attribute(nodes(person.find(e => e.tagName === 'select' && attribute(e, 'name') === name)!).find(o => o.tagName === 'option' && attribute(o, 'selected') !== undefined)!, 'value')
+    expect([chosen('target'), chosen('call')]).toEqual([check, 'command'])
   })
 
   test('the Add instance sheet names the roles that get the new instance and at what level before saving', async () => {
@@ -240,6 +256,14 @@ describe('SSH, on the same template', () => {
     expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all, 'hybrid-axi')).toContain('1 operation on')
     const tools = (await toolPage('/admin/tools')).table('Tools')!
     expect(tools.find(r => r[0]!.includes('ssh-axi'))![4]).toBe('Changes allowed')
+  })
+
+  test('in shadow the SSH Access tab lists the roles that give SSH without an Instances button, since hosts are given per person', async () => {
+    db.exec("INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'ssh-axi', 1), ('analyst', 'hybrid-axi', 1)"); setModel('shadow')
+    const instanceButtons = async (tool: string) => { const p = await toolPage(`/admin/tools/${tool}?tab=access`); return [p.all.filter(e => e.tagName === 'a' && words(e) === 'Instances').length, p.all.filter(e => attribute(e, 'id')?.startsWith('sheet-instances-')).length] }
+    expect(await instanceButtons('ssh-axi')).toEqual([0, 0])
+    expect((await instanceButtons('hybrid-axi')).every(n => n > 0)).toBe(true)
+    expect(words((await toolPage('/admin/tools/ssh-axi?tab=access')).all.find(e => e.tagName === 'li' && words(e).startsWith('Analyst'))!)).toMatch(/^Analyst \d+ (person|people)$/)
   })
 
   test('the old SSH hosts address opens the SSH tool page', async () => {

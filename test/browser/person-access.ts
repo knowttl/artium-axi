@@ -87,7 +87,7 @@ test('Check a call answers each kind with what decided, and names the Safety lim
     check(sentence === 'Maya Okafor, Vectra eu-prod, a change: Denied. Your role gives Read only on this instance. Ask an administrator for Read/write on this instance through your role.', 'Wrong sentence: ' + sentence);
     ${ask('production', 'change')}
     check(answer.includes('Allowed for listed actions'), 'A change on Read/write was not allowed for the listed actions: ' + answer);
-    check(await page.eval(() => document.querySelector('#check-answer a[href="/admin/tools/vectra-axi?tab=writes"]') !== null), 'No link to the Safety limits');
+    check(await page.eval(() => document.querySelector('#check-answer a[href="/admin/tools/vectra-axi?tab=limits"]') !== null), 'No link to the Safety limits');
     ${ask('restricted', 'read')}
     check(answer.includes('Denied') && answer.includes('The role gives no access here'), 'A read on an instance no role gives was not denied: ' + answer);
   `)
