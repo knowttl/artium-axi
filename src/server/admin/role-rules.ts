@@ -29,7 +29,7 @@ export function registerRoleRuleAdmin(shell: BrowserShell, db: Database.Database
       if (provider(input.providerId).kind === 'entra' && input.claim !== 'roles') throw new ArtiumError('INVALID_INPUT')
       if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(input.roleId)) throw new ArtiumError('NOT_FOUND')
       if (stmt(db, 'SELECT 1 FROM role_rules WHERE provider_id = ? AND claim = ? AND value = ? AND role_id = ? AND id != ?').get(input.providerId, input.claim, input.value, input.roleId, id)) throw new ArtiumError('INVALID_INPUT', 'This mapping already exists.', 'Edit the existing rule or choose a different claim value or role.')
-      if (cur) stmt(db, 'UPDATE role_rules SET provider_id = ?, claim = ?, value = ?, role_id = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(input.providerId, input.claim, input.value, input.roleId, now, actor, id)
+      if (cur) stmt(db, 'UPDATE role_rules SET position = CASE WHEN provider_id = @providerId THEN position ELSE (SELECT COALESCE(MAX(position), 0) + 1 FROM role_rules WHERE provider_id = @providerId) END, provider_id = @providerId, claim = @claim, value = @value, role_id = @roleId, revision = revision + 1, updated_at = @now, updated_by = @actor WHERE id = @id').run({ providerId: input.providerId, claim: input.claim, value: input.value, roleId: input.roleId, now, actor, id })
       else stmt(db, 'INSERT INTO role_rules (id, provider_id, claim, value, role_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, input.providerId, input.claim, input.value, input.roleId, now, actor)
       return read(id)
     })
