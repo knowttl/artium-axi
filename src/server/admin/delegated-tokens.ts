@@ -3,7 +3,7 @@ import type { BrowserShell } from '../shell.js'
 import type { Adapter } from '../adapters/types.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import { delegatedCommands, delegationScopeWithInstanceNames, resolveDelegatedCommand } from '../auth/delegations.js'
-import { instanceGranted, instanceReadOnly, roleModelDecides, roleModelTools } from '../policy/policy.js'
+import { instanceChangeable, instanceGranted, roleModelDecides, roleModelTools, sshHostChangeable } from '../policy/policy.js'
 import { delegationPaused } from '../auth/tokens.js'
 import { describe } from './design/status.js'
 import { groupBy, stmt } from './forms.js'
@@ -26,10 +26,13 @@ export function accountTokens(db: Database.Database, current: BrowserSession, ad
     choices: granted.flatMap(({ name }) => {
       const adapter = adapterMap.get(name as Adapter<unknown>['name']); if (!adapter) return []
       const instances = (credsByTool.get(name) ?? []).filter(i => instanceGranted(db, current.user_id, adapter.name, i.id))
-      // In the role model change commands are offered only when the creator has Read/write on at least one of the instances.
-      const changeable = !roleModel || name === 'ssh-axi' || instances.some(i => !instanceReadOnly(db, current.user_id, adapter.name, { id: i.id, readOnly: false }))
-      const commands = [...new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: name }] }), false, adapter, cls => { if (!changeable && cls.effect === 'write') throw new Error('read only') }).flatMap(c => { try { return [resolveDelegatedCommand(c.replace(/^(?:prepare|server-dry-run) -- /, ''), adapter)] } catch { return [] } }))].sort()
-      return [{ tool: name, instances: instances.map(i => i.name), commands }]
+      const offered = (changes: boolean) => [...new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: name }] }), false, adapter, cls => { if (!changes && cls.effect === 'write') throw new Error('read only') }).flatMap(c => { try { return [resolveDelegatedCommand(c.replace(/^(?:prepare|server-dry-run) -- /, ''), adapter)] } catch { return [] } }))].sort()
+      // In the role model change commands are offered only for instances, or SSH hosts, where the creator can make a change.
+      const changeable = (id: string) => !roleModel || (name === 'ssh-axi' ? sshHostChangeable(db, current.user_id, id) : instanceChangeable(db, current.user_id, adapter.name, id))
+      const all = offered(true), reads = roleModel ? offered(false) : all
+      const targets = name === 'ssh-axi' ? (stmt(db, 'SELECT id FROM ssh_hosts').all() as { id: string }[]).map(h => h.id) : instances.map(i => i.id)
+      const commands = !roleModel || targets.some(changeable) ? all : reads
+      return [{ tool: name, instances: instances.map(i => i.name), commands, instanceCommands: Object.fromEntries(instances.map(i => [i.name, changeable(i.id) ? all : reads])) }]
     }),
     tokens: tokenRows(db, current.user_id).map(r => mapToken(db, r)),
   }

@@ -204,7 +204,9 @@ export class SharedIdentityResolver implements IdentityResolver {
 
 /** Whether the person's role lists the SSH host, for the ordinary account or with sudo. Opening a connection follows the same answer. */
 export const sshHostListed = (db: Database.Database, userId: string, hostId: string, sudo: boolean): boolean => !!effectiveAccess(db, userId, 'ssh-axi', hostId)?.[sudo ? 'sudo' : 'ordinary'].list.allowed
-/** Running a command in the role model: the host listed, and no host lock, `SSH_AXI_READ_ONLY` or SSH write switch in the way. A host the person cannot see is not found. */
+/** Whether the role model lets the person run commands on the host, with its ordinary or its sudo account. */
+export const sshHostChangeable = (db: Database.Database, userId: string, hostId: string): boolean => { const a = effectiveAccess(db, userId, 'ssh-axi', hostId); return !!a && (a.ordinary.command.allowed || a.sudo.command.allowed) }
+/** Running a command in the role model: the host listed, and no host lock or `SSH_AXI_READ_ONLY` in the way. A host the person cannot see is not found. */
 export function checkSshCommand(db: Database.Database, userId: string, hostId: string, sudo: boolean, environment: NodeJS.ProcessEnv): void {
   const command = effectiveAccess(db, userId, 'ssh-axi', hostId, environment)?.[sudo ? 'sudo' : 'ordinary'].command
   if (!command?.allowed) throw command?.decidedBy === 'instance-lock' || command?.decidedBy === 'tool-limit' ? accessRefusal(command.decidedBy, 'host') : new ArtiumError('NOT_FOUND')

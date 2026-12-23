@@ -1,7 +1,10 @@
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { toolSchema } from '../../shared/api.js'
+import { createSshAdapter } from '../adapters/ssh.js'
+import { accountTokens } from '../admin/delegated-tokens.js'
+import type { BrowserSession } from '../auth/sessions.js'
 import { createTenableAdapter } from '../adapters/tenable.js'
 import { ProxmoxAccess } from '../runner/proxmox.js'
 import { accessMismatchLimit, readAccessMismatches, recordAccessMismatch } from '../store/access-mismatches.js'
@@ -281,6 +284,17 @@ describe('SSH', () => {
     expect(listed(true)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
     newGrant({ sshHosts: {} })
     expect(listed()).toThrow(expect.objectContaining({ code: 'TOOL_NOT_GRANTED' }))
+  })
+
+  test('in trial the token page offers SSH commands only while some host can run them', () => {
+    model('trial'); newGrant({ sshHosts: { alpha: { sudo: false } } })
+    const commands = () => accountTokens(db, { user_id: 'person' } as BrowserSession, [createSshAdapter(hosts, '/synthetic/writes.log')]).choices[0].commands
+    expect(commands()).toContain('exec')
+    vi.stubEnv('SSH_AXI_READ_ONLY', 'true')
+    try { expect(commands()).not.toContain('exec') } finally { vi.unstubAllEnvs() }
+    db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'alpha'")
+    expect(commands()).not.toContain('exec')
+    expect(commands()).toContain('host list')
   })
 
   test('in shadow the per-person grants decide, and each host listed differently is recorded', () => {

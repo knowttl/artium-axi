@@ -7,6 +7,8 @@ import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
+import { accountTokens } from '../../src/server/admin/delegated-tokens.js'
+import type { BrowserSession } from '../../src/server/auth/sessions.js'
 import { authorizeDelegatedOperation, delegatedDiscovery } from '../../src/server/auth/delegations.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { runTool } from '../../src/server/runner/run.js'
@@ -180,6 +182,30 @@ describe('delegated tokens', () => {
     expect(delegatedDiscovery(db, user, delegation, [hybrid()], resolver)[0]).toMatchObject({ readOnly: true })
     levels({ lab: 'write', production: 'read' })
     expect(delegatedDiscovery(db, user, delegation, [hybrid()], resolver)[0]).toMatchObject({ readOnly: false })
+  })
+})
+
+describe('the token page', () => {
+  const choice = () => accountTokens(db, { user_id: user } as BrowserSession, [createHybridAdapter(source, join(directory, 'writes.log'))]).choices[0]
+
+  test('in trial change commands are offered only for instances with Read/write, and a tool limit offers none', () => {
+    model('trial'); levels({ lab: 'write', production: 'read' })
+    const mixed = choice()
+    expect(mixed.commands).toContain('submit url')
+    expect(mixed.instanceCommands.lab).toContain('submit url')
+    expect(mixed.instanceCommands.production).not.toContain('submit url')
+    expect(mixed.instanceCommands.production).toContain('quota')
+    levels({ lab: 'read', production: 'read' })
+    expect(choice().commands).not.toContain('submit url')
+    levels({ lab: 'write', production: 'write' }); settings({ writes: { allowWrites: false, operations: ['submitUrl'] } })
+    expect(choice().commands).not.toContain('submit url')
+    expect(choice().instanceCommands.lab).not.toContain('submit url')
+  })
+
+  test('in shadow every granted instance offers every command, as today', () => {
+    model('shadow'); levels({ lab: 'read', production: 'read' })
+    expect(choice().commands).toContain('submit url')
+    expect(choice().instanceCommands.production).toContain('submit url')
   })
 })
 

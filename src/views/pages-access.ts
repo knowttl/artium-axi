@@ -179,7 +179,7 @@ export interface AccountGuideProps {
   tools: { mark: string, name: string, available: boolean }[], cli: { download: string, signIn: string, signInHelp: string, hosts: { id: string, label: string, command: string }[] }
   saving: null | { tools: string, paragraphs: Rich[], sections: { title: string, before: Rich[], command: string | null, after: Rich[] }[], transfers: { tool: string, type: string, selector: string, bytes: string, sha256: string, native: string, delivered: string, outcome: string, receipt: string }[] }
 }
-export interface AccountTokensProps { mintingEnabled: boolean, maxLifetimeHours: number, choices: { tool: string, instances: string[], commands: string[] }[], tokens: TokenRow[] }
+export interface AccountTokensProps { mintingEnabled: boolean, maxLifetimeHours: number, choices: { tool: string, instances: string[], commands: string[], instanceCommands: Record<string, string[]> }[], tokens: TokenRow[] }
 export interface AccountProps { csrf: string, guide: AccountGuideProps, tokens: AccountTokensProps, sessions: SessionsProps }
 const rich = (parts: Rich) => html`${parts.map(p => typeof p === 'string' ? p : html`<code>${p.code}</code>`)}`
 
