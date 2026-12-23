@@ -23,6 +23,7 @@ import { errorDiagnostic } from './error-diagnostic.js'
 import { log } from './log.js'
 import { RunnerError } from './runner/runner.js'
 import { stmt } from './store/db.js'
+import { refuseDuringRestoreReview } from './store/restore-gate.js'
 
 export { stmt }
 const SHELL_BRAND: unique symbol = Symbol('ServerShell'), BROWSER_SHELL_BRAND: unique symbol = Symbol('BrowserShell'), BROWSER_SESSION_PROOF_BRAND: unique symbol = Symbol('BrowserSessionProof')
@@ -103,6 +104,7 @@ function readBrowserSession(db: Database.Database, id: string, now = Date.now())
   if (!s) throw new ArtiumError('TOKEN_INVALID')
   if (s.expires_at <= now || s.last_seen_at + browserDefaults.idleMs <= now) throw new ArtiumError('TOKEN_EXPIRED')
   if (s.delegation_id !== null) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
+  refuseDuringRestoreReview(db, s.user_id)
   return s
 }
 function requireBrowserAdmin(db: Database.Database, id: string, mutation: boolean): string {

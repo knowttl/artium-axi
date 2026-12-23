@@ -18,7 +18,8 @@ export const BASELINE_SCHEMA = [
 export const ACCESS_MODEL_VERSION = 43
 export const ACCESS_MIGRATION_VERSION = 44
 export const ACCESS_MISMATCHES_VERSION = 45
-export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION] as const
+export const ACCESS_RESTORE_REVIEW_VERSION = 46
+export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION, ACCESS_RESTORE_REVIEW_VERSION] as const
 export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
@@ -76,3 +77,7 @@ CREATE TRIGGER role_rules_role_users BEFORE UPDATE OF role_id ON role_rules WHEN
 ].join('\n')
 export const ACCESS_MISMATCHES_SQL = `CREATE TABLE access_mismatches ( user_id TEXT NOT NULL, tool TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 200), old_answer TEXT NOT NULL, new_answer TEXT NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1 CHECK (count > 0), PRIMARY KEY (user_id, tool, target_id, kind, old_answer, new_answer) );
 CREATE INDEX access_mismatches_last_seen ON access_mismatches(last_seen_at);`
+// The restore review of proposal section 7.3. A row in access_restore_review means the server lets in administrators only until the review is finished.
+export const ACCESS_RESTORE_REVIEW_SQL = `CREATE TABLE access_restore_review ( id INTEGER PRIMARY KEY CHECK (id = 1), mode TEXT NOT NULL CHECK (mode IN ('export', 'no-export')), access_export TEXT CHECK ((mode = 'export') = (access_export IS NOT NULL) AND (access_export IS NULL OR json_valid(access_export))), started_at INTEGER NOT NULL );
+CREATE TABLE access_restore_accepted ( line TEXT PRIMARY KEY CHECK (length(line) BETWEEN 1 AND 2000), accepted_by TEXT NOT NULL REFERENCES users(id), accepted_at INTEGER NOT NULL );
+CREATE TABLE access_restore_confirmed_roles ( role_id TEXT PRIMARY KEY REFERENCES roles(id) ON DELETE CASCADE, confirmed_by TEXT NOT NULL REFERENCES users(id), confirmed_at INTEGER NOT NULL );`

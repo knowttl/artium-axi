@@ -10,6 +10,7 @@ import { readBrowserMutationProof, stmt, type BrowserSessionProof } from '../she
 import { openStore } from '../store/db.js'
 import type { KeyProvider } from '../store/key-provider.js'
 import { acquireMaintenanceLock } from '../store/maintenance-lock.js'
+import { refuseDuringRestoreReview } from '../store/restore-gate.js'
 
 type TokenPair = Extract<LoginResponse, { status: 'authenticated' }>
 type AuditContext = { requestId: string; clientAddress: string }
@@ -37,6 +38,7 @@ export function createBrowserSession(db: Database.Database, userId: string, csrf
   return db.transaction(() => {
     const user = stmt(db, 'SELECT disabled, must_change, administrator FROM users WHERE id = ?').get(userId) as { disabled: number; must_change: number; administrator: number } | undefined
     if (!user || user.disabled) throw new ArtiumError('SIGN_IN_FAILED')
+    refuseDuringRestoreReview(db, userId)
     const id = randomBytes(32).toString('base64url'), family = randomUUID(), expiry = now + (user.must_change ? tokenDefaults.passwordChangeMs : browserDefaults.absoluteMs)
     stmt(db, 'INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(family, userId, now, expiry)
     stmt(db, 'INSERT INTO sessions (id, family_id, user_id, csrf_token, created_at, last_seen_at, expires_at, reauthenticated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(hashToken(id), family, userId, csrfSecret, now, now, expiry, now)
@@ -68,6 +70,7 @@ function verifyToken(db: Database.Database, token: string, types: readonly strin
   if (!r || !types.includes(r.type) || (r.delegation_id !== null && (r.creator_id !== r.user_id || r.delegation_revoked_at !== null))) throw new ArtiumError('TOKEN_INVALID')
   if (r.expires_at <= now || r.family_expires_at <= now || (r.delegation_expires_at !== null && r.delegation_expires_at <= now)) throw new ArtiumError('TOKEN_EXPIRED')
   if (r.disabled) throw new ArtiumError('USER_DISABLED')
+  refuseDuringRestoreReview(db, r.user_id)
   if (r.delegation_id !== null) requireActiveDelegation(db, r.user_id, now)
   return r
 }
@@ -86,6 +89,7 @@ export function verifyFamilyPrincipal(db: Database.Database, familyId: string, n
   if (!r || r.revoked_at !== null || (r.delegation_id !== null && (r.creator_id !== r.user_id || r.delegation_revoked_at !== null))) throw new ArtiumError('TOKEN_INVALID')
   if (r.expires_at <= now || (r.delegation_expires_at !== null && r.delegation_expires_at <= now)) throw new ArtiumError('TOKEN_EXPIRED')
   if (r.disabled) throw new ArtiumError('USER_DISABLED')
+  refuseDuringRestoreReview(db, r.user_id)
   if (r.delegation_id !== null) requireActiveDelegation(db, r.user_id, now)
   return { userId: r.user_id, familyId, source: r.source, delegation: r.delegation_id === null ? null : { id: r.delegation_id, scopeJson: r.scope_json!, readOnly: !!r.read_only, expiresAt: r.delegation_expires_at! } }
 }
@@ -104,6 +108,7 @@ export function issueLoginTokens(db: Database.Database, userId: string, now = Da
   return db.transaction((): LoginResponse => {
     const u = stmt(db, 'SELECT disabled, must_change, source FROM users WHERE id = ?').get(userId) as { disabled: number; must_change: number; source: string } | undefined
     if (!u || u.disabled) throw new ArtiumError('SIGN_IN_FAILED')
+    refuseDuringRestoreReview(db, userId)
     const familyId = randomUUID(), familyExpiresAt = now + (u.source === 'sso' ? tokenDefaults.ssoFamilyMs : tokenDefaults.familyMs)
     stmt(db, 'INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(familyId, userId, now, familyExpiresAt)
     if (u.must_change) { const exp = now + tokenDefaults.passwordChangeMs; return { status: 'password-change-required', passwordChangeToken: issueToken(db, 'password-change', familyId, userId, exp), passwordChangeExpiresAt: exp } }
@@ -152,6 +157,7 @@ export function exchangeDelegation(db: Database.Database, token: string, now = D
   if (!r || r.revoked_at !== null || r.disabled || r.must_change || (r.single_use && r.consumed_at !== null)) throw new ArtiumError('TOKEN_INVALID')
   if (r.expires_at <= now) throw new ArtiumError('TOKEN_EXPIRED')
   requireActiveDelegation(db, r.creator_id, now)
+  refuseDuringRestoreReview(db, r.creator_id)
   if (r.single_use) stmt(db, 'UPDATE delegations SET consumed_at = ? WHERE id = ?').run(now, r.id)
   const familyId = randomUUID(); stmt(db, 'INSERT INTO session_families (id, user_id, created_at, expires_at, delegation_id) VALUES (?, ?, ?, ?, ?)').run(familyId, r.creator_id, now, r.expires_at, r.id)
   return issuePair(db, familyId, r.creator_id, r.expires_at, now)
