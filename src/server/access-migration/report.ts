@@ -247,19 +247,25 @@ export function buildAccessMigrationReport(db: Database.Database, deps: AccessMi
   rows.sort((a, b) => byCodeUnits(a.category, b.category) || byCodeUnits(rowKey(a), rowKey(b)))
   const count = (c: ReportCategory) => rows.filter(r => r.category === c).length
   const fingerprint = createHash('sha256').update(JSON.stringify({ decisions: decisions.map(d => [d.tool, d.operation, d.choice]), rows: rows.filter(r => r.category === 'gain' || r.category === 'loss').map(r => [r.category, rowKey(r), r.old, r.new]) })).digest('hex')
-  const generated = stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[]
-  const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id), rawApi = new Map<string, InstanceTool[]>()
+  const rawApi = new Map<string, InstanceTool[]>()
   for (const r of stmt(db, 'SELECT role_id, tool FROM role_tool_access WHERE raw_api = 1 ORDER BY role_id, tool').all() as { role_id: string; tool: InstanceTool }[]) (rawApi.get(r.role_id) ?? rawApi.set(r.role_id, []).get(r.role_id)!).push(r.tool)
   const ruleOrder = new Map<string, string[]>()
   for (const r of stmt(db, 'SELECT provider_id, id FROM role_rules ORDER BY provider_id, position, rowid').all() as { provider_id: string; id: string }[]) (ruleOrder.get(r.provider_id) ?? ruleOrder.set(r.provider_id, []).get(r.provider_id)!).push(r.id)
   return {
     accessModel: accessModel(db), fingerprint, summary: { compared, gains: count('gain'), losses: count('loss'), later: count('later'), chosen: count('chosen') }, rows,
     cards: operationCards(db, decisions, levels, people), decisions,
-    generatedRoles: generated.map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids('SELECT id FROM users WHERE role_id = ? ORDER BY id', g.id), invitations: ids('SELECT id FROM invitations WHERE role_id = ? ORDER BY id', g.id) })),
+    generatedRoles: readGeneratedRoles(db),
     rawApiRoles: [...rawApi].map(([roleId, tools]) => ({ roleId, tools })),
     sshGrantsWithoutTool: (stmt(db, "SELECT g.user_id, g.host_id FROM ssh_grants g WHERE g.shell = 1 AND NOT EXISTS (SELECT 1 FROM user_roles u JOIN role_tools t ON t.role_id = u.role_id AND t.tool = 'ssh-axi' WHERE u.user_id = g.user_id) ORDER BY g.user_id, g.host_id").all() as { user_id: string; host_id: string }[]).map(g => ({ userId: g.user_id, hostId: g.host_id })),
     ruleOrder: [...ruleOrder].map(([providerId, ruleIds]) => ({ providerId, ruleIds })),
   }
+}
+
+/** The generated roles with the roles they were built from, their people and the invitations that point at them. They stay on Needs review until none has people. */
+export function readGeneratedRoles(db: Database.Database): AccessMigrationReport['generatedRoles'] {
+  const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id)
+  return (stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[])
+    .map(g => ({ ...g, sources: ids('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY source_role_id', g.id), people: ids('SELECT id FROM users WHERE role_id = ? ORDER BY id', g.id), invitations: ids('SELECT id FROM invitations WHERE role_id = ? ORDER BY id', g.id) }))
 }
 
 /** One person's answer that differs between the old code on the old model's copy and the role model, now. */

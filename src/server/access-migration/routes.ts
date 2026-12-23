@@ -14,6 +14,7 @@ import { SshHosts } from '../store/ssh-hosts.js'
 import { useOldModelCopyCheck } from './copy.js'
 import { setOperationDecision } from './decisions.js'
 import { heldStep } from './hold.js'
+import { registerAccessMigrationPages } from './pages.js'
 import { buildAccessMigrationReport, reportCsv } from './report.js'
 import { closeEmptyRestoreReview, readRestoreReview, resolveRestoreLine, restoreReview } from './restore-review.js'
 import { AccessMoves, backupDirectoryProblem, moveFailureCode, type AccessBackupDependencies, type AccessMove } from './trial.js'
@@ -31,6 +32,7 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
   const sshHosts = deps.sshHosts ?? new SshHosts(db, noKey), { app } = shell, routes = adminAccessMigrationRoutes
   useOldModelCopyCheck(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
   const moves = new AccessMoves(db, { adapters: deps.adapters, sshHosts, environment: deps.environment, ...(deps.backup ? { backup: deps.backup } : {}), ...(deps.holdLimitMs ? { holdLimitMs: deps.holdLimitMs } : {}) })
+  registerAccessMigrationPages(shell, db, { adapters: deps.adapters, sshHosts, environment: deps.environment, moves, databaseFile: deps.backup?.databaseFile })
   app.get(accessMigrationReportRoute.path, async (req, reply) => {
     authorize(req); const { format } = parseBody(accessMigrationReportRoute.input, req.query), report = buildAccessMigrationReport(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
     reply.header('Cache-Control', 'no-store').header('X-Artium-Report-Fingerprint', report.fingerprint)
