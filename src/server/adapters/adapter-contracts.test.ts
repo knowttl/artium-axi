@@ -226,6 +226,7 @@ test('ldap-axi: verified TLS, CA materialization, rejected creds, empty inline b
   expect(adapter.credentialProfile!.fields().map(f => f.name)).not.toContain('flavor')
   const call = await adapter.prepare(['entry', 'search', '--base=', '--scope=base'], ref)
   expect(call.files[0]).toEqual({ name: 'ldap-axi/ldap-ca.pem', content: 'CANARY-ca\n', appendTrustedCa: true })
+  expect(JSON.parse(String(call.files[1].content)).profiles.artium.caFile).toBe(`/proc/self/cwd/${call.files[0].name}`)
   expect(call.args).toEqual(['entry', 'search', '--base', '', '--scope', 'base'])
   await expect(adapter.prepare([], { ...ref, tool: 'mg-axi' })).rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })
 })
