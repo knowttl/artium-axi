@@ -23,7 +23,7 @@ import gtInv from '../../../tools/inventories/gitea-axi.json' with { type: 'json
 import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
-import { falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferTool, transferWarning } from '../../shared/api.js'
+import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferTool, transferWarning } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, normalizeGiteaFileArguments } from '../../shared/file-input.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
@@ -77,7 +77,7 @@ export function createBeyondtrustAdapter(source: SecretSource, writeLog: string)
 // Check Point
 export const checkpointManifest = { ...cpInv, ...cpInv.adapterBoundary }, checkpointProfile = new CredentialProfile(cpInv.credentialSchema, 'checkpoint-axi'), checkpointCredentialSchema = checkpointProfile.credentialSchema
 const cpIndex = indexInventory(cpInv.commands, checkpointManifest.unsafeOverrides, checkpointManifest.inputFileFlags), cpBool = new Set(['help', 'full', 'all', 'items', 'specific', 'execute', 'dry-run', 'expand', 'wait']), cpDl = new Set(checkpointManifest.downloadCommands)
-const cpPol = (ops: readonly string[] = []) => writePolicy({ supportedOperations: [...cpInv.nativeWriteSettings.supportedOperations, ...ops.filter(o => /^event\.action\.[a-z][A-Za-z0-9_-]{0,127}$/.test(o))],
+const cpPol = (ops: readonly string[] = []) => writePolicy({ supportedOperations: [...cpInv.nativeWriteSettings.supportedOperations, ...ops.filter(o => checkpointEventActionOperation.test(o))],
   unlocks: 'Selected email and exception writes with native preview, execute, exact confirmation and journal; exact event.action.<name> scopes can be added in native settings. Three downloads use authenticated CLI transfers with host-owned confirmation and verified bytes.',
   blocked: 'Unselected operations, ambiguous deletes, local configuration, origin overrides and ordinary tool-run downloads remain blocked. Live API contracts require owner commissioning.' })
 export const checkpointWritePolicy = wrapPolicy((s, ops) => ({ pol: cpPol(ops ?? (s.writes as { operations?: string[] } | undefined)?.operations), s }))

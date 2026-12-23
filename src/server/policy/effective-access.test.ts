@@ -1,15 +1,16 @@
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { toolSchema } from '../../shared/api.js'
+import { toolSchema, toolWriteCatalogues } from '../../shared/api.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
 import { createAdoAdapter } from '../adapters/ado.js'
 import { createAwxAdapter } from '../adapters/awx.js'
 import { createAzAdapter } from '../adapters/az.js'
-import { createGhAdapter } from '../adapters/gh.js'
+import { createGhAdapter, ghWritePolicy } from '../adapters/gh.js'
 import { createKubernetesAdapter } from '../adapters/kubernetes.js'
-import { createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTechnitiumAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter } from '../adapters/standard.js'
-import { createProxmoxAdapter } from '../adapters/proxmox.js'
+import { beyondtrustWritePolicy, checkpointWritePolicy, createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTechnitiumAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter,
+  falconWritePolicy, giteaWritePolicy, haWritePolicy, hybridWritePolicy, mgWritePolicy, technitiumWritePolicy, tenableWritePolicy, unifiWritePolicy, vectraWritePolicy } from '../adapters/standard.js'
+import { createProxmoxAdapter, proxmoxWritePolicy } from '../adapters/proxmox.js'
 import { migrate } from '../store/db.js'
 import { replaceRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type RoleAccess } from '../store/role-access.js'
 import { effectiveAccess, hasTool, rawApiCapabilities, type AccessDecider } from './policy.js'
@@ -65,6 +66,10 @@ const instanceGrid: InstanceCase[] = [
   { name: 'A tool with no Raw API names the tool limit for raw calls, not the role', tool: 'shodan-axi', role: 'none', toolSettings: {}, expect: ['none', 'role', 'none', 'tool-limit'] },
   { name: 'Falcon raw write alone is not a named change', tool: 'falcon-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw write'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
   { name: 'Tenable raw-write alone is not a named change', tool: 'tenable-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw-write'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
+  { name: 'A Vectra name outside its write catalogue is not a named change', tool: 'vectra-axi', toolSettings: { writes: { allowWrites: true, operations: ['notes.set'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
+  { name: 'A Vectra catalogue name is a named change', tool: 'vectra-axi', toolSettings: { writes: { allowWrites: true, operations: ['qux.account.note.add'] } }, expect: ['write', 'role', 'write', 'role'] },
+  { name: 'A Check Point event action name is a supported dynamic change', tool: 'checkpoint-axi', toolSettings: { writes: { allowWrites: true, operations: ['event.action.release'] } }, expect: ['write', 'role', 'none', 'tool-limit'] },
+  { name: 'A Check Point name outside its catalogue is not a named change', tool: 'checkpoint-axi', toolSettings: { writes: { allowWrites: true, operations: ['email.release'] } }, expect: ['read', 'tool-limit', 'none', 'tool-limit'] },
 ]
 
 describe('instance levels', () => {
@@ -122,12 +127,14 @@ describe('Kubernetes sessions follow the level and the tool-wide list', () => {
 })
 
 describe('Shodan operations follow the level and the tool-wide list', () => {
-  const all = { streams: ['OP-001'], scans: ['OP-002'], writes: ['OP-013'], exports: ['CLI-005'] }, none = { streams: [], scans: [], writes: [], exports: [] }
+  // OP-046 is the alert stream, OP-009 scan submit, OP-013 alert create and CLI-005 download, from tools/inventories/shodan-axi.json.
+  const all = { streams: ['OP-046'], scans: ['OP-009'], writes: ['OP-013'], exports: ['CLI-005'] }, none = { streams: [], scans: [], writes: [], exports: [] }
   test.each([
     { name: 'Read/write gives streams, scans, changes and exports', role: 'write', expect: ['write', 'role', all] },
-    { name: 'Read only gives streams only', role: 'read', expect: ['read', 'role', { ...none, streams: ['OP-001'] }] },
-    { name: 'A lock leaves streams only', role: 'write', locked: true, expect: ['read', 'instance-lock', { ...none, streams: ['OP-001'] }] },
-    { name: 'A list with only streams allows no change', role: 'write', list: { streams: ['OP-001'] }, expect: ['read', 'tool-limit', { ...none, streams: ['OP-001'] }] },
+    { name: 'Read only gives streams only', role: 'read', expect: ['read', 'role', { ...none, streams: ['OP-046'] }] },
+    { name: 'A lock leaves streams only', role: 'write', locked: true, expect: ['read', 'instance-lock', { ...none, streams: ['OP-046'] }] },
+    { name: 'A list with only streams allows no change', role: 'write', list: { streams: ['OP-046'] }, expect: ['read', 'tool-limit', { ...none, streams: ['OP-046'] }] },
+    { name: 'A stored stream code under scans fails closed', role: 'write', list: { streams: ['OP-046'], scans: ['OP-046'] }, expect: ['read', 'tool-limit', none] },
     { name: 'No access gives nothing', role: 'none', expect: ['none', 'role', none] },
   ] as const)('$name', c => {
     instance('shodan', 'shodan-axi', { locked: 'locked' in c && c.locked })
@@ -217,4 +224,12 @@ test('the raw API capability table matches every adapter', async () => {
     await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))]
   const actual = Object.fromEntries(adapters.filter(a => a.rawApi).map(a => [a.name, { writes: a.rawApi!.writes, openWrites: Boolean(a.rawApi!.writes && a.openPassthroughs?.length) }]))
   expect(rawApiCapabilities).toEqual(actual)
+})
+
+test('the write catalogues match every adapter write policy', () => {
+  const policies = { 'gitea-axi': giteaWritePolicy, 'unifi-axi': unifiWritePolicy, 'ha-axi': haWritePolicy, 'gh-axi': ghWritePolicy, 'proxmox-axi': proxmoxWritePolicy, 'technitium-axi': technitiumWritePolicy, 'falcon-axi': falconWritePolicy,
+    'beyondtrust-axi': beyondtrustWritePolicy, 'checkpoint-axi': checkpointWritePolicy, 'hybrid-axi': hybridWritePolicy, 'tenable-axi': tenableWritePolicy, 'mg-axi': mgWritePolicy, 'vectra-axi': vectraWritePolicy }
+  const sorted = (a: readonly string[] | null | undefined) => [...a ?? []].sort()
+  expect(Object.fromEntries(Object.keys(toolWriteCatalogues).map(t => [t, sorted(toolWriteCatalogues[t as keyof typeof toolWriteCatalogues])])))
+    .toEqual(Object.fromEntries(Object.entries(policies).map(([t, p]) => [t, sorted(p.read({}).supportedOperations)])))
 })

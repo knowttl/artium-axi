@@ -12,6 +12,12 @@ import unifiInventory from '../../tools/inventories/unifi-axi.json' with { type:
 import proxmoxInventory from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import technitiumInventory from '../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import haInventory from '../../tools/inventories/ha-axi.json' with { type: 'json' }
+import beyondtrustInventory from '../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
+import checkpointInventory from '../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
+import hybridInventory from '../../tools/inventories/hybrid-axi.json' with { type: 'json' }
+import tenableInventory from '../../tools/inventories/tenable-axi.json' with { type: 'json' }
+import mgInventory from '../../tools/inventories/mg-axi.json' with { type: 'json' }
+import vectraInventory from '../../tools/inventories/vectra-axi.json' with { type: 'json' }
 
 export * from './cli-api.js'
 
@@ -96,12 +102,21 @@ export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Rec
 }
 /** Falcon commands that the adapter always lets through outside the write allow-list, so they never count as a named change. */
 export const falconOpenOperations: readonly string[] = ['raw write', 'identity graphql']
+/** Each allow-list tool's selectable write operations, as its adapter write policy offers them. A test keeps them equal to the adapters. */
+export const toolWriteCatalogues: Partial<Record<z.infer<typeof toolSchema>, readonly string[]>> = {
+  'gitea-axi': giteaWriteOperations, 'unifi-axi': unifiWriteOperations, 'ha-axi': haWriteOperations, 'gh-axi': ghWriteOperations, 'proxmox-axi': proxmoxWriteOperations, 'technitium-axi': technitiumWriteOperations,
+  'falcon-axi': falconWriteOperations.filter(o => !falconOpenOperations.includes(o)), 'beyondtrust-axi': beyondtrustInventory.nativeWriteSettings.supportedOperations, 'checkpoint-axi': checkpointInventory.nativeWriteSettings.supportedOperations,
+  'hybrid-axi': hybridInventory.nativeWriteSettings.supportedOperations, 'tenable-axi': tenableInventory.nativeWriteSettings.supportedOperations, 'mg-axi': mgInventory.nativeWriteSettings.supportedOperations, 'vectra-axi': vectraInventory.nativeWriteSettings.supportedOperations,
+}
+export const checkpointEventActionOperation = /^event\.action\.[a-z][A-Za-z0-9_-]{0,127}$/
+const inWriteCatalogue = (tool: z.infer<typeof toolSchema>, op: string) => toolWriteCatalogues[tool]?.includes(op) === true || (tool === 'checkpoint-axi' && checkpointEventActionOperation.test(op))
+/** The tool's selected write operations that its adapter can grant, or null when the tool has no operations allow-list. */
 export function toolWriteAllowList(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): readonly string[] | null {
   if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)
   const mode = writePolicyMode[tool], key = mode === 'writes' || mode === 'hostWrites' ? mode : mode === 'falcon' && settings.writes !== undefined ? 'writes' : undefined
   if (!key) return null
   const operations = (settings[key] as { operations?: unknown } | undefined)?.operations
-  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string' && !(tool === 'falcon-axi' && falconOpenOperations.includes(o))) : []
+  return Array.isArray(operations) ? operations.filter((o): o is string => typeof o === 'string' && inWriteCatalogue(tool, o)) : []
 }
 
 export const toolWriteStateSchema = obj({ capable: bool(), enabled: bool(), reason: nullStr, supportedOperations: z.array(str()).nullable(), allowedOperations: z.array(str()), unlocks: str(), blocked: str() })
