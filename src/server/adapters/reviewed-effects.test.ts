@@ -52,6 +52,8 @@ test('a read that sends caller data needs a reviewed reason, and a reviewed call
   const hybrid = { commands: [{ command: 'quick-scan file', effect: 'read' }, { command: 'quick-scan url', effect: 'read' }] }, reads = { 'quick-scan file': 'read', 'quick-scan url': 'read' } as const
   expect(unresolvedCommandEffects({ 'hybrid-axi': hybrid }, [fake('hybrid-axi', reads, { sendsCallerData: ['quick-scan file', 'quick-scan url'] })])).toEqual([])
   expect(unresolvedCommandEffects({ 'hybrid-axi': hybrid }, [fake('hybrid-axi', reads, { sendsCallerData: ['quick-scan file'] })])).toEqual(['hybrid-axi quick-scan url: reviewed as a caller-data read but the adapter no longer sends caller data'])
+  const relabelled = { commands: [{ command: 'quick-scan file', effect: 'write' }, { command: 'quick-scan url', effect: 'read' }] }
+  expect(unresolvedCommandEffects({ 'hybrid-axi': relabelled })).toEqual(['hybrid-axi quick-scan file: reviewed as a caller-data read but labelled write'])
   expect(unresolvedCommandEffects({ 'tenable-axi': { commands: [{ command: 'scan list', effect: 'read' }] } }, [fake('tenable-axi', { 'scan list': 'read' }, { sendsCallerData: ['scan list'] })]))
     .toEqual(['tenable-axi scan list: labelled read but sends caller data, with no reviewed reason'])
 })
@@ -61,6 +63,13 @@ test('a label the adapter classifies differently fails the check, unless the com
   expect(unresolvedCommandEffects({ 'gh-axi': gh }, [fake('gh-axi', { 'pr list': 'write', 'pr merge': 'write' })])).toEqual(['gh-axi pr list: labelled read but classified write', 'gh-axi pr view: labelled read but classified write as unknown'])
   expect(unresolvedCommandEffects({ 'gh-axi': gh }, [fake('gh-axi', { 'pr list': 'write', 'pr merge': 'write', 'pr view': 'read' }, { argumentDependentCommands: ['pr list'] })])).toEqual([])
   expect(unresolvedCommandEffects({ 'gh-axi': gh }, [fake('gh-axi', {}, { classify: () => { throw new Error('bad') } })])).toContain('gh-axi pr list: labelled read but classified an error (bad)')
+})
+
+test('a reviewed difference that no longer differs, or is never compared, fails the check', () => {
+  const kubernetes = { commands: [{ command: 'preview', effect: 'read' }] }
+  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', { preview: 'write' })])).toEqual([])
+  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', { preview: 'read' })])).toEqual(['kubernetes-axi preview: reviewed as classified differently but classified as labelled'])
+  expect(unresolvedCommandEffects({ 'kubernetes-axi': kubernetes }, [fake('kubernetes-axi', {}, { argumentDependentCommands: ['preview'] })])).toEqual(['kubernetes-axi preview: reviewed as classified differently but decided per call, so never compared'])
 })
 
 test('the Graph scoped role member show command is a read', () => {

@@ -67,17 +67,21 @@ export function unresolvedCommandEffects(manifests: Readonly<Record<string, Effe
   for (const [tool, manifest] of Object.entries(manifests)) for (const section of sections) for (const { command, effect, canonicalCommand } of manifest[section] ?? []) {
     const key = `${tool} ${command}`, sets = effectSets[tool], adapter = adapterOf.get(tool); seen.add(key)
     if (sets && perCallEffects[key] && (sets.reads.has(command) || sets.writes.has(command))) { problems.push(`${key}: decided per call and also in a reviewed set`); continue }
-    if (perCallEffects[key]) continue
+    const differs = classifiedDifferently[key], neverCompared = `${key}: reviewed as classified differently but decided per call, so never compared`
+    if (perCallEffects[key]) { if (differs) problems.push(neverCompared); continue }
     if (sets && sets.reads.has(command) && sets.writes.has(command)) { problems.push(`${key}: in both the reviewed read and write sets`); continue }
     if (readOnlyTools[tool] && labelled(effect) === 'write') { problems.push(`${key}: labelled ${JSON.stringify(effect)} in a tool reviewed as read only`); continue }
     const resolved = readOnlyTools[tool] ? 'read' : sets ? sets.reads.has(command) ? 'read' : sets.writes.has(command) ? 'write' : undefined : labelled(effect)
     if (!resolved) { problems.push(`${key}: no read or write effect${effect === undefined ? '' : ` for label ${JSON.stringify(effect)}`} and no per-call reason`); continue }
     if (resolved === 'read' && adapter?.sendsCallerData.includes(command) && !callerDataReads[key]) problems.push(`${key}: labelled read but sends caller data, with no reviewed reason`)
-    const dependent = adapter?.argumentDependentCommands
-    if (!adapter || dependent === 'all' || dependent?.includes(command) || classifiedDifferently[key]) continue
+    if (resolved !== 'read' && callerDataReads[key]) problems.push(`${key}: reviewed as a caller-data read but labelled write`)
+    if (!adapter) continue
+    const dependent = adapter.argumentDependentCommands
+    if (dependent === 'all' || dependent.includes(command)) { if (differs) problems.push(neverCompared); continue }
     let classified: string
     try { const c = adapter.classify(command.split(' ')); classified = c.command === (canonicalCommand ?? (command || 'home')) ? c.effect : `${c.effect} as ${c.command}` } catch (e) { classified = `an error (${e instanceof Error ? e.message : String(e)})` }
-    if (classified !== resolved) problems.push(`${key}: labelled ${resolved} but classified ${classified}`)
+    if (differs) { if (classified === resolved) problems.push(`${key}: reviewed as classified differently but classified as labelled`) }
+    else if (classified !== resolved) problems.push(`${key}: labelled ${resolved} but classified ${classified}`)
   }
   const reviewedKeys = [...Object.keys(perCallEffects), ...Object.keys(callerDataReads), ...Object.keys(classifiedDifferently), ...Object.entries(effectSets).flatMap(([tool, { reads, writes }]) => [...reads, ...writes].map(c => `${tool} ${c}`))]
   for (const key of reviewedKeys) if (Object.hasOwn(manifests, key.split(' ')[0]!) && !seen.has(key)) problems.push(`${key}: reviewed but not inventoried`)

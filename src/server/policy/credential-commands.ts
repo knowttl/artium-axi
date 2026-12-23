@@ -23,6 +23,7 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
   'technitium-axi': {
     'user 2fa init': 'Returns a new TOTP secret for the caller (a confidential result in the pinned tool).',
     'user 2fa enable': 'Turns on the TOTP secret from 2fa init with a TOTP code.',
+    'user 2fa disable': 'Removes the caller\'s second factor, so signing in needs only the password.',
     'user change-password': 'Sets a new password for the caller.',
     'admin user create': 'Creates a user with a password.',
     'admin user set': 'Can set another user\'s password.',
@@ -53,6 +54,9 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
     'create secret docker-registry': 'Creates a Secret holding registry credentials.',
     'native -- create secret generic': 'Creates a Secret.',
   },
+  'gitea-axi': {
+    'secret set': 'Sets a repository or organization Actions secret.',
+  },
   'unifi-axi': {
     'hotspot voucher create': 'Creates guest network vouchers, whose codes are credentials.',
     'wifi broadcast create': 'Sets the new network\'s passphrase.',
@@ -66,8 +70,10 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
   },
 }
 
-/** Inventory commands that take a secret input but neither list holds, each with the reason. */
+/** Inventory commands that take a secret input, or are writes named after a secret, but neither list holds, each with the reason. */
 export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
+  'awx-axi': { 'user token-revoke': 'Only removes a token, and returns no credential.' },
+  'gitea-axi': { 'secret delete': 'Only removes an Actions secret, and returns no credential.' },
   'technitium-axi': {
     'zone create': 'The optional proxy password is for the upstream a forwarder zone uses, part of ordinary zone settings.',
     'zone record add': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
