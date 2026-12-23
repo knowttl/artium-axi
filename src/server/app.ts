@@ -250,7 +250,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     await localAuth.changePassword(userId, input.currentPassword, input.newPassword, audit, { requestId: req.id, clientAddress: req.ip }, Date.now(), token); return reply.code(204).send()
   })
 
-  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials)
   registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
   registerSecretIntake(browserShell, db, audit, authorizeAdmin, { credentialProfiles, providerCredentials: options.providerCredentials })
   app.patch('/v1/admin/token-settings', async req => {

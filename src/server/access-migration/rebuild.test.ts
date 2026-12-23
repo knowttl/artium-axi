@@ -4,7 +4,7 @@ import { accessMigrationAdapters, oldAccessStore, oldRecords } from '../../../te
 import type { Adapter } from '../adapters/types.js'
 import { effectiveAccess } from '../policy/policy.js'
 import { readPersonRole, readRoleAccess, type RoleAccess } from '../store/role-access.js'
-import { setOperationDecision } from './decisions.js'
+import { setOperationDecision, writeChosenOperationLists } from './decisions.js'
 import { ensureShadowRebuild, forceShadowRebuild, roleWriteGrantTools, startingRuleOrder } from './rebuild.js'
 
 // Expected records are written from the proposal's tables in sections 7.1, 2.4 and 6.1, not computed.
@@ -28,7 +28,7 @@ describe('what an existing role carries over', () => {
     o.instance('v1', 'vectra-axi'); o.instance('v2', 'vectra-axi'); o.rawApi('vectra-axi', 'read-writes', { get: [], write: ['POST detections/*'] })
     o.instance('az1', 'az-axi')
     o.instance('k1', 'kubernetes-axi'); o.instance('k2', 'kubernetes-axi', { locked: true }); o.settings('kubernetes-axi', { allowWrites: true })
-    o.instance('s1', 'shodan-axi'); o.instance('s2', 'shodan-axi', { locked: true }); o.shodanGrants({ scans: { maya: ['OP-001'], lee: ['OP-002'] } })
+    o.instance('s1', 'shodan-axi'); o.instance('s2', 'shodan-axi', { locked: true }); o.shodanGrants({ scans: { maya: ['OP-009'], lee: ['OP-002'] } })
     o.roleTool('analyst', 'gitea-axi'); o.roleTool('analyst', 'vectra-axi', { instances: ['v1'], rawApi: true }); o.roleTool('analyst', 'az-axi')
     o.roleTool('analyst', 'kubernetes-axi'); o.roleTool('analyst', 'shodan-axi')
     for (const id of ['maya', 'lee']) o.hold(id, 'analyst')
@@ -48,11 +48,19 @@ describe('what an existing role carries over', () => {
 
   test('Home Assistant named changes count only where the role has its write grant, as run.ts requires today', () => {
     o.person('maya'); o.role('home'); o.role('home-writer'); o.instance('ha1', 'ha-axi')
-    o.settings('ha-axi', { writes: { allowWrites: true, operations: ['service call'] } })
+    o.settings('ha-axi', { writes: { allowWrites: true, operations: ['actions.call'] } })
     o.roleTool('home', 'ha-axi'); o.roleTool('home-writer', 'ha-axi', { writes: true }); o.hold('maya', 'home')
     ensureShadowRebuild(db)
     expect(role('home').tools['ha-axi']?.instances).toEqual({ ha1: 'read' })
     expect(role('home-writer').tools['ha-axi']?.instances).toEqual({ ha1: 'write' })
+  })
+
+  test('Raw API changes alone never make a Home Assistant instance writable, because the new model has no per-role write grant', () => {
+    o.person('maya'); o.role('home'); o.instance('ha1', 'ha-axi')
+    o.settings('ha-axi', { writes: { allowWrites: true, operations: ['actions.call'] } }); o.rawApi('ha-axi', 'read-writes')
+    o.roleTool('home', 'ha-axi', { rawApi: true }); o.hold('maya', 'home')
+    ensureShadowRebuild(db)
+    expect(role('home').tools['ha-axi']).toEqual({ laterLevel: 'read', rawApi: true, instances: { ha1: 'read' } })
   })
 
   test('the role-write-grant tools match the adapters', async () => {
@@ -92,7 +100,7 @@ describe('what an existing role carries over', () => {
     o.person('maya'); o.person('lee'); o.role('responders'); o.rule('r1', 'responders')
     o.instance('s1', 'shodan-axi'); o.roleTool('responders', 'shodan-axi'); o.roleTool('responders', 'ssh-axi'); o.host('h1')
     for (const id of ['maya', 'lee']) { o.hold(id, 'responders'); o.sshGrant(id, 'h1', true) }
-    o.shodanGrants({ scans: { maya: ['OP-001'], lee: ['OP-001'] } })
+    o.shodanGrants({ scans: { maya: ['OP-009'], lee: ['OP-009'] } })
     ensureShadowRebuild(db)
     expect(role('responders')).toEqual({ tools: { 'shodan-axi': { laterLevel: 'read', rawApi: false, instances: { s1: 'read' } } }, sshHosts: {} })
     const generated = generatedRoleOf('maya')
@@ -181,9 +189,20 @@ describe('SSO people and rule order', () => {
   test('the exact order minimizes the people who lose something, ties by insertion order', () => {
     // Rules 0, 1, 2. A holds 0 and 1 and keeps everything only under 1, B holds 1 and 2 (only under 2), C holds 0 and 2 (only under 0).
     // Worked by hand over all six orders: 0 2 1, 1 0 2 and 2 1 0 lose one person, the other three lose two. The first by insertion order is 0 2 1.
-    expect(startingRuleOrder(3, [{ held: 0b011, good: 0b010 }, { held: 0b110, good: 0b100 }, { held: 0b101, good: 0b001 }])).toEqual([0, 2, 1])
-    expect(startingRuleOrder(2, [{ held: 0b11, good: 0b10 }, { held: 0b11, good: 0b10 }, { held: 0b01, good: 0b00 }])).toEqual([1, 0])
+    expect(startingRuleOrder(3, [{ held: 0b011n, good: 0b010n }, { held: 0b110n, good: 0b100n }, { held: 0b101n, good: 0b001n }])).toEqual([0, 2, 1])
+    expect(startingRuleOrder(2, [{ held: 0b11n, good: 0b10n }, { held: 0b11n, good: 0b10n }, { held: 0b01n, good: 0b00n }])).toEqual([1, 0])
     expect(startingRuleOrder(3, [])).toEqual([0, 1, 2])
+  })
+
+  test('a provider with more than 32 rules is ordered without the rule sets wrapping', () => {
+    o.person('ravi', { sso: true }); o.role('small'); o.role('big'); o.instance('g1', 'gitea-axi'); o.instance('g2', 'gitea-axi')
+    o.roleTool('small', 'gitea-axi', { instances: ['g1'] }); o.roleTool('big', 'gitea-axi')
+    for (let i = 0; i < 34; i++) o.rule(`r${i}`, i === 33 ? 'big' : 'small', `v${i}`)
+    o.hold('ravi', 'small', 'r1'); o.hold('ravi', 'big', 'r33')
+    ensureShadowRebuild(db)
+    const position = (id: string) => (db.prepare('SELECT position FROM role_rules WHERE id = ?').get(id) as { position: number }).position
+    expect(position('r33')).toBeLessThan(position('r1'))
+    expect(personRole('ravi')).toEqual({ roleId: 'big', ruleId: 'r33' })
   })
 })
 
@@ -202,21 +221,23 @@ describe('invitations', () => {
 })
 
 describe('per-operation cards', () => {
-  test('every Kubernetes session kind and Shodan operation held today is off for the whole tool until an admin turns it on by name', () => {
-    o.person('maya'); o.kubernetesSessions({ maya: ['exec', 'logs'] }); o.shodanGrants({ streams: { maya: ['OP-046'] }, scans: { maya: ['OP-001'] } })
-    const lists = () => {
-      const k = JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'kubernetes-axi'").get() as { s: string }).s), s = JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'shodan-axi'").get() as { s: string }).s)
-      return [k.allowedSessionKinds, s.allowedOperations]
-    }
+  test('every Kubernetes session kind and Shodan operation held today stays off until an admin turns it on by name, and only the trial start writes the tool-wide lists', () => {
+    o.person('maya'); o.kubernetesSessions({ maya: ['exec', 'logs'] }); o.shodanGrants({ streams: { maya: ['OP-046'] }, scans: { maya: ['OP-009'] } })
+    const tools = () => db.prepare("SELECT name, native_settings, revision FROM tools WHERE name IN ('kubernetes-axi', 'shodan-axi') ORDER BY name").all() as { native_settings: string; revision: number }[]
+    const lists = () => { const [k, s] = tools().map(t => JSON.parse(t.native_settings)); return [k.allowedSessionKinds, s.allowedOperations] }
     ensureShadowRebuild(db)
-    expect(lists()).toEqual([undefined, undefined])
-    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1); setOperationDecision(db, 'kubernetes-axi', 'logs', 'off', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-001', 'on', 'admin', 1)
-    ensureShadowRebuild(db)
-    expect(lists()).toEqual([['exec'], { scans: ['OP-001'] }])
+    const before = tools()
+    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1); setOperationDecision(db, 'kubernetes-axi', 'logs', 'off', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1)
+    expect(ensureShadowRebuild(db)).toBe(true)
+    expect(tools()).toEqual(before)
+    expect(writeChosenOperationLists(db, 'admin', 5)).toEqual(['kubernetes-axi', 'shodan-axi'])
+    expect(lists()).toEqual([['exec'], { scans: ['OP-009'] }])
+    expect(tools().map(t => t.revision)).toEqual(before.map(t => t.revision + 1))
+    expect(writeChosenOperationLists(db, 'admin', 6)).toEqual([])
     setOperationDecision(db, 'kubernetes-axi', 'exec', null, 'admin', 2)
-    ensureShadowRebuild(db)
-    expect(lists()).toEqual([undefined, { scans: ['OP-001'] }])
-    expect(() => setOperationDecision(db, 'shodan-axi', 'writes:OP-001', 'on', 'admin', 1)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    expect(writeChosenOperationLists(db, 'admin', 7)).toEqual(['kubernetes-axi'])
+    expect(lists()).toEqual([undefined, { scans: ['OP-009'] }])
+    expect(() => setOperationDecision(db, 'shodan-axi', 'writes:OP-009', 'on', 'admin', 1)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
   })
 })
 
@@ -253,13 +274,32 @@ describe('when the rebuild runs', () => {
     expect(personRole('maya')).toEqual({ roleId: 'a', ruleId: null })
   })
 
-  test('never outside shadow', () => {
+  test('never outside shadow, where old changes are not counted, and returning to shadow rebuilds', () => {
     seed(); ensureShadowRebuild(db)
     db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
-    const before = newRecords()
+    const before = newRecords(), revision = sourceRevision()
     o.hold('lee', 'a')
-    expect([ensureShadowRebuild(db), forceShadowRebuild(db)]).toEqual([false, false])
+    expect([ensureShadowRebuild(db), forceShadowRebuild(db), sourceRevision()]).toEqual([false, false, revision])
     expect(newRecords()).toEqual(before)
+    db.prepare("UPDATE access_settings SET access_model = 'shadow'").run()
+    expect(ensureShadowRebuild(db)).toBe(true)
+    expect(personRole('lee')).toEqual({ roleId: 'a', ruleId: null })
+  })
+
+  test('in shadow, old readers do not see generated roles and old records cannot name one, so the rebuild can always remove it', () => {
+    seed(); o.rule('r1', 'a'); ensureShadowRebuild(db)
+    const generated = generatedRoleOf('maya'), legacy = () => db.prepare('SELECT id FROM legacy_roles ORDER BY id').all()
+    expect(legacy()).toEqual([{ id: 'a' }, { id: 'b' }])
+    for (const sql of [
+      'INSERT INTO user_roles (user_id, role_id) VALUES (\'lee\', ?)', 'UPDATE user_roles SET role_id = ? WHERE user_id = \'maya\' AND role_id = \'a\'',
+      'INSERT INTO role_tools (role_id, tool) VALUES (?, \'az-axi\')', 'UPDATE role_tools SET role_id = ? WHERE role_id = \'a\'',
+      'INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES (\'r2\', \'idp\', \'groups\', \'x\', ?)', 'UPDATE role_rules SET role_id = ? WHERE id = \'r1\'',
+      'INSERT INTO invitation_roles (invitation_id, role_id) VALUES (\'inv\', ?)', 'UPDATE invitation_roles SET role_id = ? WHERE role_id = \'a\'',
+      'UPDATE roles SET name = \'renamed\' WHERE id = ?', 'DELETE FROM roles WHERE id = ?',
+    ]) expect(() => db.prepare(sql).run(generated), sql).toThrow('GENERATED_ROLE')
+    db.prepare("DELETE FROM user_roles WHERE user_id = 'maya' AND role_id = 'b'").run(); db.prepare("UPDATE invitations SET revoked_at = 1 WHERE id = 'inv'").run()
+    ensureShadowRebuild(db)
+    expect(db.prepare('SELECT 1 FROM roles WHERE id = ?').get(generated)).toBeUndefined()
   })
 
   test('the old routes can still delete and retarget roles and rules after a rebuild', () => {

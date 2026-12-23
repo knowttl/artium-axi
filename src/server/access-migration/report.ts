@@ -9,7 +9,7 @@ import type { RawApiCall } from '../policy/raw-api.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, setPersonRole, type AccessLevel, type AccessModel, type InstanceTool } from '../store/role-access.js'
 import type { SshHosts } from '../store/ssh-hosts.js'
-import { readOperationDecisions, shodanOperation, type OperationChoice, type OperationDecision, type OperationTool, type ShodanOperationCategory } from './decisions.js'
+import { readOperationDecisions, shodanOperation, writeChosenOperationLists, type OperationChoice, type OperationDecision, type OperationTool, type ShodanOperationCategory } from './decisions.js'
 import { ensureShadowRebuild } from './rebuild.js'
 
 // The comparison report of proposal section 7.2.
@@ -34,7 +34,7 @@ export interface ReportRow { category: ReportCategory; subject: ReportSubject; t
 export interface OperationCard { tool: OperationTool; operation: string; holders: string[]; wouldGain: string[]; decision: OperationChoice | null }
 export interface AccessMigrationReport {
   accessModel: AccessModel
-  /** Over the decisions and the sets of gains, losses, later differences and chosen gains, so an unrelated change does not alter it. */
+  /** Over the decisions and the sets of gains and losses only (proposal section 7.2), so a later difference or an unrelated change does not alter it. */
   fingerprint: string
   summary: { compared: number; gains: number; losses: number; later: number; chosen: number }
   rows: ReportRow[]; cards: OperationCard[]; decisions: OperationDecision[]
@@ -83,6 +83,7 @@ function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
   function instance(userId: string, tool: InstanceTool, credentialId: string): { answers: Answer[]; level: AccessLevel } {
     const c = stmt(db, 'SELECT enabled, read_only, revision FROM credentials WHERE id = ?').get(credentialId) as { enabled: number; read_only: number; revision: number }
     const a = effectiveAccess(db, userId, tool, credentialId, environment) as InstanceAccess, settings = settingsOf(tool), locked = c.read_only === 1, adapter = adapters.get(tool)
+    // The credential resolver is stood in for by the enabled flag, to avoid decrypting. So its AWX origin-only check is not modelled in the old answer.
     const read = allowed(() => checkToolPolicy(db, userId, tool, credentialId)) && c.enabled === 1, out: Answer[] = [
       { call: 'see', detail: '', old: instanceGranted(db, userId, tool, credentialId), new: a.roleLevel !== 'none' },
       { call: 'read', detail: '', old: read, new: a.level !== 'none' },
@@ -135,6 +136,7 @@ function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
   return { evaluate, targetsOf }
 }
 
+const byCodeUnits = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 const subjectKey = (s: ReportSubject) => `${s.kind}:${s.id}`
 const answerKey = (r: Pick<ReportRow, 'subject' | 'tool' | 'target' | 'call' | 'detail'>) => [subjectKey(r.subject), r.tool, r.target ?? '', r.call, r.detail].join('\0')
 const rowKey = (r: ReportRow) => `${answerKey(r)}\0${r.scenario}`
@@ -142,7 +144,7 @@ function decidedOn(decisions: readonly OperationDecision[]) {
   const on = new Set(decisions.filter(d => d.choice === 'on').map(d => `${d.tool}\0${d.operation}`)), shodan = (category: ShodanOperationCategory, code: string) => on.has(`shodan-axi\0${shodanOperation(category, code)}`)
   return (call: ReportCall, detail: string): boolean => {
     if (call === 'kubernetes-session') return on.has(`kubernetes-axi\0${detail}`)
-    if (call === 'shodan-scan-with-stream') { const [scan, stream] = detail.split('+') as [string, string]; return shodan('scans', scan) || shodan('streams', stream) }
+    if (call === 'shodan-scan-with-stream') { const [scan, stream] = detail.split('+') as [string, string]; return shodan('scans', scan) && shodan('streams', stream) }
     const category = ({ 'shodan-stream': 'streams', 'shodan-scan': 'scans', 'shodan-write': 'writes', 'shodan-export': 'exports' } as const)[call as 'shodan-stream']
     return category !== undefined && shodan(category, detail)
   }
@@ -181,7 +183,8 @@ function addLaterTarget(db: Database.Database, tool: ToolName, now: number): Tar
 }
 
 function compare(db: Database.Database, deps: AccessMigrationDependencies, decisions: readonly OperationDecision[]) {
-  const now = Date.now(), { evaluate, targetsOf } = evaluator(db, deps), subjects = seedSubjects(db, now), chosen = decidedOn(decisions)
+  const now = Date.now(); writeChosenOperationLists(db, null, now)
+  const { evaluate, targetsOf } = evaluator(db, deps), subjects = seedSubjects(db, now), chosen = decidedOn(decisions)
   const rows: ReportRow[] = [], seen = new Map<string, Answer>(), levels = new Map<string, AccessLevel>()
   let compared = 0
   const record = (evaluated: Evaluated[], scenario: ReportScenario) => {
@@ -232,11 +235,11 @@ function operationCards(db: Database.Database, decisions: readonly OperationDeci
  */
 export function buildAccessMigrationReport(db: Database.Database, deps: AccessMigrationDependencies): AccessMigrationReport {
   ensureShadowRebuild(db)
-  const decisions = readOperationDecisions(db), people = (stmt(db, 'SELECT id FROM users ORDER BY id').all() as { id: string }[]).map(u => u.id)
+  const decisions = readOperationDecisions(db), people = (stmt(db, 'SELECT id FROM users WHERE archived_at IS NULL ORDER BY id').all() as { id: string }[]).map(u => u.id)
   const { rows, compared, levels } = rolledBack(db, () => compare(db, deps, decisions))
-  rows.sort((a, b) => a.category.localeCompare(b.category) || rowKey(a).localeCompare(rowKey(b)))
+  rows.sort((a, b) => byCodeUnits(a.category, b.category) || byCodeUnits(rowKey(a), rowKey(b)))
   const count = (c: ReportCategory) => rows.filter(r => r.category === c).length
-  const fingerprint = createHash('sha256').update(JSON.stringify({ decisions: decisions.map(d => [d.tool, d.operation, d.choice]), rows: rows.map(r => [r.category, rowKey(r), r.old, r.new]) })).digest('hex')
+  const fingerprint = createHash('sha256').update(JSON.stringify({ decisions: decisions.map(d => [d.tool, d.operation, d.choice]), rows: rows.filter(r => r.category === 'gain' || r.category === 'loss').map(r => [r.category, rowKey(r), r.old, r.new]) })).digest('hex')
   const generated = stmt(db, 'SELECT r.id, r.name FROM access_migration_generated_roles g JOIN roles r ON r.id = g.role_id ORDER BY r.id').all() as { id: string; name: string }[]
   const ids = (sql: string, id: string) => (stmt(db, sql).all(id) as { id: string }[]).map(r => r.id), rawApi = new Map<string, InstanceTool[]>()
   for (const r of stmt(db, 'SELECT role_id, tool FROM role_tool_access WHERE raw_api = 1 ORDER BY role_id, tool').all() as { role_id: string; tool: InstanceTool }[]) (rawApi.get(r.role_id) ?? rawApi.set(r.role_id, []).get(r.role_id)!).push(r.tool)

@@ -14,10 +14,10 @@ export const accessMigrationReportRoute = { method: 'GET', path: '/v1/admin/acce
 const noKey = { getKey: () => { throw new ArtiumError('INTERNAL_ERROR') } }
 
 /** `GET /v1/admin/access-migration/report`, with the same access rule and no-store header as the audit export. */
-export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.Database, authorize: (req: FastifyRequest) => string, deps: { adapters: readonly Adapter<unknown>[]; sshHosts?: SshHosts }): void {
+export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.Database, authorize: (req: FastifyRequest) => string, deps: { adapters: readonly Adapter<unknown>[]; sshHosts?: SshHosts; environment: NodeJS.ProcessEnv }): void {
   const sshHosts = deps.sshHosts ?? new SshHosts(db, noKey)
   shell.app.get(accessMigrationReportRoute.path, async (req, reply) => {
-    authorize(req); const { format } = parseBody(accessMigrationReportRoute.input, req.query), report = buildAccessMigrationReport(db, { adapters: deps.adapters, sshHosts })
+    authorize(req); const { format } = parseBody(accessMigrationReportRoute.input, req.query), report = buildAccessMigrationReport(db, { adapters: deps.adapters, sshHosts, environment: deps.environment })
     reply.header('Cache-Control', 'no-store').header('X-Artium-Report-Fingerprint', report.fingerprint)
     return format === 'csv' ? reply.type('text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="artium-access-migration.csv"').send(reportCsv(report)) : reply.send(report)
   })

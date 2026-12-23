@@ -3,9 +3,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest
 import { accessMigrationAdapters, keylessSshHosts, oldAccessStore, oldRecords } from '../../../test/fixtures/access-migration.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
 import type { Adapter } from '../adapters/types.js'
-import { rawApiCommand } from '../policy/policy.js'
+import { rawApiCapabilities, rawApiCommand, shodanBinding } from '../policy/policy.js'
 import type { ToolName } from '../store/db.js'
-import { readRoleAccess } from '../store/role-access.js'
+import { readRoleAccess, type InstanceTool } from '../store/role-access.js'
 import { setOperationDecision } from './decisions.js'
 import { ensureShadowRebuild } from './rebuild.js'
 import { buildAccessMigrationReport, rawApiProbeArguments, reportCsv, type AccessMigrationReport, type ReportRow } from './report.js'
@@ -40,7 +40,7 @@ function seedMixed() {
   o.hold('ravi', 'soc', 'r-soc'); o.hold('ravi', 'ops', 'r-ops'); o.hold('sam', 'resp', 'r-resp'); o.hold('sam', 'soc', 'r-resp-again')
   o.sshGrant('maya', 'h1', true); o.sshGrant('maya', 'h2'); o.sshGrant('lee', 'h1'); o.sshGrant('sam', 'h1', true); o.sshGrant('nora', 'h1', true); o.sshGrant('arc', 'h2', true)
   o.kubernetesSessions({ maya: ['exec', 'logs'], sam: ['logs'], dis: ['watch'], arc: ['logs'] })
-  o.shodanGrants({ streams: { maya: ['OP-046'], dis: ['OP-047'] }, scans: { maya: ['OP-001'] }, writes: { dis: ['OP-013'] }, exports: { maya: ['CLI-005'] } })
+  o.shodanGrants({ streams: { maya: ['OP-046'], dis: ['OP-047'] }, scans: { maya: ['OP-009'] }, writes: { dis: ['OP-013'] }, exports: { maya: ['CLI-005'] } })
   o.invitation('inv-two', ['soc', 'ops']); o.invitation('inv-expired', ['resp'], 'expired'); o.invitation('inv-revoked', ['ops'], 'revoked')
 }
 
@@ -116,6 +116,40 @@ describe('the comparison report on seeded data', () => {
     expect(after.cards.find(c => c.operation === 'exec')).toMatchObject({ tool: 'kubernetes-axi', holders: ['maya'], decision: 'on' })
   })
 
+  test('a Home Assistant role with Raw API but no write grant loses raw changes instead of gaining named changes', () => {
+    o.person('maya'); o.role('home'); o.instance('ha1', 'ha-axi'); o.invitation('inv', ['home'])
+    o.settings('ha-axi', { writes: { allowWrites: true, operations: ['actions.call'] } }); o.rawApi('ha-axi', 'read-writes')
+    o.roleTool('home', 'ha-axi', { rawApi: true }); o.hold('maya', 'home')
+    const r = report()
+    expect(r.rows.filter(x => x.new && !x.old)).toEqual([])
+    expect(find(r, { subject: 'maya', target: 'ha1', call: 'raw-change', scenario: 'now' })).toMatchObject([{ category: 'loss', old: true, new: false }])
+  })
+
+  test('neither the rebuild nor the report changes the tools table, so an open Shodan session keeps its binding', () => {
+    seedMixed(); setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1); setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1)
+    db.prepare("INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family', 'maya', 1, ?)").run(Date.now() + 3_600_000)
+    const credential = { id: 's1', tool: 'shodan-axi' as const, revision: (db.prepare("SELECT revision FROM credentials WHERE id = 's1'").get() as { revision: number }).revision }
+    const state = () => [shodanBinding(db, { user: 'maya', family: 'family' }, credential, 'OP-046').hash, db.prepare('SELECT name, native_settings, revision FROM tools ORDER BY name').all()]
+    const before = state()
+    ensureShadowRebuild(db)
+    expect(state()).toEqual(before)
+    const r = report()
+    expect(state()).toEqual(before)
+    // The report still sees the chosen lists: the stream and the session kind turned on by name are kept, not lost.
+    expect(find(r, { subject: 'maya', target: 's1', call: 'shodan-stream', detail: 'OP-046' })).toEqual([])
+    expect(find(r, { subject: 'maya', target: 'k1', call: 'kubernetes-session', detail: 'exec', scenario: 'now' })).toEqual([])
+  })
+
+  test('the fingerprint covers gains and losses only, so a change that alters only later differences keeps it', () => {
+    seedMixed()
+    const before = report()
+    o.invitation('inv-readers', ['readers'])
+    const after = report(), key = (x: ReportRow) => JSON.stringify([x.category, x.subject, x.tool, x.target, x.call, x.detail, x.scenario])
+    expect(find(after, { subject: 'inv-readers' }).map(x => x.category)).toContain('later')
+    expect(after.rows.filter(x => x.category === 'gain' || x.category === 'loss').map(key)).toEqual(before.rows.filter(x => x.category === 'gain' || x.category === 'loss').map(key))
+    expect(after.fingerprint).toBe(before.fingerprint)
+  })
+
   test('the fingerprint ignores changes that do not alter a gain, loss or decision', () => {
     seedMixed()
     const before = report().fingerprint
@@ -128,10 +162,11 @@ describe('the comparison report on seeded data', () => {
   test('cards name who holds each operation and who would gain it at their level', () => {
     seedMixed()
     const cards = report().cards
-    expect(cards.map(c => `${c.tool} ${c.operation}`)).toEqual(['kubernetes-axi exec', 'kubernetes-axi logs', 'kubernetes-axi watch', 'shodan-axi exports:CLI-005', 'shodan-axi scans:OP-001', 'shodan-axi streams:OP-046', 'shodan-axi streams:OP-047', 'shodan-axi writes:OP-013'])
+    expect(cards.map(c => `${c.tool} ${c.operation}`)).toEqual(['kubernetes-axi exec', 'kubernetes-axi logs', 'kubernetes-axi watch', 'shodan-axi exports:CLI-005', 'shodan-axi scans:OP-009', 'shodan-axi streams:OP-046', 'shodan-axi streams:OP-047', 'shodan-axi writes:OP-013'])
     expect(cards.find(c => c.operation === 'logs')).toMatchObject({ holders: ['arc', 'maya', 'sam'], decision: null })
     expect(cards.find(c => c.operation === 'logs')!.wouldGain).toContain('ravi')
     expect(cards.find(c => c.operation === 'logs')!.wouldGain).not.toContain('lee')
+    expect(cards.flatMap(c => c.wouldGain)).not.toContain('arc')
   })
 
   test('reads only and leaves every table as it was', () => {
@@ -167,12 +202,13 @@ describe('property', () => {
   const random = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = (t + Math.imul(t ^ t >>> 7, 61 | t)) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
   function seedRandom(next: () => number) {
     const pick = <T>(xs: readonly T[]) => xs[Math.floor(next() * xs.length)]!, chance = (p: number) => next() < p, some = <T>(xs: readonly T[], p = 0.4) => xs.filter(() => chance(p))
-    const tools = ['gitea-axi', 'vectra-axi', 'kubernetes-axi', 'shodan-axi', 'ha-axi', 'az-axi'] as const, instances: Record<string, string[]> = {}
+    const rawWriteTools = (Object.keys(rawApiCapabilities) as InstanceTool[]).filter(t => rawApiCapabilities[t]?.writes).sort()
+    const tools = [...new Set([...rawWriteTools, 'gitea-axi', 'shodan-axi'] as ToolName[])], instances: Record<string, string[]> = {}
     for (const tool of tools) { instances[tool] = []; for (let i = 0; i < Math.floor(next() * 3); i++) { const id = `${tool.split('-')[0]}${i}`; o.instance(id, tool, { locked: chance(0.4), enabled: chance(0.8) }); instances[tool]!.push(id) } if (chance(0.15)) o.toolOff(tool) }
     if (chance(0.6)) o.settings('gitea-axi', { writes: { allowWrites: true, operations: some(['issue create', 'issue close'], 0.7) } })
-    if (chance(0.5)) o.settings('ha-axi', { writes: { allowWrites: true, operations: ['service call'] } })
+    if (chance(0.5)) o.settings('ha-axi', { writes: { allowWrites: true, operations: ['actions.call'] } })
     o.settings('kubernetes-axi', { allowWrites: chance(0.5) })
-    for (const tool of ['gitea-axi', 'vectra-axi', 'kubernetes-axi', 'az-axi'] as const) o.rawApi(tool, pick(['off', 'read', 'read-writes'] as const), chance(0.5) ? { get: some(['repos/*', 'x/**']), write: some(['POST repos/*', 'DELETE x/*']) } : undefined)
+    for (const tool of rawWriteTools) o.rawApi(tool, pick(['off', 'read', 'read-writes'] as const), chance(0.5) ? { get: some(['repos/*', 'x/**']), write: some(['POST repos/*', 'DELETE x/*']) } : undefined)
     const hosts = Array.from({ length: Math.floor(next() * 3) }, (_, i) => `h${i}`)
     for (const h of hosts) o.host(h, { locked: chance(0.4), enabled: chance(0.8), sudoAccount: chance(0.7) })
     if (chance(0.7)) o.settings('ssh-axi', { allowWrites: true })
@@ -186,7 +222,7 @@ describe('property', () => {
       for (const r of new Set(some(roles))) o.hold(p, r)
       if (sso) for (const rule of some(rules, 0.6)) o.hold(p, rule.role, rule.id)
       for (const h of some(hosts, 0.5)) o.sshGrant(p, h, chance(0.5))
-      k8s[p] = some(kubernetesSessionKind.options, 0.3); grants.streams[p] = some(['OP-046', 'OP-047'], 0.3); grants.scans[p] = some(['OP-001'], 0.3); grants.writes[p] = some(['OP-013'], 0.3); grants.exports[p] = some(['CLI-005'], 0.3)
+      k8s[p] = some(kubernetesSessionKind.options, 0.3); grants.streams[p] = some(['OP-046', 'OP-047'], 0.3); grants.scans[p] = some(['OP-009'], 0.3); grants.writes[p] = some(['OP-013'], 0.3); grants.exports[p] = some(['CLI-005'], 0.3)
     }
     o.kubernetesSessions(k8s); o.shodanGrants(grants)
     for (let i = 0; i < Math.floor(next() * 3); i++) o.invitation(`inv${i}`, [...new Set(some(roles, 0.5))], pick(['pending', 'expired', 'claimed', 'revoked'] as const))

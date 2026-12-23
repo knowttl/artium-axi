@@ -32,6 +32,7 @@ export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyReques
   try { return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip, ...extra } as AuditEvent, () => { authorize(req); return fn(actor, Date.now()) }).value }
   catch (e) {
     if (e instanceof Error && e.message === 'LAST_ADMINISTRATOR') throw new ArtiumError('LAST_ADMINISTRATOR')
+    if (e instanceof Error && e.message === 'GENERATED_ROLE') throw new ArtiumError('NOT_FOUND')
     if (e instanceof Error && 'code' in e && ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(e.code))) throw new ArtiumError('INVALID_INPUT')
     throw e
   }

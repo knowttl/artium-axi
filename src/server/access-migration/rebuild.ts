@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import { nativeSettingsSchemas, toolAllowsWrites, toolWriteAllowList } from '../../shared/api.js'
-import { kubernetesSessionKind } from '../../shared/kubernetes.js'
+import { toolAllowsWrites, toolWriteAllowList } from '../../shared/api.js'
 import { parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, readPersonRole, readRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type PersonRole, type RoleAccess, type RoleToolAccess } from '../store/role-access.js'
-import { parseShodanOperation, readOperationDecisions, shodanOperationCategories, type OperationDecision, type ShodanOperationCategory } from './decisions.js'
+import { readOperationDecisions, type OperationDecision } from './decisions.js'
 
-// Shadow rebuild (proposal sections 7.1 and 6.1): computes the role model from the old records and writes only the new tables and columns.
+// Shadow rebuild (proposal sections 7.1 and 6.1): computes the role model from the old records and writes only new tables and columns, plus generated roles, which old readers never see (legacy_roles).
 // The same old records always give the same new records, including the ids of generated roles, which are derived from their content.
 
 /** Tools whose named changes also need the role's write grant today (`Adapter.requiresRoleWriteGrant`). A test keeps it equal to the adapters. */
@@ -28,8 +27,6 @@ export interface RebuildPlan {
   people: Map<string, PersonRole | null>
   invitations: Map<string, { roleId: string | null; roleNames: string[] | null }>
   rulePositions: Map<string, number>
-  kubernetesSessionKinds: string[]
-  shodanOperations: Partial<Record<ShodanOperationCategory, string[]>>
 }
 
 const grantsOf = (value: unknown): Record<string, string[]> => (value as { grants?: Record<string, string[]> } | undefined)?.grants ?? {}
@@ -86,7 +83,9 @@ function changesWorkToday(old: OldRecords) {
     if (instance.locked) return false
     if (tool === 'shodan-axi') return !!person?.shodanChanges
     if (tool === 'kubernetes-axi') return toolAllowsWrites(tool, old.tools.get(tool)?.settings ?? {})
-    return (namedOn(tool) && (!roleWriteGrantTools.has(tool) || roleTool.writes)) || (roleTool.rawApi && rawOn(tool))
+    // The new model has no per-role write grant, so Raw API changes alone never lift such a tool to write: that would give its named changes to everyone in the role.
+    if (roleWriteGrantTools.has(tool)) return namedOn(tool) && roleTool.writes
+    return namedOn(tool) || (roleTool.rawApi && rawOn(tool))
   }
 }
 
@@ -130,18 +129,19 @@ const maxExactRules = 10
  * The starting rule order of one provider (proposal section 6.1): the one in which the fewest people lose something, ties by insertion order.
  * Only people who hold two or more of the provider's rules depend on the order. Rules linked through such people are ordered exactly when there are at most ten of them, and keep insertion order otherwise.
  */
-export function startingRuleOrder(ruleCount: number, people: readonly { held: number; good: number }[]): number[] {
+export function startingRuleOrder(ruleCount: number, people: readonly { held: bigint; good: bigint }[]): number[] {
   const parent = Array.from({ length: ruleCount }, (_, i) => i), find = (i: number): number => parent[i] === i ? i : (parent[i] = find(parent[i]!))
-  const bits = (mask: number) => Array.from({ length: ruleCount }, (_, i) => i).filter(i => mask >> i & 1), shared = people.filter(p => bits(p.held).length > 1)
+  const bits = (mask: bigint) => Array.from({ length: ruleCount }, (_, i) => i).filter(i => has(mask, i)), shared = people.filter(p => bits(p.held).length > 1)
   for (const p of shared) { const [first, ...rest] = bits(p.held); for (const r of rest) parent[find(r)] = find(first!) }
   const groups = new Map<number, number[]>(); for (let i = 0; i < ruleCount; i++) (groups.get(find(i)) ?? groups.set(find(i), []).get(find(i))!).push(i)
-  const ordered = [...groups.values()].map(rules => rules.length < 2 || rules.length > maxExactRules ? rules : exactOrder(rules, shared.filter(p => rules.some(r => p.held >> r & 1))))
+  const ordered = [...groups.values()].map(rules => rules.length < 2 || rules.length > maxExactRules ? rules : exactOrder(rules, shared.filter(p => rules.some(r => has(p.held, r)))))
   const order: number[] = []
   while (ordered.some(o => o.length)) { const next = ordered.filter(o => o.length).reduce((a, b) => a[0]! <= b[0]! ? a : b); order.push(next.shift()!) }
   return order
 }
-function exactOrder(rules: number[], people: readonly { held: number; good: number }[]): number[] {
-  const k = rules.length, full = (1 << k) - 1, local = (mask: number) => rules.reduce((m, r, i) => mask >> r & 1 ? m | 1 << i : m, 0)
+const has = (mask: bigint, i: number) => (mask >> BigInt(i) & 1n) === 1n
+function exactOrder(rules: number[], people: readonly { held: bigint; good: bigint }[]): number[] {
+  const k = rules.length, full = (1 << k) - 1, local = (mask: bigint) => rules.reduce((m, r, i) => has(mask, r) ? m | 1 << i : m, 0)
   const ps = people.map(p => ({ held: local(p.held), good: local(p.good) })), best = new Int32Array(1 << k)
   const cost = (placed: number, r: number) => ps.reduce((n, p) => n + Number((p.held >> r & 1) === 1 && (p.held & placed) === 0 && (p.good >> r & 1) === 0), 0)
   for (let placed = full - 1; placed >= 0; placed--) { let min = Infinity; for (let r = 0; r < k; r++) if (!(placed >> r & 1)) min = Math.min(min, cost(placed, r) + best[placed | 1 << r]!); best[placed] = min }
@@ -164,11 +164,11 @@ export function planRebuild(old: OldRecords): RebuildPlan {
   const rulePositions = new Map<string, number>(), rulesByProvider = new Map<string, typeof old.rules>()
   for (const r of old.rules) (rulesByProvider.get(r.providerId) ?? rulesByProvider.set(r.providerId, []).get(r.providerId)!).push(r)
   for (const rules of rulesByProvider.values()) {
-    const index = new Map(rules.map((r, i) => [r.id, i])), people: { held: number; good: number }[] = []
+    const index = new Map(rules.map((r, i) => [r.id, i])), people: { held: bigint; good: bigint }[] = []
     for (const p of old.people) {
       const held = p.held.filter(h => h.ruleId !== null && index.has(h.ruleId)); if (!held.length) continue
       const today = profile([...new Set(p.held.map(h => h.roleId))], p)
-      people.push(held.reduce((m, h) => { const bit = 1 << index.get(h.ruleId!)!; return { held: m.held | bit, good: covers(carry(h.roleId), today) ? m.good | bit : m.good } }, { held: 0, good: 0 }))
+      people.push(held.reduce((m, h) => { const bit = 1n << BigInt(index.get(h.ruleId!)!); return { held: m.held | bit, good: covers(carry(h.roleId), today) ? m.good | bit : m.good } }, { held: 0n, good: 0n }))
     }
     startingRuleOrder(rules.length, people).forEach((i, position) => rulePositions.set(rules[i]!.id, position + 1))
   }
@@ -194,11 +194,7 @@ export function planRebuild(old: OldRecords): RebuildPlan {
   }
   const roleAccess = new Map<string, RoleAccess>(old.roles.filter(r => !generated.has(r.id)).map(r => [r.id, carry(r.id)]))
   for (const g of generated.values()) roleAccess.set(g.id, g.access)
-
-  const on = old.decisions.filter(d => d.choice === 'on'), shodanOperations: RebuildPlan['shodanOperations'] = {}
-  for (const d of on.filter(d => d.tool === 'shodan-axi')) { const op = parseShodanOperation(d.operation); if (op) (shodanOperations[op.category] ??= []).push(op.code) }
-  for (const k of shodanOperationCategories) shodanOperations[k]?.sort()
-  return { roleAccess, generated, people, invitations, rulePositions, shodanOperations, kubernetesSessionKinds: kubernetesSessionKind.options.filter(k => on.some(d => d.tool === 'kubernetes-axi' && d.operation === k)) }
+  return { roleAccess, generated, people, invitations, rulePositions }
 }
 
 function writeRoleAccess(db: Database.Database, roleId: string, access: RoleAccess): void {
@@ -210,17 +206,12 @@ function writeRoleAccess(db: Database.Database, roleId: string, access: RoleAcce
   }
   for (const [hostId, h] of Object.entries(access.sshHosts)) stmt(db, 'INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES (?, ?, ?)').run(roleId, hostId, Number(h.sudo))
 }
-function writeToolList(db: Database.Database, tool: 'kubernetes-axi' | 'shodan-axi', key: string, value: unknown, empty: boolean): void {
-  const row = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string } | undefined; if (!row) return
-  const settings = JSON.parse(row.native_settings) as Record<string, unknown>
-  if (JSON.stringify(settings[key]) === JSON.stringify(empty ? undefined : value)) return
-  if (empty) delete settings[key]; else settings[key] = value
-  nativeSettingsSchemas[tool].parse(settings)
-  stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool)
-}
-
 /** Writes a plan. Every write is skipped when the stored value already matches, so applying the same plan twice changes nothing. */
 export function applyRebuildPlan(db: Database.Database, plan: RebuildPlan): void {
+  stmt(db, 'UPDATE access_migration_state SET rebuilding = 1 WHERE id = 1').run()
+  try { writePlan(db, plan) } finally { stmt(db, 'UPDATE access_migration_state SET rebuilding = 0 WHERE id = 1').run() }
+}
+function writePlan(db: Database.Database, plan: RebuildPlan): void {
   for (const g of plan.generated.values()) {
     const cur = stmt(db, 'SELECT name, description, needs_review FROM roles WHERE id = ?').get(g.id) as { name: string; description: string; needs_review: number } | undefined
     if (!cur) stmt(db, 'INSERT INTO roles (id, name, description, needs_review) VALUES (?, ?, ?, 1)').run(g.id, g.name, g.description)
@@ -235,13 +226,11 @@ export function applyRebuildPlan(db: Database.Database, plan: RebuildPlan): void
     const names = inv.roleNames && JSON.stringify(inv.roleNames)
     stmt(db, 'UPDATE invitations SET role_id = ?, role_names = ? WHERE id = ? AND (role_id IS NOT ? OR role_names IS NOT ?)').run(inv.roleId, names, id, inv.roleId, names)
   }
-  for (const { role_id: id } of stmt(db, 'SELECT role_id FROM access_migration_generated_roles ORDER BY role_id').all() as { role_id: string }[]) if (!plan.generated.has(id))
-    stmt(db, 'DELETE FROM roles WHERE id = ? AND NOT EXISTS (SELECT 1 FROM user_roles WHERE role_id = ?) AND NOT EXISTS (SELECT 1 FROM role_tools WHERE role_id = ?) AND NOT EXISTS (SELECT 1 FROM role_rules WHERE role_id = ?) AND NOT EXISTS (SELECT 1 FROM invitation_roles WHERE role_id = ?)').run(id, id, id, id, id)
+  // The generated-role triggers keep every old record from naming a generated role, so nothing can hold one back.
+  for (const { role_id: id } of stmt(db, 'SELECT role_id FROM access_migration_generated_roles ORDER BY role_id').all() as { role_id: string }[]) if (!plan.generated.has(id)) stmt(db, 'DELETE FROM roles WHERE id = ?').run(id)
   const moved = [...plan.rulePositions].filter(([id, position]) => (stmt(db, 'SELECT position FROM role_rules WHERE id = ?').get(id) as { position: number | null }).position !== position)
   for (const [id] of moved) stmt(db, 'UPDATE role_rules SET position = NULL WHERE id = ?').run(id)
   for (const [id, position] of moved) stmt(db, 'UPDATE role_rules SET position = ? WHERE id = ?').run(position, id)
-  writeToolList(db, 'kubernetes-axi', 'allowedSessionKinds', plan.kubernetesSessionKinds, !plan.kubernetesSessionKinds.length)
-  writeToolList(db, 'shodan-axi', 'allowedOperations', plan.shodanOperations, !Object.keys(plan.shodanOperations).length)
 }
 
 const readState = (db: Database.Database) => stmt(db, 'SELECT source_revision, rebuilt_revision FROM access_migration_state WHERE id = 1').get() as { source_revision: number; rebuilt_revision: number }

@@ -32,7 +32,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
     const actor = authorize(req), input = parseBody(adminInvitationRoutes.create.input, req.body), id = randomUUID(), token = randomBytes(32).toString('base64url')
     const invitation = audit.change({ event: 'invite-create', targetId: id, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip }, () => {
       authorize(req); if (!stmt(db, 'SELECT 1 FROM sso_providers WHERE id = ?').get(input.providerId)) throw new ArtiumError('NOT_FOUND')
-      if (input.userId) localUser(input.userId); for (const rid of input.roleIds) if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(rid)) throw new ArtiumError('NOT_FOUND')
+      if (input.userId) localUser(input.userId); for (const rid of input.roleIds) if (!stmt(db, 'SELECT 1 FROM legacy_roles WHERE id = ?').get(rid)) throw new ArtiumError('NOT_FOUND')
       const now = Date.now(); stmt(db, 'INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, hashToken(token), input.providerId, input.expectedUsername, input.displayName, input.userId ?? null, now, actor, now + input.expiresInDays * 86_400_000)
       const assign = stmt(db, 'INSERT INTO invitation_roles (invitation_id, role_id) VALUES (?, ?)'); for (const rid of input.roleIds) assign.run(id, rid); return read(id, now)
     }).value
@@ -55,7 +55,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
     const current = readBrowserSession(req), { userId, sheet: open, ...query } = parseBody(adminInvitationRoutes.list.input.extend({ userId: z.string().min(1).optional(), sheet: z.string().regex(/^(new-invitation|resend-.+)$/).optional() }), req.query)
     const user = userId ? localUser(userId) : null, params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)])), { invitations, nextCursor } = listInvitations(query)
     const providers = stmt(db, 'SELECT id, name, kind, enabled FROM sso_providers ORDER BY name, id').all() as { id: string, name: string, kind: string, enabled: number }[], providerNames = new Map(providers.map(p => [p.id, p.name]))
-    const rawRoles = stmt(db, 'SELECT id, name FROM roles ORDER BY name, id').all() as { id: string, name: string }[], toolsByRole = groupBy(stmt(db, 'SELECT role_id AS roleId, tool FROM role_tools ORDER BY tool').all() as { roleId: string, tool: z.infer<typeof toolSchema> }[], r => r.roleId)
+    const rawRoles = stmt(db, 'SELECT id, name FROM legacy_roles ORDER BY name, id').all() as { id: string, name: string }[], toolsByRole = groupBy(stmt(db, 'SELECT role_id AS roleId, tool FROM role_tools ORDER BY tool').all() as { roleId: string, tool: z.infer<typeof toolSchema> }[], r => r.roleId)
     const roles = rawRoles.map(r => ({ ...r, tools: (toolsByRole.get(r.id) ?? []).map(t => t.tool) })), roleNames = new Map(roles.map(r => [r.id, r.name]))
     const page = '/admin/invitations' + (params.size ? '?' + params : ''), withSheet = (n: string) => '/admin/invitations?' + new URLSearchParams([...params, ...(userId ? [['userId', userId]] : []), ['sheet', n]])
     const enabled = providers.filter(p => p.enabled), only = providers.length === 1 ? providers[0]! : null

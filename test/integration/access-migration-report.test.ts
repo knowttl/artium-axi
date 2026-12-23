@@ -4,11 +4,13 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createApp } from '../../src/server/app.js'
+import { browserCookie, createBrowserSession } from '../../src/server/auth/tokens.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
 import { openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { ProviderCredentials } from '../../src/server/store/provider-credentials.js'
 import { readPersonRole } from '../../src/server/store/role-access.js'
 import { loginResponseSchema } from '../../src/shared/api.js'
 import { FakeCredentialStore } from '../fixtures/credential-store.js'
@@ -38,7 +40,7 @@ beforeAll(async () => {
     INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test');
     INSERT INTO users (id, username, display_name, source, must_change) VALUES ('synthetic-sso', 'synthetic-sso', 'SSO', 'sso', 0);
     INSERT INTO roles (id, name) VALUES ('linked', 'Linked'), ('target', 'Target');`)
-  app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), environment: {}, adapters: [], resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db) })
+  app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), environment: {}, adapters: [], providerCredentials: new ProviderCredentials(db, provider), resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
   admin = await confirmed('synthetic-user'); unconfirmed = await bearer('synthetic-user'); ordinary = await confirmed('synthetic-ordinary')
   resetStore = createStoreSnapshot(db)
@@ -79,4 +81,31 @@ test('today\'s rule and role routes keep working in shadow after the rebuild lin
   const role = await (await get('/v1/admin/roles/target', admin)).json() as { revision: number }
   expect((await send('DELETE', '/v1/admin/roles/target', { expectedRevision: role.revision }, 'Target')).status).toBe(200)
   expect(readPersonRole(db, 'synthetic-sso')).toBeNull()
+})
+
+test('in shadow, today\'s admin neither lists, shows nor changes a generated role', async () => {
+  const send = (method: string, path: string, payload: unknown, confirmName?: string) => fetch(`${url}${path}`, { method, headers: { ...admin, 'content-type': 'application/json', ...(confirmName ? { 'x-artium-confirm-name': confirmName } : {}) }, body: JSON.stringify(payload) })
+  db.prepare("INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-ordinary', 'linked'), ('synthetic-ordinary', 'target')").run()
+  expect((await get('/v1/admin/access-migration/report', admin)).status).toBe(200)
+  const generated = readPersonRole(db, 'synthetic-ordinary')!.roleId, name = (db.prepare('SELECT name FROM roles WHERE id = ?').get(generated) as { name: string }).name
+  expect(name).toMatch(/\(generated /)
+  expect(((await (await get('/v1/admin/roles?limit=100', admin)).json()) as { roles: { id: string }[] }).roles.map(r => r.id).sort()).toEqual(['linked', 'synthetic-role', 'target'])
+  const browser = { cookie: `${browserCookie}=${createBrowserSession(db, 'synthetic-development-user', 'CANARY-csrf').id}` }
+  for (const page of ['/admin/roles', '/admin/invitations', '/admin/settings/sign-in/idp?tab=rules']) {
+    const response = await get(page, browser), html = await response.text();
+    expect([page, response.status, html.includes('Linked'), html.includes(generated), html.includes('(generated ')]).toEqual([page, 200, true, false, false])
+  }
+  const user = await (await get('/v1/admin/users/synthetic-ordinary', admin)).json() as { revision: number }
+  const attempts = await Promise.all([
+    get(`/v1/admin/roles/${generated}`, admin), get(`/v1/admin/roles/${generated}/members`, admin),
+    send('PATCH', `/v1/admin/roles/${generated}`, { name: 'Renamed', expectedRevision: 1 }), send('DELETE', `/v1/admin/roles/${generated}`, { expectedRevision: 1 }, name),
+    send('PUT', '/v1/admin/users/synthetic-ordinary/roles', { roleIds: ['linked', generated], expectedRevision: user.revision }),
+    send('POST', '/v1/admin/sso/role-rules', { providerId: 'idp', claim: 'groups', value: 'Synthetic.Generated', roleId: generated }),
+    send('POST', '/v1/admin/sso/invitations', { providerId: 'idp', expectedUsername: 'invitee', displayName: 'Invitee', roleIds: [generated], expiresInDays: 7 }),
+  ])
+  expect(attempts.map(r => r.status)).toEqual([404, 404, 404, 404, 404, 404, 404])
+  expect(db.prepare('SELECT name FROM roles WHERE id = ?').get(generated)).toEqual({ name })
+  db.prepare("DELETE FROM user_roles WHERE user_id = 'synthetic-ordinary' AND role_id = 'target'").run()
+  await get('/v1/admin/access-migration/report', admin)
+  expect(db.prepare('SELECT 1 FROM roles WHERE id = ?').get(generated)).toBeUndefined()
 })
