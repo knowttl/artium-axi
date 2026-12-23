@@ -23,7 +23,7 @@ import gtInv from '../../../tools/inventories/gitea-axi.json' with { type: 'json
 import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
-import { falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferTool, transferWarning } from '../../shared/api.js'
+import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferTool, transferWarning } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, normalizeGiteaFileArguments } from '../../shared/file-input.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
@@ -77,7 +77,7 @@ export function createBeyondtrustAdapter(source: SecretSource, writeLog: string)
 // Check Point
 export const checkpointManifest = { ...cpInv, ...cpInv.adapterBoundary }, checkpointProfile = new CredentialProfile(cpInv.credentialSchema, 'checkpoint-axi'), checkpointCredentialSchema = checkpointProfile.credentialSchema
 const cpIndex = indexInventory(cpInv.commands, checkpointManifest.unsafeOverrides, checkpointManifest.inputFileFlags), cpBool = new Set(['help', 'full', 'all', 'items', 'specific', 'execute', 'dry-run', 'expand', 'wait']), cpDl = new Set(checkpointManifest.downloadCommands)
-const cpPol = (ops: readonly string[] = []) => writePolicy({ supportedOperations: [...cpInv.nativeWriteSettings.supportedOperations, ...ops.filter(o => /^event\.action\.[a-z][A-Za-z0-9_-]{0,127}$/.test(o))],
+const cpPol = (ops: readonly string[] = []) => writePolicy({ supportedOperations: [...cpInv.nativeWriteSettings.supportedOperations, ...ops.filter(o => checkpointEventActionOperation.test(o))],
   unlocks: 'Selected email and exception writes with native preview, execute, exact confirmation and journal; exact event.action.<name> scopes can be added in native settings. Three downloads use authenticated CLI transfers with host-owned confirmation and verified bytes.',
   blocked: 'Unselected operations, ambiguous deletes, local configuration, origin overrides and ordinary tool-run downloads remain blocked. Live API contracts require owner commissioning.' })
 export const checkpointWritePolicy = wrapPolicy((s, ops) => ({ pol: cpPol(ops ?? (s.writes as { operations?: string[] } | undefined)?.operations), s }))
@@ -244,8 +244,18 @@ export function createUnifiAdapter(source: SecretSource, writeLog?: string): Ada
 export const haProfile = new CredentialProfile(haInv.credentialSchema, 'ha-axi'), haWritePolicy = writePolicy({ supportedOperations: haInv.writeOperations, unlocks: 'Selected dedicated Home Assistant write commands with native preview, --execute, exact --confirm and intent journal. Raw api and ws writes are open passthroughs set by the Raw API mode.', blocked: 'Unselected write grants, local profile changes, config path, native journal inspection and configuration overrides remain unavailable.' })
 const haOpen = ['api', 'ws'], haIndex = indexInventory(haInv.commands, haInv.adapterBoundary.unsafeOverrides, haInv.adapterBoundary.inputFileFlags)
 const haAuth = (c: string, s: Record<string, unknown>) => { const r = haIndex.byCommand.get(c), g = r && 'grantId' in r ? r.grantId : undefined; if (!g) throw new ArtiumError('FLAG_BLOCKED'); haWritePolicy.authorize(s, a => a === g) }
+const haFlowSecrets = (args: readonly string[], input: RunnerInput) => {
+  if (args.slice(0, 3).join(' ') !== 'integrations flows step') return
+  for (let i = 3; i < args.length; i++) {
+    const m = /^--(secret-env|secret-file)(?:=(.*))?$/s.exec(args[i]); if (!m) continue
+    if (m[1] === 'secret-env') throw new ArtiumError('FLAG_BLOCKED', '--secret-env is unavailable through artium.', 'Hosted flow secrets can only come from a file uploaded with the call.')
+    const v = m[2] ?? args[++i] ?? '', sep = v.indexOf('=')
+    if (sep <= 0 || !input.files?.some(f => f.name === v.slice(sep + 1))) throw new ArtiumError('FLAG_BLOCKED', '--secret-file must name a file uploaded with the call.', 'Artium places uploaded files in the private per-call TMPDIR and refuses any other path.')
+  }
+}
 const parseHa = memoizeParse((args: readonly string[], input: RunnerInput = {}) => {
   if (beforeOptionTerminator(args).some(t => { const n = /^--([^=]+)/.exec(t)?.[1]; return n !== undefined && haIndex.unsafeSet.has(n) })) throw new ArtiumError('FLAG_BLOCKED')
+  haFlowSecrets(args, input)
   if (!args.length || args.length === 1 && ['help', '--help', '-h', '--version'].includes(args[0])) {
     if (input.files?.length || input.stdin !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
     return { args: [...args], fileArguments: [], effect: 'read' as const, grantId: undefined, invocation: { command: args[0] === '--version' ? 'version' : args[0] === 'help' ? 'help' : 'home', help: args[0] !== '--version' } }
@@ -457,7 +467,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
 export const falconManifest = fcInv, falconProfile = new CredentialProfile(fcInv.credentialSchema, 'falcon-axi'), falconCredentialSchema = falconProfile.credentialSchema
 export type FalconCredential = z.infer<typeof falconCredentialSchema>
 const fcIndex = indexInventory(fcInv.commands, fcInv.unsafeOverrides, fcInv.adapterBoundary.inputFileFlags), fcLimits = { timeoutMs: fcInv.requirements.timeoutMs, terminationGraceMs: 12_000 }, fcDefaultLog = '/data/tool-logs/falcon-axi/writes.log'
-const fcPreviewed = new Set(['identity rule create', 'identity rule delete', 'identity traffic-exclusion remove']), fcOpen = ['raw write', 'identity graphql'], fcOpenSet = new Set(fcOpen), fcGranted = falconWriteOperations.filter(o => !fcOpenSet.has(o)), fcUpload = 'falcon-axi/uploads/query.graphql', fcInputTokens = new Set(['--query', ...fcInv.adapterBoundary.inputFileFlags.map(n => `--${n}`)]), fcBlocked = new Set(fcInv.blockedCommands)
+const fcPreviewed = new Set(['identity rule create', 'identity rule delete', 'identity traffic-exclusion remove']), fcOpen = [...falconOpenOperations], fcOpenSet = new Set(fcOpen), fcGranted = falconWriteOperations.filter(o => !fcOpenSet.has(o)), fcUpload = 'falcon-axi/uploads/query.graphql', fcInputTokens = new Set(['--query', ...fcInv.adapterBoundary.inputFileFlags.map(n => `--${n}`)]), fcBlocked = new Set(fcInv.blockedCommands)
 const fcCap = writePolicy({ supportedOperations: fcGranted, unlocks: 'Exact search, search-backed and MalQuery commands; restricted RTR with native profile opt-in and execution confirmation; identity policy rule create and delete and traffic exclusion removal with native preview, --execute, exact --confirm and journal. Raw writes and identity graphql mutations need no grant here.', blocked: 'Host changes, scripts and file transfers remain unavailable. RTR command restrictions and exact --execute/--confirm still apply.' })
 const fcCapSet = (s: Record<string, unknown>) => { const w = s?.writes as { allowWrites: boolean, operations: string[] } | undefined; return { writes: w ? { ...w, operations: w.operations.filter(o => fcGranted.includes(o)) } : { allowWrites: s?.allowWrites === true, operations: typeof s?.allowWrites === 'boolean' ? ['rtr run'] : [] } } }
 export const falconWritePolicy = { read: (s: Record<string, unknown>) => fcCap.read(fcCapSet(s)), authorize: (s: Record<string, unknown>, a: (o: string) => boolean) => fcCap.authorize(fcCapSet(s), a), update(s: Record<string, unknown>, i: Parameters<typeof fcCap.update>[1]) { const { allowWrites: _, writes: __, ...r } = s; return { ...r, ...fcCap.update(fcCapSet(s), i) } } }

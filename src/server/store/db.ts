@@ -9,7 +9,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { Audit } from '../audit/audit.js'
 import { serverDefaults } from '../config.js'
 import type { KeyVaultSecrets } from '../key-vault.js'
-import { BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL } from './schema.js'
+import { ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
 
 export type ToolName = z.infer<typeof toolSchema>
@@ -132,7 +132,7 @@ export function rotateKey(file: string, oldProvider: KeyProvider, newProvider: K
 
 const statementCache = new WeakMap<Database.Database, Map<string, Database.Statement>>(), nativeSettingsMigrated = new WeakSet<Database.Database>()
 type SchemaEntry = { name: string, type: string, sql: string | null }
-let cachedSchema: SchemaEntry[] | undefined
+let cachedSchema: SchemaEntry[] | undefined, cachedCurrentSchema: SchemaEntry[] | undefined
 
 export function stmt(db: Database.Database, sql: string): Database.Statement {
   let cache = statementCache.get(db); if (!cache) statementCache.set(db, cache = new Map())
@@ -149,11 +149,20 @@ function baselineSchemaEntries(): SchemaEntry[] {
   const mem = new Database(':memory:')
   try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); return (cachedSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
 }
+function currentSchemaEntries(): SchemaEntry[] {
+  if (cachedCurrentSchema) return cachedCurrentSchema
+  const mem = new Database(':memory:')
+  try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); mem.exec(ACCESS_MODEL_SQL); return (cachedCurrentSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
+}
+function applyAccessModel(db: Database.Database): void {
+  if (stmt(db, 'SELECT 1 FROM identities GROUP BY user_id HAVING COUNT(*) > 1 LIMIT 1').get()) throw new ArtiumError('STORE_SCHEMA_INVALID', 'A person has two linked SSO identities, which the role-based access model cannot carry over.', 'Keep one linked identity per person with the earlier image, then start this image again.')
+  db.exec(ACCESS_MODEL_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_MODEL_VERSION)
+}
 export function validateSchema(db: Database.Database, directory?: string): void {
   const applied = stmt(db, 'SELECT version FROM migrations ORDER BY version').all() as { version: number }[]
-  const expectedVersions = directory ? loadDirMigrations(directory).map(m => m.version) : [...BASELINE_VERSIONS]
+  const expectedVersions = directory ? loadDirMigrations(directory).map(m => m.version) : [...SCHEMA_VERSIONS]
   if (!applied.length || applied.some((row, i) => row.version !== expectedVersions[i])) throw new ArtiumError('STORE_SCHEMA_INVALID')
-  const expectedRows = !directory && applied.length === BASELINE_VERSIONS.length ? baselineSchemaEntries() : (() => {
+  const expectedRows = !directory && applied.length === SCHEMA_VERSIONS.length ? currentSchemaEntries() : !directory && applied.length === BASELINE_VERSIONS.length ? baselineSchemaEntries() : (() => {
     const mem = new Database(':memory:')
     try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); for (const m of (directory ? loadDirMigrations(directory) : []).slice(0, applied.length)) mem.exec(m.sql); return mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[] } finally { mem.close() }
   })()
@@ -236,12 +245,13 @@ export function migrate(db: Database.Database, directory?: string): number[] {
       db.exec('CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY)')
       const applied = new Set((stmt(db, 'SELECT version FROM migrations').all() as { version: number }[]).map(r => r.version)), upgraded: number[] = []
       if (!directory) {
-        const supported = new Set<number>(BASELINE_VERSIONS); if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')
+        const supported = new Set<number>(SCHEMA_VERSIONS); if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')
         if (applied.size === 0) { db.exec(BASELINE_SCHEMA); upgraded.push(...BASELINE_VERSIONS) }
         else {
           if (!applied.has(41)) throw new ArtiumError('STORE_SCHEMA_INVALID')
           if (!applied.has(42)) { db.exec(PERF_INDEXES_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (42)').run(); upgraded.push(42) }
         }
+        if (!applied.has(ACCESS_MODEL_VERSION)) { applyAccessModel(db); upgraded.push(ACCESS_MODEL_VERSION) }
       } else {
         const files = loadDirMigrations(directory), supported = new Set(files.map(m => m.version))
         if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')

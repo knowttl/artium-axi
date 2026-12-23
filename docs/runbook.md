@@ -1041,7 +1041,7 @@ Start the candidate only against the rehearsal volume and verify fresh login, cr
 Migration 030 enables delegated token creation once for both new and upgraded stores, including stores where it was previously disabled, while preserving the lifetime cap and SSO sign-in window.
 Administrators can disable creation on `/admin/tokens` after migration; that choice survives subsequent restarts.
 See [delegated sessions](safety.md#delegated-sessions) for the creation switch's effect on existing tokens and revocation.
-Migration 031 sets the tools listed in its [migration](../src/server/store/migrations/031-raw-api.sql) to `read` and enables raw access on their existing role tool grants, preserving raw reads while refusing raw mutations.
+Migration 031 set its listed tools to `read` and enabled raw access on their existing role tool grants, preserving raw reads while refusing raw mutations.
 Falcon, Tenable and AWX are not included in that migration; their raw access remains subject to the [default restrictions](safety.md#raw-api-access).
 This is a one-time compatibility migration; tools and grants created afterward retain the default raw restrictions.
 Migration 034 applies the same one-time treatment to Kubernetes, whose `native --` commands now require Raw API access: existing Kubernetes tool rows move to `read` and existing role grants gain raw access.
@@ -1057,7 +1057,7 @@ If that was the only selected operation, the tab shows named writes as disabled.
 Migration 032 prepares the store for named credential instances; see [credential instance boundaries](safety.md#credential-instances) for current administration and execution limits.
 Existing credentials become `default` instances with an empty description, enabled and without the instance read-only flag, preserving their IDs, encrypted contents, revisions and update attribution.
 Saved health records become keyed by credential ID, certificate trust stays attached, and existing role tool grants default to all instances.
-The [migration](../src/server/store/migrations/032-multi-instance.sql) owns the storage constraints; the [populated-store regression](../src/server/store/multi-instance-migration.test.ts) covers upgrade preservation and reopening.
+The [baseline schema](../src/server/store/schema.ts) owns the storage constraints.
 Migration 033 adds `role_tool_instances`, which lists the instances of a role's tool grant when that grant is limited to selected instances; existing grants stay on all instances, and removing a grant or deleting an instance removes its listings.
 Administrators manage named instances through `/v1/admin/tools/:tool/instances` and `/v1/admin/tools/:tool/instances/:name`: list, create, read, change enabled and read-only flags, delete, replace or save the credential, test, and manage certificates under `.../certificates`.
 Changes to an existing instance's flags or credential and deletion require the observed instance ID and revision; stale values fail with `REVISION_CONFLICT` without change.
@@ -1082,6 +1082,11 @@ If migration or acceptance fails, stop the candidate, restore the pre-upgrade ba
 Rollback loses changes made since the pre-upgrade backup; keep the failed-upgrade volume for investigation until the owner approves its disposal.
 Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
+The current image ships migrations 1 to 42 as one baseline schema and upgrades stores that already applied migration 41, which shipped in 0.0.66.
+It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
+It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
+Keep one linked identity per person using the previous image before retrying the upgrade.
 The SSO identity migration preserves local accounts, credentials, grants, sessions and audit history, and marks existing role grants as direct.
 Table rebuilds and master-key validation share one transaction; a failure rolls back the schema and migration version records.
 The migration checks foreign keys before committing and enables enforcement before exposing the connection.
@@ -1098,7 +1103,6 @@ Migration 018 adds last-successful-sign-in role claims and their observation tim
 Existing identities remain unknown to Who matches counts until their next successful sign-in, even if they already hold rule-origin grants.
 Migration 019 converts the saved role-value arrays into named claim maps under `roles`, preserving observation times, rules and grants.
 Other generic-provider claims become available after the next successful sign-in.
-The [populated-copy migration regression](../src/server/store/provider-credentials.test.ts) checks preservation, repeat migration and foreign keys without changing the original store.
 See [Sign-in settings](admin-guide.md#sign-in-settings) for match-count interpretation.
 
 The interim master-key location is an owner-only `.env` in the directory of `ARTIUM_AXI_DATABASE_FILE`; [server configuration](../src/server/config.ts) owns the default database path.

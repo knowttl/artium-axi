@@ -310,7 +310,8 @@ The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 **Replace settings** replaces native settings subject to the per-person grant rules below.
 Omitting write settings disables the permissions those settings control.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
-The server validates the tool's native settings on save.
+The server validates the tool's native settings on save, including when replacing its single credential.
+The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` Safety limits are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts) for the [role-model rollout in shadow mode](runbook.md#backup-restore-and-upgrade-rollback).
 Each save records an `admin-change` audit event; changes to Kubernetes session grants or Shodan scan, stream, write and export grants include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).
 Per-person grants stay per person.
 On the **Access** tab of Kubernetes and Shodan, each grant policy lists the people granted operations.
