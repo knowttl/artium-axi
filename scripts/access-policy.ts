@@ -45,6 +45,8 @@ const toolLimitReaders: Record<string, string> = {
   'shared/api.ts': 'Defines toolAllowsWrites and toolWriteAllowList',
   'server/access-migration/rebuild.ts': 'The rebuild decides what was writable per tool, as proposal section 7.1 says',
   'server/access-migration/report.ts': 'The report lists each named change the Safety limits allow',
+  'server/access-migration/copy.ts': 'The old model copy decides whether the old code could change an instance, as proposal section 7.3 says',
+  'server/admin/access-changes.ts': 'A held step of proposal section 7.3 compares the tool-wide limits before and after a save, to hold any save that widens them',
   'server/app.ts': 'The read-only flag in the tool listing, in every state. To move behind the wrapper',
   'server/auth/delegations.ts': 'The change commands a delegated token is offered, in every state. To move behind the wrapper',
   'server/health/health.ts': 'The read-only flag in tool health, in every state. To move behind the wrapper',
