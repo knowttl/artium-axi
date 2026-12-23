@@ -57,7 +57,8 @@ test('the keyboard sets Read/write, Read only and No access on three instances, 
 test('a change to the role’s people after the preview reopens the review with the new effect, and saving it then works', () => {
   browser(`${radios}
     await page.open(base + '${page}');
-    await page.wait('[data-review]');
+    await page.wait('[data-tool="gh-axi"] [data-tool-toggle]:not([hidden])');
+    await page.eval(() => { if (document.querySelector('#tool-gh-axi-body').hidden) document.querySelector('[data-tool="gh-axi"] [data-tool-toggle]').click(); });
     await press('lab', 'read', 'ArrowLeft');
     await page.click('[data-review]');
     await page.wait('#sheet-review[open] [data-review-save]:enabled');
