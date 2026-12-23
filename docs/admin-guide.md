@@ -436,6 +436,11 @@ Every rule change requires the [confirmation described under browser administrat
 At each SSO sign-in, matching rules add role grants and unmatched rules remove their grants for that provider; direct grants and other-provider grants stay unchanged.
 User details identify the provider rule that supplied each rule grant; see [browser administration](#browser-administration) for grant labels and assignment behavior.
 Deleting a rule or changing its provider, claim name, claim value or target role immediately removes that rule's grants, including those retained by archived users; direct grants and grants from other rules remain unchanged.
+SSO role mapping is deferred in the new access model.
+While `access_model` is `shadow`, role rules and invitation roles work as described above.
+In `trial`, `trial-paused` and `final`, an SSO sign-in or a claimed invitation gives no role and no tool access.
+Give each person a role on their person page instead.
+The **Sign-in & SSO** list, each provider page including its **Role rules** tab, each rule's matches page and the **New invitation** sheet show the notice "Role mapping is not yet supported in the new access model" in those states.
 Choose **New invitation** on Invitations, or **Invite with SSO** on People, to prepare an invitation with an Entra ID or OpenID Connect provider, display name, exact expected `preferred_username` (the Entra ID sign-in name or the OpenID Connect username), direct roles and an expiry of 1 to 30 days (default 7).
 To prepare a link for an existing enabled local account, open that user's detail page and choose **Link to SSO**.
 Preparing a link preserves the account, password, sessions and grants; nothing changes until claim.
@@ -467,6 +472,39 @@ Approve the returned code through `/device` after a fresh provider sign-in as th
 Poll `/v1/auth/reauth` with the same access token and JSON `{ "deviceCode": "<deviceCode>" }`, waiting the returned `intervalMs` milliseconds between polls, until it returns a recent-auth `ticket` and `expiresAt` instead of `status: pending`.
 Send the ticket in `x-artium-reauth-ticket` on administration requests; it authorizes only the initiating CLI family and cannot extend its lifetime.
 Denial, expiry or revocation prevents ticket issuance; approval codes are single use.
+
+### Check a call
+
+`POST /v1/admin/access-check` answers whether a person may make a call on a tool target, without running or contacting anything.
+It needs an administrator session and the same identity confirmation and CSRF protection as other administration requests.
+The [access check contract](../src/shared/api.ts) owns the request and response fields.
+Send `userId`, `tool`, `target` (the instance or SSH host ID) and a `call`.
+A call is one of:
+- a kind: `read`, `change`, `raw-read` or `raw-change`, or for SSH `list`, `connect`, `command` or `sudo-command`
+- a complete request: the exact `command`, `args` and optional `input` the runner would receive
+- a Raw API request: an HTTP `method` and `path`
+
+The answer is one of four:
+- **Denied** names the gate that decided, such as the role, an instance lock, a Safety limit, a tool or instance that is off, or a disabled person, with the refusal message and next step.
+- **Allowed** is given only for a complete request or a Raw API request, with the command, its effect and its route.
+- **Allowed for listed actions** or **Allowed for listed routes** is given for a change kind or a Raw API kind, with a link to the tool's Safety limits.
+- **Depends on the request** is given when the answer needs the request itself, and says what it depends on.
+
+A read kind always depends on the request, because the command decides whether it reads.
+A Raw API kind depends on the request when no routes are listed.
+A change, as a kind or a complete request, depends on the request for tools whose Safety limits are checked when the call is prepared: the AWX dry run for deletes, bulk host operations and security administration, the Azure and Azure DevOps instance **Allow writes** setting, confirmed Kubernetes requests, nested Proxmox operations and the REST instance allow and deny patterns.
+A GitHub change depends on the confirmation value its preview returns.
+A complete REST request also depends on the request, because its method and route are checked when it is prepared.
+SSH kinds answer **Allowed** or **Denied**, because SSH access does not depend on the command.
+
+The check reuses the runner's own authorization steps, so a complete request gets the same answer as a real call.
+The response's `accessModel` and `answeredBy` say which model answered:
+- In `shadow`, the old model answers.
+- In `trial` and `final`, the role model and its Safety limits answer.
+- In `trial-paused`, the old model answers and `roleGives` shows what the role model would answer.
+  A denial that the role model would allow is marked as decided by `trial-paused`.
+
+The check records no audit event and no shadow mismatch.
 
 ### Audit screen and API
 
@@ -635,6 +673,10 @@ Successful login and reauthentication do not consume the per-username failed-att
 Rate-limit refusals produce a `sign-in` audit record with outcome `AUTH_RATE_LIMITED` and no user identity.
 Browser sessions use Secure, HttpOnly, SameSite=Strict cookies and expire after 30 minutes idle or 12 hours overall; temporary-password sessions last 10 minutes.
 Browser mutations require same-origin requests and CSRF tokens.
+
+The [access policy check](../scripts/access-policy.ts) runs in `pnpm test:gate` and `pnpm lint`.
+It fails when code outside a listed owner queries the access tables or the `read_only` columns, writes to them or to `users.role_id` and `role_rule_id`, or reads the tool write allow-list outside the Safety limits wrapper, the policy module and the adapters.
+Each owner is listed with a reason, and the readers of the old model are listed exceptions to remove when the old model is retired.
 
 Credentials are encrypted with AES-256-GCM and retrieved only after authorization and audited admission.
 Tools use shared credentials; external secret sources and per-user credentials are unsupported.
