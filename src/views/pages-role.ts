@@ -10,7 +10,7 @@ export interface RoleEditorHost { id: string, endpoint: string, granted: boolean
 export interface RoleEditorTool {
   tool: string, product: string, mark: string, enabled: boolean, laterLevel: Level, href: string
   rawApi: { offered: boolean, checked: boolean, disabledReason: string | null }
-  instances: RoleEditorInstance[], hosts: RoleEditorHost[] | null, hasAccess: boolean, limited: boolean
+  instances: RoleEditorInstance[], hosts: RoleEditorHost[] | null, hasAccess: boolean, limited: boolean, writeNote: string | null
 }
 export interface RoleEditorPerson { id: string, href: string, name: string, initials: string, username: string, sso: boolean, state: Status }
 export interface RoleEditorCandidate { id: string, name: string, initials: string, username: string, role: string | null, sso: boolean }
@@ -64,7 +64,7 @@ function toolRow(t: RoleEditorTool, live: boolean, hidden: boolean): RawHtml {
         ${live ? html`<label class="check sudo"><input type="checkbox" name="sudo.${h.id}"${attrs({ checked: h.sudo || undefined, 'data-sudo-account': h.sudoAccount ? '' : undefined })} /><span>sudo<span class="sr-only"> on ${h.id}</span></span></label>` : html`<span class="supporting">${h.sudo ? 'sudo' : ''}</span>`}
       </div>`)
     : t.instances.map(i => html`<div class="target-row" data-target="">
-        <div class="grow stack gap-0"><strong class="mono">${i.name}</strong><span class="supporting row wrap gap-2">${i.description ? html`<span>${i.description}</span>` : ''}${lockNote(i.locked, false)}${i.off ? html`<span>Turned off</span>` : ''}<span class="badge badge-info" data-changed-from="" hidden></span></span>${i.locked ? html`<span class="supporting lock-reason">Read/write works as Read only here until the instance is unlocked.</span>` : ''}</div>
+        <div class="grow stack gap-0"><strong class="mono">${i.name}</strong><span class="supporting row wrap gap-2">${i.description ? html`<span>${i.description}</span>` : ''}${lockNote(i.locked, false)}${i.off ? html`<span>Turned off</span>` : ''}<span class="badge badge-info" data-changed-from="" hidden></span></span>${i.locked ? html`<span class="supporting lock-reason">Read/write works as Read only here until the instance is unlocked.</span>` : t.writeNote ? html`<span class="supporting lock-reason">${t.writeNote}</span>` : ''}</div>
         ${levelControl(live, `level.${t.tool}.${i.id}`, `${i.name} level`, ['none', 'read', 'write'], i.level)}
       </div>`)
   const later = ssh

@@ -25,15 +25,16 @@ import { seedToolUser } from './fixtures/tokens.js'
 
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 8).toString('base64') })
 const admin = 'synthetic-development-user'
-let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], cookie: string, reset: () => void
-let ids: { production: string; lab: string; euProd: string; scanner: string }
+let directory: string, release: () => void, db: ReturnType<typeof openStore>, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], cookie: string, reset: () => void
+let ids: { production: string; lab: string; euProd: string; scanner: string; falcon: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-role-editor-'))
   db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
   await seedToolUser(db)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1; INSERT INTO roles (id, name) VALUES ('soc', 'SOC Analyst'), ('platform', 'Platform Engineer'), ('soc-gen', 'SOC Analyst and Platform')`)
   const repo = (name: string) => store.createInstance('gh-axi', { name, description: `Synthetic ${name}` }, { origin: 'https://github.com', auth: 'token', token: `CANARY-github-${name}` }, admin, 1000).id
-  ids = { production: repo('production'), lab: repo('lab'), euProd: repo('eu-prod'), scanner: store.createInstance('hybrid-axi', { name: 'scanner', description: '' }, { apiKey: 'CANARY-hybrid' }, admin, 1000).id }
+  ids = { production: repo('production'), lab: repo('lab'), euProd: repo('eu-prod'), scanner: store.createInstance('hybrid-axi', { name: 'scanner', description: '' }, { apiKey: 'CANARY-hybrid' }, admin, 1000).id,
+    falcon: store.createInstance('falcon-axi', { name: 'hunt', description: '' }, { clientId: 'synthetic-client', clientSecret: 'CANARY-secret', region: 'us-2' }, admin, 1000).id }
   db.exec(`UPDATE credentials SET read_only = 0; UPDATE credentials SET read_only = 1 WHERE name = 'eu-prod';
     INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('k1', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0), ('k2', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('bastion-01', '192.0.2.10', 22, '[]', '[]', 1, 0), ('build-02', '192.0.2.11', 22, '[]', '[]', 1, 1);
@@ -43,7 +44,7 @@ beforeAll(async () => {
     INSERT INTO generated_role_sources (role_id, source_role_id) VALUES ('soc-gen', 'soc'), ('soc-gen', 'platform')`)
   for (const [id, name] of [['maya', 'Maya Okafor'], ['tessa', 'Tessa Brandt'], ['lee', 'Lee Tanaka'], ['noor', 'Noor Haddad']] as const)
     db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(id, id, name)
-  keepShadowRebuildCurrent(db)
+  release = keepShadowRebuildCurrent(db)
   const source = new EmbeddedSecretSource(store)
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {},
     adapters: [createGhAdapter(source), createHybridAdapter(source, join(directory, 'writes.log'))], sshHosts: new SshHosts(db, key) }).app
@@ -57,7 +58,7 @@ beforeEach(() => {
   for (const id of ['maya', 'tessa']) setPersonRole(db, id, { roleId: 'soc', ruleId: null })
   setPersonRole(db, 'lee', { roleId: 'soc', ruleId: 'rule-soc' }); setPersonRole(db, 'noor', { roleId: 'platform', ruleId: null })
 })
-afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
+afterAll(async () => { release(); await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
 const model = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 const give = (role: string, access: RoleAccess) => replaceRoleAccess(db, role, access, admin, 2000)
@@ -96,6 +97,18 @@ describe('the Access tab in the trial', () => {
     expect($(gh, 'input[name="all.gh-axi"]:checked')).toBeUndefined()
     expect(text($(gh, '[data-tool-summary]'))).toBe('Read/write on 1 · Read only on 1 · No access on 1 · Added later: Read only')
     expect(text(target(gh, 'eu-prod'))).toContain('Locked read only')
+  })
+
+  test('Read/write on a tool whose write settings turn no named change on says what it still runs there', async () => {
+    give('soc', { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.euProd]: 'write' } }, 'falcon-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.falcon]: 'write' } } }, sshHosts: {} })
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name IN ('gh-axi', 'falcon-axi')").run(JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
+    const off = await page('/admin/roles/soc'), reason = (t: string, i: string) => text($(target(tool(off, t), i), '.lock-reason'))
+    expect(reason('falcon-axi', 'hunt')).toBe('Read/write runs only identity graphql here until the tool’s write settings turn a named change on.')
+    expect(reason('gh-axi', 'production')).toBe('Read/write works as Read only here until the tool’s write settings turn a change on.')
+    expect(reason('gh-axi', 'eu-prod')).toBe('Read/write works as Read only here until the instance is unlocked.')
+    expect(has(tool(off, 'falcon-axi'), 'data-limited')).toBe(true)
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'gh-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: ['issue comment'] } }))
+    expect($(target(tool(await page('/admin/roles/soc'), 'gh-axi'), 'production'), '.lock-reason')).toBeUndefined()
   })
 
   test('Raw API is a checkbox in the tool row, disabled with the reason while the tool’s Raw API mode is Off', async () => {
@@ -223,6 +236,13 @@ describe('the change and effect wording', () => {
       { tool: 'gh-axi', targetName: 'lab', before: answer('read'), after: answer('read', 'write', 'instance-lock') },
     ] }, names.tools).map(l => [l.kind, l.text])).toEqual([
       ['gain', 'gain read/write on GitHub production'], ['lose', 'lose access to GitHub eu-prod'], ['note', 'the role gives Read/write on GitHub lab, still Read only because of the lock'],
+    ])
+    const write = (namedChanges: boolean) => ({ level: 'write' as const, roleLevel: 'write' as const, decidedBy: 'role', namedChanges })
+    expect(effectLines({ targets: [
+      { tool: 'falcon-axi', targetName: 'hunt', before: write(false), after: write(true) },
+      { tool: 'falcon-axi', targetName: 'lab', before: write(true), after: write(false) },
+    ] }, { 'falcon-axi': 'Falcon' }).map(l => [l.kind, l.text, l.write])).toEqual([
+      ['gain', 'gain named changes on Falcon hunt', true], ['lose', 'lose named changes on Falcon lab, only open writes still run', false],
     ])
   })
 })

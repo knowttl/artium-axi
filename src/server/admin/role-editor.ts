@@ -5,9 +5,10 @@ import { ArtiumError } from '../../shared/errors.js'
 import { roleAccessChanges, type AccessNames, type Level, type RoleAccess } from '../../views/role-access-changes.js'
 import type { RoleEditorProps, RoleEditorTab, RoleEditorTool } from '../../views/pages-role.js'
 import { ensureShadowRebuild } from '../access-migration/rebuild.js'
+import { namedWritesAllowed, openWriteCommands } from '../policy/policy.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import type { PluginApp } from '../shell.js'
-import { accessModel, readRoleAccess, readRoleAccessVersions, type AccessModel } from '../store/role-access.js'
+import { accessModel, readRoleAccess, readRoleAccessVersions, type AccessModel, type InstanceTool } from '../store/role-access.js'
 import { initials } from './chrome.js'
 import { mintConfirmation } from './confirmation-token.js'
 import { describe, toolProducts } from './design/status.js'
@@ -36,16 +37,17 @@ function accessTools(app: PluginApp, db: Database.Database, access: RoleAccess):
     if (tool.name === 'ssh-axi') {
       const off = describe('health', 'disabled').word
       const hosts = readInstanceRows(app, db, tool).map(h => { names.hosts[h.name] = h.name; const granted = h.name in access.sshHosts; return { id: h.name, endpoint: h.endpoint, granted, sudo: granted && access.sshHosts[h.name]!.sudo, sudoAccount: sudoHosts.has(h.name), locked: h.readOnly, off: h.status.word === off } })
-      return { tool: tool.name, product: product.name, mark: product.mark, enabled: tool.enabled, href, laterLevel: 'none', rawApi: { offered: false, checked: false, disabledReason: null }, instances: [], hosts,
+      return { tool: tool.name, product: product.name, mark: product.mark, enabled: tool.enabled, href, laterLevel: 'none', rawApi: { offered: false, checked: false, disabledReason: null }, instances: [], hosts, writeNote: null,
         hasAccess: hosts.some(h => h.granted), limited: !tool.enabled || hosts.some(h => h.granted && (h.locked || h.off || (h.sudo && !h.sudoAccount))) }
     }
     const given = access.tools[tool.name], instances = readers.listInstances(tool.name).map(i => { names.instances[i.id] = i.name; return { id: i.id, name: i.name, description: i.description, level: (given?.instances[i.id] ?? 'none') as Level, locked: i.readOnly, off: !i.enabled } })
-    const rawOff = tool.rawApi.mode === 'off', rawChecked = given?.rawApi ?? false
+    const rawOff = tool.rawApi.mode === 'off', rawChecked = given?.rawApi ?? false, open = openWriteCommands[tool.name as InstanceTool]
+    const writeNote = namedWritesAllowed(tool.name as InstanceTool, tool.nativeSettings) ? null : open ? `Read/write runs only ${open.join(' and ')} here until the tool’s write settings turn a named change on.` : 'Read/write works as Read only here until the tool’s write settings turn a change on.'
     return {
-      tool: tool.name, product: product.name, mark: product.mark, enabled: tool.enabled, href, laterLevel: given?.laterLevel ?? 'none', instances, hosts: null,
+      tool: tool.name, product: product.name, mark: product.mark, enabled: tool.enabled, href, laterLevel: given?.laterLevel ?? 'none', instances, hosts: null, writeNote,
       rawApi: { offered: tool.rawApi.modes.length > 0, checked: rawChecked, disabledReason: rawOff ? 'Raw API mode is Off for this tool, so raw calls are refused for everyone. Turn it on in the tool’s Raw API settings first.' : null },
       hasAccess: instances.some(i => i.level !== 'none') || (given?.laterLevel ?? 'none') !== 'none' || rawChecked,
-      limited: (instances.some(i => i.level !== 'none') && !tool.enabled) || instances.some(i => i.level !== 'none' && (i.off || (i.locked && i.level === 'write'))) || (rawChecked && rawOff),
+      limited: (instances.some(i => i.level !== 'none') && !tool.enabled) || instances.some(i => i.level !== 'none' && (i.off || (i.level === 'write' && (i.locked || !!writeNote)))) || (rawChecked && rawOff),
     }
   }).sort((a, b) => a.product.localeCompare(b.product))
   return { tools, names }

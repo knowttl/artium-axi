@@ -40,7 +40,7 @@ export function roleAccessChanges(before: RoleAccess, after: RoleAccess, names: 
 }
 
 // What a preview twin answers, as far as the review sheet reads it (admin/access-changes.ts AccessEffect).
-interface AnswerShape { level?: Level, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: { allowed: boolean }, command: { allowed: boolean } }, sudo?: { command: { allowed: boolean } }, roleSudo?: boolean }
+interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: { allowed: boolean }, command: { allowed: boolean } }, sudo?: { command: { allowed: boolean } }, roleSudo?: boolean }
 export interface EffectTarget { tool: string, targetName: string, before: AnswerShape | null, after: AnswerShape | null }
 export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[] }
 export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], fingerprint: string }
@@ -65,6 +65,8 @@ export function effectLines(group: Pick<EffectGroup, 'targets'>, toolNames: Reco
     const from = b?.level ?? 'none', to = a?.level ?? 'none'
     if (rank(to) > rank(from)) return { kind: 'gain', text: to === 'write' ? `gain read/write on ${subject}` : `gain read access to ${subject}`, write: to === 'write' }
     if (rank(to) < rank(from)) return { kind: 'lose', text: to === 'none' ? `lose access to ${subject}` : `drop to read only on ${subject}`, write: false }
+    if (to === 'write' && from === 'write' && !!a?.namedChanges !== !!b?.namedChanges)
+      return a?.namedChanges ? { kind: 'gain', text: `gain named changes on ${subject}`, write: true } : { kind: 'lose', text: `lose named changes on ${subject}, only open writes still run`, write: false }
     const rawFrom = b?.rawApi?.level ?? 'none', rawTo = a?.rawApi?.level ?? 'none'
     if (rank(rawTo) > rank(rawFrom)) return { kind: 'gain', text: `gain raw API ${rawTo === 'write' ? 'reads and changes' : 'reads'} on ${subject}`, write: rawTo === 'write' }
     if (rank(rawTo) < rank(rawFrom)) return { kind: 'lose', text: rawTo === 'none' ? `lose raw API calls on ${subject}` : `lose raw API changes on ${subject}`, write: false }

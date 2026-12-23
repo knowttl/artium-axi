@@ -13,7 +13,7 @@ function descendants(root: Parent, out: Node[] = []): Node[] { for (const c of c
 export const attr = (n: Node | undefined, name: string): string | null => n?.attrs.find(a => a.name === name)?.value ?? null
 export const has = (n: Node | undefined, name: string): boolean => attr(n, name) !== null
 export function text(n: Node | Parent | undefined | null): string {
-  const walk = (x: unknown): string => typeof x === 'object' && x !== null && 'value' in x && (x as { nodeName: string }).nodeName === '#text' ? (x as { value: string }).value : typeof x === 'object' && x !== null && 'childNodes' in x ? ((x as Parent).childNodes as unknown[]).map(walk).join('') : ''
+  const walk = (x: unknown): string => typeof x === 'object' && x !== null && 'value' in x && (x as unknown as { nodeName: string }).nodeName === '#text' ? (x as { value: string }).value : typeof x === 'object' && x !== null && 'childNodes' in x ? ((x as Parent).childNodes as unknown[]).map(walk).join('') : ''
   return walk(n).replace(/\s+/g, ' ').trim()
 }
 
