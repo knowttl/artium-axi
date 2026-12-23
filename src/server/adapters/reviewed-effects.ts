@@ -45,9 +45,7 @@ export const callerDataReads: Readonly<Record<string, string>> = {
  * Commands whose label and the adapter's classify answer for the bare command differ on purpose, keyed "tool command", each with the reviewed reason.
  * Commands decided per call, or listed in the adapter's argumentDependentCommands, are not compared.
  */
-export const classifiedDifferently: Readonly<Record<string, string>> = {
-  'kubernetes-axi preview': 'Labelled read, but classify treats every workflow as a write, so a Read only role cannot open a saved preview. Relabelling would widen access, so it waits for an owner decision.',
-}
+export const classifiedDifferently: Readonly<Record<string, string>> = {}
 
 type Route = { command: string; effect?: string; canonicalCommand?: string }
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands', 'hostedRoutes'] as const
@@ -62,12 +60,12 @@ const labelled = (effect: string | undefined) => effect === undefined ? undefine
  * A command needs a reviewed read or write effect, or a reviewed reason to decide it per call, and an adapter's classify answer must match that effect.
  * Every reviewed entry must name a known tool and, for a tool in `manifests`, an inventoried command, and a reviewed caller-data read must still send caller data.
  */
-export function unresolvedCommandEffects(manifests: Readonly<Record<string, EffectManifest>>, adapters: readonly EffectAdapter[] = [], effectSets = reviewedEffectSets, knownTools: readonly string[] = toolSchema.options): string[] {
+export function unresolvedCommandEffects(manifests: Readonly<Record<string, EffectManifest>>, adapters: readonly EffectAdapter[] = [], effectSets = reviewedEffectSets, knownTools: readonly string[] = toolSchema.options, differences = classifiedDifferently): string[] {
   const problems: string[] = [], seen = new Set<string>(), adapterOf = new Map(adapters.map(a => [a.name, a]))
   for (const [tool, manifest] of Object.entries(manifests)) for (const section of sections) for (const { command, effect, canonicalCommand } of manifest[section] ?? []) {
     const key = `${tool} ${command}`, sets = effectSets[tool], adapter = adapterOf.get(tool); seen.add(key)
     if (sets && perCallEffects[key] && (sets.reads.has(command) || sets.writes.has(command))) { problems.push(`${key}: decided per call and also in a reviewed set`); continue }
-    const differs = classifiedDifferently[key], neverCompared = `${key}: reviewed as classified differently but decided per call, so never compared`
+    const differs = differences[key], neverCompared = `${key}: reviewed as classified differently but decided per call, so never compared`
     if (perCallEffects[key]) { if (differs) problems.push(neverCompared); continue }
     if (sets && sets.reads.has(command) && sets.writes.has(command)) { problems.push(`${key}: in both the reviewed read and write sets`); continue }
     if (readOnlyTools[tool] && labelled(effect) === 'write') { problems.push(`${key}: labelled ${JSON.stringify(effect)} in a tool reviewed as read only`); continue }
@@ -83,7 +81,7 @@ export function unresolvedCommandEffects(manifests: Readonly<Record<string, Effe
     if (differs && !classified.startsWith('an error (')) { if (classified === resolved) problems.push(`${key}: reviewed as classified differently but classified as labelled`) }
     else if (classified !== resolved) problems.push(`${key}: labelled ${resolved} but classified ${classified}`)
   }
-  const reviewedKeys = [...Object.keys(perCallEffects), ...Object.keys(callerDataReads), ...Object.keys(classifiedDifferently), ...Object.entries(effectSets).flatMap(([tool, { reads, writes }]) => [...reads, ...writes].map(c => `${tool} ${c}`))]
+  const reviewedKeys = [...Object.keys(perCallEffects), ...Object.keys(callerDataReads), ...Object.keys(differences), ...Object.entries(effectSets).flatMap(([tool, { reads, writes }]) => [...reads, ...writes].map(c => `${tool} ${c}`))]
   for (const key of reviewedKeys) if (Object.hasOwn(manifests, key.split(' ')[0]!) && !seen.has(key)) problems.push(`${key}: reviewed but not inventoried`)
   for (const tool of new Set([...reviewedKeys.map(k => k.split(' ')[0]!), ...Object.keys(readOnlyTools), ...Object.keys(effectSets)])) if (!knownTools.includes(tool)) problems.push(`${tool}: a reviewed entry names an unknown tool`)
   for (const key of Object.keys(callerDataReads)) { const [tool] = key.split(' '), adapter = adapterOf.get(tool!); if (adapter && !adapter.sendsCallerData.includes(key.slice(tool!.length + 1))) problems.push(`${key}: reviewed as a caller-data read but the adapter no longer sends caller data`) }

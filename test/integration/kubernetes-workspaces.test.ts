@@ -15,6 +15,7 @@ import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { replaceRoleAccess, setPersonRole } from '../../src/server/store/role-access.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
 import { withFakeService } from '../fake-service/fixture.js'
@@ -97,3 +98,27 @@ test('read-only Kubernetes permits server-dry-run and preview while denying conf
   expect((await run(['preview', prepared.request])).json()).toMatchObject({ exitCode: 0 })
   expect((await run(['confirm', prepared.request])).statusCode).toBe(400)
 }))
+
+test('in the role model a Read only holder opens their own saved preview, also on a locked instance, and still cannot confirm it', async () => withFakeService(async ({ directory: fakeDirectory, port, send }) => {
+  const ref = credentials.findCredential('kubernetes-axi')!
+  credentials.replaceCredential('kubernetes-axi', { origin: `https://localhost:${port}`, auth: 'token', namespace: 'synthetic',
+    certificateAuthority: await readFile(join(fakeDirectory, 'ca.crt'), 'utf8'), token: 'CANARY-kubernetes-token' }, ref.revision!, user, Date.now())
+  const id = credentials.findCredential('kubernetes-axi')!.id
+  db.exec(`UPDATE tools SET native_settings = '{"allowWrites":true}' WHERE name = 'kubernetes-axi'; UPDATE credentials SET read_only = 0 WHERE tool = 'kubernetes-axi'`)
+  const level = (instanceLevel: 'read' | 'write') => replaceRoleAccess(db, 'synthetic-role', { tools: { 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: instanceLevel } } }, sshHosts: {} }, null, Date.now())
+  level('write'); setPersonRole(db, user, { roleId: 'synthetic-role', ruleId: null }); db.exec("UPDATE access_settings SET access_model = 'trial'")
+  const run = (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/kubernetes-axi/run', headers, payload: { args } })
+  const preparing = await run(['prepare', '--', 'create', 'configmap', 'synthetic-preview', '--from-literal=mode=preview'])
+  expect(preparing.json(), preparing.body).toMatchObject({ exitCode: 0 })
+  const { request } = decode(preparing.json().stdout) as { request: string }
+  level('read')
+  const opened = await run(['preview', request])
+  expect(opened.json(), opened.body).toMatchObject({ exitCode: 0 })
+  const confirmDigest = /digest: ?"?([a-f0-9]{64})/.exec(opened.json().stdout)?.[1]
+  expect(confirmDigest, opened.json().stdout).toMatch(/^[a-f0-9]{64}$/)
+  expect((await run(['confirm', request, '--digest', confirmDigest!])).json()).toMatchObject({ error: { code: 'READ_ONLY_ACCESS' } })
+  db.exec("UPDATE credentials SET read_only = 1 WHERE tool = 'kubernetes-axi'"); level('write')
+  expect((await run(['preview', request])).json()).toMatchObject({ exitCode: 0 })
+  expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
+}))
+
