@@ -28,6 +28,9 @@ test('an administrator decides the card, starts the trial, goes back with the lo
   browser(`
     check(await page.eval(() => [...document.querySelectorAll('section.migration-card h2')].map(h => h.textContent).includes('Kubernetes logs sessions')), 'No Kubernetes logs card');
     check(await page.eval(() => !document.querySelector('section.migration-card .option.chosen')), 'A choice was made before the admin decided');
+    const verb = await page.eval(() => { const v = getComputedStyle(document.querySelector('section.migration-card .option .migration-loss')), around = getComputedStyle(document.querySelector('section.migration-card .option .migration-loss').parentElement); return { display: v.display, own: v.color, around: around.color } });
+    check(verb.display === 'inline', 'The loss verb breaks its sentence onto its own line');
+    check(verb.own !== verb.around, 'The loss verb has the colour of the sentence around it');
     await page.click('section.migration-card form input[name=choice][value=off] ~ button[type=submit]');
     ${confirm('Accept the loss')}
     await page.wait('section.migration-card .option.chosen');
