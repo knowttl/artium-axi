@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createFalconAdapter } from '../../src/server/adapters/falcon.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
@@ -15,6 +16,7 @@ import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { replaceRoleAccess, setPersonRole, type AccessModel, type InstanceLevel } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
@@ -29,10 +31,11 @@ const hybridRead: Request = { args: ['quota'] }
 const hybridWrite: Request = { args: ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160', '--execute', '--confirm', 'synthetic'] }
 const rawRead: Request = { args: ['raw', 'get', '--path', '/api/v1/t1/tags'] }
 const rawWrite: Request = { args: ['raw', 'write', '--method', 'POST', '--path', '/api/v1/t1/tags', '--body-file', '-'], stdin: '{}' }
+const falconOpenWrite: Request = { args: ['identity', 'graphql', '--query', 'mutation { synthetic }'] }
 
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, runner: Runner, audit: Audit, resolver: SharedIdentityResolver
-let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>
-let ids: { lab: string; production: string; scanner: string; other: string }
+let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>
+let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-check-'))
   db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
@@ -44,12 +47,14 @@ beforeAll(async () => {
     production: store.createInstance('hybrid-axi', { name: 'production', description: '' }, { apiKey: 'CANARY-hybrid-production' }, admin, 1000).id,
     scanner: store.createInstance('tenable-axi', { name: 'scanner', description: '' }, { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }, admin, 1000).id,
     other: store.createInstance('tenable-axi', { name: 'other', description: '' }, { accessKey: 'CANARY-tenable-other', secretKey: 'CANARY-tenable-other-secret' }, admin, 1000).id,
+    sensor: store.createInstance('falcon-axi', { name: 'sensor', description: '' }, { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
+    spare: store.createInstance('falcon-axi', { name: 'spare', description: '' }, { clientId: 'CANARY-falcon-spare-id', clientSecret: 'CANARY-falcon-spare', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
   }
   setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
   const source = new EmbeddedSecretSource(store)
-  hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log'))
+  hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log'))
   resolver = new SharedIdentityResolver(store, db); audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
-  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable], credentialStore: store, resolver, environment: {} }).app
+  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon], credentialStore: store, resolver, environment: {} }).app
   await app.ready()
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
   const authorization = `Bearer ${login.json().accessToken as string}`
@@ -80,7 +85,7 @@ const outcome = (answer: { answer: string; reason?: { code: string } }) => answe
 // `no tool` gives nothing on the tool. `none` gives only the tool's other instance, so the person has the tool but not this instance.
 interface Cell { level: InstanceLevel | 'none' | 'no tool'; locked: boolean; toolOn: boolean; instanceOn: boolean }
 const cells: Cell[] = (['no tool', 'none', 'read', 'write'] as const).flatMap(level => [false, true].flatMap(locked => [true, false].flatMap(toolOn => [true, false].map(instanceOn => ({ level, locked, toolOn, instanceOn })))))
-function seed(tool: 'hybrid-axi' | 'tenable-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
+function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
   const instances = level === 'no tool' ? {} : level === 'none' ? { [other]: 'read' as const } : { [target]: level, [other]: 'read' as const }
   replaceRoleAccess(db, 'grid-role', { tools: { [tool]: { laterLevel: 'none', rawApi, instances } }, sshHosts: {} }, null, 1000)
   db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE id = ?').run(Number(locked), Number(instanceOn), target)
@@ -103,6 +108,22 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
         expect(outcome(answer.result), `${JSON.stringify(cell)} ${limit} ${request.args[0]}`).toBe(real)
         seen.add(real)
       }
+    }
+    expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED'])
+  })
+
+  // An open write needs no tool write switch, so with every other change off it runs wherever the role gives Read/write on an unlocked instance.
+  test('every open-write cell answers as the real call does, with the tool writes off', async () => {
+    const seen = new Set<string>()
+    for (const cell of cells) {
+      model(state); seed('falcon-axi', ids.sensor, ids.spare, cell)
+      db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: ['raw write'] } }))
+      const before = counts(), answer = await check('falcon-axi', ids.sensor, falconOpenWrite)
+      expect(counts(), 'the check records nothing').toEqual(before)
+      const real = await realCall(falcon, 'sensor', falconOpenWrite)
+      expect(outcome(answer.result), JSON.stringify(cell)).toBe(real)
+      if (real === 'allowed') expect((await check('falcon-axi', ids.sensor, { kind: 'change' })).result).toMatchObject({ answer: 'depends-on-the-request', dependsOn: expect.stringContaining('identity graphql') })
+      seen.add(real)
     }
     expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED'])
   })
@@ -136,7 +157,7 @@ describe('outside the trial the old model answers', () => {
   })
 
   test('in shadow the check answers from the old model and says so, and records no mismatch while the real call does', async () => {
-    model('shadow')
+    model('shadow'); keepShadowRebuildCurrent(db)
     const before = counts(), answer = await check('hybrid-axi', ids.lab, hybridWrite)
     expect(counts()).toEqual(before)
     expect(answer).toMatchObject({ accessModel: 'shadow', answeredBy: 'old-model', result: { answer: 'allowed', effect: 'write' } })

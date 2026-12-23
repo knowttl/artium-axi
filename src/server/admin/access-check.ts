@@ -6,7 +6,7 @@ import { ArtiumError, type ErrorCode } from '../../shared/errors.js'
 import { isRestAdapter } from '../adapters/rest.js'
 import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { answeringFrom, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
+import { answeringFrom, changesAllowed, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
 import { rawApiCall } from '../policy/raw-api.js'
 import { toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestWrites, roleWriteRefusal, runAuthorization } from '../runner/run.js'
@@ -87,8 +87,10 @@ async function kindAnswer({ db, resolver }: AccessCheckContext, adapter: Adapter
   }
   checkInstanceChange(db, userId, tool, reference.id, readOnly, () => true)
   if (adapter.requiresRoleWriteGrant && !roleWriteGranted(db, userId, tool, reference.id)) throw roleWriteRefusal()
-  if (!namedWritesAllowed(tool as InstanceTool, toolSettings(db, tool))) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
+  const settings = toolSettings(db, tool), openWrites = openWriteCommands[tool as InstanceTool]
+  if (!changesAllowed(tool as InstanceTool, settings)) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
   const live = toolLimitsDecidedLive[tool]; if (live) return depends(live)
+  if (openWrites && !namedWritesAllowed(tool as InstanceTool, settings)) return depends(`Only ${openWrites.join(' and ')} runs, because the tool's other changes are off in its Safety limits.`)
   return { answer: 'allowed-for-listed-actions', title: 'Allowed for listed actions', decidedBy: 'tool-limit', safetyLimits: `/admin/tools/${tool}?tab=writes` }
 }
 
