@@ -42,8 +42,31 @@ for (const adapter of adapters) {
     limits: { timeoutMs: 5000 },
   })
 }
+// The access migration journey adds a second person, a writable Gitea instance, a per-person Kubernetes session grant for its decision card, and a backup directory outside the data directory.
+const accessMigration = process.env.ARTIUM_BROWSER_FIXTURE === 'access-migration'
+const backupDirectory = accessMigration ? mkdtempSync(join(tmpdir(), 'artium-browser-backups-')) : undefined
+if (accessMigration) {
+  const { oldRecords } = await import('../../dist/test/fixtures/access-migration.js'), origin = 'https://gitea.example.test'
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-member', 'synthetic-member', 'Synthetic Member', 'CANARY-hash', 0)").run()
+  db.prepare("INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-member', 'synthetic-role')").run()
+  const gitea = store.createInstance('gitea-axi', { name: 'ga', description: '' }, { origin, tokenOrigin: origin, token: 'CANARY-gitea-a' }, 'synthetic-development-user', 1000)
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(gitea.id)
+  db.prepare("UPDATE tools SET enabled = 1, native_settings = ? WHERE name = 'gitea-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: ['issueCreateIssue'] } }))
+  oldRecords(db).kubernetesSessions({ 'synthetic-member': ['logs'] })
+}
 const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
-  credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' } })
+  credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
+  ...(accessMigration ? { accessBackup: { databaseFile: join(directory, 'artium.db'), keyProvider: key } } : {}) })
+if (accessMigration) {
+  const { readRoleAccess, replaceRoleAccess } = await import('../../dist/src/server/store/role-access.js')
+  const { writeOldModelCopy } = await import('../../dist/src/server/access-migration/copy.js')
+  // Stands in for an administrator lowering the role on the role editor during the trial: Read only on a writable instance, which the old model's copy cannot hold.
+  server.post('/test/lower-role', async () => {
+    const access = readRoleAccess(db, 'synthetic-role'), gitea = access.tools['gitea-axi'], id = Object.keys(gitea.instances)[0]
+    db.transaction(() => { replaceRoleAccess(db, 'synthetic-role', { ...access, tools: { ...access.tools, 'gitea-axi': { ...gitea, instances: { ...gitea.instances, [id]: 'read' } } } }, 'synthetic-development-user', Date.now()); writeOldModelCopy(db) })()
+    return { lowered: id }
+  })
+}
 const realNow = Date.now.bind(Date)
 let offset = 0
 let denyGithub = false
@@ -84,7 +107,7 @@ const proxy = createServer({ key: readFileSync(join(directory, 'server.key')),
   request.pipe(upstream)
 })
 proxy.listen(0, '127.0.0.1', () => {
-  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}` }))
+  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}`, ...(backupDirectory ? { backupDirectory } : {}) }))
 })
 const connections = new Set()
 proxy.on('connection', socket => {
@@ -98,6 +121,7 @@ async function close() {
   await server.close()
   db.close()
   rmSync(directory, { recursive: true, force: true })
+  if (backupDirectory) rmSync(backupDirectory, { recursive: true, force: true })
 }
 process.once('SIGTERM', () => { void close() })
 process.once('SIGINT', () => { void close() })
