@@ -195,6 +195,13 @@ describe('Check a call as a plain form post', () => {
     expect(c.sentence).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. Your role gives this host without sudo. Ask an administrator for sudo on this host through your role.')
   })
 
+  test('sudo on a host with no sudo account names that, and the copied sentence never carries the generic not found text', async () => {
+    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 1")
+    const c = await check({ target: 'ssh-axi:build-host', call: 'sudo-command' })
+    expect(c.answer).toContain('What decided: The host has no sudo account')
+    expect(c.sentence).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. This host has no sudo account, so no command can run on it with sudo. Run the command without sudo, or ask an administrator to add a sudo account to this host.')
+  })
+
   test('a kind of change on a Read/write instance is allowed for listed actions, with a link to the Safety limits', async () => {
     const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'change' })
     expect(c.answer).toContain('Allowed for listed actions')

@@ -99,7 +99,8 @@ export function accessRefusal(decidedBy: AccessDecider, target: 'instance' | 'ho
     case 'tool-limit': return toolLimitError()
     case 'person-disabled': return new ArtiumError('USER_DISABLED')
     case 'tool-off': return new ArtiumError('TOOL_DISABLED')
-    case 'instance-off': return new ArtiumError('INSTANCE_DISABLED')
+    case 'instance-off': return target === 'host' ? new ArtiumError('INSTANCE_DISABLED', 'This host is turned off.', 'Use another host, or ask an administrator to turn it on.') : new ArtiumError('INSTANCE_DISABLED')
+    case 'no-sudo-account': return new ArtiumError('NOT_FOUND', 'This host has no sudo account, so no command can run on it with sudo.', 'Run the command without sudo, or ask an administrator to add a sudo account to this host.')
     default: return new ArtiumError('INSTANCE_NOT_FOUND')
   }
 }
