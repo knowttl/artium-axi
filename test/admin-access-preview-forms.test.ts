@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { onAccessChange, type AccessRouteContext } from '../src/server/admin/access-changes.js'
 import { confirmationRouteFor } from '../src/shared/confirmation-routes.js'
 import { html } from '../src/views/html.js'
+import { confirmationEffectHtml } from '../src/views/role-access-changes.js'
 import { actionForm, chk, sheet, subrequest, trackedForm, type Confirmation } from '../src/views/ui.js'
 
 // Proposal section 6.3 and line 839: no access-changing route can be called without a preview fingerprint, so no caller can skip the check.
@@ -45,4 +46,14 @@ test('registering an access change route that the list of access change routes l
   const app = Fastify(), ctx = { app, db: {}, audit: {}, authorize: () => 'synthetic-admin', environment: {} } as unknown as AccessRouteContext
   expect(() => onAccessChange(ctx, { method: 'POST', path: '/v1/admin/planted' }, 'person-status', async () => ({}))).toThrow('missing from accessChangeRoutes')
   expect(() => onAccessChange(ctx, { method: 'POST', path: '/v1/admin/users' }, 'person-create', async () => ({}))).not.toThrow()
+})
+
+// The confirmation names no roles, so two people reached the same way read as one group, as the proposal's worked example of a later instance does (section 6.3).
+test('people the server groups apart by role but who gain the same thing are shown as one group in the confirmation', () => {
+  const target = { tool: 'falcon-axi', targetName: 'prod', before: null, after: { level: 'read' as const, roleLevel: 'read' as const, decidedBy: 'role' } }
+  const group = (role: string, id: string, displayName: string) => ({ count: 1, people: [{ id, username: id, displayName }], role: { before: role, after: role }, targets: [target], later: [] })
+  const shown = confirmationEffectHtml({ accessModel: 'trial', peopleAffected: 2, fingerprint: 'x', laterInstances: [], groups: [group('night-shift', 'noor', 'Noor Haddad'), group('soc-analyst', 'lee', 'Lee Tanaka')] }, { 'falcon-axi': 'CrowdStrike Falcon' })
+  expect(shown.match(/class="effect-group/g)).toHaveLength(1)
+  expect(shown).toContain('<summary>2 people</summary>')
+  expect(shown.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('gain read access to CrowdStrike Falcon prod 2 people Lee Tanaka lee Noor Haddad noor')
 })
