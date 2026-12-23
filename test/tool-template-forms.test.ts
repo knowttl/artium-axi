@@ -289,7 +289,8 @@ describe('SSH, on the same template', () => {
     expect(words((await toolPage('/admin/tools/ssh-axi?tab=access')).all.find(e => e.tagName === 'li' && words(e).startsWith('Analyst'))!)).toMatch(/^Analyst \d+ (person|people)$/)
   })
 
-  test('in a paused trial an SSH host counts the roles whose people the old model lets use it, as Check a call answers', async () => {
+  test('in a paused trial an SSH host counts the roles given it, which on an ordinary host is who Check a call allows', async () => {
+    // The count is the roles given the host, before the host's own state. Both hosts here are on, unlocked and have an ordinary account, so Check a call agrees with it.
     db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, trust_verification, enabled, read_only) VALUES ('spare-host', '192.0.2.11', 22, '["${hostKey}"]', '["192.0.2.11"]', 'synthetic-ticket', 1, 0);
       INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('spare-host', 'synthetic', 'ssh-key', 0);
       DELETE FROM role_tools; DELETE FROM user_roles; DELETE FROM ssh_grants;
@@ -304,9 +305,9 @@ describe('SSH, on the same template', () => {
     expect([await answer('build-host'), await answer('spare-host')]).toEqual(['allowed', 'denied'])
   })
 
-  test('the Tools list counts the roles that reach each tool by the model that decides', async () => {
+  test('the Tools list counts the roles that reach each tool by the model that decides, and an old role row with no instance reaches nothing', async () => {
     db.exec(`DELETE FROM role_tools; DELETE FROM user_roles; DELETE FROM ssh_grants;
-      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 1), ('analyst', 'ssh-axi', 1), ('responder', 'ssh-axi', 1);
+      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 1), ('responder', 'hybrid-axi', 0), ('analyst', 'ssh-axi', 1), ('responder', 'ssh-axi', 1);
       INSERT INTO user_roles (user_id, role_id, origin) VALUES ('${maya}', 'analyst', 'direct');
       INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 0)`)
     const roles = async () => { const rows = (await toolPage('/admin/tools')).table('Tools')!; const col = rows[0]!.indexOf('Roles'); return ['hybrid-axi', 'ssh-axi'].map(t => rows.find(r => r[0]!.includes(t))![col]) }
