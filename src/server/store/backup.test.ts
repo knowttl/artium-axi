@@ -94,6 +94,7 @@ test.each([
   ['a quoted name in place of a string', 'tools', (sql: string) => sql.replace("IN ('off',", `IN ("'off'",`)],
   ['the case of a string', 'tools', (sql: string) => sql.replace("IN ('off',", "IN ('OFF',")],
   ['a block comment never closed', 'key_rotations', (sql: string) => `${sql} /* never closed`],
+  ['quoted keywords that turn a constraint into part of the type', 'key_rotations', (sql: string) => sql.replace('old_key_id TEXT NOT NULL', 'old_key_id TEXT "NOT" "NULL"')],
 ])('backup refuses a store whose table definition has %s', async (_, table, rewrite) => {
   rewriteDefinition(table, rewrite)
   await expect(backupStore(file, output, provider)).rejects.toMatchObject({ code: 'STORE_SCHEMA_INVALID' })
