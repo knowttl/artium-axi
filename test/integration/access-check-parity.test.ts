@@ -50,7 +50,7 @@ beforeAll(async () => {
     sensor: store.createInstance('falcon-axi', { name: 'sensor', description: '' }, { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
     spare: store.createInstance('falcon-axi', { name: 'spare', description: '' }, { clientId: 'CANARY-falcon-spare-id', clientSecret: 'CANARY-falcon-spare', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
   }
-  setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
+  keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
   const source = new EmbeddedSecretSource(store)
   hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log'))
   resolver = new SharedIdentityResolver(store, db); audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
@@ -157,7 +157,7 @@ describe('outside the trial the old model answers', () => {
   })
 
   test('in shadow the check answers from the old model and says so, and records no mismatch while the real call does', async () => {
-    model('shadow'); keepShadowRebuildCurrent(db)
+    model('shadow')
     const before = counts(), answer = await check('hybrid-axi', ids.lab, hybridWrite)
     expect(counts()).toEqual(before)
     expect(answer).toMatchObject({ accessModel: 'shadow', answeredBy: 'old-model', result: { answer: 'allowed', effect: 'write' } })
