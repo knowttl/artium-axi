@@ -17,7 +17,8 @@ import { personRoleReach, writePersonRole } from './role-access-routes.js'
 // The access parts of the person page (proposal section 2.2): the Role card and its change sheet, the effective access table and Check a call.
 
 type Answer = z.infer<typeof accessCheckAnswerSchema>
-export interface PersonAccessQuery { sheet?: string; role?: string; stale?: string; denied?: string }
+/** `check` preselects a `tool:target` in Check a call, as the tool's Access tab links to it. */
+export interface PersonAccessQuery { sheet?: string; role?: string; stale?: string; denied?: string; check?: string }
 export interface CheckValues { target: string; call: string; command: string; method: string; path: string }
 
 const levelWord = { none: 'No access', read: 'Read only', write: 'Read/write' } as const
@@ -172,6 +173,6 @@ export async function personAccessProps(ctx: AccessCheckContext, user: { id: str
       change: unavailable ? null : { href: `${page}?sheet=change-role`, label: role ? 'Change role' : 'Assign a role' } },
     changeRole: model === 'shadow' || unavailable ? null : changeRoleProps(db, ctx, user, page, csrf, actor, query, role?.id ?? null),
     check: { action: `${page}/check`, csrf, answeredBy: answeredBy[model], targets, kinds: checkKinds(ssh), answer: check?.answer ?? null, error: check?.error ?? null,
-      values: check?.values ?? { target: targets[0]?.options[0]?.value ?? '', call: 'change', command: '', method: 'GET', path: '' } },
+      values: check?.values ?? { target: targets.some(g => g.options.some(o => o.value === query.check)) ? query.check! : targets[0]?.options[0]?.value ?? '', call: 'change', command: '', method: 'GET', path: '' } },
   }
 }

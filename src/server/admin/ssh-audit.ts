@@ -33,6 +33,6 @@ export function registerSshAudit(shell: BrowserShell, db: Database.Database, aut
       older: page.nextCursor === null ? null : `/admin/ssh/audit?before=${page.nextCursor}`,
       connections: page.connections.map(e => ({ id: e.id, time: iso(e.occurred_at), event: e.event, host: e.host_id, sudo: Boolean(e.sudo), user: e.user_id, connection: e.connection_id, family: e.family_id, binding: e.binding })),
       denials: page.denials.map(d => ({ time: iso(d.occurred_at), user: d.user_id, requestId: d.request_id, outcome: d.outcome })),
-    }, readBrowserSession(req), undefined, [{ label: 'Hosts, bindings and grants', href: '/admin/ssh', variant: 'secondary', icon: 'terminal' }, { label: 'Export this page (metadata only)', href: `/v1/admin/ssh/audit/export${query ? `?${query}` : ''}`, variant: 'secondary', icon: 'download' }], undefined, { href: '/admin/ssh', label: 'SSH' }, 'Tools')
+    }, readBrowserSession(req), undefined, [{ label: 'Hosts', href: '/admin/tools/ssh-axi', variant: 'secondary', icon: 'terminal' }, { label: 'Export this page (metadata only)', href: `/v1/admin/ssh/audit/export${query ? `?${query}` : ''}`, variant: 'secondary', icon: 'download' }], undefined, { href: '/admin/tools/ssh-axi', label: 'SSH' }, 'Tools')
   })
 }

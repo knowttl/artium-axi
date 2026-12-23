@@ -11,6 +11,7 @@ import type { ToolName } from '../store/credential-store.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import type { GithubConnectionProps } from '../../views/github-connection.js'
 import type { InstancesProps } from '../../views/tool-instances.js'
+import type { NewInstanceRole, SshToolHostsProps } from '../../views/pages-tools.js'
 import { credentialTlsSettings } from '../credential-tls-settings.js'
 import { credentialEditor, editorProfile } from './credential-form.js'
 import { describe, describeWrites, setupStatus, toolProducts, toolSetupState, type Tone } from './design/status.js'
@@ -20,10 +21,10 @@ import { renderPage } from './render-page.js'
 const testGuide: Record<ToolName, string> = { 'ssh-axi': 'doctor <granted-host> through the signed-in CLI; no shared tenant credential test is available', 'technitium-axi': 'Technitium user session get (authenticated read)', 'ha-axi': 'Home Assistant doctor (authenticated GET /api/config)', 'rest-axi': 'Per-instance REST API configuration', 'shodan-axi': 'Shodan API information (authenticated read)', 'gitea-axi': 'Gitea doctor', 'kubernetes-axi': 'Kubernetes pod read', 'unifi-axi': 'UniFi info', 'proxmox-axi': 'Proxmox get /version', 'gh-axi': 'GitHub api /rate_limit', 'hybrid-axi': 'Hybrid Analysis quota', 'tenable-axi': 'Tenable tag category list --limit 1', 'beyondtrust-axi': 'BeyondTrust doctor (authentication and bounded About read)', 'checkpoint-axi': 'Check Point doctor (authentication and bounded email search)', 'awx-axi': 'AWX job list --limit 1', 'ado-axi': 'Azure DevOps project list --limit 1', 'falcon-axi': 'Falcon auth status', 'vectra-axi': 'Vectra health list', 'az-axi': 'Azure account list', 'mg-axi': 'Graph entra user list --limit 1', 'ldap-axi': 'LDAP auth status' }
 const endpointFields = ['origin', 'baseUrl', 'url', 'host', 'org', 'tenantId', 'region']
 type Tool = z.infer<typeof adminToolSchema>; type Instance = z.infer<typeof adminInstanceSchema>
-export interface InstanceRow { name: string; description: string; endpoint: string; href: string; readOnly: boolean; status: { word: string, tone: Tone }; checkedAt: number | null; instance?: Instance }
+export interface InstanceRow { name: string; description: string; endpoint: string; href: string | null; readOnly: boolean; status: { word: string, tone: Tone }; checkedAt: number | null; instance?: Instance }
 
 export function readInstanceRows(app: PluginApp, db: Database.Database, tool: Tool): InstanceRow[] {
-  if (tool.name === 'ssh-axi') return (stmt(db, 'SELECT id, address, port, enabled, read_only AS readOnly FROM ssh_hosts ORDER BY id').all() as { id: string, address: string, port: number, enabled: number, readOnly: number }[]).map(h => ({ name: h.id, description: '', endpoint: `${h.address}:${h.port}`, href: '/admin/ssh', readOnly: Boolean(h.readOnly), status: h.enabled ? setupStatus('hostChecks') : describe('health', 'disabled'), checkedAt: null }))
+  if (tool.name === 'ssh-axi') return (stmt(db, 'SELECT id, address, port, enabled, read_only AS readOnly FROM ssh_hosts ORDER BY id').all() as { id: string, address: string, port: number, enabled: number, readOnly: number }[]).map(h => ({ name: h.id, description: '', endpoint: `${h.address}:${h.port}`, href: null, readOnly: Boolean(h.readOnly), status: h.enabled ? setupStatus('hostChecks') : describe('health', 'disabled'), checkedAt: null }))
   return getAdminReaders(app).listInstances(tool.name).map(inst => {
     const id = endpointFields.map(n => inst.metadata[n]).find(v => typeof v === 'string' && v)
     return { name: inst.name, description: inst.description, endpoint: typeof id === 'string' ? id.replace(/^\w+:\/\//, '').replace(/\/.*$/, '') : '', href: `/admin/tools/${tool.name}/instances/${inst.name}`, readOnly: inst.health.readOnly, status: inst.enabled ? setupStatus(toolSetupState({ enabled: true, configured: inst.configured, health: inst.health })) : describe('health', 'disabled'), checkedAt: inst.health.checkedAt, instance: inst }
@@ -31,12 +32,27 @@ export function readInstanceRows(app: PluginApp, db: Database.Database, tool: To
 }
 const githubConnection = (tool: Tool, inst?: Instance): GithubConnectionProps => ({ action: githubDeviceRoutes.start.path, toolRevision: tool.revision, origin: String(inst?.metadata.origin ?? 'https://github.com'), instance: inst ? { id: inst.id, name: inst.name, revision: inst.revision } : null, connected: inst?.metadata.auth === 'device' ? { login: String(inst.metadata.login), expiresAt: iso(inst.metadata.accessTokenExpiresAt ? Number(inst.metadata.accessTokenExpiresAt) : null) } : null, expired: inst?.health.errorCode === 'CREDENTIAL_EXPIRED' })
 
-export function instancesPanel(options: { tool: Tool, rows: InstanceRow[], profile: CredentialProfile, sheet?: string }): InstancesProps {
-  const { tool, rows, profile } = options, product = toolProducts[tool.name].name, api = `/v1/admin/tools/${tool.name}`, page = `/admin/tools/${tool.name}`, ssh = tool.name === 'ssh-axi', awx = tool.name === 'awx-axi'
+export function instancesPanel(options: { tool: Tool, rows: InstanceRow[], profile: CredentialProfile, sheet?: string, roles: Map<string, number>, newRoles: NewInstanceRole[], shadow: boolean }): InstancesProps {
+  const { tool, rows, profile } = options, product = toolProducts[tool.name].name, api = `/v1/admin/tools/${tool.name}`, page = `/admin/tools/${tool.name}`, awx = tool.name === 'awx-axi'
   return {
-    page, ssh, testGuide: ssh ? null : testGuide[tool.name], github: tool.name === 'gh-axi' ? githubConnection(tool) : null,
-    rows: rows.map(r => ({ name: r.name, description: r.description, endpoint: r.endpoint, href: r.href, status: r.status, writes: describeWrites(!tool.writeAccess.capable || r.readOnly, tool.writeAccess.capable, null), checkedAt: iso(r.checkedAt), instance: r.instance ? { path: `${api}/instances/${r.instance.name}`, id: r.instance.id, revision: r.instance.revision, enabled: r.instance.enabled, readOnly: r.instance.readOnly, description: r.instance.description, editOpen: options.sheet === `edit-${r.instance.name}` } : null })),
-    addInstance: ssh ? null : { tool: tool.name, product, api, toolRevision: tool.revision, open: options.sheet === 'add-instance', awx, hasInstances: rows.length > 0, editor: awx ? null : credentialEditor(tool.name, profile, {}, false) },
+    page, testGuide: testGuide[tool.name], github: tool.name === 'gh-axi' ? githubConnection(tool) : null,
+    rows: rows.map(r => ({ name: r.name, description: r.description, endpoint: r.endpoint, href: r.href, status: r.status, locked: r.readOnly, roles: (r.instance && options.roles.get(r.instance.id)) ?? 0, instance: r.instance ? { path: `${api}/instances/${r.instance.name}`, id: r.instance.id, revision: r.instance.revision, enabled: r.instance.enabled, readOnly: r.instance.readOnly, description: r.instance.description, editOpen: options.sheet === `edit-${r.instance.name}` } : null })),
+    addInstance: { tool: tool.name, product, api, toolRevision: tool.revision, open: options.sheet === 'add-instance', awx, hasInstances: rows.length > 0, editor: awx ? null : credentialEditor(tool.name, profile, {}, false), roles: options.newRoles, shadow: options.shadow },
+  }
+}
+
+/** The SSH tool's Hosts tab: the same table and sheets as every tool's instances (proposal section 2.5, Instance management). */
+export function sshHostsPanel(db: Database.Database, roles: Map<string, number>, newRoles: NewInstanceRole[], shadow: boolean, sheet: string | undefined): SshToolHostsProps {
+  const hosts = stmt(db, 'SELECT id, address, port, approved_host_keys AS keys, allowed_addresses AS addresses, enabled, read_only AS readOnly, command_seconds AS commandSeconds, output_bytes AS outputBytes, idle_minutes AS idleMinutes, trust_verification AS verification, revision FROM ssh_hosts ORDER BY id').all() as
+    { id: string, address: string, port: number, keys: string, addresses: string, enabled: number, readOnly: number, commandSeconds: number, outputBytes: number, idleMinutes: number, verification: string | null, revision: number }[]
+  const bindings = stmt(db, 'SELECT host_id AS host, sudo, username FROM ssh_bindings').all() as { host: string, sudo: number, username: string }[]
+  const account = (host: string, sudo: number) => bindings.find(b => b.host === host && b.sudo === sudo)?.username ?? null
+  return {
+    page: '/admin/tools/ssh-axi', credentials: (stmt(db, 'SELECT id FROM ssh_credentials ORDER BY id').all() as { id: string }[]).map(c => c.id), add: { open: sheet === 'add-host', roles: newRoles, shadow },
+    rows: hosts.map(h => ({
+      host: { id: h.id, revision: h.revision, address: h.address, port: h.port, approvedHostKeys: JSON.parse(h.keys) as string[], allowedAddresses: JSON.parse(h.addresses) as string[], independentVerification: h.verification ?? '', enabled: Boolean(h.enabled), readOnly: Boolean(h.readOnly), commandSeconds: h.commandSeconds, outputBytes: h.outputBytes, idleMinutes: h.idleMinutes },
+      status: h.enabled ? setupStatus('hostChecks') : describe('health', 'disabled'), roles: roles.get(h.id) ?? 0, accounts: { ordinary: account(h.id, 0), sudo: account(h.id, 1) }, editOpen: sheet === `edit-${h.id}`, accountsOpen: sheet === `accounts-${h.id}`,
+    })),
   }
 }
 

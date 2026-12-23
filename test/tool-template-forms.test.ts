@@ -1,0 +1,199 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parse, type DefaultTreeAdapterMap } from 'parse5'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { createHybridAdapter } from '../src/server/adapters/hybrid.js'
+import { createAppShell } from '../src/server/app.js'
+import { Audit } from '../src/server/audit/audit.js'
+import { browserCookie } from '../src/server/auth/browser.js'
+import { createBrowserSession } from '../src/server/auth/sessions.js'
+import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
+import { Runner } from '../src/server/runner/runner.js'
+import { createCredentialStore, openStore } from '../src/server/store/db.js'
+import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
+import { replaceRoleAccess, setPersonRole, type AccessModel } from '../src/server/store/role-access.js'
+import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
+import { SshHosts } from '../src/server/store/ssh-hosts.js'
+import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
+import { createStoreSnapshot } from './fixtures/store-reset.js'
+import { seedToolUser } from './fixtures/tokens.js'
+
+// The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
+// Expected words and levels come from the proposal and from the roles the test gives, not from the code that renders them.
+
+type Element = DefaultTreeAdapterMap['element']
+const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 11).toString('base64') })
+const admin = 'synthetic-development-user', maya = 'synthetic-maya'
+const hostKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
+let directory: string, db: ReturnType<typeof openStore>, app: ReturnType<typeof createAppShell>['app'], reset: () => void
+let ids: Record<'lab' | 'production' | 'restricted', string>
+
+beforeAll(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'artium-tool-template-'))
+  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db)
+  const store = createCredentialStore(db, key), sshHosts = new SshHosts(db, key)
+  db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'ssh-axi');
+    INSERT INTO roles (id, name, description) VALUES ('analyst', 'Analyst', 'Investigates detections.'), ('responder', 'Responder', 'Contains incidents.');
+    INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, trust_verification, enabled, read_only) VALUES ('build-host', '192.0.2.10', 22, '["${hostKey}"]', '["192.0.2.10"]', 'synthetic-ticket', 1, 0)`)
+  sshHosts.replaceCredential('ssh-key', { privateKey: 'CANARY-ssh-private-key' }, 0, admin)
+  sshHosts.replaceCredential('root-key', { privateKey: 'CANARY-ssh-root-key' }, 0, admin)
+  db.exec("INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'synthetic', 'ssh-key', 0)")
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, 'maya.okafor', 'Maya Okafor', 'CANARY-hash', 0)").run(maya)
+  db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: ['submitUrl'] } }), 'hybrid-axi')
+  const create = (name: string) => store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, admin, 1000).id
+  ids = { lab: create('lab'), production: create('production'), restricted: create('restricted') }
+  db.exec('UPDATE credentials SET read_only = 0')
+  keepShadowRebuildCurrent(db)
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))],
+    credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
+  await app.ready()
+  reset = createStoreSnapshot(db)
+})
+beforeEach(() => {
+  reset()
+  replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'write', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'read' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
+  replaceRoleAccess(db, 'responder', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
+  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial')
+})
+afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
+
+const setModel = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
+const headers = () => ({ host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${createBrowserSession(db, admin, 'CANARY-csrf').id}; _csrf=CANARY-csrf` })
+const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
+const attribute = (element: Element, name: string) => element.attrs.find(a => a.name === name)?.value
+const words = (element: Element): string => element.childNodes.map(c => 'value' in c ? c.value : 'tagName' in c ? words(c) : '').join(' ').replace(/\s+/g, ' ').trim()
+
+async function toolPage(path: string) {
+  const h = headers(), r = await app.inject({ url: path, headers: h })
+  expect(r.statusCode, r.body).toBe(200)
+  const all = nodes(parse(r.body))
+  const table = (label: string) => { const t = all.find(e => e.tagName === 'table' && attribute(e, 'aria-label') === label); return t && nodes(t).filter(e => e.tagName === 'tr').map(row => row.childNodes.filter((c): c is Element => 'tagName' in c).map(words)) }
+  const form = (action: string, button: string) => all.find(e => e.tagName === 'form' && attribute(e, 'action') === action && nodes(e).some(b => b.tagName === 'button' && words(b) === button))
+  return { all, table, form, headers: h, tabs: nodes(all.find(e => e.tagName === 'nav' && attribute(e, 'class') === 'tabs')!).filter(e => e.tagName === 'a').map(t => [words(t), attribute(t, 'aria-current')]) }
+}
+
+let previewed: { fingerprint: string, peopleAffected: number } | undefined
+/** The body the page script sends for a form: named controls, checked boxes only, each `data-type` decoded, plus the confirmation token and the preview's fingerprint. */
+async function post(form: Element, h: Record<string, string>, edit: Record<string, string | boolean> = {}) {
+  previewed = undefined
+  const controls = nodes(form).filter(e => ['input', 'textarea', 'select'].includes(e.tagName) && attribute(e, 'name') && attribute(e, 'disabled') === undefined)
+  const body: Record<string, unknown> = {}
+  for (const c of controls) {
+    const name = attribute(c, 'name')!, type = attribute(c, 'type'), dataType = attribute(c, 'data-type'), override = edit[name]
+    const checked = type === 'checkbox' || type === 'radio' ? (typeof override === 'boolean' ? override : attribute(c, 'checked') !== undefined) : undefined
+    const value = typeof override === 'string' ? override : c.tagName === 'textarea' ? c.childNodes.map(n => 'value' in n ? n.value : '').join('').replace(/^\n/, '')
+      : c.tagName === 'select' ? attribute(nodes(c).find(o => o.tagName === 'option' && attribute(o, 'selected') !== undefined) ?? nodes(c).find(o => o.tagName === 'option')!, 'value') ?? '' : attribute(c, 'value') ?? (type === 'checkbox' ? 'on' : '')
+    if (checked === false && dataType !== 'boolean') continue
+    body[name] = dataType === 'boolean' ? checked ?? value === 'true' : dataType === 'number' ? Number(value) : dataType === 'lines' ? value.split(/\r?\n/).map(l => l.trim()).filter(Boolean) : value
+  }
+  const action = attribute(form, 'action')!, method = (attribute(form, 'data-method') ?? 'POST') as 'POST' | 'PATCH' | 'PUT' | 'DELETE', preview = attribute(form, 'data-access-preview')
+  if (preview) {
+    const twin = await app.inject({ method: 'POST', url: preview, headers: h, payload: body })
+    expect(twin.statusCode, twin.body).toBe(200)
+    previewed = twin.json()
+    body.accessFingerprint = previewed!.fingerprint
+  }
+  body._confirm = attribute(form, 'data-confirm-token')
+  if (attribute(form, 'data-confirm-name')) body._confirmName = attribute(form, 'data-confirm-name')
+  return app.inject({ method, url: action, headers: h, payload: body })
+}
+const hostRow = () => db.prepare("SELECT port, approved_host_keys AS keys, allowed_addresses AS addresses, enabled, read_only AS readOnly FROM ssh_hosts WHERE id = 'build-host'").get() as { port: number, keys: string, addresses: string, enabled: number, readOnly: number }
+
+describe('an ordinary tool', () => {
+  test('every tool page has the same four tabs, and the old Write permissions and Raw API addresses open Safety limits', async () => {
+    expect((await toolPage('/admin/tools/hybrid-axi')).tabs.map(([t]) => t)).toEqual(['Instances 3', 'Access 2', 'Safety limits', 'Advanced'])
+    expect((await toolPage('/admin/tools/ssh-axi')).tabs.map(([t]) => t)).toEqual(['Hosts 1', 'Access 1', 'Safety limits', 'Advanced'])
+    for (const old of ['writes', 'raw-api']) expect((await toolPage(`/admin/tools/hybrid-axi?tab=${old}`)).tabs.find(([, selected]) => selected === 'page')?.[0]).toBe('Safety limits')
+    const limits = await toolPage('/admin/tools/hybrid-axi?tab=limits')
+    expect(limits.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')).toBe(true)
+    expect(limits.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/raw-api')).toBe(true)
+  })
+
+  test('the instance table lists name, status, lock and how many roles reach each instance', async () => {
+    const rows = (await toolPage('/admin/tools/hybrid-axi')).table('Hybrid Analysis instances')!
+    expect(rows[0]).toEqual(['Instance', 'Status', 'Lock', 'Roles with access', 'Actions'])
+    expect(rows.slice(1).map(r => [r[0]!.split(' ')[0], r[2], r[3]])).toEqual([['lab', 'Not locked', '2'], ['production', 'Not locked', '2'], ['restricted', 'Not locked', '0']])
+  })
+
+  test('Lock read only in the More menu asks a question, previews the change and locks the instance, and the Access grid then shows read only with why', async () => {
+    const p = await toolPage('/admin/tools/hybrid-axi')
+    const lock = p.form(`/v1/admin/tools/hybrid-axi/instances/production`, 'Lock read only')!
+    expect(attribute(lock, 'data-confirm-title')).toBe('Lock production read only?')
+    expect(attribute(lock, 'data-access-preview')).toBe('/v1/admin/tools/hybrid-axi/instances/production/preview/patch')
+    const saved = await post(lock, p.headers)
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(db.prepare('SELECT read_only FROM credentials WHERE id = ?').get(ids.production)).toEqual({ read_only: 1 })
+    const after = await toolPage('/admin/tools/hybrid-axi')
+    expect(after.table('Hybrid Analysis instances')![2]![2]).toBe('Locked read only')
+    expect(after.form(`/v1/admin/tools/hybrid-axi/instances/production`, 'Unlock')).toBeDefined()
+    const grid = (await toolPage('/admin/tools/hybrid-axi?tab=access')).table('Who can use Hybrid Analysis')!
+    expect(grid[0]).toEqual(['Role', 'People', 'lab', 'production', 'restricted', 'Actions'])
+    expect(grid.find(r => r[0] === 'Responder')![3]).toBe('Read only Role gives read/write. Locked read only for everyone.')
+  })
+
+  test('the Access grid shows what each role really gives, links to the role and offers Check a call for one of its people', async () => {
+    const p = await toolPage('/admin/tools/hybrid-axi?tab=access')
+    const grid = p.table('Who can use Hybrid Analysis')!
+    expect(grid.slice(1).map(r => r.slice(0, 5))).toEqual([['Analyst', '1', 'Read only', 'Read/write', 'No access'], ['Responder', '0', 'Read/write', 'Read/write', 'No access']])
+    expect(p.all.filter(e => e.tagName === 'a' && attribute(e, 'class')?.includes('row-link')).map(e => attribute(e, 'href'))).toEqual(['/admin/roles/analyst', '/admin/roles/responder'])
+    expect(p.all.filter(e => e.tagName === 'a' && words(e) === 'Check a call').map(e => attribute(e, 'href'))).toEqual([`/admin/users/${maya}?check=hybrid-axi%3A${ids.lab}#check-a-call`])
+    expect(p.all.filter(e => e.tagName === 'form' && attribute(e, 'action')?.includes('/v1/admin/roles'))).toEqual([])
+  })
+
+  test('the Add instance sheet names the roles that get the new instance and at what level before saving', async () => {
+    const p = await toolPage('/admin/tools/hybrid-axi?sheet=add-instance')
+    const list = p.all.find(e => attribute(e, 'data-new-instance-roles') !== undefined)!
+    expect(nodes(list).filter(e => e.tagName === 'li').map(words)).toEqual(['Analyst Read/write (starts locked read only)'])
+    setModel('shadow')
+    const shadow = (await toolPage('/admin/tools/hybrid-axi?sheet=add-instance')).all.find(e => attribute(e, 'data-new-instance-roles') !== undefined)!
+    expect(nodes(shadow).filter(e => e.tagName === 'li').map(words)).toEqual(['Synthetic Role All instances'])
+  })
+})
+
+describe('SSH, on the same template', () => {
+  test('the Edit sheet posts one key or address per line as lists and the limits as numbers, and the host is saved with them', async () => {
+    const p = await toolPage('/admin/tools/ssh-axi?sheet=edit-build-host')
+    const edit = p.form('/v1/admin/ssh/hosts', 'Save host')!
+    expect(nodes(edit).find(e => e.tagName === 'details' && attribute(e, 'class')?.includes('connection-details'))).toBeDefined()
+    const saved = await post(edit, p.headers, { port: '2222', allowedAddresses: '192.0.2.10\n\n192.0.2.11\n', commandSeconds: '30' })
+    expect(saved.statusCode, saved.body).toBe(200)
+    const row = hostRow()
+    expect([row.port, JSON.parse(row.keys), JSON.parse(row.addresses)]).toEqual([2222, [hostKey], ['192.0.2.10', '192.0.2.11']])
+  })
+
+  test('Lock in the More menu blocks commands and keeps the host as it was', async () => {
+    const p = await toolPage('/admin/tools/ssh-axi')
+    const lock = p.form('/v1/admin/ssh/hosts', 'Lock: block commands')!
+    expect(attribute(lock, 'data-confirm-title')).toBe('Lock build-host?')
+    const saved = await post(lock, p.headers)
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(hostRow()).toEqual({ port: 22, keys: JSON.stringify([hostKey]), addresses: '["192.0.2.10"]', enabled: 1, readOnly: 1 })
+    expect((await toolPage('/admin/tools/ssh-axi')).table('SSH hosts')![1]![2]).toBe('Locked: commands blocked')
+  })
+
+  test('the Accounts sheet saves a sudo account, and the confirmation previews who gains sudo', async () => {
+    const p = await toolPage('/admin/tools/ssh-axi?sheet=accounts-build-host')
+    const accounts = p.form('/v1/admin/ssh/binding', 'Save account')!
+    expect(attribute(accounts, 'data-confirm-title')).toBe('Save this account on build-host?')
+    const saved = await post(accounts, p.headers, { sudo: true, username: 'root', credential: 'root-key' })
+    expect(previewed?.peopleAffected).toBe(1)
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(db.prepare("SELECT username, credential_id AS credential FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 1").get()).toEqual({ username: 'root', credential: 'root-key' })
+  })
+
+  test('the Add host sheet starts locked, says no role gets a new host, and adds a host from structured fields', async () => {
+    const p = await toolPage('/admin/tools/ssh-axi?sheet=add-host')
+    const add = p.form('/v1/admin/ssh/hosts', 'Add host')!
+    expect(nodes(add).find(e => attribute(e, 'name') === 'readOnly' && attribute(e, 'checked') !== undefined)).toBeDefined()
+    expect(words(nodes(add).find(e => attribute(e, 'data-new-instance-roles') !== undefined)!)).toBe('Roles that get this host No role gives hosts added later, so nobody can use it until a role gives it a level.')
+    const saved = await post(add, p.headers, { id: 'new-host', address: '192.0.2.20', approvedHostKeys: hostKey, allowedAddresses: '192.0.2.20', independentVerification: 'synthetic-ticket-2' })
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(db.prepare("SELECT port, enabled, read_only AS readOnly, allowed_addresses AS addresses FROM ssh_hosts WHERE id = 'new-host'").get()).toEqual({ port: 22, enabled: 0, readOnly: 1, addresses: '["192.0.2.20"]' })
+  })
+
+  test('the old SSH hosts address opens the SSH tool page', async () => {
+    const r = await app.inject({ url: '/admin/ssh', headers: headers() })
+    expect([r.statusCode, r.headers.location]).toEqual([302, '/admin/tools/ssh-axi'])
+  })
+})

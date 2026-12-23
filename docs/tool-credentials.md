@@ -92,7 +92,8 @@ See [write safety and recovery](safety.md#network-appliance-reads) before enabli
 
 SSH uses a dedicated encrypted credential store and per-host ordinary account bindings, with caller-specific shell grants.
 The generic tenant credential editor cannot configure SSH.
-Open **Manage hosts, account bindings and grants** on the SSH tool page, or `/admin/ssh`.
+Manage hosts and their accounts on the Hosts tab of the SSH tool page, `/admin/tools/ssh-axi`.
+The old address `/admin/ssh` redirects there.
 At `/admin/ssh/credentials`, choose **Use a private key** with an optional passphrase, or **Use a password**.
 Enter the username on the host account binding, not in the credential.
 Keys, passphrases and passwords are write-only and never displayed after saving; replacement requires the complete new credential.

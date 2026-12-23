@@ -1,0 +1,151 @@
+import { test } from 'node:test'
+import { useAdminBrowser } from './harness.mjs'
+
+// The tool template from proposal section 2.5 and line 826, on Vectra, SSH and Kubernetes.
+// The fixture gives SOC Analyst Vectra production and lab at Read/write with later instances at Read/write, Readers lab at Read only, and locks lab and the SSH host build-02.
+const { browser, resize } = useAdminBrowser('tool-template', 'tool-template')
+const helpers = `
+  const q = value => JSON.stringify(value);
+  const rows = label => page.eval('[...document.querySelectorAll("table[aria-label=" + ' + q(q(label)) + ' + "] tbody tr")].map(r => [...r.children].map(c => c.innerText.replace(/\\\\s+/g, " ").trim()))');
+  const tabs = () => page.eval(() => [...document.querySelectorAll('nav.tabs a')].map(a => a.textContent.replace(/\\s+/g, ' ').trim()));
+  const focused = () => page.eval(() => { const e = document.activeElement; return (e.matches('input, textarea, select') ? e.name : e.textContent.trim() || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' '); });
+  // Each grid cell's level, without the supporting line that says why.
+  const levels = label => page.eval('[...document.querySelectorAll("table[aria-label=" + ' + q(q(label)) + ' + "] tbody tr")].map(r => [...r.children].map(c => (c.querySelector(".badge") ?? c).innerText.replace(/\\\\s+/g, " ").trim()))');
+  const fitsWidth = () => page.eval(() => document.documentElement.scrollWidth <= innerWidth);
+  const tabTo = async (label, limit = 90) => { for (let i = 0; i < limit && await focused() !== label; i++) await page.press('Tab'); check(await focused() === label, 'Tab did not reach ' + label + ': ' + await focused()); };
+  const hydrated = () => page.wait('fieldset[data-hydration-gate]:not([disabled])');
+  const confirmByKeyboard = async () => {
+    await page.wait('#confirmation[open] [data-confirm-button]:enabled');
+    await tabTo(await page.eval(() => document.querySelector('#confirmation [data-confirm-button]').textContent.trim()), 6);
+    await page.press('Enter');
+    for (let i = 0; i < 50; i++) {
+      if (await page.eval(() => document.querySelector('#reauth-dialog')?.open === true)) {
+        await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+        await page.click('#reauth-dialog button[type=submit]');
+        break;
+      }
+      if (!(await page.eval(() => document.querySelector('#confirmation').open))) break;
+      await page.wait(100);
+    }
+  };
+`
+
+test('Vectra: the same four tabs, an instance unlocked from its More menu by keyboard, and the Access grid then shows the level the role gives', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi');
+    await hydrated();
+    check(JSON.stringify(await tabs()) === q(['Instances 3', 'Access 2', 'Safety limits', 'Advanced']), 'Wrong tabs: ' + JSON.stringify(await tabs()));
+    const before = await rows('Vectra instances');
+    check(JSON.stringify(before.map(r => [r[0].split(' ')[0], r[2], r[3]])) === q([['eu-prod', 'Not locked', '0'], ['lab', 'Locked read only', '2'], ['production', 'Not locked', '1']]), 'Wrong instance table: ' + JSON.stringify(before));
+    await page.eval(() => document.querySelector('summary[aria-label="More actions for lab"]').focus());
+    await page.press('Enter');
+    await page.wait('details.more-menu[open]');
+    await tabTo('Unlock', 3);
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    check(await page.eval(() => document.querySelector('#confirmation h2').textContent.trim()) === 'Unlock lab?', 'The confirmation is not the question');
+    await page.wait('#confirmation[open] [data-access-effect]');
+    await confirmByKeyboard();
+    for (let i = 0; i < 50 && (await rows('Vectra instances'))[1]?.[2] !== 'Not locked'; i++) await page.wait(100);
+    check((await rows('Vectra instances'))[1][2] === 'Not locked', 'lab stayed locked: ' + JSON.stringify(await rows('Vectra instances')));
+
+    await page.eval(() => [...document.querySelectorAll('nav.tabs a')].find(a => a.textContent.includes('Access')).focus());
+    await page.press('Enter');
+    await page.wait('table[aria-label="Who can use Vectra"]');
+    const grid = await levels('Who can use Vectra');
+    check(JSON.stringify(grid.map(r => r.slice(0, 5))) === q([['Readers', '1', 'No access', 'Read only', 'No access'], ['SOC Analyst', '1', 'No access', 'Read/write', 'Read/write']]), 'Wrong grid: ' + JSON.stringify(grid));
+    check(await page.eval(() => [...document.querySelectorAll('table[aria-label="Who can use Vectra"] a.row-link')].map(a => a.getAttribute('href')).join()) === '/admin/roles/readers,/admin/roles/soc-analyst', 'The grid does not link to each role');
+    check(await page.eval(() => !document.querySelector('main form[action^="/v1/admin/roles"]')), 'The grid edits a role');
+    await tabTo('Check a call');
+    await page.press('Enter');
+    await page.wait('#check-a-call');
+    check(await page.eval(() => location.pathname.startsWith('/admin/users/') && new URLSearchParams(location.search).get('check')?.startsWith('vectra-axi:') && document.querySelector('#check-a-call select[name=target]').value === new URLSearchParams(location.search).get('check')), 'Check a call did not open the person with the tool chosen');
+  `)
+})
+
+test('Vectra: the Add instance sheet names who gets the new instance and keeps the connection collapsed', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi');
+    await hydrated();
+    await tabTo('Add instance');
+    await page.press('Enter');
+    await page.wait('#sheet-add-instance[open]');
+    const roles = await page.eval(() => [...document.querySelectorAll('#sheet-add-instance [data-new-instance-roles] li')].map(li => li.innerText.replace(/\\s+/g, ' ').trim()));
+    check(JSON.stringify(roles) === q(['Readers Read only', 'SOC Analyst Read/write (starts locked read only)']), 'Wrong roles: ' + JSON.stringify(roles));
+    check(await page.eval(() => { const d = document.querySelector('#sheet-add-instance details.connection-details'); return d && !d.open; }), 'Connection details is not collapsed');
+    await page.press('Escape');
+    await page.wait('#sheet-add-instance:not([open])');
+  `)
+})
+
+test('SSH: a host is edited from structured fields by keyboard and locked from its More menu, on the same table', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/ssh-axi');
+    await hydrated();
+    check(JSON.stringify(await tabs()) === q(['Hosts 2', 'Access 1', 'Safety limits', 'Advanced']), 'Wrong tabs: ' + JSON.stringify(await tabs()));
+    check(JSON.stringify((await rows('SSH hosts')).map(r => r[2])) === q(['Not locked', 'Locked: commands blocked']), 'Wrong lock column');
+    await page.eval(() => document.querySelector('a[href$="sheet=edit-bastion-01"]').focus());
+    await page.press('Enter');
+    await page.wait('#sheet-edit-bastion-01[open]');
+    await tabTo('Connection details');
+    await page.press('Enter');
+    await tabTo('allowedAddresses', 10);
+    await page.eval(() => { const t = document.activeElement; t.setSelectionRange(t.value.length, t.value.length); });
+    await page.press('Enter');
+    await page.type('192.0.2.99');
+    await tabTo('Save host', 20);
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    await confirmByKeyboard();
+    let host;
+    for (let i = 0; i < 50 && !host?.allowedAddresses.includes('192.0.2.99'); i++) { await page.wait(100); host = await page.eval(() => fetch('/v1/admin/ssh/hosts').then(r => r.json()).then(b => b.hosts.find(h => h.id === 'bastion-01'))); }
+    check(host?.allowedAddresses.at(-1) === '192.0.2.99' && host.approvedHostKeys.length === 1, 'The addresses were not saved as a list: ' + JSON.stringify(host));
+
+    await page.open(base + '/admin/tools/ssh-axi');
+    await hydrated();
+    await page.eval(() => document.querySelector('summary[aria-label="More actions for bastion-01"]').focus());
+    await page.press('Enter');
+    await tabTo('Lock: block commands', 4);
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    await confirmByKeyboard();
+    for (let i = 0; i < 50 && (await rows('SSH hosts'))[0]?.[2] !== 'Locked: commands blocked'; i++) await page.wait(100);
+    check((await rows('SSH hosts'))[0][2] === 'Locked: commands blocked', 'bastion-01 was not locked');
+    host = await page.eval(() => fetch('/v1/admin/ssh/hosts').then(r => r.json()).then(b => b.hosts.find(h => h.id === 'bastion-01')));
+    check(host.allowedAddresses.includes('192.0.2.99') && host.enabled, 'Locking changed the rest of the host: ' + JSON.stringify(host));
+  `)
+})
+
+test('Kubernetes: Safety limits lists the session kinds anyone may start, and Add instance has no raw JSON field', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/kubernetes-axi?tab=limits');
+    await page.wait('table[aria-label="Sessions"]');
+    const kinds = Object.fromEntries((await rows('Sessions')).map(r => [r[0], r[1]]));
+    check(kinds.logs === 'Allowed' && kinds.exec === 'Allowed' && kinds.attach === 'Not allowed', 'Wrong session kinds: ' + JSON.stringify(kinds));
+    check(await page.eval(() => Boolean(document.querySelector('form[action$="/write-access"]'))), 'No write access on Safety limits');
+    await page.open(base + '/admin/tools/kubernetes-axi?sheet=add-instance');
+    await page.wait('#sheet-add-instance[open]');
+    check(await page.eval(() => !document.querySelector('#sheet-add-instance [data-type=json], #sheet-add-instance [data-profile-type=json]:not(select)')), 'The Add instance sheet has a raw JSON field');
+  `)
+})
+
+test('each tool page fits 390px in both themes, with the tabs and the sheet inside the screen', () => {
+  for (const theme of ['light', 'dark']) {
+    resize(390, 844)
+    browser(`${helpers}
+      for (const path of ['/admin/tools/vectra-axi', '/admin/tools/vectra-axi?tab=access', '/admin/tools/ssh-axi?sheet=edit-bastion-01', '/admin/tools/kubernetes-axi?tab=limits']) {
+        await page.open(base + path);
+        await page.wait('nav.tabs');
+        if (await page.eval(() => document.documentElement.dataset.theme !== ${JSON.stringify(theme)})) {
+          await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+          await page.wait('html[data-theme="${theme}"]');
+          await page.wait('nav.tabs');
+        }
+        check(await fitsWidth(), path + ' overflows 390px in ${theme}');
+        check(await page.eval(() => [...document.querySelectorAll('nav.tabs a')].every(a => { const r = a.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), path + ' has a tab outside the screen in ${theme}');
+        check(await page.eval(() => [...document.querySelectorAll('dialog.sheet[open]')].every(d => d.getBoundingClientRect().right <= innerWidth)), path + ' has a sheet wider than the screen in ${theme}');
+      }
+    `)
+    resize(1280, 800)
+  }
+})

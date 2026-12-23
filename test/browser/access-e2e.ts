@@ -505,7 +505,7 @@ test('saving a sudo account on a host whose role gives sudo names the people who
     await start();
     await post('/test/ssh-sudo-binding-removed', {});
     await post('/test/role-access', { roleId: 'night-shift', tools: {}, sshHosts: { 'bastion-01': { sudo: true } } });
-    await page.open(base + '/admin/ssh');
+    await page.open(base + '/admin/tools/ssh-axi?sheet=accounts-bastion-01');
     const form = 'form[action="/v1/admin/ssh/binding"]:has(input[name=host][value="bastion-01"])';
     await page.wait(form + '[data-access-preview] fieldset:enabled');
     await page.eval('Promise.resolve().then(() => (' + (form => {
@@ -513,7 +513,7 @@ test('saving a sudo account on a host whose role gives sudo names the people who
       f.querySelector('input[name=sudo]').click();
       f.elements.username.value = 'synthetic-root';
       f.elements.credential.value = 'ssh-sudo-key';
-      [...f.querySelectorAll('button[type=submit]')].find(b => b.textContent.trim() === 'Save account binding').click();
+      [...f.querySelectorAll('button[type=submit]')].find(b => b.textContent.trim() === 'Save account').click();
     }) + ')(' + q(form) + '))');
     const shown = await previewed();
     for (const text of ['1 person affected', 'gain sudo on SSH bastion-01', 'Noor Haddad noor.haddad'])

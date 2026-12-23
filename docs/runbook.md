@@ -587,7 +587,7 @@ At `/admin/ssh/credentials`, choose **Use a private key** and enter the replacem
 Either method can replace the other; the username remains on the host account binding.
 Replacement advances the encrypted credential revision and never returns stored secrets.
 Any credential revision change fences its bindings, closes their live connections and interrupts active commands; inspect remote state before preparing another uncertain command.
-For server-key rotation, independently verify the replacement, save it alongside the old key on `/admin/ssh`, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
+For server-key rotation, independently verify the replacement, save it alongside the old key in the host's Edit sheet on the SSH tool page, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
 At most two approved server keys may overlap, and all resolved addresses must remain approved.
 Reload after each save to obtain the current revision; a stale edit must be reviewed against the latest state before resubmission.
 Deleting a credential removes all its account bindings; deleting a host removes its bindings and caller grants.
