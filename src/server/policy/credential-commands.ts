@@ -13,3 +13,108 @@ export const credentialCommands: Partial<Record<ToolName, readonly string[]>> = 
   'proxmox-axi': [...proxmox.commands, ...proxmox.streamCommands].filter(c => c.privateResult).map(c => c.command),
 }
 export const credentialCommand = (tool: ToolName, command: string): boolean => credentialCommands[tool]?.includes(command) ?? false
+
+/**
+ * More commands that create, return, rotate or set a credential, by tool, each with its reason.
+ * Delegated tokens do not use this list, so adding to it changes nobody's access today.
+ * It is for the coming unrestricted path, which must keep these commands as restricted as the ones above.
+ */
+export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
+  'technitium-axi': {
+    'user 2fa init': 'Returns a new TOTP secret for the caller (a confidential result in the pinned tool).',
+    'user 2fa enable': 'Turns on the TOTP secret from 2fa init with a TOTP code.',
+    'user 2fa disable': 'Removes the caller\'s second factor, so signing in needs only the password.',
+    'user change-password': 'Sets a new password for the caller.',
+    'admin user create': 'Creates a user with a password.',
+    'admin user set': 'Can set another user\'s password.',
+    'admin sso set': 'Sets the single sign-on client secret.',
+    'admin ldap set': 'Sets the LDAP bind password.',
+    'admin ldap test': 'Checks an LDAP bind password against the directory, so it can confirm a guessed credential.',
+    'app config get': 'Returns an app\'s stored configuration, which can hold its secrets (a confidential result in the pinned tool).',
+    'app config set': 'Sets an app\'s configuration, which can hold its secrets.',
+    'zone dnssec sign': 'Generates or imports the zone\'s private signing keys.',
+    'zone dnssec properties add-private-key': 'Adds a private signing key to the zone.',
+    'zone dnssec properties rollover-dns-key': 'Rotates a private signing key.',
+    'admin cluster init-join': 'Joins this server to a cluster with the primary\'s administrator password and TOTP code.',
+    'admin cluster primary join': 'Trusts a secondary node\'s certificate, after which that node receives the replicated configuration and its secrets.',
+    'admin cluster primary update-secondary': 'Replaces the trusted certificate of a secondary node, as primary join does.',
+  },
+  'proxmox-axi': {
+    'set /access/password': 'Sets a user\'s password.',
+    'set /access/tfa/{userid}/{id}': 'Changes a user\'s second factor.',
+    'delete /access/tfa/{userid}/{id}': 'Removes a user\'s second factor, so signing in needs only the password.',
+    'create /nodes/{node}/certificates/custom': 'Sets the node\'s TLS certificate and private key.',
+  },
+  'kubernetes-axi': {
+    'certificate approve': 'Approves a certificate signing request, which issues a client certificate.',
+    'native -- certificate approve': 'Approves a certificate signing request, which issues a client certificate.',
+    'create secret': 'Creates a Secret.',
+    'create secret generic': 'Creates a Secret.',
+    'create secret tls': 'Creates a Secret holding a TLS private key.',
+    'create secret docker-registry': 'Creates a Secret holding registry credentials.',
+    'native -- create secret generic': 'Creates a Secret.',
+  },
+  'gitea-axi': {
+    'secret set': 'Sets a repository or organization Actions secret.',
+  },
+  'unifi-axi': {
+    'hotspot voucher create': 'Creates guest network vouchers, whose codes are credentials.',
+    'wifi broadcast create': 'Sets the new network\'s passphrase.',
+    'wifi broadcast update': 'Can set the network\'s passphrase.',
+  },
+  'awx-axi': {
+    'credential create': 'Creates a stored credential.',
+    'credential edit': 'Sets a stored credential\'s secrets.',
+    'credential copy': 'Copies a stored credential with its secrets.',
+    'team credential-create': 'Creates a stored credential owned by a team.',
+    'user create': 'Can create a user with a password.',
+    'user edit': 'Can set a user\'s password.',
+    'notification-template create': 'Sets the notification backend\'s configuration, which can hold its password or token.',
+    'notification-template edit': 'Can set the notification backend\'s configuration, which can hold its password or token.',
+    'notification-template copy': 'Copies a notification template with its stored secrets.',
+  },
+  'beyondtrust-axi': {
+    'scim user create': 'Can create a user with a password.',
+    'scim user replace': 'Can set a user\'s password.',
+    'scim user patch': 'Can set a user\'s password.',
+  },
+  'shodan-axi': {
+    'notifier create': 'Sets a notification provider\'s configuration, which can hold its token or webhook URL.',
+    'notifier update': 'Can set a notification provider\'s configuration, which can hold its token or webhook URL.',
+    'alert import': 'Can create notifiers with the provider configuration in the imported file.',
+  },
+  'vectra-axi': {
+    'setting syslog set': 'Replaces the syslog export configuration, including its secrets.',
+    'setting kafka set': 'Replaces the Kafka export configuration, including its secrets.',
+    'notification destination create': 'Sets a webhook URL and its token.',
+    'notification destination edit': 'Replaces a webhook URL and its token.',
+  },
+}
+
+/** Inventory commands that take a secret input or option, or are writes named after a secret, but neither list holds, each with the reason. */
+export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
+  'awx-axi': {
+    'user token-revoke': 'Only removes a token, and returns no credential.',
+    'job launch': 'Unlocks credentials AWX already stores for one run, and sets or returns none.',
+    'template launch': 'Unlocks credentials AWX already stores for one run, and sets or returns none.',
+  },
+  'mg-axi': { 'profile create': 'Writes only a local profile that names where its secret is kept, and changes nothing at Microsoft.' },
+  'hybrid-axi': {
+    'quick-scan submit': 'The document password only opens the submitted sample.',
+    'submit file': 'The document password only opens the submitted sample.',
+    'submit url': 'The document password only opens the submitted sample.',
+  },
+  'gitea-axi': { 'secret delete': 'Only removes an Actions secret, and returns no credential.' },
+  'technitium-axi': {
+    'zone create': 'The optional proxy password is for the upstream a forwarder zone uses, part of ordinary zone settings.',
+    'zone record add': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
+    'zone record update': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
+    'zone record delete': 'The proxy password only identifies the forwarder record to delete.',
+  },
+  'proxmox-axi': {
+    'get /nodes/{node}/scan/cifs': 'Uses a share password to list a remote share, and returns no credential.',
+    'get /nodes/{node}/scan/pbs': 'Uses a backup server password to list its datastores, and returns no credential.',
+    'set /nodes/{node}/lxc/{vmid}/config': 'General guest configuration. Its password fields set a guest account password, and listing it would keep every guest change restricted, so the owner decides.',
+    'set /nodes/{node}/qemu/{vmid}/config': 'General guest configuration. Its cloud-init password sets a guest account password, and listing it would keep every guest change restricted, so the owner decides.',
+  },
+}

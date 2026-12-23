@@ -39,7 +39,7 @@ const canonicalOrigin = { type: 'string', format: 'canonical-https-origin' }
 const noWriteLogTools = new Set<ToolName>(['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'])
 const dlDesc = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download with Allow writes on and the exact download operation selected.'
 
-interface ToolProfilePatch { patch?: (s: Schema) => void; strip?: readonly string[]; extraEnv?: Record<string, string>; caFile?: { field: string, file: string, value: string, always?: boolean }; appendTrustedCaAt?: readonly string[] }
+interface ToolProfilePatch { patch?: (s: Schema) => void; strip?: readonly string[]; extraEnv?: Record<string, string>; caFile?: { field: string, file: string, value: string, always?: boolean }; appendTrustedCaAt?: readonly string[]; refuseOnSave?: (value: Record<string, unknown>) => string | undefined }
 const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   'kubernetes-axi': { strip: ['allowWrites', 'collectionDelete', 'tlsServerName', 'sessions', 'acquireCredential', 'allowedSessionKinds'], appendTrustedCaAt: ['profiles', 'artium', 'certificateAuthority'], patch: s => {
     Object.assign(s.properties, { allowWrites: { type: 'boolean', title: 'Allow Kubernetes mutation workflows' }, acquireCredential: { type: 'boolean', title: 'Allow private Kubernetes token acquisition' }, sessions: z.toJSONSchema(kubernetesSessionPolicy), allowedSessionKinds: z.toJSONSchema(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds),
@@ -103,11 +103,13 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.required = ['clientId', 'clientSecret', 'region']; s.properties.allowWrites = { type: 'boolean', title: 'Allow RTR execution' }
     s.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', minItems: 1, maxItems: falconWriteOperations.length, items: { enum: falconWriteOperations } } } }
   } },
-  'ldap-axi': { caFile: { field: 'caFile', file: 'ldap-axi/ldap-ca.pem', value: '/proc/self/cwd/ldap-axi/ldap-ca.pem', always: true }, patch: s => {
+  'ldap-axi': { caFile: { field: 'caFile', file: 'ldap-axi/ldap-ca.pem', value: '/proc/self/cwd/ldap-axi/ldap-ca.pem', always: true },
+    // Stored addresses with these characters still run, so only a save refuses them.
+    refuseOnSave: v => typeof v.url === 'string' && /[\s\p{Cc}@]/u.test(v.url) ? 'url must not contain white space, control characters or an @ sign. Enter it as ldaps://host or ldap://host with StartTLS.' : undefined, patch: s => {
     s.required = [...new Set([...s.required ?? [], 'auth', 'bindDn', 'bindPassword'])]; s.properties.auth = { const: 'simple', title: 'Authentication' }; s.properties.url = { ...s.properties.url, format: 'ldap-url' }
     s.properties.caFile = { type: 'string', minLength: 1, description: 'Trusted CA PEM contents, not a server file path' }
     for (const n of ['gssapiService', 'gssapiProtection', 'flavor']) delete s.properties[n]
-    s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^ldap://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^ldaps://' } } }, then: { properties: { startTls: { const: false } } } }]
+    s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp]://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp][Ss]://' } } }, then: { properties: { startTls: { const: false } } } }]
   } },
   'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => { if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] } } },
 }
@@ -135,6 +137,7 @@ export class CredentialProfile {
   readonly credentialSchema: z.ZodType<Record<string, unknown>>
   readonly inputSchema: Schema
   private readonly is2020: boolean
+  private readonly refuseOnSave: ToolProfilePatch['refuseOnSave']
   private readonly input: CredentialInput
   private readonly validatedObjects = new WeakMap<object, string[]>()
   private readonly profileCache = new Map<string, { paths: string[], valid: boolean }>()
@@ -144,6 +147,7 @@ export class CredentialProfile {
     if (!schema || typeof schema !== 'object' || Array.isArray(schema)) throw new Error('Expected a profile schema')
     this.is2020 = String(schema.$schema).includes('2020-12'); this.inputSchema = this.hostSchema(schema)
     if (tool) toolProfilePatches[tool]?.patch?.(this.inputSchema)
+    this.refuseOnSave = tool ? toolProfilePatches[tool]?.refuseOnSave : undefined
     for (const [sel, kind, field] of [['auth', 'token', 'token'], ['auth', 'oauth', 'clientSecret'], ['auth', 'client-secret', 'clientSecret'], ['auth', 'certificate', 'privateKey'], ['auth', 'federated', 'token'], ['mode', 'delegated', 'token']]) {
       if (schema.properties?.[field]?.['x-secret'] !== true) continue
       this.inputSchema.allOf = [...(this.inputSchema.allOf ?? []), { if: { required: [sel], properties: { [sel]: { const: kind } } }, then: { required: [field], ...(sel === 'auth' && kind === 'token' ? { properties: { [field]: { not: { pattern: '\\s' } } } } : {}) } }]
@@ -163,7 +167,11 @@ export class CredentialProfile {
     return this._validateProfile
   }
 
-  normalizeInput(v: Record<string, unknown>) { return this.input.normalize(v) }
+  normalizeInput(v: Record<string, unknown>) {
+    const norm = this.input.normalize(v), refusal = this.refuseOnSave?.(norm.value)
+    if (refusal) throw new ArtiumError('INVALID_INPUT', refusal)
+    return norm
+  }
   parseInput(v: Record<string, unknown>) {
     const norm = this.normalizeInput(v), res = this.credentialSchema.safeParse(norm.value)
     if (!res.success) throw new ArtiumError('INVALID_INPUT', res.error.issues.map(i => i.message).join(' '))
