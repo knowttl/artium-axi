@@ -17,9 +17,10 @@ type Answer = z.infer<typeof accessCheckAnswerSchema>
 interface Target { tool: ToolName; targetId: string; targetName: string }
 /**
  * What can be used on one target now. `rawApi` is null for a tool with no Raw API. For an SSH host `sudo` says whether commands can run with sudo.
+ * `sudoOnly` is a host whose commands run only with sudo, and `noSudoAccount` one whose commands run but sudo has no account.
  * `openWritesOnly` is Read/write where the Safety limits turn the named changes off, which only the role model answers.
  */
-export interface UsableAccess { level: AccessLevel; decidedBy: AccessDecider | null; reason: string | null; rawApi: AccessLevel | null; sudo: boolean | null; connect: boolean; openWritesOnly: boolean }
+export interface UsableAccess { level: AccessLevel; decidedBy: AccessDecider | null; reason: string | null; rawApi: AccessLevel | null; sudo: boolean | null; sudoOnly: boolean; noSudoAccount: boolean; connect: boolean; openWritesOnly: boolean }
 
 const rank = { none: 0, read: 1, write: 2 } as const
 const levelWord = { none: 'No access', read: 'Read only', write: 'Read/write' } as const
@@ -36,9 +37,10 @@ export function roleModelUsable(access: Omit<InstanceAccess, 'target' | 'tool' |
   if ('ordinary' in access) {
     const { ordinary, sudo } = access, command = ordinary.command.allowed || sudo.command.allowed, connect = ordinary.connect.allowed || sudo.connect.allowed
     const blocked = !command ? (ordinary.connect.allowed ? ordinary.command.decidedBy : ordinary.connect.decidedBy) : null
-    return { level: command || connect ? 'write' : 'none', decidedBy: blocked ?? 'role', reason: null, rawApi: null, sudo: sudo.command.allowed, connect, openWritesOnly: false }
+    return { level: command || connect ? 'write' : 'none', decidedBy: blocked ?? 'role', reason: null, rawApi: null, sudo: sudo.command.allowed, connect, openWritesOnly: false,
+      sudoOnly: !ordinary.command.allowed && sudo.command.allowed, noSudoAccount: ordinary.command.allowed && !sudo.command.allowed && sudo.command.decidedBy === 'no-sudo-account' }
   }
-  return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, connect: access.level !== 'none', openWritesOnly: access.level === 'write' && !access.namedChanges }
+  return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, sudoOnly: false, noSudoAccount: false, connect: access.level !== 'none', openWritesOnly: access.level === 'write' && !access.namedChanges }
 }
 
 // The old model's answer for one target, from the same gates Check a call runs. Undefined when the tool is not installed.
@@ -48,12 +50,14 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
   if (tool === 'ssh-axi') {
     if (!ctx.sshHosts) return undefined
     const [list, connect, command, sudo] = await Promise.all((['list', 'connect', 'command', 'sudo-command'] as const).map(ask))
-    const usable = connect!.answer !== 'denied' || list!.answer !== 'denied', blocked = deniedBy(command!) ?? null
-    return { usable: { level: usable ? 'write' : 'none', ...(usable ? blocked ?? { decidedBy: 'role', reason: null } : deniedBy(connect!)!), rawApi: null, sudo: sudo!.answer !== 'denied', connect: connect!.answer !== 'denied', openWritesOnly: false } }
+    const usable = connect!.answer !== 'denied' || list!.answer !== 'denied', ordinary = command!.answer !== 'denied', withSudo = sudo!.answer !== 'denied'
+    const blocked = !ordinary && !withSudo ? deniedBy(command!)! : null
+    return { usable: { level: usable ? 'write' : 'none', ...(usable ? blocked ?? { decidedBy: 'role', reason: null } : deniedBy(connect!)!), rawApi: null, sudo: withSudo, connect: connect!.answer !== 'denied', openWritesOnly: false,
+      sudoOnly: !ordinary && withSudo, noSudoAccount: ordinary && sudo!.answer === 'denied' && sudo!.decidedBy === 'no-sudo-account' } }
   }
   const adapter = ctx.adapters.find(a => a.name === tool); if (!adapter) return undefined
   const read = await ask('read'), readDenied = deniedBy(read)
-  const usable: UsableAccess = { level: 'none', decidedBy: null, reason: null, rawApi: adapter.rawApi ? 'none' : null, sudo: null, connect: false, openWritesOnly: false }
+  const usable: UsableAccess = { level: 'none', decidedBy: null, reason: null, rawApi: adapter.rawApi ? 'none' : null, sudo: null, sudoOnly: false, noSudoAccount: false, connect: false, openWritesOnly: false }
   if (readDenied) return { usable: { ...usable, ...readDenied } }
   const change = await ask('change'), changeDenied = deniedBy(change)
   Object.assign(usable, changeDenied ? { level: 'read', ...changeDenied } : { level: 'write', decidedBy: 'role' }, { connect: true })
@@ -93,20 +97,29 @@ function limitInWords(usable: UsableAccess, ssh: boolean): string {
 function sshLevel(usable: UsableAccess): { status: AccessRow['level']; sudo: string | null } {
   if (usable.level === 'none') return { status: describe('level', 'none'), sudo: null }
   if (usable.decidedBy !== 'role') return { status: { word: usable.connect ? 'Commands blocked' : 'No access', tone: 'warn' }, sudo: null }
-  return { status: describe('level', 'write'), sudo: usable.sudo ? 'With sudo' : 'Without sudo' }
+  return { status: describe('level', 'write'), sudo: usable.sudoOnly ? 'Only with sudo' : usable.sudo ? 'With sudo' : 'Without sudo' }
 }
 
 const openWritesWords = 'Only open writes work. The Safety limits turn named changes off for everyone.'
+const noSudoWords = 'Commands run without sudo, because this host has no sudo account.'
 
 function row(target: Target, usable: UsableAccess, why: string, limited: boolean, roleGives: string | null): AccessRow {
   const ssh = target.tool === 'ssh-axi', { status, sudo } = ssh ? sshLevel(usable) : { status: describe('level', usable.level), sudo: null }
   return {
     toolId: target.tool, tool: toolProducts[target.tool].name, mark: toolProducts[target.tool].mark, target: target.targetName, ssh, level: status, sudo,
     rawApi: usable.rawApi === null ? null : rawWord[usable.level === 'none' ? 'none' : usable.rawApi],
-    why: usable.openWritesOnly ? [why, openWritesWords].filter(Boolean).join(' ') : why, limited: limited || usable.openWritesOnly, roleGives,
-    cli: ssh ? `artium-axi ssh-axi exec ${target.targetName}${usable.sudo ? ' [--sudo]' : ''} --command <text> --confirm` : `artium-axi --instance ${target.targetName} ${target.tool}`,
+    why: [why, usable.openWritesOnly ? openWritesWords : '', usable.noSudoAccount ? noSudoWords : ''].filter(Boolean).join(' '), limited: limited || usable.openWritesOnly || usable.noSudoAccount, roleGives,
+    cli: ssh ? `artium-axi ssh-axi exec ${target.targetName}${usable.sudoOnly ? ' --sudo' : usable.sudo ? ' [--sudo]' : ''} --command <text> --confirm` : `artium-axi --instance ${target.targetName} ${target.tool}`,
   }
 }
+
+/** Whether the old model enforces less than the role gives: a lower level, or at the same level fewer Raw API calls or no sudo where the role gives sudo. */
+function enforcesLess(enforced: UsableAccess, role: UsableAccess): boolean {
+  if (enforced.level !== role.level) return rank[enforced.level] < rank[role.level]
+  return enforced.level !== 'none' && (rank[enforced.rawApi ?? 'none'] < rank[role.rawApi ?? 'none'] || (!!role.sudo && !enforced.sudo))
+}
+const givesWords = (u: UsableAccess, ssh: boolean): string => [levelWord[u.level],
+  ...u.level === 'none' ? [] : ssh ? u.sudo ? ['with sudo'] : [] : u.rawApi && u.rawApi !== 'none' ? [`Raw API ${rawWord[u.rawApi].toLowerCase()}`] : []].join(', ')
 
 export interface PersonAccess { model: AccessModel; role: { id: string; name: string; roleRuleId: string | null } | null; rows: AccessRow[] }
 
@@ -125,8 +138,8 @@ export async function personAccess(ctx: AccessCheckContext, userId: string, with
     const role = roleModelUsable(answer, target.tool), roleLevel = answer.roleLevel, ssh = target.tool === 'ssh-axi'
     if (access.accessModel !== 'trial-paused') { rows.push(row(target, role, decidedInWords(role, roleName, roleLevel, ssh), role.decidedBy !== 'role' && role.decidedBy !== 'no-role', null)); continue }
     const enforced = (await enforcedUsable(ctx, userId, target))?.usable ?? { ...role, level: 'none', decidedBy: 'trial-paused' }
-    const paused = rank[enforced.level] < rank[role.level] ? { ...enforced, decidedBy: 'trial-paused' as const } : enforced
-    rows.push(row(target, paused, decidedInWords(paused, roleName, roleLevel, ssh), paused.decidedBy !== 'role' && paused.decidedBy !== 'no-role', paused.level === role.level ? null : `Role gives ${levelWord[role.level]}`))
+    const less = enforcesLess(enforced, role), paused = less ? { ...enforced, decidedBy: 'trial-paused' as const } : enforced
+    rows.push(row(target, paused, decidedInWords(paused, roleName, roleLevel, ssh), paused.decidedBy !== 'role' && paused.decidedBy !== 'no-role', less || paused.level !== role.level ? `Role gives ${givesWords(role, ssh)}` : null))
   }
   return { model: access.accessModel, role: access.role, rows }
 }
@@ -145,9 +158,9 @@ export async function accountAccess(ctx: AccessCheckContext, userId: string): Pr
   const rows: AccessRow[] = []
   for (const target of allTargets(db)) {
     const enforced = (await enforcedUsable(ctx, userId, target))?.usable; if (!enforced || enforced.level === 'none') continue
-    const role = access.accessModel === 'trial-paused' ? given.get(`${target.tool}\0${target.targetId}`) : undefined, less = !!role && rank[enforced.level] < rank[role.level]
+    const role = access.accessModel === 'trial-paused' ? given.get(`${target.tool}\0${target.targetId}`) : undefined, less = !!role && enforcesLess(enforced, role)
     const usable = less ? { ...enforced, decidedBy: 'trial-paused' as const } : enforced
-    rows.push(row(target, usable, limitInWords(usable, target.tool === 'ssh-axi'), usable.decidedBy !== 'role' && usable.decidedBy !== null, less ? `Your role gives ${levelWord[role.level]}` : null))
+    rows.push(row(target, usable, limitInWords(usable, target.tool === 'ssh-axi'), usable.decidedBy !== 'role' && usable.decidedBy !== null, less ? `Your role gives ${givesWords(role, target.tool === 'ssh-axi')}` : null))
   }
   return rows
 }

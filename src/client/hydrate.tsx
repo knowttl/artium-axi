@@ -102,6 +102,12 @@ function init(rootEl: HTMLElement) {
   for (const ed of $$(rootEl, '[data-credential-editor]')) initCredentialEditor(ed)
   for (const sc of $$(rootEl, '[data-ssh-credentials]')) window.addEventListener('pagehide', () => { for (const el of $$<HTMLInputElement | HTMLTextAreaElement>(sc, 'textarea[name=privateKey], input[name=passphrase], input[name=password]')) el.value = '' })
   const writeAccess = $(rootEl, '[data-write-access]'); if (writeAccess) initOperationPicker(writeAccess)
+  // A role change previewed for one role cannot be saved for another: choosing a different role asks for its preview first.
+  for (const f of $$<HTMLFormElement>(rootEl, 'form[data-preview-match]')) {
+    const save = f.closest('dialog') && $<HTMLButtonElement>(f.closest('dialog')!, '[data-preview-save]'), show = $(f, '[data-preview-again] span'), label = show?.textContent ?? ''
+    const sync = () => { const match = $<HTMLInputElement>(f, 'input[name=role]:checked')?.value === f.dataset.previewMatch; if (save) save.disabled = !match; if (show) show.textContent = match ? label : f.querySelector<HTMLElement>('[data-preview-again]')!.dataset.previewAgain! }
+    f.addEventListener('change', sync)
+  }
   for (const area of $$<HTMLTextAreaElement>(rootEl, '[data-json-check]')) {
     const st = area.closest('form') && $(area.closest('form')!, '[data-json-status]')
     if (st) area.addEventListener('input', () => {

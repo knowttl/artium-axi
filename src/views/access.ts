@@ -31,7 +31,7 @@ export interface AccessTableProps {
   title: string, description: string, rows: AccessRow[], withDenied: boolean, deniedHref: string, emptyText: string, note: string | null
 }
 export function renderAccessTable({ title, description, rows, withDenied, deniedHref, emptyText, note }: AccessTableProps): RawHtml {
-  const toggle = btn({ href: deniedHref, label: withDenied ? 'Hide denied instances' : 'Show denied instances', variant: 'ghost', size: 'sm', attrs: { 'aria-pressed': String(withDenied) } })
+  const toggle = btn({ href: deniedHref, label: withDenied ? 'Hide denied instances' : 'Show denied instances', variant: 'ghost', size: 'sm' })
   return html`<section class="card card-flush" aria-labelledby="effective-access-title"><div class="card-head"><div class="grow"><h2 id="effective-access-title">${title}</h2><p class="supporting">${description}</p></div>${toggle}</div>
     ${note ? html`<div class="card-body">${banner({ status: 'warning', role: 'status', title: note })}</div>` : ''}
     ${rows.length ? tbl(title, ['Tool', 'Instance or host', 'Access', 'Raw API', 'Why'], rows.map(r => html`<tr${attrs({ 'data-access-row': `${r.toolId}/${r.target}` })}>
@@ -49,7 +49,7 @@ export interface ChangeRoleProps {
   open: boolean, closeHref: string, pageHref: string, personName: string
   roles: { id: string, name: string, detail: string, current: boolean }[], chosen: string | null, current: string | null
   preview: { lines: string[], peopleAffected: number } | null, stale: boolean, error: string | null
-  save: { action: string, csrf: string, revision: number }, ready: { roleId: string | null, fingerprint: string, consequence: string, title: string } | null
+  save: { action: string, csrf: string, revision: number }, ready: { roleId: string | null, roleName: string, fingerprint: string, consequence: string, title: string } | null
 }
 export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
   const option = (value: string, name: string, detail: string, current: boolean) => html`<label class="check"><input type="radio" name="role" value="${value}"${attrs({ checked: p.chosen === value || undefined })} /><span><strong>${name}${current ? ' (current)' : ''}</strong><span>${detail}</span></span></label>`
@@ -60,9 +60,9 @@ export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
     children: html`<div class="sheet-body stack gap-4">
       ${p.stale ? banner({ status: 'warning', role: 'alert', title: 'What this change does changed since your preview. Nothing was saved.', description: 'Review the new effect below, then save again.' }) : ''}
       ${p.error ? banner({ status: 'error', role: 'alert', title: p.error }) : ''}
-      <form method="get" action="${p.pageHref}" class="stack gap-3">${hid('sheet', 'change-role')}
+      <form method="get" action="${p.pageHref}" class="stack gap-3"${attrs({ 'data-preview-match': p.ready ? p.chosen ?? 'none' : undefined })}>${hid('sheet', 'change-role')}
         <fieldset class="options"><legend>Role</legend>${p.roles.map(r => option(r.id, r.name, r.detail, r.current))}${option('none', 'No role', 'Can sign in but cannot use any tool.', p.current === null)}</fieldset>
-        <div>${btn({ type: 'submit', label: 'Show what changes', variant: 'secondary', size: 'sm' })}</div>
+        <div>${btn({ type: 'submit', label: 'Show what changes', variant: 'secondary', size: 'sm', attrs: { 'data-preview-again': 'Show what changes again' } })}</div>
       </form>
       <section class="stack gap-2" aria-labelledby="change-role-preview" role="status"><h3 id="change-role-preview">What changes for ${firstName}</h3>
         ${!p.preview ? html`<p class="supporting">Pick a different role and choose Show what changes.</p>`
@@ -74,7 +74,7 @@ export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
       confirmation: { title: p.ready?.title ?? 'Change role?', action: 'Change role', consequence: p.ready?.consequence ?? '' },
       attributes: p.ready ? { 'data-stale-url': `${p.pageHref}?sheet=change-role&role=${encodeURIComponent(p.chosen ?? 'none')}&stale=1` } : undefined,
       children: html`${revisionInput(p.save.revision)}${p.ready ? html`${hid('roleId', JSON.stringify(p.ready.roleId), 'json')}${hid('accessFingerprint', p.ready.fingerprint)}` : ''}
-        <div class="sheet-foot">${formMessage()}${sheetCancel(p.closeHref)}${btn({ type: 'submit', label: 'Save role', variant: 'primary', disabled: !p.ready })}</div>` })}`,
+        <div class="sheet-foot">${formMessage()}${sheetCancel(p.closeHref)}${btn({ type: 'submit', label: p.ready ? `Save role: ${p.ready.roleName}` : 'Save role', variant: 'primary', disabled: !p.ready, attrs: { 'data-preview-save': p.ready ? '' : undefined } })}</div>` })}`,
   })
 }
 

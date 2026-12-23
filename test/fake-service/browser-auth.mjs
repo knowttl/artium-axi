@@ -70,6 +70,11 @@ server.post('/test/clock', async request => {
   offset += request.body.advanceMs
   return { now: Date.now() }
 })
+// Locks a Vectra instance between a preview and its save, so the journey sees the save refused as stale.
+if (process.env.ARTIUM_BROWSER_ACCESS_FIXTURE === '1') server.post('/test/lock-instance', async request => {
+  db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'vectra-axi' AND name = ?").run(request.body.name)
+  return { locked: request.body.name }
+})
 server.post('/test/github-deny', async request => {
   denyGithub = request.body?.denied ?? true
   return { denied: denyGithub }

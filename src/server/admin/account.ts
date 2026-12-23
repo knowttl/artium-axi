@@ -25,7 +25,11 @@ const accessNote: Record<AccessModel, string | null> = { shadow: null, trial: nu
 
 export async function accountProps(db: Database.Database, current: BrowserSession, reply: FastifyReply, origin: string, accessCheck: AccessCheckContext): Promise<AccountProps> {
   const csrf = reply.generateCsrf(), adapters = accessCheck.adapters, roles = accountRoles(db, current)
-  const tools = stmt(db, 'SELECT DISTINCT tools.name, tools.enabled FROM tools JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id WHERE user_roles.user_id = ? ORDER BY tools.name').all(current.user_id) as { name: keyof typeof toolProducts, enabled: number }[]
+  const rows = await accountAccess(accessCheck, current.user_id)
+  // Outside shadow the saving guidance follows what the Account page lists, so it names no tool the person cannot use.
+  const tools = accessModel(db) === 'shadow'
+    ? stmt(db, 'SELECT DISTINCT tools.name, tools.enabled FROM tools JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id WHERE user_roles.user_id = ? ORDER BY tools.name').all(current.user_id) as { name: keyof typeof toolProducts }[]
+    : [...new Set(rows.map(r => r.toolId as keyof typeof toolProducts))].sort().map(name => ({ name }))
   const transfers = stmt(db, "SELECT tool, artifact_type, artifact_selector, archive_bytes, archive_sha256, outcome, client_save_outcome, native_journal_result, EXISTS(SELECT 1 FROM audit AS delivery WHERE delivery.transfer_id = prior.transfer_id AND delivery.outcome = 'delivery-completed') AS delivered FROM audit AS prior WHERE event = 'transfer' AND user_id = ? AND NOT EXISTS (SELECT 1 FROM audit AS later WHERE later.transfer_id = prior.transfer_id AND later.id > prior.id) ORDER BY id DESC LIMIT 20").all(current.user_id) as { tool: string, artifact_type: string, artifact_selector: string, archive_bytes: number | null, archive_sha256: string | null, outcome: string, client_save_outcome: string, native_journal_result: string | null, delivered: number }[]
   const has = (n: string) => tools.some(t => t.name === n), sso = current.source === 'sso' ? ' --sso' : '', saved = tools.filter(t => savingTools.includes(t.name))
   const download = `export ARTIUM_AXI_URL=${shellQuote(origin)}\ncurl --fail --output artium-axi.mjs "$ARTIUM_AXI_URL/cli/artium-axi.mjs" &&\ncurl --fail --output artium-axi.mjs.sha256 "$ARTIUM_AXI_URL/cli/artium-axi.mjs.sha256" &&\nsha256sum --check artium-axi.mjs.sha256 &&\nchmod 755 artium-axi.mjs`
@@ -52,6 +56,6 @@ export async function accountProps(db: Database.Database, current: BrowserSessio
       transfers: transfers.map(r => ({ tool: r.tool, type: r.artifact_type, selector: r.artifact_selector, bytes: String(r.archive_bytes ?? 'Unknown'), sha256: r.archive_sha256 ?? 'Unknown', native: r.tool === 'checkpoint-axi' || r.tool === 'beyondtrust-axi' ? 'Host-owned evidence; no native journal' : r.native_journal_result ?? 'Unknown', delivered: r.delivered ? 'Completed' : 'Unconfirmed', outcome: r.outcome, receipt: r.client_save_outcome })),
     } : null,
   }
-  const access = { roleName: roles.length === 1 ? roles[0]! : null, rows: await accountAccess(accessCheck, current.user_id), note: accessNote[accessModel(db)] }
-  return { csrf, guide, access, tokens: accountTokens(db, current, adapters), sessions: sessionsProps(csrf, '/v1/account/sessions', listUserSessions(db, current.user_id, current.family_id).sessions) }
+  const access = { roleName: roles.length === 1 ? roles[0]! : null, rows, note: accessNote[accessModel(db)] }
+  return { csrf, guide, access, tokens: accountTokens(db, current, adapters, new Set(rows.map(r => `${r.toolId}\0${r.target}`))), sessions: sessionsProps(csrf, '/v1/account/sessions', listUserSessions(db, current.user_id, current.family_id).sessions) }
 }

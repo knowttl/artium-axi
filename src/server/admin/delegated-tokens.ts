@@ -15,7 +15,8 @@ const tokenState = (db: Database.Database, r: Token) => r.revoked_at ? 'revoked'
 const tokenRows = (db: Database.Database, userId?: string) => (userId ? stmt(db, 'SELECT * FROM delegations WHERE creator_id = ? ORDER BY created_at DESC').all(userId) : stmt(db, 'SELECT * FROM delegations ORDER BY created_at DESC').all()) as Token[]
 const mapToken = (db: Database.Database, r: Token) => ({ id: r.id, label: r.label, writable: !r.read_only, singleUse: Boolean(r.single_use), expiresAt: new Date(r.expires_at).toISOString(), status: describe('token', tokenState(db, r)), revocable: !r.revoked_at, scope: delegationScopeWithInstanceNames(db, r.scope_json).tools })
 
-export function accountTokens(db: Database.Database, current: BrowserSession, adapters: readonly Adapter<unknown>[]): AccountTokensProps {
+/** `listed` holds `tool\0instance` for what the Account page lists, so the form offers no instance the person cannot use, such as a disabled one. */
+export function accountTokens(db: Database.Database, current: BrowserSession, adapters: readonly Adapter<unknown>[], listed?: ReadonlySet<string>): AccountTokensProps {
   const settings = stmt(db, 'SELECT minting_enabled, max_lifetime_ms FROM delegation_settings WHERE id = 1').get() as { minting_enabled: number, max_lifetime_ms: number }
   const roleModel = roleModelDecides(db)
   const granted = roleModel ? roleModelTools(db, current.user_id).filter(name => (stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(name) as { enabled: number }).enabled === 1).map(name => ({ name })) : stmt(db, 'SELECT DISTINCT tools.name FROM tools JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id WHERE user_roles.user_id = ? AND tools.enabled = 1 ORDER BY tools.name').all(current.user_id) as { name: string }[]
@@ -25,7 +26,7 @@ export function accountTokens(db: Database.Database, current: BrowserSession, ad
     mintingEnabled: Boolean(settings.minting_enabled), maxLifetimeHours: settings.max_lifetime_ms / 3600000,
     choices: granted.flatMap(({ name }) => {
       const adapter = adapterMap.get(name as Adapter<unknown>['name']); if (!adapter) return []
-      const instances = (credsByTool.get(name) ?? []).filter(i => instanceGranted(db, current.user_id, adapter.name, i.id))
+      const instances = (credsByTool.get(name) ?? []).filter(i => instanceGranted(db, current.user_id, adapter.name, i.id) && (!listed || listed.has(`${name}\0${i.name}`)))
       const offered = (changes: boolean) => [...new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: name }] }), false, adapter, cls => { if (!changes && cls.effect === 'write') throw new Error('read only') }).flatMap(c => { try { return [resolveDelegatedCommand(c.replace(/^(?:prepare|server-dry-run) -- /, ''), adapter)] } catch { return [] } }))].sort()
       // In the role model change commands are offered only for instances, or SSH hosts, where the creator can make a named change. Raw API picks here get read grants.
       const changeable = (id: string) => !roleModel || (name === 'ssh-axi' ? sshHostChangeable(db, current.user_id, id) : instanceNamedChangeable(db, current.user_id, adapter.name, id))

@@ -34,18 +34,33 @@ test('the administrator changes the role by keyboard after seeing what changes, 
     await page.wait('#sheet-change-role .sheet-foot button[type=submit]:not(:disabled)');
     const preview = await page.eval(() => [...document.querySelectorAll('#sheet-change-role li')].map(li => li.innerText.trim()));
     check(JSON.stringify(preview) === JSON.stringify(['Vectra eu-prod: No access → Read only. Raw API: No → Reads only', 'Vectra lab: Read only → Read/write']), 'Wrong preview: ' + JSON.stringify(preview));
+    const saveButton = () => page.eval(() => { const b = document.querySelector('#sheet-change-role .sheet-foot button[type=submit]'); return b.disabled + ' ' + b.textContent.trim(); });
+    const showButton = () => page.eval(() => document.querySelector('#sheet-change-role [data-preview-again]').textContent.trim());
+    check(await page.eval(() => document.activeElement.name === 'role' && document.activeElement.value === 'responder'), 'The previewed role is not focused');
+    await page.press('ArrowDown');
+    check(await saveButton() === 'true Save role: Responder' && await showButton() === 'Show what changes again', 'Choosing another role kept the save of the previewed one: ' + await saveButton() + ' / ' + await showButton());
+    await page.press('ArrowUp');
+    check(await saveButton() === 'false Save role: Responder' && await showButton() === 'Show what changes', 'Choosing the previewed role again did not restore its save: ' + await saveButton());
     await page.press('Tab'); await page.press('Tab'); await page.press('Tab');
-    check(await focused() === 'Save role', 'Tab did not reach Save role: ' + await focused());
+    check(await focused() === 'Save role: Responder', 'Tab did not reach Save role: ' + await focused());
     await page.press('Enter');
     await page.wait('#confirmation[open]');
     check((await page.eval(() => document.querySelector('#confirmation').innerText)).includes('from SOC Analyst to Responder? 2 access changes apply on their next call.'), 'The confirmation does not name the change');
+    check(await page.eval(async () => (await fetch('/test/lock-instance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'lab' }) })).ok), 'Could not lock lab');
     await page.press('Tab');
     check(await focused() === 'Change role', 'Tab in the confirmation did not reach Change role');
     await page.press('Enter');
+    await page.wait('#sheet-change-role[open] [role=alert]');
+    const stale = await page.eval(() => document.getElementById('sheet-change-role').innerText);
+    check(stale.includes('What this change does changed since your preview. Nothing was saved.') && stale.includes('Vectra lab: Read only → Read only (locked read only)'), 'The stale save did not reopen with the new effect: ' + stale);
+    await page.eval(() => document.querySelector('#sheet-change-role .sheet-foot button[type=submit]').focus());
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    await page.press('Tab'); await page.press('Enter');
     await page.wait('#sheet-change-role:not([open])');
     for (let i = 0; i < 50 && !(await page.eval(() => document.body.innerText.includes('Role changed.'))); i++) await page.wait(100);
     check(await page.eval(() => document.body.innerText.includes('Role changed.')), 'No Role changed message');
-    check(JSON.stringify((await rows()).map(r => r[1] + ' ' + r[2] + ' ' + r[4])) === JSON.stringify(['eu-prod Read only From role Responder.', 'lab Read/write From role Responder.', 'production Read/write From role Responder.']),
+    check(JSON.stringify((await rows()).map(r => r[1] + ' ' + r[2] + ' ' + r[4])) === JSON.stringify(['eu-prod Read only From role Responder.', 'lab Read only Responder gives read/write, but this instance is locked read only for everyone.', 'production Read/write From role Responder.']),
       'The table did not follow the new role: ' + JSON.stringify(await rows()));
   `)
 })
@@ -104,7 +119,7 @@ test('signed in as the person, the Account page lists what they can use with the
     const listed = await page.eval(() => [...document.querySelector('[aria-labelledby=your-access-title]').querySelectorAll('tbody tr')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()));
     check(JSON.stringify(listed) === JSON.stringify([
       'VE Vectra eu-prod Read only Reads only artium-axi --instance eu-prod vectra-axi',
-      'VE Vectra lab Read/write Reads only artium-axi --instance lab vectra-axi',
+      'VE Vectra lab Read only Locked read only for everyone Reads only artium-axi --instance lab vectra-axi',
       'VE Vectra production Read/write Reads only artium-axi --instance production vectra-axi',
     ]), 'Wrong Account access: ' + JSON.stringify(listed));
     check(await page.eval(() => !document.documentElement.outerHTML.includes('restricted')), 'The Account page names the hidden instance');

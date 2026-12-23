@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import type { FastifyReply } from 'fastify'
 import type { z } from 'zod'
 import { accessCheckKinds, adminAccessCheckRoute, adminRoleAccessRoutes, sshAccessCheckKinds, type accessCheckAnswerSchema } from '../../shared/api.js'
-import { ArtiumError } from '../../shared/errors.js'
+import { ArtiumError, errors } from '../../shared/errors.js'
 import type { AccessDecider } from '../policy/policy.js'
 import type { ToolName } from '../store/credential-store.js'
 import { readRoleAccess, type AccessModel } from '../store/role-access.js'
@@ -78,7 +78,7 @@ function changeRoleProps(db: Database.Database, ctx: AccessCheckContext, user: {
     const name = (id: string | null) => id === null ? 'no role' : roles.find(r => r.id === id)?.name ?? id
     props.preview = { lines, peopleAffected: effect.peopleAffected }
     props.ready = {
-      roleId: chosen, fingerprint: effect.fingerprint, title: `Change ${user.displayName}'s role?`,
+      roleId: chosen, roleName: chosen === null ? 'No role' : name(chosen), fingerprint: effect.fingerprint, title: `Change ${user.displayName}'s role?`,
       consequence: `Change ${user.displayName}'s role from ${name(current)} to ${name(chosen)}? ${lines.length ? `${lines.length} access ${lines.length === 1 ? 'change applies' : 'changes apply'}` : 'What they can use stays the same, and it applies'} on their next call.`,
     }
   } catch (e) { if (!(e instanceof ArtiumError)) throw e; props.error = `${e.message} ${e.next}` }
@@ -116,23 +116,41 @@ export async function checkFromForm(ctx: AccessCheckContext, user: { id: string;
   let response
   try { response = await checkAccess(ctx, input.data) } catch (e) { if (!(e instanceof ArtiumError)) throw e; return { values, answer: null, error: `${e.message} ${e.next}` } }
   const targetName = (tool === 'ssh-axi' ? target : (stmt(ctx.db, 'SELECT name FROM credentials WHERE id = ?').get(target) as { name: string }).name)
-  const callWords = values.call === 'exact-command' ? `the command ${input.data.call && 'args' in input.data.call ? input.data.call.args.slice(0, 2).join(' ') : ''}` : values.call === 'raw-request' ? `a raw ${values.method} request` : kindLabels[values.call]!.toLowerCase()
-  return { values, error: null, answer: answerProps(response.result, response.roleGives, `${user.displayName}, ${toolProducts[tool as ToolName].name} ${targetName}, ${callWords}`) }
+  const named = callNamed(ctx, tool, input.data.call, values.call)
+  return { values, error: null, answer: answerProps(response.result, response.roleGives, `${user.displayName}, ${toolProducts[tool as ToolName].name} ${targetName}`, named) }
 }
 
-function answerProps(result: Answer, roleGives: Answer | undefined, subject: string): CheckAnswerProps {
+/** How the answer names the call, and the caller's own words it must never repeat: the arguments past the classified command name, and a raw path. */
+interface CallNamed { kind: 'command' | 'raw' | 'kind'; name: string; method: string; withheld: string[] }
+function callNamed(ctx: AccessCheckContext, tool: string, call: z.infer<typeof adminAccessCheckRoute.input>['call'], kind: string): CallNamed {
+  if ('args' in call) {
+    let name = ''
+    try { const c = ctx.adapters.find(a => a.name === tool)?.classify(call.args).command; if (c && c !== 'unknown') name = c } catch {}
+    const words = new Set(name.split(' '))
+    return { kind: 'command', name, method: '', withheld: call.args.filter(a => !words.has(a)) }
+  }
+  if ('method' in call) return { kind: 'raw', name: '', method: call.method, withheld: [call.path, ...call.path.split(/[/?&=#]/)].filter(w => w.length > 1) }
+  return { kind: 'kind', name: kindLabels[kind]!.toLowerCase(), method: '', withheld: [] }
+}
+
+function answerProps(result: Answer, roleGives: Answer | undefined, subject: string, call: CallNamed): CheckAnswerProps {
   const base = { routes: [] as string[], safetyLimits: null as string | null, next: null as string | null, decided: null as string | null }
-  const props: CheckAnswerProps = result.answer === 'denied' ? { ...base, title: 'Denied', tone: 'error', detail: result.reason.message, next: result.reason.next, decided: result.decidedBy ? deciderWords[result.decidedBy] : deniedCodeWords[result.reason.code] ?? null, sentence: '', roleGives: null }
+  const route = result.answer === 'allowed' && call.kind === 'raw' && result.route ? ` on the listed route ${result.route}` : ''
+  const callWords = call.kind === 'command' ? (call.name ? `the command ${call.name}` : 'the command') : call.kind === 'raw' ? `a raw ${call.method} request${route}` : call.name
+  const echoes = (text: string) => call.withheld.some(w => text.includes(w))
+  const reason = result.answer === 'denied' ? (echoes(result.reason.message) || echoes(result.reason.next) ? { message: errors[result.reason.code].message, next: errors[result.reason.code].next } : result.reason) : null
+  const allowedWhat = call.kind === 'raw' ? `This raw ${call.method} request${route}` : result.answer === 'allowed' && result.note ? (call.name ? `The request ${call.name}` : 'This request')
+    : call.kind === 'command' && result.answer === 'allowed' ? `${result.effect === 'write' ? 'The change' : 'The read'}${call.name ? ` ${call.name}` : ''}` : 'This call'
+  const props: CheckAnswerProps = result.answer === 'denied' ? { ...base, title: 'Denied', tone: 'error', detail: reason!.message, next: reason!.next, decided: result.decidedBy ? deciderWords[result.decidedBy] : deniedCodeWords[result.reason.code] ?? null, sentence: '', roleGives: null }
     : result.answer === 'allowed' ? { ...base, title: 'Allowed', tone: 'success', decided: deciderWords.role, sentence: '', roleGives: null,
-      detail: result.note ? `${result.command ? `The request ${result.command}` : 'This call'} would be authorized now, without running it. ${result.note}`
-        : `${result.command ? `${result.effect === 'write' ? 'The change' : 'The read'} ${result.command}` : 'This call'} would be authorized now, without running it. This does not promise that the remote system accepts it.` }
+      detail: `${allowedWhat} would be authorized now, without running it. ${result.note ?? 'This does not promise that the remote system accepts it.'}` }
     : result.answer === 'allowed-for-listed-actions' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, sentence: '', roleGives: null,
       detail: "Read/write here. Which changes are allowed is set by the tool's Safety limits list. Give the exact command for a yes or no." }
     : result.answer === 'allowed-for-listed-routes' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, routes: result.routes, sentence: '', roleGives: null,
       detail: "Raw calls are allowed only on the routes the tool's Safety limits list. Give the method and path for a yes or no." }
     : { ...base, title: result.title, tone: 'warning', detail: `It depends on: ${result.dependsOn}`, sentence: '', roleGives: null }
   if (roleGives && roleGives.answer !== result.answer) props.roleGives = `The role alone would give: ${roleGives.title}.`
-  props.sentence = `${subject}: ${props.title}. ${props.detail}${props.next ? ` ${props.next}` : ''}`
+  props.sentence = `${subject}, ${callWords}: ${props.title}. ${props.detail}${props.next ? ` ${props.next}` : ''}`
   return props
 }
 

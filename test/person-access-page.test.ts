@@ -144,6 +144,31 @@ describe('the person page in the trial', () => {
     expect(words(reopened.byId('sheet-change-role')!)).toContain('Hybrid Analysis lab: Read only → Read only (locked read only)')
   })
 
+  test('the save of a previewed role names that role, and a stale refusal reopens the sheet at the address the page gives', async () => {
+    const p = await personPage('?sheet=change-role&role=responder')
+    const sheet = nodes(p.byId('sheet-change-role')!)
+    expect(words(sheet.find(e => e.tagName === 'button' && attribute(e, 'type') === 'submit' && words(e).startsWith('Save role'))!)).toBe('Save role: Responder')
+    expect(attribute(sheet.find(e => e.tagName === 'form' && attribute(e, 'method') === 'get')!, 'data-preview-match')).toBe('responder')
+    expect(attribute(sheet.find(e => attribute(e, 'data-stale-url') !== undefined)!, 'data-stale-url')).toBe(`/admin/users/${maya}?sheet=change-role&role=responder&stale=1`)
+  })
+
+  test('the denied toggle is a link that names its state, without a pressed state', async () => {
+    for (const [query, label] of [['', 'Show denied instances'], ['?denied=1', 'Hide denied instances']] as const) {
+      const link = (await personPage(query)).all.find(e => e.tagName === 'a' && words(e) === label)!
+      expect(link).toBeDefined()
+      expect(attribute(link, 'aria-pressed')).toBeUndefined()
+    }
+  })
+
+  test('a host with only a sudo account needs --sudo, and one with no sudo account says commands run without sudo', async () => {
+    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0")
+    expect((await personPage()).table('effective-access-title')![2]).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'From role Analyst.'])
+    expect((await account()).table('your-access-title')![2]![4]).toBe('artium-axi ssh-axi exec build-host --sudo --command <text> --confirm')
+    reset(); replaceRoleAccess(db, 'analyst', { tools: {}, sshHosts: { 'build-host': { sudo: true } } }, null, 1000); setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial')
+    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 1")
+    expect((await personPage()).table('effective-access-title')).toEqual([['SH SSH', 'build-host', 'Read/write Without sudo', 'Not offered', 'From role Analyst. Commands run without sudo, because this host has no sudo account.']])
+  })
+
   test('Change role is disabled with the reason when an SSO rule set the role', async () => {
     setPersonRole(db, maya, { roleId: 'analyst', ruleId: 'analyst-rule' })
     const p = await personPage('?sheet=change-role&role=responder')
@@ -181,6 +206,30 @@ describe('Check a call as a plain form post', () => {
     expect(c.sentence).toBe('Maya Okafor, Hybrid Analysis production, the command submit url: Allowed. The request submit url would be authorized now, without running it. This request previews the change and makes none. Check the request with its confirmation to see whether the change is allowed.')
   })
 
+  test('the answer names an exact command by its classified name and never repeats an argument, allowed or denied', async () => {
+    const allowed = await check({ target: `hybrid-axi:${ids.production}`, call: 'exact-command', command: 'quota CANARY-h1-allowed' })
+    const denied = await check({ target: `hybrid-axi:${ids.lab}`, call: 'exact-command', command: 'hash CANARY-h1-denied' })
+    for (const c of [allowed, denied]) {
+      expect(c.answer).toBeDefined()
+      expect(c.answer).not.toContain('CANARY-h1')
+      expect(c.sentence).not.toContain('CANARY-h1')
+    }
+    expect(allowed.sentence).toMatch(/^Maya Okafor, Hybrid Analysis production, the command quota: Allowed\. The read quota would be authorized now/)
+    expect(denied.sentence).toMatch(/^Maya Okafor, Hybrid Analysis lab, the command: Denied\. /)
+  })
+
+  test('the answer names a raw request by its method, never its path or query string', async () => {
+    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.production]: 'write' } } }, sshHosts: {} }, null, 1000)
+    db.exec("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'hybrid-axi'")
+    const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'raw-request', method: 'GET', path: '/key/current?token=CANARY-h1-raw' })
+    expect(c.answer).toContain('Allowed')
+    expect(c.answer).not.toContain('CANARY-h1-raw')
+    expect(c.answer).not.toContain('/key/current')
+    expect(c.sentence).toMatch(/^Maya Okafor, Hybrid Analysis production, a raw GET request(?: on the listed route [^:]+)?: Allowed\. This raw GET request/)
+    expect(c.sentence).not.toContain('CANARY-h1-raw')
+    expect(c.sentence).not.toContain('/key/current')
+  })
+
   test('a locked instance is denied by the lock, which a role change will not fix', async () => {
     db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(ids.production)
     const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'change' })
@@ -204,11 +253,24 @@ describe('what each access model state shows', () => {
     // The old records give this person nothing, so the old model enforces No access where the role gives more.
     expect(rows[0]).toEqual(['HA Hybrid Analysis', 'lab', 'No access Role gives Read only', 'No', 'Analyst gives read only, but the trial is paused and the old access model, which decides now, gives less.'])
   })
+
+  test('in a paused trial a row the old model gives without the Raw API reads the role gives is the pause, on both pages', async () => {
+    setModel('trial-paused')
+    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.lab]: 'read' } } }, sshHosts: {} }, null, 1000)
+    db.exec(`UPDATE tools SET raw_api_mode = 'read' WHERE name = 'hybrid-axi'; INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst');
+      INSERT INTO role_tools (role_id, tool, all_instances, raw_api) VALUES ('analyst', 'hybrid-axi', 0, 0)`)
+    db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('analyst', 'hybrid-axi', ?)").run(ids.lab)
+    db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(ids.lab)
+    const row = (await personPage()).table('effective-access-title')!.find(r => r[1] === 'lab')!
+    expect(row.slice(2, 4)).toEqual(['Read only Role gives Read only, Raw API reads only', 'No'])
+    expect(row[4]).toContain('the trial is paused')
+    expect((await account()).table('your-access-title')!.find(r => r[1] === 'lab')![2]).toContain('Your role gives Read only, Raw API reads only')
+  })
 })
 
-describe('the Account page', () => {
-  const account = async () => { const r = await app.inject({ url: '/account', headers: headersFor(maya) }); expect(r.statusCode, r.body).toBe(200); return { ...page(r.body), body: r.body } }
+const account = async () => { const r = await app.inject({ url: '/account', headers: headersFor(maya) }); expect(r.statusCode, r.body).toBe(200); return { ...page(r.body), body: r.body } }
 
+describe('the Account page', () => {
   test('lists tool, instance, level, Raw API and the exact CLI flag, and never names an instance the person cannot use', async () => {
     const a = await account()
     expect(a.table('your-access-title')).toEqual([
@@ -233,6 +295,17 @@ describe('the Account page', () => {
   test('a limit, not the role, is named beside the level', async () => {
     db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(ids.production)
     expect((await account()).table('your-access-title')![1]![2]).toBe('Read only Locked read only for everyone')
+  })
+
+  test('the token form offers no instance the list leaves out, and the saving guidance follows the role, not the old records', async () => {
+    db.prepare('UPDATE credentials SET enabled = 0 WHERE id = ?').run(ids.lab)
+    db.exec(`INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'checkpoint-axi')`)
+    const a = await account()
+    expect(a.table('your-access-title')!.map(r => r[1])).toEqual(['production', 'build-host'])
+    expect(a.all.filter(e => e.tagName === 'input' && attribute(e, 'name') === 'instance:hybrid-axi').map(e => attribute(e, 'value'))).toEqual(['production'])
+    const saving = a.all.find(e => e.tagName === 'summary' && words(e).startsWith('Saving files from tools'))!
+    expect(words(saving)).toContain('Hybrid Analysis')
+    expect(words(saving)).not.toContain('Check Point')
   })
 
   test('the token form offers a change command only on the instances where the person can change', async () => {
