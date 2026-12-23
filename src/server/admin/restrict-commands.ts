@@ -3,22 +3,23 @@ import { toolManifests } from '../../shared/tool-manifests.js'
 import { protectedCommand, settingsKeptTools, shodanCredentialGrants } from '../policy/credential-commands.js'
 import { toolSettings, unrestrictedSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
-import { writePolicies } from './tools.js'
+import { toolWriteCatalogues } from '../policy/policy.js'
 
 // What "Restrict commands" changes for a tool, worked out from the same settings `toolSettings` applies, so the screens never keep a second list.
 
-/** What a tool's write settings allow, by name: each allowed operation, or Allow writes for a tool without an operations list, and each delete or security switch that is on. */
-export function allowedWrites(tool: ToolName, settings: Record<string, unknown>): string[] {
-  const state = writePolicies[tool].read(settings), names = state.enabled ? state.supportedOperations ? [...state.allowedOperations] : ['Allow writes'] : []
-  if (tool === 'awx-axi' && settings.allowDeletes === true) names.push('Allow destructive deletes')
-  if (tool === 'awx-axi' && settings.allowSecurityAdministration === true) names.push('Allow security administration')
-  if (tool === 'beyondtrust-axi' && (settings.writes as { allowDeletes?: unknown } | undefined)?.allowDeletes === true) names.push('Allow deletes')
-  if (tool === 'shodan-axi') for (const [kind, ops] of Object.entries((settings.allowedOperations ?? {}) as Record<string, unknown>)) if (Array.isArray(ops)) names.push(...ops.map(o => `${kind} ${String(o)}`))
-  return [...new Set(names)].sort()
+/**
+ * Every permission the settings give, by name: each switch that is on as its key path, and each listed item as the list's key path and the item.
+ * Write operations, the list most tools use, are named by the operation alone. Numbers such as budgets are not permissions and are left out.
+ */
+export function permissionNames(settings: Record<string, unknown>): string[] {
+  const names = (value: unknown, path: string): string[] => value === true ? [path]
+    : Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').map(v => path === 'writes.operations' ? v : `${path} ${v}`)
+    : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => names(v, path ? `${path}.${k}` : k)) : []
+  return [...new Set(names(settings, ''))].sort()
 }
 
-/** The writes the tool allows for an ordinary command now, as `toolSettings` applies them. */
-export const appliedWrites = (db: Database.Database, tool: ToolName): string[] => allowedWrites(tool, toolSettings(db, tool).native)
+/** The permissions the tool gives an ordinary command now, as `toolSettings` applies them. */
+export const appliedPermissions = (db: Database.Database, tool: ToolName): string[] => permissionNames(toolSettings(db, tool).native)
 
 /** Whether "Restrict commands" changes anything for the tool: with it off some setting opens. */
 export const restrictMatters = (tool: ToolName): boolean => !settingsKeptTools[tool] && JSON.stringify(unrestrictedSettings(tool, {})) !== '{}'
@@ -31,7 +32,7 @@ const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', '
 export function limitsThatStillApply(tool: ToolName, stored: Record<string, unknown>): { protectedCommands: string[]; keptOperations: string[] } {
   const manifest = toolManifests[tool] as Partial<Record<typeof sections[number], readonly { command: string }[]>>
   const protectedCommands = [...new Set(sections.flatMap(s => (manifest[s] ?? []).map(r => r.command)).filter(c => c && protectedCommand(tool, c)))].sort()
-  const opened = new Set(allowedWrites(tool, unrestrictedSettings(tool, {})))
-  const supported = tool === 'shodan-axi' ? Object.keys(shodanCredentialGrants).map(o => `writes ${o}`) : writePolicies[tool].read(stored).supportedOperations ?? []
-  return { protectedCommands, keptOperations: [...new Set([...supported, ...allowedWrites(tool, stored)])].filter(o => !opened.has(o)).sort() }
+  const opened = new Set(permissionNames(unrestrictedSettings(tool, {})))
+  const catalogue = tool === 'shodan-axi' ? Object.keys(shodanCredentialGrants).map(o => `allowedOperations.writes ${o}`) : toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []
+  return { protectedCommands, keptOperations: [...new Set([...catalogue, ...permissionNames(stored)])].filter(o => !opened.has(o)).sort() }
 }

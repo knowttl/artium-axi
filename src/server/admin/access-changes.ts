@@ -27,8 +27,8 @@ export type AccessChangeKind = typeof accessChangeKinds[number]
 /** Who a change can affect, resolved before and after the write. Archived people are left out unless named by id. */
 export type AccessPeople = 'everyone' | 'nobody' | { readonly ids: readonly string[] } | { readonly role: string } | { readonly rule: string }
 /** `tools` narrows the targets that are compared, for changes that cannot affect other tools. */
-/** `writes` names what a tool allows for Read/write holders, so the effect lists the writes a save opens or closes where no level changes. */
-export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[]; readonly writes?: (db: Database.Database, tool: ToolName) => string[] }
+/** `permissions` names what a tool's settings give, so the effect lists the operations a save opens or closes where no level changes. */
+export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[]; readonly permissions?: (db: Database.Database, tool: ToolName) => string[] }
 export interface AccessChange extends AccessReach { readonly kind: AccessChangeKind }
 
 export type TargetAnswer = Omit<InstanceAccess, 'target' | 'tool' | 'credentialId'> | Omit<SshHostAccess, 'target' | 'hostId'>
@@ -45,7 +45,7 @@ export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string;
  * What a change does to access. `laterInstances` is the per-role "instances added later" level that changed.
  * The fingerprint covers everything except people's and roles' display names. It names a target by tool and name, and a person the change creates by username, because each gets a new id in the save.
  */
-/** Writes a tool allows for Read/write holders that a save opens or closes, without any instance changing level, and the roles that hold Read/write on it. */
+/** Operations a save opens or closes on a tool without any instance changing level, and the roles that hold Read/write on it. */
 export interface OperationEffect { tool: ToolName; opened: string[]; closed: string[]; writers: { roles: string[]; people: number } }
 export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; operations: OperationEffect[]; fingerprint: string }
 
@@ -126,9 +126,9 @@ function writersOf(db: Database.Database, tool: ToolName): OperationEffect['writ
     people: (stmt(db, `SELECT count(*) AS n FROM users WHERE role_id IN (${roles})`).get(tool, tool) as { n: number }).n,
   }
 }
-function operationEffects(db: Database.Database, writes: NonNullable<AccessReach['writes']>, before: ReadonlyMap<ToolName, string[]>): OperationEffect[] {
+function operationEffects(db: Database.Database, permissions: NonNullable<AccessReach['permissions']>, before: ReadonlyMap<ToolName, string[]>): OperationEffect[] {
   return [...before].flatMap(([tool, b]) => {
-    const a = writes(db, tool), opened = a.filter(o => !b.includes(o)), closed = b.filter(o => !a.includes(o))
+    const a = permissions(db, tool), opened = a.filter(o => !b.includes(o)), closed = b.filter(o => !a.includes(o))
     return opened.length || closed.length ? [{ tool, opened, closed, writers: writersOf(db, tool) }] : []
   })
 }
@@ -138,11 +138,11 @@ function measure<T>(db: Database.Database, change: AccessChange, environment: No
   const model = accessModel(db), tools = change.tools && new Set(change.tools), beforeIds = resolvePeople(db, change.people)
   const existed = new Set(userIds(db, 'SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(beforeIds)))
   const before = new Map(beforeIds.map(id => [id, personState(db, id, tools, environment)])), laterBefore = roleLaterLevels(db), inputsBefore = rule === 'always' ? '' : accessInputs(db)
-  const writes = model === 'shadow' ? undefined : change.writes, writesBefore = new Map(writes ? (change.tools ?? allTools(db)).map(t => [t, writes(db, t)]) : [])
+  const permissions = model === 'shadow' ? undefined : change.permissions, permissionsBefore = new Map(permissions ? (change.tools ?? allTools(db)).map(t => [t, permissions(db, t)]) : [])
   const value = write()
   const effects = new Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>(), afterIds = new Set([...beforeIds, ...resolvePeople(db, change.people)])
   for (const id of afterIds) { const e = personEffect(before.get(id) ?? noPerson, personState(db, id, tools, environment)); if (e) effects.set(id, e) }
-  const effect = effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db), writes ? operationEffects(db, writes, writesBefore) : [], new Set([...afterIds].filter(id => !existed.has(id))))
+  const effect = effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db), permissions ? operationEffects(db, permissions, permissionsBefore) : [], new Set([...afterIds].filter(id => !existed.has(id))))
   return { value, effect, needsFingerprint: model !== 'shadow' && (rule === 'always' || effect.peopleAffected > 0 || effect.laterInstances.length > 0 || effect.operations.length > 0 || inputsBefore !== accessInputs(db)) }
 }
 

@@ -244,7 +244,7 @@ describe('Restrict commands', () => {
     expect(off.statusCode, off.body).toBe(200)
     // Analyst gives Read/write on production, which the stored limits held to read only.
     expect(previewed!.peopleAffected).toBe(1)
-    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
     expect(restricted()).toEqual({ restrict: 0, settings: stored })
     expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-restrict-commands-%'").all()).toEqual([{ action: 'set-tool-restrict-commands-off', tool: 'hybrid-axi' }])
 
@@ -259,7 +259,7 @@ describe('Restrict commands', () => {
     const back = switchForm(after)!
     expect(attribute(back, 'data-confirm-title')).toBe('Turn on Restrict commands for Hybrid Analysis?')
     expect((await post(back, after.headers)).statusCode).toBe(200)
-    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [], closed: [...toolWriteCatalogues['hybrid-axi']!].sort(), writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [], closed: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), writers: { roles: ['Analyst', 'Responder'], people: 1 } }])
     expect(restricted()).toEqual({ restrict: 1, settings: stored })
     expect(writeForm(await toolPage('/admin/tools/hybrid-axi?tab=limits'))).toBeDefined()
     expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all)).not.toContain('Restrict commands off')
@@ -300,7 +300,7 @@ describe('Restrict commands', () => {
     db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'shodan-axi'").run()
     const p = await toolPage('/admin/tools/shodan-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
     expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/shodan-axi/restrict-commands')).toBe(true)
-    expect(nodes(still).filter(e => e.tagName === 'code').map(words)).toEqual(['writes OP-027', 'writes OP-030'])
+    expect(nodes(still).filter(e => e.tagName === 'code').map(words)).toEqual(['allowedOperations.writes OP-027', 'allowedOperations.writes OP-030'])
     expect((await toolPage('/admin/tools/ldap-axi?tab=limits')).all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/ldap-axi/restrict-commands')).toBe(false)
   })
 

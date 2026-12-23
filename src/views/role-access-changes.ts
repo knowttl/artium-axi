@@ -133,9 +133,9 @@ const operationNames = (verb: string, names: readonly string[]) => names.length 
 const writersText = ({ roles, people }: OperationEffectShape['writers']) => roles.length
   ? `Read/write is held by ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(esc).join(', ')}, ${people === 1 ? '1 person' : `${people} people`}.`
   : 'No role holds Read/write on this tool yet, so the change reaches people once a role gets it.'
-/** The writes a save opens or closes for Read/write holders of a tool, which no instance level shows. */
+/** The operations a save opens or closes on a tool, which no instance level shows. */
 export function operationEffectsHtml(operations: readonly OperationEffectShape[], toolNames: Record<string, string>): string {
-  return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>Writes on ${esc(toolNames[o.tool] ?? o.tool)} for Read/write holders</h3>${operationNames('become allowed', o.opened)}${operationNames('become refused', o.closed)}<p class="supporting">${writersText(o.writers)}</p></section>`).join('')
+  return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>Operations on ${esc(toolNames[o.tool] ?? o.tool)}</h3>${operationNames('become allowed', o.opened)}${operationNames('become refused', o.closed)}<p class="supporting">${writersText(o.writers)}</p></section>`).join('')
 }
 export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
   const later = laterInstanceLines(effect.laterInstances, toolNames), { groups, lines } = mergedGroups(effect.groups, toolNames), operations = effect.operations ?? []
