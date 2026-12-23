@@ -1,7 +1,7 @@
 import { renderCredentialEditor, type CredentialEditorProps } from './credentials.js'
 import { html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { renderSessions, type SessionsProps } from './pages-core.js'
-import { actionForm, badge, banner, btn, copyBlock, copyField, createdTokenDialog, emptyState, fieldWrap, hid, icon, lastChange, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
+import { actionForm, badge, banner, btn, copyBlock, copyField, createdTokenDialog, emptyState, fieldWrap, hid, icon, lastChange, moreMenu, panel, revisionInput, sheet, sheetCancel, sheetFrame, sheetTriggerAttrs, statusBadge, tabsNav, tbl, textInput, timeEl, trackedForm, type Status, type TabLink } from './ui.js'
 
 export interface ProviderFieldsProps { kind: 'entra' | 'oidc', name: string, identifier: string }
 export function renderProviderFields({ kind, name, identifier }: ProviderFieldsProps): RawHtml {
@@ -35,8 +35,8 @@ export function renderSignIn({ summaries, providers, addHref, add }: SignInProps
     name: `add-${add.open}`, open: true, query: addProviderQuery, returnFocusId, closeHref: add.closeHref,
     title: add.open === 'entra' ? 'Add an Entra ID provider' : 'Add an OpenID Connect provider',
     description: 'The provider starts disabled. Save its credential and test break-glass access before enabling it.',
-    submit: 'Add provider', confirmTitle: 'Add provider?', action: '/v1/admin/sso/providers', csrf: add.csrf,
-    consequence: 'Create a disabled provider?', successUrl: add.closeHref, children: renderProviderFields({ kind: add.open, name: '', identifier: '' }),
+    submit: 'Add provider', action: '/v1/admin/sso/providers', csrf: add.csrf,
+    confirmation: { title: 'Add this provider?', action: 'Add provider', consequence: 'It starts disabled.' }, successUrl: add.closeHref, children: renderProviderFields({ kind: add.open, name: '', identifier: '' }),
   })
   return html`<div class="stack gap-4">
     <section aria-labelledby="sign-in-summary"><h2 class="sr-only" id="sign-in-summary">Summary</h2><div class="stat-grid">
@@ -61,7 +61,7 @@ export function renderSignInMatches({ people, note }: SignInMatchesProps): RawHt
   </div>`
 }
 
-export interface RuleSheet { id: string | null, claim: string, value: string, roleId: string, revision: number, changed: { actor: string, at: string | null, revision: number } | null }
+export interface RuleSheet { id: string | null, claim: string, value: string, roleId: string, revision: number, changed: { actor: string | null, at: string | null, revision: number } | null }
 export interface RoleRulesProps {
   providerId: string, kind: 'entra' | 'oidc', roles: { id: string, name: string }[]
   rules: { id: string, claim: string, value: string, roleId: string, roleName: string, tools: string[], matches: number, revision: number }[], addOpen: boolean, edit: RuleSheet | null
@@ -71,7 +71,7 @@ const rulesPath = '/v1/admin/sso/role-rules', ruleQuery = ['rule'] as const
 export function renderRoleRules({ csrf, page, rules: { providerId, kind, roles, rules, addOpen, edit } }: { csrf: string, page: string, rules: RoleRulesProps }): RawHtml {
   const back = `${page}?tab=rules`
   const ruleForm = (rule: RuleSheet, p: string) => html`<div class="stack gap-3">
-    ${rule.id ? revisionInput(rule.revision) : ''}${hid('providerId', providerId)}${rule.changed ? lastChange(rule.changed.actor, rule.changed.at, rule.changed.revision) : ''}
+    ${rule.id ? revisionInput(rule.revision) : ''}${hid('providerId', providerId)}${rule.changed ? lastChange(rule.changed.actor, rule.changed.at) : ''}
     ${kind === 'entra' ? html`${hid('claim', 'roles')}<p class="supporting">Claim: <code>roles</code> (Entra app roles)</p>`
       : textInput({ label: 'Claim name', id: `${p}-claim`, name: 'claim', value: rule.claim, controlClassName: 'mono', autoComplete: 'off', spellCheck: false, description: 'An exact top-level claim name, for example groups. Dots are literal, not nested paths. String values and strings in arrays match exactly; other values are ignored.', required: true, maxLength: 256 })}
     ${textInput({ label: 'Claim value', id: `${p}-value`, name: 'value', value: rule.value, controlClassName: 'mono', autoComplete: 'off', spellCheck: false, description: kind === 'entra' ? 'The app role value, for example Artium.Readers, rather than its display name.' : 'The exact, case-sensitive value, for example Readers.', required: true, maxLength: 256 })}
@@ -84,30 +84,30 @@ export function renderRoleRules({ csrf, page, rules: { providerId, kind, roles, 
         <th scope="row"><code>${r.claim}</code> contains <code>${r.value}</code></th>
         <td class="rule-grants"><div class="stack gap-0"><a href="/admin/roles/${r.roleId}">${r.roleName}</a><span class="supporting">${r.tools.join(', ') || 'No tools granted'} · synced at each sign-in</span></div></td>
         <td><a class="link" href="${page}/matches/${encodeURIComponent(r.id)}" data-who-matches="">${r.matches} ${r.matches === 1 ? 'match' : 'matches'}</a></td>
-        <td class="actions-cell"><div class="row end">${moreMenu('Rule actions', html`${btn({ href: `${page}?tab=rules&rule=${encodeURIComponent(r.id)}`, label: 'Edit rule', variant: 'ghost', icon: 'pen' })}<hr />${actionForm({ action: `${rulesPath}/${r.id}`, method: 'DELETE', csrf, confirmation: { typedName: r.value, consequence: 'Remove this mapping and immediately remove its rule-origin grants? Direct grants and grants from other rules are retained. This cannot be undone.' }, children: html`${revisionInput(r.revision)}${btn({ type: 'submit', label: 'Remove rule', variant: 'ghost', className: 'danger', icon: 'trash' })}` })}`, { id: `rule-actions-${r.id}`, sm: true })}</div></td>
+        <td class="actions-cell"><div class="row end">${moreMenu('Rule actions', html`${btn({ href: `${page}?tab=rules&rule=${encodeURIComponent(r.id)}`, label: 'Edit rule', variant: 'ghost', icon: 'pen' })}<hr />${actionForm({ action: `${rulesPath}/${r.id}`, method: 'DELETE', csrf, confirmation: { title: 'Remove this rule?', action: 'Remove rule', typedName: r.value, consequence: 'Remove this mapping and immediately remove its rule-origin grants? Direct grants and grants from other rules are retained. This cannot be undone.' }, children: html`${revisionInput(r.revision)}${btn({ type: 'submit', label: 'Remove rule', variant: 'ghost', className: 'danger', icon: 'trash' })}` })}`, { id: `rule-actions-${r.id}`, sm: true })}</div></td>
       </tr>`), 'rules-list') : emptyState({ title: 'No role rules yet', headingLevel: 3, description: roles.length ? 'Add a mapping after granting the role its tools.' : 'Create an Artium role on the Roles page before adding rules.', actions: roles.length ? undefined : btn({ href: '/admin/roles', label: 'Create an Artium role', variant: 'secondary', size: 'sm' }) })}
       <p class="supporting">Rules synchronize at sign-in. Removing or retargeting a rule immediately removes its grants; direct and other-rule grants remain. Match counts use enabled people’s last successful sign-in claims, not a live directory.</p></div>` })}
-    ${roles.length ? sheet({ name: 'add-rule', open: addOpen, query: ruleQuery, closeHref: back, title: 'Add rule', description: 'Matching people receive the role at their next sign-in.', submit: 'Add rule', confirmTitle: 'Add rule?', action: rulesPath, csrf, consequence: 'Add this mapping? Matching users receive its role at their next sign-in.', successUrl: back, children: ruleForm({ id: null, claim: 'groups', value: '', roleId: '', revision: 0, changed: null }, 'add-rule') }) : ''}
-    ${edit ? sheet({ name: 'edit-rule', open: true, query: ruleQuery, returnFocusId: `rule-actions-${edit.id}`, closeHref: back, title: 'Edit rule', description: 'Changes apply at each person’s next sign-in.', submit: 'Save rule', confirmTitle: 'Save rule?', action: `${rulesPath}/${edit.id}`, method: 'PATCH', csrf, successUrl: back, consequence: 'Save this mapping? Changing its claim name, value or target role immediately removes its existing rule-origin grants. Direct grants and grants from other rules are retained. Matching users receive grants at their next sign-in.', children: ruleForm(edit, 'edit-rule') }) : ''}
+    ${roles.length ? sheet({ name: 'add-rule', open: addOpen, query: ruleQuery, closeHref: back, title: 'Add rule', description: 'Matching people receive the role at their next sign-in.', submit: 'Add rule', action: rulesPath, csrf, confirmation: { title: 'Add this rule?', action: 'Add rule', consequence: 'Matching users receive its role at their next sign-in.' }, successUrl: back, children: ruleForm({ id: null, claim: 'groups', value: '', roleId: '', revision: 0, changed: null }, 'add-rule') }) : ''}
+    ${edit ? sheet({ name: 'edit-rule', open: true, query: ruleQuery, returnFocusId: `rule-actions-${edit.id}`, closeHref: back, title: 'Edit rule', description: 'Changes apply at each person’s next sign-in.', submit: 'Save rule', action: `${rulesPath}/${edit.id}`, method: 'PATCH', csrf, successUrl: back, trackChanges: true, confirmation: { title: 'Save this rule?', action: 'Save rule', consequence: 'Changing its claim name, value or target role immediately removes its existing rule-origin grants. Direct grants and grants from other rules are retained. Matching users receive grants at their next sign-in.' }, children: ruleForm(edit, 'edit-rule') }) : ''}
   </div>`
 }
 
-export interface ProviderCredentialProps { configured: boolean, revision: number, changed: { actor: string, at: string | null, revision: number } | null, editor: CredentialEditorProps }
+export interface ProviderCredentialProps { configured: boolean, revision: number, changed: { actor: string | null, at: string | null, revision: number } | null, editor: CredentialEditorProps }
 export interface ProviderProps {
   csrf: string, page: string, api: string, tab: 'setup' | 'settings' | 'rules' | 'credential', tabs: TabLink[], rules: RoleRulesProps | null, credential: ProviderCredentialProps | null
   initials: string, kind: 'entra' | 'oidc', kindLabel: string, name: string, issuer: string, tenantId: string | null, enabled: boolean, revision: number
-  changed: { actor: string, at: string | null, revision: number }, credentialConfigured: boolean, breakGlass: boolean, problems: string[], activationConsequence: string, redirectUri: string, logoutUri: string
+  changed: { actor: string | null, at: string | null, revision: number }, credentialConfigured: boolean, breakGlass: boolean, problems: string[], activationConsequence: string, redirectUri: string, logoutUri: string
 }
 
 export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri }: ProviderProps): RawHtml {
   const activation = !enabled && problems.length
     ? btn({ type: 'button', label: 'Enable sign-in', variant: 'primary', disabled: true })
-    : actionForm({ action: `${api}/activation`, method: 'PATCH', csrf, confirmation: { consequence: activationConsequence }, children: html`${revisionInput(revision)}${hid('enabled', String(!enabled), 'boolean')}${btn({ type: 'submit', label: enabled ? 'Disable sign-in' : 'Enable sign-in', variant: enabled ? 'secondary' : 'primary' })}` })
+    : actionForm({ action: `${api}/activation`, method: 'PATCH', csrf, confirmation: { title: `${enabled ? 'Disable' : 'Enable'} sign-in with ${name}?`, action: enabled ? 'Disable sign-in' : 'Enable sign-in', consequence: activationConsequence }, children: html`${revisionInput(revision)}${hid('enabled', String(!enabled), 'boolean')}${btn({ type: 'submit', label: enabled ? 'Disable sign-in' : 'Enable sign-in', variant: enabled ? 'secondary' : 'primary' })}` })
   let body: RawHtml
   if (rules) body = renderRoleRules({ csrf, page, rules })
-  else if (credential) body = actionForm({ action: `${api}/credential`, method: 'PATCH', csrf, confirmation: { consequence: 'Save the encrypted provider credential and disable this provider, keeping omitted secrets only for the same identity? Review configuration and enable it again afterwards.' },
+  else if (credential) body = trackedForm({ action: `${api}/credential`, method: 'PATCH', csrf, confirmation: { title: `Save the credential for ${name}?`, action: 'Save credential', consequence: 'The credential is encrypted and this provider is disabled. Omitted secrets are kept only for the same identity. Review configuration and enable it again afterwards.' },
     children: panel({ title: 'App credential', description: credential.configured ? 'Saved. Secrets are never displayed.' : 'Not saved yet. Secrets are never displayed.', actions: badge(credential.configured ? 'Saved' : 'Needs credential', credential.configured ? 'success' : 'warning'),
-      children: html`<div class="stack gap-3">${credential.changed ? lastChange(credential.changed.actor, credential.changed.at, credential.changed.revision) : ''}<p class="supporting">Certificate authentication is preferred. Upload one PEM containing the certificate and matching unencrypted private key; the SHA-256 fingerprint is calculated automatically. Client secrets are accepted but are less secure than certificates.</p>${revisionInput(credential.revision)}${hid('expectedProviderRevision', revision, 'number')}${renderCredentialEditor(credential.editor)}<div class="row end">${btn({ type: 'submit', label: 'Save credential', variant: 'primary' })}</div></div>` }) })
+      children: html`<div class="stack gap-3">${credential.changed ? lastChange(credential.changed.actor, credential.changed.at) : ''}<p class="supporting">Certificate authentication is preferred. Upload one PEM containing the certificate and matching unencrypted private key; the SHA-256 fingerprint is calculated automatically. Client secrets are accepted but are less secure than certificates.</p>${revisionInput(credential.revision)}${hid('expectedProviderRevision', revision, 'number')}${renderCredentialEditor(credential.editor)}</div>` }) })
   else if (tab === 'setup') {
     const credHref = `${page}?tab=credential`, rulesHref = `${page}?tab=rules`, redirect = copyField('Redirect URI', redirectUri)
     const bg = (extra: string) => ({ done: breakGlass, title: 'Have a break-glass admin ready', detail: html`<p>A separate enabled local administrator with a permanent password, tested in another browser.${extra} <a class="link" href="/admin/users?source=local">Open People</a></p>` })
@@ -137,8 +137,8 @@ export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, 
       ${panel({ title: 'Set up this provider', description: 'Work top to bottom. Artium ticks the steps it can check.', children: html`<ol class="vsteps">${steps.map((s, i) => html`<li class="vstep${s.done ? ' done' : i === cur ? ' current' : ''}"><span class="mark">${s.done ? html`${icon('check')}<span class="sr-only">Done:</span>` : i + 1}</span><div><strong>${s.title}</strong>${s.detail}</div></li>`)}</ol>` })}
       <div class="stack gap-4">${readiness}<p class="supporting">These checks validate local configuration only. They cannot verify the provider’s app registration, credential acceptance or access policies.</p>${panel({ title: 'What enabling does', description: 'People sign in with this provider. Local passwords then work only for designated break-glass administrators, and every such use is flagged in the audit log. Disabling every provider restores passwords for everyone.' })}${panel({ title: 'Optional sign-out', description: 'If the provider supports end-session, register this post-logout URI. Artium sign-out always ends its own session first.', children: copyField('Post-logout URI', logoutUri) })}</div>
     </div>`
-  } else body = actionForm({ action: api, method: 'PATCH', csrf, confirmation: { consequence: 'Save provider settings and disable this provider? A changed tenant or issuer removes the stored credential. Review configuration and enable it again afterwards.' },
-    children: panel({ title: 'Provider settings', description: 'Saving disables this provider until you enable it again.', children: html`<div class="stack gap-3">${lastChange(changed.actor, changed.at, changed.revision)}${revisionInput(revision)}${renderProviderFields({ kind, name, identifier: kind === 'entra' ? tenantId ?? '' : issuer })}<div class="row end">${btn({ type: 'submit', label: 'Save provider settings', variant: 'primary' })}</div></div>` }) })
+  } else body = trackedForm({ action: api, method: 'PATCH', csrf, confirmation: { title: `Save the settings for ${name}?`, action: 'Save provider settings', consequence: 'This provider is disabled. A changed tenant or issuer removes the stored credential. Review configuration and enable it again afterwards.' },
+    children: panel({ title: 'Provider settings', description: 'Saving disables this provider until you enable it again.', children: html`<div class="stack gap-3">${lastChange(changed.actor, changed.at)}${revisionInput(revision)}${renderProviderFields({ kind, name, identifier: kind === 'entra' ? tenantId ?? '' : issuer })}</div>` }) })
   return html`<div class="stack gap-4">
     <div class="row between center wrap gap-3"><div class="row center gap-3"><span class="tool-ico lg" aria-hidden="true">${initials}</span><div class="row center wrap gap-2"><span>${kindLabel} · <code>${issuer}</code></span>${badge(enabled ? 'Enabled' : 'Disabled', enabled ? 'success' : 'neutral')}</div></div>${activation}</div>
     ${tabsNav('Sections', tabs)}${body}
@@ -156,21 +156,20 @@ const tokenTable = (ariaLabel: string, tokens: TokenRow[], revokeBase: string, c
       ${withCreator ? html`<td data-label="Creator">${t.creator}</td>` : ''}
       <td class="token-access"><div class="stack gap-1"><span>${t.writable ? 'Writes allowed' : 'Read-only'} · ${t.singleUse ? 'Single use' : 'Reusable'}</span><ul class="token-scope">${t.scope.map(i => html`<li>${i.tool}${i.instances ? ` (instances: ${i.instances.join(', ')})` : ''}: ${i.commands ? i.commands.join(', ') : 'Tool-wide'}${i.apiWrites ? ' (API write grant)' : ''}</li>`)}</ul></div></td>
       <td data-label="Expires">${timeEl(t.expiresAt)}</td><td>${statusBadge(t.status)}</td>
-      <td class="actions-cell">${t.revocable ? actionForm({ action: `${revokeBase}/${encodeURIComponent(t.id)}/revoke`, method: 'POST', csrf, confirmation: { consequence: 'Revoke this token and its sessions?' }, children: btn({ type: 'submit', label: 'Revoke', variant: 'secondary', size: 'sm', className: 'revoke' }) }) : ''}</td>
+      <td class="actions-cell">${t.revocable ? actionForm({ action: `${revokeBase}/${encodeURIComponent(t.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this token?', action: 'Revoke', consequence: 'Its sessions end now.' }, children: btn({ type: 'submit', label: 'Revoke', variant: 'secondary', size: 'sm', className: 'revoke' }) }) : ''}</td>
     </tr>`), 'tokens-list')
 
 export function renderTokens({ csrf, settings, tokens }: TokensProps): RawHtml {
   return html`<div class="stack gap-4">
-    ${panel({ title: 'Settings', description: 'Control new token creation.', children: actionForm({ action: '/v1/admin/token-settings', method: 'PATCH', csrf, bodyMode: 'token-settings', confirmation: { consequence: 'Save these token settings?' },
+    ${panel({ title: 'Settings', description: 'Control new token creation.', children: trackedForm({ action: '/v1/admin/token-settings', method: 'PATCH', csrf, bodyMode: 'token-settings', confirmation: { title: 'Save these token settings?', action: 'Save settings', consequence: 'They apply to tokens created from now on.' },
       children: html`<div class="stack gap-3">
         <label class="check"><input type="checkbox" name="mintingEnabled" data-type="boolean"${settings.mintingEnabled ? raw(' checked') : ''} /> Allow token creation</label>
         ${fieldWrap({ label: 'Maximum lifetime in hours', inputId: 'token-max-lifetime', children: html`<input id="token-max-lifetime" class="input" type="number" name="maxLifetimeHours" min="0.01" step="any" value="${settings.maxLifetimeHours}" required />` })}
         ${fieldWrap({ label: 'SSO sign-in window in days', inputId: 'token-sso-window', children: html`<input id="token-sso-window" class="input" type="number" name="ssoWindowDays" min="1" max="30" step="any" value="${settings.ssoWindowDays}" required />` })}
         <div class="stack gap-1"><p class="supporting">Tokens from SSO accounts pause after this long without an SSO sign-in and resume when the creator signs in again.</p><p class="supporting">Disabling creation does not revoke existing tokens. The lifetime cap applies to new tokens.</p></div>
-        <div class="row end">${btn({ type: 'submit', label: 'Save settings', variant: 'primary' })}</div>
       </div>` }) })}
     ${panel({ title: 'All tokens', description: 'Tokens created by all users.', children: tokens.length ? tokenTable('All tokens', tokens, '/v1/admin/tokens', csrf, true) : emptyState({ title: 'No tokens', headingLevel: 3, description: 'Tokens that people create on their Account page appear here.' }) })}
-    ${panel({ title: 'Revoke all', description: 'End access for all tokens.', children: actionForm({ action: '/v1/admin/tokens/revoke-all', method: 'POST', csrf, confirmation: { consequence: 'Revoke all tokens and their sessions?' }, children: btn({ type: 'submit', label: 'Revoke all tokens', variant: 'secondary', className: 'revoke' }) }) })}
+    ${panel({ title: 'Revoke all', description: 'End access for all tokens.', children: actionForm({ action: '/v1/admin/tokens/revoke-all', method: 'POST', csrf, confirmation: { title: 'Revoke all tokens?', action: 'Revoke all tokens', consequence: 'Every token and its sessions end now.' }, children: btn({ type: 'submit', label: 'Revoke all tokens', variant: 'secondary', className: 'revoke' }) }) })}
   </div>`
 }
 

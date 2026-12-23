@@ -1,0 +1,89 @@
+type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+
+const isTracked = (el: Element): el is Control =>
+  (el instanceof HTMLInputElement && !['hidden', 'submit', 'button', 'reset', 'image'].includes(el.type) || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)
+  && !el.matches(':disabled') && !el.hasAttribute('data-untracked')
+
+const isChanged = (el: Control) => el instanceof HTMLSelectElement ? Array.from(el.options).some(o => o.selected !== o.defaultSelected)
+  : el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? el.checked !== el.defaultChecked
+  : el instanceof HTMLInputElement && el.type === 'file' ? Boolean(el.files?.length)
+  : el.value !== el.defaultValue
+
+/** The changed controls of a form, with one entry per radio group. */
+export function changedControls(form: HTMLFormElement): Control[] {
+  const groups = new Set<string>(), changed: Control[] = []
+  for (const el of Array.from(form.elements)) {
+    if (!isTracked(el) || !isChanged(el)) continue
+    if (el instanceof HTMLInputElement && el.type === 'radio') { if (groups.has(el.name)) continue; groups.add(el.name) }
+    changed.push(el)
+  }
+  return changed
+}
+
+const requirements = (form: HTMLFormElement) => Array.from(form.querySelectorAll<HTMLElement>('[data-require-checked]')).map(scope => {
+  const when = form.elements.namedItem(scope.dataset.requireWhen ?? '')
+  const boxes = Array.from(scope.querySelectorAll<HTMLInputElement>(`input[name="${CSS.escape(scope.dataset.requireChecked!)}"]`))
+  return { scope, error: scope.querySelector<HTMLElement>('[data-field-error]'), boxes, unmet: when instanceof HTMLInputElement && when.checked && !boxes.some(b => b.checked) }
+})
+
+const showError = (error: HTMLElement | null, text: string) => { if (error) { error.textContent = text; error.hidden = !text } }
+
+/** Checks the form's selection rules next to their fields. Returns false, and focuses the field, when one is unmet. */
+export function validateSelections(form: HTMLFormElement): boolean {
+  const unmet = requirements(form).find(r => r.unmet)
+  if (!unmet) return true
+  showError(unmet.error, unmet.scope.dataset.requireMessage ?? '')
+  const first = unmet.boxes[0]; first?.closest('details')?.setAttribute('open', ''); first?.focus()
+  return false
+}
+
+export function initTrackedForms(rootEl: HTMLElement): () => boolean {
+  const forms = Array.from(rootEl.querySelectorAll<HTMLFormElement>('form[data-tracked]'))
+  for (const form of forms) {
+    const bar = form.querySelector<HTMLElement>('[data-save-bar]'), count = bar?.querySelector<HTMLElement>('[data-save-count]'), submit = form.querySelector<HTMLButtonElement>('[data-dirty-submit]')
+    const sync = () => {
+      const changed = changedControls(form).length, words = changed ? `${changed} unsaved ${changed === 1 ? 'change' : 'changes'}` : ''
+      if (submit) changed ? submit.removeAttribute('aria-disabled') : submit.setAttribute('aria-disabled', 'true')
+      if (bar && count) {
+        const appearing = bar.hidden && changed > 0
+        bar.hidden = !changed
+        if (appearing) requestAnimationFrame(() => { count.textContent = words }); else count.textContent = words
+      }
+      for (const text of Array.from(form.querySelectorAll<HTMLElement>('[data-checked-text]'))) {
+        const box = form.querySelector<HTMLInputElement>(`[aria-describedby~="${CSS.escape(text.id)}"]`)
+        if (box) text.textContent = (box.checked ? text.dataset.checkedText : text.dataset.uncheckedText) ?? ''
+      }
+      for (const r of requirements(form)) if (!r.unmet) showError(r.error, '')
+    }
+    form.addEventListener('input', sync); form.addEventListener('change', sync)
+    form.addEventListener('reset', () => {
+      const restored = changedControls(form)
+      queueMicrotask(() => { for (const el of restored) el.dispatchEvent(new Event('change', { bubbles: true })); sync() })
+    })
+    form.addEventListener('submit', e => { if (!changedControls(form).length) { e.preventDefault(); e.stopImmediatePropagation() } })
+    submit?.addEventListener('click', e => { if (submit.getAttribute('aria-disabled') === 'true') { e.preventDefault(); e.stopImmediatePropagation() } })
+    sync()
+  }
+  return () => forms.some(f => f.querySelector('[data-save-bar]') && changedControls(f).length > 0)
+}
+
+export function initLeavePrompt(dialog: HTMLDialogElement, unsaved: () => boolean) {
+  let destination = '', opener: HTMLElement | null = null, leaving = false
+  document.addEventListener('click', e => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    const link = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href]')
+    if (!link || link.target || link.hasAttribute('download') || dialog.contains(link)) return
+    const url = new URL(link.href, location.href)
+    if (url.origin === location.origin && url.pathname === location.pathname && url.search === location.search && url.hash) return
+    if (!unsaved()) return
+    e.preventDefault(); destination = url.href; opener = link
+    dialog.showModal(); dialog.querySelector<HTMLElement>('[data-leave-stay]')?.focus()
+  })
+  dialog.querySelector('[data-leave-stay]')?.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('close', () => { if (!leaving) opener?.focus() })
+  dialog.querySelector('[data-leave-go]')?.addEventListener('click', () => { leaving = true; dialog.close(); location.assign(destination) })
+  window.addEventListener('beforeunload', e => {
+    if (leaving || document.documentElement.hasAttribute('data-submit-pending') || !unsaved()) return
+    e.preventDefault(); e.returnValue = ''
+  })
+}

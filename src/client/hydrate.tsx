@@ -5,6 +5,7 @@ import { readPem } from '../views/pem.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth } from '../views/reauth.js'
 import { diagnosticText, leavesCachedHealth } from '../shared/diagnostic.js'
 import { claimLinkEvent, confirmationEvent, submitForm, successKey, testOutcomeKey, toastEvent, type ConfirmationRequest, type Report, type TestOutcome } from '../views/submit.js'
+import { initLeavePrompt, initTrackedForms } from '../views/tracked-form.js'
 import type { Status } from '../views/ui.js'
 
 const badgeVariants = { ok: 'success', warn: 'warning', err: 'error', info: 'info', off: 'neutral', neutral: 'neutral', solid: 'neutral' } as const
@@ -12,6 +13,8 @@ type NativeField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 const $ = <T extends Element = HTMLElement>(r: ParentNode, s: string) => r.querySelector<T>(s)
 const $$ = <T extends Element = HTMLElement>(r: ParentNode, s: string) => Array.from(r.querySelectorAll<T>(s))
 const fmtTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const span = (attr: string, text: string) => { const el = Object.assign(document.createElement('span'), { textContent: text }); el.setAttribute(attr, ''); return el }
+const errorDetail = (code: string) => Object.assign(span('data-message-detail', `Error code: ${code}`), { className: 'message-detail' })
 const mkBtn = (cls: string, text: string, fn: () => void, aria?: string) => {
   const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: text })
   if (aria) b.setAttribute('aria-label', aria)
@@ -33,13 +36,14 @@ function init(rootEl: HTMLElement) {
   // Toasts
   const toastRegion = $(rootEl, '[data-toast-region]')
   let errorToast: HTMLElement | null = null
-  const showToast = (text: string, type: 'info' | 'error' = 'info', reload = false) => {
+  const showToast = (text: string, type: 'info' | 'error' = 'info', reload = false, code?: string) => {
     if (!toastRegion) return
     if (type === 'error') { errorToast?.remove(); errorToast = null }
     if (!text) return
     const el = Object.assign(document.createElement('div'), { className: `toast toast-${type}` })
     el.setAttribute('role', type === 'error' ? 'alert' : 'status')
-    el.append(Object.assign(document.createElement('span'), { textContent: text }))
+    const body = Object.assign(document.createElement('span'), { className: 'toast-text' }); body.append(span('data-message-text', text)); if (code) body.append(errorDetail(code))
+    el.append(body)
     if (reload) el.append(mkBtn('btn btn-secondary btn-sm', 'Reload latest', () => location.reload()))
     el.append(mkBtn('btn btn-ghost btn-sm', '×', () => el.remove(), 'Dismiss'))
     toastRegion.append(el)
@@ -47,7 +51,7 @@ function init(rootEl: HTMLElement) {
   }
   const savedToast = sessionStorage.getItem(successKey)
   if (savedToast) { sessionStorage.removeItem(successKey); showToast(savedToast, 'info') }
-  document.addEventListener(toastEvent, e => { const { text, reload } = (e as CustomEvent<{ text: string, reload?: boolean }>).detail; showToast(text, 'error', reload) })
+  document.addEventListener(toastEvent, e => { const { text, reload, code } = (e as CustomEvent<{ text: string, reload?: boolean, code?: string }>).detail; showToast(text, 'error', reload, code) })
 
   // Reauth pill countdown
   const pills = $$(rootEl, '[data-reauth-pill]')
@@ -80,7 +84,7 @@ function init(rootEl: HTMLElement) {
     }
   })
 
-  // Host tabs, filter forms, clean Save guard
+  // Host tabs, filter forms, tracked forms
   for (const h of $$(rootEl, '[data-host-tabs]')) h.addEventListener('change', e => {
     const t = e.target; if (t instanceof HTMLInputElement && t.name === 'host') for (const p of $$(h, '[data-host-panel]')) p.hidden = p.dataset.hostPanel !== t.value
   })
@@ -88,16 +92,8 @@ function init(rootEl: HTMLElement) {
     f.addEventListener('change', e => { if (e.target instanceof HTMLSelectElement) f.requestSubmit() })
     f.addEventListener('submit', e => { e.preventDefault(); const q = new URLSearchParams(); for (const [k, v] of new FormData(f)) if (v !== '') q.set(k, String(v)); location.assign(`${f.action}?${q}`) })
   }
-  for (const f of $$<HTMLFormElement>(rootEl, 'form[data-track-changes]')) {
-    const sub = $<HTMLButtonElement>(f, '[data-dirty-submit]'), rst = $<HTMLButtonElement>(f, '[data-dirty-reset]')
-    const sync = () => {
-      const dirty = Array.from(f.elements).some(el => el instanceof HTMLInputElement && el.type === 'checkbox' && el.checked !== el.defaultChecked)
-      if (sub) dirty ? sub.removeAttribute('aria-disabled') : sub.setAttribute('aria-disabled', 'true')
-      if (rst) rst.hidden = !dirty
-    }
-    sync(); f.addEventListener('input', sync); f.addEventListener('change', sync); f.addEventListener('reset', () => queueMicrotask(sync))
-    sub?.addEventListener('click', e => { if (sub.getAttribute('aria-disabled') === 'true') { e.preventDefault(); e.stopImmediatePropagation() } })
-  }
+  const unsaved = initTrackedForms(rootEl), leave = $<HTMLDialogElement>(rootEl, '#leave')
+  if (leave) initLeavePrompt(leave, unsaved)
 
   for (const ed of $$(rootEl, '[data-credential-editor]')) initCredentialEditor(ed)
   for (const sc of $$(rootEl, '[data-ssh-credentials]')) window.addEventListener('pagehide', () => { for (const el of $$<HTMLInputElement | HTMLTextAreaElement>(sc, 'textarea[name=privateKey], input[name=passphrase], input[name=password]')) el.value = '' })
@@ -119,9 +115,13 @@ function init(rootEl: HTMLElement) {
     const form = e.target; if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-api')) return
     e.preventDefault(); e.stopPropagation()
     const d = form.dataset, msgArea = $(form, '[data-sheet-message]')
-    const report: Report = (text, reload = false) => {
-      if (msgArea) { msgArea.textContent = text; if (reload && text) msgArea.append(document.createElement('br'), mkBtn('btn btn-secondary btn-sm', 'Reload latest', () => location.reload())); if (text) msgArea.focus() }
-      else document.dispatchEvent(new CustomEvent(toastEvent, { detail: { text, reload } }))
+    const report: Report = (text, reload = false, code) => {
+      if (msgArea) {
+        msgArea.replaceChildren(); if (!text) return
+        msgArea.append(span('data-message-text', text)); if (code) msgArea.append(errorDetail(code))
+        if (reload) msgArea.append(mkBtn('btn btn-secondary btn-sm', 'Reload latest', () => location.reload()))
+        msgArea.focus()
+      } else document.dispatchEvent(new CustomEvent(toastEvent, { detail: { text, reload, code } }))
     }
     let bodyFrom: ((fields: FormData) => Record<string, unknown>) | undefined
     if (d.bodyMode === 'token-settings') bodyFrom = f => ({ maxLifetimeMs: Math.floor(Number(f.get('maxLifetimeHours')) * 3600000), ssoWindowMs: Math.round(Number(f.get('ssoWindowDays')) * 86400000) })
@@ -135,7 +135,7 @@ function init(rootEl: HTMLElement) {
     }
     void submitForm({
       form, submitter: (e as SubmitEvent).submitter as HTMLButtonElement | null, action: form.getAttribute('action') || '', method: d.method || 'POST',
-      confirmation: d.confirm ? { consequence: d.confirm, title: d.confirmTitle, action: d.confirmAction, typedName: d.confirmName } : undefined,
+      confirmation: d.confirm ? { consequence: d.confirm, title: (d.confirmTitle ?? '') as `${string}?`, action: d.confirmAction ?? '', typedName: d.confirmName } : undefined,
       token: d.confirmToken, successUrl: d.successUrl, successMessage: d.successMessage, claimLink: form.hasAttribute('data-claim-link'),
       onSuccess: form.hasAttribute('data-created-token') ? async res => { showCreatedToken?.((await res.json() as { token: string }).token) } : undefined,
       bodyFrom, saveTool: d.saveTool, retestUrl: d.retestUrl, showTest: form.hasAttribute('data-test-tool') ? showTest : undefined,
@@ -169,9 +169,9 @@ function initConfirmation(rootEl: HTMLElement) {
 function initReauthDialog(rootEl: HTMLElement) {
   const dlg = $<HTMLDialogElement>(rootEl, '#reauth-dialog'); if (!dlg) return
   const sso = dlg.dataset.reauthSso === 'true', form = $<HTMLFormElement>(dlg, '[data-reauth-form]')!, pw = $<HTMLInputElement>(dlg, '[name=password]')
-  const errWrap = $(dlg, '[data-reauth-error]')!, errText = $(dlg, '[data-reauth-error-text]')!, subBtn = $<HTMLButtonElement>(dlg, '[data-reauth-submit]')!
+  const errWrap = $(dlg, '[data-reauth-error]')!, errText = $(dlg, '[data-reauth-error-text]')!, errCode = $(dlg, '[data-reauth-error-detail]')!, subBtn = $<HTMLButtonElement>(dlg, '[data-reauth-submit]')!
   let active: { csrf: string, resolve: (ok: boolean) => void } | null = null, ctrl: AbortController | null = null, popup: Window | null = null, watch: ReturnType<typeof setInterval> | undefined
-  const setErr = (m: string) => { errText.textContent = m; errWrap.hidden = !m }
+  const setErr = (m: string, code = '') => { errText.textContent = m; errCode.textContent = code && `Error code: ${code}`; errWrap.hidden = !m }
   const finish = (ok: boolean) => { const req = active; active = null; if (pw) pw.value = ''; ctrl?.abort(); ctrl = null; clearInterval(watch); watch = undefined; popup?.close(); popup = null; subBtn.disabled = false; if (dlg.open) dlg.close(); req?.resolve(ok) }
   window.addEventListener('message', async e => {
     if (!active || !ctrl || e.origin !== location.origin || e.source !== popup || e.data !== reauthCompleteMessage || ctrl.signal.aborted) return
@@ -200,7 +200,7 @@ function initReauthDialog(rootEl: HTMLElement) {
       const res = await fetch('/v1/auth/reauth', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ _csrf: active.csrf, password: new FormData(form).get('password') }), signal })
       if (signal.aborted) return; if (pw) pw.value = ''
       if (res.redirected) { location.assign(res.url); finish(false); return }
-      if (!res.ok) { const { error: f } = await res.json() as { error: { message: string, next: string, code: string } }; if (!signal.aborted) { setErr(`${f.message} ${f.next} (${f.code})`); pw?.focus() }; return }
+      if (!res.ok) { const { error: f } = await res.json() as { error: { message: string, next: string, code: string } }; if (!signal.aborted) { setErr(`${f.message} ${f.next}`, f.code); pw?.focus() }; return }
       announceReauth(Number(res.headers.get('x-artium-reauth-remaining-ms'))); finish(true)
     } catch { if (!signal.aborted) setErr('Password confirmation could not complete. Try again or cancel to keep your draft.') }
     finally { if (!signal.aborted) subBtn.disabled = false }
@@ -346,7 +346,7 @@ function createGithubController(panel: HTMLElement) {
         release = undefined; if (cancelled || Date.now() >= conn.expiresAt) break
         const res = await send('poll'); if (cancelled) break; if (res.redirected) { location.assign(res.url); return }
         const result = await res.json() as { status: string, interval: number, error: { message: string, next: string, code: string } }; if (cancelled) break
-        if (!res.ok) { setStatus('Connection stopped. Start a new connection after following the error below.'); report(`${result.error.message} ${result.error.next} (${result.error.code})`, result.error.code === 'REVISION_CONFLICT'); return }
+        if (!res.ok) { setStatus('Connection stopped. Start a new connection after following the error below.'); report(`${result.error.message} ${result.error.next}`, result.error.code === 'REVISION_CONFLICT', result.error.code); return }
         if (result.status === 'connected') { location.reload(); return }
         interval = result.interval
       }

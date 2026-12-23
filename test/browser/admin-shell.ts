@@ -63,7 +63,7 @@ test('administrators can disable and re-enable token creation', () => {
     await page.click('[name=mintingEnabled]');
     await page.fill('[name=maxLifetimeHours]', '2');
     await page.fill('[name=ssoWindowDays]', '3.5');
-    await page.click('form[action="/v1/admin/token-settings"] button');
+    await page.click('form[action="/v1/admin/token-settings"] button[type=submit]');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
     await page.wait('[name=maxLifetimeHours][value="2"]');
     await page.open(base + '/account');
@@ -72,7 +72,7 @@ test('administrators can disable and re-enable token creation', () => {
     check(await page.eval(() => !document.querySelector('[name=mintingEnabled]').checked), 'Disabled setting was not saved');
     check(await page.eval(() => document.querySelector('[name=ssoWindowDays]').value === '3.5'), 'SSO sign-in window was not saved in days');
     await page.click('[name=mintingEnabled]');
-    await page.click('form[action="/v1/admin/token-settings"] button');
+    await page.click('form[action="/v1/admin/token-settings"] button[type=submit]');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
     await page.wait('[name=mintingEnabled][checked]');
     await page.open(base + '/account');
@@ -163,7 +163,8 @@ test('malformed connection-test responses never report success in direct and sav
           return orig(url, opts);
         };
       }).toString() + ')(...' + JSON.stringify([payload, savePath, testPath]) + ')');
-      await page.click('form[data-save-tool] button');
+      await page.fill('form[data-save-tool] [data-profile-field=token]', 'CANARY-validation-token');
+      await page.click('form[data-save-tool] button[type=submit]');
       await page.wait('#confirmation[open]');
       await page.eval(() => document.documentElement.setAttribute('data-test-reloading', ''));
       await page.click('#confirmation button[value=confirmed]');
@@ -301,7 +302,7 @@ test('a selected combined PEM can supply the key and fingerprint while Save wait
     await page.fill('[data-profile-field=clientId]', '22222222-2222-4222-8222-222222222222');
     await page.click('[data-save-and-test]');
     ${selectPendingPem('[data-certificate-file]', certificate + key)}
-    await page.click('form[data-save-tool] button');
+    await page.click('form[data-save-tool] button[type=submit]');
     check(await page.eval(() => document.documentElement.hasAttribute('data-submit-pending')), 'Native validation blocked Save while the selected PEM was loading');
     await page.eval(() => window.finishPemRead());
     await page.wait('#confirmation[open]');
@@ -326,7 +327,7 @@ test('a TLS override edited after Save stays out of the pending credential updat
     await page.fill('[data-profile-field="tls.peerFingerprintSha256"]', ${JSON.stringify(fingerprint)});
     await page.click('[data-save-and-test]');
     ${selectPendingPem('[data-tls-file="tls.trustedCertificatePem"]', certificate)}
-    await page.click('form[data-save-tool] button');
+    await page.click('form[data-save-tool] button[type=submit]');
     await page.wait('html[data-submit-pending]');
     await page.fill('[data-profile-field="tls.connectAddress"]', '127.0.0.2');
     await page.eval(() => window.finishPemRead());
@@ -348,7 +349,7 @@ test('an empty optional CA upload leaves the saved CA in place when Save waits f
     await page.fill('[data-profile-field=bindPassword]', 'CANARY-replacement');
     await page.click('[data-save-and-test]');
     ${selectPendingPem('[data-tls-file="caFile"]', '')}
-    await page.click('form[data-save-tool] button');
+    await page.click('form[data-save-tool] button[type=submit]');
     await page.wait('html[data-submit-pending]');
     await page.eval(() => window.finishPemRead());
     await page.wait('#confirmation[open]');

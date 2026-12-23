@@ -1,5 +1,5 @@
 import { confirmationRouteFor } from '../shared/confirmation-routes.js'
-import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
+import { attrs, containsSwitch, html, raw, SwitchHtml, type HtmlPart, type RawHtml, type Tainted } from './html.js'
 
 export type Tone = 'ok' | 'warn' | 'err' | 'info' | 'off' | 'neutral' | 'solid'
 export interface Status { word: string, tone: Tone }
@@ -97,13 +97,12 @@ export function metaList(items: [string, HtmlPart | false | null | undefined][],
   return html`<dl class="meta-list${cls ? ` ${cls}` : ''}">${items.filter(([, v]) => v !== false && v !== null && v !== undefined).map(([k, v]) => html`<div class="meta-item"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
 }
 
-export function chk(name: string, title: string, o?: { desc?: string, value?: string, checked?: boolean, bool?: boolean }): RawHtml {
-  return html`<label class="check"><input type="checkbox" name="${name}"${attrs({ value: o?.value, 'data-type': o?.bool ? 'boolean' : undefined, checked: o?.checked || undefined })} /><span><strong>${title}</strong>${o?.desc ? html`<span>${o.desc}</span>` : ''}</span></label>`
+export function chk(name: string, title: string, o?: { desc?: string, value?: string, checked?: boolean, bool?: boolean, id?: string, follow?: { checked: string, unchecked: string } }): RawHtml {
+  const descId = o?.follow && o.id ? `${o.id}-hint` : undefined, desc = o?.follow ? (o.checked ? o.follow.checked : o.follow.unchecked) : o?.desc
+  return html`<label class="check"><input type="checkbox" name="${name}"${attrs({ id: o?.id, value: o?.value, 'data-type': o?.bool ? 'boolean' : undefined, checked: o?.checked || undefined, 'aria-describedby': descId })} /><span><strong>${title}</strong>${desc ? html`<span${attrs({ id: descId, 'data-checked-text': o?.follow?.checked, 'data-unchecked-text': o?.follow?.unchecked })}>${desc}</span>` : ''}</span></label>`
 }
 
-export function swRow(name: string, title: string, desc?: string, checked?: boolean, ariaLabel?: string): RawHtml {
-  return html`<label class="switch-row"><input type="checkbox" class="switch" role="switch" name="${name}" data-type="boolean"${attrs({ 'aria-label': ariaLabel, checked: checked || undefined })} />${desc !== undefined ? html`<div><b>${title}</b><span>${desc}</span></div>` : html`<span>${title}</span>`}</label>`
-}
+export const asSwitch = (h: RawHtml) => new SwitchHtml(h.value)
 
 export function moreMenu(ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }): RawHtml {
   return html`<details class="more-menu"><summary${attrs({ id: o?.id })} class="btn ${o?.sm ? 'btn-ghost btn-icon btn-sm' : 'btn-secondary btn-icon'}" aria-label="${ariaLabel}">${icon('more')}</summary><div class="popover">${items}</div></details>`
@@ -146,7 +145,7 @@ export function textArea(o: {
 }
 
 export const timeEl = (iso: string | null, empty = 'Not recorded') => iso === null ? html`${empty}` : html`<time datetime="${iso}" title="${iso}" data-local-time="">${iso}</time>`
-export const lastChange = (actor: string, at: string | null, revision: number) => html`<p class="card-meta supporting">Last changed by ${actor} at ${timeEl(at)}. Revision ${revision}.</p>`
+export const lastChange = (actor: string | null, at: string | null) => at === null ? '' : html`<p class="card-meta supporting">Last changed ${actor ? html`by ${actor} ` : ''}on ${timeEl(at)}.</p>`
 export const breakable = (text: string) => html`${text.split(/(?<=_)/).map((p, i) => i > 0 ? html`<wbr>${p}` : p)}`
 export const mono = (text: string) => html`<span class="mono">${breakable(text)}</span>`
 
@@ -163,7 +162,7 @@ export function themeSwitch(next: string, mode: ThemeMode): RawHtml {
 }
 
 export const pagerFooter = (summary: string, prev: { href: string | null, label: string }, next: { href: string | null, label: string }, inCard = true) =>
-  html`<div class="${inCard ? 'card-foot' : 'pager-row'}"><span class="supporting">${summary}</span><nav class="row" aria-label="Pages">${btn({ href: prev.href ?? undefined, disabled: !prev.href, label: prev.label, variant: 'secondary', size: 'sm' })}${btn({ href: next.href ?? undefined, disabled: !next.href, label: next.label, variant: 'secondary', size: 'sm' })}</nav></div>`
+  html`<div class="${inCard ? 'card-foot' : 'pager-row'}"><span class="supporting">${summary}</span>${prev.href || next.href ? html`<nav class="row" aria-label="Pages">${btn({ href: prev.href ?? undefined, disabled: !prev.href, label: prev.label, variant: 'secondary', size: 'sm' })}${btn({ href: next.href ?? undefined, disabled: !next.href, label: next.label, variant: 'secondary', size: 'sm' })}</nav>` : ''}</div>`
 
 export const copyBlock = (label: string, text: string) =>
   html`<div class="copyblock" data-copy-scope=""><pre class="code" data-copy-source="" aria-label="${label}">${text}</pre><button type="button" class="btn btn-secondary btn-sm" data-copy="" aria-label="Copy: ${label}">${icon('copy')}Copy</button><p class="copy-status" role="status" data-copy-status=""></p></div>`
@@ -180,7 +179,8 @@ export const roleOptions = (legend: string, roles: RoleOption[], selected: strin
     ? roles.map(r => chk('roleIds', r.name, { desc: r.detail, value: r.id, checked: selected.includes(r.id) }))
     : html`<p class="hint">No roles yet. Create a role on Roles to grant tool access.</p>`}</fieldset>`
 
-export interface Confirmation { consequence: string, title?: string, action?: string, typedName?: string }
+/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. */
+export interface Confirmation { consequence: string, title: `${string}?`, action: string, typedName?: string }
 export interface ConfirmationTokens { issued: Record<string, string>, mint?: (method: string, path: string, name: string) => string }
 export const ConfirmationTokenContext = null as unknown as { Provider?: unknown }
 let activeConfirmations: ConfirmationTokens = { issued: {} }
@@ -196,22 +196,39 @@ export interface ActionFormProps {
   className?: string, attributes?: Record<string, string | boolean | undefined>, children: HtmlPart
 }
 
+const mintToken = (method: string, action: string, typedName = '') =>
+  activeConfirmations.issued[JSON.stringify([method, action, typedName])] ??= activeConfirmations.mint?.(method, action, typedName) ?? ''
+
 export function actionForm(p: ActionFormProps): RawHtml {
   const { action, method, csrf, confirmation, successUrl, successMessage, trackChanges, claimLink, bodyMode, createdToken, saveTool, retestUrl, className, attributes, children } = p
   const route = confirmationRouteFor(method, action)
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
-  const tokenKey = JSON.stringify([method, action, confirmation?.typedName ?? ''])
-  const token = confirmation && (activeConfirmations.issued[tokenKey] ??= activeConfirmations.mint?.(method, action, confirmation.typedName ?? '') ?? '')
+  const token = confirmation && mintToken(method, action, confirmation.typedName)
   return html`<form${attrs({
     class: className, 'data-api': '', 'data-method': method, action, method: 'post',
     'data-confirm': confirmation?.consequence, 'data-confirm-title': confirmation?.title, 'data-confirm-action': confirmation?.action,
     'data-confirm-name': confirmation?.typedName, 'data-confirm-token': token || undefined,
-    'data-success-url': successUrl, 'data-success-message': successMessage, 'data-track-changes': trackChanges ? '' : undefined,
+    'data-success-url': successUrl, 'data-success-message': successMessage, 'data-tracked': trackChanges ? '' : undefined,
     'data-claim-link': claimLink ? '' : undefined, 'data-body-mode': bodyMode, 'data-created-token': createdToken ? '' : undefined,
     'data-save-tool': saveTool, 'data-retest-url': retestUrl, ...attributes,
-  })}>${hid('_csrf', csrf)}${confirmation && route?.native ? html`${hid('_confirmTitle', confirmation.title ?? '')}${hid('_confirmAction', confirmation.action ?? '')}${hid('_confirmText', confirmation.consequence)}` : ''}<fieldset data-hydration-gate=""${route?.native ? '' : raw(' disabled')}>${children}</fieldset></form>`
+  })}>${hid('_csrf', csrf)}${confirmation && route?.native ? html`${hid('_confirmTitle', confirmation.title)}${hid('_confirmAction', confirmation.action)}${hid('_confirmText', confirmation.consequence)}` : ''}<fieldset data-hydration-gate=""${route?.native ? '' : raw(' disabled')}>${children}</fieldset></form>`
+}
+
+type NoSwitch<C> = Tainted<C> extends SwitchHtml ? { 'A switch applies at once, so it cannot sit in a tracked form. Use a checkbox.': never } : unknown
+export type TrackedFormProps<C> = Omit<ActionFormProps, 'children' | 'confirmation' | 'trackChanges'> & { confirmation: Confirmation, children: C & NoSwitch<C> }
+
+/** A form edited in place and saved once through its save bar, which appears only while something changed. */
+export function trackedForm<C extends HtmlPart>(p: TrackedFormProps<C>): RawHtml {
+  if (containsSwitch(p.children)) throw new Error(`${p.method} ${p.action} places a switch inside a tracked form`)
+  return actionForm({ ...p, trackChanges: true, children: html`${formMessage()}${p.children}<div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span class="save-bar-count" data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm' })}${btn({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm', ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}</div></div>` })
+}
+
+/** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
+export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, children: C & NoSwitch<C> }): RawHtml {
+  if (!confirmationRouteFor(o.method, o.action)) throw new Error(`${o.method} ${o.action} is not a confirmed route`)
+  return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-method': o.method, 'data-action': o.action, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
 }
 
 export const revisionInput = (value: number) => hid('expectedRevision', value, 'number')
@@ -221,7 +238,7 @@ export const sheetCancel = (closeHref: string) => btn({ href: closeHref, label: 
 
 export interface SheetOptions {
   name: string, open: boolean, query?: readonly string[], returnFocusId?: string, closeHref: string, title: string, description: string, submit: string
-  action: string, method?: 'POST' | 'PUT' | 'PATCH', csrf: string, consequence?: string, confirmTitle?: string, confirmAction?: string
+  action: string, method?: 'POST' | 'PUT' | 'PATCH', csrf: string, confirmation?: Confirmation, trackChanges?: boolean
   successUrl?: string, successMessage?: string, claimLink?: boolean, saveTool?: string, footLead?: HtmlPart, children: HtmlPart
 }
 
@@ -234,10 +251,9 @@ export function sheet(o: SheetOptions): RawHtml {
   return sheetFrame({
     name: o.name, open: o.open, query: o.query, returnFocusId: o.returnFocusId, closeHref: o.closeHref, title: o.title, description: o.description,
     children: actionForm({
-      action: o.action, method: o.method ?? 'POST', csrf: o.csrf,
-      confirmation: o.consequence ? { consequence: o.consequence, title: o.confirmTitle ?? o.submit, action: o.confirmAction ?? o.submit } : undefined,
+      action: o.action, method: o.method ?? 'POST', csrf: o.csrf, confirmation: o.confirmation, trackChanges: o.trackChanges,
       successUrl: o.successUrl, successMessage: o.successMessage, claimLink: o.claimLink, saveTool: o.saveTool,
-      children: html`<div class="sheet-body">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary' })}</div>`,
+      children: html`<div class="sheet-body">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
     }),
   })
 }
@@ -251,8 +267,11 @@ export const confirmationDialog = () => modal('confirmation', '', html`<p id="co
   html`${btn({ type: 'button', value: 'cancel', label: 'Cancel', variant: 'ghost', attrs: { 'data-confirm-cancel': '' } })}${btn({ type: 'button', value: 'confirmed', label: 'Confirm', variant: 'primary', attrs: { 'data-confirm-button': '' } })}`,
   { titleAttrs: { 'data-confirm-title-el': '' } })
 
+export const leaveDialog = () => modal('leave', 'Leave without saving?', html`<p data-leave-text="">Your unsaved changes on this page will be lost.</p>`,
+  html`${btn({ type: 'button', label: 'Keep editing', variant: 'ghost', attrs: { 'data-leave-stay': '' } })}${btn({ type: 'button', label: 'Discard changes', variant: 'destructive', attrs: { 'data-leave-go': '' } })}`)
+
 export const reauthDialog = (sso: boolean) => modal('reauth-dialog', sso ? 'Confirm your identity' : 'Confirm it’s you',
-  html`<p>Sensitive changes need a confirmation every 15 minutes. ${sso ? 'Confirm with your provider in a new window.' : 'Enter your password.'} Cancel keeps your draft.</p>${!sso ? textInput({ label: 'Password', name: 'password', id: 'reauth-password', type: 'password', autoComplete: 'current-password', required: true }) : ''}<div class="banner banner-error" role="alert" data-reauth-error="" hidden><div class="banner-icon">${icon('alert')}</div><div class="banner-body"><div class="banner-title" data-reauth-error-text=""></div></div></div>`,
+  html`<p>Sensitive changes need a confirmation every 15 minutes. ${sso ? 'Confirm with your provider in a new window.' : 'Enter your password.'} Cancel keeps your draft.</p>${!sso ? textInput({ label: 'Password', name: 'password', id: 'reauth-password', type: 'password', autoComplete: 'current-password', required: true }) : ''}<div class="banner banner-error" role="alert" data-reauth-error="" hidden><div class="banner-icon">${icon('alert')}</div><div class="banner-body"><div class="banner-title" data-reauth-error-text=""></div><div class="banner-desc message-detail" data-reauth-error-detail=""></div></div></div>`,
   html`${btn({ type: 'button', label: 'Cancel', variant: 'ghost', attrs: { 'data-reauth-cancel': '' } })}${btn({ type: 'submit', label: 'Confirm and continue', variant: 'primary', attrs: { 'data-reauth-submit': '' } })}`,
   { extra: { 'data-reauth-sso': sso ? 'true' : 'false' }, wrapForm: true })
 

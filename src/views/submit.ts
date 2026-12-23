@@ -3,6 +3,7 @@ import { errors } from '../shared/errors.js'
 import type { CertificateInspection, GithubDeviceStart } from './credentials.js'
 import { completePemFields } from './pem.js'
 import { requestReauth } from './reauth.js'
+import { changedControls, validateSelections } from './tracked-form.js'
 import type { Confirmation } from './ui.js'
 
 export const confirmationEvent = 'artium-confirm', claimLinkEvent = 'artium-claim-link', toastEvent = 'artium-toast', successKey = 'artium-toast'
@@ -11,7 +12,7 @@ export const testOutcomeKey = () => 'credential-test:' + location.pathname
 export interface ConfirmationRequest { title: string, consequence: string, action: string, typedName: string, resolve: (typedName: string | null) => void }
 export interface TestHealth { status: string, checkedAt: number | null, errorCode: string | null, diagnostic?: unknown }
 export interface TestOutcome { message: string, health?: TestHealth, summary?: string }
-export type Report = (text: string, reload?: boolean) => void
+export type Report = (text: string, reload?: boolean, code?: string) => void
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 type Body = Record<string, unknown>
 export interface SubmitRequest {
@@ -60,6 +61,46 @@ async function retestConnection(url: string, csrf: unknown): Promise<TestOutcome
   return { message: `Connection test:${st}` + (code ? ` ${errors[code].message} (${code}).` : ' Server error code unavailable.') + (d?.stage ? ` Failed step: ${d.stage}.` : '') + (d?.toolCode ? ` Code: ${d.toolCode}.` : '') + (d?.transportCode ? ` Transport: ${d.transportCode}.` : '') + (d?.providerCode ? ` Provider: ${d.providerCode}.` : '') + (d?.upstreamStatus === undefined ? '' : ` Upstream HTTP ${d.upstreamStatus}.`) + (d?.trust ? ` Certificate trust: ${d.trust}.` : '') + ' Run Test connection again.' }
 }
 
+async function deliver(action: string, method: string, body: Body): Promise<Response | null> {
+  const go = () => fetch(action, { method, headers: jsonHeaders, body: JSON.stringify(body) })
+  let response = await go()
+  if (response.status === 428 && response.headers.get('x-artium-confirmation')) { body._confirm = response.headers.get('x-artium-confirmation'); response = await go() }
+  if (response.status === 401 && !response.redirected && (await response.clone().json() as { error: { code: string } }).error.code === 'REAUTH_REQUIRED') {
+    if (!await requestReauth(body._csrf)) return null
+    response = await go()
+  }
+  return response
+}
+
+async function reportFailure(response: Response, report: Report, prefix = '') {
+  const { error } = await response.json() as { error: { message: string, next: string, code: string } }
+  report(`${prefix}${error.message} ${error.next}`, Boolean(prefix) || error.code === 'REVISION_CONFLICT', error.code)
+}
+
+const partValue = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) =>
+  el.dataset.type === 'boolean' && el instanceof HTMLInputElement ? el.checked : el.dataset.type === 'number' ? Number(el.value) : el.value
+
+// Each changed part is saved through its own route before the form's own route, threading the record revision between calls.
+async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], main: { action: string, method: string, body: Body }, report: Report) {
+  const changed = changedControls(form)
+  const steps = parts.filter(p => changed.some(c => p.contains(c))).map(p => ({
+    action: p.dataset.action!, method: p.dataset.method!,
+    body: { ...Object.fromEntries(Array.from(p.querySelectorAll<Control>('[name]'), el => [el.name, partValue(el)])), _confirm: p.dataset.confirmToken } as Body,
+  }))
+  if (changed.some(c => !parts.some(p => p.contains(c)))) steps.push(main)
+  let revision = main.body.expectedRevision, saved = 0
+  for (const step of steps) {
+    const body = { ...step.body, _csrf: main.body._csrf, expectedRevision: revision }
+    const response = await deliver(step.action, step.method, body)
+    if (!response) return
+    if (response.redirected) return location.assign(response.url)
+    if (!response.ok) return await reportFailure(response, report, saved ? 'Some changes were saved. ' : '')
+    revision = (await response.json() as { revision?: number }).revision ?? revision; saved++
+  }
+  sessionStorage.setItem(successKey, 'Changes saved.')
+  location.reload()
+}
+
 export async function submitForm(req: SubmitRequest) {
   const { form, submitter, action, method, confirmation, token, successUrl, successMessage, claimLink, onSuccess, bodyFrom, saveTool, retestUrl, showTest, showInspection, showDevice, report } = req
   const button = submitter ?? form.querySelector<HTMLButtonElement>('button:not([form]):not([type=button]):not([type=reset])')!
@@ -68,7 +109,7 @@ export async function submitForm(req: SubmitRequest) {
   try {
     const fields = new FormData(form)
     const edited = new Set(Array.from(form.querySelectorAll<HTMLInputElement>('input[data-profile-clearable]')).filter(wasEdited).map(i => i.name))
-    const typed = Array.from(form.querySelectorAll<Control>('[data-type]'), i => ({ name: i.name, value: i.value, type: i.dataset.type, checked: i instanceof HTMLInputElement && i.type === 'checkbox' ? i.checked : undefined }))
+    const typed = Array.from(form.querySelectorAll<Control>('[data-type]'), i => ({ el: i, name: i.name, value: i.value, type: i.dataset.type, checked: i instanceof HTMLInputElement && i.type === 'checkbox' ? i.checked : undefined }))
     const invalidPem = form.querySelector('[data-credential-editor]') ? await completePemFields(fields) : undefined
     const body: Body = bodyFrom ? { _csrf: fields.get('_csrf'), ...bodyFrom(fields) } : Object.fromEntries(fields)
     const invalidProfile = applyProfile(form, fields, edited, body)
@@ -76,9 +117,9 @@ export async function submitForm(req: SubmitRequest) {
     if (saveTool) delete body.testAfterSave
     if (invalidPem) return report(invalidPem)
     report(''); showTest?.({ message: '' })
+    if (!validateSelections(form)) return
     if (confirmation) {
-      const confirmAction = confirmation.action || button.textContent!.trim()
-      const typedName = await new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmAction, title: confirmation.title || `${confirmAction}?`, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve } satisfies ConfirmationRequest })))
+      const typedName = await new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve } satisfies ConfirmationRequest })))
       if (typedName === null) {
         const dlg = document.getElementById('confirmation') as HTMLDialogElement
         if (dlg.open) await new Promise(r => dlg.addEventListener('close', r, { once: true }))
@@ -88,7 +129,8 @@ export async function submitForm(req: SubmitRequest) {
       for (const n of ['_confirmTitle', '_confirmAction', '_confirmText']) delete body[n]
     }
     let invalid = invalidProfile
-    for (const { name, value, type, checked } of typed) {
+    const parts = Array.from(form.querySelectorAll<HTMLFieldSetElement>('fieldset[data-subrequest]')), inPart = (el: Element) => parts.some(p => p.contains(el))
+    for (const { name, value, type, checked } of typed.filter(t => !inPart(t.el))) {
       if (invalid) break
       if (type === 'boolean') body[name] = checked ?? (value === 'true')
       else if (type === 'number') body[name] = Number(value)
@@ -97,25 +139,18 @@ export async function submitForm(req: SubmitRequest) {
       else if (type === 'json') { try { body[name] = JSON.parse(value) } catch { invalid = `Enter valid JSON in ${name}.` } }
     }
     if (invalid) return report(invalid)
-    let retried = false
-    const send = async () => {
-      const go = () => fetch(action, { method, headers: jsonHeaders, body: JSON.stringify(body) })
-      let r = await go()
-      if (!retried && r.status === 428 && r.headers.get('x-artium-confirmation')) { retried = true; body._confirm = r.headers.get('x-artium-confirmation'); r = await go() }
-      return r
-    }
-    let response = await send()
-    if (response.status === 401 && !response.redirected && (await response.clone().json() as { error: { code: string } }).error.code === 'REAUTH_REQUIRED') {
-      if (!await requestReauth(body._csrf)) return; response = await send()
-    }
+    for (const el of parts.flatMap(p => Array.from(p.querySelectorAll<Control>('[name]')))) delete body[el.name]
+    if (parts.length) return await submitParts(form, parts, { action, method, body }, report)
+    const response = await deliver(action, method, body)
+    if (!response) return
     if (response.redirected) return location.assign(response.url)
     if (showTest) {
       const { error, health } = await readTestResponse(response)
       showTest({ message: response.ok ? 'Test passed.' : 'Test failed.', health, summary: error ? `${error.message} ${error.next}` : '' })
-      if (error) report(`${error.message} ${error.next} (${error.code})`, error.code === 'REVISION_CONFLICT')
+      if (error) report(`${error.message} ${error.next}`, error.code === 'REVISION_CONFLICT', error.code)
       return
     }
-    if (!response.ok) { const { error } = await response.json() as { error: { message: string, next: string, code: string } }; return report(`${error.message} ${error.next} (${error.code})`, error.code === 'REVISION_CONFLICT') }
+    if (!response.ok) return await reportFailure(response, report)
     if (showDevice) return await showDevice(await response.json() as GithubDeviceStart, report)
     if (showInspection) return showInspection(await response.json() as CertificateInspection)
     if (retestUrl) {

@@ -232,15 +232,15 @@ Archiving disables sign-in, revokes all sessions and hides the user from the use
 Archived users cannot be enabled through the UI or API; use Disable for temporary loss of access.
 
 Each tool holds named instances.
-An instance is one credential with a permanent name, a description that agents read, an enabled switch and a read-only switch.
+An instance is one credential with a permanent name, a description that agents read, an enabled switch and a read-only setting.
 The **Instances** tab (`?tab=instances`, the default) lists them with endpoint, status, writes, last checked time, and the row actions Test, Edit and a **…** menu to disable, enable or delete.
 **Add instance** opens a sheet with the name, the description and the credential editor, except for AWX as described below.
 The name is 1 to 32 lowercase letters, digits and hyphens, never starts with a hyphen, never changes and is what agents type after `--instance`.
 New instances start enabled and read-only.
 Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` when more than one enabled, configured instance is granted to the caller; handle-based commands use their existing handle instead, as described in the [command reference](commands.md).
 For AWX, save the controller address in the sheet, then open the instance to inspect its certificate, save credentials and edit its description.
-**Edit** changes the description and the read-only switch.
-The instance's **Read-only** switch blocks writes, including passthrough writes.
+**Edit** changes the description and the read-only setting.
+The instance's **Read-only** setting blocks writes, including passthrough writes.
 Raw API writes on a writable instance require the tool's **Read and writes** mode, a role raw API grant for that instance and a match to any configured write route. See [Raw API access](safety.md#raw-api-access).
 Open an instance to change its connection, test it, inspect and trust its certificates, enable or disable it, or delete it.
 Certificate trust is per instance because it belongs to the instance's credential.
@@ -286,11 +286,11 @@ See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`
 See [credential rotation](runbook.md#roles-credentials-and-health).
 Use the **Write permissions** tab (`?tab=writes`) on a tool page to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
-Fixed read-only tools show the reason in place of the switch.
-See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this switch.
-Review the current grant, actions enabled by the switch and actions that always stay blocked.
+Fixed read-only tools show the reason in place of the setting.
+See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
+Review the current grant, actions enabled by the setting and actions that always stay blocked.
 For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default; raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access). Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
-For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection.
+For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection, and Save says so next to the operations before any confirmation.
 Once the picker is interactive, search and view changes apply live and open matching groups while a filter is active.
 If **Apply** is still visible, it reloads the page with the search and view you entered.
 In the interactive picker, the **Allowed operations** card and each group have **Select all** and **Clear all** controls that affect only operations matching the current filters, including deletes when shown.
@@ -304,7 +304,7 @@ See the [Vectra supported boundary and native write gates](safety.md) before sel
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
 Tenable `raw write` and the Vectra and Hybrid Analysis API writes follow [Raw API access](safety.md#raw-api-access).
 See the [upgrade runbook](runbook.md#backup-restore-and-upgrade-rollback) for retired Tenable write selections.
-Choose **Save write permissions** and confirm the change, completing identity confirmation if requested.
+Choose **Save** in the save bar that appears after a change and confirm it, completing identity confirmation if requested.
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
 The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 **Replace settings** replaces native settings subject to the per-person grant rules below.
@@ -573,7 +573,8 @@ See the [API contract](../src/shared/api.ts) and [retention and export runbook](
 
 Raw API access has two administrator settings, both separate from enabling a tool, granting it to a role or enabling Allow writes.
 Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
-Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes.
+Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes, then choose **Save** in the save bar.
+Tool grants, dedicated write access and Raw API access on a role page are saved together, and leaving with unsaved changes asks first.
 Both settings must permit a call, and a new tool grant starts without raw access.
 See [Raw API access](safety.md#raw-api-access) for each tool's write gates.
 Each change is recorded as an `admin-change` audit event for the tool, with actions such as `set-tool-raw-api-read` and `grant-role-raw-api`; a request that changes nothing records nothing.
