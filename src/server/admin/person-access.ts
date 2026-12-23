@@ -45,6 +45,10 @@ export function roleModelUsable(access: Omit<InstanceAccess, 'target' | 'tool' |
   return { level: access.level, decidedBy: access.decidedBy, reason: null, rawApi: rawApiCapabilities[tool as InstanceTool] ? access.rawApi.level : null, sudo: null, sudoOnly: false, noSudoAccount: false, connect: access.level !== 'none', openWritesOnly: access.level === 'write' && !access.namedChanges }
 }
 
+function reaches(sshHosts: NonNullable<AccessCheckContext['sshHosts']>, userId: string, hostId: string): boolean {
+  try { sshHosts.executionBinding(userId, hostId, true); return true } catch { return false }
+}
+
 // The old model's answer for one target, from the same gates Check a call runs. Undefined when the tool is not installed.
 async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, targetId }: Target): Promise<{ usable: UsableAccess } | undefined> {
   const ask = async (kind: typeof accessCheckKinds[number] | typeof sshAccessCheckKinds[number]) => (await checkAccess(ctx, { userId, tool, target: targetId, call: { kind } })).result
@@ -54,7 +58,8 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
     const [list, connect, command, sudo] = await Promise.all((['list', 'connect', 'command', 'sudo-command'] as const).map(ask))
     if (!stmt(ctx.db, 'SELECT 1 FROM ssh_bindings WHERE host_id = ? AND sudo = 0').get(targetId)) {
       // A host with no ordinary account is used only with sudo. A lock or SSH_AXI_READ_ONLY blocks its commands while sudo connections still open.
-      const withSudo = sudo!.answer !== 'denied', limited = !withSudo && (sudo!.decidedBy === 'instance-lock' || sudo!.decidedBy === 'tool-limit')
+      // The old model refuses SSH_AXI_READ_ONLY before it looks for the person's account, so a limit counts only on a host the person reaches.
+      const withSudo = sudo!.answer !== 'denied', limited = !withSudo && (sudo!.decidedBy === 'instance-lock' || sudo!.decidedBy === 'tool-limit') && reaches(ctx.sshHosts, userId, targetId)
       return { usable: { level: withSudo || limited ? 'write' : 'none', ...(withSudo ? { decidedBy: 'role', reason: null } : deniedBy(sudo!)!), rawApi: null, sudo: withSudo, connect: withSudo || limited, openWritesOnly: false, sudoOnly: withSudo || limited, noSudoAccount: false } }
     }
     const usable = connect!.answer !== 'denied' || list!.answer !== 'denied', ordinary = command!.answer !== 'denied', withSudo = sudo!.answer !== 'denied'

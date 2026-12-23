@@ -374,7 +374,7 @@ describe('a host with only a sudo account', () => {
 })
 
 describe('a host with only a sudo account that the person is not given', () => {
-  // Proposal sections 2.2 and 6.2: a host the person cannot reach is never named to them, and Check a call answers it as the real call does, not found, whatever limit applies.
+  // Proposal sections 2.2 and 6.2: a host the person cannot reach is never named to them as usable, and Check a call tells it apart from a host that does not exist no better than the real call does.
   const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'secret-sudo-host'") }
   const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => (Object.keys(blocks) as (keyof typeof blocks)[]).map(b => [m, b] as const))
   test.each(cases)('in %s with %s nothing about it shows on either page or in Check a call', async (m, block) => {
@@ -383,8 +383,9 @@ describe('a host with only a sudo account that the person is not given', () => {
       INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
     blocks[block](); setModel(m)
     const c = await check({ target: 'ssh-axi:secret-sudo-host', call: 'sudo-command' })
-    expect(c.answer).toContain('What decided: The role gives no access here')
-    expect(c.sentence).toBe('Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The endpoint does not exist. Use a supported API endpoint and tool name.')
+    // A real call in the old model refuses SSH_AXI_READ_ONLY before it looks for the person's account, the same for every host, so that answer names nothing. Everything else is not found.
+    const limitFirst = m !== 'trial' && block === 'SSH_AXI_READ_ONLY'
+    expect(c.sentence).toBe(limitFirst ? "Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The tool's Safety limits do not allow this action. Ask an administrator. The tool does not allow this action for anyone." : 'Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The endpoint does not exist. Use a supported API endpoint and tool name.')
     expect((await personPage('?denied=1')).table('effective-access-title')!.find(r => r[1] === 'secret-sudo-host')!.slice(2, 3)).toEqual(['No access'])
     expect((await account()).body).not.toContain('secret-sudo-host')
   })

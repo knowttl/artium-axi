@@ -108,8 +108,7 @@ function sshAnswer({ db, sshHosts, environment }: AccessCheckContext, model: Ans
   if (!sshHosts) throw new ArtiumError('NOT_FOUND')
   if (kind === 'list' || kind === 'connect') { sshHosts.executionBinding(userId, hostId); return allowed() }
   const sudo = kind === 'sudo-command'
-  // A real call in the old model refuses SSH_AXI_READ_ONLY before it looks up the person's account on the host. The check looks it up first, so a host the person cannot reach is not found whatever limit applies.
-  try { sshHosts.executionBinding(userId, hostId, sudo); decideSshCommand(db, userId, hostId, sudo, environment, () => ({ selected: sshHosts.executionBinding(userId, hostId, sudo) })) }
+  try { decideSshCommand(db, userId, hostId, sudo, environment, () => ({ selected: sshHosts.executionBinding(userId, hostId, sudo) })) }
   catch (error) { const refused = sudo && model === 'role-model' ? roleSudoDenial(db, userId, hostId, environment, error) : undefined; if (refused) return refused; throw error }
   return allowed()
 }
