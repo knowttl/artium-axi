@@ -25,6 +25,12 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | ACCESS_PREVIEW_STALE | artium-axi | 409 | 1 | What this change does to access changed since the preview. Nothing was saved. | Review the new effect returned with this error, then save again with its fingerprint. |
 | ACCESS_ROUTE_REPLACED | artium-axi | 410 | 1 | This access route was replaced by the role access model. | Change access on the role with PUT /v1/admin/roles/:id/access, and a person's role with PUT /v1/admin/users/:id/role or PUT /v1/admin/roles/:id/members. |
 | ACCESS_MODEL_NOT_STARTED | artium-axi | 409 | 1 | The role access model is only a preview until the trial starts, because the current access model still decides. | Use the current role and grant settings until the access trial starts. |
+| ACCESS_CHANGE_HELD | artium-axi | 503 | 1 | Changes that could give access are held while the access model moves to its next state. | Try again in a moment. |
+| ACCESS_MOVE_REFUSED | artium-axi | 409 | 1 | This move between access models is not allowed from the current state. | Read the access migration state and choose a move it offers. |
+| ACCESS_MOVE_BLOCKED | artium-axi | 409 | 1 | The access model cannot move yet. Nothing switched. | Resolve what the move preview lists, preview the move again and confirm it with the new fingerprint. |
+| ACCESS_COPY_INVALID | artium-axi | 500 | 1 | The old model copy would give someone more than the role model. Nothing switched. | Report this with the request ID. The server stays in its current access model. |
+| ACCESS_BACKUP_DIRECTORY_INVALID | artium-axi | 400 | 1 | The backup directory cannot be used. | Choose an existing, writable directory on a separate mount outside the data volume. |
+| ACCESS_RESTORE_REVIEW | artium-axi | 503 | 1 | This server was restored from a backup and lets in administrators only until the restore review is finished. | Ask an administrator to finish the restore review. |
 | USERNAME_INVALID | artium-axi | 400 | 1 | The local username is invalid. | Supply a nonempty username without whitespace or control characters. |
 | PASSWORD_FILE_INVALID | artium-axi | 400 | 1 | The password file is missing or unreadable. | Supply a readable UTF-8 password file containing the exact password, without an added newline. |
 | BOOTSTRAP_INCONSISTENT | artium-axi | 503 | 1 | The store contains data without a bootstrap marker. | Stop the server and restore a consistent bootstrapped store and matching master key. |

@@ -1035,6 +1035,18 @@ The source backup is unchanged.
 Start the matching image with the new volume and key, sign in again, and check credentials, roles and retained audit data before switching traffic.
 Do not assume a restored login still works.
 
+Every restore opens the restore review in Access migration, and only administrators can sign in or keep a session until its list is empty.
+Before restoring over a store that is being replaced, run `artium-axi-server access-export --out /backups/access-export.json` against that store with its master key.
+The export is a new mode-0600 JSON file that lists people, invitations, targets, tools and what each person can reach, and holds no secrets.
+Pass it to the restore with `--access-export /backups/access-export.json`.
+The review then lists every tool, target, unlocked target, enabled person, open invitation and access the backup has that the export did not, and each line is reduced or accepted by its typed name.
+Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
+Accepting or confirming never changes who is an administrator.
+
+Starting the access trial and finishing it each write a verified backup to the backup directory set in Access migration.
+That directory must be an existing, writable directory on a separate mount outside the data volume.
+Each backup has a mode-0600 manifest beside it with its SHA-256 hash, size, key ID, server version, the access model it holds and `ARTIUM_AXI_IMAGE_DIGEST` when the container sets it.
+
 Before every upgrade, stop the server, take a pre-upgrade backup, and record the previous immutable image digest and matching key ID.
 Restore that backup into a separate rehearsal volume using the candidate image and matching key to test its migration before touching the live volume.
 Start the candidate only against the rehearsal volume and verify fresh login, credentials, role permissions and audit reads.
@@ -1084,6 +1096,7 @@ Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
 The current image ships migrations 1 to 42 as one baseline schema and upgrades stores that already applied migration 41, which shipped in 0.0.66.
 It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
 Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
 Keep one linked identity per person using the previous image before retrying the upgrade.
