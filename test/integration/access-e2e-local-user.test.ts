@@ -149,13 +149,14 @@ test('SSH: a host at Read/write without sudo runs an ordinary command and refuse
   expect(await sshExec(headers, false)).toMatchObject({ outcome: 'completed', remoteExit: 0, account: 'synthetic-ordinary' })
   expect(ran).toEqual([{ account: 'synthetic-ordinary', command: 'id' }])
 
+  // Without the sudo tick the host has no sudo account for this person, so the call is refused as not found, which hides the account.
   const refused = await sshExec(headers, true) as { error?: { code: string } }
-  expect(refused.error?.code).toBeDefined()
+  expect(refused.error?.code).toBe('NOT_FOUND')
   expect(ran).toHaveLength(1)
 
   const before = counts()
   expect(await check(user.userId, 'command')).toMatchObject({ answer: 'allowed' })
-  expect(await check(user.userId, 'sudo-command')).toMatchObject({ answer: 'denied', reason: { code: refused.error!.code } })
+  expect(await check(user.userId, 'sudo-command')).toMatchObject({ answer: 'denied', reason: { code: 'NOT_FOUND', message: 'Your role gives this host without sudo.', next: 'Ask an administrator for sudo on this host through your role.' } })
   expect(counts()).toEqual(before)
   expect(ran).toHaveLength(1)
 }, 60_000)

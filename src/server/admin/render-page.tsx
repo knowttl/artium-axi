@@ -14,7 +14,7 @@ import { readThemeMode } from './theme-mode.js'
 function respond<Name extends ViewName>(reply: FastifyReply, title: string, name: Name, props: ViewProps[Name], frame: FrameProps | undefined, current?: BrowserSession, notifiesOpener?: true) {
   const mode = readThemeMode(reply.request)
   const confirmations: ConfirmationTokens = { issued: {}, mint: current && ((method, path, n) => mintConfirmation(current.id, method, path, n)) }
-  const html = renderRoot({ name, props, frame, mode, confirmations })
+  const html = renderRoot({ name, props, frame, mode, confirmations, accessModel: current?.access_model })
   const data = JSON.stringify({ frame, props, confirmations: confirmations.issued }).replace(/</g, '\\u003c')
   const body = `<div data-astryx-root data-view="${name}" data-mode="${mode}">${html}</div><script type="application/json" data-astryx-props>${data}</script>`
   const head = `${notifiesOpener ? '<script src="/admin/assets/reauth-complete.js"></script>' : ''}<script defer src="/admin/assets/hydrate.js"></script>`

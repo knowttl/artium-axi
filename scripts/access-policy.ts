@@ -125,6 +125,8 @@ function truthinessOnly(node: ts.Node): boolean {
   // The left of && is the result only when it is falsy. Otherwise a logical operand is the result, so it is safe only where the result is.
   return op === ts.SyntaxKind.AmpersandAmpersandToken && holder.left === value || (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) && truthinessOnly(holder)
 }
+// Setting dataset.api marks a form as the data-api attribute does.
+const datasetMark = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'api' && ownerName(node) === 'dataset'
 const authorizeRead = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'authorizeOperation' && (ts.isBindingElement(node) || !truthinessOnly(node))
 const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
 
@@ -143,6 +145,7 @@ export function accessPolicyFailures(root: string): string[] {
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
           const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w)); if (formMark.test(node.getText(source))) forms = true
         }
+        if (datasetMark(node)) forms = true
         if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
         if (authorizeRead(node)) limits.add('authorizeOperation')
         if (allowListRead(node)) limits.add('native_settings allow-list')

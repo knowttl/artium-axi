@@ -172,9 +172,10 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     check(!await fieldError(), 'Validation message stays after fixing the field');
     await page.eval(() => { document.querySelector('form[action$="/write-access"] input[name=expectedRevision]').value = '999'; });
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    // The access preview meets the conflict first, so the confirmation closes and the form says why.
+    // This fixture runs in shadow, where the old model decides, so the save confirms as it did before previews and the conflict comes from the save.
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
     await page.wait('form[action$="/write-access"] [data-sheet-message]:not(:empty)');
-    check(await page.eval(() => !document.querySelector('#confirmation').open), 'The confirmation stayed open after its preview failed');
     const failure = await page.eval(() => { const m = document.querySelector('form[action$="/write-access"] [data-sheet-message]'); return { sentence: m.querySelector('[data-message-text]')?.textContent ?? m.textContent, detail: m.querySelector('[data-message-detail]')?.textContent ?? '' }; });
     check(!/REVISION_CONFLICT/.test(failure.sentence) && /REVISION_CONFLICT/.test(failure.detail), 'Error code is in the sentence: ' + JSON.stringify(failure));
     check(await page.eval(() => document.querySelector('form[action$="/write-access"] input[name=enabled]').checked), 'A failed save dropped the draft');
@@ -523,10 +524,9 @@ test('agreeing to discard other drafts keeps them until the save succeeds', () =
       await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());`}
       await page.wait('#leave[open]');
       await clickText('dialog[open] button', 'Discard changes');
-      // Archiving the last administrator is refused by its access preview, before there is anything to confirm.
-      ${kind === 'archive' ? "await page.wait('.toast'); check((await page.eval(() => document.querySelector('.toast').innerText)).includes('LAST_ADMINISTRATOR'), 'archive: the preview refusal is not shown');" : "await page.wait('#confirmation[open]');"}
+      await page.wait('#confirmation[open]');
       check((await roleDraft()).changed, '${kind}: the roles draft was discarded before the save was confirmed');
-      ${kind === 'cancelled' ? "await page.click('#confirmation [data-confirm-cancel]');" : kind === 'archive' ? '' : "await page.click('#confirmation [data-confirm-button]');"}
+      ${kind === 'cancelled' || kind === 'archive' ? "await page.click('#confirmation [data-confirm-cancel]');" : "await page.click('#confirmation [data-confirm-button]');"}
       ${kind === 'reauth' ? "await page.wait('#reauth-dialog[open]'); await page.click('[data-reauth-cancel]');" : ''}
       ${kind === 'conflict' || kind === 'server' || kind === 'network' ? `await page.wait('form[action="/v1/admin/users/synthetic-development-user"] [data-sheet-message]:not(:empty)');` : ''}
       await settle();

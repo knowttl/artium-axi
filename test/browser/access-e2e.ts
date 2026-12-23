@@ -400,3 +400,127 @@ test('when the people a change affects change after its preview, the confirmatio
     await post('/test/role-member', { userId: 'synthetic-development-user', roleId: null });
   `)
 })
+
+// Proposal line 129: in shadow the old model still decides, so a save confirms exactly as it did before previews: no preview request, no effect, nothing that can block it.
+test('in shadow, Add user and turning an instance off open the plain confirmation without a preview, and save', () => {
+  try {
+    browser(`${helpers}
+      await start();
+      await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
+      await post('/test/access-model', { model: 'shadow' });
+      const previews = () => page.eval(() => performance.getEntriesByType('resource').filter(e => e.name.includes('/preview/')).length);
+      // A save in shadow reloads the page as soon as it is confirmed, so a check that the reload interrupts runs again on the new page.
+      const settled = async fn => { for (let i = 0; ; i++) { try { return await page.eval(fn); } catch (e) { if (i > 20 || !String(e.message).includes('Execution context was destroyed')) throw e; await page.wait(100); } } };
+      const confirmSaved = async () => {
+        await page.click('#confirmation [data-confirm-button]');
+        for (let i = 0; i < 50; i++) {
+          if (await settled(() => document.querySelector('#reauth-dialog')?.open === true)) {
+            await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
+            await page.click('#reauth-dialog button[type=submit]');
+            break;
+          }
+          if (!(await settled(() => document.querySelector('#confirmation')?.open === true))) break;
+          await page.wait(100);
+        }
+      };
+      const plain = async () => {
+        await page.wait('#confirmation[open] [data-confirm-button]:enabled');
+        return page.eval(() => document.querySelector('#confirmation [data-access-effect]').hidden);
+      };
+      await page.open(base + '/admin/users?sheet=add-user');
+      await page.wait('#sheet-add-user[open] [name=displayName]');
+      check(await page.eval(() => !document.querySelector('form[data-access-preview]')), 'A form on the people page previews access in shadow');
+      await page.fill('#sheet-add-user [name=displayName]', 'Mara Lind');
+      await page.fill('#sheet-add-user [name=username]', 'mara.lind');
+      await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
+      await page.click('#sheet-add-user .sheet-foot button[type=submit]');
+      check(await plain(), 'The Add user confirmation shows an access effect in shadow');
+      check(await previews() === 0, 'Add user requested a preview in shadow');
+      await confirmSaved();
+      const listed = () => page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Mara Lind'));
+      for (let i = 0; i < 20; i++) { await page.wait(250); await page.open(base + '/admin/users?q=mara.lind'); if (await listed()) break; }
+      check(await listed(), 'The new user was not saved in shadow');
+
+      await page.open(base + '/admin/tools/hybrid-axi/instances/production');
+      await page.wait('form[data-api] fieldset:enabled [role=switch]');
+      check(await page.eval(() => !document.querySelector('form[data-access-preview]')), 'A form on the instance page previews access in shadow');
+      await page.click('form[data-api] fieldset:enabled [role=switch]');
+      check(await plain(), 'The turn-off confirmation shows an access effect in shadow');
+      check(await previews() === 0, 'Turning the instance off requested a preview in shadow');
+      await confirmSaved();
+      for (let i = 0; i < 50 && !(await settled(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false))); i++) await page.wait(100);
+      check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The instance was not turned off in shadow');
+    `)
+  } finally { browser(`${helpers} await post('/test/access-model', { model: 'trial' }); await post('/test/instance', { tool: 'hybrid-axi', name: 'production' });`) }
+})
+
+// Proposal line 127: while the trial is paused every access screen shows what is enforced, with what the role gives beside it.
+test('while the trial is paused, the confirmation says its effect is what the role gives and that the old model decides', () => {
+  try {
+    browser(`${helpers}
+      await start();
+      await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
+      await post('/test/access-model', { model: 'trial-paused' });
+      await page.open(base + '/admin/users/synthetic-noor');
+      await page.wait('form[data-access-preview] fieldset:enabled');
+      await press('Disable…');
+      const shown = await previewed();
+      check(shown.startsWith('This is what the role gives. While the trial is paused, the old model decides from its copy.'), 'The paused confirmation is not labelled: ' + shown);
+      check(shown.includes('lose access to Hybrid Analysis production'), 'The paused confirmation does not show the effect: ' + shown);
+      await page.eval(() => document.querySelector('#confirmation [data-confirm-cancel]').click());
+    `)
+  } finally { browser(`${helpers} await post('/test/access-model', { model: 'trial' });`) }
+})
+
+test('cancelling the confirmation while its preview is still loading releases the form at once, and the late answer shows nothing', () => {
+  browser(`${helpers}
+    await start();
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
+    await page.open(base + '/admin/users/synthetic-noor');
+    await page.wait('form[data-access-preview] fieldset:enabled');
+    // The preview answers only when the journey releases it, as a slow server would, and like fetch it gives up when its signal aborts.
+    await page.eval(() => {
+      const real = window.fetch; window.lateAnswers = [];
+      window.fetch = (url, init) => !String(url).includes('/preview/') ? real(url, init) : new Promise((resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+        window.lateAnswers.push(() => resolve(new Response(JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'Late preview failure.', next: 'Try again.' } }), { status: 500, headers: { 'content-type': 'application/json' } })));
+      });
+    });
+    await press('Disable…');
+    await page.wait('#confirmation[open] [data-access-checking]');
+    await page.eval(() => document.querySelector('#confirmation [data-confirm-cancel]').click());
+    for (let i = 0; i < 20 && await page.eval(() => !!document.querySelector('form[data-submit-pending]')); i++) await page.wait(50);
+    check(await page.eval(() => !document.querySelector('form[data-submit-pending]')), 'The form stays pending after the confirmation was cancelled');
+    check(await page.eval(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Disable…' && !b.disabled)), 'Disable stays disabled after the confirmation was cancelled');
+    await page.eval(() => window.lateAnswers.forEach(answer => answer()));
+    await page.wait(500);
+    check(await page.eval(() => !document.body.innerText.includes('Late preview failure')), 'The cancelled preview reported its late failure');
+    check(await page.eval(() => !document.getElementById('confirmation').open && !document.getElementById('reauth-dialog')?.open), 'A dialog opened for the cancelled preview');
+  `)
+})
+
+// Proposal line 825: adding a sudo account to a host shows a preview naming the people who gain sudo.
+test('saving a sudo account on a host whose role gives sudo names the people who gain it in the confirmation, and confirming saves it', () => {
+  browser(`${helpers}
+    await start();
+    await post('/test/ssh-sudo-binding-removed', {});
+    await post('/test/role-access', { roleId: 'night-shift', tools: {}, sshHosts: { 'bastion-01': { sudo: true } } });
+    await page.open(base + '/admin/ssh');
+    const form = 'form[action="/v1/admin/ssh/binding"]:has(input[name=host][value="bastion-01"])';
+    await page.wait(form + '[data-access-preview] fieldset:enabled');
+    await page.eval('Promise.resolve().then(() => (' + (form => {
+      const f = document.querySelector(form);
+      f.querySelector('input[name=sudo]').click();
+      f.elements.username.value = 'synthetic-root';
+      f.elements.credential.value = 'ssh-sudo-key';
+      [...f.querySelectorAll('button[type=submit]')].find(b => b.textContent.trim() === 'Save account binding').click();
+    }) + ')(' + q(form) + '))');
+    const shown = await previewed();
+    for (const text of ['1 person affected', 'gain sudo on SSH bastion-01', 'Noor Haddad noor.haddad'])
+      check(shown.includes(text), 'The sudo account confirmation does not say ' + text + ': ' + shown);
+    await confirm();
+    let bindings = [];
+    for (let i = 0; i < 50 && !bindings.some(b => b.sudo); i++) { await page.wait(100); bindings = await page.eval(() => fetch('/v1/admin/ssh/hosts').then(r => r.json()).then(h => h.bindings)); }
+    check(bindings.some(b => b.host === 'bastion-01' && b.sudo && b.username === 'synthetic-root'), 'The sudo account was not saved: ' + JSON.stringify(bindings));
+  `)
+})

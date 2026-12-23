@@ -47,7 +47,7 @@ export interface EffectTarget { tool: string, targetName: string, before: Answer
 export interface LaterEffect { tool: string, before: Level, after: Level }
 export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
-export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], fingerprint: string }
+export interface AccessEffectShape { accessModel: 'shadow' | 'trial' | 'trial-paused' | 'final', peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
 const deciderWords: Record<string, string> = {
@@ -105,6 +105,7 @@ export const laterInstanceLines = (later: readonly RoleLaterEffect[], toolNames:
 
 export const peopleAffectedText = (n: number) => n === 1 ? '1 person affected' : `${n} people affected`
 export const nobodyAffectedText = 'Nobody’s access changes now.'
+export const pausedEffectText = 'This is what the role gives. While the trial is paused, the old model decides from its copy.'
 const lineHtml = (l: EffectLine) => `<li class="effect-${l.kind}">${l.kind === 'note' ? '' : `<strong>${l.kind}</strong> `}${esc(l.kind === 'note' ? l.text : l.text.replace(/^(gain|lose) /, ''))}</li>`
 export const effectLinesHtml = (lines: readonly EffectLine[]) => `<ul class="effect-lines">${lines.length ? lines.map(lineHtml).join('') : '<li class="effect-note">No tool access changes</li>'}</ul>`
 
@@ -113,9 +114,21 @@ export function effectSectionHtml(effect: Pick<AccessEffectShape, 'peopleAffecte
   return `<section class="stack gap-2"><h3>${peopleAffectedText(effect.peopleAffected)}</h3>${effect.groups.length ? effect.groups.map((g, i) => `<div class="effect-group stack gap-1">${effectLinesHtml(lines[i]!)}<details${g.count <= 10 ? ' open' : ''}><summary>${g.count === 1 ? '1 person' : `${g.count} people`}</summary><ul class="effect-people">${g.people.map(p => `<li>${esc(p.displayName)} <span class="supporting">${esc(p.username)}</span></li>`).join('')}</ul></details></div>`).join('') : `<p class="supporting">${nobodyAffectedText}</p>`}</section>`
 }
 
+// The confirmation names no roles, so groups the server keeps apart by role read as one when their lines are the same.
+function mergedGroups(groups: readonly EffectGroup[], toolNames: Record<string, string>): { groups: EffectGroup[], lines: EffectLine[][] } {
+  const merged = new Map<string, { group: EffectGroup, lines: EffectLine[] }>()
+  for (const g of groups) {
+    const lines = [...roleLine(g.role), ...effectLines(g, toolNames)], key = JSON.stringify(lines), seen = merged.get(key)
+    if (seen) seen.group = { ...seen.group, count: seen.group.count + g.count, people: [...seen.group.people, ...g.people].sort((a, b) => a.displayName.localeCompare(b.displayName)) }
+    else merged.set(key, { group: g, lines })
+  }
+  return { groups: [...merged.values()].map(m => m.group), lines: [...merged.values()].map(m => m.lines) }
+}
+
 /** What an access change does, as the shared confirmation shows it: the people affected and what changes for them, then the levels for instances added later. */
 export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
-  const later = laterInstanceLines(effect.laterInstances, toolNames)
-  return (effect.groups.length ? effectSectionHtml(effect, effect.groups.map(g => [...roleLine(g.role), ...effectLines(g, toolNames)])) : `<p class="supporting">${nobodyAffectedText}</p>`)
+  const later = laterInstanceLines(effect.laterInstances, toolNames), { groups, lines } = mergedGroups(effect.groups, toolNames)
+  return (effect.accessModel === 'trial-paused' ? `<p class="supporting" data-access-paused="">${pausedEffectText}</p>` : '')
+    + (groups.length ? effectSectionHtml({ peopleAffected: effect.peopleAffected, groups }, lines) : `<p class="supporting">${nobodyAffectedText}</p>`)
     + (later.length ? `<section class="stack gap-2"><h3>Instances added later</h3>${effectLinesHtml(later)}</section>` : '')
 }

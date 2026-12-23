@@ -70,9 +70,8 @@ export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
         ${p.preview ? html`<p class="supporting">It applies on their next call, including calls with existing sessions and tokens.</p>` : ''}
       </section>
     </div>
-    ${actionForm({ action: p.save.action, method: 'PUT', csrf: p.save.csrf, previewedOnPage: true, className: 'sheet-actions', successMessage: 'Role changed.', successUrl: p.closeHref,
+    ${actionForm({ action: p.save.action, method: 'PUT', csrf: p.save.csrf, previewedOnPage: true, staleUrl: `${p.pageHref}?sheet=change-role&role=${encodeURIComponent(p.chosen ?? 'none')}&stale=1`, className: 'sheet-actions', successMessage: 'Role changed.', successUrl: p.closeHref,
       confirmation: { title: p.ready?.title ?? 'Change role?', action: 'Change role', consequence: p.ready?.consequence ?? '' },
-      attributes: p.ready ? { 'data-stale-url': `${p.pageHref}?sheet=change-role&role=${encodeURIComponent(p.chosen ?? 'none')}&stale=1` } : undefined,
       children: html`${revisionInput(p.save.revision)}${p.ready ? html`${hid('roleId', JSON.stringify(p.ready.roleId), 'json')}${hid('accessFingerprint', p.ready.fingerprint)}` : ''}
         <div class="sheet-foot">${formMessage()}${sheetCancel(p.closeHref)}${btn({ type: 'submit', label: p.ready ? `Save role: ${p.ready.roleName}` : 'Save role', variant: 'primary', disabled: !p.ready, attrs: { 'data-preview-save': p.ready ? '' : undefined } })}</div>` })}`,
   })

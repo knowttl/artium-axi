@@ -115,10 +115,13 @@ if (accessE2e) {
   const hash = db.prepare("SELECT password_hash FROM users WHERE id = 'synthetic-development-user'").get().password_hash
   for (const name of ['production', 'lab', 'eu-prod']) store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, 'synthetic-development-user', 1000)
   store.createInstance('tenable-axi', { name: 'scanner', description: '' }, { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }, 'synthetic-development-user', 1000)
-  db.exec(`UPDATE credentials SET read_only = 0; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'tenable-axi');
+  db.exec(`UPDATE credentials SET read_only = 0; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'tenable-axi', 'ssh-axi');
     UPDATE tools SET native_settings = '{"writes":{"allowWrites":true,"operations":["submitUrl"]}}' WHERE name = 'hybrid-axi';
     UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["POST api/v1/t1/tags"]}' WHERE name = 'tenable-axi';
-    INSERT INTO roles (id, name) VALUES ('soc-analyst', 'SOC Analyst'), ('night-shift', 'Night Shift')`)
+    INSERT INTO roles (id, name) VALUES ('soc-analyst', 'SOC Analyst'), ('night-shift', 'Night Shift');
+    INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0), ('ssh-sudo-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
+    INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('bastion-01', '192.0.2.10', 22, '[]', '[]', 1, 0);
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic', 'ssh-key', 0)`)
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-noor', 'noor.haddad', 'Noor Haddad', ?, 0)").run(hash)
   setPersonRole(db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
   db.exec("UPDATE access_settings SET access_model = 'trial'")
@@ -183,7 +186,7 @@ if (roleEditor || accessE2e || roleEditorScale) server.post('/test/role-access',
   replaceRoleAccess(db, roleId, { tools: Object.fromEntries(Object.entries(tools).map(([tool, t]) => [tool, { laterLevel: 'none', rawApi: false, ...t, instances: byName(tool, t.instances ?? {}) }])), sshHosts }, null, Date.now())
   return { ok: true }
 })
-if (roleEditor) server.post('/test/access-model', async request => { db.prepare('UPDATE access_settings SET access_model = ?').run(request.body.model); return { ok: true } })
+if (roleEditor || accessE2e) server.post('/test/access-model', async request => { db.prepare('UPDATE access_settings SET access_model = ?').run(request.body.model); return { ok: true } })
 // Each access journey sets the locks, switches and call count it starts from.
 if (accessE2e) {
   server.post('/test/instance', async request => {
@@ -191,6 +194,7 @@ if (accessE2e) {
     db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE tool = ? AND name = ?').run(Number(locked), Number(enabled), tool, name)
     return { ok: true }
   })
+  server.post('/test/ssh-sudo-binding-removed', async () => { db.prepare('DELETE FROM ssh_bindings WHERE sudo = 1').run(); return { ok: true } })
   server.post('/test/person', async request => { db.prepare('UPDATE users SET disabled = ? WHERE id = ?').run(Number(request.body.disabled), request.body.userId); return { ok: true } })
   server.post('/test/tool', async request => { db.prepare('UPDATE tools SET enabled = ? WHERE name = ?').run(Number(request.body.enabled), request.body.tool); return { ok: true } })
   server.get('/test/runs', async () => ({ runs: db.prepare("SELECT id, user_id AS user, tool, instance, request_id AS request FROM audit WHERE event = 'run-start' ORDER BY id").all() }))
