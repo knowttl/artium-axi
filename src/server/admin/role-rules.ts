@@ -5,10 +5,11 @@ import type { BrowserShell } from '../shell.js'
 import { adminRoleRuleRoutes, adminRoleRuleSchema, adminUserParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit } from '../audit/audit.js'
-import { accessModel } from '../store/role-access.js'
+import { accessModel, clearPersonRoles } from '../store/role-access.js'
 import { accessRouteContext, onAccessChange } from './access-changes.js'
 import { parseBody, registerAdminReaders, requireExpectedRevision, stmt } from './forms.js'
 
+const ruleSetsRoles = () => new ArtiumError('INVALID_INPUT', 'This rule set the role of some people in the new access model.', 'Keep the rule and its role until the new access model starts.')
 const RULE_COLS = 'id, provider_id AS providerId, claim, value, role_id AS roleId, revision, updated_at AS updatedAt, updated_by AS updatedBy'
 
 export function registerRoleRuleAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authorize: (request: FastifyRequest) => string): void {
@@ -29,7 +30,10 @@ export function registerRoleRuleAdmin(shell: BrowserShell, db: Database.Database
       if (cur && 'expectedRevision' in input) requireExpectedRevision(cur.revision, input.expectedRevision)
       // A changed or deleted rule removes the role it gave at once. The person gets a role again only at their next sign-in (proposal section 7.5).
       if (cur && (!('providerId' in input) || input.providerId !== cur.providerId || input.roleId !== cur.roleId || input.claim !== cur.claim || input.value !== cur.value)) {
-        stmt(db, 'DELETE FROM user_roles WHERE origin = ?').run(id); if (accessModel(db) !== 'shadow') stmt(db, 'UPDATE users SET role_id = NULL, role_rule_id = NULL WHERE role_rule_id = ?').run(id)
+        stmt(db, 'DELETE FROM user_roles WHERE origin = ?').run(id)
+        if (accessModel(db) !== 'shadow') clearPersonRoles(db, { ruleId: id }, actor, now)
+        // In shadow the role model is only prepared, so a rule that already set someone's role there keeps its role until the model starts.
+        else if ((!('providerId' in input) || input.roleId !== cur.roleId) && stmt(db, 'SELECT 1 FROM users WHERE role_rule_id = ? LIMIT 1').get(id)) throw ruleSetsRoles()
       }
       if (!('providerId' in input)) { stmt(db, 'DELETE FROM role_rules WHERE id = ?').run(id); return { id, deleted: true as const } }
       if (provider(input.providerId).kind === 'entra' && input.claim !== 'roles') throw new ArtiumError('INVALID_INPUT')

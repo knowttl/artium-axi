@@ -36,7 +36,7 @@ export interface AccessEffectGroup {
 export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string; roleName: string }
 /**
  * What a change does to access. `laterInstances` is the per-role "instances added later" level that changed.
- * The fingerprint covers everything except people's and roles' display names, and names a target by tool and name, because an instance a preview creates gets a new id in the save.
+ * The fingerprint covers everything except people's and roles' display names. It names a target by tool and name, and a person the change creates by username, because each gets a new id in the save.
  */
 export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; fingerprint: string }
 
@@ -85,11 +85,11 @@ function personEffect(before: PersonState, after: PersonState): Omit<AccessEffec
   })
   return targets.length || later.length || before.role !== after.role ? { role: { before: before.role, after: after.role }, targets, later } : undefined
 }
-function fingerprintOf(kind: AccessChangeKind, model: AccessModel, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[]): string {
-  const fields = { kind, model, groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => p.id), targets: targets.map(({ targetId: _id, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
+function fingerprintOf(kind: AccessChangeKind, model: AccessModel, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[], created: ReadonlySet<string>): string {
+  const fields = { kind, model, groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => created.has(p.id) ? { created: p.username } : p.id), targets: targets.map(({ targetId: _id, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
   return createHash('sha256').update(canonical(fields)).digest('base64url')
 }
-function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessModel, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>): AccessEffect {
+function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessModel, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>, created: ReadonlySet<string>): AccessEffect {
   const byEffect = new Map<string, { effect: Omit<AccessEffectGroup, 'count' | 'people'>; ids: string[] }>()
   for (const [id, effect] of people) { const key = canonical(effect), group = byEffect.get(key); if (group) group.ids.push(id); else byEffect.set(key, { effect, ids: [id] }) }
   const names = new Map((stmt(db, 'SELECT id, username, display_name AS displayName FROM users WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...people.keys()])) as { id: string; username: string; displayName: string }[]).map(u => [u.id, u]))
@@ -98,39 +98,52 @@ function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessMo
     const b = laterBefore.get(key), a = laterAfter.get(key), { role_id: roleId, name: roleName, tool } = (a ?? b)!, before = b?.later_level ?? 'none', after = a?.later_level ?? 'none'
     return before === after ? [] : [{ roleId, roleName, tool, before, after }]
   })
-  return { kind, accessModel: model, peopleAffected: people.size, groups, laterInstances, fingerprint: fingerprintOf(kind, model, groups, laterInstances) }
+  return { kind, accessModel: model, peopleAffected: people.size, groups, laterInstances, fingerprint: fingerprintOf(kind, model, groups, laterInstances, created) }
 }
 
+/** Whether a save without a fingerprint is allowed outside `shadow`: never, or only when it changes nothing effectiveAccess reads. */
+export type FingerprintRule = 'always' | 'when-access-reads-change'
+// The tool and instance rows effectiveAccess reads besides the role model and people, which every effect already covers.
+const accessInputs = (db: Database.Database) => canonical([
+  stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all(),
+  stmt(db, 'SELECT id, enabled, read_only FROM credentials ORDER BY id').all(), stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all(),
+])
+interface Measured<T> { value: T; effect: AccessEffect; needsFingerprint: boolean }
 /** Runs the write and works out its effect from effectiveAccess before and after, in the caller's transaction. */
-function measure<T>(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, write: () => T): { value: T; effect: AccessEffect } {
+function measure<T>(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, rule: FingerprintRule, write: () => T): Measured<T> {
   const model = accessModel(db), tools = change.tools && new Set(change.tools), beforeIds = resolvePeople(db, change.people)
-  const before = new Map(beforeIds.map(id => [id, personState(db, id, tools, environment)])), laterBefore = roleLaterLevels(db)
+  const existed = new Set(userIds(db, 'SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(beforeIds)))
+  const before = new Map(beforeIds.map(id => [id, personState(db, id, tools, environment)])), laterBefore = roleLaterLevels(db), inputsBefore = rule === 'always' ? '' : accessInputs(db)
   const value = write()
-  const effects = new Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>()
-  for (const id of new Set([...beforeIds, ...resolvePeople(db, change.people)])) { const e = personEffect(before.get(id) ?? noPerson, personState(db, id, tools, environment)); if (e) effects.set(id, e) }
-  return { value, effect: effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db)) }
+  const effects = new Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>(), afterIds = new Set([...beforeIds, ...resolvePeople(db, change.people)])
+  for (const id of afterIds) { const e = personEffect(before.get(id) ?? noPerson, personState(db, id, tools, environment)); if (e) effects.set(id, e) }
+  const effect = effectOf(db, change.kind, model, effects, laterBefore, roleLaterLevels(db), new Set([...afterIds].filter(id => !existed.has(id))))
+  return { value, effect, needsFingerprint: model !== 'shadow' && (rule === 'always' || effect.peopleAffected > 0 || effect.laterInstances.length > 0 || inputsBefore !== accessInputs(db)) }
 }
 
 const rollback = Symbol('preview rollback')
 /** `preview(change)`: saves nothing. The write runs in a transaction that is always rolled back. */
 export function previewAccessChange(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, write: () => unknown): AccessEffect {
-  let effect: AccessEffect | undefined
-  try { db.transaction(() => { effect = measure(db, change, environment, write).effect; throw rollback }).immediate() } catch (e) { if (e !== rollback) throw adminChangeError(e) }
-  return effect!
+  return measureRolledBack(db, change, environment, 'always', write).effect
+}
+function measureRolledBack(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, rule: FingerprintRule, write: () => unknown): Measured<unknown> {
+  let measured: Measured<unknown> | undefined
+  try { db.transaction(() => { measured = measure(db, change, environment, rule, write); throw rollback }).immediate() } catch (e) { if (e !== rollback) throw adminChangeError(e) }
+  return measured!
 }
 
 /**
  * `apply(change, fingerprint)`: runs inside the save transaction, recomputes the effect and refuses unless it is the one previewed.
- * The fingerprint may be left out only while the access model is `shadow`, so the current screens keep working there.
+ * The fingerprint may be left out while the access model is `shadow`, so the current screens keep working there, and under `when-access-reads-change` when the save changes nothing effectiveAccess reads.
  */
-export function applyAccessChange<T>(db: Database.Database, change: AccessChange, fingerprint: string | undefined, environment: NodeJS.ProcessEnv, write: () => T): T {
+export function applyAccessChange<T>(db: Database.Database, change: AccessChange, fingerprint: string | undefined, environment: NodeJS.ProcessEnv, write: () => T, rule: FingerprintRule = 'always'): T {
   if (!db.inTransaction) throw new ArtiumError('INTERNAL_ERROR', 'An access change must run inside its save transaction.')
-  const { value, effect } = measure(db, change, environment, write)
-  requirePreviewed(effect, fingerprint); afterAccessChange(db, change, effect)
-  return value
+  const measured = measure(db, change, environment, rule, write)
+  requirePreviewed(measured, fingerprint); afterAccessChange(db, change, measured.effect)
+  return measured.value
 }
-function requirePreviewed(effect: AccessEffect, fingerprint: string | undefined): void {
-  if (fingerprint === undefined && effect.accessModel !== 'shadow') throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
+function requirePreviewed({ effect, needsFingerprint }: Measured<unknown>, fingerprint: string | undefined): void {
+  if (fingerprint === undefined && needsFingerprint) throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
   if (fingerprint !== undefined && fingerprint !== effect.fingerprint) { const stale = new ArtiumError('ACCESS_PREVIEW_STALE'); stale.accessEffect = effect; throw stale }
 }
 
@@ -160,18 +173,18 @@ function takeFingerprint(req: FastifyRequest): string | undefined {
 
 /**
  * Registers an access-changing admin route and its preview twin, `POST <path>/preview/<method>`, which takes the same input and answers with the effect.
- * Outside `shadow` the route refuses a request without `accessFingerprint` before the handler runs, and the save refuses a fingerprint that no longer matches.
+ * Outside `shadow` the save refuses a fingerprint that no longer matches. Under the `always` rule a request without `accessFingerprint` is refused before the handler runs.
  */
-export function onAccessChange<R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string }>(ctx: AccessRouteContext, route: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>): void {
+export function onAccessChange<R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string }>(ctx: AccessRouteContext, route: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>, rule: FingerprintRule = 'always'): void {
   const { app, db, audit, authorize, environment } = ctx
   app.route({ method: route.method, url: route.path, handler: async (req, reply) => {
     authorize(req); const fingerprint = takeFingerprint(req)
-    if (fingerprint === undefined && accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
+    if (fingerprint === undefined && rule === 'always' && accessModel(db) !== 'shadow') throw new ArtiumError('ACCESS_PREVIEW_REQUIRED')
     return handler(req, reply, {
       previewing: false,
-      change: (reach, events, write) => audit.change(events, () => applyAccessChange(db, { kind, ...reach }, fingerprint, environment, write)).value,
-      adminChange: (reach, action, targetId, write, extra) => auditAdminChange(audit, authorize, req, action, targetId, (actor, now) => applyAccessChange(db, { kind, ...reach }, fingerprint, environment, () => write(actor, now)), extra),
-      deferred: (reach, write) => { requirePreviewed(previewAccessChange(db, { kind, ...reach }, environment, () => { authorize(req); return write() }), fingerprint); return fingerprint },
+      change: (reach, events, write) => audit.change(events, () => applyAccessChange(db, { kind, ...reach }, fingerprint, environment, write, rule)).value,
+      adminChange: (reach, action, targetId, write, extra) => auditAdminChange(audit, authorize, req, action, targetId, (actor, now) => applyAccessChange(db, { kind, ...reach }, fingerprint, environment, () => write(actor, now), rule), extra),
+      deferred: (reach, write) => { requirePreviewed(measureRolledBack(db, { kind, ...reach }, environment, rule, () => { authorize(req); return write() }), fingerprint); return fingerprint },
     })
   } })
   app.route({ method: 'POST', url: previewPath(route), handler: async (req, reply) => {

@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { adminRoleAccessRoutes, adminUserParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { diffSettings, type SettingChange } from '../audit/settings-diff.js'
-import { accessModel, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole } from '../store/role-access.js'
+import { accessModel, clearPersonRoles, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole } from '../store/role-access.js'
 import { onAccessChange, requireRoleAccessModel, roleTargets, type AccessRouteContext } from './access-changes.js'
 import { parseBody, requireExpectedRevision, stmt } from './forms.js'
 
@@ -16,14 +16,13 @@ const ssoSet = () => new ArtiumError('INVALID_INPUT', 'An SSO rule sets this per
  * Archived people lose the role, and claimed or revoked invitations keep its name as text. The old model's rows for the role are removed with it, so its copy never holds more.
  * The role's name and the archived people who lost it are added to `changes` for the audit record.
  */
-export function deleteRoleInRoleModel(db: Database.Database, id: string, expectedRevision: number, changes: SettingChange[]): { id: string; deleted: true } {
+export function deleteRoleInRoleModel(db: Database.Database, id: string, expectedRevision: number, changes: SettingChange[], actor: string, now: number): { id: string; deleted: true } {
   const role = readRole(db, id); requireExpectedRevision(role.revision, expectedRevision)
   if (stmt(db, 'SELECT 1 FROM users WHERE role_id = ? AND archived_at IS NULL LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role still has people.', 'Move its people to another role before deleting it.')
   if (stmt(db, 'SELECT 1 FROM role_rules WHERE role_id = ? LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role is used by an SSO rule.', 'Remove or retarget its rules in Sign-in settings before deleting the role.')
   if (stmt(db, 'SELECT 1 FROM invitations WHERE role_id = ? AND claimed_at IS NULL AND revoked_at IS NULL LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'An invitation that can still be claimed or resent gives this role.', 'Revoke the invitation before deleting the role.')
-  const archived = (stmt(db, 'SELECT id FROM users WHERE role_id = ? ORDER BY id').all(id) as { id: string }[]).map(r => r.id)
+  const archived = clearPersonRoles(db, { roleId: id }, actor, now)
   changes.push({ path: ['name'], before: role.name, after: null }, ...(archived.length ? [{ path: ['archivedPeople'], added: [], removed: archived }] : []))
-  stmt(db, 'UPDATE users SET role_id = NULL, role_rule_id = NULL WHERE role_id = ?').run(id)
   stmt(db, 'UPDATE invitations SET role_names = COALESCE(role_names, json_array(?)), role_id = NULL WHERE role_id = ?').run(role.name, id)
   for (const table of ['role_tool_instances', 'role_tools', 'user_roles', 'invitation_roles']) stmt(db, `DELETE FROM ${table} WHERE role_id = ?`).run(id)
   stmt(db, 'DELETE FROM roles WHERE id = ?').run(id)
@@ -58,14 +57,16 @@ export function registerRoleAccessAdmin(ctx: AccessRouteContext): void {
   })
 
   onAccessChange(ctx, adminRoleAccessRoutes.members, 'role-members', async (req, _reply, save) => {
-    authorize(req); requireRoleAccessModel(db); const id = idOf(req.params), input = parseBody(adminRoleAccessRoutes.members.input, req.body)
+    authorize(req); requireRoleAccessModel(db); const id = idOf(req.params), input = parseBody(adminRoleAccessRoutes.members.input, req.body), added: string[] = []
+    // Membership is a change to each person, so the role's revision stays and only the people's revisions move.
     return save.adminChange({ people: { ids: [...input.add, ...input.remove] } }, adminRoleAccessRoutes.members.auditEvent, id, (actor, now) => {
       const role = readRole(db, id); requireExpectedRevision(role.revision, input.expectedRevision)
       for (const userId of input.add) {
         const user = stmt(db, 'SELECT archived_at, role_id, role_rule_id FROM users WHERE id = ?').get(userId) as { archived_at: number | null; role_id: string | null; role_rule_id: string | null } | undefined
         if (!user) throw new ArtiumError('NOT_FOUND'); if (user.role_rule_id) throw ssoSet()
         if (user.archived_at !== null) throw new ArtiumError('INVALID_INPUT', 'Archived people cannot gain a role.', 'Add only people who are not archived.')
-        setPersonRole(db, userId, { roleId: id, ruleId: null }); bumpUser(db, userId, actor, now)
+        if (user.role_id === id) continue
+        setPersonRole(db, userId, { roleId: id, ruleId: null }); bumpUser(db, userId, actor, now); added.push(userId)
       }
       for (const userId of input.remove) {
         const current = readPersonRole(db, userId); if (current === undefined) throw new ArtiumError('NOT_FOUND')
@@ -73,10 +74,9 @@ export function registerRoleAccessAdmin(ctx: AccessRouteContext): void {
         if (current.ruleId) throw ssoSet()
         setPersonRole(db, userId, null); bumpUser(db, userId, actor, now)
       }
-      bumpRole(db, id, actor, now)
       const { memberCount } = stmt(db, 'SELECT COUNT(*) AS memberCount FROM users WHERE role_id = ? AND archived_at IS NULL').get(id) as { memberCount: number }
-      return adminRoleAccessRoutes.members.response.parse({ roleId: id, revision: role.revision + 1, memberCount })
-    }, { tool: null, settingsChanges: [{ path: ['members'], added: [...input.add], removed: [...input.remove] }] })
+      return adminRoleAccessRoutes.members.response.parse({ roleId: id, revision: role.revision, memberCount })
+    }, { tool: null, settingsChanges: [{ path: ['members'], added, removed: [...input.remove] }] })
   })
 
   app.route({ method: adminRoleAccessRoutes.history.method, url: adminRoleAccessRoutes.history.path, handler: async req => {

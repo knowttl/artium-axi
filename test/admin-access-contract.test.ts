@@ -121,15 +121,19 @@ function seedTargets() {
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses) VALUES ('host-1', 'host.example', 22, '[]', '[]');
     INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('cred-1', 'ssh-axi', 1, 'synthetic', zeroblob(12), zeroblob(1), zeroblob(16), 0);`)
 }
+// A credential save needs a fingerprint only when it creates the instance or changes what effectiveAccess reads, so these routes reach the handler without one.
+const credentialSaves = new Set(['PUT /v1/admin/tools/:tool/credential', 'PATCH /v1/admin/tools/:tool/credential', 'POST /v1/admin/tools/:tool/instances', 'PUT /v1/admin/tools/:tool/instances/:name/credential',
+  'PATCH /v1/admin/tools/:tool/instances/:name/credential', 'PUT /v1/admin/tools/awx-axi/origin', 'POST /v1/admin/tools/gh-axi/device'])
 const concrete = (path: string) => path.replace(':tool', 'falcon-axi').replace(':name', 'lab').replace(':id', path.includes('/roles/') ? 'ops' : path.includes('/role-rules/') ? 'rule-1' : path.includes('/invitations/') ? 'inv-1' : 'ana')
 const confirmNames: Record<string, string> = { '/v1/admin/users/:id/archive': 'ana', '/v1/admin/roles/:id': 'Ops', '/v1/admin/sso/role-rules/:id': 'ops-group', '/v1/admin/tools/:tool/instances/:name': 'lab', '/v1/admin/ssh/host-delete': 'host-1', '/v1/admin/ssh/credential-delete': 'cred-1' }
 
-test('every route in the contract has a preview twin, and refuses a save without a fingerprint in every state after shadow', async () => {
+test('every route in the contract has a preview twin, and every route but the credential saves refuses a save without a fingerprint in every state after shadow', async () => {
   const twins = routes.filter(r => /^POST \/v1\/admin\/.*\/preview\/(post|put|patch|delete)$/.test(r)).sort()
   expect(twins).toEqual(contractRoutes.map(([m, p]) => `POST ${p}/preview/${m.toLowerCase()}`).sort())
   for (const model of ['trial', 'trial-paused', 'final'] as const) {
     reset(); seedTargets(); setModel(model); const before = db.prepare('SELECT COUNT(*) AS n FROM audit').get()
     for (const [method, path] of contractRoutes) {
+      if (credentialSaves.has(`${method} ${path}`)) continue
       const r = await call(method, concrete(path), path.endsWith('-delete') ? { id: confirmNames[path], expectedRevision: 1 } : {}, { 'x-artium-confirm-name': confirmNames[path] ?? '' })
       expect(failure(r), `${model} ${method} ${path}`).toEqual([428, 'ACCESS_PREVIEW_REQUIRED'])
     }
@@ -178,6 +182,7 @@ test('role members are added and removed in one save, and people whose role an S
   const { effect, body } = await save('PUT', '/v1/admin/roles/ops/members', { add: ['ben'], remove: ['ana'], expectedRevision: revision('roles', 'ops') })
   expect(effect.groups.map(g => [g.people.map(p => p.id), g.role]).sort()).toEqual([[['ana'], { before: 'ops', after: null }], [['ben'], { before: 'other', after: 'ops' }]])
   expect([body.memberCount, readPersonRole(db, 'ana'), readPersonRole(db, 'ben')]).toEqual([1, null, { roleId: 'ops', ruleId: null }])
+  expect([body.revision, revision('roles', 'ops')]).toEqual([1, 1])
   db.exec(`INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example');
     INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('rule-1', 'idp', 'groups', 'other-group', 'other'); UPDATE users SET role_id = 'other', role_rule_id = 'rule-1' WHERE id = 'ana'`)
   expect(failure(await call('POST', '/v1/admin/roles/ops/members/preview/put', { add: ['ana'], remove: [], expectedRevision: revision('roles', 'ops') }))).toEqual([400, 'INVALID_INPUT'])
@@ -272,4 +277,82 @@ test('outside shadow a role is deleted once no active person, SSO rule or open i
   expect([db.prepare("SELECT 1 FROM roles WHERE id = 'ops'").get(), readPersonRole(db, 'ana'), db.prepare("SELECT role_id, role_names FROM invitations WHERE id = 'inv-1'").get()]).toEqual([undefined, null, { role_id: null, role_names: '["Ops"]' }])
   const record = db.prepare("SELECT arguments FROM audit WHERE action = 'delete-role'").get() as { arguments: string }
   expect(JSON.parse(record.arguments)).toEqual({ settings: [{ path: ['name'], before: 'Ops', after: null }, { path: ['archivedPeople'], added: [], removed: ['ana'] }] })
+})
+
+const createBody = (username: string, roleIds: string[]) => ({ username, displayName: username, temporaryPassword: 'CANARY-temporary-password-1', administrator: false, roleIds })
+const userNamed = (username: string) => db.prepare('SELECT id, role_id AS roleId FROM users WHERE username = ?').get(username) as { id: string, roleId: string | null } | undefined
+
+test('a person created with a role is saved with the fingerprint its preview returned', async () => {
+  setModel('trial'); const lab = instance('lab'); role('ops', 'Ops', falconAccess({ [lab]: 'read' }))
+  const { effect, body } = await save('POST', '/v1/admin/users', createBody('carla', ['ops']))
+  expect(effect.groups).toMatchObject([{ count: 1, people: [{ username: 'carla' }], role: { before: null, after: 'ops' }, targets: [{ targetId: lab, before: null, after: { level: 'read', decidedBy: 'role' } }] }])
+  expect(userNamed('carla')).toEqual({ id: body.id, roleId: 'ops' })
+})
+
+test('a person create is refused and saves nothing when the role\'s access changed after the preview', async () => {
+  setModel('trial'); const lab = instance('lab'); role('ops', 'Ops', falconAccess({ [lab]: 'read' }))
+  const seen = await preview('POST', '/v1/admin/users', createBody('carla', ['ops']))
+  replaceRoleAccess(db, 'ops', falconAccess({ [lab]: 'write' }), null, 0)
+  const refused = await call('POST', '/v1/admin/users', { ...createBody('carla', ['ops']), accessFingerprint: seen.fingerprint })
+  expect(failure(refused)).toEqual([409, 'ACCESS_PREVIEW_STALE'])
+  expect([userNamed('carla'), auditCount('create-user')]).toEqual([undefined, 0])
+})
+
+test('enabling a disabled person, adding a sudo SSH binding and turning a tool off save with their previewed fingerprint', async () => {
+  setModel('trial'); seedTargets(); const lab = store.findInstance('falcon-axi', 'lab')!.id
+  replaceRoleAccess(db, 'ops', { ...falconAccess({ [lab]: 'read' }), sshHosts: { 'host-1': { sudo: true } } }, null, 0)
+  db.exec("UPDATE users SET disabled = 1 WHERE id = 'ana'; UPDATE tools SET enabled = 1 WHERE name = 'ssh-axi'; UPDATE ssh_hosts SET enabled = 1, read_only = 0")
+  const enabled = await save('PATCH', '/v1/admin/users/ana', { enabled: true, expectedRevision: revision('users', 'ana') })
+  expect(enabled.effect.groups).toMatchObject([{ people: [{ id: 'ana' }], targets: [{ targetName: 'lab', before: { decidedBy: 'person-disabled' }, after: { decidedBy: 'role' } }, { targetName: 'host-1' }] }])
+  expect(db.prepare("SELECT disabled FROM users WHERE id = 'ana'").get()).toEqual({ disabled: 0 })
+
+  db.exec(`INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('cred-2', 'ssh-axi', 1, 'synthetic', zeroblob(12), zeroblob(1), zeroblob(16), 0);
+    INSERT INTO ssh_bindings (host_id, sudo, username, credential_id) VALUES ('host-1', 0, 'ops-account', 'cred-2')`)
+  const hostRevision = (db.prepare("SELECT revision FROM ssh_hosts WHERE id = 'host-1'").get() as { revision: number }).revision
+  const sudo = await save('POST', '/v1/admin/ssh/binding', { host: 'host-1', sudo: true, username: 'root-account', credential: 'cred-1', expectedRevision: hostRevision, confirm: true })
+  expect(sudo.effect.groups).toMatchObject([{ people: [{ id: 'ana' }], targets: [{ tool: 'ssh-axi', targetId: 'host-1' }] }])
+  expect(db.prepare("SELECT sudo, username FROM ssh_bindings WHERE host_id = 'host-1' ORDER BY sudo").all()).toEqual([{ sudo: 0, username: 'ops-account' }, { sudo: 1, username: 'root-account' }])
+
+  const off = await save('PATCH', '/v1/admin/tools/falcon-axi', { enabled: false, expectedRevision: toolRevision('falcon-axi') })
+  expect(off.effect.groups).toMatchObject([{ people: [{ id: 'ana' }], targets: [{ targetId: lab, before: { level: 'read' }, after: { level: 'none' } }] }])
+  expect(db.prepare("SELECT enabled FROM tools WHERE name = 'falcon-axi'").get()).toEqual({ enabled: 0 })
+})
+
+test('role members already on the role are not recorded as added', async () => {
+  setModel('trial'); role('ops', 'Ops'); person('ana', 'ops'); person('ben', null)
+  await save('PUT', '/v1/admin/roles/ops/members', { add: ['ana', 'ben'], remove: [], expectedRevision: revision('roles', 'ops') })
+  const record = db.prepare("SELECT arguments FROM audit WHERE action = 'replace-role-members'").get() as { arguments: string }
+  expect(JSON.parse(record.arguments)).toEqual({ settings: [{ path: ['members'], added: ['ben'], removed: [] }] })
+  expect(revision('users', 'ana')).toBe(1)
+})
+
+const githubStart = (): [Method, string, Record<string, unknown>] => ['POST', '/v1/admin/tools/gh-axi/device', { origin: 'https://github.example', expectedRevision: 0, expectedToolRevision: toolRevision('gh-axi') }]
+test.each([...creationPaths.map(([name, request, tool]) => [name, request, tool] as const), ['GitHub device start', githubStart, 'gh-axi'] as const])('%s is refused without a fingerprint outside shadow because it creates the instance', async (_name, request, tool) => {
+  setModel('trial'); const [method, url, body] = request()
+  expect(failure(await call(method, url, body))).toEqual([428, 'ACCESS_PREVIEW_REQUIRED'])
+  expect(created(tool)).toBeUndefined()
+})
+
+test('a secret-only credential rotation outside shadow needs no fingerprint', async () => {
+  setModel('final'); const lab = instance('lab'); role('ops', 'Ops', falconAccess({ [lab]: 'write' })); person('ana', 'ops')
+  const current = store.findInstance('falcon-axi', 'lab')!
+  const r = await call('PATCH', '/v1/admin/tools/falcon-axi/instances/lab/credential', { value: { ...falconValue, clientSecret: 'CANARY-rotated-secret' }, expectedId: current.id, expectedRevision: current.revision, expectedToolRevision: toolRevision('falcon-axi') })
+  expect(r.statusCode, r.body).toBe(200)
+  expect(store.findInstance('falcon-axi', 'lab')!.revision).toBe(current.revision + 1)
+})
+
+const ruleBody = (roleId: string) => ({ providerId: 'idp', claim: 'groups', value: 'ops-group', roleId, expectedRevision: 1 })
+test('in shadow a rule that set someone\'s role in the role model cannot change its role or be deleted, and says why', async () => {
+  seedTargets(); role('other', 'Other'); db.exec("UPDATE users SET role_rule_id = 'rule-1' WHERE id = 'ana'")
+  const why = { code: 'INVALID_INPUT', message: 'This rule set the role of some people in the new access model.' }
+  expect((await call('PATCH', '/v1/admin/sso/role-rules/rule-1', ruleBody('other'))).json().error).toMatchObject(why)
+  expect((await call('DELETE', '/v1/admin/sso/role-rules/rule-1', { expectedRevision: 1 }, { 'x-artium-confirm-name': 'ops-group' })).json().error).toMatchObject(why)
+  expect([db.prepare("SELECT role_id FROM role_rules WHERE id = 'rule-1'").get(), readPersonRole(db, 'ana')]).toEqual([{ role_id: 'ops' }, { roleId: 'ops', ruleId: 'rule-1' }])
+})
+
+test('outside shadow a changed rule removes the role it set as a change to each person', async () => {
+  setModel('trial'); seedTargets(); role('other', 'Other'); db.exec("UPDATE users SET role_rule_id = 'rule-1' WHERE id = 'ana'"); const before = revision('users', 'ana')
+  const { effect } = await save('PATCH', '/v1/admin/sso/role-rules/rule-1', ruleBody('other'))
+  expect(effect.groups).toMatchObject([{ people: [{ id: 'ana' }], role: { before: 'ops', after: null } }])
+  expect(db.prepare("SELECT role_id, role_rule_id, revision, updated_by FROM users WHERE id = 'ana'").get()).toEqual({ role_id: null, role_rule_id: null, revision: before + 1, updated_by: admin })
 })

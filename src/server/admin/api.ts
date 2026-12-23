@@ -26,7 +26,7 @@ import { listUserSessions, revokeUserSession } from '../auth/user-sessions.js'
 import { auditAdminChange, groupBy, parseBody, registerAdminReaders, requireExpectedRevision, stmt } from './forms.js'
 import { accessRouteContext, onAccessChange, refuseReplacedAccessRoute, type AccessReach, type AccessSave } from './access-changes.js'
 import { deleteRoleInRoleModel, registerRoleAccessAdmin } from './role-access-routes.js'
-import { accessModel } from '../store/role-access.js'
+import { accessModel, setPersonRole } from '../store/role-access.js'
 import type { SettingChange } from '../audit/settings-diff.js'
 
 type PublicUser = z.infer<typeof adminUserSchema>
@@ -101,7 +101,8 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     authorize(req); const input = parseBody(adminUserRoutes.create.input, req.body), username = readUsername(input.username), hash = await hashPassword(input.temporaryPassword), id = randomUUID()
     return reply.code(201).send(accessChange(save, { people: { ids: [id] } }, adminUserRoutes.create.auditEvent, id, readUser, (actor, now) => {
       const roleModel = accessModel(db) !== 'shadow'; if (roleModel && input.roleIds.length > 1) throw new ArtiumError('INVALID_INPUT', 'A person has one role.', 'Choose one role for this person.')
-      stmt(db, 'INSERT INTO users (id, username, display_name, password_hash, administrator, role_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, username, input.displayName, hash, Number(input.administrator), roleModel ? input.roleIds[0] ?? null : null, now, actor)
+      stmt(db, 'INSERT INTO users (id, username, display_name, password_hash, administrator, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, username, input.displayName, hash, Number(input.administrator), now, actor)
+      if (roleModel && input.roleIds[0] !== undefined) setPersonRole(db, id, { roleId: input.roleIds[0], ruleId: null })
       if (!roleModel) { const assign = stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)'); for (const roleId of input.roleIds) assign.run(id, roleId) }
     }))
   })
@@ -137,7 +138,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
   on(adminRoleRoutes.create, async (req, reply) => { authorize(req); const input = parseBody(adminRoleRoutes.create.input, req.body), id = randomUUID(); return reply.code(201).send(change(req, adminRoleRoutes.create.auditEvent, id, readRole, (actor, now) => { stmt(db, 'INSERT INTO roles (id, name, updated_at, updated_by) VALUES (?, ?, ?, ?)').run(id, input.name, now, actor) })) })
   onAccessChange(access, adminRoleRoutes.delete, 'role-delete', async (req, _reply, save) => {
     authorize(req); const id = uid(req), { expectedRevision } = parseBody(adminRoleRoutes.delete.input, req.body)
-    const changes: SettingChange[] = []; if (accessModel(db) !== 'shadow') return save.adminChange({ people: { role: id } }, adminRoleRoutes.delete.auditEvent, id, () => deleteRoleInRoleModel(db, id, expectedRevision, changes), { tool: null, settingsChanges: changes })
+    const changes: SettingChange[] = []; if (accessModel(db) !== 'shadow') return save.adminChange({ people: { role: id } }, adminRoleRoutes.delete.auditEvent, id, (actor, now) => deleteRoleInRoleModel(db, id, expectedRevision, changes, actor, now), { tool: null, settingsChanges: changes })
     return accessChange(save, { people: { role: id } }, adminRoleRoutes.delete.auditEvent, id, () => ({ id, deleted: true as const }), () => {
       requireExpectedRevision(readRole(id).revision, expectedRevision)
       if (stmt(db, 'SELECT 1 FROM user_roles WHERE role_id = ? LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role still has members.', 'Remove this role from every member before deleting it.')

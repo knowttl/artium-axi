@@ -81,6 +81,12 @@ export function setPersonRole(db: Database.Database, userId: string, role: Perso
   catch (e) { throw sqliteRefused(e) ? new ArtiumError('INVALID_INPUT') : e }
   if (!changes) throw new ArtiumError('NOT_FOUND')
 }
+/** Clears the role of everyone who has `from.roleId`, or who got their role from `from.ruleId`, as a change to each person. Returns their ids. */
+export function clearPersonRoles(db: Database.Database, from: { roleId: string } | { ruleId: string }, actor: string | null, now: number): string[] {
+  const [column, id] = 'roleId' in from ? ['role_id', from.roleId] : ['role_rule_id', from.ruleId]
+  const rows = stmt(db, `UPDATE users SET role_id = NULL, role_rule_id = NULL, revision = revision + 1, updated_at = ?, updated_by = ? WHERE ${column} = ? RETURNING id`).all(now, actor, id) as { id: string }[]
+  return rows.map(r => r.id).sort()
+}
 
 export function readAccessSettings(db: Database.Database): AccessSettings {
   const r = stmt(db, 'SELECT access_model, backup_directory, revision FROM access_settings WHERE id = 1').get() as { access_model: AccessModel; backup_directory: string | null; revision: number }

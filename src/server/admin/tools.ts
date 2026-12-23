@@ -50,7 +50,7 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { certificateFields } from './certificate.js'
 import { registerCertificateAdmin } from './certificates.js'
 import { groupBy, parseBody, parseParam, registerAdminReaders, requireExpectedRevision, stmt, type ToolSummary } from './forms.js'
-import { accessRouteContext, applyAccessChange, onAccessChange, refuseReplacedAccessRoute, type AccessChangeKind, type AccessReach, type AccessSave } from './access-changes.js'
+import { accessRouteContext, applyAccessChange, onAccessChange, refuseReplacedAccessRoute, type AccessChangeKind, type AccessReach, type AccessSave, type FingerprintRule } from './access-changes.js'
 
 export interface ToolAdminOptions { adapters: readonly Adapter<unknown>[]; runner: Runner; store?: MutableCredentialStore; health: ToolHealth; credentialProfiles: Partial<Record<ToolName, CredentialProfile>>; sshHosts?: SshHosts; keyVaults?: KeyVaultSecrets; environment?: NodeJS.ProcessEnv }
 
@@ -71,7 +71,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   registerCertificateAdmin(shell, db, audit, authorize, store, health)
   const on = <R extends { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, handler: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) => app.route({ method: r.method, url: r.path, handler })
   const access = accessRouteContext(shell, db, audit, authorize), toolReach = (tool: ToolName): AccessReach => ({ people: 'everyone', tools: [tool] })
-  const onAccess = <R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>) => onAccessChange(access, r, kind, handler)
+  const onAccess = <R extends { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, kind: AccessChangeKind, handler: (req: FastifyRequest, reply: FastifyReply, save: AccessSave) => Promise<unknown>, rule?: FingerprintRule) => onAccessChange(access, r, kind, handler, rule)
   const schemaFor = (tool: ToolName) => tool === 'rest-axi' ? (adapterMap.get(tool)?.credentialSchema ?? createRestInstanceConfigSchema({ allowInsecureHttp: isInsecureHttpAllowed() })) : credentialProfiles[tool]?.credentialSchema ?? credentialSchemas[tool]
   const parse = <S extends z.ZodType>(schema: S, value: unknown, rest = false): z.output<S> => parseBody(schema, value, err => rest ? err.issues.map(i => `${(i.path[0] === 'defaultHeaders' ? 'defaultHeaders' : i.path.join('.')) || 'REST configuration'}: ${i.code === 'unrecognized_keys' ? 'Unknown field.' : i.message}`).join(' ') : (c => c.length ? c.map(i => i.message).join(' ') : undefined)(err.issues.filter(i => i.code === 'custom')))
   const toolName = (req: FastifyRequest): ToolName => parseParam(adminToolParamsSchema, { tool: (req.params as { tool?: unknown }).tool }).tool
@@ -147,7 +147,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const accessFingerprint = save.deferred(toolReach('gh-axi'), () => { githubRevisions(input.expectedRevision, input.expectedToolRevision, expCredId, input.instance); if (!find('gh-axi', input.instance)) writeCredential('gh-axi', input.instance, {}, expCredId, input.expectedRevision, actor, Date.now()) })
     const stored = ref ? credentialStore().readCredential(ref) as Record<string, unknown> : undefined, res = await githubDevice.start(actor, { ...input, expectedCredentialId: expCredId, accessFingerprint }, ref && stored?.origin === input.origin ? readCredentialTrust(db, ref) : [])
     authorize(req); githubRevisions(input.expectedRevision, input.expectedToolRevision, expCredId, input.instance); return reply.header('Cache-Control', 'no-store').send(githubDeviceRoutes.start.response.parse(res))
-  })
+  }, 'when-access-reads-change')
   on(githubDeviceRoutes.cancel, async req => { githubDevice.cancel(authorize(req), parse(githubDeviceRoutes.cancel.input, req.body).connectionId); return githubDeviceRoutes.cancel.response.parse({ status: 'cancelled' }) })
   on(githubDeviceRoutes.poll, async (req, reply) => {
     const actor = authorize(req), { connectionId } = parse(githubDeviceRoutes.poll.input, req.body), conn = githubDevice.current(actor, connectionId); githubRevisions(conn.expectedRevision, conn.expectedToolRevision, conn.expectedCredentialId, conn.instance)
@@ -159,7 +159,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       replacement = writeCredential('gh-axi', conn.instance, val, conn.expectedCredentialId, conn.expectedRevision, actor, now); ev.credentialId = replacement.id; ev.instance = credentialStore().listInstances('gh-axi').find(i => i.id === replacement!.id)!.name
       if (stored?.origin !== conn.origin) stmt(db, 'DELETE FROM trusted_certificates WHERE credential_id = ?').run(replacement.id)
       stmt(db, 'DELETE FROM tool_health WHERE credential_id = ?').run(replacement.id); stmt(db, 'UPDATE tools SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(now, actor, 'gh-axi'); return readCredentialView('gh-axi', conn.instance)
-    })).value
+    }, 'when-access-reads-change')).value
     invalidate(replacement); try { await health.checkReplacement('gh-axi', actor, req.id, req.ip, () => { authorize(req) }, replacement!.id) } catch (e) { authorize(req); if (!(e instanceof ArtiumError)) throw e }
     return reply.header('Cache-Control', 'no-store').send(githubDeviceRoutes.poll.response.parse({ status: 'connected', credential }))
   })
@@ -212,7 +212,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       if (!same) stmt(db, 'DELETE FROM trusted_certificates WHERE credential_id = ?').run(replacement.id); stmt(db, 'DELETE FROM tool_health WHERE credential_id = ?').run(replacement.id); stmt(db, 'UPDATE tools SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(now, actor, tool); return readCredentialView(tool, input.instance)
     })
     invalidate(replacement); await health.refresh(tool, true, replacement!.id); return result
-  })
+  }, 'when-access-reads-change')
   onAccess(adminToolRoutes.patch, 'tool-settings', async (req, _reply, save) => {
     const actor = authorize(req), tool = toolName(req), input = parse(adminToolRoutes.patch.input, req.body); if (input.enabled && !adapterMap.has(tool)) throw new ArtiumError('TOOL_DISABLED')
     const ev: Extract<AuditEvent, { event: 'admin-change' }> = { event: 'admin-change', action: adminToolRoutes.patch.auditEvent, targetId: tool, userId: actor, tool, outcome: 'success', requestId: req.id, clientAddress: req.ip }, events: AuditEvent[] = [ev]; let replacements: CredentialReference[] = []
@@ -276,7 +276,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       stmt(db, 'DELETE FROM tool_health WHERE credential_id = ?').run(replacement.id); return { ...readCredentialView(tool, name), ...(normalizations.length ? { normalizations } : {}) }
     })
     invalidate(replacement); await health.refresh(tool, true, replacement!.id); return result
-  })
+  }, 'when-access-reads-change')
 
   for (const route of [adminToolRoutes.test, adminInstanceRoutes.test]) on(route, async (req, reply) => {
     const actor = authorize(req), tool = toolName(req), name = instanceName(req), cid = name === undefined ? undefined : requireInstance(tool, name).id; parse(route.input, req.body ?? {})

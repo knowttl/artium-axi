@@ -24,7 +24,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
   function hydrate(rows: RawInvitation[], now = Date.now()) {
     if (!rows.length) return []
     const byInv = groupBy(stmt(db, 'SELECT invitation_id AS invId, role_id AS roleId FROM invitation_roles WHERE invitation_id IN (SELECT value FROM json_each(?)) ORDER BY role_id').all(JSON.stringify(rows.map(r => r.id))) as { invId: string, roleId: string }[], r => r.invId)
-    return rows.map(({ roleId, ...r }) => adminInvitationSchema.parse({ ...r, roleIds: [...(byInv.get(r.id) ?? []).map(x => x.roleId), ...(roleId ? [roleId] : [])], status: r.claimedAt !== null ? 'claimed' : r.revokedAt !== null ? 'revoked' : r.expiresAt <= now ? 'expired' : 'pending' }))
+    return rows.map(({ roleId, ...r }) => adminInvitationSchema.parse({ ...r, roleIds: [...new Set([...(byInv.get(r.id) ?? []).map(x => x.roleId), ...(roleId ? [roleId] : [])])], status: r.claimedAt !== null ? 'claimed' : r.revokedAt !== null ? 'revoked' : r.expiresAt <= now ? 'expired' : 'pending' }))
   }
   const read = (id: string, now = Date.now()) => { const r = stmt(db, `SELECT ${INV_COLS} FROM invitations WHERE id = ?`).get(id) as RawInvitation | undefined; if (!r) throw new ArtiumError('NOT_FOUND'); return hydrate([r], now)[0]! }
   const listInvitations = ({ cursor, limit }: z.infer<typeof adminInvitationRoutes.list.input>) => { const rows = stmt(db, `SELECT ${INV_COLS} FROM invitations WHERE id > ? ORDER BY id LIMIT ?`).all(cursor ?? '', limit + 1) as RawInvitation[], page = rows.slice(0, limit); return adminInvitationRoutes.list.response.parse({ invitations: hydrate(page), nextCursor: rows.length > limit ? page.at(-1)!.id : null }) }
