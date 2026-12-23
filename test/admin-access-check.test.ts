@@ -22,6 +22,7 @@ import { seedToolUser } from './fixtures/tokens.js'
 
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 6).toString('base64') })
 const admin = 'synthetic-development-user', person = 'checked-person', password = 'CANARY-local-password'
+const environment: NodeJS.ProcessEnv = {}
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void
 let ids: { lab: string; scanner: string; repo: string }
 beforeAll(async () => {
@@ -41,7 +42,7 @@ beforeAll(async () => {
     INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'synthetic', 'ssh-key', 0)`)
   keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'checked-role', ruleId: null })
   const source = new EmbeddedSecretSource(store), writeLog = join(directory, 'writes.log')
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {},
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment,
     adapters: [createHybridAdapter(source, writeLog), createTenableAdapter(source, writeLog), createGhAdapter(source)], sshHosts: new SshHosts(db, key) }).app
   await app.ready()
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
@@ -50,7 +51,7 @@ beforeAll(async () => {
   headers = { authorization, 'x-artium-reauth-ticket': reauth.json().ticket as string }
   reset = createStoreSnapshot(db)
 })
-beforeEach(() => { reset(); setModel('trial') })
+beforeEach(() => { reset(); setModel('trial'); delete environment.SSH_AXI_READ_ONLY })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
 const setModel = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
@@ -124,6 +125,31 @@ describe('an SSH host', () => {
     db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'build-host'")
     expect((await check('ssh-axi', 'build-host', { kind: 'command' })).result).toMatchObject({ answer: 'denied', decidedBy: 'instance-lock', reason: { code: 'FLAG_BLOCKED', message: 'This host is locked read only, so commands cannot run on it.' } })
     expect((await check('ssh-axi', 'build-host', { kind: 'connect' })).result).toMatchObject({ answer: 'allowed' })
+  })
+})
+
+describe('sudo on an SSH host the role gives with sudo', () => {
+  // The worded refusal each decider gives elsewhere (section 2.2), so the answer never pairs a decider with the generic endpoint text.
+  const sudoAccount = () => db.exec(`INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('root-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'root', 'root-key', 1)`)
+  const sudo = async () => (await check('ssh-axi', 'build-host', { kind: 'sudo-command' })).result
+  beforeEach(() => { give({ sshHosts: { 'build-host': { sudo: true } } }) })
+
+  test.each([
+    ['no-sudo-account', () => {}, 'NOT_FOUND', 'This host has no sudo account, so no command can run on it with sudo.', 'Run the command without sudo, or ask an administrator to add a sudo account to this host.'],
+    ['instance-off', () => { sudoAccount(); db.exec("UPDATE ssh_hosts SET enabled = 0 WHERE id = 'build-host'") }, 'NOT_FOUND', 'This host is turned off.', 'Use another host, or ask an administrator to turn it on.'],
+    ['instance-lock', () => { sudoAccount(); db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'build-host'") }, 'FLAG_BLOCKED', 'This host is locked read only, so commands cannot run on it.', 'Ask an administrator. A role change will not help.'],
+    ['tool-limit', () => { sudoAccount(); environment.SSH_AXI_READ_ONLY = '1' }, 'FLAG_BLOCKED', "The tool's Safety limits do not allow this action.", 'Ask an administrator. The tool does not allow this action for anyone.'],
+    ['tool-off', () => { sudoAccount(); db.exec("UPDATE tools SET enabled = 0 WHERE name = 'ssh-axi'") }, 'TOOL_DISABLED', 'The tool is disabled.', 'Ask the administrator to enable the tool.'],
+    ['person-disabled', () => { sudoAccount(); db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(person) }, 'USER_DISABLED', 'The user is disabled.', 'Ask the administrator to enable the user.'],
+  ] as const)('%s denies a sudo command with its own message and next step', async (decidedBy, arrange, code, message, next) => {
+    arrange()
+    expect(await sudo()).toEqual({ answer: 'denied', title: 'Denied', decidedBy, reason: { code, message, next } })
+  })
+
+  test('with a sudo account and nothing in the way a sudo command is allowed', async () => {
+    sudoAccount()
+    expect(await sudo()).toMatchObject({ answer: 'allowed' })
   })
 })
 

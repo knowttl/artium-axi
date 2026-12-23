@@ -10,6 +10,7 @@ import type { BrowserSession } from '../auth/sessions.js'
 import type { PluginApp } from '../shell.js'
 import { accessModel, readRoleAccess, readRoleAccessVersions, type AccessModel, type InstanceTool } from '../store/role-access.js'
 import { initials } from './chrome.js'
+import { rawChangesOnlyWords } from './person-access.js'
 import { mintConfirmation } from './confirmation-token.js'
 import { describe, toolProducts } from './design/status.js'
 import { getAdminReaders, iso, parseBody, plural, stmt } from './forms.js'
@@ -33,6 +34,7 @@ export const showsRoleEditor = (db: Database.Database, query: unknown): boolean 
 /** What the role page says beside Read/write on an unlocked instance when the tool's settings stop some of what Read/write gives. */
 function writeNoteOf(reach: WriteReach): string | null {
   if (reach.named) return null
+  const rawOnly = rawChangesOnlyWords(reach); if (rawOnly) return rawOnly
   const runs = [...reach.open, ...(reach.rawWrites ? ['raw API changes'] : [])]
   if (!runs.length) return 'Read/write works as Read only here until the tool’s write settings turn a change on.'
   return `Read/write runs only ${runs.join(' and ')} here until the tool’s write settings turn a named change on.${reach.rawWrites ? ' Raw API changes also need raw API calls allowed below.' : ''}`

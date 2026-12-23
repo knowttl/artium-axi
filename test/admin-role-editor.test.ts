@@ -111,11 +111,11 @@ describe('the Access tab in the trial', () => {
     expect($(target(tool(await page('/admin/roles/soc'), 'gh-axi'), 'production'), '.lock-reason')).toBeUndefined()
   })
 
-  test('a tool whose Raw API mode allows changes says Read/write runs raw API changes, not that it works as Read only', async () => {
+  test('a tool whose Raw API mode allows changes says named changes are off and Raw API changes follow the checkbox and routes, as the person page says', async () => {
     give('soc', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.scanner]: 'write' } } }, sshHosts: {} })
     db.prepare("UPDATE tools SET native_settings = ?, raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
     expect(text($(target(tool(await page('/admin/roles/soc'), 'hybrid-axi'), 'scanner'), '.lock-reason')))
-      .toBe('Read/write runs only raw API changes here until the tool’s write settings turn a named change on. Raw API changes also need raw API calls allowed below.')
+      .toBe("Named changes are off in the tool's Safety limits for everyone. Raw API changes still follow the role's Raw API checkbox and the listed routes.")
   })
 
   test('a host with no sudo account keeps the role’s saved sudo, shown ticked and disabled with the reason', async () => {

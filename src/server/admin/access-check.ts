@@ -6,7 +6,7 @@ import { ArtiumError, type ErrorCode } from '../../shared/errors.js'
 import { isRestAdapter } from '../adapters/rest.js'
 import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { answeringFrom, changesAllowed, effectiveAccess, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
+import { accessRefusal, answeringFrom, changesAllowed, effectiveAccess, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider, type AnsweringModel } from '../policy/policy.js'
 import { rawApiTargetCall } from '../policy/raw-api.js'
 import { prepareLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestsWrite, roleWriteRefusal, runAuthorization } from '../runner/run.js'
@@ -112,14 +112,13 @@ function sshAnswer({ db, sshHosts, environment }: AccessCheckContext, model: Ans
   catch (error) { const refused = sudo && model === 'role-model' ? roleSudoDenial(db, userId, hostId, environment, error) : undefined; if (refused) return refused; throw error }
   return allowed()
 }
-// With no sudo binding the call is refused as not found, which hides the host from the person. The check says what the role model decided instead.
+// With no sudo binding the call is refused as not found, which hides the host from the person. The check keeps that code and says what the role model decided, in that decider's words.
 function roleSudoDenial(db: Database.Database, userId: string, hostId: string, environment: NodeJS.ProcessEnv, error: unknown): Answer | undefined {
   const access = effectiveAccess(db, userId, 'ssh-axi', hostId, environment)
   if (!(error instanceof ArtiumError) || error.code !== 'NOT_FOUND' || access?.target !== 'ssh-host' || access.roleLevel === 'none' || access.sudo.command.allowed) return undefined
-  const decidedBy = access.sudo.command.decidedBy
-  return { answer: 'denied', title: 'Denied', decidedBy, reason: decidedBy === 'role'
-    ? { code: error.code, message: 'Your role gives this host without sudo.', next: 'Ask an administrator for sudo on this host through your role.' }
-    : { code: error.code, message: error.message, next: error.next } }
+  const decidedBy = access.sudo.command.decidedBy, { message, next } = decidedBy === 'role'
+    ? { message: 'Your role gives this host without sudo.', next: 'Ask an administrator for sudo on this host through your role.' } : accessRefusal(decidedBy, 'host')
+  return { answer: 'denied', title: 'Denied', decidedBy, reason: { code: error.code, message, next } }
 }
 
 async function answerFrom(ctx: AccessCheckContext, model: AnsweringModel, adapter: Adapter<unknown> | undefined, input: Input, instance: string): Promise<Answer> {

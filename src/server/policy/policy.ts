@@ -99,7 +99,8 @@ export function accessRefusal(decidedBy: AccessDecider, target: 'instance' | 'ho
     case 'tool-limit': return toolLimitError()
     case 'person-disabled': return new ArtiumError('USER_DISABLED')
     case 'tool-off': return new ArtiumError('TOOL_DISABLED')
-    case 'instance-off': return new ArtiumError('INSTANCE_DISABLED')
+    case 'instance-off': return target === 'host' ? new ArtiumError('INSTANCE_DISABLED', 'This host is turned off.', 'Use another host, or ask an administrator to turn it on.') : new ArtiumError('INSTANCE_DISABLED')
+    case 'no-sudo-account': return new ArtiumError('NOT_FOUND', 'This host has no sudo account, so no command can run on it with sudo.', 'Run the command without sudo, or ask an administrator to add a sudo account to this host.')
     default: return new ArtiumError('INSTANCE_NOT_FOUND')
   }
 }
@@ -231,8 +232,8 @@ export class SharedIdentityResolver implements IdentityResolver {
   }
 }
 
-/** Whether the person's role lists the SSH host, for the ordinary account or with sudo. Opening a connection follows the same answer. */
-export const sshHostListed = (db: Database.Database, userId: string, hostId: string, sudo: boolean): boolean => !!effectiveAccess(db, userId, 'ssh-axi', hostId)?.[sudo ? 'sudo' : 'ordinary'].list.allowed
+/** Whether the person's role lets them open a connection to the SSH host, with the ordinary account or with sudo. A sudo-only host is reached with sudo though it is never listed. */
+export const sshHostReached = (db: Database.Database, userId: string, hostId: string, sudo: boolean): boolean => !!effectiveAccess(db, userId, 'ssh-axi', hostId)?.[sudo ? 'sudo' : 'ordinary'].connect.allowed
 /** Whether the role model lets the person run commands on the host, with its ordinary or its sudo account. */
 export const sshHostChangeable = (db: Database.Database, userId: string, hostId: string): boolean => { const a = effectiveAccess(db, userId, 'ssh-axi', hostId); return !!a && (a.ordinary.command.allowed || a.sudo.command.allowed) }
 /** Running a command in the role model: the host listed, and no host lock or `SSH_AXI_READ_ONLY` in the way. A host the person cannot see is not found. */
@@ -247,9 +248,9 @@ export function checkSshCommand(db: Database.Database, userId: string, hostId: s
  */
 export function decideSshCommand<T extends { selected: { read_only: number } }>(db: Database.Database, userId: string, hostId: string, sudo: boolean, environment: NodeJS.ProcessEnv, bind: () => T): T {
   return decideAccess(db, { userId, tool: 'ssh-axi', target: hostId, kind: sudo ? 'ssh-command:sudo' : 'ssh-command' }, () => {
-    if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw new ArtiumError('FLAG_BLOCKED')
+    if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw toolLimitError()
     const current = bind()
-    if (current.selected.read_only) throw new ArtiumError('FLAG_BLOCKED')
+    if (current.selected.read_only) throw instanceLockedError('host')
     return current
   }, () => { const current = bind(); checkSshCommand(db, userId, hostId, sudo, environment); return current })
 }

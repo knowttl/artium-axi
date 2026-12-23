@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { accessCheckKinds, sshAccessCheckKinds, type accessCheckAnswerSchema } from '../../shared/api.js'
-import { effectiveAccess, rawApiCapabilities, type AccessDecider, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import { effectiveAccess, rawApiCapabilities, writeReach, type AccessDecider, type InstanceAccess, type SshHostAccess, type WriteReach } from '../policy/policy.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { AccessLevel, AccessModel, InstanceTool } from '../store/role-access.js'
 import type { AccessRow } from '../../views/access.js'
@@ -36,7 +36,9 @@ const allTargets = (db: Database.Database): Target[] => [
 export function roleModelUsable(access: Omit<InstanceAccess, 'target' | 'tool' | 'credentialId'> | Omit<SshHostAccess, 'target' | 'hostId'>, tool: ToolName): UsableAccess {
   if ('ordinary' in access) {
     const { ordinary, sudo } = access, command = ordinary.command.allowed || sudo.command.allowed, connect = ordinary.connect.allowed || sudo.connect.allowed
-    const blocked = !command ? (ordinary.connect.allowed ? ordinary.command.decidedBy : ordinary.connect.decidedBy) : null
+    // A host with no ordinary account is used only with sudo, so where the role gives sudo, sudo's answer says what blocks it.
+    const via = ordinary.connect.decidedBy === 'no-ordinary-account' && access.roleSudo ? sudo : ordinary
+    const blocked = !command ? (via.connect.allowed ? via.command.decidedBy : via.connect.decidedBy) : null
     return { level: command || connect ? 'write' : 'none', decidedBy: blocked ?? 'role', reason: null, rawApi: null, sudo: sudo.command.allowed, connect, openWritesOnly: false,
       sudoOnly: !ordinary.command.allowed && sudo.command.allowed, noSudoAccount: ordinary.command.allowed && !sudo.command.allowed && sudo.command.decidedBy === 'no-sudo-account' }
   }
@@ -50,6 +52,11 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
   if (tool === 'ssh-axi') {
     if (!ctx.sshHosts) return undefined
     const [list, connect, command, sudo] = await Promise.all((['list', 'connect', 'command', 'sudo-command'] as const).map(ask))
+    if (!stmt(ctx.db, 'SELECT 1 FROM ssh_bindings WHERE host_id = ? AND sudo = 0').get(targetId)) {
+      // A host with no ordinary account is used only with sudo. A lock or SSH_AXI_READ_ONLY blocks its commands while sudo connections still open.
+      const withSudo = sudo!.answer !== 'denied', limited = !withSudo && (sudo!.decidedBy === 'instance-lock' || sudo!.decidedBy === 'tool-limit')
+      return { usable: { level: withSudo || limited ? 'write' : 'none', ...(withSudo ? { decidedBy: 'role', reason: null } : deniedBy(sudo!)!), rawApi: null, sudo: withSudo, connect: withSudo || limited, openWritesOnly: false, sudoOnly: withSudo, noSudoAccount: false } }
+    }
     const usable = connect!.answer !== 'denied' || list!.answer !== 'denied', ordinary = command!.answer !== 'denied', withSudo = sudo!.answer !== 'denied'
     const blocked = !ordinary && !withSudo ? deniedBy(command!)! : null
     return { usable: { level: usable ? 'write' : 'none', ...(usable ? blocked ?? { decidedBy: 'role', reason: null } : deniedBy(connect!)!), rawApi: null, sudo: withSudo, connect: connect!.answer !== 'denied', openWritesOnly: false,
@@ -65,8 +72,20 @@ async function enforcedUsable(ctx: AccessCheckContext, userId: string, { tool, t
   return { usable }
 }
 
-/** Plain words for what decided, as the person page's "Why" column says it. */
-export function decidedInWords(usable: UsableAccess, roleName: string | null, roleLevel: AccessLevel, ssh: boolean): string {
+/**
+ * What every screen says where the tool's Safety limits turn named changes off and Raw API changes are all Read/write still changes (proposal section 6.4).
+ * Null in any other state.
+ */
+export const rawChangesOnlyWords = (reach: WriteReach): string | null => !reach.named && !reach.open.length && reach.rawWrites
+  ? "Named changes are off in the tool's Safety limits for everyone. Raw API changes still follow the role's Raw API checkbox and the listed routes." : null
+function toolRawChangesOnly(db: Database.Database, tool: ToolName): string | null {
+  if (tool === 'ssh-axi') return null
+  const r = stmt(db, 'SELECT native_settings, raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(tool) as { native_settings: string; raw_api_mode: string; raw_api_routes: string | null }
+  return rawChangesOnlyWords(writeReach(tool, JSON.parse(r.native_settings), r.raw_api_mode, r.raw_api_routes))
+}
+
+/** Plain words for what decided, as the person page's "Why" column says it. `rawOnly` is the tool's words where only Raw API changes remain. */
+export function decidedInWords(usable: UsableAccess, roleName: string | null, roleLevel: AccessLevel, ssh: boolean, rawOnly: string | null = null): string {
   const role = roleName ?? 'No role', gives = `${role} gives ${levelWord[roleLevel].toLowerCase()}`, noun = ssh ? 'host' : 'instance'
   switch (usable.decidedBy) {
     case 'role': return roleLevel === 'none' ? `${role} gives no access here.` : `From role ${role}.`
@@ -75,7 +94,7 @@ export function decidedInWords(usable: UsableAccess, roleName: string | null, ro
     case 'tool-off': return `${gives}, but the tool is turned off for everyone.`
     case 'instance-off': return `${gives}, but this ${noun} is turned off for everyone.`
     case 'instance-lock': return ssh ? `${gives}, but this host is locked for everyone. Connections can still open and no command runs.` : `${gives}, but this instance is locked read only for everyone.`
-    case 'tool-limit': return ssh ? `${gives}, but SSH runs read only on this server, so no command runs for anyone.` : `${gives}, but the tool's Safety limits allow no change for anyone.`
+    case 'tool-limit': return ssh ? `${gives}, but SSH runs read only on this server, so no command runs for anyone.` : rawOnly ? `${gives}. ${rawOnly}` : `${gives}, but the tool's Safety limits allow no change for anyone.`
     case 'no-sudo-account': return `${gives}, but this host has no sudo account.`
     case 'no-ordinary-account': return `${gives}, but this host has no ordinary account.`
     case 'trial-paused': return `${gives}, but the trial is paused and the old access model, which decides now, gives less.`
@@ -84,10 +103,10 @@ export function decidedInWords(usable: UsableAccess, roleName: string | null, ro
 }
 
 /** The short reason the Account page gives where a limit, not the role, decided. Empty where nothing limits the row. */
-function limitInWords(usable: UsableAccess, ssh: boolean): string {
+function limitInWords(usable: UsableAccess, ssh: boolean, rawOnly: string | null): string {
   switch (usable.decidedBy) {
     case 'instance-lock': return ssh ? 'Host locked for everyone. Commands are blocked.' : 'Locked read only for everyone'
-    case 'tool-limit': return ssh ? 'SSH runs read only for everyone' : 'The tool allows no change for anyone'
+    case 'tool-limit': return ssh ? 'SSH runs read only for everyone' : rawOnly ?? 'The tool allows no change for anyone'
     case 'trial-paused': return 'Trial paused'
     case 'no-sudo-account': return 'No sudo account on this host'
     default: return ''
@@ -121,6 +140,8 @@ function enforcesLess(enforced: UsableAccess, role: UsableAccess): boolean {
 const givesWords = (u: UsableAccess, ssh: boolean): string => [levelWord[u.level],
   ...u.level === 'none' ? [] : ssh ? u.sudo ? ['with sudo'] : [] : u.rawApi && u.rawApi !== 'none' ? [`Raw API ${rawWord[u.rawApi].toLowerCase()}`] : []].join(', ')
 
+const rawOnlyOf = (db: Database.Database) => { const seen = new Map<ToolName, string | null>(); return (tool: ToolName) => { if (!seen.has(tool)) seen.set(tool, toolRawChangesOnly(db, tool)); return seen.get(tool)! } }
+
 export interface PersonAccess { model: AccessModel; role: { id: string; name: string; roleRuleId: string | null } | null; rows: AccessRow[] }
 
 /**
@@ -130,16 +151,16 @@ export interface PersonAccess { model: AccessModel; role: { id: string; name: st
 export async function personAccess(ctx: AccessCheckContext, userId: string, withDenied: boolean): Promise<PersonAccess> {
   const { db, environment } = ctx, access = readEffectiveAccess(db, userId, environment), roleName = access.role?.name ?? null
   const given = new Map(access.targets.map(t => [`${t.tool}\0${t.targetId}`, t]))
-  const targets = withDenied ? allTargets(db) : access.targets
+  const targets = withDenied ? allTargets(db) : access.targets, rawOnly = rawOnlyOf(db)
   const rows: AccessRow[] = []
   for (const target of targets) {
     const answer = given.get(`${target.tool}\0${target.targetId}`)?.answer ?? effectiveAccess(db, userId, target.tool, target.targetId, environment)
     if (!answer) continue
     const role = roleModelUsable(answer, target.tool), roleLevel = answer.roleLevel, ssh = target.tool === 'ssh-axi'
-    if (access.accessModel !== 'trial-paused') { rows.push(row(target, role, decidedInWords(role, roleName, roleLevel, ssh), role.decidedBy !== 'role' && role.decidedBy !== 'no-role', null)); continue }
+    if (access.accessModel !== 'trial-paused') { rows.push(row(target, role, decidedInWords(role, roleName, roleLevel, ssh, rawOnly(target.tool)), role.decidedBy !== 'role' && role.decidedBy !== 'no-role', null)); continue }
     const enforced = (await enforcedUsable(ctx, userId, target))?.usable ?? { ...role, level: 'none', decidedBy: 'trial-paused' }
     const less = enforcesLess(enforced, role), paused = less ? { ...enforced, decidedBy: 'trial-paused' as const } : enforced
-    rows.push(row(target, paused, decidedInWords(paused, roleName, roleLevel, ssh), paused.decidedBy !== 'role' && paused.decidedBy !== 'no-role', less || paused.level !== role.level ? `Role gives ${givesWords(role, ssh)}` : null))
+    rows.push(row(target, paused, decidedInWords(paused, roleName, roleLevel, ssh, rawOnly(target.tool)), paused.decidedBy !== 'role' && paused.decidedBy !== 'no-role', less || paused.level !== role.level ? `Role gives ${givesWords(role, ssh)}` : null))
   }
   return { model: access.accessModel, role: access.role, rows }
 }
@@ -149,10 +170,10 @@ export async function personAccess(ctx: AccessCheckContext, userId: string, with
  * In a paused trial a row also says what the role gives when that is more.
  */
 export async function accountAccess(ctx: AccessCheckContext, userId: string): Promise<AccessRow[]> {
-  const { db, environment } = ctx, access = readEffectiveAccess(db, userId, environment)
+  const { db, environment } = ctx, access = readEffectiveAccess(db, userId, environment), rawOnly = rawOnlyOf(db)
   if (access.accessModel === 'trial' || access.accessModel === 'final') return access.targets.flatMap(target => {
     const usable = roleModelUsable(target.answer, target.tool)
-    return usable.level === 'none' ? [] : [row(target, usable, limitInWords(usable, target.tool === 'ssh-axi'), usable.decidedBy !== 'role', null)]
+    return usable.level === 'none' ? [] : [row(target, usable, limitInWords(usable, target.tool === 'ssh-axi', rawOnly(target.tool)), usable.decidedBy !== 'role', null)]
   })
   const given = new Map(access.targets.map(t => [`${t.tool}\0${t.targetId}`, roleModelUsable(t.answer, t.tool)]))
   const rows: AccessRow[] = []
@@ -160,7 +181,7 @@ export async function accountAccess(ctx: AccessCheckContext, userId: string): Pr
     const enforced = (await enforcedUsable(ctx, userId, target))?.usable; if (!enforced || enforced.level === 'none') continue
     const role = access.accessModel === 'trial-paused' ? given.get(`${target.tool}\0${target.targetId}`) : undefined, less = !!role && enforcesLess(enforced, role)
     const usable = less ? { ...enforced, decidedBy: 'trial-paused' as const } : enforced
-    rows.push(row(target, usable, limitInWords(usable, target.tool === 'ssh-axi'), usable.decidedBy !== 'role' && usable.decidedBy !== null, less ? `Your role gives ${givesWords(role, target.tool === 'ssh-axi')}` : null))
+    rows.push(row(target, usable, limitInWords(usable, target.tool === 'ssh-axi', rawOnly(target.tool)), usable.decidedBy !== 'role' && usable.decidedBy !== null, less ? `Your role gives ${givesWords(role, target.tool === 'ssh-axi')}` : null))
   }
   return rows
 }

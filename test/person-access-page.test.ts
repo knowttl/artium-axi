@@ -119,6 +119,14 @@ describe('the person page in the trial', () => {
     ])
   })
 
+  test('Read/write where named changes are off and Raw API changes are allowed says so on both pages, in the role editor\'s words', async () => {
+    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.production]: 'write' } } }, sshHosts: {} }, null, 1000)
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ?, native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify({ get: [], write: ['POST key/current'] }), JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
+    const words = "Named changes are off in the tool's Safety limits for everyone. Raw API changes still follow the role's Raw API checkbox and the listed routes."
+    expect((await personPage()).table('effective-access-title')).toEqual([['HA Hybrid Analysis', 'production', 'Read only', 'Reads and listed writes', `Analyst gives read/write. ${words}`]])
+    expect((await account()).table('your-access-title')![0]!.slice(1, 4)).toEqual(['production', `Read only ${words}`, 'Reads and listed writes'])
+  })
+
   test('Change role shows what changes before saving, and the save with that fingerprint is the one the preview twin measured', async () => {
     const p = await personPage('?sheet=change-role&role=responder')
     const sheet = p.byId('sheet-change-role')!
@@ -195,6 +203,13 @@ describe('Check a call as a plain form post', () => {
     expect(c.sentence).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. Your role gives this host without sudo. Ask an administrator for sudo on this host through your role.')
   })
 
+  test('sudo on a host with no sudo account names that, and the copied sentence never carries the generic not found text', async () => {
+    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 1")
+    const c = await check({ target: 'ssh-axi:build-host', call: 'sudo-command' })
+    expect(c.answer).toContain('What decided: The host has no sudo account')
+    expect(c.sentence).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. This host has no sudo account, so no command can run on it with sudo. Run the command without sudo, or ask an administrator to add a sudo account to this host.')
+  })
+
   test('a kind of change on a Read/write instance is allowed for listed actions, with a link to the Safety limits', async () => {
     const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'change' })
     expect(c.answer).toContain('Allowed for listed actions')
@@ -224,6 +239,13 @@ describe('Check a call as a plain form post', () => {
     }
     expect(allowed.sentence).toMatch(/^Maya Okafor, Hybrid Analysis production, the command quota: Allowed\. The read quota would be authorized now/)
     expect(denied.sentence).toMatch(/^Maya Okafor, Hybrid Analysis lab, the command: Denied\. /)
+  })
+
+  test('an argument written as --flag=value is withheld in each part, so a refusal that names the flag falls back to the catalogue words', async () => {
+    const c = await check({ target: `hybrid-axi:${ids.production}`, call: 'exact-command', command: '--CANARY-h7-flag=CANARY-h7-value' })
+    expect(c.answer).toMatch(/^Denied/)
+    expect(c.answer).not.toContain('CANARY-h7')
+    expect(c.sentence).not.toContain('CANARY-h7')
   })
 
   test('the answer names a raw request by its method, never its path or query string', async () => {
@@ -320,5 +342,32 @@ describe('the Account page', () => {
     const commands = (await account()).all.filter(e => e.tagName === 'input' && attribute(e, 'name') === 'command:hybrid-axi').map(e => words(e.parentNode as Element))
     expect(commands).toContain('submit url Only on production, where you can make changes')
     expect(commands.find(c => c.startsWith('quota'))).toBe('quota')
+  })
+})
+
+describe('a host with only a sudo account', () => {
+  // Proposal sections 2.1 and 6.2: such a host is used with sudo, a lock blocks its commands for everyone, and every screen says what Check a call says.
+  const sudoOnlyHost = (m: AccessModel, locked: boolean) => {
+    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0; UPDATE ssh_hosts SET read_only = ${Number(locked)};
+      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
+    setModel(m)
+  }
+  const sshRows = async () => ({ person: (await personPage()).table('effective-access-title')!.find(r => r[0] === 'SH SSH'), account: (await account()).table('your-access-title')!.find(r => r[0] === 'SH SSH') })
+  const sudoCheck = async () => (await check({ target: 'ssh-axi:build-host', call: 'sudo-command' })).sentence
+
+  test.each(['trial', 'shadow', 'trial-paused'] as const)('in %s it is Read/write only with sudo on both pages, as Check a call allows a sudo command', async m => {
+    sudoOnlyHost(m, false)
+    expect(await sudoCheck()).toMatch(/^Maya Okafor, SSH build-host, a command with sudo: Allowed\./)
+    const { person, account: own } = await sshRows()
+    expect(person).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'From role Analyst.'])
+    expect(own).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'artium-axi ssh-axi exec build-host --sudo --command <text> --confirm'])
+  })
+
+  test.each(['trial', 'shadow', 'trial-paused'] as const)('in %s a locked one has commands blocked by the lock on both pages, as Check a call says', async m => {
+    sudoOnlyHost(m, true)
+    expect(await sudoCheck()).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. This host is locked read only, so commands cannot run on it. Ask an administrator. A role change will not help.')
+    const { person, account: own } = await sshRows()
+    expect(person!.slice(2)).toEqual(['Commands blocked', 'Not offered', 'Analyst gives read/write, but this host is locked for everyone. Connections can still open and no command runs.'])
+    expect(own![2]).toBe('Commands blocked Host locked for everyone. Commands are blocked.')
   })
 })

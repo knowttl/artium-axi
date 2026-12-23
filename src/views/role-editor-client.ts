@@ -142,7 +142,8 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
       for (const r of $$<HTMLInputElement>(section, `input[name="all.${tool}"]`)) r.checked = r.value === common
       const badge = $(section, '[data-per-instance]'); if (badge) badge.hidden = common !== null
       const undo = $(section, '[data-tool-undo]'); if (undo) undo.hidden = !changes.some(c => c.tool === tool)
-      if (ssh) for (const id of ids(tool, 'host.')) { const s = box(`sudo.${id}`); if (s) { const granted = radio(`host.${id}`) === 'write'; if (!granted) s.checked = false; s.disabled = !granted || !s.hasAttribute('data-sudo-account') } }
+      // A host with no sudo account cannot be ticked, so back at Read/write it shows the saved sudo again.
+      if (ssh) for (const id of ids(tool, 'host.')) { const s = box(`sudo.${id}`); if (s) { const granted = radio(`host.${id}`) === 'write', account = s.hasAttribute('data-sudo-account'); if (!granted) s.checked = false; else if (!account) s.checked = baseline.sshHosts[id]?.sudo ?? false; s.disabled = !granted || !account } }
       else for (const id of ids(tool, `level.${tool}.`)) {
         const was = baseline.tools[tool as keyof RoleAccess['tools']]?.instances[id] ?? 'none', now = radio(`level.${tool}.${id}`)
         const tag = $(section, `input[name="${CSS.escape(`level.${tool}.${id}`)}"]`)?.closest('[data-target]')?.querySelector<HTMLElement>('[data-changed-from]')

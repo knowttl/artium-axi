@@ -8,6 +8,8 @@ import { createShodanAdapter } from '../../src/server/adapters/shodan.js'
 import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
+import { browserCookie } from '../../src/server/auth/browser.js'
+import { createBrowserSession } from '../../src/server/auth/sessions.js'
 import { toolPaths } from '../../src/server/config.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -46,6 +48,8 @@ beforeAll(async () => {
   hosts.replaceCredential('ordinary-key', { privateKey: 'CANARY-ordinary-key', passphrase: 'CANARY-ordinary-passphrase' }, 0, 'synthetic-development-user')
   hosts.replaceCredential('sudo-key', { privateKey: 'CANARY-sudo-key', passphrase: 'CANARY-sudo-passphrase' }, 0, 'synthetic-development-user')
   db.exec(`INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic-ordinary', 'ordinary-key', 0), ('bastion-01', 'synthetic-root', 'sudo-key', 1)`)
+  db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('sudo-only-01', '192.0.2.11', 22, '["ssh-ed25519 YWJj"]', '["192.0.2.11"]', 1, 0);
+    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('sudo-only-01', 'synthetic-root', 'sudo-key', 1)`)
   store.replaceCredential('shodan-axi', { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }, 0, 'synthetic-development-user', Date.now())
   shodanInstance = (db.prepare("SELECT id FROM credentials WHERE tool = 'shodan-axi'").get() as { id: string }).id
   db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(shodanInstance)
@@ -130,8 +134,8 @@ async function signedIn(user: { username: string, password: string }) {
  * An SSH command through the routes `artium-axi ssh-axi exec` calls: prepare, submit, then show until it finishes.
  * The CLI itself refuses to keep its recovery receipt inside the egress-isolation namespace, where root-owned folders show as an unmapped owner, so the test makes the same calls.
  */
-async function sshExec(headers: Record<string, string>, sudo: boolean) {
-  const input = { host: 'bastion-01', command: 'id', confirm: true, sudo }
+async function sshExec(headers: Record<string, string>, sudo: boolean, host = 'bastion-01') {
+  const input = { host, command: 'id', confirm: true, sudo }
   const prepared = await call('POST', '/v1/ssh/prepare', input, headers)
   if (prepared.statusCode !== 200) return prepared.json() as { error: { code: string, message: string } }
   let result = (await call('POST', '/v1/ssh/submit', { requestKey: prepared.json().requestKey, input }, headers)).json()
@@ -185,4 +189,28 @@ test('an open stream session stops within the re-check interval after the role l
   // The re-check runs every second; allow one more second for the stop to be recorded under load.
   expect(performance.now() - removed).toBeLessThan(2000 + 1000)
   expect(await check(user.userId, 'read', shodanInstance, 'shodan-axi')).toMatchObject({ answer: 'denied' })
+}, 60_000)
+
+test('SSH: a host with only a sudo account runs a command with sudo, a lock refuses it, and Check a call and the Account page say the same in the trial and while paused', async () => {
+  const ran = syntheticSshRemote()
+  const user = await localUserWithRole({ tools: {}, sshHosts: { 'sudo-only-01': { sudo: true } } }), headers = await signedIn(user)
+  const page = { host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${createBrowserSession(db, user.userId, 'CANARY-csrf').id}; _csrf=CANARY-csrf` }
+  const accountRow = async () => { const body = (await app.inject({ url: '/account', headers: page })).body; return body.includes('sudo-only-01') ? /Only with sudo/.test(body) ? 'only with sudo' : /Host locked for everyone/.test(body) ? 'locked' : 'other' : 'absent' }
+  const sudoOnly = async () => ({ real: await sshExec(headers, true, 'sudo-only-01') as { outcome?: string; account?: string; error?: { code: string; message: string } }, check: await check(user.userId, 'sudo-command', 'sudo-only-01') as { answer: string; reason?: { code: string; message: string } }, account: await accountRow() })
+  const allowed = { real: { outcome: 'completed', account: 'synthetic-root' }, check: { answer: 'allowed' }, account: 'only with sudo' }
+  const locked = { real: { error: { code: 'FLAG_BLOCKED', message: 'This host is locked read only, so commands cannot run on it.' } }, check: { answer: 'denied', reason: { code: 'FLAG_BLOCKED', message: 'This host is locked read only, so commands cannot run on it.' } }, account: 'locked' }
+
+  expect(await sudoOnly()).toMatchObject(allowed)
+  db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'sudo-only-01'")
+  expect(await sudoOnly()).toMatchObject(locked)
+
+  db.exec(`UPDATE ssh_hosts SET read_only = 0 WHERE id = 'sudo-only-01'; UPDATE access_settings SET access_model = 'trial-paused';
+    INSERT OR IGNORE INTO roles (id, name) VALUES ('old-sudo', 'Old sudo'); INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${user.userId}', 'old-sudo'); INSERT OR IGNORE INTO role_tools (role_id, tool) VALUES ('old-sudo', 'ssh-axi');
+    INSERT OR REPLACE INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${user.userId}', 'sudo-only-01', 1, 1)`)
+  try {
+    expect(await sudoOnly()).toMatchObject(allowed)
+    db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'sudo-only-01'")
+    expect(await sudoOnly()).toMatchObject(locked)
+  } finally { db.exec("UPDATE access_settings SET access_model = 'trial'; UPDATE ssh_hosts SET read_only = 0 WHERE id = 'sudo-only-01'") }
+  expect(ran).toEqual([{ account: 'synthetic-root', command: "sudo -n -- /bin/sh -c 'id'" }, { account: 'synthetic-root', command: "sudo -n -- /bin/sh -c 'id'" }])
 }, 60_000)
