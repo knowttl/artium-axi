@@ -6,7 +6,7 @@ import operationCatalogue from '../../../tools/inventories/write-operations.json
 import { getAdminReaders, groupBy, iso, parseParam, plural, stmt } from './forms.js'
 import { editorProfile } from './credential-form.js'
 import { instancesPanel, readInstanceRows, registerInstancePages, sshHostsPanel } from './instances.js'
-import { describeWrites, rawApiModeWords, setupStatus, toolProducts, toolSetupState } from './design/status.js'
+import { describeToolWrites, rawApiModeWords, setupStatus, toolProducts, toolSetupState } from './design/status.js'
 import { renderPage } from './render-page.js'
 import type { AccessProps } from '../../views/tool-access.js'
 import { ensureShadowRebuild } from '../access-migration/rebuild.js'
@@ -68,7 +68,7 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
     const link = (v: string) => '/admin/tools' + (v === 'all' ? '' : '?show=' + v) + (search ? `${v === 'all' ? '?' : '&'}q=${encodeURIComponent(search)}` : '')
     return renderPage(reply, 'Tools', 'tools', {
       filters: { show, q: search, links: (['all', 'enabled', 'attention'] as const).map(v => ({ label: { all: 'All', enabled: 'Enabled', attention: 'Needs attention' }[v], count: counts[v], href: link(v), current: show === v })) },
-      tools: visible.map(({ tool, state, count, failing }) => ({ href: `/admin/tools/${tool.name}`, name: tool.name, product: toolProducts[tool.name].name, mark: toolProducts[tool.name].mark, version: tool.version, instances: plural(count, tool.name === 'ssh-axi' ? 'host' : 'instance'), failing: failing && count > 1 ? `${failing} of ${count} failing` : null, state: setupStatus(state), enabled: tool.enabled, writes: describeWrites(tool.readOnly, tool.writeAccess.capable, tool.writeAccess.enabled && tool.writeAccess.supportedOperations ? tool.writeAccess.allowedOperations.length : null), rawApi: tool.rawApi.modes.length ? rawApiModeWords[tool.rawApi.mode].label : 'None', roles: roles.get(tool.name) ?? 0, checkedAt: iso(tool.health.checkedAt) })),
+      tools: visible.map(({ tool, state, count, failing }) => ({ href: `/admin/tools/${tool.name}`, name: tool.name, product: toolProducts[tool.name].name, mark: toolProducts[tool.name].mark, version: tool.version, instances: plural(count, tool.name === 'ssh-axi' ? 'host' : 'instance'), failing: failing && count > 1 ? `${failing} of ${count} failing` : null, state: setupStatus(state), enabled: tool.enabled, writes: describeToolWrites(tool.name, tool.readOnly, tool.writeAccess.capable, tool.writeAccess.enabled && tool.writeAccess.supportedOperations ? tool.writeAccess.allowedOperations.length : null), rawApi: tool.rawApi.modes.length ? rawApiModeWords[tool.rawApi.mode].label : 'None', roles: roles.get(tool.name) ?? 0, checkedAt: iso(tool.health.checkedAt) })),
       certificates: trustedCertificates.map(({ subject, issuer, expiresAt, fingerprint }) => ({ subject, issuer, expiresAt, fingerprint })),
     }, current, 'Each tool starts off. Connect it, test it, enable it, then grant it to a role.')
   })
@@ -128,7 +128,7 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
       for (const k of Object.keys(policies)) if (settings[k] !== undefined) { const { grants: _, ...rest } = settings[k] as Record<string, unknown>; settings[k] = rest }
       panel = { tab: 'advanced', writeState: `${passthrough ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`, guide: settingsGuide[tool.name], grantNote: model === 'shadow' && Object.keys(policies).length > 0, settings: JSON.stringify(settings, null, 2) }
     }
-    return renderPage(reply, 'Tools', 'tool', { csrf: reply.generateCsrf(), name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled, state: setupStatus(state), writes: describeWrites(tool.readOnly, writes.capable, writes.enabled && writes.supportedOperations ? writes.allowedOperations.length : null), checkedAt: iso(tool.health.checkedAt), setup, tabs, panel }, current, undefined, undefined, product)
+    return renderPage(reply, 'Tools', 'tool', { csrf: reply.generateCsrf(), name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled, state: setupStatus(state), writes: describeToolWrites(tool.name, tool.readOnly, writes.capable, writes.enabled && writes.supportedOperations ? writes.allowedOperations.length : null), checkedAt: iso(tool.health.checkedAt), setup, tabs, panel }, current, undefined, undefined, product)
   })
   registerInstancePages(shell, db, credentialProfiles)
 }

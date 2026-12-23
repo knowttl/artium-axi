@@ -24,8 +24,8 @@ export const describe = <D extends StatusDomain>(domain: D, state: keyof Vocabul
 }
 export const statusWord = <D extends StatusDomain>(domain: D, state: keyof Vocabulary[D]) => describe(domain, state).word
 
-export const toolWrites = (tool: { readOnly: boolean, writeAccess: { capable: boolean, enabled: boolean, allowedOperations: string[] } }) =>
-  describeWrites(tool.readOnly, tool.writeAccess.capable, (tool.writeAccess.enabled ? tool.writeAccess.allowedOperations.length : 0) || null)
+export const toolWrites = (tool: { name: string, readOnly: boolean, writeAccess: { capable: boolean, enabled: boolean, allowedOperations: string[] } }) =>
+  describeToolWrites(tool.name, tool.readOnly, tool.writeAccess.capable, (tool.writeAccess.enabled ? tool.writeAccess.allowedOperations.length : 0) || null)
 
 export const rawApiModeWords: Record<z.infer<typeof adminToolSchema>['rawApi']['mode'], { label: string, detail: string }> = {
   off: { label: 'Off', detail: 'Raw API calls are refused.' },
@@ -60,3 +60,6 @@ export const toolSetupState = (t: { enabled: boolean, configured: boolean, healt
 export const setupStatus = (name: SetupState): { word: string, tone: Tone } => setupStates[name]
 export const describeWrites = (readOnly: boolean, capable: boolean, ops: number | null): { word: string, tone: 'neutral' | 'warn' } =>
   readOnly ? { word: capable ? 'Read-only' : 'Always read-only', tone: 'neutral' } : { word: ops === null ? 'Writes on' : `${ops} operation${ops === 1 ? '' : 's'} on`, tone: 'warn' }
+/** A tool's write state in words. SSH runs commands on every host that is not locked, whatever Allow writes says, so it is never called read only (proposal section 6.2). */
+export const describeToolWrites = (tool: string, readOnly: boolean, capable: boolean, ops: number | null): { word: string, tone: 'neutral' | 'warn' } =>
+  tool === 'ssh-axi' ? { word: 'Changes allowed', tone: 'neutral' } : describeWrites(readOnly, capable, ops)

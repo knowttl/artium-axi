@@ -70,7 +70,8 @@ async function toolPage(path: string) {
   const all = nodes(parse(r.body))
   const table = (label: string) => { const t = all.find(e => e.tagName === 'table' && attribute(e, 'aria-label') === label); return t && nodes(t).filter(e => e.tagName === 'tr').map(row => row.childNodes.filter((c): c is Element => 'tagName' in c).map(words)) }
   const form = (action: string, button: string) => all.find(e => e.tagName === 'form' && attribute(e, 'action') === action && nodes(e).some(b => b.tagName === 'button' && words(b) === button))
-  return { all, table, form, headers: h, tabs: nodes(all.find(e => e.tagName === 'nav' && attribute(e, 'class') === 'tabs')!).filter(e => e.tagName === 'a').map(t => [words(t), attribute(t, 'aria-current')]) }
+  const tabNav = all.find(e => e.tagName === 'nav' && attribute(e, 'class') === 'tabs')
+  return { all, table, form, headers: h, tabs: (tabNav ? nodes(tabNav) : []).filter(e => e.tagName === 'a').map(t => [words(t), attribute(t, 'aria-current')]) }
 }
 
 let previewed: { fingerprint: string, peopleAffected: number } | undefined
@@ -190,6 +191,17 @@ describe('SSH, on the same template', () => {
     const saved = await post(add, p.headers, { id: 'new-host', address: '192.0.2.20', approvedHostKeys: hostKey, allowedAddresses: '192.0.2.20', independentVerification: 'synthetic-ticket-2' })
     expect(saved.statusCode, saved.body).toBe(200)
     expect(db.prepare("SELECT port, enabled, read_only AS readOnly, allowed_addresses AS addresses FROM ssh_hosts WHERE id = 'new-host'").get()).toEqual({ port: 22, enabled: 0, readOnly: 1, addresses: '["192.0.2.20"]' })
+  })
+
+  test('SSH is never called read only: its header and its Tools row say Changes allowed, with Allow writes off', async () => {
+    db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'ssh-axi'").run()
+    const headerBadges = (all: Element[], tool: string) => nodes(all.find(e => e.tagName === 'code' && words(e).startsWith(`${tool} ·`))!.parentNode as Element).filter(e => e.tagName === 'span' && attribute(e, 'class')?.includes('badge')).map(words)
+    const ssh = await toolPage('/admin/tools/ssh-axi')
+    expect(headerBadges(ssh.all, 'ssh-axi')).toContain('Changes allowed')
+    expect(headerBadges(ssh.all, 'ssh-axi').filter(w => /read.?only/i.test(w))).toEqual([])
+    expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all, 'hybrid-axi')).toContain('1 operation on')
+    const tools = (await toolPage('/admin/tools')).table('Tools')!
+    expect(tools.find(r => r[0]!.includes('ssh-axi'))![4]).toBe('Changes allowed')
   })
 
   test('the old SSH hosts address opens the SSH tool page', async () => {
