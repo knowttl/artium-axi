@@ -75,7 +75,8 @@ test.each(changes)('in trial an open stream session is stopped at its next re-ch
     const id = started.json().id
     await running(f.show, id)
     change.lower(f); await vi.waitFor(() => expect(f.db.prepare("SELECT outcome FROM audit WHERE event = 'run-terminal'").all()).toHaveLength(1), { timeout: 15000, interval: 100 }); change.giveBack(f)
-    await vi.waitFor(async () => expect((await f.show(id)).json().error?.code).toBe('NOT_FOUND'), { timeout: 15000, interval: 100 })
+    // The reconciler removes a stream it stops. The worker's own check on an event can stop it first, and then the stream is kept as failed for its retention. Neither leaves it running.
+    await vi.waitFor(async () => { const shown = (await f.show(id)).json(); expect(shown.error?.code === 'NOT_FOUND' || shown.state === 'failed', JSON.stringify(shown)).toBe(true) }, { timeout: 15000, interval: 100 })
   } finally { await f.close() }
 }, 45000)
 
