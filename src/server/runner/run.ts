@@ -14,7 +14,8 @@ import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingC
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
 import { toolFailure, toolFailureCode } from '../health/diagnostic.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
-import { checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted, roleWriteGranted } from '../policy/policy.js'
+import { checkInstanceChange, checkRawApiPolicy, checkToolPolicy, rawApiCommand, rawApiGranted, roleModelDecides, roleWriteGranted, toolLimitError } from '../policy/policy.js'
+import { toolLimits } from '../policy/tool-limits.js'
 import { haRawResult, readRawApiCall, upstreamStatus } from '../policy/raw-api.js'
 import { checkShodanQueryCredits } from '../policy/shodan-stream.js'
 import type { ProtectedResults } from '../protected-results.js'
@@ -26,6 +27,8 @@ import { RunnerError, kubernetesRequestCommand, logRun, type Runner, type Runner
 import { hasDelegationToken } from './scan.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
+// In the role model a tool limit refusal with the bare boundary text says which limit decided. An adapter's own message is kept.
+const toolLimitRefusal = (db: Database.Database, refusal: unknown) => refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && refusal.message === new ArtiumError('FLAG_BLOCKED').message && roleModelDecides(db) ? toolLimitError() : refusal
 const passthroughUncertainty: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = { 'ado-axi': ['NETWORK_ERROR'], 'az-axi': ['UNKNOWN_OUTCOME'], 'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'], 'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'] }
 export interface RunContext { requestId: string; clientAddress: string | null; signal?: AbortSignal; protectedResults?: ProtectedResults; proxmox?: ProxmoxAccess }
 const unknownWriteResult = (auditId: string, durationMs: number, outputBytes: RunnerResult['outputBytes']): RunnerResult => ({
@@ -116,14 +119,11 @@ export async function runTool<Credential>(
       }
       if (!resolutionFailure) {
         const execWrite = (instanceReadOnly || adapter.authorizeOperation) && writeRequested() && (adapter.executesWrite?.(args, input) ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(a => /^--(?:confirm|execute)(?:=|$)/.test(a))))
-        if (instanceReadOnly && execWrite) throw new ArtiumError('FLAG_BLOCKED')
+        if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
         if (execWrite && adapter.authorizeOperation) {
-          const settings = JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings), cls = adapter.classify(args, input)
-          if (cls.effect === 'write' && !adapter.openPassthroughs?.includes(cls.command)) {
-            if (adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
-            adapter.authorizeOperation(cls.command, settings, args, input)
-          }
-          for (const op of adapter.nestedOperations?.(args, input) ?? []) if (op.effect === 'write' && !adapter.openPassthroughs?.includes(op.command)) adapter.authorizeOperation(op.command, settings)
+          const limits = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings))
+          if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
+          if (limits.refusal !== undefined) throw toolLimitRefusal(db, limits.refusal)
         }
       }
       if (principal?.delegation && reference) {
@@ -173,7 +173,7 @@ export async function runTool<Credential>(
       if (awxKey && args.includes('--confirm') && !args.includes('--dry-run') && !previews.delete(awxKey)) throw new ArtiumError('FLAG_BLOCKED', 'A matching successful dry-run is required before deletion or security administration.', 'Repeat the same request with --dry-run, then --confirm.')
       const preview = prepared.preview || (prepared.effect === 'read' && !prepared.protectedResult)
       const writes = () => !prepared.invocation?.help && (prepared.effect === 'write' || !!prepared.write || (!preview && writeRequested()))
-      if (instanceReadOnly && writes()) { audit.record({ ...identity, event: 'denial', outcome: 'FLAG_BLOCKED' }); throw new ArtiumError('FLAG_BLOCKED') }
+      if (reference) try { checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, writes) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
       if ((readOnly || instanceReadOnly || readGrant) && !(adapter.name === 'vectra-axi' && preview) && !(instanceReadOnly && !readOnly && prepared.nativeReadOnlyPreview))
         prepared.environment = { ...prepared.environment, [`${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`]: 'true' }
       const idScope = () => createHash('sha256').update(JSON.stringify({ userId, family: family(), reference })).digest('hex')
@@ -194,10 +194,10 @@ export async function runTool<Credential>(
         if (!reference) return undefined
         const cur = stmt(db, 'SELECT enabled, read_only, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number; read_only: number; revision: number } | undefined
         if (!cur || cur.enabled !== 1 || (beforeSpawn && cur.revision !== reference.revision)) throw new ArtiumError('CREDENTIAL_INVALID')
-        if (cur.read_only === 1 && writes()) throw new ArtiumError('FLAG_BLOCKED')
+        checkInstanceChange(db, userId, adapter.name, reference.id, cur.read_only === 1, writes)
         if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
           if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw new ArtiumError('FLAG_BLOCKED', 'This role does not grant write access to this tool instance.', 'Ask an administrator to grant write access for this role.')
-          if (adapter.authorizeOperation) { const settings = JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings), cls = adapter.classify(args, input); if (cls.effect === 'write') adapter.authorizeOperation(cls.command, settings, args, input) }
+          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(adapter.name) as { native_settings: string }).native_settings)); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
         }
         return cur
       }
@@ -205,7 +205,7 @@ export async function runTool<Credential>(
       if (protectedResult) {
         if (adapter.name === 'proxmox-axi') recheck()
         if (!context.protectedResults || !reference) throw new ArtiumError('UNSUPPORTED_INPUT')
-        reservation = context.protectedResults.reserve({ userId, credential: reference, operation: protectedResult.operation, delegated: !!delegationId, ...(delegationId || ['pipe', 'proxmox'].includes(protectedResult.source) ? { familyId: family() } : {}), ...(protectedResult.source === 'proxmox' ? { trustRevision: proxmoxTrust(db, reference) } : {}) })
+        reservation = context.protectedResults.reserve({ userId, credential: reference, operation: protectedResult.operation, delegated: !!delegationId, change: writes(), ...(delegationId || ['pipe', 'proxmox'].includes(protectedResult.source) ? { familyId: family() } : {}), ...(protectedResult.source === 'proxmox' ? { trustRevision: proxmoxTrust(db, reference) } : {}) })
       }
       write = prepared.write
       if (!prepared.invocation?.help && prepared.effect === 'write' && adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) passthroughWrite = prepared.invocation!.command

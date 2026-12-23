@@ -3,7 +3,7 @@ import type { BrowserShell } from '../shell.js'
 import type { Adapter } from '../adapters/types.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import { delegatedCommands, delegationScopeWithInstanceNames, resolveDelegatedCommand } from '../auth/delegations.js'
-import { instanceGranted } from '../policy/policy.js'
+import { instanceGranted, instanceReadOnly, roleModelDecides, roleModelTools } from '../policy/policy.js'
 import { delegationPaused } from '../auth/tokens.js'
 import { describe } from './design/status.js'
 import { groupBy, stmt } from './forms.js'
@@ -17,15 +17,19 @@ const mapToken = (db: Database.Database, r: Token) => ({ id: r.id, label: r.labe
 
 export function accountTokens(db: Database.Database, current: BrowserSession, adapters: readonly Adapter<unknown>[]): AccountTokensProps {
   const settings = stmt(db, 'SELECT minting_enabled, max_lifetime_ms FROM delegation_settings WHERE id = 1').get() as { minting_enabled: number, max_lifetime_ms: number }
-  const granted = stmt(db, 'SELECT DISTINCT tools.name FROM tools JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id WHERE user_roles.user_id = ? AND tools.enabled = 1 ORDER BY tools.name').all(current.user_id) as { name: string }[]
+  const roleModel = roleModelDecides(db)
+  const granted = roleModel ? roleModelTools(db, current.user_id).filter(name => (stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(name) as { enabled: number }).enabled === 1).map(name => ({ name })) : stmt(db, 'SELECT DISTINCT tools.name FROM tools JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id WHERE user_roles.user_id = ? AND tools.enabled = 1 ORDER BY tools.name').all(current.user_id) as { name: string }[]
   const credsByTool = granted.length ? groupBy(stmt(db, 'SELECT id, name, tool FROM credentials ORDER BY name').all() as { id: string, name: string, tool: string }[], c => c.tool) : new Map<string, { id: string, name: string, tool: string }[]>()
   const adapterMap = new Map(adapters.map(a => [a.name, a]))
   return {
     mintingEnabled: Boolean(settings.minting_enabled), maxLifetimeHours: settings.max_lifetime_ms / 3600000,
     choices: granted.flatMap(({ name }) => {
       const adapter = adapterMap.get(name as Adapter<unknown>['name']); if (!adapter) return []
-      const commands = [...new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: name }] }), false, adapter, () => {}).flatMap(c => { try { return [resolveDelegatedCommand(c.replace(/^(?:prepare|server-dry-run) -- /, ''), adapter)] } catch { return [] } }))].sort()
-      return [{ tool: name, instances: (credsByTool.get(name) ?? []).filter(i => instanceGranted(db, current.user_id, adapter.name, i.id)).map(i => i.name), commands }]
+      const instances = (credsByTool.get(name) ?? []).filter(i => instanceGranted(db, current.user_id, adapter.name, i.id))
+      // In the role model change commands are offered only when the creator has Read/write on at least one of the instances.
+      const changeable = !roleModel || name === 'ssh-axi' || instances.some(i => !instanceReadOnly(db, current.user_id, adapter.name, { id: i.id, readOnly: false }))
+      const commands = [...new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: name }] }), false, adapter, cls => { if (!changeable && cls.effect === 'write') throw new Error('read only') }).flatMap(c => { try { return [resolveDelegatedCommand(c.replace(/^(?:prepare|server-dry-run) -- /, ''), adapter)] } catch { return [] } }))].sort()
+      return [{ tool: name, instances: instances.map(i => i.name), commands }]
     }),
     tokens: tokenRows(db, current.user_id).map(r => mapToken(db, r)),
   }

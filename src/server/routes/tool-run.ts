@@ -7,7 +7,7 @@ import type { Adapter } from '../adapters/types.js'
 import type { Audit } from '../audit/audit.js'
 import { authorizeDelegatedOperation, delegationIncludesTool } from '../auth/delegations.js'
 import { verifyPrincipal } from '../auth/tokens.js'
-import { checkToolPolicy, kubernetesBinding, type IdentityResolver } from '../policy/policy.js'
+import { checkInstanceChange, checkToolPolicy, kubernetesBinding, type IdentityResolver } from '../policy/policy.js'
 import { ProtectedResults } from '../protected-results.js'
 import { proxmoxTrust, type ProxmoxAccess } from '../runner/proxmox.js'
 import { runTool } from '../runner/run.js'
@@ -63,7 +63,7 @@ export const toolRunPlugin: RoutePlugin<ToolRunDeps, MountedShell> = {
         Object.assign(attempt, { credentialId: bound.id, instance: inst.name })
         const cred = await resolver.resolve(userId, tool, inst.name, delegation)
         if (delegation && tool === 'proxmox-axi') authorizeDelegatedOperation(db, userId, delegation, adapterMap.get(tool)!, { command: 'result take', effect: 'write' }, cred.id)
-        verifyPrincipal(db, token); checkToolPolicy(db, userId, tool, cred.id)
+        verifyPrincipal(db, token); checkToolPolicy(db, userId, tool, cred.id); checkInstanceChange(db, userId, tool, cred.id, false, () => protectedResults.madeByChange(req.params.id, owner))
         if (tool === 'kubernetes-axi') { const { settings } = kubernetesBinding(db, { user: userId, family: familyId }, cred.id); if (settings.allowWrites !== true || settings.acquireCredential !== true) throw new ArtiumError('FLAG_BLOCKED') }
         const bytes = protectedResults.take(req.params.id, { ...owner, credential: cred, ...(tool === 'proxmox-axi' ? { trustRevision: proxmoxTrust(db, cred) } : {}) },
           () => audit.record({ ...attempt, event: 'protected-result-take', requestId: req.id, clientAddress: req.ip, outcome: 'success' }))

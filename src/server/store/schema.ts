@@ -41,6 +41,8 @@ CREATE TRIGGER role_instance_levels_tool_update BEFORE UPDATE OF tool, credentia
 CREATE TRIGGER credentials_tool_levels BEFORE UPDATE OF tool ON credentials WHEN NEW.tool IS NOT OLD.tool AND EXISTS (SELECT 1 FROM role_instance_levels WHERE credential_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'INSTANCE_TOOL_MISMATCH'); END;`,
   `UPDATE role_rules SET position = (SELECT COUNT(*) FROM role_rules AS earlier WHERE earlier.provider_id = role_rules.provider_id AND earlier.rowid <= role_rules.rowid);
 INSERT INTO access_settings (id) VALUES (1);`,
+  `CREATE TABLE access_mismatches ( user_id TEXT NOT NULL, tool TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 200), old_answer TEXT NOT NULL, new_answer TEXT NOT NULL, first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 1 CHECK (count > 0), PRIMARY KEY (user_id, tool, target_id, kind, old_answer, new_answer) );
+CREATE INDEX access_mismatches_last_seen ON access_mismatches(last_seen_at);`,
 ].join('\n')
 
 // In shadow, every write to an old access record or a migration decision bumps source_revision, so the shadow rebuild knows its output is stale.

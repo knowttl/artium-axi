@@ -10,7 +10,7 @@ import { kubernetesHostedRoutes } from '../../shared/kubernetes.js'
 import { proxmoxHostedRoutes } from '../../shared/proxmox-commands.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import type { Adapter } from '../adapters/types.js'
-import { authorizeKubernetesOwner, checkToolPolicy, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, type IdentityResolver } from '../policy/policy.js'
+import { authorizeKubernetesOwner, checkToolPolicy, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, roleInstanceGrants, roleModelDecides, type IdentityResolver } from '../policy/policy.js'
 import { kubernetesRawDelete } from '../policy/raw-api.js'
 import type { RunnerInput } from '../runner/input.js'
 import { stmt } from '../shell.js'
@@ -149,6 +149,7 @@ export function delegatedCommands(scopeJson: string, readOnly: boolean, adapter:
 
 interface UserToolGrantCache { allInstances: boolean; instances: Set<string>; rawApiAny: boolean; rawApiAll: boolean; rawApiInstances: Set<string>; writesAny: boolean; writesAll: boolean; writesInstances: Set<string> }
 function loadUserToolGrants(db: Database.Database, userId: string): Map<string, UserToolGrantCache> {
+  if (roleModelDecides(db)) return new Map([...roleInstanceGrants(db, userId)].map(([tool, g]) => [tool, { allInstances: tool === 'ssh-axi', instances: g.instances, rawApiAny: g.rawApi.size > 0, rawApiAll: false, rawApiInstances: g.rawApi, writesAny: g.writes.size > 0, writesAll: false, writesInstances: g.writes }]))
   const map = new Map<string, UserToolGrantCache>(), roleMap = new Map<string, { rawApi: boolean; writes: boolean }>()
   for (const r of stmt(db, 'SELECT rt.role_id, rt.tool, rt.all_instances, rt.raw_api, rt.writes FROM user_roles ur JOIN role_tools rt ON rt.role_id = ur.role_id WHERE ur.user_id = ?').all(userId) as { role_id: string; tool: string; all_instances: number; raw_api: number; writes: number }[]) {
     let e = map.get(r.tool); if (!e) map.set(r.tool, e = { allInstances: false, instances: new Set(), rawApiAny: false, rawApiAll: false, rawApiInstances: new Set(), writesAny: false, writesAll: false, writesInstances: new Set() })
@@ -166,7 +167,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
   const scope = parseDelegationScope(delegation.scopeJson), scopedTools = new Set(scope.tools.map(i => i.tool))
   const userRow = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined; if (!userRow || userRow.disabled) return []
   const toolRows = new Map((stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes FROM tools').all() as { name: string; enabled: number; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[]).map(r => [r.name, r]))
-  const grantsByTool = loadUserToolGrants(db, userId)
+  const grantsByTool = loadUserToolGrants(db, userId), roleModel = roleModelDecides(db)
   return adapters.flatMap(adapter => {
     const row = scopedTools.has(adapter.name) ? toolRows.get(adapter.name) : undefined, grants = grantsByTool.get(adapter.name); if (!row?.enabled || !grants) return []
     const parsedRoutes = parseRawApiRoutes(row.raw_api_routes), nativeWriteRoutes = adapter.name === 'kubernetes-axi' ? parsedRoutes.write : []
@@ -181,7 +182,8 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (cls, invocation, route) => {
       const { command, effect } = cls, open = adapter.openPassthroughs?.includes(command), raw = rawApiCommand(adapter, command), ws = adapter.name === 'ha-axi' && command === 'ws'
       const rawOk = (eff: 'read' | 'write') => rawApiModeAllows(adapter, row.raw_api_mode, eff) && (!ws || !(eff === 'write' ? parsedRoutes.write : parsedRoutes.get).length)
-      const scoped = raw || adapter.name === 'ha-axi', usable = candidates(command).filter(i => (!scoped || instanceId === undefined || i?.id === instanceId) && (!raw || hasRawApi(i?.id)))
+      // In the role model a named change is listed only for instances where the creator has Read/write.
+      const scoped = raw || adapter.name === 'ha-axi', usable = candidates(command).filter(i => (!scoped || instanceId === undefined || i?.id === instanceId) && (!raw || hasRawApi(i?.id)) && !(roleModel && effect === 'write' && !open && !raw && i?.readOnly))
       if (!usable.length) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
       const writeOnly = effect === 'write' && apiCommand(adapter, command), readable = !writeOnly && (!raw || rawOk('read'))
       if (readable) { if (adapter.name === 'kubernetes-axi' && kubernetesHostedRoutes.some(r => r.command === command)) authorizeKubernetesOwner(db, { user: userId, delegation }, adapter, command); else checkOp(cls) }
@@ -205,7 +207,7 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     }
     const writeInstances = new Set([...passthroughWriteInstances, ...managedWriteInstances])
     return commands.length ? [{ adapter, readOnly: adapter.requiresRoleWriteGrant ? !writeInstances.size : !namedWrites && !passthroughWriteInstances.size,
-      instanceReadOnly: (id: string) => adapter.requiresRoleWriteGrant ? !writeInstances.has(id) : !namedWrites && !passthroughWriteInstances.has(id), visibleInstances, commands, apiInstances }] : []
+      instanceReadOnly: (id: string) => (adapter.requiresRoleWriteGrant ? !writeInstances.has(id) : !namedWrites && !passthroughWriteInstances.has(id)) || (roleModel && !!baseUsable?.find(i => i.id === id)?.readOnly), visibleInstances, commands, apiInstances }] : []
   })
 }
 

@@ -10,7 +10,7 @@ import type { Adapter } from './adapters/types.js'
 import { ArtifactStore, type ArtifactArchive, type ArtifactReservation } from './artifacts.js'
 import type { Audit } from './audit/audit.js'
 import { hashToken, requireRecentAuth, verifyPrincipal } from './auth/tokens.js'
-import { checkToolPolicy, type IdentityResolver } from './policy/policy.js'
+import { checkInstanceChange, checkToolPolicy, type IdentityResolver } from './policy/policy.js'
 import { executeNativeArtifact, previewNativeArtifact } from './runner/artifact.js'
 import type { Runner } from './runner/runner.js'
 import { singleEnabledCandidate } from './session-leases.js'
@@ -37,7 +37,7 @@ export function registerTransfers(app: PluginApp, db: Database.Database, audit: 
     const s = e.reservation.scope
     checkTransferAccess(db, { userId: s.userId, sessionFamilyId: s.sessionFamilyId, reauthenticatedAt: Date.now() }, s.selection.operation, Date.now(), e.credential.id)
     checkToolPolicy(db, s.userId, e.credential.tool, e.credential.id)
-    if (e.executing && (stmt(db, 'SELECT read_only FROM credentials WHERE id = ? AND tool = ?').get(e.credential.id, e.credential.tool) as { read_only: number } | undefined)?.read_only) throw new ArtiumError('FLAG_BLOCKED')
+    checkInstanceChange(db, s.userId, e.credential.tool, e.credential.id, !!(stmt(db, 'SELECT read_only FROM credentials WHERE id = ? AND tool = ?').get(e.credential.id, e.credential.tool) as { read_only: number } | undefined)?.read_only, () => e.executing)
     if (revision(e.credential) !== s.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
     if (s.expiresAt <= Date.now()) throw new ArtiumError('TOKEN_EXPIRED')
   }
