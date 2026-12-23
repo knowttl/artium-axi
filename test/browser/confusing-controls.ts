@@ -345,7 +345,7 @@ test('a role save that stops after an earlier part saved says so and offers Relo
   }
 })
 
-test('a role save sent to sign in after an earlier part saved still says what was saved', () => {
+test('a role save sent to sign in after an earlier part saved stays to say what was saved', () => {
   browser(`${helpers}
     await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
@@ -363,7 +363,7 @@ test('a role save sent to sign in after an earlier part saved still says what wa
     await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
     const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest'), to: window.__heldNavigation }; });
     await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
-    check(message.text === 'Raw API access for Vectra was saved. Tool access was not saved. Reload latest to see what was saved.' && message.reload && message.to?.endsWith('/admin/tools'), 'A sign-in redirect after a saved part hides what was saved: ' + JSON.stringify(message));
+    check(message.text === 'Raw API access for Vectra was saved. Tool access was not saved. Reload latest to see what was saved.' && message.reload && message.to === null, 'A sign-in redirect after a saved part hides what was saved or leaves before it is read: ' + JSON.stringify(message));
   `)
 })
 
@@ -635,6 +635,66 @@ test('an edit made while its save is pending is still guarded after the save suc
     const guarded = await unloadBlocked();
     await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
     check(held && guarded, 'Leaving after the save does not warn about an edit made while it was pending: ' + JSON.stringify({ held, guarded }));
+  `)
+})
+
+test('a Save ignored because another save is pending leaves its edited draft guarded', () => {
+  const profile = 'form[action="/v1/admin/users/synthetic-development-user"]', rolesForm = 'form[action$="/roles"]', roles = rolesForm + ' input[type=checkbox][name=roleIds]'
+  browser(`${helpers}
+    await page.open(base + '/admin/users/synthetic-development-user');
+    await hydrated();
+    await page.eval(() => {
+      const orig = window.fetch.bind(window);
+      window.fetch = (url, opts) => String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH'
+        ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
+    });
+    await page.click('${roles}');
+    await page.fill('${profile} input[name=displayName]', 'Synthetic Ignored Save');
+    await settle();
+    await page.eval(() => [...document.querySelectorAll('${profile} button')].find(b => b.textContent.trim() === 'Save').click());
+    await page.wait('#leave[open]');
+    await clickText('dialog[open] button', 'Discard changes');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('${profile}[data-submit-pending]');
+    await page.click('${roles}');
+    await page.click('${roles}');
+    await settle();
+    await page.eval(() => [...document.querySelectorAll('${rolesForm} button')].find(b => b.textContent.trim() === 'Save' && !b.closest('[hidden]')).click());
+    const ignored = await page.eval(() => !document.querySelector('${rolesForm}').hasAttribute('data-submit-pending'));
+    await holdNavigation();
+    await page.eval(() => window.__releaseSave());
+    await page.wait('${profile}:not([data-submit-pending])');
+    const after = { ignored, held: await page.eval(() => window.__heldNavigation), guarded: await unloadBlocked() };
+    await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(after.ignored && after.held && after.guarded, 'An ignored Save let the edited draft be reloaded away: ' + JSON.stringify(after));
+  `)
+})
+
+test('typing in the operation filter while a save is pending is not an edit that holds the reload', () => {
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=writes');
+    await hydrated();
+    await page.eval(() => {
+      const orig = window.fetch.bind(window);
+      window.fetch = (url, opts) => String(url).endsWith('/write-access') && opts?.method === 'PATCH'
+        ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
+    });
+    await page.click('form[action$="/write-access"] input[name=enabled]');
+    await page.eval(() => [...document.querySelectorAll('form[action$="/write-access"] input[name=operations]')].find(b => b.getClientRects().length && !b.checked)?.click());
+    await settle();
+    await clickText('form[action$="/write-access"] [role=region][aria-label="Unsaved changes"] button', 'Save');
+    await page.wait('#confirmation[open]');
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('form[action$="/write-access"][data-submit-pending]');
+    await page.eval(() => document.querySelector('input[name=q]').focus());
+    await page.type('zz');
+    await holdNavigation();
+    await page.eval(() => window.__releaseSave());
+    await page.wait('form[action$="/write-access"]:not([data-submit-pending])');
+    const after = { held: await page.eval(() => window.__heldNavigation), guarded: await unloadBlocked() };
+    await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
+    check(after.held && !after.guarded, 'Filtering during the save left a warning on the saved form: ' + JSON.stringify(after));
   `)
 })
 

@@ -56,6 +56,7 @@ export function initTrackedForms(rootEl: HTMLElement): () => HTMLFormElement[] {
         const appearing = bar.hidden && changed > 0
         bar.hidden = !changed
         if (appearing) requestAnimationFrame(() => {
+          if (bar.hidden) return
           count.textContent = words
           // The bar can appear over the control that was just edited, and scroll padding moves only later focus.
           const focused = document.activeElement
@@ -95,10 +96,14 @@ export function initLeavePrompt(dialog: HTMLDialogElement, drafts: () => HTMLFor
   let answer: ((discard: boolean) => void) | null = null, opener: HTMLElement | null = null, discard = false, leaving = false
   const letGo = new WeakSet<HTMLFormElement>(), unedited = new WeakSet<HTMLFormElement>(), submitted = new WeakSet<HTMLFormElement>()
   // A save or a script may change a form's fields, so only the admin's own edit after the save started guards it again. Select all and Clear all are such edits.
-  const edited = (e: Event) => { const form = (e.target as Element | null)?.closest?.('form'); if (e.isTrusted && form) { letGo.delete(form); unedited.delete(form) } }
-  for (const type of ['input', 'change']) document.addEventListener(type, edited, true)
-  document.addEventListener('click', e => { if ((e.target as Element | null)?.closest?.('button[data-ops-select]')) edited(e) }, true)
-  document.addEventListener('submit', e => { if (e.target instanceof HTMLFormElement) { unedited.add(e.target); submitted.add(e.target) } }, true)
+  const edited = (control: Element | null, e: Event) => {
+    const form = control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement || control instanceof HTMLButtonElement ? control.form : null
+    if (e.isTrusted && form && !control!.hasAttribute('data-untracked')) { letGo.delete(form); unedited.delete(form) }
+  }
+  for (const type of ['input', 'change']) document.addEventListener(type, e => edited(e.target as Element | null, e), true)
+  document.addEventListener('click', e => edited((e.target as Element | null)?.closest?.('button[data-ops-select]') ?? null, e), true)
+  // A submit made while another save is pending is ignored by that save, so it must not mark its form as saving either.
+  document.addEventListener('submit', e => { if (e.target instanceof HTMLFormElement && !document.querySelector('form[data-submit-pending]')) { unedited.add(e.target); submitted.add(e.target) } }, true)
   const ask = (by: HTMLElement, [heading, body]: readonly [string, string]) => new Promise<boolean>(resolve => {
     if (title) title.textContent = heading; if (text) text.textContent = body
     answer = resolve; opener = by; discard = false

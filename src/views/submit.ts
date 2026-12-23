@@ -101,7 +101,7 @@ async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], 
     try {
       const response = await deliver(step.action, step.method, body)
       if (!response) return saved ? report(`${saved}${unsaved} not saved because the confirmation was cancelled. Reload latest to see what was saved.`, true) : undefined
-      if (response.redirected) { if (saved) report(`${saved}${unsaved} not saved. Reload latest to see what was saved.`, true); return location.assign(response.url) }
+      if (response.redirected) return saved ? report(`${saved}${unsaved} not saved. Reload latest to see what was saved.`, true) : location.assign(response.url)
       if (!response.ok) return await reportFailure(response, report, saved && `${saved}${unsaved} not saved. `)
       revision = (await response.json() as { revision?: number }).revision ?? revision
     } catch (e) {
