@@ -4,7 +4,10 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { after, before } from 'node:test'
+import { ensureClientInput } from '../fixtures/client-inputs.ts'
 import { assertEgressIsolated } from '../fixtures/egress-isolation.ts'
+
+export const clientBundle = () => ensureClientInput('bundle')
 
 export function useAdminBrowser(name, fixture = '') {
   const environment = { ...process.env, ARTIUM_BROWSER_FIXTURE: fixture, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
@@ -87,5 +90,5 @@ export function useAdminBrowser(name, fixture = '') {
 
   const resize = (width, height) => chrome(['resize', String(width), String(height)])
 
-  return { browser, browserTarget, resize, chrome, served }
+  return { browser, browserTarget, resize, chrome, served, fixture: () => ({ base, ca: served.ca }) }
 }

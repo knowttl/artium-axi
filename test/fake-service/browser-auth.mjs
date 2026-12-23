@@ -17,6 +17,8 @@ import { replaceRoleAccess, setPersonRole } from '../../dist/src/server/store/ro
 import { createGhAdapter } from '../../dist/src/server/adapters/gh.js'
 import { createMgAdapter } from '../../dist/src/server/adapters/mg.js'
 import { createVectraAdapter } from '../../dist/src/server/adapters/vectra.js'
+import { createHybridAdapter } from '../../dist/src/server/adapters/hybrid.js'
+import { createTenableAdapter } from '../../dist/src/server/adapters/tenable.js'
 import { loadCredentialProfile } from '../../dist/src/server/adapters/credential-profile.js'
 import { createTestCertificates } from './certificates.ts'
 
@@ -35,6 +37,8 @@ const adapters = [
   createGhAdapter(source),
   createMgAdapter(source, join(directory, 'mg-writes.log'), graphProfile),
 ]
+const accessE2e = process.env.ARTIUM_BROWSER_FIXTURE === 'access-e2e'
+if (accessE2e) adapters.push(createHybridAdapter(source, join(directory, 'hybrid-writes.log')), createTenableAdapter(source, join(directory, 'tenable-writes.log')))
 for (const adapter of adapters) {
   const prepare = adapter.prepare.bind(adapter)
   adapter.prepare = async (...args) => ({
@@ -87,6 +91,20 @@ if (accessMigration) {
   db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(gitea.id)
   db.prepare("UPDATE tools SET enabled = 1, native_settings = ? WHERE name = 'gitea-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: ['issueCreateIssue'] } }))
   oldRecords(db).kubernetesSessions({ 'synthetic-member': ['logs'] })
+}
+// The local-user acceptance journeys (proposal sections 2.3, 5.2 to 5.5 and 7.5) run in the trial on Hybrid Analysis and Tenable, whose fake tool exits 0.
+// The administrator creates the journey's own local user, and Noor Haddad is a local user on Night Shift whose access each journey sets first.
+if (accessE2e) {
+  const hash = db.prepare("SELECT password_hash FROM users WHERE id = 'synthetic-development-user'").get().password_hash
+  for (const name of ['production', 'lab', 'eu-prod']) store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, 'synthetic-development-user', 1000)
+  store.createInstance('tenable-axi', { name: 'scanner', description: '' }, { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }, 'synthetic-development-user', 1000)
+  db.exec(`UPDATE credentials SET read_only = 0; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'tenable-axi');
+    UPDATE tools SET native_settings = '{"writes":{"allowWrites":true,"operations":["submitUrl"]}}' WHERE name = 'hybrid-axi';
+    UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = '{"get":[],"write":["POST api/v1/t1/tags"]}' WHERE name = 'tenable-axi';
+    INSERT INTO roles (id, name) VALUES ('soc-analyst', 'SOC Analyst'), ('night-shift', 'Night Shift')`)
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-noor', 'noor.haddad', 'Noor Haddad', ?, 0)").run(hash)
+  setPersonRole(db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
+  db.exec("UPDATE access_settings SET access_model = 'trial'")
 }
 const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
   credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
@@ -141,14 +159,24 @@ server.post('/test/trust-ca', async () => {
   return { trusted: true }
 })
 // Stands for another administrator changing the role's people while a review is open.
-if (roleEditor) server.post('/test/role-member', async request => { setPersonRole(db, request.body.userId, request.body.roleId ? { roleId: request.body.roleId, ruleId: null } : null); return { ok: true } })
+if (roleEditor || accessE2e) server.post('/test/role-member', async request => { setPersonRole(db, request.body.userId, request.body.roleId ? { roleId: request.body.roleId, ruleId: null } : null); return { ok: true } })
 // Each journey sets the role access and the access model it starts from, so it passes on its own.
-if (roleEditor) server.post('/test/role-access', async request => {
+if (roleEditor || accessE2e) server.post('/test/role-access', async request => {
   const { roleId, tools = {}, sshHosts = {} } = request.body, byName = (tool, levels) => Object.fromEntries(Object.entries(levels).map(([name, level]) => [store.findInstance(tool, name).id, level]))
   replaceRoleAccess(db, roleId, { tools: Object.fromEntries(Object.entries(tools).map(([tool, t]) => [tool, { laterLevel: 'none', rawApi: false, ...t, instances: byName(tool, t.instances ?? {}) }])), sshHosts }, null, Date.now())
   return { ok: true }
 })
 if (roleEditor) server.post('/test/access-model', async request => { db.prepare('UPDATE access_settings SET access_model = ?').run(request.body.model); return { ok: true } })
+// Each access journey sets the locks, switches and call count it starts from.
+if (accessE2e) {
+  server.post('/test/instance', async request => {
+    const { tool, name, locked = false, enabled = true } = request.body
+    db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE tool = ? AND name = ?').run(Number(locked), Number(enabled), tool, name)
+    return { ok: true }
+  })
+  server.post('/test/tool', async request => { db.prepare('UPDATE tools SET enabled = ? WHERE name = ?').run(Number(request.body.enabled), request.body.tool); return { ok: true } })
+  server.get('/test/runs', async () => ({ runs: db.prepare("SELECT id, user_id AS user, tool, instance, request_id AS request FROM audit WHERE event = 'run-start' ORDER BY id").all() }))
+}
 const address = new URL(await server.listen({ host: '127.0.0.1', port: 0 }))
 const proxy = createServer({ key: readFileSync(join(directory, 'server.key')),
   cert: readFileSync(join(directory, 'server.crt'), 'utf8') + readFileSync(join(directory, 'ca.crt'), 'utf8') }, (request, response) => {
@@ -161,7 +189,7 @@ const proxy = createServer({ key: readFileSync(join(directory, 'server.key')),
   request.pipe(upstream)
 })
 proxy.listen(0, '127.0.0.1', () => {
-  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}`, ...(backupDirectory ? { backupDirectory } : {}) }))
+  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}`, ca: join(directory, 'ca.crt'), ...(backupDirectory ? { backupDirectory } : {}) }))
 })
 const connections = new Set()
 proxy.on('connection', socket => {
