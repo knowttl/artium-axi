@@ -1,0 +1,283 @@
+import type Database from 'better-sqlite3'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { accessMigrationAdapters, oldAccessStore, oldRecords } from '../../../test/fixtures/access-migration.js'
+import type { Adapter } from '../adapters/types.js'
+import { effectiveAccess } from '../policy/policy.js'
+import { readPersonRole, readRoleAccess, type RoleAccess } from '../store/role-access.js'
+import { setOperationDecision } from './decisions.js'
+import { ensureShadowRebuild, forceShadowRebuild, roleWriteGrantTools, startingRuleOrder } from './rebuild.js'
+
+// Expected records are written from the proposal's tables in sections 7.1, 2.4 and 6.1, not computed.
+
+let db: Database.Database, o: ReturnType<typeof oldRecords>
+beforeEach(() => { db = oldAccessStore(); o = oldRecords(db) })
+afterEach(() => { db.close() })
+const role = (id: string) => readRoleAccess(db, id)
+const personRole = (id: string) => readPersonRole(db, id)
+const generatedRoleOf = (userId: string) => { const r = personRole(userId); expect(r?.roleId).toMatch(/^generated-/); return r!.roleId }
+const roleRow = (id: string) => db.prepare('SELECT name, description, needs_review AS needsReview FROM roles WHERE id = ?').get(id) as { name: string; description: string; needsReview: number }
+const sources = (id: string) => (db.prepare('SELECT source_role_id AS id FROM generated_role_sources WHERE role_id = ? ORDER BY 1').all(id) as { id: string }[]).map(r => r.id)
+const sourceRevision = () => (db.prepare('SELECT source_revision AS n FROM access_migration_state').get() as { n: number }).n
+const giteaWrites = { writes: { allowWrites: true, operations: ['issue create'] } }
+
+describe('what an existing role carries over', () => {
+  test('instance levels follow "changes work today" per tool, and "added later" follows All instances', () => {
+    for (const id of ['maya', 'lee']) o.person(id)
+    o.role('analyst')
+    o.instance('prod', 'gitea-axi'); o.instance('lab', 'gitea-axi', { locked: true }); o.settings('gitea-axi', giteaWrites)
+    o.instance('v1', 'vectra-axi'); o.instance('v2', 'vectra-axi'); o.rawApi('vectra-axi', 'read-writes', { get: [], write: ['POST detections/*'] })
+    o.instance('az1', 'az-axi')
+    o.instance('k1', 'kubernetes-axi'); o.instance('k2', 'kubernetes-axi', { locked: true }); o.settings('kubernetes-axi', { allowWrites: true })
+    o.instance('s1', 'shodan-axi'); o.instance('s2', 'shodan-axi', { locked: true }); o.shodanGrants({ scans: { maya: ['OP-001'], lee: ['OP-002'] } })
+    o.roleTool('analyst', 'gitea-axi'); o.roleTool('analyst', 'vectra-axi', { instances: ['v1'], rawApi: true }); o.roleTool('analyst', 'az-axi')
+    o.roleTool('analyst', 'kubernetes-axi'); o.roleTool('analyst', 'shodan-axi')
+    for (const id of ['maya', 'lee']) o.hold(id, 'analyst')
+    ensureShadowRebuild(db)
+    expect(role('analyst')).toEqual({
+      tools: {
+        'az-axi': { laterLevel: 'read', rawApi: false, instances: { az1: 'read' } },
+        'gitea-axi': { laterLevel: 'read', rawApi: false, instances: { lab: 'read', prod: 'write' } },
+        'kubernetes-axi': { laterLevel: 'read', rawApi: false, instances: { k1: 'write', k2: 'read' } },
+        'shodan-axi': { laterLevel: 'read', rawApi: false, instances: { s1: 'write', s2: 'read' } },
+        'vectra-axi': { laterLevel: 'none', rawApi: true, instances: { v1: 'write' } },
+      },
+      sshHosts: {},
+    } satisfies RoleAccess)
+    expect([personRole('maya'), personRole('lee')]).toEqual([{ roleId: 'analyst', ruleId: null }, { roleId: 'analyst', ruleId: null }])
+  })
+
+  test('Home Assistant named changes count only where the role has its write grant, as run.ts requires today', () => {
+    o.person('maya'); o.role('home'); o.role('home-writer'); o.instance('ha1', 'ha-axi')
+    o.settings('ha-axi', { writes: { allowWrites: true, operations: ['service call'] } })
+    o.roleTool('home', 'ha-axi'); o.roleTool('home-writer', 'ha-axi', { writes: true }); o.hold('maya', 'home')
+    ensureShadowRebuild(db)
+    expect(role('home').tools['ha-axi']?.instances).toEqual({ ha1: 'read' })
+    expect(role('home-writer').tools['ha-axi']?.instances).toEqual({ ha1: 'write' })
+  })
+
+  test('the role-write-grant tools match the adapters', async () => {
+    const adapters: Adapter<unknown>[] = await accessMigrationAdapters()
+    expect([...roleWriteGrantTools].sort()).toEqual(adapters.filter(a => a.requiresRoleWriteGrant).map(a => a.name).sort())
+  })
+
+  test('an admin-only role carries what every enabled or disabled member has, archived members do not count, and members with more get a generated role', () => {
+    for (const id of ['maya', 'lee', 'kim']) o.person(id)
+    o.person('dis', { disabled: true }); o.person('arc', { archived: true })
+    o.role('ops'); o.roleTool('ops', 'ssh-axi'); o.host('h1'); o.host('h2')
+    for (const id of ['maya', 'lee', 'kim', 'dis', 'arc']) o.hold(id, 'ops')
+    for (const id of ['maya', 'lee', 'kim', 'dis']) o.sshGrant(id, 'h1', id !== 'lee')
+    o.sshGrant('kim', 'h2')
+    ensureShadowRebuild(db)
+    expect(role('ops').sshHosts).toEqual({ h1: { sudo: false } })
+    expect(personRole('lee')).toEqual({ roleId: 'ops', ruleId: null })
+    expect(role(generatedRoleOf('maya')).sshHosts).toEqual({ h1: { sudo: true } })
+    expect(role(generatedRoleOf('dis')).sshHosts).toEqual({ h1: { sudo: true } })
+    expect(personRole('dis')).toEqual(personRole('maya'))
+    expect(role(generatedRoleOf('kim')).sshHosts).toEqual({ h1: { sudo: true }, h2: { sudo: false } })
+    expect(role(generatedRoleOf('arc')).sshHosts).toEqual({})
+
+    o.sshGrant('lee', 'h2'); db.prepare("UPDATE ssh_grants SET shell = 0, sudo = 0 WHERE user_id = 'dis'").run()
+    ensureShadowRebuild(db)
+    expect(role('ops').sshHosts).toEqual({})
+  })
+
+  test('SSH hosts are carried only by a role that has the SSH tool, so a grant held without the tool gives nothing', () => {
+    o.person('nora'); o.role('readers'); o.instance('g1', 'gitea-axi'); o.roleTool('readers', 'gitea-axi'); o.hold('nora', 'readers'); o.host('h1'); o.sshGrant('nora', 'h1', true)
+    ensureShadowRebuild(db)
+    expect(personRole('nora')).toEqual({ roleId: 'readers', ruleId: null })
+    expect(role('readers').sshHosts).toEqual({})
+  })
+
+  test('a role with an SSO rule and only hand-set members carries nothing per person, and those members keep theirs through a generated role', () => {
+    o.person('maya'); o.person('lee'); o.role('responders'); o.rule('r1', 'responders')
+    o.instance('s1', 'shodan-axi'); o.roleTool('responders', 'shodan-axi'); o.roleTool('responders', 'ssh-axi'); o.host('h1')
+    for (const id of ['maya', 'lee']) { o.hold(id, 'responders'); o.sshGrant(id, 'h1', true) }
+    o.shodanGrants({ scans: { maya: ['OP-001'], lee: ['OP-001'] } })
+    ensureShadowRebuild(db)
+    expect(role('responders')).toEqual({ tools: { 'shodan-axi': { laterLevel: 'read', rawApi: false, instances: { s1: 'read' } } }, sshHosts: {} })
+    const generated = generatedRoleOf('maya')
+    expect(personRole('lee')).toEqual({ roleId: generated, ruleId: null })
+    expect(role(generated)).toEqual({ tools: { 'shodan-axi': { laterLevel: 'read', rawApi: false, instances: { s1: 'write' } } }, sshHosts: { h1: { sudo: true } } })
+  })
+
+  test.each(['pending', 'expired'] as const)('a %s invitation makes its roles carry nothing per person', state => {
+    o.person('maya'); o.role('ops'); o.roleTool('ops', 'ssh-axi'); o.host('h1'); o.hold('maya', 'ops'); o.sshGrant('maya', 'h1')
+    o.invitation('inv', ['ops'], state)
+    ensureShadowRebuild(db)
+    expect(role('ops').sshHosts).toEqual({})
+    expect(role(generatedRoleOf('maya')).sshHosts).toEqual({ h1: { sudo: false } })
+  })
+
+  test.each(['claimed', 'revoked'] as const)('a %s invitation does not make its roles open to arrivals', state => {
+    o.person('maya'); o.role('ops'); o.roleTool('ops', 'ssh-axi'); o.host('h1'); o.hold('maya', 'ops'); o.sshGrant('maya', 'h1')
+    o.invitation('inv', ['ops'], state)
+    ensureShadowRebuild(db)
+    expect(role('ops').sshHosts).toEqual({ h1: { sudo: false } })
+    expect(personRole('maya')).toEqual({ roleId: 'ops', ruleId: null })
+  })
+})
+
+describe('people with several roles', () => {
+  test('get one generated role per identical content, marked Needs review, with Raw API only where every part that reached the tool had it', () => {
+    for (const id of ['maya', 'lee', 'kim']) o.person(id)
+    o.role('a'); o.role('b'); o.instance('g1', 'gitea-axi'); o.instance('g2', 'gitea-axi'); o.instance('m1', 'mg-axi')
+    o.roleTool('a', 'gitea-axi', { rawApi: true }); o.roleTool('a', 'mg-axi', { rawApi: true }); o.roleTool('b', 'gitea-axi', { instances: ['g2'] })
+    for (const id of ['maya', 'lee']) { o.hold(id, 'a'); o.hold(id, 'b') }
+    o.hold('kim', 'a')
+    ensureShadowRebuild(db)
+    const generated = generatedRoleOf('maya')
+    expect(personRole('lee')).toEqual({ roleId: generated, ruleId: null })
+    expect(personRole('kim')).toEqual({ roleId: 'a', ruleId: null })
+    expect(role(generated)).toEqual({ tools: {
+      'gitea-axi': { laterLevel: 'read', rawApi: false, instances: { g1: 'read', g2: 'read' } },
+      'mg-axi': { laterLevel: 'read', rawApi: true, instances: { m1: 'read' } },
+    }, sshHosts: {} })
+    expect(roleRow(generated)).toMatchObject({ needsReview: 1, name: expect.stringContaining('a + b') })
+    expect(sources(generated)).toEqual(['a', 'b'])
+  })
+
+  test('"added later" is Read only when any part had All instances', () => {
+    o.person('maya'); o.role('a'); o.role('b'); o.instance('g1', 'gitea-axi')
+    o.roleTool('a', 'gitea-axi', { instances: ['g1'] }); o.roleTool('b', 'gitea-axi'); o.hold('maya', 'a'); o.hold('maya', 'b')
+    ensureShadowRebuild(db)
+    expect(role(generatedRoleOf('maya')).tools['gitea-axi']?.laterLevel).toBe('read')
+    expect(role('a').tools['gitea-axi']?.laterLevel).toBe('none')
+  })
+
+  test('an archived person keeps at most one role by the same rules and cannot gain one', () => {
+    o.person('arc', { archived: true }); o.person('none', { archived: true }); o.role('a'); o.role('b'); o.instance('g1', 'gitea-axi')
+    o.roleTool('a', 'gitea-axi'); o.roleTool('b', 'gitea-axi'); o.hold('arc', 'a'); o.hold('arc', 'b')
+    ensureShadowRebuild(db)
+    expect(sources(generatedRoleOf('arc'))).toEqual(['a', 'b'])
+    expect(personRole('none')).toBeNull()
+  })
+})
+
+describe('SSO people and rule order', () => {
+  test('get the first of their rule-given roles in the starting order, never a generated role, and the order is the one in which fewest people lose something', () => {
+    o.person('ravi', { sso: true }); o.person('sam', { sso: true }); o.person('una', { sso: true })
+    o.role('small'); o.role('big'); o.role('direct'); o.instance('g1', 'gitea-axi'); o.instance('g2', 'gitea-axi')
+    o.roleTool('small', 'gitea-axi', { instances: ['g1'] }); o.roleTool('big', 'gitea-axi'); o.roleTool('direct', 'gitea-axi')
+    o.rule('r-small', 'small'); o.rule('r-big', 'big')
+    o.hold('ravi', 'small', 'r-small'); o.hold('ravi', 'big', 'r-big'); o.hold('ravi', 'direct')
+    o.hold('sam', 'small', 'r-small')
+    o.hold('una', 'direct')
+    ensureShadowRebuild(db)
+    expect(db.prepare('SELECT id, position FROM role_rules ORDER BY position').all()).toEqual([{ id: 'r-big', position: 1 }, { id: 'r-small', position: 2 }])
+    expect(personRole('ravi')).toEqual({ roleId: 'big', ruleId: 'r-big' })
+    expect(personRole('sam')).toEqual({ roleId: 'small', ruleId: 'r-small' })
+    expect(personRole('una')).toEqual({ roleId: 'direct', ruleId: null })
+  })
+
+  test('ties keep insertion order, and duplicate rules for one role do nothing', () => {
+    o.person('ravi', { sso: true }); o.role('x'); o.role('y'); o.instance('g1', 'gitea-axi'); o.roleTool('x', 'gitea-axi'); o.roleTool('y', 'gitea-axi')
+    o.rule('r2', 'y', 'second'); o.rule('r1', 'x', 'first'); o.rule('r1-duplicate', 'y', 'first')
+    o.hold('ravi', 'y', 'r2'); o.hold('ravi', 'x', 'r1'); o.hold('ravi', 'y', 'r1-duplicate')
+    ensureShadowRebuild(db)
+    expect(db.prepare('SELECT id FROM role_rules ORDER BY position').all()).toEqual([{ id: 'r2' }, { id: 'r1' }, { id: 'r1-duplicate' }])
+    expect(personRole('ravi')).toEqual({ roleId: 'y', ruleId: 'r2' })
+  })
+
+  test('the exact order minimizes the people who lose something, ties by insertion order', () => {
+    // Rules 0, 1, 2. A holds 0 and 1 and keeps everything only under 1, B holds 1 and 2 (only under 2), C holds 0 and 2 (only under 0).
+    // Worked by hand over all six orders: 0 2 1, 1 0 2 and 2 1 0 lose one person, the other three lose two. The first by insertion order is 0 2 1.
+    expect(startingRuleOrder(3, [{ held: 0b011, good: 0b010 }, { held: 0b110, good: 0b100 }, { held: 0b101, good: 0b001 }])).toEqual([0, 2, 1])
+    expect(startingRuleOrder(2, [{ held: 0b11, good: 0b10 }, { held: 0b11, good: 0b10 }, { held: 0b01, good: 0b00 }])).toEqual([1, 0])
+    expect(startingRuleOrder(3, [])).toEqual([0, 1, 2])
+  })
+})
+
+describe('invitations', () => {
+  test('a pending invitation with several roles points at a generated role built from those roles, whatever anyone holds, and closed invitations keep the names', () => {
+    o.person('maya'); o.role('a'); o.role('b'); o.instance('g1', 'gitea-axi'); o.roleTool('a', 'gitea-axi', { rawApi: true }); o.roleTool('b', 'ssh-axi'); o.host('h1')
+    o.hold('maya', 'a'); o.sshGrant('maya', 'h1')
+    o.invitation('pending', ['a', 'b']); o.invitation('single', ['a']); o.invitation('none', []); o.invitation('claimed', ['a', 'b'], 'claimed'); o.invitation('revoked', ['b'], 'revoked')
+    ensureShadowRebuild(db)
+    const rows = Object.fromEntries((db.prepare('SELECT id, role_id, role_names FROM invitations').all() as { id: string; role_id: string | null; role_names: string | null }[]).map(r => [r.id, { roleId: r.role_id, roleNames: r.role_names && JSON.parse(r.role_names) }]))
+    expect(rows.pending!.roleId).toMatch(/^generated-/)
+    expect(role(rows.pending!.roleId!)).toEqual({ tools: { 'gitea-axi': { laterLevel: 'read', rawApi: true, instances: { g1: 'read' } } }, sshHosts: {} })
+    expect(sources(rows.pending!.roleId!)).toEqual(['a', 'b'])
+    expect(rows).toMatchObject({ single: { roleId: 'a', roleNames: null }, none: { roleId: null, roleNames: null }, claimed: { roleId: null, roleNames: ['a', 'b'] }, revoked: { roleId: null, roleNames: ['b'] } })
+  })
+})
+
+describe('per-operation cards', () => {
+  test('every Kubernetes session kind and Shodan operation held today is off for the whole tool until an admin turns it on by name', () => {
+    o.person('maya'); o.kubernetesSessions({ maya: ['exec', 'logs'] }); o.shodanGrants({ streams: { maya: ['OP-046'] }, scans: { maya: ['OP-001'] } })
+    const lists = () => {
+      const k = JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'kubernetes-axi'").get() as { s: string }).s), s = JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'shodan-axi'").get() as { s: string }).s)
+      return [k.allowedSessionKinds, s.allowedOperations]
+    }
+    ensureShadowRebuild(db)
+    expect(lists()).toEqual([undefined, undefined])
+    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1); setOperationDecision(db, 'kubernetes-axi', 'logs', 'off', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-001', 'on', 'admin', 1)
+    ensureShadowRebuild(db)
+    expect(lists()).toEqual([['exec'], { scans: ['OP-001'] }])
+    setOperationDecision(db, 'kubernetes-axi', 'exec', null, 'admin', 2)
+    ensureShadowRebuild(db)
+    expect(lists()).toEqual([undefined, { scans: ['OP-001'] }])
+    expect(() => setOperationDecision(db, 'shodan-axi', 'writes:OP-001', 'on', 'admin', 1)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+  })
+})
+
+describe('when the rebuild runs', () => {
+  const seed = () => { o.person('maya'); o.person('lee'); o.role('a'); o.role('b'); o.instance('g1', 'gitea-axi'); o.roleTool('a', 'gitea-axi'); o.roleTool('b', 'gitea-axi'); o.hold('maya', 'a'); o.hold('maya', 'b'); o.invitation('inv', ['a', 'b']) }
+  const newRecords = () => ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts', 'generated_role_sources'].map(t => db.prepare(`SELECT * FROM ${t} ORDER BY 1, 2`).all()).concat([db.prepare('SELECT id, role_id, role_rule_id FROM users ORDER BY id').all(), db.prepare('SELECT id, name FROM roles ORDER BY id').all()])
+
+  test('after every change to an old record, once, and a repeat writes nothing', () => {
+    seed()
+    expect(ensureShadowRebuild(db)).toBe(true)
+    expect(ensureShadowRebuild(db)).toBe(false)
+    const before = newRecords(), revision = sourceRevision()
+    expect(forceShadowRebuild(db)).toBe(true)
+    expect([newRecords(), sourceRevision()]).toEqual([before, revision])
+    o.hold('lee', 'a')
+    expect(personRole('lee')).toBeNull()
+    expect(ensureShadowRebuild(db)).toBe(true)
+    expect(personRole('lee')).toEqual({ roleId: 'a', ruleId: null })
+  })
+
+  test('the same old records give the same generated role ids in another store', () => {
+    seed(); ensureShadowRebuild(db)
+    const first = newRecords(), other = oldAccessStore()
+    try { db = other; o = oldRecords(other); seed(); ensureShadowRebuild(other); expect(newRecords()).toEqual(first) } finally { other.close() }
+  })
+
+  test('a generated role nobody needs any more is removed', () => {
+    seed(); ensureShadowRebuild(db)
+    const generated = generatedRoleOf('maya')
+    db.prepare("DELETE FROM user_roles WHERE user_id = 'maya' AND role_id = 'b'").run(); db.prepare("UPDATE invitations SET revoked_at = 1 WHERE id = 'inv'").run()
+    ensureShadowRebuild(db)
+    expect(db.prepare('SELECT 1 FROM roles WHERE id = ?').get(generated)).toBeUndefined()
+    expect(personRole('maya')).toEqual({ roleId: 'a', ruleId: null })
+  })
+
+  test('never outside shadow', () => {
+    seed(); ensureShadowRebuild(db)
+    db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
+    const before = newRecords()
+    o.hold('lee', 'a')
+    expect([ensureShadowRebuild(db), forceShadowRebuild(db)]).toEqual([false, false])
+    expect(newRecords()).toEqual(before)
+  })
+
+  test('the old routes can still delete and retarget roles and rules after a rebuild', () => {
+    o.person('ravi', { sso: true }); o.role('a'); o.role('b'); o.rule('r1', 'a'); o.rule('r2', 'a', 'other'); o.hold('ravi', 'a', 'r1'); o.invitation('inv', ['b'])
+    ensureShadowRebuild(db)
+    expect(personRole('ravi')).toEqual({ roleId: 'a', ruleId: 'r1' })
+    db.prepare("DELETE FROM user_roles WHERE origin = 'r1'").run(); db.prepare("DELETE FROM role_rules WHERE id = 'r1'").run()
+    o.hold('ravi', 'a', 'r2'); ensureShadowRebuild(db)
+    db.prepare("DELETE FROM user_roles WHERE origin = 'r2'").run(); db.prepare("UPDATE role_rules SET role_id = 'b' WHERE id = 'r2'").run()
+    db.prepare("DELETE FROM role_rules WHERE id = 'r2'").run(); db.prepare("DELETE FROM role_tools WHERE role_id = 'a'").run(); db.prepare("DELETE FROM roles WHERE id = 'a'").run()
+    expect(db.prepare("SELECT id FROM roles WHERE id IN ('a', 'b')").all()).toEqual([{ id: 'b' }])
+  })
+})
+
+test('SSH "added later" is always No access: a new host reaches no role after the rebuild', () => {
+  o.person('maya'); o.role('ops'); o.roleTool('ops', 'ssh-axi'); o.host('h1'); o.hold('maya', 'ops'); o.sshGrant('maya', 'h1', true)
+  ensureShadowRebuild(db)
+  o.host('h2'); ensureShadowRebuild(db)
+  expect(db.prepare("SELECT role_id, host_id FROM role_ssh_hosts WHERE host_id = 'h2'").all()).toEqual([])
+  expect(effectiveAccess(db, 'maya', 'ssh-axi', 'h2', {})).toMatchObject({ roleLevel: 'none', ordinary: { list: { allowed: false }, connect: { allowed: false } }, sudo: { connect: { allowed: false } } })
+  expect(db.prepare("SELECT 1 FROM role_tool_access WHERE tool = 'ssh-axi'").all()).toEqual([])
+})
