@@ -44,13 +44,14 @@ async function streamFixture(accessModel: AccessModel) {
   return { db, level, start, show, close: async () => { await app.close(); db.close(); Object.assign(toolPaths, { 'shodan-axi': previous }); rmSync(directory, { recursive: true, force: true }) } }
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 2500))
+const running = async (show: (id: string) => Promise<{ json(): { state?: string } }>, id: string) => { for (let i = 0; i < 100 && (await show(id)).json().state !== 'running'; i++) await new Promise(resolve => setTimeout(resolve, 50)); expect((await show(id)).json()).toMatchObject({ state: 'running' }) }
 
 test('in trial a stream session is stopped once the role no longer gives the instance', async () => {
   const f = await streamFixture('trial')
   try {
     const started = await f.start(); expect(started.statusCode, started.body).toBe(200)
     const id = started.json().id
-    expect((await f.show(id)).json()).toMatchObject({ state: 'running' })
+    await running(f.show, id)
     f.level('none'); await settle()
     expect((await f.show(id)).json().error.code).toBe('TOOL_NOT_GRANTED')
     f.level('read')
@@ -63,6 +64,7 @@ test('in shadow the same role model downgrade leaves the session running', async
   try {
     const started = await f.start(); expect(started.statusCode, started.body).toBe(200)
     const id = started.json().id
+    await running(f.show, id)
     f.level('none'); await settle()
     expect((await f.show(id)).json()).toMatchObject({ state: 'running' })
   } finally { await f.close() }

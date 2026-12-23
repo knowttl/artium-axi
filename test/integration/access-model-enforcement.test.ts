@@ -12,7 +12,7 @@ import { runTool } from '../../src/server/runner/run.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
 import { readAccessMismatches } from '../../src/server/store/access-mismatches.js'
 import * as toolSkills from '../../src/server/tool-skills.js'
-import type { CredentialStore } from '../../src/server/store/credential-store.js'
+import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { replaceRoleAccess, setPersonRole, type AccessModel, type InstanceLevel, type RoleAccess } from '../../src/server/store/role-access.js'
@@ -25,7 +25,7 @@ const user = 'synthetic-development-user'
 const nativeResult: RunnerResult = { stdout: '', stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: 0, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
 const write = ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160', '--execute', '--confirm', 'synthetic']
 
-let directory: string, db: ReturnType<typeof openStore>, store: CredentialStore, audit: Audit, runner: Runner, token: string, resolver: SharedIdentityResolver, source: EmbeddedSecretSource
+let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, audit: Audit, runner: Runner, token: string, resolver: SharedIdentityResolver, source: EmbeddedSecretSource
 let ids: Record<'lab' | 'production', string>
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-model-'))
