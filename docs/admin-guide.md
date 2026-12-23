@@ -192,6 +192,9 @@ After signing out of artium, choose **Continue to provider sign-out** to finish 
 The artium session is revoked first; if provider sign-out cannot be started, the page explains that the provider session may still be active.
 Register the artium `/login` URL as an allowed post-logout return URI in the provider before using that option.
 Confirmation dialogs are titled with the action and explain its consequence before the change; removing an SSO role rule also requires typing its claim value.
+A change that can alter access, such as adding or disabling a person, turning an instance or tool on or off, or saving Safety limits, first asks the server for its preview.
+The confirmation then lists the people affected and what each of them gains or loses, or says that nobody's access changes, and Confirm stays unavailable until the preview has loaded.
+If the people or access it affects change before you confirm, nothing is saved and the same dialog shows the new effect to confirm again.
 While the page is loading or when JavaScript is disabled, session and token revocations, user unlock and adding an SSO role rule use a server confirmation page.
 After a successful server-confirmed action, the browser returns to Account or Administration; revoking the current session signs you out.
 Other React administration forms keep their fields and submit buttons disabled until the forms become interactive.
@@ -343,6 +346,9 @@ Never enter a secret for a code someone sent you.
 An intake lasts five minutes and can be submitted once.
 A rejected value keeps the intake open for up to five attempts.
 A change to the record after the command ran fails the intake and saves nothing.
+A change that can alter access, such as creating a user or an instance, is previewed first.
+When it affects someone, the page lists the people and what changes for them, and nothing is saved until you choose **Confirm and save**.
+If what it affects changes before you confirm, nothing is saved and the page shows the new effect to confirm again.
 Pending intakes are held in memory, so a server restart discards them and the CLI reports that the intake expired.
 Run the command again to start a new one.
 Another user who opens the code is refused and audited.
