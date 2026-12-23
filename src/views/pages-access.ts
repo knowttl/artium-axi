@@ -1,3 +1,4 @@
+import { renderYourAccess, type YourAccessProps } from './access.js'
 import { renderCredentialEditor, type CredentialEditorProps } from './credentials.js'
 import { html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { renderSessions, type SessionsProps } from './pages-core.js'
@@ -177,12 +178,18 @@ export function renderTokens({ csrf, settings, tokens }: TokensProps): RawHtml {
 
 type Rich = (string | { code: string })[]
 export interface AccountGuideProps {
-  tools: { mark: string, name: string, available: boolean }[], cli: { download: string, signIn: string, signInHelp: string, hosts: { id: string, label: string, command: string }[] }
+  cli: { download: string, signIn: string, signInHelp: string, hosts: { id: string, label: string, command: string }[] }
   saving: null | { tools: string, paragraphs: Rich[], sections: { title: string, before: Rich[], command: string | null, after: Rich[] }[], transfers: { tool: string, type: string, selector: string, bytes: string, sha256: string, native: string, delivered: string, outcome: string, receipt: string }[] }
 }
 export interface AccountTokensProps { mintingEnabled: boolean, maxLifetimeHours: number, choices: { tool: string, instances: string[], commands: string[], instanceCommands: Record<string, string[]> }[], tokens: TokenRow[] }
-export interface AccountProps { csrf: string, guide: AccountGuideProps, tokens: AccountTokensProps, sessions: SessionsProps }
+export interface AccountProps { csrf: string, guide: AccountGuideProps, access: YourAccessProps, tokens: AccountTokensProps, sessions: SessionsProps }
 const rich = (parts: Rich) => html`${parts.map(p => typeof p === 'string' ? p : html`<code>${p.code}</code>`)}`
+
+// A command some instances do not offer, because the creator has Read only there, names the instances that do.
+const onlyOn = (instances: string[], instanceCommands: Record<string, string[]>, command: string) => {
+  const offered = instances.filter(i => instanceCommands[i]?.includes(command) ?? true)
+  return offered.length < instances.length ? offered.join(', ') : null
+}
 
 export function renderAccountTokens({ csrf, mintingEnabled, maxLifetimeHours, choices, tokens }: AccountTokensProps & { csrf: string }): RawHtml {
   return panel({
@@ -198,7 +205,7 @@ export function renderAccountTokens({ csrf, mintingEnabled, maxLifetimeHours, ch
           <label class="check"><input name="reusable" type="checkbox" data-type="boolean" /> Reusable token</label>
           <p class="supporting">Read-only follows tool inventory labels; some reads send data to external services. Writable SSH access reaches every granted host, including sudo. Credential-issuing commands require an exact selection and can create credentials that token revocation does not end.</p>
           <p class="supporting">API, raw, native and passthrough picks here receive read grants. Use <code>artium-axi token create --api-write</code> with <code>--write</code> to create API write grants.</p>
-          <fieldset class="options"><legend>Tool and exact command access</legend>${choices.length ? choices.map(({ tool, instances, commands }) => html`<details class="ops-group"><summary>${tool}</summary><div class="ops-body">${instances.length ? html`<fieldset><legend>Instances (none selected allows every instance you can use)</legend>${instances.map(i => html`<label class="check"><input type="checkbox" name="instance:${tool}" value="${i}" /> <code>${i}</code></label>`)}</fieldset>` : ''}<label class="check"><input type="checkbox" name="tool:${tool}" /> All permitted commands</label>${commands.map(c => html`<label class="check"><input type="checkbox" name="command:${tool}" value="${c}" /> <code>${c}</code></label>`)}</div></details>`) : html`<p>No enabled tools granted.</p>`}</fieldset>
+          <fieldset class="options"><legend>Tool and exact command access</legend>${choices.length ? choices.map(({ tool, instances, commands, instanceCommands }) => html`<details class="ops-group"><summary>${tool}</summary><div class="ops-body">${instances.length ? html`<fieldset><legend>Instances (none selected allows every instance you can use)</legend>${instances.map(i => html`<label class="check"><input type="checkbox" name="instance:${tool}" value="${i}" /> <code>${i}</code></label>`)}</fieldset>` : ''}<label class="check"><input type="checkbox" name="tool:${tool}" /> All permitted commands</label>${commands.map(c => { const only = onlyOn(instances, instanceCommands, c); return html`<label class="check"><input type="checkbox" name="command:${tool}" value="${c}" /> <span><code>${c}</code>${only ? html`<span>Only on ${only}, where you can make changes</span>` : ''}</span></label>` })}</div></details>`) : html`<p>No enabled tools granted.</p>`}</fieldset>
           <div class="row">${btn({ type: 'submit', label: 'Create token', variant: 'primary' })}</div>
         </div>` })}${createdTokenDialog()}` : html`<p>Token creation is disabled by an administrator. Existing tokens continue to work.</p>`}
       ${tokens.length ? tokenTable('Your tokens', tokens, '/v1/account/tokens', csrf, false) : html`<p class="supporting">No tokens.</p>`}
@@ -206,10 +213,9 @@ export function renderAccountTokens({ csrf, mintingEnabled, maxLifetimeHours, ch
   })
 }
 
-export function renderAccount({ csrf, guide: { tools, cli, saving }, tokens, sessions }: AccountProps): RawHtml {
+export function renderAccount({ csrf, guide: { cli, saving }, access, tokens, sessions }: AccountProps): RawHtml {
   return html`<div class="stack gap-4">
-    ${panel({ title: 'Your tools', description: 'From your roles. Ask an administrator to change your roles or configure a tool.',
-      children: tools.length ? html`<ul class="tool-grid">${tools.map(t => html`<li><span class="tool-ico" aria-hidden="true">${t.mark}</span><div><strong>${t.name}</strong>${t.available ? badge('Available', 'success') : badge('Turned off by admin', 'neutral')}</div></li>`)}</ul>` : html`<p>No tools granted. Ask an administrator to assign a role that grants the tools you need.</p>` })}
+    ${renderYourAccess(access)}
     ${panel({ title: 'Set up the CLI', description: 'Linux with Node 24.11 or later, curl and sha256sum.', children: html`<ol class="vsteps">
       <li class="vstep current"><span class="mark">1</span><div><strong>Download and verify</strong><p>From this trusted server. Stop if download or verification fails; the checksum detects corruption, so trust the server URL first.</p>${copyBlock('Download and verify commands', cli.download)}<p class="hint">Private CA? Add <code>--cacert</code> with your CA file to both curl commands and set <code>ARTIUM_AXI_CA_FILE</code> for the CLI. Keep certificate verification enabled. Or download the <a href="/cli/artium-axi.mjs">CLI</a> and its <a href="/cli/artium-axi.mjs.sha256">SHA-256 checksum</a> directly.</p></div></li>
       <li class="vstep"><span class="mark">2</span><div><strong>Sign in</strong>${copyBlock('Sign-in commands', cli.signIn)}<p class="hint">${cli.signInHelp}</p></div></li>

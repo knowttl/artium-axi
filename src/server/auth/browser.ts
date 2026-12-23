@@ -7,7 +7,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { intakeReturnSchema } from '../../shared/secret-intake.js'
 import type { AuthBlock, AuthButton, AuthField } from '../../views/auth.js'
 import { reauthCompleteMessage } from '../../views/reauth.js'
-import type { Adapter } from '../adapters/types.js'
+import type { AccessCheckContext } from '../admin/access-check.js'
 import { accountProps, accountRoles } from '../admin/account.js'
 import type { Viewer } from '../admin/chrome.js'
 import { escape } from '../admin/escape.js'
@@ -50,7 +50,7 @@ export function browserDocument(reply: FastifyReply, title: string, body: string
   return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"${mode === 'system' ? '' : ` data-theme="${mode}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} - artium-axi</title><link rel="stylesheet" href="/admin/assets/astryx.css">${head}</head><body${current ? ` class="signed-in" data-session-id="${escape(current.id)}"` : ''}>${body}</body></html>`)
 }
 
-export function registerBrowser(shell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts, providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, adapters: readonly Adapter<unknown>[]) {
+export function registerBrowser(shell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts, providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, accessCheck: AccessCheckContext) {
   const { app, services: { readBrowserSession } } = shell, provider = new LocalAuthProvider(db)
   const ctx = (req: FastifyRequest) => ({ requestId: req.id, clientAddress: req.ip }), session = (req: FastifyRequest) => readBrowserSession(req)
   const pwForm = (reply: FastifyReply, action: string, fields: AuthField[], buttons: AuthButton[], hidden?: Record<string, string>): AuthBlock => ({ kind: 'form', action, fields, post: { csrf: reply.generateCsrf(), hidden }, blocks: [{ kind: 'buttons', buttons, row: buttons.length > 1 || undefined }] })
@@ -96,7 +96,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   app.get('/account', async (req, reply) => {
     const cur = session(req); if (cur.must_change) return reply.redirect('/password')
     const roles = accountRoles(db, cur)
-    return renderPage(reply, 'Your account', 'account', accountProps(db, cur, reply, `${req.protocol}://${req.host}`, adapters), cur,
+    return renderPage(reply, 'Your account', 'account', await accountProps(db, cur, reply, `${req.protocol}://${req.host}`, accessCheck), cur,
       `${cur.display_name} (${cur.username}) · ${cur.source === 'sso' ? 'SSO sign-in' : 'Local password sign-in'} · ${roles.length === 1 ? 'Role' : 'Roles'}: ${roles.join(', ') || 'None'}`,
       cur.source === 'local' ? [{ label: 'Change password', href: '/password', variant: 'secondary', icon: 'key' }] : undefined, undefined, undefined, 'Account')
   })

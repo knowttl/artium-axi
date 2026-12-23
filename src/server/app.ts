@@ -92,7 +92,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
   const { app } = browserShell
   const accessCheck: AccessCheckContext = { db, adapters, resolver, ...(options.sshHosts ? { sshHosts: options.sshHosts } : {}), environment }
-  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), adapters)
+  const browser = registerBrowser(browserShell, db, audit, authAttempts, (session, origin) => sso.endSession(session, origin), accessCheck)
   registerConfirmationGate(browserShell, db)
   const device = registerDevice(browserShell, db, audit)
   sso = registerSso(browserShell, db, audit, options.providerCredentials, options.ssoFetch, device)
