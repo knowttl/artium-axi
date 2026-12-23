@@ -38,6 +38,12 @@ test('a confirmation needs an explicit question title and verb', () => {
   expect(typeOnly).toBeTypeOf('function')
 })
 
+test('a confirmation whose consequence repeats its title is refused, because the dialog already shows the title', () => {
+  // Proposal section 2.5: the dialog title is the action as a question, and the text under it says what happens.
+  expect(() => trackedForm({ ...form, confirmation: { ...confirmation, consequence: 'Save these token settings? They apply to new tokens.' }, children: chk('mintingEnabled', 'Allow') })).toThrow('repeats its title')
+  expect(() => trackedForm({ ...form, children: chk('mintingEnabled', 'Allow') })).not.toThrow()
+})
+
 test('the tool switch confirmation asks to turn the tool on or off and never repeats the switch label', () => {
   const props = (enabled: boolean): ToolProps => ({
     csrf: 'CANARY-csrf', name: 'vectra-axi', api: '/v1/admin/tools/vectra-axi', product: 'Vectra', mark: 'VE', version: '0.0.0', revision: 1, enabled,

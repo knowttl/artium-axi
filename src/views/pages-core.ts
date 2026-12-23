@@ -142,11 +142,11 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
         ${panel({ title: 'Danger zone', children: html`<div class="stack gap-3">
           ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Lets them sign in again. Revoked sessions stay signed out.',
             actionForm({ action: active.path, method: 'PATCH', csrf: active.csrf,
-              confirmation: active.enabled ? { consequence: `Disable ${username}? Sign-in is blocked and all their browser and CLI sessions are revoked immediately.`, title: `Disable ${username}?`, action: 'Disable' } : { consequence: `Enable ${username}? They can sign in again; revoked sessions stay signed out.`, title: `Enable ${username}?`, action: 'Enable' },
+              confirmation: active.enabled ? { consequence: 'Sign-in is blocked and all their browser and CLI sessions are revoked immediately.', title: `Disable ${username}?`, action: 'Disable' } : { consequence: 'They can sign in again. Revoked sessions stay signed out.', title: `Enable ${username}?`, action: 'Enable' },
               children: html`${revisionInput(active.revision)}${hid('enabled', String(!active.enabled), 'boolean')}${btn({ type: 'submit', label: active.enabled ? 'Disable…' : 'Enable…', variant: active.enabled ? 'destructive' : 'secondary', size: 'sm' })}` }))}
           ${dangerRow('Archive person', 'Permanent. Hides them from People, blocks sign-in and revokes all sessions. History and role membership are kept.',
             actionForm({ action: active.path + '/archive', method: 'POST', csrf: active.csrf, successUrl: '/admin/users',
-              confirmation: { title: `Archive ${username}?`, action: 'Archive', typedName: username, consequence: `Archive ${username}? All browser and CLI sessions are revoked, sign-in is blocked, and history is retained. This cannot be undone here.` },
+              confirmation: { title: `Archive ${username}?`, action: 'Archive', typedName: username, consequence: `All browser and CLI sessions are revoked, sign-in is blocked, and history is retained. This cannot be undone here.` },
               children: html`${revisionInput(active.revision)}${btn({ type: 'submit', label: 'Archive…', variant: 'destructive', size: 'sm' })}` }))}
         </div>` })}
       </div>` : archived ? html`<div class="stack gap-4">${panel({ title: 'Roles', description: 'Membership is retained. This account stays archived.', children: html`${archived.roles.length ? chips(archived.roles) : html`<p class="supporting">No retained roles remain.</p>`}${grants}` })}</div>` : ''}
@@ -165,7 +165,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
     ${active?.reset ? sheet({
       name: 'reset-password', open: active.reset.open, closeHref: active.reset.closeHref, title: 'Reset password', description: `Set a new temporary password for ${username}.`,
       submit: 'Reset password', action: active.path + '/password-reset', csrf: active.csrf,
-      confirmation: { title: `Reset ${username}’s password?`, action: 'Reset password', consequence: `Reset ${username}’s password? All their sessions are revoked and they must change the temporary password on next sign-in.` },
+      confirmation: { title: `Reset ${username}’s password?`, action: 'Reset password', consequence: `All their sessions are revoked and they must change the temporary password on next sign-in.` },
       children: html`${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}${banner({ status: 'warning', title: 'All their sessions end', description: 'They are signed out everywhere and must change the temporary password at their next sign-in.' })}`,
     }) : ''}
   </div>`
@@ -222,7 +222,7 @@ export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = 
         <td><div class="row wrap gap-1">${p.grants.map(statusBadge)}</div></td><td>${statusBadge(p.state)}</td>
       </tr>`), 'link-rows people-list')}${pagerFooter(members.pager.summary, { href: members.pager.first, label: 'First' }, { href: members.pager.next, label: 'Next' }, false)}</div>` : html`<p class="supporting">No members yet. Give this role to people on their page in People.</p>` })}
     ${panel({ title: 'Delete role', description: blocked ?? 'Deletes the role and its tool grants. This cannot be undone.',
-      actions: blocked ? btn({ label: 'Delete…', variant: 'destructive', size: 'sm', disabled: true }) : actionForm({ action: path, method: 'DELETE', csrf, successUrl: '/admin/roles', successMessage: 'Role deleted.', confirmation: { title: `Delete ${name}?`, consequence: `Delete ${name}? Its tool grants will be removed. This cannot be undone.`, action: 'Delete role', typedName: name }, children: html`${revisionInput(changed.revision)}${btn({ type: 'submit', label: 'Delete…', variant: 'destructive', size: 'sm' })}` }) })}
+      actions: blocked ? btn({ label: 'Delete…', variant: 'destructive', size: 'sm', disabled: true }) : actionForm({ action: path, method: 'DELETE', csrf, successUrl: '/admin/roles', successMessage: 'Role deleted.', confirmation: { title: `Delete ${name}?`, consequence: 'Its tool grants will be removed. This cannot be undone.', action: 'Delete role', typedName: name }, children: html`${revisionInput(changed.revision)}${btn({ type: 'submit', label: 'Delete…', variant: 'destructive', size: 'sm' })}` }) })}
     ${sheet({ name: 'rename-role', open: rename.open, closeHref: rename.closeHref, title: 'Rename role', description: 'Renaming keeps its members and grants.', submit: 'Rename', action: path, method: 'PATCH', csrf, trackChanges: true, successMessage: 'Role renamed.', children: html`${revisionInput(changed.revision)}${textInput({ label: 'Role name', name: 'name', value: name, autoComplete: 'off', required: true })}` })}
   </div>`
 }
@@ -243,7 +243,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
       <td><code>${i.username}</code></td><td><span class="supporting">${i.provider}</span></td>
       <td>${i.roles.length ? html`<div class="row wrap gap-1">${i.roles.map(r => tokenChip(r))}</div>` : html`<span class="supporting">None</span>`}</td>
       <td>${statusBadge(i.status)}</td><td><span class="supporting">${timeEl(i.expiresAt)}</span></td>
-      <td>${i.actions ? html`<div class="row center gap-1">${btn({ href: i.actions.resend.href, label: 'Resend', variant: 'ghost', size: 'sm', attrs: sheetTriggerAttrs(`sheet-resend-${i.id}`) })}${actionForm({ action: `${path}/${encodeURIComponent(i.id)}/revoke`, method: 'POST', csrf, confirmation: { consequence: 'Revoke this invitation? The link can no longer be claimed. Existing accounts and access are unchanged.', title: 'Revoke this invitation?', action: 'Revoke' }, children: html`${revisionInput(i.actions.revision)}${btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' })}` })}</div>` : ''}</td>
+      <td>${i.actions ? html`<div class="row center gap-1">${btn({ href: i.actions.resend.href, label: 'Resend', variant: 'ghost', size: 'sm', attrs: sheetTriggerAttrs(`sheet-resend-${i.id}`) })}${actionForm({ action: `${path}/${encodeURIComponent(i.id)}/revoke`, method: 'POST', csrf, confirmation: { consequence: 'The link can no longer be claimed. Existing accounts and access are unchanged.', title: 'Revoke this invitation?', action: 'Revoke' }, children: html`${revisionInput(i.actions.revision)}${btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' })}` })}</div>` : ''}</td>
     </tr>`), 'invitations-list')}${pagerFooter(pager.summary, { href: pager.first, label: 'First page' }, { href: pager.next, label: 'Next' })}</div>`
       : emptyCard({ title: 'No invitations yet', headingLevel: 2, description: 'Create an invitation to let someone sign in with SSO for the first time. To keep a local account’s history, open that person and choose Link to SSO.' })}
     ${create ? sheet({

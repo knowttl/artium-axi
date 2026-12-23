@@ -250,6 +250,8 @@ export function actionForm(p: ActionFormProps): RawHtml {
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
+  // The dialog shows the title above the consequence, so a consequence that starts with the title says it twice.
+  if (confirmation && confirmation.consequence.trimStart().startsWith(confirmation.title)) throw new Error(`${method} ${action}: the confirmation's consequence repeats its title "${confirmation.title}"`)
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)
