@@ -168,6 +168,8 @@ summary::-webkit-details-marker { display: none; }
 .row-link { text-decoration: none; } .row-link:hover { text-decoration: underline; }
 .tbl .num, .tbl .count, .actions-cell { text-align: right; white-space: nowrap; }
 .access-grid .stack { align-items: flex-start; }
+.access-grid tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); } .access-grid thead tr > :first-child { background: var(--bg-subtle); }
+.access-list-role { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); } .access-list-role:last-child { border-bottom: 0; }
 .table-wrap { container-type: inline-size; }
 @container (width < 760px) {
   .tbl thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -175,7 +177,8 @@ summary::-webkit-details-marker { display: none; }
   .tbl tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
   .tbl tbody tr:last-child { border-bottom: 0; }
   .tbl tbody th, .tbl tbody td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-  .tbl tbody th, .tbl tbody td.actions-cell { flex-basis: 100%; }
+  .tbl tbody tr > :first-child, .tbl tbody th, .tbl tbody td.actions-cell { flex-basis: 100%; }
+  .access-grid tr > :first-child { position: static; }
   .tbl tbody td.actions-cell .row.end { justify-content: flex-start; }
   .tbl tbody td[data-label]::before { content: attr(data-label) " "; color: var(--text-faint); }
 }

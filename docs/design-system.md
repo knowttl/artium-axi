@@ -107,7 +107,7 @@ The hand-written stylesheets switch layouts at these widths:
 | 760px and narrower | Viewport | The gutter halves, the top bar padding follows it and the Learn label is hidden. Tiles, operation bodies and the credential editor use one column. List rows wrap, and the tool grid, split layouts and steps stack, with a docked sheet above its list. Side sheets fill the width. |
 | 767px and narrower | Viewport | The desktop side navigation is hidden and the header shows the navigation disclosure. |
 | 1080px and narrower | Viewport | `.grid2` becomes one column. |
-| Narrower than 760px | Container | Every table becomes stacked cards. `tbl` labels each data cell with its column header, and the card shows that label before the value. |
+| Narrower than 760px | Container | Every table becomes stacked cards. The first cell is the card's title across its full width. `tbl` labels each other data cell with its column header, and the card shows that label before the value. |
 
 ## Parity archives
 

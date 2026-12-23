@@ -28,11 +28,12 @@ const admin = 'synthetic-development-user', maya = 'synthetic-maya'
 const hostKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
 let directory: string, db: ReturnType<typeof openStore>, app: ReturnType<typeof createAppShell>['app'], reset: () => void
 let ids: Record<'lab' | 'production' | 'restricted', string>
+let store: ReturnType<typeof createCredentialStore>
 
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-tool-template-'))
   db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db)
-  const store = createCredentialStore(db, key), sshHosts = new SshHosts(db, key)
+  store = createCredentialStore(db, key); const sshHosts = new SshHosts(db, key)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'ssh-axi');
     INSERT INTO roles (id, name, description) VALUES ('analyst', 'Analyst', 'Investigates detections.'), ('responder', 'Responder', 'Contains incidents.');
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, trust_verification, enabled, read_only) VALUES ('build-host', '192.0.2.10', 22, '["${hostKey}"]', '["192.0.2.10"]', 'synthetic-ticket', 1, 0)`)
@@ -157,6 +158,19 @@ describe('an ordinary tool', () => {
     expect(p.all.filter(e => e.tagName === 'a' && attribute(e, 'class')?.includes('row-link')).map(e => attribute(e, 'href'))).toEqual(['/admin/roles/analyst', '/admin/roles/responder'])
     expect(p.all.filter(e => e.tagName === 'a' && words(e) === 'Check a call').map(e => attribute(e, 'href'))).toEqual(['/admin/tools/hybrid-axi?tab=access&sheet=check-analyst'])
     expect(p.all.filter(e => e.tagName === 'form' && attribute(e, 'action')?.includes('/v1/admin/roles'))).toEqual([])
+  })
+
+  test('beyond six instances the Access tab lists each role with only the instances it reaches, and keeps Check a call', async () => {
+    for (const n of [1, 2, 3, 4]) store.createInstance('hybrid-axi', { name: `extra-${n}`, description: '' }, { apiKey: `CANARY-hybrid-extra-${n}` }, admin, 1000)
+    const p = await toolPage('/admin/tools/hybrid-axi?tab=access')
+    expect(p.table('Who can use Hybrid Analysis')).toBeUndefined()
+    const list = p.all.find(e => e.tagName === 'ul' && attribute(e, 'aria-label') === 'Who can use Hybrid Analysis')!
+    const roles = nodes(list).filter(e => e.tagName === 'li').map(li => [words(nodes(li).find(e => e.tagName === 'strong')!), nodes(li).filter(e => e.tagName === 'dt').map(words), nodes(li).filter(e => e.tagName === 'dd').map(words), words(nodes(li).find(e => e.tagName === 'p') ?? li)])
+    expect(roles.map(([role, targets, levels]) => [role, targets, levels])).toEqual([
+      ['Analyst', ['extra-1', 'extra-2', 'extra-3', 'extra-4', 'lab', 'production'], [...Array(4).fill('Read only Role gives read/write. Locked read only for everyone.'), 'Read only', 'Read/write']],
+      ['Responder', ['lab', 'production'], ['Read/write', 'Read/write']]])
+    expect(roles.map(r => r[3])).toEqual(['No access to the other instance.', 'No access to the other 5 instances.'])
+    expect(nodes(list).filter(e => e.tagName === 'a' && words(e) === 'Check a call').map(e => attribute(e, 'href'))).toEqual(['/admin/tools/hybrid-axi?tab=access&sheet=check-analyst'])
   })
 
   test('Check a call opens a picker of the role\'s people and the instances it reaches, which works as a plain GET form and opens that person\'s Check a call', async () => {

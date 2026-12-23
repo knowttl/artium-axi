@@ -10,17 +10,17 @@ const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' 
 const labels = (rendered: string) => nodes(parse(rendered)).filter(e => e.tagName === 'tr' && !nodes(e).some(c => c.tagName === 'th' && c.attrs.some(a => a.name === 'scope' && a.value === 'col')))
   .map(row => row.childNodes.filter((c): c is Element => 'tagName' in c).map(c => `${c.tagName}:${c.attrs.find(a => a.name === 'data-label')?.value ?? '-'}`))
 
-test('each data cell is labelled with its column, a cell that names its own label keeps it, and the row header and hidden Actions column get none', () => {
+test('each data cell is labelled with its column, a cell that names its own label keeps it, and the first cell, which titles a stacked card, and the hidden Actions column get none', () => {
   const rendered = tbl('People', ['Name', { label: 'Members', cls: 'num' }, 'Status', { label: 'Actions', srOnly: true }], [
     html`<tr><th scope="row"><a class="row-link" href="/admin/users/ana">Ana</a></th><td class="num">3</td><td data-label="State">Active</td><td class="actions-cell"><button>Edit</button></td></tr>`,
     html`<tr><td>Ben &amp; Co</td><td>0</td><td>Off</td><td></td></tr>`,
   ]).value
-  expect(labels(rendered)).toEqual([['th:-', 'td:Members', 'td:State', 'td:-'], ['td:Name', 'td:Members', 'td:Status', 'td:-']])
+  expect(labels(rendered)).toEqual([['th:-', 'td:Members', 'td:State', 'td:-'], ['td:-', 'td:Members', 'td:Status', 'td:-']])
 })
 
 test('a column name is written as an attribute value, never as markup', () => {
-  const rendered = tbl('Odd', ['Say "hi" <b>'], html`<tr><td>x</td></tr>`).value
-  expect(labels(rendered)).toEqual([['td:Say "hi" <b>']])
+  const rendered = tbl('Odd', ['Name', 'Say "hi" <b>'], html`<tr><td>a</td><td>x</td></tr>`).value
+  expect(labels(rendered)).toEqual([['td:-', 'td:Say "hi" <b>']])
   expect(rendered).not.toContain('<b>')
 })
 

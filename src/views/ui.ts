@@ -97,7 +97,7 @@ function labelCells(rows: HtmlPart, cols: TableCol[]): RawHtml {
   const labels = cols.map(c => typeof c === 'string' ? c : c.srOnly ? null : c.label), body = html`${rows}`
   const labelled = body.value.replace(/<tr\b[\s\S]*?<\/tr>/g, row => {
     let cell = -1
-    return row.replace(/<(td|th)\b([^>]*)>/g, (tag, name: string, rest: string) => { const label = labels[++cell]; return name === 'td' && label && !/\sdata-label=/.test(rest) ? `<td${attrs({ 'data-label': label }).value}${rest}>` : tag })
+    return row.replace(/<(td|th)\b([^>]*)>/g, (tag, name: string, rest: string) => { const label = ++cell === 0 ? null : labels[cell]; return name === 'td' && label && !/\sdata-label=/.test(rest) ? `<td${attrs({ 'data-label': label }).value}${rest}>` : tag })
   })
   return body instanceof SwitchHtml ? new SwitchHtml(labelled) : raw(labelled)
 }

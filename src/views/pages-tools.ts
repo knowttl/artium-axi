@@ -273,6 +273,8 @@ function renderSshGrants({ csrf, panel: g }: { csrf: string, panel: SshGrantsPro
   </div>` })
 }
 
+const gridLimit = 6
+
 export function renderToolAccess({ csrf, api, name, product, revision, panel: a }: { csrf: string, api: string, name: string, product: string, revision: number, panel: ToolAccessProps }): RawHtml {
   if (a.mode === 'shadow') return html`<div class="stack gap-4">
     ${banner({ status: 'info', role: 'status', title: 'The current access model decides until the trial starts', description: 'Edit access here as before. The new access model shows each role’s level per instance, read only, and edits it on the role page.', endContent: btn({ href: a.previewHref, label: 'After the move', variant: 'secondary', size: 'sm' }) })}
@@ -286,14 +288,22 @@ export function renderToolAccess({ csrf, api, name, product, revision, panel: a 
       ${fieldWrap({ label: 'Person', inputId: `check-${r.id}-person`, children: html`<select class="select" id="check-${r.id}-person" name="checkPerson" required>${r.members.map(m => html`<option value="${m.id}">${m.name} (${m.username})</option>`)}</select>` })}
       ${fieldWrap({ label: a.noun === 'host' ? 'Host' : 'Instance', inputId: `check-${r.id}-target`, children: html`<select class="select" id="check-${r.id}-target" name="check" required>${r.targets.map(t => html`<option value="${t.value}">${t.label}</option>`)}</select>` })}
     </div><div class="sheet-foot">${sheetCancel(here)}${btn({ type: 'submit', label: 'Open Check a call', variant: 'primary' })}</div></form>` })
+  const cellBody = (c: AccessGridRole['cells'][number]) => html`<div class="stack gap-1"><span>${statusBadge(c.level)}</span>${c.sudo ? html`<span class="supporting">${c.sudo}</span>` : ''}${c.limit ? html`<span class="supporting">${icon('lock')} ${c.limit}</span>` : ''}</div>`
+  const checkButton = (r: AccessGridRole) => r.members.length ? btn({ href: `${here}&sheet=check-${r.id}`, label: 'Check a call', variant: 'ghost', size: 'sm', attrs: { ...sheetTriggerAttrs(`sheet-check-${r.id}`), 'aria-label': `Check a call for ${r.name}` } }) : ''
+  // Beyond six columns a grid is one nobody verifies (proposal section 2.6), so each role lists only the instances it reaches.
+  const roleList = html`<ul class="item-list access-list" aria-label="Who can use ${product}">${a.roles.map(r => {
+    const reached = new Set(r.targets.map(t => t.label)), shown = r.cells.flatMap((c, i) => reached.has(a.targets[i]!) ? [[a.targets[i]!, c] as const] : []), others = a.targets.length - shown.length
+    return html`<li class="access-list-role"><div class="row center gap-2"><div class="grow stack gap-0"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a><span class="supporting">${r.people} ${r.people === 1 ? 'person' : 'people'}</span></div>${checkButton(r)}</div>
+      <dl class="meta-list multi">${shown.map(([t, c]) => html`<div class="meta-item"><dt class="mono">${t}</dt><dd>${cellBody(c)}</dd></div>`)}</dl>${others ? html`<p class="supporting">${others === 1 ? `No access to the other ${a.noun}.` : `No access to the other ${others} ${nouns}.`}</p>` : ''}</li>`
+  })}</ul>`
   return html`<div class="stack gap-4">
     ${a.mode === 'preview' ? banner({ status: 'info', role: 'status', title: 'After the move', description: 'A preview of the new access model. The current access model still decides, so nothing here is enforced yet.', endContent: btn({ href: a.currentHref, label: 'Back to current access', variant: 'secondary', size: 'sm' }) }) : ''}
     ${a.mode === 'paused' ? banner({ status: 'warning', role: 'status', title: 'The trial is paused', description: 'The old access model decides from its copy, so some people have less than their role gives. Each person’s page shows what is enforced now.' }) : ''}
     <section class="card card-flush" aria-labelledby="tool-access-title"><div class="card-head"><div class="grow"><h2 id="tool-access-title">Who can use ${product}</h2><p class="supporting">What each role really gets on each of the ${nouns}, after locks and limits. To change a level, open the role.</p></div></div>
-    ${a.roles.length && a.targets.length ? tbl(`Who can use ${product}`, ['Role', { label: 'People', cls: 'num' }, ...a.targets.map(t => ({ label: t, cls: 'mono' })), { label: 'Actions', srOnly: true }], a.roles.map(r => html`<tr>
+    ${a.roles.length && a.targets.length > gridLimit ? roleList : a.roles.length && a.targets.length ? tbl(`Who can use ${product}`, ['Role', { label: 'People', cls: 'num' }, ...a.targets.map(t => ({ label: t, cls: 'mono' })), { label: 'Actions', srOnly: true }], a.roles.map(r => html`<tr>
       <th scope="row"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a></th><td data-label="People" class="num">${r.people}</td>
-      ${r.cells.map((c, i) => html`<td data-label="${a.targets[i]!}"><div class="stack gap-1"><span>${statusBadge(c.level)}</span>${c.sudo ? html`<span class="supporting">${c.sudo}</span>` : ''}${c.limit ? html`<span class="supporting">${icon('lock')} ${c.limit}</span>` : ''}</div></td>`)}
-      <td class="actions-cell">${r.members.length ? btn({ href: `${here}&sheet=check-${r.id}`, label: 'Check a call', variant: 'ghost', size: 'sm', attrs: { ...sheetTriggerAttrs(`sheet-check-${r.id}`), 'aria-label': `Check a call for ${r.name}` } }) : ''}</td>
+      ${r.cells.map((c, i) => html`<td data-label="${a.targets[i]!}">${cellBody(c)}</td>`)}
+      <td class="actions-cell">${checkButton(r)}</td>
     </tr>`), 'link-rows access-grid') : html`<div class="card-body">${emptyState({ title: a.targets.length ? 'No role gives access yet' : `No ${nouns} yet`, headingLevel: 3, description: a.targets.length ? `Open a role and choose a level for ${product}.` : `Add one on the ${a.noun === 'host' ? 'Hosts' : 'Instances'} tab, then give it a level on a role.`, actions: btn({ href: '/admin/roles', label: 'Open roles', variant: 'secondary' }) })}</div>`}
     <div class="card-foot"><span class="supporting">Access is edited only on the role page. Check a call asks the server for one person with the role.</span></div></section>
     ${a.roles.filter(r => r.members.length).map(r => checkSheet(r))}

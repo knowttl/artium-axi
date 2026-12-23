@@ -51,9 +51,9 @@ export function renderSessions({ csrf, path, sessions }: SessionsProps): RawHtml
     children: sessions.length ? html`<div class="table-wrap session-list"><table class="tbl session-table" aria-label="${sessions.length} active sessions">
       <thead><tr><th scope="col">Session</th><th scope="col">Signed in</th><th scope="col">Last browser activity</th><th scope="col">Expires</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
       <tbody>${sessions.map(s => html`<tr>
-        <td><div class="row center gap-2">${icon(s.kind === 'browser' ? 'monitor' : 'terminal')}<div class="stack gap-0"><span class="label-text">${s.kind === 'browser' ? 'Browser' : 'CLI'}${s.current ? ' (This browser)' : ''}</span><span class="supporting"><code>${s.id}</code></span></div></div></td>
+        <th scope="row"><div class="row center gap-2">${icon(s.kind === 'browser' ? 'monitor' : 'terminal')}<div class="stack gap-0"><span class="label-text">${s.kind === 'browser' ? 'Browser' : 'CLI'}${s.current ? ' (This browser)' : ''}</span><span class="supporting"><code>${s.id}</code></span></div></div></th>
         <td data-label="Signed in">${timeEl(s.createdAt)}</td><td data-label="Last browser activity">${timeEl(s.lastSeenAt, 'Not tracked for CLI')}</td><td data-label="Expires">${timeEl(s.expiresAt)}</td>
-        <td>${actionForm({ action: `${path}/${encodeURIComponent(s.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this session?', action: 'Revoke', consequence: `Revoke this ${s.kind === 'browser' ? 'browser session' : 'CLI session and all its access and refresh tokens'}?${s.current ? ' This signs you out now.' : ''}` }, children: btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' }) })}</td>
+        <td class="actions-cell">${actionForm({ action: `${path}/${encodeURIComponent(s.id)}/revoke`, method: 'POST', csrf, confirmation: { title: 'Revoke this session?', action: 'Revoke', consequence: `Revoke this ${s.kind === 'browser' ? 'browser session' : 'CLI session and all its access and refresh tokens'}?${s.current ? ' This signs you out now.' : ''}` }, children: btn({ type: 'submit', label: 'Revoke', variant: 'ghost', size: 'sm' }) })}</td>
       </tr>`)}</tbody>
     </table></div>` : html`<p class="supporting">No active sessions. A new session appears when they sign in.</p>`,
   })
@@ -73,7 +73,7 @@ export function renderPeople({ filters, people, empty, pager, addUser }: PeopleP
       selects: filters.selects.map(f => ({ ...f, any: `Any ${f.label.toLowerCase()}` })), hidden: hid('limit', filters.limit), count: filters.count, clearHref: filters.clear ? '/admin/users' : null,
     })}
     ${people.length ? html`<div class="card card-flush"><h2 class="sr-only">People</h2>${tbl('People', ['Name', 'Sign-in', 'Roles', 'Status', { label: 'Open', srOnly: true }], people.map(p => html`<tr${p.enabled ? '' : raw(' class="dim"')}>
-      <td><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><div class="stack gap-0"><a class="row-link" href="${p.href}"><strong>${p.name}</strong></a><span class="supporting">${p.username}${p.you ? ' · you' : ''}</span></div></div></td>
+      <th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><div class="stack gap-0"><a class="row-link" href="${p.href}"><strong>${p.name}</strong></a><span class="supporting">${p.username}${p.you ? ' · you' : ''}</span></div></div></th>
       <td><div class="row wrap gap-1">${statusBadge(p.signIn)}${p.administrator ? badge('Admin', 'neutral') : ''}</div></td>
       <td>${p.roles.length ? html`<div class="row wrap gap-1">${p.roles.map(r => tokenChip(r.label, { href: r.href, className: 'row-chip' }))}</div>` : html`<span class="supporting">No roles</span>`}</td>
       <td>${statusBadge(p.status)}</td><td class="num">${icon('chev')}</td>
