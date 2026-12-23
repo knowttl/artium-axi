@@ -228,7 +228,7 @@ export const accessMigrationStateSchema = obj({
 export const adminAccessMigrationRoutes = {
   state: adminRoute('GET', '/v1/admin/access-migration/state', emptyInput, accessMigrationStateSchema, null),
   backupDirectory: adminRoute('PUT', '/v1/admin/access-migration/backup-directory', obj({ directory: str().min(2).max(4096).nullable(), expectedRevision: posInt() }), accessMigrationStateSchema, 'set-access-backup-directory'),
-  decision: adminRoute('PUT', '/v1/admin/access-migration/decisions', obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str().min(1).max(64), choice: z.enum(['on', 'off']).nullable() }), obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str(), choice: z.enum(['on', 'off']).nullable() }), 'set-access-migration-decision'),
+  decision: adminRoute('PUT', '/v1/admin/access-migration/decisions', obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str().min(1).max(64), choice: z.enum(['on', 'off']).nullable(), confirmName: str().max(64).optional() }), obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str(), choice: z.enum(['on', 'off']).nullable() }), 'set-access-migration-decision'),
   trial: adminRoute('POST', '/v1/admin/access-migration/trial', moveInput, accessMoveResultSchema, 'access-trial-start'),
   pause: adminRoute('POST', '/v1/admin/access-migration/pause', moveInput, accessMoveResultSchema, 'access-trial-pause'),
   resume: adminRoute('POST', '/v1/admin/access-migration/resume', moveInput, accessMoveResultSchema, 'access-trial-resume'),

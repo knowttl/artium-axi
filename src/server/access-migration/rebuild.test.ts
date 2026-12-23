@@ -273,7 +273,7 @@ describe('per-operation cards', () => {
     const lists = () => { const [k, s] = tools().map(t => JSON.parse(t.native_settings)); return [k.allowedSessionKinds, s.allowedOperations] }
     ensureShadowRebuild(db)
     const before = tools()
-    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1); setOperationDecision(db, 'kubernetes-axi', 'logs', 'off', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1)
+    setOperationDecision(db, 'kubernetes-axi', 'exec', 'on', 'admin', 1, 'exec'); setOperationDecision(db, 'kubernetes-axi', 'logs', 'off', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1, 'scans:OP-009')
     expect(ensureShadowRebuild(db)).toBe(true)
     expect(tools()).toEqual(before)
     expect(writeChosenOperationLists(db, 'admin', 5)).toEqual(['kubernetes-axi', 'shodan-axi'])
@@ -283,11 +283,11 @@ describe('per-operation cards', () => {
     setOperationDecision(db, 'kubernetes-axi', 'exec', null, 'admin', 2)
     expect(writeChosenOperationLists(db, 'admin', 7)).toEqual(['kubernetes-axi'])
     expect(lists()).toEqual([undefined, { scans: ['OP-009'] }])
-    expect(() => setOperationDecision(db, 'shodan-axi', 'writes:OP-009', 'on', 'admin', 1)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    expect(() => setOperationDecision(db, 'shodan-axi', 'writes:OP-009', 'on', 'admin', 1, 'writes:OP-009')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
   })
 
   test('a stored Shodan list with the same operations in another key order is unchanged and keeps its revision', () => {
-    setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1); setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1)
+    setOperationDecision(db, 'shodan-axi', 'streams:OP-046', 'on', 'admin', 1, 'streams:OP-046'); setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1, 'scans:OP-009')
     for (const allowedOperations of [{ scans: ['OP-009'], streams: ['OP-046'] }, { streams: ['OP-046'], scans: ['OP-009'] }]) {
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ allowedOperations }))
       const revision = () => (db.prepare("SELECT revision FROM tools WHERE name = 'shodan-axi'").get() as { revision: number }).revision, before = revision()

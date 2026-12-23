@@ -59,7 +59,7 @@ export function registerAccessMigrationAdmin(shell: BrowserShell, db: Database.D
   app.route({ method: routes.decision.method, url: routes.decision.path, handler: async req => {
     authorize(req); const input = parseBody(routes.decision.input, req.body)
     return auditAdminChange(audit, authorize, req, routes.decision.auditEvent, `${input.tool}:${input.operation}`, (actor, now) => {
-      setOperationDecision(db, input.tool, input.operation, input.choice, actor, now); return routes.decision.response.parse(input)
+      setOperationDecision(db, input.tool, input.operation, input.choice, actor, now, input.confirmName); return routes.decision.response.parse({ tool: input.tool, operation: input.operation, choice: input.choice })
     }, { tool: input.tool, settingsChanges: [{ path: ['decision', input.tool, input.operation], before: null, after: input.choice }] })
   } })
 

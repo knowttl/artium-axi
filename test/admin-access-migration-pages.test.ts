@@ -73,9 +73,8 @@ describe('the migration review in shadow', () => {
     expect(nodes(card).filter(e => attr(e, 'class')?.split(' ').includes('chosen'))).toEqual([])
     const [off, on] = p.form(routes.decision.path).filter(f => nodes(card).includes(f))
     expect(Object.fromEntries(nodes(off!).filter(e => e.tagName === 'input' && attr(e, 'type') === 'hidden' && !attr(e, 'name')?.startsWith('_')).map(e => [attr(e, 'name'), attr(e, 'value')]))).toEqual({ tool: 'kubernetes-axi', operation: 'logs', choice: 'off' })
-    // A gain is chosen by typing the operation into an unnamed field, so the typed name never reaches the decisions route.
     const typed = nodes(on!).find(e => e.tagName === 'input' && attr(e, 'type') === 'text')!
-    expect([attr(typed, 'name'), attr(typed, 'required'), attr(typed, 'pattern')]).toEqual(['', '', 'logs'])
+    expect([attr(typed, 'name'), attr(typed, 'required'), attr(typed, 'pattern')]).toEqual(['confirmName', '', 'logs'])
     expect(attr(on!, 'data-confirm-title')).toBe('Turn Kubernetes logs sessions on for everyone?')
     expect(p.within.filter(e => e.tagName === 'a').map(e => attr(e, 'href'))).toEqual(expect.arrayContaining(['/v1/admin/access-migration/report?format=csv', '/v1/admin/access-migration/report?format=json']))
     const losers = [...new Set(((await t.call('GET', '/v1/admin/access-migration/report?format=json')).json().rows as { category: string; subject: { username: string } }[]).filter(r => r.category === 'loss').map(r => r.subject.username))]
@@ -102,6 +101,18 @@ describe('the migration review in shadow', () => {
     expect(fingerprintIn(form)).toBe((await t.preview('trial')).fingerprint)
     await t.move('trial', fingerprintIn(form)!)
     expect((await t.call('GET', routes.state.path)).json().accessModel).toBe('trial')
+  })
+
+  test('the decisions route turns an operation on for everyone only with its name typed', async () => {
+    const t = await migrationApp(); oldRecords(t.db).kubernetesSessions({ p1: ['logs'] })
+    const decide = (extra: object) => t.call('PUT', routes.decision.path, { tool: 'kubernetes-axi', operation: 'logs', choice: 'on', ...extra })
+    for (const extra of [{}, { confirmName: 'exec' }]) {
+      const refused = await decide(extra)
+      expect([refused.statusCode, refused.json().error.code]).toEqual([428, 'CONFIRMATION_REQUIRED'])
+    }
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM access_migration_decisions').get()).toEqual({ n: 0 })
+    expect((await decide({ confirmName: 'logs' })).statusCode).toBe(200)
+    expect(t.db.prepare('SELECT choice FROM access_migration_decisions').all()).toEqual([{ choice: 'on' }])
   })
 
   test('where an SSO rule gives a role, the cards SSO would need are replaced by the not-supported notice', async () => {

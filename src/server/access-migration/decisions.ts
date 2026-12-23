@@ -29,9 +29,13 @@ export function readOperationDecisions(db: Database.Database): OperationDecision
     .map(r => ({ tool: r.tool, operation: r.operation, choice: r.choice, decidedBy: r.decided_by, decidedAt: r.decided_at }))
 }
 
-/** Records or clears (`choice` null) a card decision. Only in shadow, because the step that starts the trial turns the decisions into the tool-wide lists. */
-export function setOperationDecision(db: Database.Database, tool: OperationTool, operation: string, choice: OperationChoice | null, actor: string | null, now: number): void {
+/**
+ * Records or clears (`choice` null) a card decision. Only in shadow, because the step that starts the trial turns the decisions into the tool-wide lists.
+ * `on` is a gain chosen by name, so it needs `confirmName` equal to the operation.
+ */
+export function setOperationDecision(db: Database.Database, tool: OperationTool, operation: string, choice: OperationChoice | null, actor: string | null, now: number, confirmName?: string): void {
   if (!validOperation(tool, operation)) throw new ArtiumError('INVALID_INPUT')
+  if (choice === 'on' && confirmName !== operation) throw new ArtiumError('CONFIRMATION_REQUIRED', `Type ${operation} to turn it on for everyone.`, 'Repeat the request with confirmName set to the exact operation name.')
   db.transaction(() => {
     if (accessModel(db) !== 'shadow') throw new ArtiumError('INVALID_INPUT', 'Migration decisions can change only before the trial starts.', 'Change the tool-wide list on the tool page instead.')
     if (choice === null) stmt(db, 'DELETE FROM access_migration_decisions WHERE tool = ? AND operation = ?').run(tool, operation)
