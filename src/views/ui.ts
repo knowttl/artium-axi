@@ -156,7 +156,7 @@ export const mono = (text: string) => html`<span class="mono">${breakable(text)}
 
 export interface TabLink { label: string, href: string, icon?: IconName, note: string | null, current: boolean }
 export const tabsNav = (label: string, tabs: TabLink[]) => html`<nav class="tabs" aria-label="${label}">${tabs.map(t => btn({
-  href: t.href, label: t.note ? `${t.label} ${t.note}` : t.label, variant: t.current ? 'secondary' : 'ghost', size: 'sm', icon: t.icon, attrs: { 'aria-current': t.current ? 'page' : undefined },
+  href: t.href, label: t.note ? `${t.label} ${t.note}` : t.label, variant: 'ghost', size: 'sm', icon: t.icon, attrs: { 'aria-current': t.current ? 'page' : undefined },
 }))}</nav>`
 
 export function themeSwitch(next: string, mode: ThemeMode): RawHtml {

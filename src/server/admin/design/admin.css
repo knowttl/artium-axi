@@ -127,7 +127,9 @@ summary::-webkit-details-marker { display: none; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px; gap: 2px; background: var(--bg-subtle); }
 .btn-group .btn { border: 0; height: 24px; padding: 0 8px; }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs .btn { color: var(--text-muted); border-width: 0 0 2px; border-bottom-color: transparent; border-radius: var(--r-sm) var(--r-sm) 0 0; margin-bottom: -1px; }
+.tabs .btn[aria-current="page"] { color: var(--text); border-bottom-color: var(--primary); }
 
 .badge, .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-full); font-size: var(--fs-xs); border: 1px solid var(--border); background: var(--bg-muted); color: var(--text); }
 .badge { font-weight: 500; white-space: nowrap; } .chip { gap: 5px; text-decoration: none; } .chip:hover { background: var(--bg-active); }

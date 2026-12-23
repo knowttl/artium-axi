@@ -360,15 +360,14 @@ const measure = `(() => {
     else if (e.querySelector('svg')) text.push({ control: name(e) + ' (icon)', ratio: ratio(fg, bg), need: 3 });
     if (e.matches('input[type=search]')) text.push({ control: name(e) + ' (placeholder)', ratio: ratio(over(rgba(getComputedStyle(e, '::placeholder').color), bg), bg), need: 4.5 });
     if (e.matches('.level-seg label:has(input:checked), [aria-current]')) {
-      const around = behind(e.parentElement), edge = over(rgba(s.borderTopColor), bg), width = parseFloat(s.borderTopWidth), fill = behind(e);
-      selected.push({ control: name(e) + (e.matches('[aria-current=page]') ? ' (current tab)' : ' (selected)'), ratio: Math.max(width > 0 ? ratio(edge, around) : 0, ratio(fill, around)), need: 3 });
+      const around = behind(e.parentElement), fill = behind(e);
+      const edges = ['Top', 'Right', 'Bottom', 'Left'].filter(side => parseFloat(s['border' + side + 'Width']) > 0 && s['border' + side + 'Style'] !== 'none').map(side => ratio(over(rgba(s['border' + side + 'Color']), bg), around));
+      const insets = s.boxShadow.split(/,(?![^(]*\\))/).filter(shadow => shadow.includes('inset')).map(shadow => ratio(over(rgba(shadow.match(/(rgba?|oklch|color)\\([^)]*\\)|#[0-9a-f]+/i)[0]), bg), around));
+      selected.push({ control: name(e) + (e.matches('[aria-current=page]') ? ' (current tab)' : ' (selected)'), ratio: Math.max(...edges, ...insets, ratio(fill, around)), need: 3 });
     }
   }
   return { text, selected, controls: controls.length };
 })()`
-
-// The current tab of the shared tab bar is marked only by a light border on the page colour. The mockup's fix, an underline in the primary colour, changes every tab bar, so it is a design decision.
-const knownLowTabs = ['Access (current tab)']
 
 test('every control on the role page and its review meets WCAG AA contrast in light and dark, for text and for the selected state', async () => {
   const lowest: Record<string, string> = {}
@@ -398,11 +397,11 @@ test('every control on the role page and its review meets WCAG AA contrast in li
       const unique = [...new Map(all.map(t => [`${t.control}|${t.need}`, t])).values()]
       assert.ok(page.controls > 300 && sheet.controls > page.controls, `${name}: only ${page.controls} controls measured`)
       assert.ok(page.selected.length >= tools.length * 4, `${name}: only ${page.selected.length} selected states measured`)
-      const low = unique.filter(t => t.ratio < t.need && !knownLowTabs.includes(t.control))
-      assert.deepEqual(low, [], `${name}: controls below WCAG AA`)
-      for (const known of knownLowTabs) assert.ok(unique.some(t => t.control === known && t.ratio < t.need), `${name}: ${known} now meets 3:1, so remove it from the known exceptions`)
-      const min = (list: typeof all) => list.filter(t => !knownLowTabs.includes(t.control)).reduce((a, b) => a.ratio <= b.ratio ? a : b)
-      lowest[name] = `text ${JSON.stringify(min(unique.filter(t => t.need === 4.5)))}, non-text ${JSON.stringify(min(unique.filter(t => t.need === 3)))}, current tab ${unique.find(t => knownLowTabs.includes(t.control))?.ratio}`
+      assert.deepEqual(unique.filter(t => t.ratio < t.need), [], `${name}: controls below WCAG AA`)
+      const tab = unique.find(t => t.control.endsWith('(current tab)'))
+      assert.ok(tab, `${name}: the current tab was not measured`)
+      const min = (list: typeof all) => list.reduce((a, b) => a.ratio <= b.ratio ? a : b)
+      lowest[name] = `text ${JSON.stringify(min(unique.filter(t => t.need === 4.5)))}, non-text ${JSON.stringify(min(unique.filter(t => t.need === 3)))}, current tab ${tab.ratio}`
     } finally { d.close() }
   }
   console.log(`lowest contrast: ${JSON.stringify(lowest)}`)
