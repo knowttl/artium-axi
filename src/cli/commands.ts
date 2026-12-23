@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { encode } from '@toon-format/toon'
-import { meResponseSchema, toolsResponseSchema, transferSelectionSchema, transferTool, transferWarningFor, type RunSuccess } from '../shared/cli-api.js'
+import { commandEffectsResponseSchema, meResponseSchema, toolsResponseSchema, transferSelectionSchema, transferTool, transferWarningFor, type RunSuccess } from '../shared/cli-api.js'
 import { ArtiumError, errorResponse, errors, isArtiumError } from '../shared/errors.js'
 import { kubernetesHostedRoutes, resolveKubernetesHostedCommand } from '../shared/kubernetes.js'
 import { resolveProxmoxStream } from '../shared/proxmox-commands.js'
@@ -18,7 +18,7 @@ import { rewriteSuggestions } from './rewrite.js'
 import { parseLoginResponse, readStoredSession } from './session.js'
 import { shodanCommand, shodanLocalHelp } from './shodan.js'
 import { sshExecution } from './ssh.js'
-import { identityView, toolsView, toolView } from './views.js'
+import { commandEffectsView, identityView, toolsView, toolView } from './views.js'
 
 let managed: ManagedSession | undefined, failureContext = 'main'
 for (const s of [process.stdout, process.stderr]) s.on('error', (e: NodeJS.ErrnoException) => { if (e.code !== 'EPIPE') throw e })
@@ -34,6 +34,7 @@ function parseRunSuccess(value: unknown, source: string): RunSuccess {
 }
 const instanceAdvice = (e: unknown, instance?: string): unknown => instance === undefined || !(e instanceof ArtiumError) || e.code !== 'INVALID_INPUT' ? e : Object.assign(e, { next: `${e.next} If the server does not support --instance, upgrade it to a version that supports named tool instances.` })
 
+const commandEffects = (client: Client, tool: string) => client.authenticated(`/v1/tools/${tool}/commands`, 'GET').then(r => { const p = commandEffectsResponseSchema.safeParse(r); if (!p.success || p.data.tool !== tool) throw new ArtiumError('INVALID_RESPONSE'); return p.data.commands }, (e: unknown) => { if (e instanceof ArtiumError && e.code === 'NOT_FOUND') return undefined; throw e })
 function emitRunResult(response: unknown, tool: string, client: Client, forwarded?: string[], instance?: string) {
   const data = parseRunSuccess(response, tool), { stdout, stderr, exitCode, truncated } = data
   if (truncated.stdout || truncated.stderr) output('stderr', `artium-axi: output truncated (${['stdout', 'stderr'].filter(s => truncated[s as keyof typeof truncated]).join(', ')}).\n`)
@@ -101,7 +102,8 @@ async function main(args: string[]) {
           emitRunResult(await client.authenticated(`/v1/tools/${name}/run`, 'POST', { args: args.slice(1), ...(instance === undefined ? {} : { instance }) }).catch(e => { throw instanceAdvice(e, instance) }), name, client); return
         }
         if (!tool) throw new ArtiumError('TOOL_NOT_GRANTED')
-        output('stdout', args.includes('--json') ? JSON.stringify({ tool: tool.name, commands: tool.commands }) + '\n' : toolView(tool))
+        const effects = help === 'tools show' ? await commandEffects(client, tool.name) : undefined
+        output('stdout', args.includes('--json') ? JSON.stringify({ tool: tool.name, commands: tool.commands, ...(effects ? { commandEffects: effects } : {}) }) + '\n' : toolView(tool) + commandEffectsView(effects))
       } else output('stdout', toolsView(tools))
       return
     }
@@ -123,7 +125,7 @@ async function main(args: string[]) {
     output('stdout', `status: logged-out\nremoteRevocation: ${verified ? 'verified' : 'unverified'}\n${verified ? '' : 'next: Remote revocation is unverified. The local tokens were removed.\n'}`); return
   }
 
-  const home = !args.length, listing = command === 'tools', whoami = command === 'whoami', detail = listing && args[1] === 'show' && args.length === 3 && isTool(args[2]), fwd = args.slice(1)
+  const home = !args.length, listing = command === 'tools', whoami = command === 'whoami', detail = listing && args[1] === 'show' && (args.length === 3 || args.length === 4 && args[3] === '--json') && isTool(args[2]), fwd = args.slice(1)
   if (!home && (listing || whoami ? !detail && args.length !== 1 : !isTool(command))) throw new ArtiumError('INVALID_INPUT', 'Unknown command, argument or flag.', 'Use artium-axi --help for commands or artium-axi <command> --help for valid flags.')
   if (command === 'ssh-axi' && await sshExecution(fwd, createClient, t => output('stdout', t))) return
   if (command === 'kubernetes-axi' && instance !== undefined && fwd.includes('--help') && fwd.every(a => a === '--help' || a === '--json') && !await resolveDiscoveryInstance(createClient(), command, instance)) return
@@ -135,7 +137,7 @@ async function main(args: string[]) {
   if (home && !managed && !homeSession) throw new ArtiumError('TOKEN_INVALID', undefined, 'Run artium-axi login --username <username> --password-stdin.')
   const [result, homeTools] = (await Promise.allSettled([client.authenticated(home || whoami ? '/v1/me' : `/v1/tools${listing ? '' : `/${command}/run`}`, home || listing || whoami ? 'GET' : 'POST', input, homeSession), home ? client.authenticated('/v1/tools', 'GET', undefined, homeSession) : undefined])).map(r => { if (r.status === 'rejected') throw instanceAdvice(r.reason, instance); return r.value })
   if (home || whoami) { const p = meResponseSchema.safeParse(result); if (!p.success) throw new ArtiumError('INVALID_RESPONSE'); let view = identityView(p.data, client.serverUrl); if (home) { const t = toolsResponseSchema.safeParse(homeTools); if (!t.success) throw new ArtiumError('INVALID_RESPONSE'); view += toolsView(t.data.tools) }; output('stdout', view) }
-  else if (listing) { const p = toolsResponseSchema.safeParse(result); if (!p.success) throw new ArtiumError('INVALID_RESPONSE'); if (detail) { const tool = p.data.tools.find(t => t.name === args[2]); if (!tool) throw new ArtiumError('TOOL_NOT_GRANTED', 'The tool is not available to your account.', 'Ask an administrator to check your role assignments and enabled tools.'); output('stdout', toolView(tool)) } else output('stdout', toolsView(p.data.tools)) }
+  else if (listing) { const p = toolsResponseSchema.safeParse(result); if (!p.success) throw new ArtiumError('INVALID_RESPONSE'); if (detail) { const tool = p.data.tools.find(t => t.name === args[2]); if (!tool) throw new ArtiumError('TOOL_NOT_GRANTED', 'The tool is not available to your account.', 'Ask an administrator to check your role assignments and enabled tools.'); const e = await commandEffects(client, tool.name); output('stdout', args[3] === '--json' ? JSON.stringify({ tool: tool.name, ...(tool.commands ? { commands: tool.commands } : {}), ...(e ? { commandEffects: e } : {}) }) + '\n' : toolView(tool) + commandEffectsView(e)) } else output('stdout', toolsView(p.data.tools)) }
   else emitRunResult(result, command!, client, fwd, instance)
 }
 

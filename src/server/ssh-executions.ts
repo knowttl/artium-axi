@@ -12,7 +12,7 @@ import { sshExecutionInput, sshExecutionStatus, type SshExecutionInput } from '.
 import { createSshAdapter, sshProfile, verifySshArtifact } from './adapters/ssh.js'
 import { registerSshAudit } from './admin/ssh-audit.js'
 import type { Audit } from './audit/audit.js'
-import { authorizeDelegatedOperation } from './auth/delegations.js'
+import { authorizeDelegatedOperation, sshReadOnlyRefused } from './auth/delegations.js'
 import { verifyFamilyPrincipal } from './auth/tokens.js'
 import { toolPaths } from './config.js'
 import { checkToolPolicy } from './policy/policy.js'
@@ -170,12 +170,12 @@ export function registerSshExecutions(shell: BrowserShell, options: SshExecution
     stmt(db, 'DELETE FROM ssh_executions WHERE finished_at<=?').run(Date.now() - 90 * 86400000)
     stmt(db, 'DELETE FROM ssh_connection_events WHERE occurred_at<=?').run(Date.now() - 90 * 86400000)
   }).immediate()
-  const authorize = (owner: Owner, command: string, effect: 'read' | 'write', setup = false) => {
+  const authorize = (owner: Owner, command: string, effect: 'read' | 'write') => {
     const p = verifyFamilyPrincipal(db, owner.family); if (p.userId !== owner.user) throw new ArtiumError('TOKEN_INVALID'); checkToolPolicy(db, owner.user, 'ssh-axi')
-    if (p.delegation) { if (setup && p.delegation.readOnly) throw new ArtiumError('DELEGATED_SCOPE_DENIED'); authorizeDelegatedOperation(db, owner.user, p.delegation, adapter, { command, effect }) }
+    if (p.delegation) { if (p.delegation.readOnly && sshReadOnlyRefused.includes(command)) throw new ArtiumError('DELEGATED_SCOPE_DENIED'); authorizeDelegatedOperation(db, owner.user, p.delegation, adapter, { command, effect }) }
     return p.delegation
   }
-  const identity = (req: FastifyRequest, cmd: string, effect: 'read' | 'write' = 'read', setup = false): Owner => { const { userId: user, familyId: family } = verifiedPrincipal(db, req); authorize({ user, family }, cmd, effect, setup); prune(); return { user, family } }
+  const identity = (req: FastifyRequest, cmd: string, effect: 'read' | 'write' = 'read'): Owner => { const { userId: user, familyId: family } = verifiedPrincipal(db, req); authorize({ user, family }, cmd, effect); prune(); return { user, family } }
   const binding = (owner: Owner, input: SshExecutionInput) => {
     if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw new ArtiumError('FLAG_BLOCKED')
     const state = sshBinding(db, hosts, owner, input.host, input.sudo)
@@ -304,10 +304,10 @@ export function registerSshExecutions(shell: BrowserShell, options: SshExecution
     return { executions, count: executions.length, ...(executions.length ? {} : { message: 'No retained executions for this caller and session.' }), help: ['artium-axi ssh-axi execution show <id> --full'] }
   })
   app.post('/v1/ssh/cancel', async req => { const o = identity(req, 'execution cancel', 'write'), b = parseInput(cancelBody, req.body), row = owned(o, b), j = active.get(row.id); if (j) { j.controller.abort('user'); await j.done }; recordRead(req, o.user, 'ssh-execution-cancel', row.id); return view(owned(o, b)) })
-  app.post('/v1/ssh/connection/open', async req => { const o = identity(req, 'connection open', 'read', true), b = parseInput(connOpen, req.body), r = await connections.open(o, b.host, b.idle, b.sudo); reconciler.touch(); return r })
+  app.post('/v1/ssh/connection/open', async req => { const o = identity(req, 'connection open'), b = parseInput(connOpen, req.body), r = await connections.open(o, b.host, b.idle, b.sudo); reconciler.touch(); return r })
   app.post('/v1/ssh/connection/list', async req => { const o = identity(req, 'connection list'); parseInput(emptyObj, req.body); await connections.reconcile(); recordRead(req, o.user, 'ssh-connection-list'); return connections.list(o) })
   app.post('/v1/ssh/connection/show', async req => { const o = identity(req, 'connection show'), b = parseInput(connId, req.body); await connections.reconcile(); const r = connections.show(o, b.id); recordRead(req, o.user, 'ssh-connection-show', b.id); return r })
-  app.post('/v1/ssh/connection/set', async req => { const o = identity(req, 'connection set', 'read', true), b = parseInput(connSet, req.body); await connections.reconcile(); const r = await connections.set(o, b.id, b.idle); recordRead(req, o.user, 'ssh-connection-set', b.id); return r })
+  app.post('/v1/ssh/connection/set', async req => { const o = identity(req, 'connection set'), b = parseInput(connSet, req.body); await connections.reconcile(); const r = await connections.set(o, b.id, b.idle); recordRead(req, o.user, 'ssh-connection-set', b.id); return r })
   app.post('/v1/ssh/connection/close', async req => { const o = identity(req, 'connection close', 'write'), b = parseInput(connClose, req.body), r = await connections.close(o, b.id, b.confirm); for (const j of active.values()) if (j.connection === b.id) { j.controller.abort('user'); await j.done }; recordRead(req, o.user, 'ssh-connection-close', b.id); return r })
   registerSshAudit(shell, db, authorizeAdmin, recordRead, prune, view)
   const reconciler = registerReconciler(app, { hasActive: () => active.size > 0 || connections.hasActive(), async reconcile() { await connections.reconcile(); for (const j of active.values()) try { j.guard() } catch { j.controller.abort(); await j.done } } })
