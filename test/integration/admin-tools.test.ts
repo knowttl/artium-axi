@@ -283,3 +283,21 @@ test.each([
 ])('replacing the Kubernetes credential refuses a Safety limits list the tool settings would refuse %j', async settings => {
   await failure(await request('PUT', '/kubernetes-axi/credential', { value: { ...sampleValues['kubernetes-axi'], ...settings }, expectedRevision: 0, expectedToolRevision: 1 }), 'INVALID_INPUT')
 })
+
+// A save that lands between the route's first read and its save transaction must be refused, not overwritten.
+test.each([
+  ['a Raw API mode change', 'PATCH', '/az-axi/raw-api', { mode: 'read' }],
+  ['a Raw API mode save that changes nothing', 'PATCH', '/az-axi/raw-api', { mode: 'off' }],
+  ['a Raw API routes change', 'PUT', '/az-axi/raw-api/routes', { get: ['subscriptions/**'], write: [] }],
+  ['a Raw API routes save that changes nothing', 'PUT', '/az-axi/raw-api/routes', { get: [], write: [] }],
+] as const)('%s checks the revision again inside its save transaction', async (_label, method, path, body) => {
+  db.prepare("UPDATE tools SET raw_api_mode = 'off', raw_api_routes = ? WHERE name = 'az-axi'").run(JSON.stringify({ get: [], write: [] }))
+  const read = () => db.prepare("SELECT raw_api_mode AS mode, raw_api_routes AS routes, revision FROM tools WHERE name = 'az-axi'").get() as { mode: string; routes: string; revision: number }
+  const before = read(), change = Audit.prototype.change
+  vi.spyOn(Audit.prototype, 'change').mockImplementationOnce(function (this: Audit, event, mutation) {
+    db.prepare("UPDATE tools SET revision = revision + 1 WHERE name = 'az-axi'").run()
+    return change.call(this, event, mutation)
+  })
+  await failure(await request(method, path, { ...body, expectedRevision: before.revision }), 'REVISION_CONFLICT')
+  expect(read()).toEqual({ ...before, revision: before.revision + 1 })
+})

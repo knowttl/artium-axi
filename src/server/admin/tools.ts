@@ -193,14 +193,17 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   onAccess(adminToolRoutes.rawApi, 'raw-api-mode', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.rawApi.input, req.body), current = readTool(tool)
     if (!current.rawApi.modes.includes(input.mode)) throw new ArtiumError('INVALID_INPUT', `${tool} does not support Raw API mode ${input.mode}.`, `Choose one of: ${current.rawApi.modes.join(', ') || 'none'}.`)
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.rawApi.mode === input.mode) return save.change(toolReach(tool), [], () => current)
-    return save.adminChange(toolReach(tool), `set-tool-raw-api-${input.mode}`, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_mode = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(input.mode, now, actor, tool); return readTool(tool) }, { tool })
+    // The revision is checked again inside the save transaction, so a save in between is refused rather than overwritten. The same revision means the no-op still holds.
+    const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.rawApi.mode === input.mode) return save.change(toolReach(tool), [], saved)
+    return save.adminChange(toolReach(tool), `set-tool-raw-api-${input.mode}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET raw_api_mode = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(input.mode, now, actor, tool); return readTool(tool) }, { tool })
   })
   onAccess(adminToolRoutes.rawApiRoutes, 'raw-api-routes', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), { expectedRevision, ...routes } = parse(adminToolRoutes.rawApiRoutes.input, req.body), current = readTool(tool); if (!current.rawApi.modes.length) throw new ArtiumError('INVALID_INPUT', `${tool} has no raw API routes.`)
     validateRawApiRoutes(routes); requireExpectedRevision(current.revision, expectedRevision); const changes = diffSettings(current.rawApi.routes, routes, ['rawApiRoutes'])
-    if (!changes.length && (stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes !== null) return save.change(toolReach(tool), [], () => current)
-    return save.adminChange(toolReach(tool), adminToolRoutes.rawApiRoutes.auditEvent, tool, (actor, now) => { stmt(db, 'UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(routes), now, actor, tool); return readTool(tool) }, { tool, settingsChanges: changes })
+    const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, expectedRevision); return t }
+    if (!changes.length && (stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes !== null) return save.change(toolReach(tool), [], saved)
+    return save.adminChange(toolReach(tool), adminToolRoutes.rawApiRoutes.auditEvent, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(routes), now, actor, tool); return readTool(tool) }, { tool, settingsChanges: changes })
   })
   onAccess(adminToolRoutes.saveOrigin, 'instance-save', async (req, _reply, save) => {
     const actor = authorize(req), input = parse(adminToolRoutes.saveOrigin.input, req.body); if (!isCanonicalHttpsOrigin(input.origin)) throw new ArtiumError('INVALID_INPUT', 'origin must be an HTTPS origin without a path, query, fragment or embedded credentials.')
