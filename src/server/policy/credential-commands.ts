@@ -67,12 +67,38 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
     'credential edit': 'Sets a stored credential\'s secrets.',
     'credential copy': 'Copies a stored credential with its secrets.',
     'team credential-create': 'Creates a stored credential owned by a team.',
+    'user create': 'Creates a user with a password.',
+    'user edit': 'Can set a user\'s password.',
+    'notification-template create': 'Sets the notification backend\'s configuration, which can hold its password or token.',
+    'notification-template edit': 'Can set the notification backend\'s configuration, which can hold its password or token.',
+    'notification-template copy': 'Copies a notification template with its stored secrets.',
+  },
+  'beyondtrust-axi': {
+    'scim user create': 'Can create a user with a password.',
+    'scim user replace': 'Can set a user\'s password.',
+    'scim user patch': 'Can set a user\'s password.',
+  },
+  'vectra-axi': {
+    'setting syslog set': 'Replaces the syslog export configuration, including its secrets.',
+    'setting kafka set': 'Replaces the Kafka export configuration, including its secrets.',
+    'notification destination create': 'Sets a webhook URL and its token.',
+    'notification destination edit': 'Replaces a webhook URL and its token.',
   },
 }
 
-/** Inventory commands that take a secret input, or are writes named after a secret, but neither list holds, each with the reason. */
+/** Inventory commands that take a secret input or option, or are writes named after a secret, but neither list holds, each with the reason. */
 export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
-  'awx-axi': { 'user token-revoke': 'Only removes a token, and returns no credential.' },
+  'awx-axi': {
+    'user token-revoke': 'Only removes a token, and returns no credential.',
+    'job launch': 'Unlocks credentials AWX already stores for one run, and sets or returns none.',
+    'template launch': 'Unlocks credentials AWX already stores for one run, and sets or returns none.',
+  },
+  'mg-axi': { 'profile create': 'Writes only a local profile that names where its secret is kept, and changes nothing at Microsoft.' },
+  'hybrid-axi': {
+    'quick-scan submit': 'The document password only opens the submitted sample.',
+    'submit file': 'The document password only opens the submitted sample.',
+    'submit url': 'The document password only opens the submitted sample.',
+  },
   'gitea-axi': { 'secret delete': 'Only removes an Actions secret, and returns no credential.' },
   'technitium-axi': {
     'zone create': 'The optional proxy password is for the upstream a forwarder zone uses, part of ordinary zone settings.',

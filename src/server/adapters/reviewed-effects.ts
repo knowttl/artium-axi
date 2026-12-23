@@ -80,7 +80,7 @@ export function unresolvedCommandEffects(manifests: Readonly<Record<string, Effe
     if (dependent === 'all' || dependent.includes(command)) { if (differs) problems.push(neverCompared); continue }
     let classified: string
     try { const c = adapter.classify(command.split(' ')); classified = c.command === (canonicalCommand ?? (command || 'home')) ? c.effect : `${c.effect} as ${c.command}` } catch (e) { classified = `an error (${e instanceof Error ? e.message : String(e)})` }
-    if (differs) { if (classified === resolved) problems.push(`${key}: reviewed as classified differently but classified as labelled`) }
+    if (differs && !classified.startsWith('an error (')) { if (classified === resolved) problems.push(`${key}: reviewed as classified differently but classified as labelled`) }
     else if (classified !== resolved) problems.push(`${key}: labelled ${resolved} but classified ${classified}`)
   }
   const reviewedKeys = [...Object.keys(perCallEffects), ...Object.keys(callerDataReads), ...Object.keys(classifiedDifferently), ...Object.entries(effectSets).flatMap(([tool, { reads, writes }]) => [...reads, ...writes].map(c => `${tool} ${c}`))]
