@@ -43,7 +43,7 @@ export function createAuthorizeAdmin(shell: BrowserShell): AuthorizeAdmin {
 
 export const browserViewer = (reply: FastifyReply, current: BrowserSession): Viewer => ({
   name: current.display_name, method: current.source === 'sso' ? 'SSO' : current.break_glass ? 'Break-glass' : 'Password',
-  administrator: Boolean(current.administrator), mustChange: Boolean(current.must_change), sso: current.source === 'sso', local: current.source === 'local', csrf: reply.generateCsrf(),
+  administrator: Boolean(current.administrator), mustChange: Boolean(current.must_change), sso: current.source === 'sso', local: current.source === 'local', csrf: reply.generateCsrf(), accessModel: current.access_model,
 })
 export function browserDocument(reply: FastifyReply, title: string, body: string, current?: BrowserSession, head = '') {
   const mode = readThemeMode(reply.request)
