@@ -11,6 +11,7 @@ import { proxmoxHostedRoutes } from '../../shared/proxmox-commands.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import type { Adapter } from '../adapters/types.js'
 import { authorizeKubernetesOwner, checkToolPolicy, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, roleInstanceGrants, roleModelDecides, type IdentityResolver } from '../policy/policy.js'
+import { credentialCommand } from '../policy/credential-commands.js'
 import { kubernetesRawDelete } from '../policy/raw-api.js'
 import { checkOperationLimit, checkToolWriteSwitch } from '../policy/tool-limits.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -19,11 +20,6 @@ import type { ToolName } from '../store/credential-store.js'
 import { checkTransferPolicy } from '../transfer.js'
 import { hashToken, revokeFamily } from './tokens.js'
 
-const exactCommands: Partial<Record<ToolName, readonly string[]>> = {
-  'awx-axi': ['user token-create'], 'kubernetes-axi': ['create token'],
-  'technitium-axi': ['user create-token', 'user create-single-use-token', 'admin session create-token', 'settings backup', 'settings set', 'settings restore', 'admin cluster primary transfer-config'],
-  'proxmox-axi': [...proxmox.commands, ...proxmox.streamCommands].filter(c => c.privateResult).map(c => c.command),
-}
 const escapeHatches: Partial<Record<ToolName, readonly string[]>> = {
   'ado-axi': ['api'], 'az-axi': ['api'], 'gitea-axi': ['api'], 'gh-axi': ['api'], 'hybrid-axi': ['api get'], 'mg-axi': ['api get'], 'vectra-axi': ['api get'],
   'falcon-axi': ['raw get', 'raw write'], 'tenable-axi': ['raw get', 'raw write'], 'ha-axi': ['ws'], 'kubernetes-axi': kubernetes.commands.map(c => c.command).filter(c => c.startsWith('native -- ')),
@@ -32,7 +28,7 @@ const exactCommand = /^[^\s*]+(?: [^\s*]+)*$/, sshExecPrereqs = [{ command: 'exe
 const commandOperation = (tool: ToolName, cmd: string) => tool === 'kubernetes-axi' ? cmd.replace(/^(?:prepare|server-dry-run) -- /, '') : cmd
 const apiCommand = (a: Adapter<unknown>, cmd: string) => Boolean(escapeHatches[a.name]?.includes(cmd) || /^(?:api|native)(?: |$)/.test(cmd) || a.openPassthroughs?.includes(cmd))
 const apiWriteErr = () => new ArtiumError('INVALID_INPUT', 'API write selections need a writable token and exact API, raw, native or passthrough commands.', 'Add --write and select only those commands with --api-write <tool:command>.')
-const requiresExact = (tool: ToolName, cmd: string) => Boolean(exactCommands[tool]?.includes(cmd) || escapeHatches[tool]?.includes(cmd) || /^(?:api|native)(?: |$)/.test(cmd)
+const requiresExact = (tool: ToolName, cmd: string) => Boolean(credentialCommand(tool, cmd) || escapeHatches[tool]?.includes(cmd) || /^(?:api|native)(?: |$)/.test(cmd)
   || (tool === 'kubernetes-axi' && ['workspace download', 'session artifact'].includes(cmd)) || (tool === 'proxmox-axi' && ['transfer get /nodes/{node}/qemu/{vmid}/agent/file-read', 'transfer get /nodes/{node}/storage/{storage}/file-restore/download'].includes(cmd))
   || transferSelectionSchema.options.some(o => o.shape.operation.value === cmd && transferTool(o.shape.operation.value) === tool))
 
@@ -84,7 +80,7 @@ export function createDelegation(db: Database.Database, creatorId: string, input
 
 export function checkDelegation(scopeJson: string, readOnly: boolean, adapter: Adapter<unknown>, command: string, effect: 'read' | 'write', help = false, instanceId?: string) {
   const tool = adapter.name, grants = matchingGrants(scopeJson, tool, instanceId), exact = grants.some(i => i.commands?.includes(command)), wide = grants.some(i => i.commands === undefined)
-  const credCmd = exactCommands[tool]?.includes(command), pveStream = tool === 'proxmox-axi' && proxmox.streamCommands.some(r => r.command === command)
+  const credCmd = credentialCommand(tool, command), pveStream = tool === 'proxmox-axi' && proxmox.streamCommands.some(r => r.command === command)
   const download = (tool === 'kubernetes-axi' && ['workspace download', 'session artifact'].includes(command)) || (tool === 'proxmox-axi' && ['transfer get /nodes/{node}/qemu/{vmid}/agent/file-read', 'transfer get /nodes/{node}/storage/{storage}/file-restore/download'].includes(command))
   const apiReadGrant = effect === 'write' && !help && apiCommand(adapter, command) && !grants.some(i => i.apiWrites && i.commands?.includes(command))
   if ((!wide && !exact) || (requiresExact(tool, command) && !exact) || (readOnly && (effect !== 'read' || credCmd || download || pveStream)) || apiReadGrant) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
@@ -237,7 +233,7 @@ export function delegatedInstanceIds(delegation: { scopeJson: string } | null | 
   return sels.some(i => !i.instances) ? undefined : new Set(sels.flatMap(i => i.instances ?? []))
 }
 export const delegationScopeWithInstanceNames = (db: Database.Database, scopeJson: string) => ({ tools: parseDelegationScope(scopeJson).tools.map(i => i.instances ? { ...i, instances: i.instances.map(id => (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? `deleted:${id}`) } : i) })
-export const credentialIssuingCommand = (tool: ToolName, command: string) => exactCommands[tool]?.includes(command) ?? false
+export const credentialIssuingCommand = credentialCommand
 export function revokeDelegation(db: Database.Database, id: string, actorId: string, administrator: boolean, now = Date.now()) {
   const r = stmt(db, 'SELECT creator_id FROM delegations WHERE id = ?').get(id) as { creator_id: string } | undefined
   if (!r || (!administrator && r.creator_id !== actorId)) throw new ArtiumError('NOT_FOUND')

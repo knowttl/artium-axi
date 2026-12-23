@@ -19,7 +19,8 @@ export const ACCESS_MODEL_VERSION = 43
 export const ACCESS_MIGRATION_VERSION = 44
 export const ACCESS_MISMATCHES_VERSION = 45
 export const ACCESS_RESTORE_REVIEW_VERSION = 46
-export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION, ACCESS_RESTORE_REVIEW_VERSION] as const
+export const COMMAND_RESTRICTIONS_VERSION = 47
+export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION, ACCESS_RESTORE_REVIEW_VERSION, COMMAND_RESTRICTIONS_VERSION] as const
 export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
@@ -81,3 +82,6 @@ CREATE INDEX access_mismatches_last_seen ON access_mismatches(last_seen_at);`
 export const ACCESS_RESTORE_REVIEW_SQL = `CREATE TABLE access_restore_review ( id INTEGER PRIMARY KEY CHECK (id = 1), mode TEXT NOT NULL CHECK (mode IN ('export', 'no-export')), access_export TEXT CHECK ((mode = 'export') = (access_export IS NOT NULL) AND (access_export IS NULL OR json_valid(access_export))), started_at INTEGER NOT NULL );
 CREATE TABLE access_restore_accepted ( line TEXT PRIMARY KEY CHECK (length(line) BETWEEN 1 AND 2000), accepted_by TEXT NOT NULL REFERENCES users(id), accepted_at INTEGER NOT NULL );
 CREATE TABLE access_restore_confirmed_roles ( role_id TEXT PRIMARY KEY REFERENCES roles(id) ON DELETE CASCADE, confirmed_by TEXT NOT NULL REFERENCES users(id), confirmed_at INTEGER NOT NULL );`
+// A tool's "Restrict commands" setting. On means its stored Safety limits (write switch, operation lists, toggles, Raw API mode and routes, and each role's Raw API checkbox) narrow what Read and Read/write allow.
+// Every tool row that exists when this runs keeps today's settings, so it starts on. This version also seeds new tool rows on: the setting can be off only once the unrestricted path exists.
+export const COMMAND_RESTRICTIONS_SQL = 'ALTER TABLE tools ADD COLUMN restrict_commands INTEGER NOT NULL DEFAULT 1 CHECK (restrict_commands IN (0, 1));'

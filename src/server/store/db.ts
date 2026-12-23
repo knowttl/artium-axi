@@ -9,7 +9,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import { Audit } from '../audit/audit.js'
 import { serverDefaults } from '../config.js'
 import type { KeyVaultSecrets } from '../key-vault.js'
-import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
+import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { accessModel, copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
 
@@ -151,7 +151,7 @@ function baselineSchemaEntries(): SchemaEntry[] {
   const mem = new Database(':memory:')
   try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); return (cachedSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
 }
-const migrationsAfterBaseline = [ACCESS_MODEL_SQL, ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_RESTORE_REVIEW_SQL]
+const migrationsAfterBaseline = [ACCESS_MODEL_SQL, ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_RESTORE_REVIEW_SQL, COMMAND_RESTRICTIONS_SQL]
 function upgradedSchemaEntries(applied: number): SchemaEntry[] {
   const cached = cachedUpgradedSchemas.get(applied); if (cached) return cached
   const mem = new Database(':memory:')
@@ -268,6 +268,7 @@ export function migrate(db: Database.Database, directory?: string): number[] {
         if (!applied.has(ACCESS_MIGRATION_VERSION)) { db.exec(ACCESS_MIGRATION_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_MIGRATION_VERSION); upgraded.push(ACCESS_MIGRATION_VERSION) }
         if (!applied.has(ACCESS_MISMATCHES_VERSION)) { db.exec(ACCESS_MISMATCHES_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_MISMATCHES_VERSION); upgraded.push(ACCESS_MISMATCHES_VERSION) }
         if (!applied.has(ACCESS_RESTORE_REVIEW_VERSION)) { db.exec(ACCESS_RESTORE_REVIEW_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_RESTORE_REVIEW_VERSION); upgraded.push(ACCESS_RESTORE_REVIEW_VERSION) }
+        if (!applied.has(COMMAND_RESTRICTIONS_VERSION)) { db.exec(COMMAND_RESTRICTIONS_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(COMMAND_RESTRICTIONS_VERSION); upgraded.push(COMMAND_RESTRICTIONS_VERSION) }
       } else {
         const files = loadDirMigrations(directory), supported = new Set(files.map(m => m.version))
         if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')
