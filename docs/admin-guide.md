@@ -7,6 +7,8 @@ Contents:
 - [Browser administration](#browser-administration)
 - [Key Vaults](#key-vaults)
 - [Sign-in settings](#sign-in-settings)
+- [Access migration](#access-migration)
+- [Access change previews](#access-change-previews)
 - [Audit screen and API](#audit-screen-and-api)
 - [Server settings and custody](#server-settings-and-custody)
 - [Security and acceptance boundaries](#security-and-acceptance-boundaries)
@@ -73,7 +75,7 @@ Upstream accounts are shared server-side service identities; users sign in with 
 
 7. **Configure tools and user access.**
    Follow [Tool credentials](tool-credentials.md) to save and test each credential, then follow the [activation requirements](admin-guide.md#browser-administration) before enabling the tool at `/admin/tools`.
-   Create a role at `/admin/roles`, grant it the enabled tools, create local users at `/admin/users`, and assign that role to them.
+   Create a role at `/admin/roles`, configure its access, create local users at `/admin/users`, and assign that role to them as described under [Browser administration](#browser-administration).
    Assign a tool role to your administrator too if that account will run CLI calls; administrator capability alone grants no tool access.
    Finish with [Download and first call](client-reference.md#verified-client) and [Skill installation](../README.md#use-with-your-agent) on each agent host.
 
@@ -107,18 +109,19 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 | --- | --- |
 | `/admin` | Overview: enabled tools, health, people with access and write state; items that need attention, each with the action that fixes it; the setup checklist; enabled tools and recent administration changes. Older `/admin?…` users-list links redirect to `/admin/users`. |
 | `/admin/users` | People: search and filter by sign-in, status or role; add local users from the Add user sheet (`?sheet=add-user` opens it without JavaScript; submission requires JavaScript). |
-| `/admin/users/:id` | Person detail: edit profile and direct roles, review what they can use and their sessions; the **…** menu resets local passwords, signs out everywhere and sets break-glass designation; unlock appears while locked; disable and archive are in the danger zone. |
+| `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call; the **…** menu resets local passwords, signs out everywhere and sets break-glass designation; unlock appears while locked; disable and archive are in the danger zone. |
 | `/admin/invitations` | Prepare and resend SSO invitations from sheets (`?sheet=new-invitation` opens creation without JavaScript; submission requires JavaScript); revoke from the table; a banner explains when no enabled provider can accept claims; see [Sign-in settings](admin-guide.md#sign-in-settings). |
 | `/account` | Review your roles and tools, set up the CLI, manage temporary access tokens and sessions, and change your local-account password. |
 | `/admin/tools` | Review installed tools in a table with instance count, state, enablement, write state, granting roles and last checked time; filter by All, Enabled or Needs attention or by name; the server-wide trusted CA bundle appears as a read-only card at the bottom. |
-| `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and tabs: Instances, Write permissions, Access and Advanced. Instances lists the tool's named instances and opens the Add instance and Edit sheets. Access lists the granting roles and their instance scopes, with a sheet per role to choose All instances or Selected instances. Kubernetes and Shodan Access also list per-person grants, with a picker to grant a person operations and a sheet to edit or remove each person's grants. See [SSH setup](tool-credentials.md#ssh) for its separate host binding requirements. |
+| `/admin/tools/:tool` | Header with state, write badges and an **Enabled** switch, a setup strip and tabs: Instances, Write permissions, Access and Advanced. Instances lists the tool's named instances and opens the Add instance and Edit sheets. Access lists the granting roles and their instance scopes. In shadow, scopes and Kubernetes or Shodan per-person grants can be edited here. After shadow, change access on the role page. See [SSH setup](tool-credentials.md#ssh) for its separate host binding requirements. |
 | `/admin/tools/:tool/instances/:name` | Instance detail: header with status, writes, **Test connection** and an **Enabled** switch for this instance, a setup strip, the Connection editor, Trusted certificates and a danger zone that deletes the instance after its name is typed. |
-| `/admin/ssh` | SSH hosts, host-key trust, account bindings and caller grants, with links to the credentials and audit screens; see [SSH setup](tool-credentials.md#ssh). |
+| `/admin/ssh` | SSH hosts, host-key trust, account bindings and legacy caller grants (editable in shadow), with links to the credentials and audit screens; see [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/credentials` | Save, replace or delete dedicated encrypted SSH credentials; stored secrets are never shown. See [SSH setup](tool-credentials.md#ssh). |
 | `/admin/ssh/audit` | Retained SSH executions with escaped output samples, recent connection events and denials, and a metadata-only export of the page. |
 | `/admin/credentials` | Redirect to the merged tools index. |
 | `/admin/roles` | List roles with their tools, member and SSO rule counts, and create a role. |
-| `/admin/roles/:id` | Rename a role, replace tool grants, review members and delete an unused role by typing its name. |
+| `/admin/roles/:id` | Configure access, review members and rename or delete a role. See the role editor guidance below. |
+| `/admin/access-migration` | Review and move between access models. See [Access migration](#access-migration). |
 | `/admin/audit` | Filter, page through and export authentication, administration and tool-call records, and open one in a detail panel. |
 | `/admin/tokens` | Enable or disable token creation, set the lifetime cap and SSO sign-in window, review temporary access tokens, and revoke individual tokens or all tokens; see [delegated sessions](safety.md#delegated-sessions). |
 | `/admin/settings/sign-in` | Review the sign-in mode, break-glass readiness and pending invitations, and add providers; see [Sign-in settings](admin-guide.md#sign-in-settings). |
@@ -144,21 +147,44 @@ See the [capability boundary](safety.md) for current availability.
 Administrator capability is separate from tool grants.
 Role changes apply on the next call, including calls using existing tokens.
 Choose **New role**, enter a name and select **Create role** to open the new role's detail page and choose its tools.
-The roles list marks disabled tools with a grey dot; role detail shows each tool's current state beside its grant checkbox.
-Use **Rename role** to open the rename sheet.
-User detail combines grants from every assigned role and links each tool to its granting roles.
-User detail and role membership pages distinguish **Direct** assignments made by an administrator from rule grants, labelled **SSO rule**.
+The roles list marks disabled tools with a grey dot.
+While in shadow, use the tool grant checkboxes and **Rename role** on the original role detail page.
+Select **After the move** to see the new read-only role editor.
+In shadow, user detail combines grants from every assigned role and links each tool to its granting roles.
+In shadow, user detail and role membership pages distinguish **Direct** assignments made by an administrator from rule grants, labelled **SSO rule**.
 Saving a user's roles replaces direct assignments and preserves grants originating from SSO rules.
 The identity schema supports SSO users, providers, rules and invitations; see [Sign-in settings](admin-guide.md#sign-in-settings) for the available provider editor and current SSO limits.
 SSO accounts cannot be given a local password.
 Enter temporary passwords manually in Add user and Reset password; the fields keep them masked.
-Disabled and archived users remain listed as role members and must have that role removed before it can be deleted.
+In shadow, disabled and archived users remain listed as role members and must have that role removed before it can be deleted.
 Archived user detail is read-only and displays retained roles, grant provenance and change history.
-The API still allows retained direct assignments to be removed without restoring sign-in and refuses new direct assignments, including reassigning a removed direct grant.
+In shadow the API allows retained direct assignments to be removed without restoring sign-in and refuses new direct assignments, including reassigning a removed direct grant.
 See [Sign-in settings](admin-guide.md#sign-in-settings) for removing rule-origin grants.
-Deleting a role requires no members and no references from SSO rules; remove or retarget its mappings in **Sign-in & SSO** first.
-Any invitation referencing the role prevents deletion, including expired, revoked or claimed invitations, preserving invitation history.
-Deletion removes its tool grants and records an audit event.
+Remove or retarget a role's SSO rules in **Sign-in & SSO** before deleting the role.
+In shadow any invitation referencing the role prevents deletion, including expired, revoked or claimed invitations.
+Once the trial starts, move all unarchived members off the role and revoke any invitations that reference it and can still be claimed or resent (including expired invitations).
+Deletion then removes retained archived memberships and preserves claimed or revoked invitation role names as text.
+Deletion removes the role's access settings and records an audit event.
+
+Once the trial starts, each person has at most one role, and access changes are made from the new role editor even when the trial is paused.
+On the role's **Access** tab, set a tool's instances together or choose **No access**, **Read only** or **Read/write** for each instance.
+Use **Instances added later** to set the level copied to newly added instances.
+SSH hosts have **No access** or **Read/write**, with a separate sudo selection when the host has a sudo account, and each new host must be granted explicitly.
+Read/write remains subject to instance locks, tool enablement and Safety limits.
+Choose **Review and save** in the save bar to review who gains or loses access before saving the role.
+Leaving with unsaved changes prompts you to discard them or keep editing.
+On **People**, search or page through members, select **Add people** to move people from their existing roles after seeing their gains and losses, or remove a member.
+On **History**, review saved access versions, who saved them and what changed.
+**Restore this version** loads the previous access as a draft for review and saving.
+For SSO role mapping restrictions, see [Sign-in settings](#sign-in-settings).
+
+Once the trial starts, use **Change role** (or **Assign a role**) on a person's detail page to choose a role and preview changes in access.
+The effective-access table shows the person's usable levels and reasons, and offers the option to show denied targets.
+In shadow the table previews the new model.
+During a paused trial it shows the old model's answers alongside the role's access where they differ.
+Use **Check a call** to query the current authorization decision for a tool instance or SSH host, including a kind of call, an exact command or a raw request where applicable.
+See [Check a call](#check-a-call) for the meaning of the answers.
+Account also shows the current user's effective access and, after shadow, their role.
 User search matches literal text anywhere in a username or display name, ignoring case.
 The People and role members tables show matching totals; pagination retains the current filters.
 See the [shared API contracts](../src/shared/api.ts) for user filters, detail responses, role membership pagination and role deletion inputs.
@@ -192,10 +218,14 @@ After signing out of artium, choose **Continue to provider sign-out** to finish 
 The artium session is revoked first; if provider sign-out cannot be started, the page explains that the provider session may still be active.
 Register the artium `/login` URL as an allowed post-logout return URI in the provider before using that option.
 Confirmation dialogs are titled with the action and explain its consequence before the change; removing an SSO role rule also requires typing its claim value.
-A change that can alter access, such as adding or disabling a person, turning an instance or tool on or off, or saving Safety limits, first asks the server for its preview.
+Outside shadow, a change that can alter access, such as adding or disabling a person, turning an instance or tool on or off, or saving Safety limits, first asks the server for its preview.
 The confirmation then lists the people affected and what each of them gains or loses, or says that nobody's access changes, and Confirm stays unavailable until the preview has loaded.
 If the people or access it affects change before you confirm, nothing is saved and the same dialog shows the new effect to confirm again.
-While the page is loading or when JavaScript is disabled, session and token revocations, user unlock and adding an SSO role rule use a server confirmation page.
+While the trial is paused, the preview is labelled as what the role gives.
+For scripted administration, see [Access change previews](#access-change-previews).
+While the page is loading or when JavaScript is disabled, session and token revocations and user unlock use a server confirmation page.
+Adding an SSO role rule has that fallback in shadow.
+Outside shadow, access-changing forms that fetch their preview require JavaScript.
 After a successful server-confirmed action, the browser returns to Account or Administration; revoking the current session signs you out.
 Other React administration forms keep their fields and submit buttons disabled until the forms become interactive.
 If you see **Page script required**, the server made no change.
@@ -204,7 +234,9 @@ The server checks each typed name against the target and binds the confirmation 
 A confirmation older than 30 minutes is refused; for a scripted request, if it still matches the session, method, path and target and the typed name is correct, the page replaces it once and resends the same request without reloading or losing the draft.
 Other scripted confirmation failures do not receive a replacement; reload the page and try again.
 Archiving a person requires typing their exact username before the **Archive** confirmation button becomes available.
-Role creation and rename save without an additional action confirmation dialog; saving tool grants requires confirmation, and deleting an eligible role requires typing its exact name.
+Role creation and rename save without an additional action confirmation dialog.
+In shadow, saving tool grants requires confirmation.
+Deleting an eligible role requires typing its exact name.
 The role's deletion control is disabled while blockers remain and lists their counts.
 Successful changes show a short confirmation, and a change that another administrator made first shows **Reload latest**.
 Recent identity confirmation still applies to these actions; each screen also has expandable help.
@@ -244,7 +276,7 @@ Instance-selecting calls that omit `--instance` fail with `INSTANCE_REQUIRED` wh
 For AWX, save the controller address in the sheet, then open the instance to inspect its certificate, save credentials and edit its description.
 **Edit** changes the description and the read-only setting.
 The instance's **Read-only** setting blocks writes, including passthrough writes.
-Raw API writes on a writable instance require the tool's **Read and writes** mode, a role raw API grant for that instance and a match to any configured write route. See [Raw API access](safety.md#raw-api-access).
+See [Raw API access](safety.md#raw-api-access) for the additional requirements for raw calls.
 Open an instance to change its connection, test it, inspect and trust its certificates, enable or disable it, or delete it.
 Certificate trust is per instance because it belongs to the instance's credential.
 Deleting needs the instance name typed and removes its credential, certificate trust and health; audit history is kept.
@@ -278,7 +310,8 @@ Azure and Graph certificate editors accept one PEM file containing one certifica
 See the [hosted contract](credential-standard.md#9-hosted-contract-artium-axi) for profile injection.
 Falcon has guided fields; see its [current credential handling](credential-standard.md#per-tool-host-facing-schemas).
 Browser saves keep native settings and retain blank stored secrets for the same identity.
-Complete credential replacement keeps saved per-person grants for each supplied policy, ignoring supplied grant maps; omitting a policy removes it and its grants.
+In shadow, complete credential replacement keeps saved per-person grants for each supplied policy, ignoring supplied grant maps.
+Omitting a policy removes it and its grants.
 Instance credential create, replace and save do not change shared tool settings.
 Identity changes require new secrets as defined by the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`).
 **Test after saving** is on by default in the credential-bearing Add instance sheet and the instance's Connection card.
@@ -314,9 +347,10 @@ The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 Omitting write settings disables the permissions those settings control.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save, including when replacing its single credential.
-The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` Safety limits are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts) for the [role-model rollout in shadow mode](runbook.md#backup-restore-and-upgrade-rollback).
+The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` Safety limits are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
+The [access migration](#access-migration) review establishes their initial values when the trial starts.
 Each save records an `admin-change` audit event; changes to Kubernetes session grants or Shodan scan, stream, write and export grants include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).
-Per-person grants stay per person.
+In shadow, per-person grants stay per person and can be managed as follows.
 On the **Access** tab of Kubernetes and Shodan, each grant policy lists the people granted operations.
 Choose **Grant a person** to pick an enabled, unarchived person and the operations to allow, or **Edit** to change one person's operations; clearing every operation removes the person, including disabled or departed people.
 Existing grants for disabled or departed people can be partially or fully removed; adding operations requires an enabled, unarchived person.
@@ -346,7 +380,7 @@ Never enter a secret for a code someone sent you.
 An intake lasts five minutes and can be submitted once.
 A rejected value keeps the intake open for up to five attempts.
 A change to the record after the command ran fails the intake and saves nothing.
-A change that can alter access, such as creating a user or an instance, is previewed first.
+Outside shadow, a change that can alter access, such as creating a user or an instance, is previewed first.
 When it affects someone, the page lists the people and what changes for them, and nothing is saved until you choose **Confirm and save**.
 If what it affects changes before you confirm, nothing is saved and the page shows the new effect to confirm again.
 Pending intakes are held in memory, so a server restart discards them and the CLI reports that the intake expired.
@@ -406,7 +440,8 @@ The provider must support authorization code with PKCE S256, RS256 ID tokens and
 Configure `preferred_username` for invitation claims and `auth_time` for fresh browser confirmation and CLI approval; generic confirmation requests use `prompt=login` and `max_age=0`.
 Generic identities bind to exact issuer and `sub`; Entra continues to bind to `tid` + `oid`.
 Multiple enabled providers appear on both the sign-in page and CLI approval page, each with its own callback and state binding.
-Assign generic-provider users direct artium roles or configure claim rules for tool access.
+Assign generic-provider users roles for tool access.
+In shadow, you can also configure claim rules.
 Generic rules accept any exact top-level claim name, such as `groups` or `custom.claim`, and match a string or a string in an array against the case-sensitive rule value.
 Dots are literal claim-name characters, not nested paths; numbers, booleans and objects do not match.
 
@@ -431,7 +466,7 @@ The users table and signed-in account menu identify designated accounts.
 Removing designation revokes that account's browser and CLI sessions; demotion also clears designation, and claiming an SSO link removes it.
 When any SSO provider is enabled, only designated local administrators may use password sign-in, password confirmation or password changes, through either browser or bearer routes.
 Fresh installations designate no accounts automatically and keep providers disabled.
-On an Entra provider's **Role rules** tab, add, edit or remove role rules mapping an exact, case-sensitive Entra `roles` claim value to an artium role.
+In shadow, use an Entra provider's **Role rules** tab to add, edit or remove role rules mapping an exact, case-sensitive Entra `roles` claim value to an artium role.
 Generic providers offer the same rule editor with a claim-name field.
 Each rule's match-count link opens the enabled, unarchived users whose last successful sign-in claims match that provider, issuer, claim name and value.
 Counts refresh on page reload and include matches for new rules before the next role sync.
@@ -439,15 +474,19 @@ These saved claims are not a live directory query; users without recorded sign-i
 The target role supplies tool access; rules never grant administrator capability.
 Create roles and grant their tools on **Roles** first.
 Every rule change requires the [confirmation described under browser administration](admin-guide.md#browser-administration) and is audited atomically; stale edits require reloading the page.
-At each SSO sign-in, matching rules add role grants and unmatched rules remove their grants for that provider; direct grants and other-provider grants stay unchanged.
+In shadow, at each SSO sign-in, matching rules add role grants and unmatched rules remove their grants for that provider.
+Direct grants and other-provider grants stay unchanged.
 User details identify the provider rule that supplied each rule grant; see [browser administration](#browser-administration) for grant labels and assignment behavior.
-Deleting a rule or changing its provider, claim name, claim value or target role immediately removes that rule's grants, including those retained by archived users; direct grants and grants from other rules remain unchanged.
+Deleting a rule or changing its provider, claim name, claim value or target role immediately removes that rule's grants, including those retained by archived users.
+In the role model, the change removes roles set by that rule.
 SSO role mapping is deferred in the new access model.
 While `access_model` is `shadow`, role rules and invitation roles work as described above.
-In `trial`, `trial-paused` and `final`, an SSO sign-in or a claimed invitation gives no role and no tool access.
-Give each person a role on their person page instead.
+In `trial`, `trial-paused` and `final`, neither SSO sign-in nor claiming an invitation grants a role or adds tool access.
+A previously assigned role is preserved.
+Assign a role on the person page to grant a new person access.
 The **Sign-in & SSO** list, each provider page including its **Role rules** tab, each rule's matches page and the **New invitation** sheet show the notice "Role mapping is not yet supported in the new access model" in those states.
-Choose **New invitation** on Invitations, or **Invite with SSO** on People, to prepare an invitation with an Entra ID or OpenID Connect provider, display name, exact expected `preferred_username` (the Entra ID sign-in name or the OpenID Connect username), direct roles and an expiry of 1 to 30 days (default 7).
+Choose **New invitation** on Invitations, or **Invite with SSO** on People, to prepare an invitation with an Entra ID or OpenID Connect provider, display name, exact expected `preferred_username` (the Entra ID sign-in name or the OpenID Connect username), and an expiry of 1 to 30 days (default 7).
+Direct role selections grant access only in shadow.
 To prepare a link for an existing enabled local account, open that user's detail page and choose **Link to SSO**.
 Preparing a link preserves the account, password, sessions and grants; nothing changes until claim.
 Creating an invitation, resending one or preparing a link for an existing account displays the new bearer link once.
@@ -461,7 +500,8 @@ Every mutation requires administrator capability and the [confirmation described
 Lists never return link tokens or hashes; expiry is evaluated when read.
 The [invitation API contracts](../src/shared/api.ts) own the request and response fields.
 When a provider is enabled, its invitation link starts browser sign-in and requires an exact, case-sensitive match of the expected username.
-Claiming atomically binds the immutable provider identity, consumes the invitation, adds its direct roles and synchronizes that provider's rule roles.
+Claiming atomically binds the immutable provider identity and consumes the invitation.
+In shadow it also adds the invitation's direct roles and synchronizes that provider's rule roles.
 Linking preserves the existing user id, username, display name, administrator flag and history, removes the local password and revokes prior browser and CLI sessions.
 An existing identity or username is never automatically linked; expired, revoked, replaced or claimed links cannot grant access.
 Claim, link, role-sync and sign-in audit events commit with the account and session changes.
@@ -482,22 +522,44 @@ Denial, expiry or revocation prevents ticket issuance; approval codes are single
 ### Access migration
 
 `/admin/access-migration` moves the server from the old access model to roles with one level per instance.
+The move has four states.
+
+- **Shadow** (`shadow`) measures differences and leaves authorization with the old access model.
+- **Trial** (`trial`) enforces the role model and maintains a checked copy of its access in the old model's records.
+- **Trial paused** (`trial-paused`) enforces that copy, which can give less access than the role model. Access changes continue through the new model and maintain the copy.
+- **Finished** (`final`) enforces the role model permanently.
+
+There is no way back to shadow after starting the trial, and finishing the trial prevents further moves.
 In shadow it shows the gains, losses and later-only differences of the comparison report, one card per Kubernetes or Shodan operation that people hold per person today, the losses per person and the report export.
 Nothing is chosen for you: each card stays on "Needs your decision" until you accept its loss or turn it on for everyone, which needs the operation name typed.
-Start the trial stays disabled, with the reason beside it, until every card is decided, nobody gains access you did not choose and the backup directory is a writable mount outside the data volume.
-During the trial a bar on every admin page states the mode and links back to this page.
-Saving an instance, a tool or a lock ends the open sessions and streams on it.
-Retry the call or open a new session to continue.
-Go back, Resume and Finish each open a sheet with the server's preview, listing who loses or gets back access, and the confirmation sends that preview's fingerprint.
+Start the trial stays disabled, with the reason beside it, until every card is decided, nobody gains access you did not choose and the backup directory meets the [runbook requirements](runbook.md#backup-restore-and-upgrade-rollback).
+During a running or paused trial a bar on every admin page states the mode and links back to this page.
+Open Kubernetes sessions, Proxmox streams and SSH connections recheck access every second and on subsequent calls.
+A session, stream or connection that no longer passes its access checks is stopped.
+Open a new one once access is restored.
+**Go back** pauses the trial.
+**Resume the trial** switches enforcement back to the role model.
+**Finish** completes the migration.
+Each opens a sheet with the server's preview, listing who loses or gets back access, and the confirmation sends that preview's fingerprint.
+See the [runbook](runbook.md#backup-restore-and-upgrade-rollback) for backups taken at the start and finish.
 `/admin/access-migration/needs-review` lists generated roles with the roles they were built from and their people until the people are moved to an existing role, which is offered once the trial runs.
-`/admin/access-restore` lists what a restored backup gives beyond the export, and each line is reduced or accepted by its typed name.
-Resolving the last line closes the review, and a review that starts empty stays open until an administrator closes it there.
-SSO role mapping is deferred in the new model, so where an SSO rule gives a role the page shows the not-supported notice instead of rule-order cards.
+`/admin/access-restore` opens the [restore review](runbook.md#backup-restore-and-upgrade-rollback).
+
+### Access change previews
+
+For scripted administration, the [access change route list](../src/shared/access-change-routes.ts) owns which routes have a preview twin.
+Send the same mutation body to `POST <route>/preview/<lowercase-http-method>`, for example `POST /v1/admin/roles/<role-id>/access/preview/put` to preview a role save.
+Previewing measures the effects without saving the change.
+Review those effects and include the returned `fingerprint` as `accessFingerprint` in the original mutation body.
+Outside shadow, the listed routes require this fingerprint, except for routes allowing a save that changes none of the inputs to effective access.
+If the mutation returns `ACCESS_PREVIEW_STALE`, review the new `accessEffect` before resubmitting with its fingerprint.
+Legacy role, instance-scope and per-person grant mutations return `ACCESS_ROUTE_REPLACED` after shadow.
+Use the role and person access routes defined in the [shared API contract](../src/shared/api.ts) instead.
 
 ### Check a call
 
-`POST /v1/admin/access-check` answers whether a person may make a call on a tool target, without running or contacting anything.
-It needs an administrator session and the same identity confirmation and CSRF protection as other administration requests.
+The **Check a call** panel on a person's detail page and `POST /v1/admin/access-check` answer whether a person may make a call on a tool target, without running or contacting anything.
+The API requires an administrator session and the same identity confirmation and CSRF protection as other administration requests.
 The [access check contract](../src/shared/api.ts) owns the request and response fields.
 Send `userId`, `tool`, `target` (the instance or SSH host ID) and a `call`.
 A call is one of:
@@ -632,11 +694,11 @@ See the [API contract](../src/shared/api.ts) and [retention and export runbook](
 
 Raw API access has two administrator settings, both separate from enabling a tool, granting it to a role or enabling Allow writes.
 Set the tool's mode on its **Raw API** tab, shown only for tools with raw API routes: Off, Read, or Read and writes.
-Allow raw calls for a role in **Raw API access** on the role's page, for each granted tool that has raw API routes, then choose **Save** in the save bar.
-Tool grants, dedicated write access and Raw API access on a role page are saved together, and leaving with unsaved changes asks first.
-Both settings must permit a call, and a new tool grant starts without raw access.
-See [Raw API access](safety.md#raw-api-access) for each tool's write gates.
-Each change is recorded as an `admin-change` audit event for the tool, with actions such as `set-tool-raw-api-read` and `grant-role-raw-api`; a request that changes nothing records nothing.
+Allow raw calls for a role using **Allow raw API calls** on the role editor's Access tab.
+In shadow, use the **Raw API access** card on the original role page, which saves together with tool grants and dedicated write access.
+Both settings must permit a call.
+See [Raw API access](safety.md#raw-api-access) for the access model and each tool's write gates.
+Changes are recorded as `admin-change` audit events, with actions such as `set-tool-raw-api-read` and `replace-role-access` (`grant-role-raw-api` for a legacy raw API role grant in shadow).
 
 Each tool with raw API routes also has route patterns, set under **Route patterns** on its **Raw API** tab.
 They are never accepted from a client or forwarded to the tool, and each change is an `admin-change` event with action `set-tool-raw-api-routes` listing the added and removed patterns.
@@ -699,6 +761,7 @@ Browser mutations require same-origin requests and CSRF tokens.
 The [access policy check](../scripts/access-policy.ts) runs in `pnpm test:gate` and `pnpm lint`.
 It fails when code outside a listed owner queries the access tables or the `read_only` columns, writes to them or to `users.role_id` and `role_rule_id`, or reads the tool write allow-list outside the Safety limits wrapper, the policy module and the adapters.
 Each owner is listed with a reason, and the readers of the old model are listed exceptions to remove when the old model is retired.
+The check also refuses shared-submission form builders outside `actionForm`, which derives preview URLs from the [access change routes](../src/shared/access-change-routes.ts).
 
 Credentials are encrypted with AES-256-GCM and retrieved only after authorization and audited admission.
 Tools use shared credentials; external secret sources and per-user credentials are unsupported.
