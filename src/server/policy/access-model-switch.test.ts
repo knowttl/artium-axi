@@ -166,6 +166,7 @@ describe('Raw API', () => {
   test('in shadow the old role flag decides', () => {
     model('shadow'); newGrant({ tools: { 'tenable-axi': { laterLevel: 'none', rawApi: true, instances: { lab: 'read' } } } })
     expect(checkRawApiPolicy(db, 'person', tenable, write, undefined, 'lab')).toEqual({ readWrites: true, route: 'POST **' })
+    expect(mismatches()).toEqual([{ userId: 'person', tool: 'tenable-axi', targetId: 'lab', kind: 'raw-write', oldAnswer: 'allowed', newAnswer: 'denied:READ_ONLY_ACCESS' }])
   })
 })
 

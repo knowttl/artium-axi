@@ -163,7 +163,8 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
   const effect = adapter.rawApi.effect?.(args, input) ?? call.effect, { raw_api_mode: mode, raw_api_routes: stored } = stmt(db, 'SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(adapter.name) as { raw_api_mode: string; raw_api_routes: string | null }
   if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write', list = rawApiRouteList(stored, effect)
-  if (write && credentialId !== undefined && roleModelDecides(db)) { const a = instanceAccessOf(db, userId, adapter.name, credentialId); if (a && a.rawApi.level !== 'write' && (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock')) throw accessRefusal(a.rawApi.decidedBy) }
+  if (write && credentialId !== undefined) decideAccess(db, { userId, tool: adapter.name, target: credentialId, kind: 'raw-write' }, () => {},
+    () => { const a = instanceAccessOf(db, userId, adapter.name, credentialId); if (a && a.rawApi.level !== 'write' && (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock')) throw accessRefusal(a.rawApi.decidedBy) })
   if (write && !list.length && !adapter.openPassthroughs?.includes(call.command)) throw new ArtiumError('RAW_API_DENIED')
   if (request === 'defer-route') return { readWrites: mode === 'read-writes', route: null }
   const req = request ?? readRawApiCall(adapter, args, input), route = list.length ? req && matchRawApiRoute(list, write, req) : undefined
