@@ -18,7 +18,7 @@ import { registerKeyVaultAdmin } from './key-vaults.js'
 import { registerRoleRuleAdmin } from './role-rules.js'
 import { registerInvitationAdmin } from './invitations.js'
 import { registerSshAdmin } from './ssh.js'
-import { registerAccessMigrationAdmin } from '../access-migration/routes.js'
+import { registerAccessMigrationAdmin, type AccessMigrationAdminDependencies } from '../access-migration/routes.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
 import type { ToolName } from '../store/credential-store.js'
 import { rawApiModes } from '../policy/policy.js'
@@ -34,7 +34,7 @@ type RawUser = Omit<PublicUser, 'enabled' | 'administrator' | 'breakGlass' | 'mu
 type RawRole = { id: string, name: string, revision: number, updatedAt: number | null, updatedBy: string | null }
 const USER_COLS = 'id, username, display_name AS displayName, source, disabled, administrator, break_glass AS breakGlass, must_change AS mustChange, failed_attempts AS failedAttempts, locked_until AS lockedUntil, revision, updated_at AS updatedAt, updated_by AS updatedBy, archived_at AS archivedAt', ROLE_COLS = 'id, name, revision, updated_at AS updatedAt, updated_by AS updatedBy'
 
-export function registerAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials): (request: FastifyRequest) => string {
+export function registerAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authAttempts: AuthAttempts, tools: ToolAdminOptions, providerCredentials?: ProviderCredentials, accessMoves: Pick<AccessMigrationAdminDependencies, 'backup' | 'holdLimitMs'> = {}): (request: FastifyRequest) => string {
   const { app } = shell, authorize = shell.services.authorizeAdmin
   db.function('unicode_lower', { deterministic: true }, (v: string | null) => v === null ? null : v.toLowerCase())
   const on = <R extends { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string }>(r: R, handler: (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) => app.route({ method: r.method, url: r.path, handler })
@@ -74,7 +74,7 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
   const access = accessRouteContext(shell, db, audit, authorize); registerRoleAccessAdmin(access)
   registerToolAdmin(shell, db, audit, authorize, tools); registerSshAdmin(shell, db, audit, authorize, tools.sshHosts); registerProviderAdmin(shell, db, audit, authorize, providerCredentials)
   registerRoleRuleAdmin(shell, db, audit, authorize); registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults); registerInvitationAdmin(shell, db, audit, authorize)
-  registerAccessMigrationAdmin(shell, db, authorize, { adapters: tools.adapters, environment: tools.environment, ...(tools.sshHosts ? { sshHosts: tools.sshHosts } : {}) })
+  registerAccessMigrationAdmin(shell, db, audit, authorize, { adapters: tools.adapters, environment: tools.environment, ...(tools.sshHosts ? { sshHosts: tools.sshHosts } : {}), ...accessMoves })
 
   const change = <T>(req: FastifyRequest, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void, tool: ToolName | null = null): T => auditAdminChange(audit, authorize, req, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool })
   const accessChange = <T>(save: AccessSave, reach: AccessReach, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void): T => save.adminChange(reach, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool: null })

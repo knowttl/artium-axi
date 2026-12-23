@@ -208,6 +208,43 @@ export const accessCheckCallSchema = z.union([obj({ kind: z.enum([...accessCheck
 export const adminAccessCheckRoute = adminRoute('POST', '/v1/admin/access-check', obj({ userId: accountId, tool: toolSchema, target: accountId, call: accessCheckCallSchema }), obj({
   accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']), answeredBy: z.enum(['old-model', 'role-model']), result: accessCheckAnswerSchema, roleGives: accessCheckAnswerSchema.optional(),
 }), null)
+const accessModelSchema = z.enum(['shadow', 'trial', 'trial-paused', 'final']), accessMoveSchema = z.enum(['trial', 'pause', 'resume', 'finish'])
+const moveInput = obj({ accessFingerprint: str().regex(/^[A-Za-z0-9_-]{43}$/) })
+const moveChangeSchema = obj({ tool: toolSchema, target: accountId.nullable(), targetName: nullStr, call: str(), detail: str() })
+/** What a move between access models would do (proposal section 7.3). `effect` lists who loses access on going back, and who gets it back on resuming. */
+export const accessMovePreviewSchema = obj({
+  move: accessMoveSchema, from: accessModelSchema, to: accessModelSchema, allowed: bool(), blockers: z.array(obj({ code: z.enum(['decisions', 'gains', 'backup-directory', 'backup-unavailable', 'copy']), message: str() })),
+  report: obj({ fingerprint: str(), summary: obj({ gains: nonNegInt(), losses: nonNegInt(), later: nonNegInt(), chosen: nonNegInt() }) }).nullable(),
+  effect: obj({ direction: z.enum(['lose', 'regain']), peopleAffected: nonNegInt(), people: z.array(obj({ id: accountId, username: str(), changes: z.array(moveChangeSchema) })) }),
+  backupDirectory: nullStr, backupRequired: bool(), fingerprint: str(),
+})
+const accessBackupSchema = obj({ file: str(), manifest: str(), sha256: sha256Schema, bytes: posInt(), keyId: str(), accessModel: accessModelSchema })
+const accessMoveResultSchema = obj({ accessModel: accessModelSchema, revision: posInt(), backup: accessBackupSchema.nullable(), copyChecked: bool(), startedOver: nonNegInt() })
+export const accessMigrationStateSchema = obj({
+  accessModel: accessModelSchema, revision: posInt(), backupDirectory: nullStr, backupDirectoryProblem: nullStr, held: z.enum(['trial', 'finish']).nullable(), moves: z.array(accessMoveSchema),
+  restoreReview: obj({ mode: z.enum(['export', 'no-export']), startedAt: int() }).nullable(),
+})
+/** The access migration state machine. Each move has a preview twin, `POST <path>/preview/post`, that takes no input and answers with `accessMovePreviewSchema`. */
+export const adminAccessMigrationRoutes = {
+  state: adminRoute('GET', '/v1/admin/access-migration/state', emptyInput, accessMigrationStateSchema, null),
+  backupDirectory: adminRoute('PUT', '/v1/admin/access-migration/backup-directory', obj({ directory: str().min(2).max(4096).nullable(), expectedRevision: posInt() }), accessMigrationStateSchema, 'set-access-backup-directory'),
+  decision: adminRoute('PUT', '/v1/admin/access-migration/decisions', obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str().min(1).max(64), choice: z.enum(['on', 'off']).nullable() }), obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str(), choice: z.enum(['on', 'off']).nullable() }), 'set-access-migration-decision'),
+  trial: adminRoute('POST', '/v1/admin/access-migration/trial', moveInput, accessMoveResultSchema, 'access-trial-start'),
+  pause: adminRoute('POST', '/v1/admin/access-migration/pause', moveInput, accessMoveResultSchema, 'access-trial-pause'),
+  resume: adminRoute('POST', '/v1/admin/access-migration/resume', moveInput, accessMoveResultSchema, 'access-trial-resume'),
+  finish: adminRoute('POST', '/v1/admin/access-migration/finish', moveInput, accessMoveResultSchema, 'access-trial-finish'),
+} as const
+const restoreLineSchema = obj({
+  key: str(), kind: z.enum(['tool-on', 'target-on', 'target-unlocked', 'person-enabled', 'invitation-open', 'access', 'role-members']),
+  reduction: z.enum(['turn-off-tool', 'turn-off-target', 'lock-target', 'disable-person', 'revoke-invitation', 'remove-role']).nullable(), confirmName: str(), subject: str(),
+  tool: toolSchema.nullable(), target: nullStr, call: nullStr, detail: nullStr, members: z.array(str()).optional(),
+})
+const restoreReviewSchema = obj({ open: bool(), mode: z.enum(['export', 'no-export']).nullable(), startedAt: nullInt, lines: z.array(restoreLineSchema) })
+/** The restore review of proposal section 7.3. While it is open only administrators are let in. It closes when `lines` is empty. */
+export const adminAccessRestoreRoutes = {
+  review: adminRoute('GET', '/v1/admin/access-restore/review', emptyInput, restoreReviewSchema, null),
+  resolve: adminRoute('POST', '/v1/admin/access-restore/review/resolve', obj({ line: str().min(1).max(2000), action: z.enum(['reduce', 'accept', 'confirm']), confirmName: str().max(512).optional() }), restoreReviewSchema, 'resolve-access-restore-line'),
+} as const
 /** The role model's own routes. All but `effectiveAccess` are refused while `access_model` is `shadow`. */
 export const adminRoleAccessRoutes = {
   access: adminRoute('PUT', '/v1/admin/roles/:id/access', obj({ access: roleAccessSchema, expectedRevision: posInt() }), obj({ roleId: accountId, revision: posInt(), version: posInt(), access: roleAccessSchema }), 'replace-role-access'),

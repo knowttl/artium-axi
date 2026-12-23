@@ -20,6 +20,7 @@ import { registerAdminPages } from './admin/pages.js'
 import { renderAuthPage } from './admin/render-page.js'
 import { registerRolesPages } from './admin/roles.js'
 import { registerUsersPage } from './admin/users.js'
+import type { AccessBackupDependencies } from './access-migration/trial.js'
 import type { ArtifactStore } from './artifacts.js'
 import type { Audit } from './audit/audit.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
@@ -57,6 +58,8 @@ export interface AppOptions {
   environment?: NodeJS.ProcessEnv; credentialStore?: MutableCredentialStore; providerCredentials?: ProviderCredentials
   sshHosts?: SshHosts; sshExecution?: SshExecutionOptions; keyVaults?: KeyVaultSecrets; ssoFetch?: SsoFetch
   artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
+  /** The store file and master key the access trial and finish steps back up. Without it those steps are refused. */
+  accessBackup?: AccessBackupDependencies; accessHoldLimitMs?: number
 }
 export const productionPluginNames = [toolRunPlugin.name] as const
 export const productionRoutePrefixes = [
@@ -260,7 +263,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     await localAuth.changePassword(userId, input.currentPassword, input.newPassword, audit, { requestId: req.id, clientAddress: req.ip }, Date.now(), token); return reply.code(204).send()
   })
 
-  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials)
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials, { ...(options.accessBackup ? { backup: options.accessBackup } : {}), ...(options.accessHoldLimitMs ? { holdLimitMs: options.accessHoldLimitMs } : {}) })
   registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
   registerAccessCheck(browserShell, authorizeAdmin, { db, adapters, resolver, ...(options.sshHosts ? { sshHosts: options.sshHosts } : {}), environment })
   registerSecretIntake(browserShell, db, audit, authorizeAdmin, { credentialProfiles, providerCredentials: options.providerCredentials })
