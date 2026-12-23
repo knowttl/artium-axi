@@ -17,7 +17,7 @@
     "build": "node scripts/build.mjs",
     "build:npm": "node scripts/build-npm.mjs",
     "test:containers": "node scripts/container-checks.mjs",
-    "test:browser": "pnpm build && node --test --test-concurrency=1 test/browser/admin-shell.ts",
+    "test:browser": "pnpm build && node --test --test-concurrency=1 test/browser/admin-shell.ts test/browser/person-access.ts",
     "test:packages": "vitest run --config vitest.packages.config.ts",
     "test:axi": "node scripts/axi-check.ts",
     "test:walking-skeleton": "pnpm build && node scripts/walking-skeleton.mjs",
