@@ -118,6 +118,20 @@ describe('the comparison report on seeded data', () => {
     expect(find(report(), { subject: 'maya', call: 'change' })).toEqual([])
   })
 
+  test('an open write that needs no tool write switch is a change row, so an SSO person who keeps a role without it shows the loss', () => {
+    o.person('ravi', { sso: true }); o.role('first'); o.role('second'); o.instance('api', 'rest-axi'); o.instance('fc', 'falcon-axi')
+    o.roleTool('first', 'gitea-axi'); o.roleTool('second', 'rest-axi'); o.roleTool('second', 'falcon-axi')
+    o.rule('r1', 'first'); o.rule('r2', 'second'); o.hold('ravi', 'first', 'r1'); o.hold('ravi', 'second', 'r2')
+    const r = report()
+    expect(find(r, { subject: 'ravi', target: 'api', call: 'change', scenario: 'now' })).toMatchObject([{ category: 'loss', detail: 'call', old: true, new: false }])
+    expect(find(r, { subject: 'ravi', target: 'fc', call: 'change', scenario: 'now' })).toMatchObject([{ category: 'loss', detail: 'identity graphql', old: true, new: false }])
+  })
+
+  test('a person who keeps their only role keeps its open writes, so there is no difference', () => {
+    o.person('maya'); o.role('ops'); o.instance('api', 'rest-axi'); o.roleTool('ops', 'rest-axi'); o.hold('maya', 'ops')
+    expect(find(report(), { subject: 'maya', tool: 'rest-axi' })).toEqual([])
+  })
+
   test('turning an operation on by name is a chosen gain, never a gain, and changes the fingerprint', () => {
     seedMixed()
     const before = report()

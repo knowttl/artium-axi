@@ -65,7 +65,7 @@ const instanceGrid: InstanceCase[] = [
   { name: 'A tool with no change actions offers Read only and no raw calls', tool: 'ldap-axi', toolSettings: {}, mode: 'off', expect: ['read', 'tool-limit', 'none', 'tool-limit'] },
   { name: 'Writes on with an empty Safety limits list allow no change', tool: 'proxmox-axi', toolSettings: { hostWrites: { allowWrites: true, operations: [] } }, mode: 'off', expect: ['read', 'tool-limit', 'none', 'tool-limit'] },
   { name: 'A tool with no Raw API names the tool limit for raw calls, not the role', tool: 'shodan-axi', role: 'none', toolSettings: {}, expect: ['none', 'role', 'none', 'tool-limit'] },
-  { name: 'Falcon raw write alone is not a named change', tool: 'falcon-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw write'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
+  { name: 'Falcon identity graphql writes need no switch or list, so Read/write stays usable with only raw write listed', tool: 'falcon-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw write'] } }, expect: ['write', 'role', 'write', 'role'] },
   { name: 'Tenable raw-write alone is not a named change', tool: 'tenable-axi', toolSettings: { writes: { allowWrites: true, operations: ['raw-write'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
   { name: 'A Vectra name outside its write catalogue is not a named change', tool: 'vectra-axi', toolSettings: { writes: { allowWrites: true, operations: ['notes.set'] } }, expect: ['read', 'tool-limit', 'write', 'role'] },
   { name: 'A Vectra catalogue name is a named change', tool: 'vectra-axi', toolSettings: { writes: { allowWrites: true, operations: ['qux.account.note.add'] } }, expect: ['write', 'role', 'write', 'role'] },

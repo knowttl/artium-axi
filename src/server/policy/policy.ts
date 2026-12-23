@@ -356,6 +356,11 @@ export const rawApiCapabilities: Partial<Record<InstanceTool, { writes: boolean;
   ...(['ado-axi', 'awx-axi', 'az-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'mg-axi', 'tenable-axi', 'vectra-axi'] as const).map(t => [t, { writes: true, openWrites: true }]),
   ['gh-axi', { writes: false, openWrites: false }],
 ])
+/**
+ * Each tool's open passthrough writes that are not Raw API, mirrored from its adapter so the access function needs no adapter instance. A test keeps it equal to the adapters.
+ * They need no tool write switch or allow-list today: the instance lock and the person's reach gate them, so they make a role's Read/write usable on their own.
+ */
+export const openWriteCommands: Partial<Record<InstanceTool, readonly string[]>> = { 'falcon-axi': ['identity graphql'], 'rest-axi': ['call'] }
 /** Each allow-list tool's grantable write operations, mirrored from its adapter write policy. A test keeps them equal to the adapters. */
 export const toolWriteCatalogues: Partial<Record<InstanceTool, readonly string[]>> = {
   'gitea-axi': giteaWriteOperations, 'unifi-axi': unifiWriteOperations, 'ha-axi': haWriteOperations, 'gh-axi': ghWriteOperations, 'proxmox-axi': proxmoxWriteOperations, 'technitium-axi': technitiumWriteOperations,
@@ -379,6 +384,8 @@ const listOrEmpty = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => 
 export function namedWriteAllowed(tool: Exclude<InstanceTool, 'shodan-axi'>, operation: string, settings: Record<string, unknown>): boolean {
   const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null ? operation === '*' : list.includes(operation) && grantableWrite(tool, operation))
 }
+/** Whether any change other than Raw API runs today on an unlocked instance: a named change the limits allow, or an open write that needs no switch. */
+export const changesAllowed = (tool: InstanceTool, settings: Record<string, unknown>): boolean => !!openWriteCommands[tool] || namedWritesAllowed(tool, settings)
 /** Whether the tool's write switch and Safety limits let any named change run today. */
 export function namedWritesAllowed(tool: InstanceTool, settings: Record<string, unknown>): boolean {
   if (tool === 'shodan-axi') { const ops = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations); return !!(ops?.scans?.length || ops?.writes?.length || ops?.exports?.length) }
@@ -426,7 +433,7 @@ function instanceAccess(db: Database.Database, userId: string, tool: InstanceToo
   if (!r) return undefined
   const settings = parseSettings(r.native_settings), roleLevel: AccessLevel = r.level ?? 'none', roleDecider = r.role_id === null ? 'no-role' : 'role'
   const off: Cap[] = [['person-disabled', (r.disabled === 1 || r.archived_at !== null) && 'none'], ['tool-off', r.tool_enabled !== 1 && 'none'], ['instance-off', r.enabled !== 1 && 'none'], ['instance-lock', r.read_only === 1 && 'read']]
-  const named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !namedWritesAllowed(tool, settings) && 'read']])
+  const named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !changesAllowed(tool, settings) && 'read']])
   const rawLimit = rawApiLimit(tool, r.raw_api_mode, r.raw_api_routes), rawDecision = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
   const rawApi: AccessAnswer = rawLimit === 'none' && rawDecision.decidedBy === roleDecider ? { level: 'none', decidedBy: 'tool-limit' } : rawDecision
   const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, roleLevel, rawApi }

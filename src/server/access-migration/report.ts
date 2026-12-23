@@ -4,7 +4,7 @@ import { nativeSettingsSchemas, toolSchema, toolWriteAllowList } from '../../sha
 import { ArtiumError } from '../../shared/errors.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
 import type { Adapter } from '../adapters/types.js'
-import { checkRawApiPolicy, checkToolPolicy, effectiveAccess, hasTool, instanceGranted, kubernetesBinding, namedWriteAllowed, parseRawApiRoutes, roleWriteGranted, shodanBinding, shodanExportBinding, shodanScanBinding, shodanWriteBinding, sshBinding, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import { checkRawApiPolicy, checkToolPolicy, effectiveAccess, hasTool, instanceGranted, kubernetesBinding, namedWriteAllowed, openWriteCommands, parseRawApiRoutes, roleWriteGranted, shodanBinding, shodanExportBinding, shodanScanBinding, shodanWriteBinding, sshBinding, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
 import type { RawApiCall } from '../policy/raw-api.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, setPersonRole, type AccessLevel, type AccessModel, type InstanceTool } from '../store/role-access.js'
@@ -92,6 +92,8 @@ function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
       // Each named change goes through the same Safety limits step on both sides, so a refused operation is no difference and only the role model can make one.
       const change = read && !locked && (!adapter?.requiresRoleWriteGrant || roleWriteGranted(db, userId, tool, credentialId))
       for (const action of (toolWriteAllowList(tool, settings) ?? ['*']).filter(op => namedWriteAllowed(tool, op, settings))) out.push({ call: 'change', detail: action, old: change, new: a.level === 'write' })
+      // Open writes skip the role write grant today, as they skip the switch.
+      for (const command of openWriteCommands[tool] ?? []) out.push({ call: 'change', detail: command, old: read && !locked, new: a.level === 'write' })
     }
     const probe = rawApiProbeArguments[tool]
     if (adapter?.rawApi && probe) {

@@ -2,7 +2,9 @@ import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { accessMigrationAdapters, oldAccessStore, oldRecords } from '../../../test/fixtures/access-migration.js'
 import type { Adapter } from '../adapters/types.js'
-import { effectiveAccess } from '../policy/policy.js'
+import { createRestAdapter } from '../adapters/rest.js'
+import { checkInstanceChange, effectiveAccess, openWriteCommands, rawApiCommand } from '../policy/policy.js'
+import { readAccessMismatches } from '../store/access-mismatches.js'
 import { readPersonRole, readRoleAccess, type RoleAccess } from '../store/role-access.js'
 import { setOperationDecision, writeChosenOperationLists } from './decisions.js'
 import { ensureShadowRebuild, forceShadowRebuild, roleWriteGrantTools, startingRuleOrder } from './rebuild.js'
@@ -69,6 +71,26 @@ describe('what an existing role carries over', () => {
     o.roleTool('analyst', 'gitea-axi'); o.hold('maya', 'analyst')
     ensureShadowRebuild(db)
     expect(role('analyst').tools['gitea-axi']?.instances).toEqual({ prod: 'read' })
+  })
+
+  test('the open writes that need no tool write switch match the adapters: open passthroughs that are not Raw API', async () => {
+    const adapters: Adapter<unknown>[] = [...await accessMigrationAdapters(), createRestAdapter(db, { listInstances: () => [], readCredential: () => ({}) }, {})]
+    const derived = Object.fromEntries(adapters.flatMap(a => { const open = (a.openPassthroughs ?? []).filter(c => !rawApiCommand(a, c)); return open.length ? [[a.name, open]] : [] }))
+    expect(openWriteCommands).toEqual(derived)
+  })
+
+  // rest-axi call and Falcon identity graphql writes run today on any unlocked instance the person reaches, with no tool write switch (adapters/rest.ts, falcon prepare).
+  test.each([['rest-axi', {}], ['falcon-axi', { writes: { allowWrites: false, operations: [] } }]] as const)('%s open writes work today, so the rebuild gives Read/write on unlocked instances and both models allow the change', (tool, settings) => {
+    o.person('maya'); o.role('ops'); o.instance('open', tool); o.instance('shut', tool, { locked: true }); o.settings(tool, settings); o.roleTool('ops', tool); o.hold('maya', 'ops')
+    ensureShadowRebuild(db)
+    expect(role('ops').tools[tool]?.instances).toEqual({ open: 'write', shut: 'read' })
+    expect(effectiveAccess(db, 'maya', tool, 'open')).toMatchObject({ level: 'write', decidedBy: 'role' })
+    expect(effectiveAccess(db, 'maya', tool, 'shut')).toMatchObject({ level: 'read', decidedBy: 'role' })
+    const change = (id: string, locked: boolean) => { try { checkInstanceChange(db, 'maya', tool, id, locked, () => true); return 'allowed' } catch (e) { return (e as { code: string }).code } }
+    expect([change('open', false), change('shut', true)]).toEqual(['allowed', 'FLAG_BLOCKED'])
+    expect(readAccessMismatches(db)).toEqual([])
+    db.exec("UPDATE access_settings SET access_model = 'trial'")
+    expect([change('open', false), change('shut', true)]).toEqual(['allowed', 'READ_ONLY_ACCESS'])
   })
 
   test('the role-write-grant tools match the adapters', async () => {

@@ -111,7 +111,7 @@ test('a person role save is refused and saves nothing when the instance was unlo
   await save('PATCH', '/v1/admin/tools/falcon-axi/instances/lab', { expectedId: current.id, expectedRevision: current.revision, readOnly: false })
   const refused = await call('PUT', '/v1/admin/users/ana/role', { ...body, accessFingerprint: seen.fingerprint })
   expect(failure(refused)).toEqual([409, 'ACCESS_PREVIEW_STALE'])
-  expect((refused.json().error.accessEffect as AccessEffect).groups[0]!.targets[0]!.after).toMatchObject({ level: 'read', roleLevel: 'write', decidedBy: 'tool-limit' })
+  expect((refused.json().error.accessEffect as AccessEffect).groups[0]!.targets[0]!.after).toMatchObject({ level: 'write', roleLevel: 'write', decidedBy: 'role' })
   expect([readPersonRole(db, 'ana'), revision('users', 'ana'), auditCount('set-user-role')]).toEqual([null, body.expectedRevision, 0])
 })
 

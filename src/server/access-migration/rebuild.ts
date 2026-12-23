@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
-import { namedWritesAllowed, parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
+import { changesAllowed, parseRawApiRoutes, rawApiCapabilities } from '../policy/policy.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, readPersonRole, readRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type PersonRole, type RoleAccess, type RoleToolAccess } from '../store/role-access.js'
 import { readOperationDecisions, type OperationDecision } from './decisions.js'
@@ -73,7 +73,7 @@ const toolEntries = (a: RoleAccess) => Object.entries(a.tools) as [InstanceTool,
 /** Builds the "changes work today" test of proposal section 7.1 for each tool and instance. */
 function changesWorkToday(old: OldRecords) {
   const named = new Map<ToolName, boolean>(), raw = new Map<ToolName, boolean>()
-  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = namedWritesAllowed(tool, old.tools.get(tool)?.settings ?? {})) } return v }
+  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = changesAllowed(tool, old.tools.get(tool)?.settings ?? {})) } return v }
   const rawOn = (tool: InstanceTool) => {
     let v = raw.get(tool)
     if (v === undefined) { const t = old.tools.get(tool), cap = rawApiCapabilities[tool]; raw.set(tool, v = !!t && !!cap?.writes && t.rawApiMode === 'read-writes' && (cap.openWrites || parseRawApiRoutes(t.rawApiRoutes).write.length > 0)) }
