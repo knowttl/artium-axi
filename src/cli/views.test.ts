@@ -43,7 +43,8 @@ test('delegated tool detail includes the instance block and neutral example', ()
 test('tools show renders the full-session detail for every tool in the manifest list', () => {
   for (const name of Object.keys(toolManifests) as (keyof typeof toolManifests)[]) {
     const view = toolView({ name, status: 'ok', version: toolManifests[name].version, instances: [] })
-    expect(view, name).toContain(`\nexample: artium-axi `)
+    const selector = name === 'ssh-axi' || name === 'rest-axi' ? '' : '--instance <name> '
+    expect(view, name).toContain(`\nexample: artium-axi ${selector}${name} `)
     expect(view, name).toMatch(/\nupstreamHelp: ".+"\n$/s)
   }
 })
