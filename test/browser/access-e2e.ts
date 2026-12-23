@@ -11,7 +11,7 @@ import { clientBundle, useAdminBrowser } from './harness.mjs'
 // Expected behaviour comes from the proposal: section 2.3 (the requested demonstration), 2.1 (levels, locks, a tool turned off), 2.2 (denied messages, Check a call, the Account page) and 2.4 (Raw API).
 // The expected error codes and sentences are the ones docs/errors.md and the proposal's denied-message table give.
 // Each journey sets the access, locks and switches it starts from, so the journeys pass in any order.
-const { browser, fixture } = useAdminBrowser('access-e2e', 'access-e2e')
+const { browser, fixture, resize } = useAdminBrowser('access-e2e', 'access-e2e')
 const bundle = clientBundle()
 const homes = mkdtempSync(join(tmpdir(), 'artium-access-e2e-cli-'))
 const submit = ['submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160', '--execute', '--confirm', 'synthetic']
@@ -54,10 +54,19 @@ const helpers = `
     await post('/test/instance', { tool: 'tenable-axi', name: 'scanner' });
     for (const tool of ['hybrid-axi', 'tenable-axi']) await post('/test/tool', { tool, enabled: true });
     await post('/test/role-member', { userId: 'synthetic-noor', roleId: 'night-shift' });
+    await post('/test/role-member', { userId: 'synthetic-development-user', roleId: null });
+    await post('/test/person', { userId: 'synthetic-noor', disabled: false });
   };
   const rows = () => page.eval(() => [...document.querySelectorAll('[data-access-row]')].map(r => [...r.children].map(c => c.innerText.replace(/\\s+/g, ' ').trim())));
+  // What the shared confirmation shows once the access preview has loaded. Confirm stays disabled until then.
+  const previewed = async () => {
+    await page.wait('#confirmation[open] [data-confirm-button]:enabled');
+    return page.eval(() => document.querySelector('#confirmation [data-access-effect]').innerText.replace(/\\s+/g, ' ').trim());
+  };
+  const focusInDialog = () => page.eval(() => document.getElementById('confirmation').contains(document.activeElement));
+  const press = async label => page.eval('Promise.resolve().then(() => [...document.querySelectorAll("form[data-api] fieldset:enabled button[type=submit]")].find(b => b.textContent.trim() === ' + q(label) + ').click())');
   const confirm = async () => {
-    await page.wait('#confirmation[open]');
+    await page.wait('#confirmation[open] [data-confirm-button]:enabled');
     await page.click('#confirmation [data-confirm-button]');
     for (let i = 0; i < 50; i++) {
       if (await page.eval(() => document.querySelector('#reauth-dialog')?.open === true)) {
@@ -108,7 +117,7 @@ test('the requested demonstration with a local user: the role editor, the person
       row.querySelector('input[type=radio][value="' + level + '"]').click();
     }) + ')(' + q(instance) + ',' + q(level) + '))');
     await choose('production', 'write'); await choose('eu-prod', 'none');
-    await page.click('[data-review]');
+    await page.click('#review-and-save');
     await page.wait('#sheet-review[open] [data-review-save]:enabled');
     const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
     for (const text of ['2 access changes', 'Hybrid Analysis production', 'Hybrid Analysis eu-prod', '1 person affected', 'Noor Haddad'])
@@ -119,21 +128,8 @@ test('the requested demonstration with a local user: the role editor, the person
     check(await page.eval(() => document.querySelector('.toast').textContent.startsWith('SOC Analyst saved')), 'No saved message');
   `)
   browser(`${helpers}
-    // The Add user sheet never asks the preview twin, so it cannot save in the trial (see the last journey).
-    // This adds only that missing step to the page's own save: the preview, and its fingerprint on the save.
     await page.open(base + '/admin/users?sheet=add-user');
     await page.wait('#sheet-add-user[open] [name=displayName]');
-    await page.eval(() => {
-      const real = window.fetch;
-      window.fetch = async (url, init) => {
-        if (String(url).endsWith('/v1/admin/users') && init?.method === 'POST') {
-          const { _confirm, ...input } = JSON.parse(init.body);
-          const preview = await real('/v1/admin/users/preview/post', { method: 'POST', headers: init.headers, body: JSON.stringify(input) });
-          init = { ...init, body: JSON.stringify({ ...JSON.parse(init.body), accessFingerprint: (await preview.json()).fingerprint }) };
-        }
-        return real(url, init);
-      };
-    });
     await page.fill('#sheet-add-user [name=displayName]', 'Lee Tanaka');
     await page.fill('#sheet-add-user [name=username]', 'lee.tanaka');
     await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
@@ -214,7 +210,7 @@ test('Raw API: the role\'s checkbox off denies a raw call, on allows raw reads a
     await page.wait('[data-tool="tenable-axi"] [data-tool-toggle]:not([hidden])');
     await page.eval(() => { if (document.querySelector('#tool-tenable-axi-body').hidden) document.querySelector('[data-tool="tenable-axi"] [data-tool-toggle]').click(); });
     await page.click('input[name="raw.tenable-axi"]');
-    await page.click('[data-review]');
+    await page.click('#review-and-save');
     await page.wait('#sheet-review[open] [data-review-save]:enabled');
     const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
     check(review.includes('raw API calls') && review.includes('Noor Haddad'), 'The review does not name the Raw API change for Noor: ' + review);
@@ -305,8 +301,8 @@ test('the Account page shows the signed-in local user their own role and what th
 })
 
 // Proposal sections 6.3 and 7.3: during the trial every admin edit works, and a change that can alter access is saved with its preview's fingerprint.
-// The Add user sheet saves without asking the preview, so the server refuses it with ACCESS_PREVIEW_REQUIRED. This journey documents that defect and fails until the sheet previews.
-test('the Add user sheet creates a local user in the trial', () => {
+// The shared confirmation previews the change, so the Add user sheet is not refused with ACCESS_PREVIEW_REQUIRED.
+test('the Add user sheet creates a local user in the trial, and its confirmation says plainly that nobody\'s access changes', () => {
   browser(`${helpers}
     await start();
     await page.open(base + '/admin/users?sheet=add-user');
@@ -315,10 +311,92 @@ test('the Add user sheet creates a local user in the trial', () => {
     await page.fill('#sheet-add-user [name=username]', 'tessa.brandt');
     await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
     await page.click('#sheet-add-user .sheet-foot button[type=submit]');
+    const shown = await previewed();
+    check(shown === 'Nobody’s access changes now.', 'The confirmation does not say that nobody is affected: ' + shown);
     await confirm();
     for (let i = 0; i < 100 && !(await page.eval(() => document.body.innerText.includes('Tessa Brandt') || document.body.innerText.includes('(ACCESS_PREVIEW_REQUIRED)'))); i++) await page.wait(100);
     check(!(await page.eval(() => document.body.innerText.includes('(ACCESS_PREVIEW_REQUIRED)'))), 'The sheet saved without a preview and was refused with ACCESS_PREVIEW_REQUIRED');
     await page.open(base + '/admin/users?q=tessa.brandt');
     check(await page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Tessa Brandt')), 'The new local user is not listed');
+  `)
+})
+
+// Proposal line 921 and the council's suggestion on line 925: lock, limit and on or off changes preview the people affected in their confirmation.
+test('disabling a person shows the access they lose in the confirmation, and enabling them shows it coming back', () => {
+  browser(`${helpers}
+    await start();
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write', lab: 'read' } } } });
+    await page.open(base + '/admin/users/synthetic-noor');
+    await page.wait('form[data-access-preview] fieldset:enabled');
+    await press('Disable…');
+    check(await focusInDialog(), 'Focus left the confirmation while the preview loads');
+    let shown = await previewed();
+    for (const text of ['1 person affected', 'Noor Haddad', 'lose access to Hybrid Analysis lab', 'lose access to Hybrid Analysis production'])
+      check(shown.includes(text), 'The disable confirmation does not say ' + text + ': ' + shown);
+    await confirm();
+    await page.wait('form[data-access-preview] fieldset:enabled');
+    for (let i = 0; i < 50 && !(await page.eval(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Enable…'))); i++) await page.wait(100);
+    await press('Enable…');
+    shown = await previewed();
+    for (const text of ['1 person affected', 'gain read/write on Hybrid Analysis production', 'gain read access to Hybrid Analysis lab'])
+      check(shown.includes(text), 'The enable confirmation does not say ' + text + ': ' + shown);
+    await confirm();
+    for (let i = 0; i < 50 && !(await page.eval(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Disable…'))); i++) await page.wait(100);
+    check(await page.eval(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Disable…')), 'Noor Haddad was not enabled again');
+  `)
+})
+
+test('turning an instance off names the people affected in its confirmation, readable at 390px', () => {
+  try {
+    browser(`${helpers}
+      await start();
+      await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
+      await post('/test/role-access', { roleId: 'soc-analyst', tools: {} });
+      await page.open(base + '/admin/tools/hybrid-axi/instances/production');
+      await page.wait('form[data-access-preview] fieldset:enabled [role=switch]');
+      await page.click('form[data-access-preview] [role=switch]');
+      const shown = await previewed();
+      for (const text of ['1 person affected', 'lose access to Hybrid Analysis production', 'Noor Haddad noor.haddad'])
+        check(shown.includes(text), 'The turn-off confirmation does not say ' + text + ': ' + shown);
+      check(!shown.includes('hybrid-axi'), 'The confirmation names the tool by its id: ' + shown);
+      await page.eval(() => document.querySelector('#confirmation [data-confirm-cancel]').click());
+    `)
+    resize(390, 844)
+    browser(`${helpers}
+      await page.open(base + '/admin/tools/hybrid-axi/instances/production');
+      await page.wait('form[data-access-preview] fieldset:enabled [role=switch]');
+      await page.click('form[data-access-preview] [role=switch]');
+      await previewed();
+      const fits = await page.eval(() => { const d = document.getElementById('confirmation'), r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && d.scrollWidth <= d.clientWidth; });
+      check(fits, 'The confirmation does not fit at 390px');
+      await confirm();
+      for (let i = 0; i < 50 && !(await page.eval(() => document.querySelector('[role=switch]')?.getAttribute('aria-checked') === 'false')); i++) await page.wait(100);
+      check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The instance was not turned off');
+    `)
+  } finally { resize(1280, 800) }
+})
+
+test('when the people a change affects change after its preview, the confirmation shows the new effect and the save waits for a second confirmation', () => {
+  browser(`${helpers}
+    await start();
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
+    await post('/test/role-access', { roleId: 'soc-analyst', tools: {} });
+    await page.open(base + '/admin/tools/hybrid-axi/instances/production');
+    await page.wait('form[data-access-preview] fieldset:enabled [role=switch]');
+    await page.click('form[data-access-preview] [role=switch]');
+    let shown = await previewed();
+    check(shown.includes('1 person affected'), 'The first preview: ' + shown);
+    // Another administrator puts someone else on the role before this one confirms.
+    await post('/test/role-member', { userId: 'synthetic-development-user', roleId: 'night-shift' });
+    await page.click('#confirmation [data-confirm-button]');
+    await page.wait('#confirmation[open] [data-access-stale]:not([hidden])');
+    shown = await previewed();
+    check(shown.includes('2 people affected'), 'The confirmation does not show the new effect: ' + shown);
+    check(await focusInDialog(), 'Focus left the confirmation after the effect changed');
+    check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === true)), 'The save went through on the old preview');
+    await confirm();
+    for (let i = 0; i < 50 && !(await page.eval(() => document.querySelector('[role=switch]')?.getAttribute('aria-checked') === 'false')); i++) await page.wait(100);
+    check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The second confirmation did not save');
+    await post('/test/role-member', { userId: 'synthetic-development-user', roleId: null });
   `)
 })

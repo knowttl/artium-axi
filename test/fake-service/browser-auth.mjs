@@ -174,6 +174,7 @@ if (accessE2e) {
     db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE tool = ? AND name = ?').run(Number(locked), Number(enabled), tool, name)
     return { ok: true }
   })
+  server.post('/test/person', async request => { db.prepare('UPDATE users SET disabled = ? WHERE id = ?').run(Number(request.body.disabled), request.body.userId); return { ok: true } })
   server.post('/test/tool', async request => { db.prepare('UPDATE tools SET enabled = ? WHERE name = ?').run(Number(request.body.enabled), request.body.tool); return { ok: true } })
   server.get('/test/runs', async () => ({ runs: db.prepare("SELECT id, user_id AS user, tool, instance, request_id AS request FROM audit WHERE event = 'run-start' ORDER BY id").all() }))
 }
