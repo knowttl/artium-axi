@@ -1,6 +1,6 @@
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { levelWords, type AccessNames, type Level, type RoleAccess, type RoleAccessChange } from './role-access-changes.js'
-import { badge, banner, btn, emptyCard, emptyState, formMessage, icon, moreMenu, actionForm, revisionInput, pagerFooter, sheet, sheetFrame, sheetTriggerAttrs, ssoRoleMappingNotice, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
+import { badge, banner, btn, emptyCard, emptyState, formMessage, icon, moreMenu, actionForm, revisionInput, pagerFooter, saveBar, sheet, sheetFrame, sheetTriggerAttrs, ssoRoleMappingNotice, statusBadge, tabsNav, tbl, textInput, timeEl, type Status, type TabLink } from './ui.js'
 
 // The role page of the role access model (proposal section 2.2): Access, People, SSO rules and History.
 // In shadow the same screens are a read-only preview labelled "After the move" (section 7.3), because the old model still decides.
@@ -93,8 +93,8 @@ function accessTab(p: RoleEditorProps, a: NonNullable<RoleEditorProps['access']>
     <div class="tool-list">${rows}</div><div class="card-foot"><span class="supporting">Read/write still respects each tool’s safety limits and any lock.</span><span class="supporting">${a.memberCount === 1 ? '1 person has this role' : `${a.memberCount} people have this role`}</span></div></section>`
   if (!p.live) return html`<div class="stack gap-4">${filters}${card}</div>`
   const restore = a.restore ? html`<script type="application/json" data-role-restore="">${raw(JSON.stringify(a.restore.access).replace(/</g, '\\u003c'))}</script>${banner({ status: 'info', role: 'status', title: `Version ${a.restore.revision} is loaded as a draft`, description: 'Nothing is saved yet. Review and save to restore it, or discard the changes to keep the current access.', attrs: { 'data-restore-banner': '' } })}` : ''
-  return html`<div class="stack gap-4">${filters}${restore}<form class="stack gap-4" action="${p.api}/access" method="post" data-role-editor="" data-revision="${p.role.revision}"><fieldset data-hydration-gate="" disabled class="stack gap-4">${card}
-    <div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'button', label: 'Discard', variant: 'ghost', size: 'sm', attrs: { 'data-discard': '' } })}${btn({ type: 'button', label: 'Review and save', variant: 'primary', size: 'sm', id: 'review-and-save', attrs: { 'data-review': '' } })}</div></div>
+  return html`<div class="stack gap-4">${filters}${restore}<form class="stack gap-4" action="${p.api}/access" method="post" data-role-editor="" data-tracked="" data-revision="${p.role.revision}"><fieldset data-hydration-gate="" disabled class="stack gap-4">${card}
+    ${saveBar('Review and save', 'review-and-save')}
   </fieldset></form></div>`
 }
 

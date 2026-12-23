@@ -2,8 +2,9 @@ import { esc } from './html.js'
 import { requestReauth } from './reauth.js'
 import { effectLines, levelWords, roleAccessChanges, type AccessEffectShape, type AccessNames, type Level, type RoleAccess, type RoleAccessChange } from './role-access-changes.js'
 import { successKey } from './submit.js'
+import type { ConfirmDiscardOthers } from './tracked-form.js'
 
-// The role page's editing in the browser (proposal section 2.2): the draft, the save bar, the one review sheet and the People actions.
+// The role page's editing in the browser (proposal section 2.2): the draft, the one review sheet and the People actions. The shared tracked form owns the save bar and the leave prompt.
 // Every change goes through its route's preview twin, and the save sends the fingerprint the review showed.
 
 interface EditorData { roleId: string, roleName: string, revision: number, api: string, csrf: string, confirm: { access: string, members: string }, baseline: RoleAccess | null, names: AccessNames, generated: { name: string, href: string }[] }
@@ -12,7 +13,6 @@ type Reply = { ok: true, value: unknown } | { ok: false, error: ApiError } | { o
 const headingFocusKey = 'artium-role-saved'
 const $ = <T extends Element = HTMLElement>(r: ParentNode, s: string) => r.querySelector<T>(s)
 const $$ = <T extends Element = HTMLElement>(r: ParentNode, s: string) => Array.from(r.querySelectorAll<T>(s))
-const unsaved = (n: number) => `${n} unsaved ${n === 1 ? 'change' : 'changes'}`
 
 /** Sends one admin request as the forms do: CSRF in the body, identity confirmation when asked, and a fresh confirmation token when the old one lapsed. */
 async function send(method: string, url: string, body: Record<string, unknown>, csrf: string, confirm?: string): Promise<Reply> {
@@ -29,12 +29,12 @@ async function send(method: string, url: string, body: Record<string, unknown>, 
   return res.ok ? { ok: true, value } : { ok: false, error: value.error! }
 }
 
-export function initRoleEditor(rootEl: HTMLElement): void {
+export function initRoleEditor(rootEl: HTMLElement, confirmDiscardOthers?: ConfirmDiscardOthers): void {
   initToolFilters(rootEl, $$(rootEl, 'section[data-tool]'))
   const dataEl = $(rootEl, '[data-role-editor-data]'); if (!dataEl?.textContent) return
   const data = JSON.parse(dataEl.textContent) as EditorData, review = $<HTMLDialogElement>(rootEl, '#sheet-review')
   if (sessionStorage.getItem(headingFocusKey)) { sessionStorage.removeItem(headingFocusKey); const h1 = $(document, 'h1'); if (h1) { h1.tabIndex = -1; h1.focus() } }
-  const sheet = review && reviewSheet(review, data)
+  const sheet = review && reviewSheet(review, data, confirmDiscardOthers)
   const form = $<HTMLFormElement>(rootEl, 'form[data-role-editor]')
   if (form && data.baseline && sheet) initAccessForm(rootEl, form, data, data.baseline, data.names, sheet)
   if (sheet) for (const b of $$<HTMLButtonElement>(rootEl, '[data-remove-member]')) b.addEventListener('click', () => {
@@ -46,11 +46,11 @@ export function initRoleEditor(rootEl: HTMLElement): void {
 }
 
 interface ReviewRequest {
-  title: string, saveLabel: string, opener: HTMLElement, changes: RoleAccessChange[] | null
+  title: string, saveLabel: string, opener: HTMLElement, changes: RoleAccessChange[] | null, form?: HTMLFormElement
   preview: { url: string, body: Record<string, unknown> }, save: { method: string, url: string, confirm: string }, saved: string, after?: () => void
 }
 
-function reviewSheet(dlg: HTMLDialogElement, data: EditorData) {
+function reviewSheet(dlg: HTMLDialogElement, data: EditorData, confirmDiscardOthers?: ConfirmDiscardOthers) {
   const title = $(dlg, 'h2')!, content = $(dlg, '[data-review-content]')!, message = $(dlg, '[data-sheet-message]')!, saveBtn = $<HTMLButtonElement>(dlg, '[data-review-save]')!
   const toolNames = data.names.tools
   let active: (ReviewRequest & { fingerprint: string | null }) | null = null
@@ -72,6 +72,8 @@ function reviewSheet(dlg: HTMLDialogElement, data: EditorData) {
     const req = active; if (!req?.fingerprint || saveBtn.disabled) return
     saveBtn.disabled = true; say('')
     try {
+      const leave = req.form && confirmDiscardOthers ? await confirmDiscardOthers(req.form, saveBtn) : () => {}
+      if (!leave || active !== req) return
       const reply = await send(req.save.method, req.save.url, { ...req.preview.body, accessFingerprint: req.fingerprint }, data.csrf, req.save.confirm)
       if (active !== req) return
       if (!reply.ok && 'redirect' in reply) { location.assign(reply.redirect); return }
@@ -79,7 +81,7 @@ function reviewSheet(dlg: HTMLDialogElement, data: EditorData) {
         if (reply.error.code === 'ACCESS_PREVIEW_STALE' && reply.error.accessEffect) { req.fingerprint = reply.error.accessEffect.fingerprint; show(req, reply.error.accessEffect, true); $(content, '[role=alert]')?.setAttribute('tabindex', '-1'); $<HTMLElement>(content, '[role=alert]')?.focus(); return }
         say(`${reply.error.message} ${reply.error.next}`); return
       }
-      sessionStorage.setItem(successKey, req.saved); sessionStorage.setItem(headingFocusKey, '1'); document.documentElement.setAttribute('data-role-saving', ''); req.after?.(); location.reload()
+      sessionStorage.setItem(successKey, req.saved); sessionStorage.setItem(headingFocusKey, '1'); req.after?.(); leave(); location.reload()
     } catch { say('The request could not complete. Reload the page to check the current state before trying again.') }
     finally { saveBtn.disabled = false }
   })
@@ -127,15 +129,12 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
       setRadio(`later.${tool}`, t?.laterLevel ?? 'none'); const raw = box(`raw.${tool}`); if (raw && !raw.hasAttribute('data-keep')) raw.checked = t?.rawApi ?? false
       for (const id of ids(tool, `level.${tool}.`)) setRadio(`level.${tool}.${id}`, t?.instances[id] ?? 'none')
     }
-    sync()
+    // The tracked form counts the change from this event.
+    form.dispatchEvent(new Event('change'))
   }
 
-  const bar = $(form, '[data-save-bar]')!, count = $(bar, '[data-save-count]')!
-  let changes: RoleAccessChange[] = []
   const sync = () => {
-    changes = roleAccessChanges(baseline, draft(), names)
-    const appearing = bar.hidden && changes.length > 0, words = changes.length ? `${unsaved(changes.length)} to ${data.roleName}` : ''
-    bar.hidden = !changes.length; if (appearing) requestAnimationFrame(() => { count.textContent = words }); else count.textContent = words
+    const changes = roleAccessChanges(baseline, draft(), names)
     for (const section of tools) {
       const tool = toolOf(section), ssh = tool === 'ssh-axi', levels = ssh ? ids(tool, 'host.').map(id => radio(`host.${id}`)!) : ids(tool, `level.${tool}.`).map(id => radio(`level.${tool}.${id}`)!)
       const common = levels.length && levels.every(l => l === levels[0]) ? levels[0]! : null
@@ -158,12 +157,12 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
     return parts.join(' · ') || (ssh ? 'No hosts yet' : 'No instances yet')
   }
 
+  // Capture runs this before the tracked form counts, so a choice for every instance has set each one first.
   form.addEventListener('change', e => {
-    const t = e.target; if (!(t instanceof HTMLInputElement)) return
-    if (t.name.startsWith('all.')) { const tool = t.name.slice(4), prefix = tool === 'ssh-axi' ? 'host.' : `level.${tool}.`; for (const id of ids(tool, prefix)) setRadio(`${prefix}${id}`, t.value as Level) }
+    const t = e.target
+    if (t instanceof HTMLInputElement && t.name.startsWith('all.')) { const tool = t.name.slice(4), prefix = tool === 'ssh-axi' ? 'host.' : `level.${tool}.`; for (const id of ids(tool, prefix)) setRadio(`${prefix}${id}`, t.value as Level) }
     sync()
-  })
-  form.addEventListener('submit', e => e.preventDefault())
+  }, true)
   for (const section of tools) {
     const toggle = $<HTMLButtonElement>(section, '[data-tool-toggle]'), body = $(section, '.tool-body'), undo = $<HTMLButtonElement>(section, '[data-tool-undo]')
     undo?.addEventListener('click', () => { apply(baseline, toolOf(section)); $<HTMLInputElement>(section, 'input:checked:not([data-untracked])')?.focus() })
@@ -172,16 +171,16 @@ function initAccessForm(rootEl: HTMLElement, form: HTMLFormElement, data: Editor
     toggle.hidden = false; toggle.addEventListener('click', () => setOpen(body.hidden))
     setOpen(!$(section, '[data-per-instance]') || !$(section, '[data-per-instance]')!.hidden)
   }
-  $(form, '[data-discard]')!.addEventListener('click', () => { apply(baseline); for (const el of $$(rootEl, '[data-restore-banner], [data-role-restore]')) el.remove(); if (new URL(location.href).searchParams.has('restore')) { const url = new URL(location.href); url.searchParams.delete('restore'); history.replaceState(null, '', url) } })
-  $(form, '[data-review]')!.addEventListener('click', e => {
-    const opener = e.currentTarget as HTMLElement, access = draft()
+  form.addEventListener('reset', () => { for (const el of $$(rootEl, '[data-restore-banner], [data-role-restore]')) el.remove(); if (new URL(location.href).searchParams.has('restore')) { const url = new URL(location.href); url.searchParams.delete('restore'); history.replaceState(null, '', url) } })
+  form.addEventListener('submit', e => {
+    e.preventDefault()
+    const opener = (e.submitter ?? $(form, '[data-dirty-submit]')!) as HTMLElement, access = draft()
     if (!roleAccessChanges(baseline, access, names).length) return
-    void sheet.open({ title: `Review changes to ${data.roleName}`, saveLabel: 'Save role', opener, changes: roleAccessChanges(baseline, access, names),
+    void sheet.open({ title: `Review changes to ${data.roleName}`, saveLabel: 'Save role', opener, form, changes: roleAccessChanges(baseline, access, names),
       preview: { url: `${data.api}/access/preview/put`, body: { access, expectedRevision: data.revision } },
       save: { method: 'PUT', url: `${data.api}/access`, confirm: data.confirm.access }, saved: `${data.roleName} saved. It applies on each person’s next call.`,
       after: () => { const url = new URL(location.href); url.searchParams.delete('restore'); history.replaceState(null, '', url) } })
   })
-  window.addEventListener('beforeunload', e => { if (changes.length && !document.documentElement.hasAttribute('data-role-saving')) { e.preventDefault(); e.returnValue = '' } })
   const restore = $(rootEl, '[data-role-restore]'); if (restore?.textContent) apply(JSON.parse(restore.textContent) as RoleAccess); else sync()
 }
 

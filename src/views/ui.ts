@@ -226,8 +226,11 @@ export type TrackedFormProps<C> = Omit<ActionFormProps, 'children' | 'confirmati
 /** A form edited in place and saved once through its save bar, which appears only while something changed. */
 export function trackedForm<C extends HtmlPart>(p: TrackedFormProps<C>): RawHtml {
   if (containsSwitch(p.children)) throw new Error(`${p.method} ${p.action} places a switch inside a tracked form`)
-  return actionForm({ ...p, trackChanges: true, children: html`${formMessage()}${p.children}<div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span class="save-bar-count" data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm' })}${btn({ type: 'submit', label: 'Save', variant: 'primary', size: 'sm', ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}</div></div>` })
+  return actionForm({ ...p, trackChanges: true, children: html`${formMessage()}${p.children}${saveBar('Save')}` })
 }
+
+/** The save bar of a form marked data-tracked. Discard resets the form and the primary button submits it. */
+export const saveBar = (submit: string, submitId?: string) => html`<div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span class="save-bar-count" data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm' })}${btn({ type: 'submit', label: submit, variant: 'primary', size: 'sm', id: submitId, ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}</div></div>`
 
 /** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
 export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, part: string, tool: string, children: C & NoSwitch<C> }): RawHtml {

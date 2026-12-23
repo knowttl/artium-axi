@@ -114,7 +114,7 @@ function init(rootEl: HTMLElement) {
     })
   }
 
-  initRoleEditor(rootEl)
+  initRoleEditor(rootEl, confirmDiscardOthers)
   const showTest = initTestOutcomes(rootEl), showInspection = initCertificateInspection(rootEl)
   const githubPanels = new Map<HTMLFormElement, (c: GithubDeviceStart, r: Report) => Promise<void>>()
   for (const panel of $$(rootEl, '[data-github-panel]')) { const form = $<HTMLFormElement>(panel, 'form[data-connect-github]'); if (form) githubPanels.set(form, createGithubController(panel)) }

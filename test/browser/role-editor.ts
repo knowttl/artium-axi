@@ -36,10 +36,10 @@ test('the keyboard sets Read/write, Read only and No access on three instances, 
     const levels = [await level('production'), await level('lab'), await level('eu-prod')].join(',');
     check(levels === 'write,read,none', 'Arrow keys left the levels at ' + levels);
     const bar = await page.eval(() => [document.querySelector('[data-save-bar]').hidden, document.querySelector('[data-save-count]').textContent]);
-    check(!bar[0] && bar[1] === '2 unsaved changes to SOC Analyst', 'Save bar: ' + JSON.stringify(bar));
+    check(!bar[0] && bar[1] === '2 unsaved changes', 'Save bar: ' + JSON.stringify(bar));
     check(await page.eval(() => document.querySelector('[data-tool="gh-axi"] [data-per-instance]').hidden === false), 'Differing instances do not show Per instance');
 
-    await page.eval(() => document.querySelector('[data-review]').focus()); await page.press('Enter');
+    await page.eval(() => document.querySelector('#review-and-save').focus()); await page.press('Enter');
     await page.wait('#sheet-review[open] [data-review-content] h3');
     check(await page.eval(() => document.querySelector('#sheet-review').contains(document.activeElement)), 'Focus is not inside the review sheet');
     const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
@@ -72,7 +72,7 @@ test('a change to the role’s people after the preview reopens the review with 
     await page.wait('[data-tool="gh-axi"] [data-tool-toggle]:not([hidden])');
     await page.eval(() => { if (document.querySelector('#tool-gh-axi-body').hidden) document.querySelector('[data-tool="gh-axi"] [data-tool-toggle]').click(); });
     await press('lab', 'read', 'ArrowLeft');
-    await page.click('[data-review]');
+    await page.click('#review-and-save');
     await page.wait('#sheet-review[open] [data-review-save]:enabled');
     check((await page.eval(() => document.querySelector('[data-review-content]').innerText)).includes('3 people affected'), 'The first preview does not count three people');
     await member('noor', 'soc-analyst');
@@ -124,7 +124,7 @@ test('All instances sets every instance at once, and Undo changes to this tool p
     await page.click('input[name="all.gh-axi"][value="write"]');
     const all = [await level('production'), await level('lab'), await level('eu-prod')].join(',');
     check(all === 'write,write,write', 'All instances left ' + all);
-    check(await barText() === '3 unsaved changes to Night Shift', 'Save bar: ' + await barText());
+    check(await barText() === '3 unsaved changes', 'Save bar: ' + await barText());
     check(await page.eval(() => document.querySelector('[data-tool="gh-axi"] [data-per-instance]').hidden), 'Per instance shows when every instance has one level');
     await page.click('[data-tool="gh-axi"] [data-tool-undo]');
     const back = [await level('production'), await level('lab'), await level('eu-prod')].join(',');
@@ -143,7 +143,7 @@ test('a role with sudo on a host that has no sudo account opens with nothing uns
     const sudo = () => page.eval(() => { const s = document.querySelector('input[name="sudo.build-02"]'); return [s.checked, s.disabled]; });
     check(JSON.stringify(await sudo()) === '[true,true]', 'The stored sudo is not shown ticked and disabled: ' + await sudo());
     await openTool(); await press('production', 'read', 'ArrowRight');
-    await page.click('[data-review]'); await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    await page.click('#review-and-save'); await page.wait('#sheet-review[open] [data-review-save]:enabled');
     const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
     check(!review.includes('sudo'), 'The review lists a sudo change nobody made: ' + review);
     await page.click('[data-review-save]'); await page.wait('.toast');
@@ -159,16 +159,35 @@ test('Restore this version loads it as a draft for the one review, and Discard d
     await page.wait('.versions');
     await page.eval(() => [...document.querySelectorAll('.versions > li')][1].querySelector('a[href*="restore="]').click());
     await page.wait('[data-restore-banner]'); await page.wait(hydrated);
-    check(await barText() === '1 unsaved change to Night Shift', 'The restored draft shows: ' + await barText());
+    check(await barText() === '1 unsaved change', 'The restored draft shows: ' + await barText());
     check(await level('production') === 'write', 'The draft does not hold the restored level');
-    await page.click('[data-review]'); await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    await page.click('#review-and-save'); await page.wait('#sheet-review[open] [data-review-save]:enabled');
     const review = await page.eval(() => document.querySelector('[data-review-content]').innerText);
     check(review.includes('GitHub production') && review.includes('Read/write'), 'The review does not list the restored level: ' + review);
     await page.press('Escape');
     check(await page.eval(() => document.activeElement.id === 'review-and-save'), 'Escape did not return focus to Review and save');
-    await page.click('[data-discard]');
+    await page.click('[data-save-bar] button[type=reset]');
     check(await barText() === '' && await level('production') === 'read', 'Discard left the draft');
     check(await page.eval(() => !document.querySelector('[data-restore-banner]') && !location.search.includes('restore')), 'Discard left the draft banner or the restore address');
+  `)
+})
+
+test('the save bar offers Discard and Review and save, and leaving with a draft asks first', () => {
+  browser(`${radios}
+    await post('/test/role-access', { roleId: 'night-shift', tools: { 'gh-axi': { instances: { production: 'read' } } } });
+    await page.open(base + '/admin/roles/night-shift');
+    await page.wait(hydrated); await openTool();
+    await press('production', 'read', 'ArrowRight');
+    const buttons = await page.eval(() => [...document.querySelectorAll('[data-save-bar] button')].map(b => b.textContent.trim()));
+    check(JSON.stringify(buttons) === '["Discard","Review and save"]', 'Save bar buttons: ' + JSON.stringify(buttons));
+    const dialog = () => page.eval(() => { const d = document.querySelector('dialog[open]'); return d ? [d.querySelector('h2').textContent, ...[...d.querySelectorAll('button')].map(b => b.textContent.trim())].join('|') : ''; });
+    await page.click('.tabs a[href*="tab=history"]');
+    check(await dialog() === 'Leave without saving?|Keep editing|Discard changes', 'Leaving with a draft did not ask: ' + await dialog());
+    await page.click('#leave [data-leave-stay]');
+    check(await dialog() === '' && await level('production') === 'write' && await page.eval(() => !location.search.includes('tab=')), 'Keep editing did not keep the draft on the page');
+    await page.click('.tabs a[href*="tab=history"]');
+    await page.click('#leave [data-leave-go]'); await page.wait('.versions');
+    check(await page.eval(() => location.search.includes('tab=history')), 'Discard changes did not leave');
   `)
 })
 

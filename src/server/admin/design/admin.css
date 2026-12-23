@@ -253,9 +253,6 @@ aside.sheet.docked { border: 1px solid var(--border); border-radius: var(--r-lg)
 .toast-region { position: fixed; bottom: 16px; right: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
 .toast { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-md); background: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); }
 .toast-error { background: var(--err-soft); color: var(--err); border: 1px solid var(--err-border); }
-.save-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 16px; padding: 10px 12px 10px 16px; border-radius: var(--r-lg); background: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); font-weight: 600; }
-html:has(.save-bar:not([hidden])) { scroll-padding-bottom: 128px; } .save-bar[hidden] { display: none; } .save-bar .btn-ghost { color: var(--primary-fg); } .save-bar .btn-ghost:hover { background: color-mix(in srgb, var(--primary-fg) 14%, transparent); }
-.save-bar .btn-primary { background: var(--primary-fg); color: var(--primary); border-color: var(--primary-fg); } .save-bar .btn-primary:hover { background: color-mix(in srgb, var(--primary-fg) 88%, var(--primary)); }
 .role-editor fieldset { border: 0; margin: 0; min-width: 0; padding: 0; } .role-editor .check.inline { align-items: center; } .role-editor .check.inline input { margin-top: 0; }
 .tool-list { display: flex; flex-direction: column; margin-top: 12px; } .tool-access { border-top: 1px solid var(--border); padding: 12px 18px; }
 .tool-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .tool-head h3 { margin: 0; } .tool-head > .grow { min-width: 160px; }
