@@ -1,7 +1,7 @@
 import { resolveUser } from './users.js'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
-import { adminToolRoutes, rawApiModeSchema, toolSchema } from '../../shared/api.js'
+import { adminToolRoutes, nativeSettingsSchemas, rawApiModeSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
@@ -64,7 +64,14 @@ function readJsonObjectFlag(jsonText: string | undefined, filePath: string | und
   return parsed as Record<string, unknown>
 }
 
-
+/** Refuses settings the tool does not have before anything is sent. The refused input may hold a mistyped secret, so the error names only the tool's own settings. */
+function checkNativeSettings(tool: ToolName, settings: Record<string, unknown>): void {
+  const schema = nativeSettingsSchemas[tool], result = schema.safeParse(settings)
+  if (result.success) return
+  const known = Object.keys(schema.shape), wrong = known.filter(name => result.error.issues.some(issue => issue.path[0] === name))
+  throw new ArtiumError('INVALID_INPUT', wrong.length ? `Invalid value for the ${tool} setting ${wrong.join(', ')}.` : `Settings input holds a setting ${tool} does not have.`,
+    known.length ? `Valid settings: ${known.join(', ')}. Credentials are saved with artium-axi admin instances credential, never in settings.` : `${tool} has no native settings.`)
+}
 
 async function readAdminTool(client: Client, headers: Record<string, string>, tool: ToolName): Promise<AdminTool> {
   return adminToolRoutes.get.response.parse(
@@ -221,6 +228,7 @@ export async function adminToolsCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin tools settings <tool> (--config-json <json> | --config-json-file <path>) [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const desiredSettings = readJsonObjectFlag(parsed.strings.get('--config-json'), parsed.strings.get('--config-json-file'))
+    checkNativeSettings(tool, desiredSettings)
     const { client, headers } = authed()
     const current = await readAdminTool(client, headers, tool)
     if (stableJson(current.nativeSettings) === stableJson(desiredSettings)) {

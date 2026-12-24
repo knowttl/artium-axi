@@ -37,8 +37,15 @@ export const accessChangeHelp = `access: This command changes access. Run it wit
 const shellWord = (word: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`
 const commandLine = (args: readonly string[]) => ['artium-axi', 'admin', ...args].map(shellWord).join(' ')
 
+const inlineInput = new Map([['--config-json', '<json>'], ['--field', '<key>=<value>']])
+/** The command line of a refusal's next step. Inline input may not be checked yet and may hold a mistyped secret, so a refusal shows where it goes and never repeats it. */
+const againLine = (args: readonly string[]) => commandLine(args.map((arg, i) => {
+  const flag = arg.slice(0, Math.max(arg.indexOf('='), 0)), attached = inlineInput.get(flag)
+  return inlineInput.get(args[i - 1] ?? '') ?? (attached ? `${flag}=${attached}` : arg)
+}))
+
 const browserIntake = (args: readonly string[]) => args.includes('--browser-secret-intake')
-const savesElsewhere = (command: string, args: readonly string[]) => (browserIntake(args) && !args.includes('--dry-run')) || (command === 'instances gh-connect' && args.includes('--cancel'))
+const savesElsewhere = (command: string, args: readonly string[]) => (browserIntake(args) && !args.includes('--dry-run')) || (command === 'instances gh-connect' && args.some(a => a === '--cancel' || a.startsWith('--cancel=')))
 
 /** Finds the access-changing command in the arguments and takes `--access-fingerprint` and `--dry-run` off them. */
 export function accessCommand(args: readonly string[]): AccessCommand {
@@ -56,10 +63,9 @@ export function accessCommand(args: readonly string[]): AccessCommand {
       fingerprint = value
     } else rest.push(arg)
   }
-  const again = commandLine([...rest, '--dry-run'])
-  if (dryRun && fingerprint !== undefined) throw new ArtiumError('INVALID_INPUT', `--dry-run and ${fingerprintFlag} cannot be used together.`, `Run ${again} to preview, then run the command with ${fingerprintFlag} <fp> to save.`)
+  if (dryRun && fingerprint !== undefined) throw new ArtiumError('INVALID_INPUT', `--dry-run and ${fingerprintFlag} cannot be used together.`, `Run artium-axi admin ${command} with --dry-run to preview, then with ${fingerprintFlag} <fp> to save.`)
   if (dryRun) return { args: rest, mode: { command, preview: true, args: rest } }
-  return { args: rest, mode: { command, preview: false, fingerprint, again } }
+  return { args: rest, mode: { command, preview: false, fingerprint, again: againLine([...rest, '--dry-run']) } }
 }
 
 interface AccessEffect { peopleAffected: number; groups: unknown[]; laterInstances: unknown[]; fingerprint: string }
