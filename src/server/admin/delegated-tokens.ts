@@ -3,7 +3,7 @@ import type { BrowserShell } from '../shell.js'
 import type { Adapter } from '../adapters/types.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import { delegatedCommands, delegationScopeWithInstanceNames, resolveDelegatedCommand } from '../auth/delegations.js'
-import { instanceGranted, instanceNamedChangeable, roleModelDecides, roleModelTools, sshHostChangeable } from '../policy/policy.js'
+import { instanceGranted, instanceNamedChangeable, roleModelTools, sshHostChangeable } from '../policy/policy.js'
 import { delegationPaused } from '../auth/tokens.js'
 import { describe } from './design/status.js'
 import { groupBy, stmt } from './forms.js'
@@ -18,8 +18,7 @@ const mapToken = (db: Database.Database, r: Token) => ({ id: r.id, label: r.labe
 /** `listed` holds `tool\0instance` for what the Account page lists, so the form offers no instance the person cannot use, such as a disabled one. */
 export function accountTokens(db: Database.Database, current: BrowserSession, adapters: readonly Adapter<unknown>[], listed?: ReadonlySet<string>): AccountTokensProps {
   const settings = stmt(db, 'SELECT minting_enabled, max_lifetime_ms FROM delegation_settings WHERE id = 1').get() as { minting_enabled: number, max_lifetime_ms: number }
-  const roleModel = roleModelDecides(db)
-  const granted = roleModel ? roleModelTools(db, current.user_id).filter(name => (stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(name) as { enabled: number }).enabled === 1).map(name => ({ name })) : stmt(db, 'SELECT DISTINCT tools.name FROM tools JOIN role_tools ON role_tools.tool = tools.name JOIN user_roles ON user_roles.role_id = role_tools.role_id WHERE user_roles.user_id = ? AND tools.enabled = 1 ORDER BY tools.name').all(current.user_id) as { name: string }[]
+  const granted = roleModelTools(db, current.user_id).filter(name => (stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(name) as { enabled: number }).enabled === 1).map(name => ({ name }))
   const credsByTool = granted.length ? groupBy(stmt(db, 'SELECT id, name, tool FROM credentials ORDER BY name').all() as { id: string, name: string, tool: string }[], c => c.tool) : new Map<string, { id: string, name: string, tool: string }[]>()
   const adapterMap = new Map(adapters.map(a => [a.name, a]))
   return {
@@ -29,10 +28,10 @@ export function accountTokens(db: Database.Database, current: BrowserSession, ad
       const instances = (credsByTool.get(name) ?? []).filter(i => instanceGranted(db, current.user_id, adapter.name, i.id) && (!listed || listed.has(`${name}\0${i.name}`)))
       const offered = (changes: boolean) => [...new Set(delegatedCommands(JSON.stringify({ tools: [{ tool: name }] }), false, adapter, cls => { if (!changes && cls.effect === 'write') throw new Error('read only') }).flatMap(c => { try { return [resolveDelegatedCommand(c.replace(/^(?:prepare|server-dry-run) -- /, ''), adapter)] } catch { return [] } }))].sort()
       // In the role model change commands are offered only for instances, or SSH hosts, where the creator can make a named change. Raw API picks here get read grants.
-      const changeable = (id: string) => !roleModel || (name === 'ssh-axi' ? sshHostChangeable(db, current.user_id, id) : instanceNamedChangeable(db, current.user_id, adapter.name, id))
-      const all = offered(true), reads = roleModel ? offered(false) : all
+      const changeable = (id: string) => name === 'ssh-axi' ? sshHostChangeable(db, current.user_id, id) : instanceNamedChangeable(db, current.user_id, adapter.name, id)
+      const all = offered(true), reads = offered(false)
       const targets = name === 'ssh-axi' ? (stmt(db, 'SELECT id FROM ssh_hosts').all() as { id: string }[]).map(h => h.id) : instances.map(i => i.id)
-      const commands = !roleModel || targets.some(changeable) ? all : reads
+      const commands = targets.some(changeable) ? all : reads
       return [{ tool: name, instances: instances.map(i => i.name), commands, instanceCommands: Object.fromEntries(instances.map(i => [i.name, changeable(i.id) ? all : reads])) }]
     }),
     tokens: tokenRows(db, current.user_id).map(r => mapToken(db, r)),

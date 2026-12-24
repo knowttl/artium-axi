@@ -33,10 +33,16 @@ pnpm install --frozen-lockfile
 pnpm test path/to/affected.test.ts
 ```
 
-Before opening or updating a pull request, run the single local gate:
+For a quick check of the whole branch during work, such as before opening or updating a pull request, run:
 
 ```sh
 pnpm test:gate
+```
+
+Before its merge, every pull request must pass the full test once:
+
+```sh
+pnpm install --frozen-lockfile --config.confirm-modules-purge=false && pnpm test:full
 ```
 
 Run `pnpm lint` when checking types or lint rules directly during iteration.
@@ -49,14 +55,16 @@ A failed check prints its diagnostics.
 It does not run container acceptance or the private hygiene check.
 Before publication, follow the [private hygiene requirements](#private-hygiene-check).
 
-Every change ships from a feature branch through a single required local check (`pnpm test:gate`) per PR head; there is no hosted PR CI.
+Every change ships from a feature branch, and `pnpm test:full` is the required check before its merge.
+`pnpm test:gate` is the quick check during work and does not replace it.
+Both run locally, and there is no hosted PR CI.
 Release automation is separate from local acceptance.
 Before submission, check the intended public outcomes across sibling callers and error paths.
 For startup changes, cover installed executable paths, every supported host hook, account replacement, cancellation and session-lock release.
 For write changes, cover uncertain outcomes, rename recovery, native help and confirmation rules.
 For web UI changes, follow the [design system](docs/design-system.md#changing-the-ui).
 Coordinate overlapping upstream pin or generated-inventory changes while an approved change awaits merge, and refresh the base before expensive validation where practical.
-Never run `pnpm check` for normal PR validation when `pnpm test:gate` is already validating the PR head.
+Never run `pnpm check` for normal PR validation, because `pnpm test:full` already covers its checks.
 
 `scripts/test-gate.ts` runs each check once, in order, and stops at the first failure.
 Every invocation runs fresh and takes no host lock.
@@ -75,7 +83,6 @@ Every invocation runs fresh and takes no host lock.
 The fast Vitest set covers the unit tests under `src/` and `test/`.
 It leaves out the integration tests, the browser journeys and the two package installation tests.
 `pnpm test:selective` is an alias for `pnpm test:gate`.
-The merge suite includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
 
 ### Egress isolation
 
@@ -110,9 +117,9 @@ A run filtered by test name (`-t` or `--testNamePattern`) is exempt, because Vit
 Files named `*.windows.test.ts` are excluded from Vitest outside Windows, so a clean Linux run reports zero skips.
 The `node:test` stages are not covered by this guard.
 
-### On-demand full suite
+### Full suite
 
-Run `pnpm test:full` for the complete local verification.
+Run `pnpm test:full` for the complete local verification, which is required once before each merge.
 It runs these stages in order and stops at the first failure:
 
 1. Generated reference, AWX parity, upstream inventory and headless schema checks.
@@ -124,11 +131,16 @@ It runs these stages in order and stops at the first failure:
 7. `pnpm test:axi` for the AXI and distribution checklist.
 8. The container smoke (`scripts/container-smoke.mjs`).
 
+The default Vitest set includes request authorization, SSO callback and session policies, token rotation, recent-auth confirmation and persisted credential redaction.
 The browser suite drives local sign-in, token policy, synthetic tool calls, shared controls and the role access model.
 `test:browser` runs every `test/browser/*.ts` file, so a new journey file joins the set without a script change.
-Install the browser driver used by `test/browser/harness.mjs` and a local `chrome-devtools-mcp` before running the suite.
-The driver otherwise fetches `chrome-devtools-mcp` from the registry at run time, which egress isolation blocks.
-Install it globally with npm, put it on `PATH` or set `CHROME_DEVTOOLS_AXI_MCP_PATH` to its executable script.
+Install `chrome-devtools-axi`, the browser driver used by `test/browser/harness.mjs`, and Google Chrome or Chromium before running the suite.
+`pnpm install` supplies `chrome-devtools-mcp`, the helper that the driver starts, as a pinned development dependency.
+The harness uses Google Chrome when it is installed and otherwise a Chromium found on `PATH`.
+A snap Chromium does not start inside the network isolation, so use a Chromium that is not a snap.
+If no browser is found, or the chosen one does not start, the suite fails at once and names the problem.
+Set `CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH` to use another browser, or `CHROME_DEVTOOLS_AXI_MCP_PATH` to use another helper script.
+A value you set wins over the one the harness would choose.
 
 The container smoke boots the compiled server in the pinned Node image without external network access and checks readiness against a new SQLite database.
 It runs with `--pull=never`, so pull the pinned image first and repeat the pull whenever the Dockerfile pin changes:
@@ -143,7 +155,7 @@ Vitest runs with at most 8 workers.
 Set `ARTIUM_AXI_VITEST_MAX_WORKERS` to a positive integer to change the cap.
 Stages run serially.
 A clean run took about four minutes on a 12-core host.
-`pnpm test:gate` is much shorter and is the required check for each PR head.
+`pnpm test:gate` is much shorter and is the quick check during work.
 
 Run `pnpm test` for the default Vitest set alone, or pass a file to `pnpm test <file>` for a specific contract.
 `pnpm test:full` already includes the default set.

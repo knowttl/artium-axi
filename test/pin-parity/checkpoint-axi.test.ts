@@ -74,7 +74,8 @@ const token = { method: 'POST', path: '/auth/external', body: '{"clientId":"synt
 const preview21 = ['outcome: preview', 'preview:', '  operation: email.quarantine', '  effect: disruptive', `  targets[21]: ${ids.join(',')}`, '  noop: false',
   '  currentState[21]{id,noop,isQuarantined,isRestored}:', ...ids.map(i => `    ${i},false,false,false`), `  confirm: ${JSON.stringify(`email.quarantine ${ids.join(',')}`)}`, ''].join('\n')
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the dropped twenty-target limit. */
+const readOnlyPreview = () => hint(earlierRecording('checkpoint-axi')!.recording.cases['write on a read-only credential is refused']!.map(writesOff))[0]!
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the dropped twenty-target limit and the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   'write with writes off in the settings': hint,
   'write with writes removed from the settings': hint,
@@ -88,6 +89,9 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
       ['  ids: Required 1-20 unique comma-separated click-time item IDs', '  ids: Required unique comma-separated click-time item IDs; at most 64 KiB in total'])(recorded)[3]!],
   // The unknown outcome also names the vendor's HTTP status. The code, the help and the requests are unchanged. This is reported to the tool.
   'vendor 503 on a sent write': stdout(1, ['  message: Action outcome is unknown; never replay automatically\n', '  message: Action outcome is unknown; never replay automatically\n  vendorStatus: 503\n']),
+  // The recording is from the old access model, where a role without writes still changed the email. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
   // The earlier version refused more than twenty targets locally. The operation, its grant and its confirmation are unchanged.
   'write with twenty-one targets': recorded => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/app/hec-api/v1.0/search/entity/${i}`, body: '' }))],
     handed: (recorded[0] as Extract<Observation, { outcome: 'ran' }>).handed }],

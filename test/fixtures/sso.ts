@@ -15,18 +15,15 @@ export function seedSsoInvitation(db: Database.Database, options: { userId?: str
   const id = randomUUID()
   const token = randomBytes(32).toString('base64url')
   const now = Date.now()
-  db.prepare(`INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at)
-    VALUES (?, ?, ?, ?, 'Synthetic invited user', ?, ?, 'synthetic-development-user', ?)`)
+  db.prepare(`INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at, role_id)
+    VALUES (?, ?, ?, ?, 'Synthetic invited user', ?, ?, 'synthetic-development-user', ?, 'synthetic-role')`)
     .run(id, hashToken(token), options.providerId ?? 'synthetic-entra', options.expectedUsername ?? 'synthetic-invited', options.userId ?? null, now, now + 86_400_000)
-  db.prepare('INSERT INTO invitation_roles (invitation_id, role_id) VALUES (?, ?)').run(id, 'synthetic-role')
   return { id, claimPath: `/auth/sso/${options.providerId ?? 'synthetic-entra'}/start?invitation=` + token }
 }
 
 export function seedSsoRules(db: Database.Database) {
   db.exec(`INSERT INTO roles (id, name) VALUES ('synthetic-rule-role', 'Synthetic rule role');
-    INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES
-      ('synthetic-reader-rule', 'synthetic-entra', 'roles', 'Artium.Reader', 'synthetic-rule-role'),
-      ('synthetic-overlap-rule', 'synthetic-entra', 'roles', 'Artium.Reader', 'synthetic-role')`)
+    INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('synthetic-reader-rule', 'synthetic-entra', 'roles', 'Artium.Reader', 'synthetic-rule-role')`)
 }
 
 export async function seedBrowserSso(db: Database.Database, credentials: ProviderCredentials, redirectUri: string,

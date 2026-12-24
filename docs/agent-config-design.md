@@ -1,5 +1,8 @@
 # Agent-Driven, CLI-Complete Configuration
 
+This design records the original CLI plan.
+For current access setup and supported commands, see the [administrator guide](admin-guide.md#browser-administration) and the [command reference](commands.md#administration-and-account-sessions).
+
 Status: Approved
 Target: artium-axi
 Scope: Feature
@@ -184,7 +187,7 @@ Every configuration, administration, and account operation in `artium-axi` was a
 | 25 | Discover tool credential profile, secret fields (including virtual `certificatePem`), write ops & user-grant policies | UI form builder (`src/server/admin/credential-form.ts:23-81`, `src/server/admin/pages.ts:51-67,175-184`) | None | **Missing** (needs `GET /v1/admin/tools/:tool/schema`) | `artium-axi admin tools schema <tool>` |
 | 26 | Enable/disable tool or update native settings JSON | `PATCH /v1/admin/tools/:tool` (`src/server/admin/tools.ts:502-536`, `src/shared/api.ts:548`) | None | **Missing** | `artium-axi admin tools enable\|disable <tool>`, `artium-axi admin tools settings <tool>` |
 | 27 | Configure write access (`enabled`, `operations`, `allowDeletes`, `allowSecurityAdministration`) | `PATCH /v1/admin/tools/:tool/write-access` (`src/server/admin/tools.ts:368-389`, `src/shared/api.ts:531`) | None | **Missing** | `artium-axi admin tools write-access <tool>` |
-| 28 | Configure per-user tool grants (Shodan sessions/scans/writes/exports, K8s sessions) | `PUT /v1/admin/tools/:tool/user-grants` (`src/server/admin/tools.ts:390-435`, `src/shared/api.ts:535`) | None | **Missing** | `artium-axi admin tools user-grants <tool> <user>` |
+| 28 | Configure per-user tool grants (Shodan sessions/scans/writes/exports, K8s sessions) | `PUT /v1/admin/tools/:tool/user-grants` (`src/server/admin/tools.ts:390-435`, `src/shared/api.ts:535`) | None | Removed with the old access model | None |
 | 29 | Set tool Raw API mode (`off`, `read`, `read-writes`) | `PATCH /v1/admin/tools/:tool/raw-api` (`src/server/admin/tools.ts:436-451`, `src/shared/api.ts:539`) | None | **Missing** | `artium-axi admin tools raw-api <tool> --mode <mode>` |
 | 30 | Set tool Raw API route allowlists (`write`, `get`) | `PUT /v1/admin/tools/:tool/raw-api/routes` (`src/server/admin/tools.ts:452-470`, `src/shared/api.ts:543`) | None | **Missing** | `artium-axi admin tools raw-api-routes <tool>` |
 | 31 | Test tool credentials (supports `--retest` -> `x-artium-retest: 1`) | `POST /v1/admin/tools/:tool/test` (`src/server/admin/tools.ts:652-667`, `src/shared/api.ts:585`) | None | **Missing** | `artium-axi admin tools test <tool> [--retest]` |
@@ -250,7 +253,7 @@ Every configuration, administration, and account operation in `artium-axi` was a
 | --- | --- | --- | --- | --- | --- |
 | 60 | List/save/delete SSH hosts (delete is Tier-3) | `GET/POST /v1/admin/ssh/hosts`, `POST /v1/admin/ssh/host-delete` (`src/server/admin/ssh.ts:40,42-57,96-112`) | None | **Missing** | `artium-axi admin ssh hosts list\|save\|delete` |
 | 61 | Save SSH host ordinary/sudo credential binding (fetches `ssh_hosts.revision`) | `POST /v1/admin/ssh/binding` (`src/server/admin/ssh.ts:58-73`) | None | **Missing** | `artium-axi admin ssh bindings save` |
-| 62 | Save per-user SSH host grant (`shell`, `sudo`; fetches `ssh_hosts.revision`) | `POST /v1/admin/ssh/grant` (`src/server/admin/ssh.ts:74-86`) | None | **Missing** | `artium-axi admin ssh grants save` |
+| 62 | Save per-user SSH host grant (`shell`, `sudo`; fetches `ssh_hosts.revision`) | `POST /v1/admin/ssh/grant` (`src/server/admin/ssh.ts:74-86`) | None | Removed with the old access model | None |
 | 63 | List/save/delete SSH credentials (delete is Tier-3) | `GET /v1/admin/ssh/credentials`, `POST /v1/admin/ssh/credential`, `POST /v1/admin/ssh/credential-delete` (`src/server/admin/ssh.ts:41,87-112`) | None | **Missing** | `artium-axi admin ssh credentials list\|save\|delete` |
 | 64 | Read/export SSH execution & connection audit | `GET /v1/admin/ssh/audit`, `GET /v1/admin/ssh/audit/export` (`src/server/admin/ssh-audit.ts:44-48`) | None | **Missing** | `artium-axi admin ssh audit list\|export` |
 
@@ -282,7 +285,7 @@ Every configuration, administration, and account operation in `artium-axi` was a
 4. **Fail loud on unrecognized flags (offline, exit code 2)**: Every subcommand declares a fixed flag set and rejects unknown flags, duplicate non-repeatable flags, or inline secret flags before any network call with exit code `2` and inline valid flags. All error formatting strips `=.*` from rejected flag names so `--unknown-secret=VAL` never echoes `VAL`.
 5. **Fixed `--field <key>=<value>` grammar for dynamic tool schemas**: `admin instances create|credential` and `admin sso providers credential` accept repeatable `--field <key>=<value>` (plus `--config-json` / `--config-json-file`) for non-secret fields rather than dynamic `--<field>` flags. This guarantees zero hardcoded per-tool flags while keeping unknown-flag validation 100% offline. For `rest-axi`, optional fields can be cleared with `--field <key>=null`.
 6. **Plan-then-apply (`--dry-run`) and Idempotency**:
-   - Every mutating admin command accepts `--dry-run`. It fetches current state, resolves names to IDs, validates non-secret fields against the server schema, computes the field-level diff (redacting supplied secrets to `[provided]`, retained secrets to `[unchanged]`, and omitted required secrets to `[required]`), prints `status: dry-run` + `next: <exact apply command>`, and exits `0` with zero writes. If `--dry-run` is combined with `--prompt-secrets` or `--browser-secret-intake`, it skips prompting or creating a server intake session.
+   - Every mutating admin command accepts `--dry-run`. It fetches current state, resolves names to IDs, validates non-secret fields against the server schema, computes the field-level diff from the flags and the schema without reading any secret source (redacting supplied secrets to `[provided]`, retained secrets to `[unchanged]`, omitted required secrets to `[required]`, and secrets a JSON source may supply to `[if in JSON]`), prints `status: dry-run` + `next: <exact apply command>`, and exits `0` with zero writes. If `--dry-run` is combined with `--prompt-secrets` or `--browser-secret-intake`, it skips prompting or creating a server intake session.
    - Declarative state updates (`enable`/`disable`, `update`, `roles`, `tools`, `write-access`, `raw-api`, `settings`, `token-settings`) are idempotent: when desired state equals current state, the CLI prints `status: no-op` and exits `0` without burning a revision. Non-idempotent creations/rotations (`users create`, `users reset-password`, `invitations create`, `gh-connect`) never silently `no-op`.
 7. **Credential `PATCH` vs `PUT` and multi-step tool flows**:
    - `admin instances credential` defaults to `PATCH /v1/admin/tools/:tool/instances/:name/credential` (retaining unchanged secrets when `sameIdentity` holds per `src/server/admin/tools.ts:606-623`), with `--replace` to send `PUT`.
@@ -292,7 +295,7 @@ Every configuration, administration, and account operation in `artium-axi` was a
    - Users accept `username` or UUID; roles accept `name` or UUID; SSO providers accept `name` or UUID; instances accept `name`.
    - The CLI fetches current `revision` (and `id` for instances; `ssh_hosts.revision` for SSH bindings/grants) automatically and sends `expectedRevision` / `expectedId`. On `REVISION_CONFLICT` (409), it fails cleanly without blind retry.
 9. **Safe list mutations (`--add`, `--remove`, `--set`)**:
-   - `users roles`, `roles tools`, `roles instances`, `tools write-access --operations`, and `tools user-grants` support repeatable `--add` / `--remove` as well as mutually exclusive `--set`.
+   - `tools write-access --operations` supports repeatable `--add` / `--remove` as well as mutually exclusive `--set`.
 10. **Tier-3 destructive confirmation & protected outputs**:
     - Destructive commands (`users archive`, `roles delete`, `sso rules delete`, `instances delete`, `ssh hosts delete`, `ssh credentials delete`, `tokens revoke-all`) require `--confirm <exact-target-name>` (sending `x-artium-confirm-name`).
     - `sso invitations create|resend` validate pre-flight (before HTTP) that stdout is a TTY or one of `--claim-url-file <0600-path>`, `--claim-url-fd <fd>` (`fd >= 3`), or explicit `--print-claim-url` is provided, preventing orphaned one-time invitation tokens.
@@ -423,7 +426,7 @@ User-facing: yes.
 
 - **AC-3.1.** Given an SSO provider and a break-glass local admin, when `artium-axi admin sso providers create`, `credential --secret-file`, `enable`, `rules create`, `rules matches`, and `invitations create --claim-url-file <0600-path>` run, then each succeeds with matching audit records and non-TTY `invitations create` without a claim-URL output flag fails pre-flight with exit `2`. Check: assert.
 - **AC-3.2.** Given a tool instance with an untrusted certificate, when `artium-axi admin certs inspect <tool> <instance>` followed by `trust --inspection <id> --fingerprint <sha256> --mode ca|pin [--replace] [--fill-fields]` runs, then the certificate is trusted and audited identically to the UI. Check: assert.
-- **AC-3.3.** Given an administrator, when `artium-axi admin ssh hosts save`, `credentials save --secret-file`, `bindings save`, `grants save`, and `audit list|export` run, then all SSH configuration and audit reads work end to end. Check: assert.
+- **AC-3.3.** Given an administrator, when `artium-axi admin ssh hosts save`, `credentials save --secret-file`, `bindings save`, and `audit list|export` run, then all SSH configuration and audit reads work end to end. Check: assert.
 - **AC-3.4.** Given an administrator, when `artium-axi admin tokens settings`, `artium-axi admin audit list --tool falcon-axi`, and `artium-axi admin audit export --format jsonl --output <new-path>` run, then token settings read/update cleanly and audit export writes atomically with mode `0600`. Check: assert.
 
 #### Secure Cross-Harness Secret Intake & Agent Skill
@@ -483,7 +486,7 @@ The user makes a plain-language request to their agent (for example, *"Add our F
 ## 11 Build Stages (Ready for `/plan`)
 
 **Live environment:** Local `artium-axi` server with SQLite + fake upstream services (`pnpm test:gate` and `pnpm test:fake-services`), synthetic identities, and canary credentials only (never a live tenant).
-**Verification command:** `pnpm test:gate` (plus `pnpm check` before final PR).
+**Verification command:** `pnpm test:gate` during each stage, then `pnpm test:full` once before each merge.
 **When a check fails:** Stop, diagnose root cause, fix the defect and its test before advancing to the next stage.
 
 | Stage | What Runs End to End | Acceptance Cases Made Live | Live Check | Offline Checks |

@@ -27,6 +27,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { azureTestTenant, FakeTokenTransport } from '../fixtures/azure-token-transport.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 const mgProfile = join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json')
 const credentials = {
@@ -76,13 +77,15 @@ let source: EmbeddedSecretSource
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-run-authorization-'))
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
-  db = openStore(join(directory, 'artium.db'), provider)
+  db = openStore(join(directory, 'artium.db'), provider); restrictEveryTool(db)
   const store = createCredentialStore(db, provider)
   await seedToolUser(db)
   for (const [tool, value] of Object.entries(credentials)) {
     store.replaceCredential(tool as ToolName, value, 0, 'synthetic-development-user', Date.now())
     db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
   }
+  // A saved credential starts locked read only. Each test that needs the lock sets it.
+  db.exec('UPDATE credentials SET read_only = 0')
   source = new EmbeddedSecretSource(store)
   resolver = new SharedIdentityResolver(store, db)
   audit = new Audit(db, Date.now, () => {})

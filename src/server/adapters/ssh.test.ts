@@ -24,7 +24,8 @@ beforeAll(async () => {
   db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled)
     VALUES ('synthetic', '127.0.0.1', 22, '["ssh-ed25519 YWJj"]', '["127.0.0.1"]', 1);
     INSERT INTO ssh_bindings (host_id, username, credential_id) VALUES ('synthetic', 'ordinary', 'ordinary');
-    INSERT INTO ssh_grants (host_id, user_id, shell) VALUES ('synthetic', 'synthetic-development-user', 1)`)
+    INSERT INTO role_ssh_hosts (role_id, host_id) VALUES ('synthetic-role', 'synthetic');
+    UPDATE tools SET enabled = 1 WHERE name = 'ssh-axi'`)
 })
 afterAll(() => { db.close(); rmSync(directory, { recursive: true, force: true }) })
 

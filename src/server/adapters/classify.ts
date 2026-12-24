@@ -4,7 +4,7 @@ type Route = { command: string, effect?: string, canonicalCommand?: string }
 
 export function classifyCommand(routes: readonly Route[], resolve: (args: readonly string[], input?: RunnerInput) => { command: string, help?: boolean },
   args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' } {
-  const exact = routes.find(r => r.command === args.join(' '))
+  const name = args.join(' '), exact = routes.find(r => r.command === name)
   if (exact) return { command: exact.canonicalCommand ?? (exact.command || 'home'), effect: exact.effect === 'read' || exact.effect === 'local' ? 'read' : 'write' }
   let inv: { command: string, help?: boolean }
   try { inv = resolve(args, input) } catch { return { command: 'unknown', effect: 'write' } }

@@ -14,7 +14,7 @@ export const intakeCreateSchema = z.union([
   z.strictObject({ target: instanceTarget(z.enum(['tool-instance-save', 'tool-instance-replace'])), nonSecretFields, expectedId: id, expectedRevision: revision, expectedToolRevision: revision }),
   z.strictObject({ target: z.strictObject({ kind: z.literal('sso-provider-credential'), provider: id }), nonSecretFields, expectedRevision: revision, expectedProviderRevision: revision }),
   z.strictObject({ target: z.strictObject({ kind: z.literal('ssh-credential'), id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/) }), nonSecretFields, expectedRevision: revision }),
-  z.strictObject({ target: z.strictObject({ kind: z.literal('user-create') }), nonSecretFields: z.strictObject({ username: z.string().min(1), displayName: z.string().min(1), administrator: z.boolean(), roleIds: z.array(id) }) }),
+  z.strictObject({ target: z.strictObject({ kind: z.literal('user-create') }), nonSecretFields: z.strictObject({ username: z.string().min(1), displayName: z.string().min(1), administrator: z.boolean(), roleIds: z.array(id).max(1) }) }),
   z.strictObject({ target: z.strictObject({ kind: z.literal('user-reset'), userId: id }), nonSecretFields: z.strictObject({}) }),
 ])
 export type IntakeCreate = z.infer<typeof intakeCreateSchema>

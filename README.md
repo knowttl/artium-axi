@@ -40,7 +40,7 @@ artium-axi falcon-axi detection list
 Login prompts privately for a password; replace the synthetic account and choose a tool granted to you.
 If the tool has several instances, choose one from `tools show` and run `artium-axi --instance <name> falcon-axi detection list`.
 For SSO, use `artium-axi login --sso` and approve only your terminal's browser code.
-See [SSO role mapping](docs/admin-guide.md#sign-in-settings) for access restrictions during the role model transition.
+See [sign-in settings](docs/admin-guide.md#sign-in-settings) for SSO access restrictions.
 For a private CA, set `ARTIUM_AXI_CA_FILE` to a readable PEM file before login.
 Login saves connection settings; shared service credentials and tool profiles are configured by administrators.
 See [verified server downloads and updates](docs/client-reference.md#verified-client) or [server deployment](docs/admin-guide.md#set-up-a-host).
@@ -87,7 +87,7 @@ Managed tools start disabled; role grants, enabled tools and upstream permission
 | LDAP | Directory investigation over verified TLS | Read-only | [Credentials](docs/tool-credentials.md#ldap) |
 | Azure DevOps | Organization and project workflows | Reads; gated work-item, PR, pipeline, repository, policy, ref and wiki page writes; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#azure-devops) |
 | GitHub | Repository investigation and collaboration | Reads; selected writes | [Credentials](docs/tool-credentials.md#github) |
-| AWX | Jobs, workflows, configuration, deletion and security administration | Reads; writes, destructive deletes and security administration each default off; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#awx) |
+| AWX | Jobs, workflows, configuration, deletion and security administration | [AWX write gates](docs/safety.md#write-gates-by-tool) | [Credentials](docs/tool-credentials.md#awx) |
 | Tenable One | Exposure investigation and export jobs | Reads; selected writes; raw passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#tenable-one) |
 | Hybrid Analysis | Sandbox investigations, YARA and archives | Reads; selected writes/saves; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#hybrid-analysis) |
 | Check Point Email Security | Email investigation and response | Reads; selected writes/saves | [Credentials](docs/tool-credentials.md#check-point-email-security) |
@@ -105,11 +105,11 @@ The [client reference](docs/client-reference.md#command-surface-and-subcommands)
 
 ## Safety
 
-Administrator switches for named writes default to off, and tool access requires a role grant.
+See [Restrict commands](docs/safety.md#restrict-commands) for how safety limits narrow role access.
 See the [Raw API boundary](docs/safety.md#raw-api-access) and [SSH execution boundary](docs/safety.md#ssh-reads) before granting passthrough access.
 Some reads, such as Hybrid Analysis quick scans, transmit samples or URLs.
 There is no universal Artium confirmation flag or `ARTIUM_AXI_READ_ONLY` environment switch.
-Administrators keep writes disabled or narrow operation allowlists; native gates can require preview, `--execute` and exact `--confirm`.
+Native write gates can require a preview, `--execute` and exact `--confirm`.
 After an unknown outcome, inspect state before retrying.
 Shared credentials are encrypted and never returned to clients; protect the entire data volume because it also holds the plaintext master key.
 Client tokens are stored privately; never share session files or paste credentials into chat.
@@ -184,7 +184,10 @@ Installation details live in the [client reference](docs/client-reference.md#ver
 ## Contributing
 
 Use Linux and follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
-Development validation runs locally through `pnpm test:gate` with fakes and synthetic identities; see [container acceptance](CONTRIBUTING.md#container-acceptance) for release checks.
+Development validation runs locally with fakes and synthetic identities.
+Use `pnpm test:gate` as the quick check during work.
+Every pull request must pass `pnpm test:full` once before its merge, as described in [local validation and delivery](CONTRIBUTING.md#local-validation-and-delivery).
+See [container acceptance](CONTRIBUTING.md#container-acceptance) for release checks.
 
 ## Security
 

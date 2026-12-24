@@ -107,7 +107,7 @@ const cases: ParityCase[] = [
   { name: 'write without the host grant', access: { settings: { writes: { allowWrites: true, operations: [operation] } } }, steps: [add('synthetic.test'), unconfirmed('synthetic.test')] },
   { name: 'write with writes removed from the settings', access: { settings: {} }, steps: [add('synthetic.test'), unconfirmed('synthetic.test')] },
   { name: 'write on a read-only credential', access: { ...granted([operation]), readOnlyCredential: true }, steps: [add('synthetic.test'), unconfirmed('synthetic.test')] },
-  { name: 'write with the role write flag off, which the old access model does not check', access: { ...granted([operation]), roleWrites: false }, steps: [add('synthetic.test'), confirmed('synthetic.test')] },
+  { name: 'write for a role without writes', access: { ...granted([operation]), roleWrites: false }, steps: [add('synthetic.test'), confirmed('synthetic.test')] },
   { name: 'vendor 503 on a sent write', access: granted([operation]), steps: [add('unavailable.test'), confirmed('unavailable.test')] },
   { name: 'flags 0.2 removed from reads', access: { settings: {} }, steps: [{ args: ['user', 'profile', 'get', '--max-pages', '2'] }, { args: ['settings', 'backup', '--full'] }, { args: ['zone', 'export', '--fields', 'name'] }] },
   { name: 'cluster writes when the cluster state is denied', access: granted(['OP-120', 'OP-126']), steps: [...write('admin cluster primary delete', { parameters: {} }),
@@ -196,8 +196,12 @@ const stateRead = post('/api/admin/cluster/state', '')
 const unreadCluster = (effects: string, indent: string) => ['cluster:', '  scope: selected node', `  effects: ${effects}`, '  completion: selected-node state only', '  topology: unknown',
   '  warning: "The caller may not read the cluster state, so the preview cannot name affected members and the result is not verified"'].map(line => `${indent}${line}\n`).join('')
 
-/** Each place where the re-pinned output may differ from the recorded output. The cases marked "Open" send writes 0.1.1 stopped by itself, or store an answer Artium refused before. Every other changed allow or refuse is a new refusal. */
+const readOnlyPreview = () => earlierRecording('technitium-axi')!.recording.cases['write on a read-only credential']!.map(writesOff)[0]!
+/** Each place where the re-pinned output may differ from the recorded output. The cases marked "Open" send writes 0.1.1 stopped by itself, or store an answer Artium refused before. Every other changed allow or refuse is a new refusal, the role model's Read only included. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
+  // The recording is from the old access model, where a role without writes still added the allowed domain. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
   'reads with writes off': recorded => recorded.map((o, i) => i !== 2 || o.outcome !== 'ran' ? o : { ...o,
     stdout: secretsNamed.reduce((t, [from, to]) => text(from, to, t), o.stdout), results: o.results!.map(r => secretsNamedResult.reduce((t, [from, to]) => text(from, to, t), r)) }),
   // 0.2 dropped --max-pages, --fields and --full where they had no effect, so Artium refuses them as unknown flags before anything is sent.

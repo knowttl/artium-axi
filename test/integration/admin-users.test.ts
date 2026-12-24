@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { adminRoleSchema, adminRolesResponseSchema, adminUserRoutes, adminUserSchema, adminUsersResponseSchema, loginResponseSchema } from '../../src/shared/api.js'
+import { isAccessChangeRoute } from '../../src/shared/access-change-routes.js'
 import { errors, type ErrorCode } from '../../src/shared/errors.js'
 import { verifyAccessToken } from '../../src/server/auth/tokens.js'
 import { createBrowserSession } from '../../src/server/auth/sessions.js'
@@ -15,7 +16,7 @@ import { openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { FakeCredentialStore } from '../fixtures/credential-store.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
-import { allowRawApi, seedToolUser } from '../fixtures/tokens.js'
+import { seedToolUser } from '../fixtures/tokens.js'
 
 let directory: string
 let db: Database.Database
@@ -45,16 +46,25 @@ async function adminHeaders(username = 'synthetic-user', address = url) {
   return { ...authorization, 'x-artium-reauth-ticket': ticket }
 }
 
-const request = (method: string, path: string, body?: unknown, proof = headers) => {
+const send = (method: string, path: string, body: unknown, proof: Record<string, string>) => {
   const { 'content-type': _ct, ...noCt } = proof
-  return fetch(`${url}/v1/admin/users${path}`, { method, headers: body === undefined ? noCt : proof,
+  return fetch(`${url}${path}`, { method, headers: body === undefined ? noCt : proof,
     body: body === undefined ? undefined : JSON.stringify(body) })
 }
-const roleRequest = (method: string, path: string, body?: unknown, proof = headers) => {
-  const { 'content-type': _ct, ...noCt } = proof
-  return fetch(`${url}/v1/admin/roles${path}`, { method, headers: body === undefined ? noCt : proof,
-    body: body === undefined ? undefined : JSON.stringify(body) })
+/** An access change goes through its preview first and saves with the preview's fingerprint, as the admin screens do. After a refused preview the save is sent too, must refuse for the same reason and is the answer. */
+async function viaPreview(method: string, path: string, body: unknown, proof: Record<string, string>) {
+  if (!isAccessChangeRoute(method, path)) return send(method, path, body, proof)
+  const preview = await send('POST', `${path}/preview/${method.toLowerCase()}`, body ?? {}, proof)
+  if (!preview.ok) {
+    const { error } = await preview.json() as { error: { code: string } }, saved = await send(method, path, { ...(body as object | undefined), accessFingerprint: 'A'.repeat(43) }, proof)
+    expect(await saved.clone().json()).toMatchObject({ error: { code: error.code } })
+    return saved
+  }
+  const { fingerprint } = await preview.json() as { fingerprint: string }
+  return send(method, path, { ...(body as object | undefined), accessFingerprint: fingerprint }, proof)
 }
+const request = (method: string, path: string, body?: unknown, proof = headers) => viaPreview(method, `/v1/admin/users${path}`, body, proof)
+const roleRequest = (method: string, path: string, body?: unknown, proof = headers) => viaPreview(method, `/v1/admin/roles${path}`, body, proof)
 async function failure(response: Response, code: ErrorCode) {
   expect(response.status).toBe(errors[code].status)
   expect(await response.json()).toMatchObject({ error: { code } })
@@ -69,7 +79,7 @@ beforeAll(async () => {
       SELECT 'synthetic-second', 'synthetic-second', 'Second', password_hash, 1, 0 FROM users LIMIT 1;
     INSERT INTO users (id, username, display_name, password_hash, must_change)
       SELECT 'synthetic-ordinary', 'synthetic-ordinary', 'Ordinary', password_hash, 0 FROM users LIMIT 1;
-    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-ordinary', 'synthetic-role');`)
+    UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-ordinary';`)
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), environment: {}, adapters: [],
     resolver: new SharedIdentityResolver(new FakeCredentialStore([]), db) })
   url = await app.listen({ host: '127.0.0.1', port: 0 })
@@ -84,10 +94,10 @@ afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recurs
 test('break-glass designation is revision checked, audited, refuses non-local/ordinary accounts, and revocation ends sessions', async () => {
   const browser = createBrowserSession(db, 'synthetic-second', 'CANARY-csrf')
   const cli = await signIn('synthetic-second')
-  const patch = (body: Record<string, unknown>) => app.inject({ method: 'PATCH', url: '/v1/admin/users/synthetic-second', headers, payload: body })
-  expect((await patch({ breakGlass: true, expectedRevision: 1 })).json()).toMatchObject({ breakGlass: true, revision: 2 })
-  expect((await patch({ breakGlass: false, expectedRevision: 1 })).statusCode).toBe(409)
-  expect((await patch({ breakGlass: false, expectedRevision: 2 })).json()).toMatchObject({ breakGlass: false, revision: 3 })
+  const patch = (body: Record<string, unknown>) => request('PATCH', '/synthetic-second', body)
+  expect(await (await patch({ breakGlass: true, expectedRevision: 1 })).json()).toMatchObject({ breakGlass: true, revision: 2 })
+  expect((await patch({ breakGlass: false, expectedRevision: 1 })).status).toBe(409)
+  expect(await (await patch({ breakGlass: false, expectedRevision: 2 })).json()).toMatchObject({ breakGlass: false, revision: 3 })
   expect(() => verifyAccessToken(db, cli.accessToken)).toThrow(expect.objectContaining({ code: 'TOKEN_INVALID' }))
   expect((await app.inject({ url: '/account', headers: { cookie: 'artium-session=' + browser.id } })).headers.location).toBe('/login')
   expect(db.prepare("SELECT action FROM audit WHERE action IN ('designate-break-glass', 'remove-break-glass') ORDER BY id").all())
@@ -95,7 +105,7 @@ test('break-glass designation is revision checked, audited, refuses non-local/or
 
   db.exec("INSERT INTO users (id, username, display_name, source, must_change, administrator) VALUES ('synthetic-sso', 'synthetic-sso', 'SSO', 'sso', 0, 1)")
   for (const id of ['synthetic-ordinary', 'synthetic-sso']) {
-    expect((await app.inject({ method: 'PATCH', url: '/v1/admin/users/' + id, headers, payload: { breakGlass: true, expectedRevision: 1 } })).statusCode).toBe(400)
+    expect((await request('PATCH', '/' + id, { breakGlass: true, expectedRevision: 1 })).status).toBe(400)
   }
 })
 
@@ -103,10 +113,10 @@ test('demoting break-glass admin clears break-glass and audit failure rolls back
   db.exec("UPDATE users SET break_glass = 1 WHERE id = 'synthetic-second'")
   const cli = await signIn('synthetic-second')
   db.exec("CREATE TRIGGER synthetic_audit_failure BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END")
-  expect((await app.inject({ method: 'PATCH', url: '/v1/admin/users/synthetic-second', headers, payload: { breakGlass: false, expectedRevision: 1 } })).json().error.code).toBe('AUDIT_UNAVAILABLE')
+  await failure(await request('PATCH', '/synthetic-second', { breakGlass: false, expectedRevision: 1 }), 'AUDIT_UNAVAILABLE')
   expect(verifyAccessToken(db, cli.accessToken)).toBe('synthetic-second')
   db.exec('DROP TRIGGER synthetic_audit_failure')
-  expect((await app.inject({ method: 'PATCH', url: '/v1/admin/users/synthetic-second', headers, payload: { administrator: false, expectedRevision: 1 } })).json())
+  expect(await (await request('PATCH', '/synthetic-second', { administrator: false, expectedRevision: 1 })).json())
     .toMatchObject({ administrator: false, breakGlass: false })
   expect(() => verifyAccessToken(db, cli.accessToken)).toThrow(expect.objectContaining({ code: 'TOKEN_INVALID' }))
 })
@@ -168,19 +178,12 @@ test('audit API and export enforce admin+reauth, paginate, filter, and format JS
   expect(await csv.text()).toContain('req-csv')
 })
 
-test('role CRUD, raw API grant preservation, pagination, archive rules, and revision conflict', async () => {
+test('role CRUD, pagination, archive rules, and revision conflict', async () => {
   const created = adminRoleSchema.parse(await (await roleRequest('POST', '', { name: 'New Role' })).json())
   expect(created).toMatchObject({ name: 'New Role', tools: [], revision: 1 })
   expect(adminRoleSchema.parse(await (await roleRequest('PATCH', `/${created.id}`, { name: 'Renamed', expectedRevision: 1 })).json()))
     .toMatchObject({ name: 'Renamed', revision: 2 })
-  expect(adminRoleSchema.parse(await (await roleRequest('PUT', `/${created.id}/tools`, { tools: ['vectra-axi', 'falcon-axi'], expectedRevision: 2 })).json()))
-    .toMatchObject({ tools: ['falcon-axi', 'vectra-axi'], revision: 3 })
-
-  allowRawApi(db, 'falcon-axi')
-  allowRawApi(db, 'vectra-axi')
-  expect((await roleRequest('PUT', '/synthetic-role/tools', { tools: ['falcon-axi', 'ldap-axi'], expectedRevision: 1 })).status).toBe(200)
-  expect(db.prepare("SELECT tool, raw_api FROM role_tools WHERE role_id = 'synthetic-role' ORDER BY tool").all())
-    .toEqual([{ tool: 'falcon-axi', raw_api: 1 }, { tool: 'ldap-axi', raw_api: 0 }])
+  await failure(await roleRequest('PATCH', `/${created.id}`, { name: 'Stale', expectedRevision: 1 }), 'REVISION_CONFLICT')
 
   const paged = adminRolesResponseSchema.parse(await (await roleRequest('GET', '?limit=1')).json())
   expect(paged.roles).toHaveLength(1)
@@ -189,11 +192,11 @@ test('role CRUD, raw API grant preservation, pagination, archive rules, and revi
 
   // Role assignment shares revision and archived users cannot gain new roles
   await request('POST', '/synthetic-ordinary/archive', { expectedRevision: 1 }, { ...headers, 'x-artium-confirm-name': 'synthetic-ordinary' })
-  await failure(await request('PUT', '/synthetic-ordinary/roles', { roleIds: [created.id], expectedRevision: 2 }), 'INVALID_INPUT')
+  await failure(await request('PUT', '/synthetic-ordinary/role', { roleId: created.id, expectedRevision: 2 }), 'INVALID_INPUT')
   expect(adminUserRoutes.get.response.parse(await (await request('GET', '/synthetic-ordinary')).json()).roleIds).toEqual(['synthetic-role'])
 
   // Deleting empty role succeeds; deleting role with members is refused
-  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 2 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }), 'INVALID_INPUT')
-  expect((await roleRequest('DELETE', `/${created.id}`, { expectedRevision: 3 }, { ...headers, 'x-artium-confirm-name': 'Renamed' })).status).toBe(200)
+  await failure(await roleRequest('DELETE', '/synthetic-role', { expectedRevision: 1 }, { ...headers, 'x-artium-confirm-name': 'Synthetic Role' }), 'INVALID_INPUT')
+  expect((await roleRequest('DELETE', `/${created.id}`, { expectedRevision: 2 }, { ...headers, 'x-artium-confirm-name': 'Renamed' })).status).toBe(200)
   expect(db.prepare('SELECT id FROM roles WHERE id = ?').get(created.id)).toBeUndefined()
 })

@@ -566,7 +566,7 @@
         "requests": []
       }
     ],
-    "write with the role write flag off, which the old access model does not check": [
+    "write for a role without writes": [
       {
         "outcome": "ran",
         "exitCode": 0,
