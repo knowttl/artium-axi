@@ -1,13 +1,13 @@
 {
   "generatedBy": "scripts/checkpoint-inventory.ts",
   "tool": "checkpoint-axi",
-  "version": "0.1.6",
-  "integrity": "sha512-G1r8SnyLl0e34GBDfsG1rpR0W06A9+cYprnHgEHMQlv45NaI9kUNwdIvPF+vAcpWlwiThIFy0Ss1V9HvrXXiEg==",
+  "version": "0.2.1",
+  "integrity": "sha512-0RQwrHOrTKvrRHdOrFI/U2V5REqajc0PcFFw7zufJoNmtxiITK2I8Nu0tVvEYrRK4s6RMXMP1taQqzWZaFkBGw==",
   "parserEvidence": "Published catalogue, fixed regional map and reviewed native parsers, write coordinator and download contracts",
   "sources": [
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "ddd2a3b44fbf6c6e047ff739e172b7f6c7ab88c38dfb9868b582451262ad6331"
+      "sha256": "4938cebdf507169f8fcb0b15ae01923e31698ee15ee27687a62c3e7be941011f"
     },
     {
       "path": "dist/src/cli.js",
@@ -19,7 +19,7 @@
     },
     {
       "path": "dist/src/downloads.js",
-      "sha256": "206f08ec7d978e41fe1c9c4ba744f1cf4c3f47ee909a1f761645a802371c8d6e"
+      "sha256": "45d9473ce13e76e78dc9f5edabc313f3c8d6644f3777e5200b578e2a781319db"
     },
     {
       "path": "dist/src/exceptions.js",
@@ -27,7 +27,7 @@
     },
     {
       "path": "dist/src/local-commands.js",
-      "sha256": "76c58a634c9465ad21e20ab3d067c6a58a5a7753c8f513e02e31aabb70bfa17e"
+      "sha256": "cdf84df47302ee0538ac564e3b3703989e19b8f60ec52b02f22ee02b266b5a79"
     },
     {
       "path": "dist/src/private-file.js",
@@ -35,7 +35,7 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "8032b342fa9bc8492f436015dff09c41cddbb394d62305662c46007d6f541c8f"
+      "sha256": "9980d4520b653a541408ff3936c292dd6d5089cbeef35ef40211ad987e1e2bf2"
     },
     {
       "path": "dist/src/reads.js",
@@ -43,7 +43,7 @@
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "9793e98af5c93c09e89748e26675b2d48663904a27e3aa42655954f93025c35a"
+      "sha256": "672eff7061e4433e0d9807a1251de50aa8075a5a5e9b5f9a479d7212d26757e6"
     },
     {
       "path": "dist/src/regions.js",
@@ -55,27 +55,27 @@
     },
     {
       "path": "dist/src/response-invalid.js",
-      "sha256": "6626bf67e0b5f422c109d943ae50fe28cff6e83eb7ecc5e9bbb49fa5bae4ff66"
+      "sha256": "d0d189c46488901737841fe060a446ce13df3d2359165b4669d2ce3ea0a44a62"
     },
     {
       "path": "dist/src/setup-hooks.js",
-      "sha256": "b1e7e9ec12a81c57df1a5c199cf9b5fedae053f3c50a13c4684d79b669b863fa"
+      "sha256": "9f8cce272cdc533009f2d7314129da630d9c6b4da8affd5b03b46aaf90b44f79"
     },
     {
       "path": "dist/src/transport.js",
-      "sha256": "080901a1cc7bb4d6e0d5223173308297f9ab338df8f0414e5c52c4529b819faa"
+      "sha256": "8d925927b17c8aae231e05204b14b847e0bcfb08a5db3e0ddd2ddeb081c19392"
     },
     {
       "path": "dist/src/write-exceptions.js",
-      "sha256": "34114e0b2a3e04462914118ba6108f6d7eb7bf38a417f1f80ec4126deff786a8"
+      "sha256": "f660a5ca45a4fa6112036abf2e2d807ebe51e2683647d256d2864e5091fabd23"
     },
     {
       "path": "dist/src/write-sectools.js",
-      "sha256": "c962f2180d34625c9a0be1ad468e17b3e25d93390b0efae3dec02e9ab8f1dd9e"
+      "sha256": "129652f3acfef6ab78d45b1cebda21d6845bcbd5b40aed4a9e54ad340276a316"
     },
     {
       "path": "dist/src/writes.js",
-      "sha256": "e3bca0f6cef9e37d12c62012c2ebd6515daf56bd775d5916f869277ea1a59807"
+      "sha256": "a67da2266c0dc6370de6de431231d7ffe73b778f1e98368607a837680146ae97"
     }
   ],
   "credentialSchema": {
@@ -139,45 +139,34 @@
       },
       "downloads": {
         "title": "Download permission",
-        "description": "Separate file-profile download opt-in. If omitted, downloads are disabled. Environment profiles cannot enable downloads.",
+        "description": "Optional download restriction. Downloads only read from the API, so they are allowed when omitted, and allow false refuses them. Each download still needs a new private output file.",
         "type": "object",
         "additionalProperties": false,
         "required": [
           "allow"
         ],
-        "default": {
-          "allow": false
-        },
         "properties": {
           "allow": {
             "title": "Allow downloads",
-            "description": "Set true to permit download commands; each command still requires a new private output file.",
+            "description": "Set false to refuse download commands.",
             "type": "boolean"
           }
         }
       },
       "writes": {
         "title": "Write permissions",
-        "description": "File-profile write opt-in and exact operation allow-list. If omitted, writes are disabled with no allowed operations. Forced read-only always wins.",
+        "description": "Optional write restrictions. When omitted, every write the API account may make is allowed after preview, exact confirmation and durable redacted intent. CHECKPOINT_AXI_READ_ONLY=true always refuses writes.",
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
-        "default": {
-          "allowWrites": false,
-          "operations": []
-        },
         "properties": {
           "allowWrites": {
             "title": "Allow writes",
-            "description": "Set true to permit listed operations, subject to preview, exact confirmation and durable redacted intent.",
+            "description": "Set false to refuse every write. Absent or true allows writes, subject to the operations list when one is present.",
             "type": "boolean"
           },
           "operations": {
             "title": "Allowed write operations",
-            "description": "Exact operation names to allow, such as email.quarantine. An empty list permits no writes.",
+            "description": "When present, only these exact operation names are allowed, such as email.quarantine. An empty list permits no writes.",
             "type": "array",
             "items": {
               "type": "string",
@@ -233,7 +222,7 @@
     "uae": "https://cloudinfra-gw.me.portal.checkpoint.com",
     "in": "https://cloudinfra-gw.in.portal.checkpoint.com"
   },
-  "skillSha256": "9d7e5e32af537f57f48e72654ee916ebce1f3e18cbbb2a950e831e94035ac757",
+  "skillSha256": "e3ac2961842567de8c019968edbe21b3c0b971ce77b1ae9d5e33bc2f5c67520f",
   "nativeWriteSettings": {
     "supportedOperations": [
       "attachment.download",
@@ -395,7 +384,7 @@
         "fields": "Comma-separated output fields; default all",
         "full": "Show full strings instead of 500-character previews; default false",
         "help": "Show concise command help; default false",
-        "ids": "Required comma-separated unique entity IDs; maximum 20",
+        "ids": "Required comma-separated unique entity IDs; at most 64 KiB in total, no vendor count limit",
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and the comma-separated IDs in supplied order"
@@ -410,7 +399,7 @@
         "fields": "Comma-separated output fields; default all",
         "full": "Show full strings instead of 500-character previews; default false",
         "help": "Show concise command help; default false",
-        "ids": "Required comma-separated unique entity IDs; maximum 20",
+        "ids": "Required comma-separated unique entity IDs; at most 64 KiB in total, no vendor count limit",
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and the comma-separated IDs in supplied order"
@@ -458,7 +447,7 @@
         "fields": "Comma-separated output fields; default all",
         "full": "Show full strings instead of 500-character previews; default false",
         "help": "Show concise command help; default false",
-        "ids": "Required comma-separated unique event IDs; maximum 20",
+        "ids": "Required comma-separated unique event IDs; at most 64 KiB in total, no vendor count limit",
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and the comma-separated IDs in supplied order",
@@ -574,7 +563,7 @@
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and every target from preview (payload sha256 for create and malware/url/dlp update, exception ID or comma-separated item IDs otherwise)",
-        "ids": "Required 1-20 unique comma-separated click-time item IDs"
+        "ids": "Required unique comma-separated click-time item IDs; at most 64 KiB in total"
       }
     },
     {

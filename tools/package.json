@@ -7,7 +7,7 @@
     "@toon-format/toon": "2.3.1",
     "gh-axi": "0.1.52",
     "axi-sdk-js": "0.1.14",
-    "@knowttl/checkpoint-axi": "0.1.6",
+    "@knowttl/checkpoint-axi": "0.2.1",
     "@knowttl/beyondtrust-axi": "0.2.1",
     "@knowttl/hybrid-axi": "0.1.6",
     "@knowttl/tenable-axi": "0.1.9",
