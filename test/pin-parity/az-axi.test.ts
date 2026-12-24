@@ -7,7 +7,7 @@ import { CredentialProfile } from '../../src/server/adapters/credential-profile.
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
-import { controlSurfaces, earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldKeys, hiddenFieldRuns, newlyShown, recordHiddenFields, type Chunk } from './hidden-fields.js'
+import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldKeys, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields, type Chunk } from './hidden-fields.js'
 
 // Production loads the profile from the installed package's schema, so the test does too.
 const pkg = process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), 'tools/node_modules/@knowttl/az-axi')
@@ -17,13 +17,19 @@ const group = `/subscriptions/${sub}/resourceGroups/rg`, site = `${group}/provid
 const incidentId = `${group}/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/${incident}`
 
 // Successful answers carry every generated key. Error answers carry few values each, because the tool cuts long reasons.
-const shown = (c: Chunk): Chunk => ({ ...c, body: { ...c.body, displayName: c.control } })
-const reads = hiddenFieldChunks('G', 600).map(shown), errors = hiddenFieldChunks('E', 12, {}, hiddenFieldKeys.filter(k => !/[_A-Z]/.test(k) && !k.endsWith('s'))).map(shown)
+// `control` is ordinary text and `code` stands where a vendor puts its own error code. Both are counted like the generated values.
+type Shown = Chunk & { control: string, code: string }
+const withControls = (prefix: string, chunks: Chunk[]) => chunks.map((c, i): Shown => {
+  const at = String(i).padStart(3, '0'), control = `${prefix}shown${at}vendorcontrol`, code = `${prefix}code${at}vendorcontrol`
+  return { control, code, body: { ...c.body, displayName: control }, canaries: [...c.canaries, { key: 'control', type: 'control', value: control }, { key: 'code', type: 'code', value: code }] }
+})
+const reads = withControls('G', hiddenFieldChunks('G', 600)), errors = withControls('E', hiddenFieldChunks('E', 12, {}, hiddenFieldKeys.filter(k => !/[_A-Z]/.test(k) && !k.endsWith('s'))))
 const forms: ((message: string, code: string) => string)[] = [
   (m, code) => JSON.stringify({ error: { code, message: m } }), m => m, m => `<html><body><h1>${m}</h1></body></html>`, m => JSON.stringify(m),
   (m, code) => JSON.stringify({ error: { code, message: m } }).slice(0, -3), (m, code) => JSON.stringify([{ error: { code, message: m } }, m]), m => JSON.stringify({ message: m }), m => JSON.stringify({ error: { code: 'AuthorizationFailed', message: m } })]
 const errorBody = (i: number) => forms[i % forms.length]!(`${errors[i]!.control} ${JSON.stringify(errors[i]!.body)}`, errors[i]!.code)
 
+const ownSecret = 'CANARY-azure-secret'
 const thing = (path: string) => ({ id: path, name: path.split('/').at(-1), type: 'Synthetic/things', location: 'westus', etag: '"e1"', tags: { env: 'dev' }, kind: 'synthetic',
   properties: { status: 'Active', title: 'Synthetic incident', severity: 'High', incidentNumber: 5, provisioningState: 'Succeeded', tags: { env: 'dev' }, securityRules: [], adminPassword: 'CANARY-vendor-hidden', endpoint: 'https://synthetic.example.test/a?sig=CANARY-vendor-sas' } })
 const table = (columns: string[], row: unknown[]) => ({ tables: [{ name: 'PrimaryResult', columns: columns.map(name => ({ name, type: 'string' })), rows: [row] }] })
@@ -38,6 +44,13 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (method === 'POST' && p.endsWith('/providers/Microsoft.ResourceGraph/resources')) return json({ totalRecords: 1, count: 1, data: [chunk ? chunk.body : { ...thing(site), scope: `${site}/${'n'.repeat(260)}` }] })
   if (chunk) return json({ ...chunk.body, id: group, name: chunk.body.displayName, properties: chunk.body })
   if (/own-token/.test(p)) return json({ id: site, note: `before ${azureTestToken} after`, encoded: Buffer.from(azureTestToken).toString('base64') })
+  const own = /repeats-(token|secret)-(plain|base64)-(answer|refusal)/.exec(p)
+  if (own && (own[3] === 'answer' ? method !== 'GET' || !/tags\/default$/.test(p) : !read || !/tags\/default$/.test(p))) {
+    const value = own[1] === 'token' ? azureTestToken : ownSecret, note = `before ${own[2] === 'plain' ? value : Buffer.from(value).toString('base64')} after`
+    return own[3] === 'answer' ? json({ id: site, name: 'app', note }) : json({ error: { code: 'AuthorizationFailed', message: note } }, 403)
+  }
+  if (/absent/.test(p)) return json({ error: { code: 'ResourceNotFound', message: 'The synthetic target was not found' } }, 404)
+  if (/echo/.test(p) && body) return json(JSON.parse(body))
   const page = /page-([a-z]+)/.exec(p)
   if (page) return json({ value: [thing(site)], nextLink: { arm: 'https://management.azure.com/subscriptions/next?api-version=1', foreign: 'https://foreign.example.test/next', plain: 'http://management.azure.com/next', secret: `https://management.azure.com${site}/config/listKeys?api-version=1`, dots: `https://management.azure.com${group}/../next?api-version=1` }[page[1]!] })
   if (host!.endsWith('.blob.core.windows.net')) { res.setHeader('content-type', 'application/xml'); res.end('<?xml version="1.0" encoding="utf-8"?><EnumerationResults><Containers><Container><Name>synthetic</Name><Properties><Etag>e1</Etag></Properties></Container></Containers><NextMarker /></EnumerationResults>'); return }
@@ -47,8 +60,8 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (/securityRules/.test(p) && read) { return json({ error: { code: 'ResourceNotFound', message: 'Not found' } }, 404) }
   if (method === 'DELETE') { res.statusCode = 204; res.end(); return }
   if (host === 'graph.microsoft.com' && method === 'GET') return json({ value: [{ id: sub, displayName: 'Synthetic', userPrincipalName: 'synthetic@example.test' }] })
-  const own = p.slice(host!.length + 1)
-  json(method === 'GET' ? { ...thing(own), subscriptionId: sub, displayName: 'Synthetic', state: 'Enabled', value: [{ ...thing(site), subscriptionId: sub, displayName: 'Synthetic', state: 'Enabled' }] } : { ...thing(own), sent: true })
+  const id = p.slice(host!.length + 1)
+  json(method === 'GET' ? { ...thing(id), subscriptionId: sub, displayName: 'Synthetic', state: 'Enabled', value: [{ ...thing(site), subscriptionId: sub, displayName: 'Synthetic', state: 'Enabled' }] } : { ...thing(id), sent: true })
 }
 
 const writes = { subscriptions: [sub], allowWrites: true, workspaces: { synthetic: workspace } }, limited = { subscriptions: [sub], allowWrites: false }
@@ -73,6 +86,13 @@ const queryPosts = [api('POST', '/providers/Microsoft.ResourceGraph/resources', 
   api('POST', `/v1/workspaces/${workspace}/query`, '--resource', 'logs', '--body', '{"query":"Heartbeat"}'), arm('POST', `${incidentId}/alerts`)]
 const rawReads = [arm('GET', group), arm('HEAD', group), api('GET', '/v1.0/users', '--resource', 'graph'), arm('GET', `${group}//a%2Fb`), arm('GET', `${group}/./x/../y`), arm('GET', `${site}/config/listKeys`), arm('GET', site, '--raw'), arm('GET', site, '--full'), arm('GET', `${group}/own-token`),
   ...['arm', 'foreign', 'plain', 'secret', 'dots'].map(page => arm('GET', `/subscriptions/${sub}/page-${page}`, '--all')), step('api', group, '--api-version', '1', '--query', '$top=1')]
+// Azure repeats the access token of the call, or the client secret Artium got it with, in its answer or in its refusal.
+const repeated = ['token', 'secret'].flatMap(value => ['plain', 'base64'].flatMap(form => ['answer', 'refusal'].flatMap(place => { const target = `/subscriptions/${sub}/resourceGroups/repeats-${value}-${form}-${place}`
+  return [arm('GET', target), step('resource', 'show', '--ids', `${target}/providers/Microsoft.Web/sites/app`, '--api-version', '1'), arm('PUT', target), step(...tag(target), '--execute')] })))
+const absent = (args: string[]) => args.map(a => a === 'alert1' ? 'absent' : a.replaceAll('/resourceGroups/rg', '/resourceGroups/absent'))
+const absentWrites = [tag(), alert, incidentUpdate, comment, rule].flatMap(args => executed(absent(args), ...args === rule ? ['--confirm', 'deny1'] : []))
+const sentSecrets = JSON.stringify({ location: 'westus', password: 'SENT-password', properties: { adminPassword: 'SENT-admin', administratorLogin: 'SENT-login', keyVersion: 3, note: 'SENT-note', apiKey: 'SENT-key' }, tags: { secretOwner: 'SENT-owner', env: 'dev' } })
+const roots = ['/', '', 'https://management.azure.com', 'https://management.azure.com/', '/?a=1']
 const failures = [500, 502, 503, 504, 429, 409, 412].map(status => arm('PUT', `/subscriptions/${sub}/resourceGroups/failure-write-${status}-0`))
 const readWrites = { rawApi: 'read-writes' as const }, everyRead = { rawApi: 'read' as const, rawRoutes: { get: ['**'], write: [] } }
 // Values an earlier Artium accepted and stored. Each must keep working or stay refused.
@@ -110,6 +130,13 @@ const cases: ParityCase[] = [
   { name: 'raw writes with writes off', access: { settings: limited, ...readWrites }, steps: [...rawWrites, ...closedWrites] },
   { name: 'raw writes with writes on', access: { settings: writes, ...readWrites }, steps: [...rawWrites, ...closedWrites] },
   { name: 'raw writes with odd paths', access: { settings: writes, ...readWrites }, steps: [...oddWrites, ...plainWrites] },
+  { name: 'raw calls on the bare root', access: { settings: writes, ...readWrites, rawRoutes: { get: ['**'], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] } }, steps: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE'].flatMap(method => roots.map(path => arm(method, path))) },
+  { name: 'Azure repeats the own credential', access: { settings: writes, ...readWrites, rawRoutes: { get: ['**'], write: ['PUT **'] } }, steps: repeated },
+  { name: 'targets that do not exist', access: { settings: writes, ...readWrites }, steps: [...absentWrites, arm('PUT', `/subscriptions/${sub}/resourceGroups/absent`)] },
+  { name: 'targets that do not exist with writes off', access: { settings: limited, ...readWrites }, steps: [...absentWrites, arm('PUT', `/subscriptions/${sub}/resourceGroups/absent`)] },
+  { name: 'targets that do not exist without a write setting', access: { settings: {} }, steps: absentWrites },
+  { name: 'values sent under names of secrets', access: { settings: writes, ...readWrites }, steps: [api('PUT', `/subscriptions/${sub}/resourceGroups/echo`, '--api-version', '1', '--body', sentSecrets), api('PUT', `/subscriptions/${sub}/resourceGroups/echo`, '--api-version', '1', '--body', sentSecrets, '--raw'),
+    ...executed([...tag().slice(0, -1), 'password=SENT-password', 'secretOwner=SENT-owner', 'env=prod']), ...executed([...comment.slice(0, -1), 'password: SENT-password and token=SENT-token'])] },
   { name: 'raw writes in read mode', access: { settings: writes, ...everyRead }, steps: [arm('PUT', group), ...closedWrites] },
   { name: 'raw writes on a read-only credential', access: { settings: writes, ...readWrites, readOnlyCredential: true }, steps: [arm('PUT', group)] },
   { name: 'raw writes for a role without writes', access: { settings: writes, ...readWrites, roleWrites: false }, steps: [arm('PUT', group)] },
@@ -169,7 +196,7 @@ const withDefaults = (o: Observation): Observation => o.outcome !== 'ran' ? o : 
   return [name, profiles ? { ...(file as object), profiles: Object.fromEntries(Object.entries(profiles).map(([key, p]) => [key, { ...defaults, ...p }])) } : file]
 })) })) }
 
-const credential = { auth: 'secret', tenantId: azureTestTenant, clientId: '22222222-2222-4222-8222-222222222222', clientSecret: 'CANARY-azure-secret' }
+const credential = { auth: 'secret', tenantId: azureTestTenant, clientId: '22222222-2222-4222-8222-222222222222', clientSecret: ownSecret }
 let harnesses: Awaited<ReturnType<typeof parityHarness>>[]
 beforeAll(async () => {
   harnesses = await Promise.all(Array.from({ length: 4 }, () => parityHarness({ tool: 'az-axi', adapter: (source, writeLog) => createAzAdapter(source, writeLog, new AzureTokenCache(new FakeTokenTransport()), profile), bin: 'dist/bin/az-axi.js', transport: 'test/fake-service/az-transport.mjs', vendor, credential })))
@@ -200,8 +227,8 @@ test('re-pinned az-axi gives every case the access, requests and visible fields 
 test('re-pinned az-axi prints no returned value the earlier version hid', async () => {
   const at = (name: string) => `/subscriptions/${sub}/resourceGroups/${name}`, raw = { settings: writes, rawApi: 'read-writes' as const, rawRoutes: { get: ['**'], write: ['PUT **'] } }
   const show = (path: string) => step('resource', 'show', '--ids', `${path}/providers/Microsoft.Web/sites/app`, '--api-version', '1', '--full'), logs = (query: string) => step('logs', 'query', query, '--workspace', workspace, '--full')
-  const surface = (chunks: Chunk[], steps: (i: number) => Step) => ({ chunks, access: raw, steps: chunks.map((_, i) => steps(i)) }), answer = (i: number) => at(`generated-${i}`)
-  const surfaces: Record<string, { chunks: Chunk[], access: ParityCase['access'], steps: Step[] }> = {
+  const surface = (chunks: Shown[], steps: (i: number) => Step) => ({ chunks, access: raw, steps: chunks.map((_, i) => steps(i)) }), answer = (i: number) => at(`generated-${i}`)
+  const surfaces: Record<string, { chunks: Shown[], access: ParityCase['access'], steps: Step[] }> = {
     'named read': surface(reads, i => show(answer(i))), 'raw read': surface(reads, i => arm('GET', answer(i), '--full')), 'raw read cut': surface(reads, i => arm('GET', answer(i))), 'raw text': surface(reads, i => arm('GET', answer(i), '--raw', '--full')),
     'resource graph': surface(reads, i => step('rg', 'query', `Resources | where name == "generated-${i}"`, '--full')), 'log query': surface(reads, i => logs(`Heartbeat | where Computer == "generated-${i}"`)), 'raw write': surface(reads, i => arm('PUT', answer(i), '--full')),
   }
@@ -217,7 +244,8 @@ test('re-pinned az-axi prints no returned value the earlier version hid', async 
     const observed = { [name]: s.steps.map((_, i) => run[`${name}/${i % 4}`]![Math.floor(i / 4)]!) }
     Object.assign(counts, hiddenFieldCounts(observed, s.chunks)); Object.assign(runs, hiddenFieldRuns(observed))
     // The vendor's reason never shows for a rejected credential, so there the refusal itself proves the surface.
-    expect(name.endsWith('401') ? observed[name]!.every(o => o.outcome === 'ran' && o.stdout.includes('code: AUTH_REQUIRED')) : controlSurfaces({ [name]: counts[name]! }, s.chunks).length === 1, name).toBe(true)
+    if (name.endsWith('401')) expect(observed[name]!.every(o => o.outcome === 'ran' && o.stdout.includes('code: AUTH_REQUIRED')), name).toBe(true)
+    else expect(missingControls(observed, (_, i) => s.chunks[i]!.control)).toEqual([])
   }
   if (!earlier) { recordHiddenFields('az-axi', { version: JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version as string, runs, counts }); return }
   const before = earlierHiddenFields('az-axi')
