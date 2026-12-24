@@ -72,8 +72,8 @@
     "integrity": "sha512-Qz7+2O5WPPq4LHfLWdCgXvoYEzfyEci7rqNXzmQrgT9nZxehkFMgdSqIOKYsmzOZsewgj7B6QK70zYDqBsOORg=="
   },
   "@knowttl/vectra-axi": {
-    "version": "0.2.1",
-    "integrity": "sha512-OOICF9fGbzI71xbsgtQiTpbJ/MFG/oNIK5unw6SDE++c12HXCI44sTsK1rM3P0OOWD3panaPWulwVD7NoZM+/w=="
+    "version": "0.2.2",
+    "integrity": "sha512-sJ1dakDgtV3qelVqgrdPN2h1OsgX5hpCGs/RqzJnZ3h6fOGF7BGIMT4Oulm7iU84HUwoEw9VzrubGcUJC3nHUQ=="
   },
   "@knowttl/ldap-axi": {
     "version": "0.3.4",

@@ -1,10 +1,10 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "vectra-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-OOICF9fGbzI71xbsgtQiTpbJ/MFG/oNIK5unw6SDE++c12HXCI44sTsK1rM3P0OOWD3panaPWulwVD7NoZM+/w==",
+  "version": "0.2.2",
+  "integrity": "sha512-sJ1dakDgtV3qelVqgrdPN2h1OsgX5hpCGs/RqzJnZ3h6fOGF7BGIMT4Oulm7iU84HUwoEw9VzrubGcUJC3nHUQ==",
   "parserEvidence": "Installed pinned catalogue exports, provisional until adapter acceptance",
-  "packageManifestSha256": "d8bacb4478e2b27a935efdbeb2883a364734f22e853b59c3d7cd0e30c8561c59",
+  "packageManifestSha256": "d8f45791ad01269ad704296336953c019692c4ecc6780fa89ff196e6cf8bda14",
   "skillSha256": "ebd596d80659806c145b9395d2fd6b6567f5de2b2adce1b05916b6bbec4d5190",
   "environment": [
     {
@@ -49,7 +49,7 @@
   "environmentSources": [
     {
       "path": "dist/src/profiles.js",
-      "sha256": "ee6b516997088d24a2296eb3d403a5a9ddd924ff1759db3c1bd2ca6c2ddf0f88"
+      "sha256": "151d47aa534fd6a7139c38596c343f171c5831ba415f5d0544bb5f13dd7dad0d"
     },
     {
       "path": "dist/src/auth.js",
@@ -57,11 +57,11 @@
     },
     {
       "path": "dist/src/oauth.js",
-      "sha256": "b049243b7a8809e6a09ae46147cb90281566c3bd92f034001143f268862bbc32"
+      "sha256": "91fb189e8c3e1396f31fdea6a2f71ff876867a94cd03f356f327905fe84294e8"
     },
     {
       "path": "dist/src/writes.js",
-      "sha256": "28f4fd8d2001efd2a54680166d222d9f0c8a00ba0d03b49cc62e27e556f7c265"
+      "sha256": "474a93ac0e33df7ce310162c9a0c132419a74942d526421be2908f6ad5500943"
     },
     {
       "path": "dist/src/private-file.js",
@@ -211,11 +211,11 @@
     "sources": [
       {
         "path": "dist/src/profiles.js",
-        "sha256": "ee6b516997088d24a2296eb3d403a5a9ddd924ff1759db3c1bd2ca6c2ddf0f88"
+        "sha256": "151d47aa534fd6a7139c38596c343f171c5831ba415f5d0544bb5f13dd7dad0d"
       },
       {
         "path": "dist/src/writes.js",
-        "sha256": "28f4fd8d2001efd2a54680166d222d9f0c8a00ba0d03b49cc62e27e556f7c265"
+        "sha256": "474a93ac0e33df7ce310162c9a0c132419a74942d526421be2908f6ad5500943"
       }
     ]
   },
@@ -308,7 +308,7 @@
     "parserSources": [
       {
         "path": "dist/src/api-get.js",
-        "sha256": "6ee7ace8ce3f7ed2cad1208d81e0250ad2c3c5b98e0283bf923dbf1dc85a37b4"
+        "sha256": "b34b3c3f4e840a70500cdd95f1ad466fe695f8ff26552c9d02c776c0b2bd9983"
       },
       {
         "path": "dist/src/api-write.js",
@@ -344,7 +344,7 @@
       },
       {
         "path": "dist/src/catalogue.js",
-        "sha256": "8799b0794f1b2d4393897459c125e1bfd922e1298a7db11d50742d1b2b5f814a"
+        "sha256": "f2361283b3c5fdf864399a76d986f771d3e137a1d9e8ba22d67d5e3a28c05e71"
       },
       {
         "path": "dist/src/cli.js",
@@ -392,7 +392,7 @@
       },
       {
         "path": "dist/src/event-feed.js",
-        "sha256": "052f38b8b69922e6ac8c430e1bd33f5bfc8cfaaf93488c5161442c88d9c3fc83"
+        "sha256": "23a5367e8cd87d54f367bb91ab143b6bb5fcc0aa693259d23193cb5864d1c9f2"
       },
       {
         "path": "dist/src/group-write.js",
@@ -404,7 +404,7 @@
       },
       {
         "path": "dist/src/health.js",
-        "sha256": "bd55c5298dfaadb9cf2a624b38d692be2876afda81681813b54f1d68adbb3adc"
+        "sha256": "a522137c7f41a710fc4a7852a510d94683981b3f4a882def1a1fa5b30993ae6a"
       },
       {
         "path": "dist/src/hook-install.js",
@@ -456,7 +456,7 @@
       },
       {
         "path": "dist/src/oauth.js",
-        "sha256": "b049243b7a8809e6a09ae46147cb90281566c3bd92f034001143f268862bbc32"
+        "sha256": "91fb189e8c3e1396f31fdea6a2f71ff876867a94cd03f356f327905fe84294e8"
       },
       {
         "path": "dist/src/private-file.js",
@@ -464,7 +464,7 @@
       },
       {
         "path": "dist/src/profiles.js",
-        "sha256": "ee6b516997088d24a2296eb3d403a5a9ddd924ff1759db3c1bd2ca6c2ddf0f88"
+        "sha256": "151d47aa534fd6a7139c38596c343f171c5831ba415f5d0544bb5f13dd7dad0d"
       },
       {
         "path": "dist/src/proxies.js",
@@ -472,7 +472,7 @@
       },
       {
         "path": "dist/src/redact.js",
-        "sha256": "6bf8b440371ff8a91d93360499f80035da69f5a26d7a33302605a3381cb547e5"
+        "sha256": "c14ad888bca32f0b05f147a3fdb845a54db79f77ed42c6a23d5a7a168c6d8cb7"
       },
       {
         "path": "dist/src/response-diagnostics.js",
@@ -480,7 +480,7 @@
       },
       {
         "path": "dist/src/session.js",
-        "sha256": "d502a05454037fdc3923b5f83d4486e5d8ebcdabe84adfb4e83d8a5c597b43a9"
+        "sha256": "47e58b5027c66cd47cf5dba34d57971c932276e473dca2fb39aee28e4747e4b9"
       },
       {
         "path": "dist/src/settings.js",
@@ -508,7 +508,7 @@
       },
       {
         "path": "dist/src/writes.js",
-        "sha256": "28f4fd8d2001efd2a54680166d222d9f0c8a00ba0d03b49cc62e27e556f7c265"
+        "sha256": "474a93ac0e33df7ce310162c9a0c132419a74942d526421be2908f6ad5500943"
       }
     ]
   },
