@@ -2,6 +2,9 @@ import type { Canary, Chunk } from './hidden-fields.js'
 
 // Vendor texts that mix secret-looking forms in random order, from a seed, so two tool versions can be compared on the same texts.
 
+/** A chunk whose body also holds `control`, an ordinary value every surface has to print. */
+export type ControlledChunk = Chunk & { control: string }
+
 const names = ['password', 'passwd', 'passphrase', 'secret', 'client_secret', 'token', 'access_token', 'refresh_token', 'api_key', 'apikey', 'x-api-key', 'private_key', 'secret_key', 'access_key', 'AccountKey', 'SharedAccessKey',
   'sig', 'Authorization', 'authorization', 'Cookie', 'session', 'DB_PASSWORD', 'AWS_SECRET_ACCESS_KEY', 'uninstall_token', 'next_token', 'key', 'name', 'value', 'user', 'note']
 const separators = ['=', ': ', ':', ' = ', '= ', '":"', '": "', "='", '="', "': '", ' ']
@@ -15,10 +18,10 @@ function seeded(seed: number): () => number {
   return () => { state = (state + 0x6D2B79F5) >>> 0; let t = state; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 }
 
-/** `count` texts in chunks of `size`, each text with its own values. `control` is an ordinary value every surface has to print. */
-export function randomSecretTexts(seed: number, count: number, size: number): Chunk[] {
+/** `count` texts in chunks of `size`, each text with its own values. */
+export function randomSecretTexts(seed: number, count: number, size: number): ControlledChunk[] {
   const random = seeded(seed), pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!
-  const chunks: Chunk[] = []
+  const chunks: ControlledChunk[] = []
   let n = 0
   for (let start = 0; start < count; start += size) {
     const canaries: Canary[] = [], body: Record<string, unknown> = {}, control = `Rcontrol${start / size}visible`

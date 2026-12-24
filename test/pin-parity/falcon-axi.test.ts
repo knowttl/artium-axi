@@ -1,12 +1,13 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { createFalconAdapter, falconProfile } from '../../src/server/adapters/falcon.js'
+import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { earlierRecording, parityHarness, previewField, record, type Access, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
-import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, newlyShown, recordHiddenFields, silentSurfaces, type Chunk } from './hidden-fields.js'
-import { randomSecretTexts } from './random-secret-texts.js'
+import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
+import { randomSecretTexts, type ControlledChunk } from './random-secret-texts.js'
 
 const device = 'a'.repeat(32), pid = `pid:${device}:42`, schema = '.typescript-build/src/axi-credential.schema.json'
 const credential = { clientId: 'CANARY-falcon-client', clientSecret: 'CANARY-falcon-secret', region: 'us-2' }
@@ -23,13 +24,20 @@ const refusalBodies: Record<string, { type: string, body: string }> = {
   list: { type: 'application/json', body: JSON.stringify([{ message: refusalText, secret: 'CANARY-vendor-nine' }, refusalText]) },
 }
 
-const fieldChunks = hiddenFieldChunks('F', 300)
+const fieldChunks: ControlledChunk[] = hiddenFieldChunks('F', 300).map((c, i) => { const control = `Fcontrol${i}visible`; return { ...c, control, body: { ...c.body, synthetic_control: control } } })
 const textChunks = randomSecretTexts(20_261_224, 360, 60)
-const generated: Record<string, Chunk> = Object.fromEntries([...fieldChunks.map((c, i) => [`fields-${i}`, c]), ...textChunks.map((c, i) => [`texts-${i}`, c])])
+const generated: Record<string, ControlledChunk> = Object.fromEntries([...fieldChunks.map((c, i) => [`fields-${i}`, c]), ...textChunks.map((c, i) => [`texts-${i}`, c])])
+// An answer that repeats the tool's own secret and token in base64, and the same answer with ordinary text in their place.
+const echoes: Record<string, { basic: string, exact: string, sent: string }> = {
+  'echo-plain': { basic: '[basic]', exact: '[exact]', sent: '[sent]' },
+  'echo-encoded': { basic: `Basic ${text64(`${credential.clientId}:${credential.clientSecret}`)}`, exact: text64(credential.clientSecret), sent: text64('CANARY-falcon-token') },
+}
+const echoOf = (text: string) => { const name = /echo-(?:plain|encoded)/.exec(text)?.[0]; return name ? echoes[name] : undefined }
+const statusOf = (text: string) => { const status = /status-(\d{3})/.exec(text)?.[1]; return status ? Number(status) : undefined }
 const chunkOf = (text: string) => { const name = /(?:fields|texts)-\d+/.exec(text)?.[0]; return name ? generated[name] : undefined }
 
 // The answers of a traffic exclusion removal, by address, and the mutation whose result the next status read shows.
-const exclusions = ['192.0.2.10', '192.0.2.11', '192.0.2.12', '192.0.2.13']
+const exclusions = ['192.0.2.10', '192.0.2.11', '192.0.2.12', '192.0.2.13', '192.0.2.15', '192.0.2.16', '192.0.2.17', ...[50, 52, 53, 54].map(n => `198.51.100.${n}`)]
 
 const answer = (res: ServerResponse, status: number, body: unknown) => { res.statusCode = status; res.end(typeof body === 'string' ? body : JSON.stringify(body)) }
 const refusal = (res: ServerResponse, path: string): boolean => {
@@ -48,21 +56,22 @@ const vendorFake = (): Vendor => {
     }
     if (refusal(res, path)) return
     if (p.startsWith('/synthetic/')) {
-      const chunk = chunkOf(p), status = /status-(\d+)/.exec(p)
-      if (chunk) { answer(res, status ? Number(status[1]) : 200, status ? { errors: [{ message: 'Synthetic refusal' }], ...chunk.body } : { resources: [chunk.body] }); return }
+      const printed = chunkOf(p)?.body ?? echoOf(p), status = statusOf(p)
+      if (printed) { answer(res, status ?? 200, status ? { errors: [{ message: 'Synthetic refusal' }], ...printed } : { resources: [printed] }); return }
+      if (status) { answer(res, status, { errors: [{ code: status, message: 'Synthetic outage' }] }); return }
+      if (p.endsWith('/sent')) { answer(res, 200, { resources: [JSON.parse(body) as unknown] }); return }
       if (p.endsWith('/unavailable')) { answer(res, 503, { errors: [{ code: 503, message: 'Synthetic outage' }] }); return }
       if (p.endsWith('/dropped')) { res.socket?.destroy(); return }
       if (p.endsWith('/interrupted')) { res.writeHead(200, { 'content-length': '100' }); res.write('{"resources":['); setTimeout(() => res.socket?.destroy(), 50); return }
       if (p.endsWith('/redirect')) { res.writeHead(302, { location: 'https://vendor.invalid/elsewhere' }); res.end(); return }
       if (p.endsWith('/own-plain')) { answer(res, 200, { resources: [{ note: `x ${credential.clientSecret} y CANARY-falcon-token z` }] }); return }
-      if (p.endsWith('/own-encoded')) { answer(res, 200, { resources: [{ basic: `Basic ${text64(`${credential.clientId}:${credential.clientSecret}`)}`, exact: text64(credential.clientSecret) }] }); return }
       answer(res, 200, { meta: { trace_id: 'synthetic-trace' }, resources: [{ id: 'synthetic', password: 'CANARY-vendor-password', token: 'CANARY-vendor-token', enabled: true, uninstall_token: 'synthetic-uninstall', next_token: 'synthetic-page' }], echoed: method }); return
     }
-    if (p === '/alerts/queries/alerts/v2') { answer(res, 200, { resources: ['ind:synthetic:1', 'ind:synthetic:2'], meta: { pagination: { offset: 0, total: 2 } } }); return }
+    if (p === '/alerts/queries/alerts/v2') { const offset = Number(url.searchParams.get('offset') ?? 0); answer(res, 200, { resources: ['ind:synthetic:1', 'ind:synthetic:2'].slice(offset, offset + Number(url.searchParams.get('limit') ?? 100)), meta: { pagination: { offset, total: 2 } } }); return }
     if (p === '/alerts/entities/alerts/v2') {
       const ids = (JSON.parse(body) as { composite_ids: string[] }).composite_ids
       answer(res, 200, { resources: ids.map(id => {
-        const chunk = chunkOf(id), line = chunk ? `${chunk.control} ${Object.values(chunk.body).filter(v => typeof v === 'string').join(' ')}` : 'synthetic.exe --password=CANARY-vendor-line'
+        const chunk = chunkOf(id), echo = echoOf(id), line = chunk ? `${chunk.control} ${Object.values(chunk.body).filter(v => typeof v === 'string').join(' ')}` : echo ? Object.values(echo).join(' ') : `synthetic.exe --password=CANARY-vendor-line${id.includes('lengthy') ? ' synthetic'.repeat(200) : ''}`
         return { composite_id: id, severity: 70, severity_name: 'High', tactic: 'Discovery', technique: 'Synthetic', status: 'new', created_timestamp: '2026-01-01T00:00:00Z', device: { hostname: 'SYNTHETIC-HOST', device_id: device },
           ...chunk && !id.includes('described') ? {} : { description: line }, ...id.includes('described') ? {} : { cmdline: line }, user_name: 'synthetic-user', user_id: 'S-1-5-21-synthetic', logon_domain: 'SYNTHETIC', filename: 'synthetic.exe', filepath: '\\Device\\synthetic.exe', sha256: 'b'.repeat(64) }
       }) }); return
@@ -71,6 +80,7 @@ const vendorFake = (): Vendor => {
       const id = url.searchParams.get('ids')!, row = { process_id: id, process_id_local: '42', device_id: device, file_name: 'synthetic.exe', command_line: 'synthetic.exe --token=CANARY-vendor-line' }
       answer(res, 200, id === pid ? [row] : { meta: { trace_id: 'synthetic-trace' }, resources: [row], errors: [] }); return
     }
+    if (p === '/installation-tokens/entities/tokens/v1') { answer(res, 200, { resources: [{ id: 'synthetic-installation-token', label: 'Synthetic', value: 'CANARY-vendor-installation', status: 'valid' }] }); return }
     if (p === '/discover/combined/applications/v1') { answer(res, 200, { resources: [{ id: 'synthetic-app', name: 'Synthetic', vendor: 'Synthetic', version: '1' }], meta: { pagination: { total: 1 } } }); return }
     if (p === '/real-time-response/queries/sessions/v1') { answer(res, 200, { resources: ['synthetic-session'], meta: { pagination: { total: 1, offset: 0 } } }); return }
     if (p === '/real-time-response/entities/sessions/GET/v1') { answer(res, 200, { resources: [{ id: 'synthetic-session', hostname: 'SYNTHETIC-HOST', user_id: 'synthetic-operator', created_at: '2026-01-01T00:00:00Z' }] }); return }
@@ -79,15 +89,20 @@ const vendorFake = (): Vendor => {
     if (p === '/identity-protection/combined/graphql/v1') {
       const { query, variables } = JSON.parse(body) as { query: string, variables: { input?: { ipList?: string[] }, ips?: string[] } }
       if (refusal(res, query)) return
-      const chunk = chunkOf(query)
-      if (chunk) { answer(res, 200, { data: { synthetic: chunk.body } }); return }
+      const printed = chunkOf(query)?.body ?? echoOf(query), status = statusOf(query)
+      if (printed || status) { answer(res, status ?? 200, status ? { errors: [{ message: 'Synthetic refusal' }], ...printed } : { data: { synthetic: printed } }); return }
+      if (/repeated/.test(query)) { answer(res, 200, { data: { synthetic: (JSON.parse(body) as { variables: unknown }).variables } }); return }
       if (/removeFromTrafficInspectionExclusionList/.test(query)) {
         removedNow = variables.input?.ipList ?? variables.ips ?? []
-        const typed = { __typename: 'SyntheticPayload' }
+        const typed = { __typename: 'SyntheticPayload' }, failed = /^198\.51\.100\.(5[0-4])$/.exec(removedNow[0] ?? '')
+        if (failed) { answer(res, 450 + Number(failed[1]), { errors: [{ message: 'Synthetic outage' }] }); return }
+        if (removedNow.includes('192.0.2.15') || removedNow.includes('192.0.2.16')) { answer(res, 200, { data: { removeFromTrafficInspectionExclusionList: [] } }); return }
+        if (removedNow.includes('192.0.2.17')) { removedNow = undefined; answer(res, 200, { errors: [{ message: 'Synthetic failure' }], data: null }); return }
         answer(res, removedNow.includes('192.0.2.14') ? 403 : 200, removedNow.includes('192.0.2.14') ? refusalBodies.falcon!.body : { data: { removeFromTrafficInspectionExclusionList: removedNow.includes('192.0.2.13') ? [typed] : typed } }); return
       }
       if (/trafficInspectionExclusionListStatus/.test(query)) {
         const after = removedNow; removedNow = undefined
+        if (after?.includes('192.0.2.16')) { answer(res, 503, { errors: [{ message: 'Synthetic outage' }] }); return }
         const rows = exclusions.filter(ip => !after?.includes(ip) || ip === '192.0.2.11' || ip === '192.0.2.12')
         answer(res, 200, { data: { trafficInspectionExclusionListStatus: rows.map(ip => ({ ip, status: after?.includes(ip) && ip === '192.0.2.11' ? 'PENDING_REMOVE' : 'ACTIVE', protocol: null, port: null })) } }); return
       }
@@ -95,7 +110,10 @@ const vendorFake = (): Vendor => {
       answer(res, 200, { data: { synthetic: { ok: true, password: 'CANARY-vendor-password' } } }); return
     }
     if (p === '/identity-protection/entities/policy-rules/v1') {
-      if (url.searchParams.get('ids') === 'unavailable') { answer(res, 503, { errors: [{ code: 503, message: 'Synthetic outage' }] }); return }
+      const target = method === 'DELETE' ? url.searchParams.get('ids') ?? '' : (JSON.parse(body) as { name: string }).name, status = statusOf(target), echo = echoOf(target)
+      if (target === 'unavailable') { answer(res, 503, { errors: [{ code: 503, message: 'Synthetic outage' }] }); return }
+      if (target === 'missing') { answer(res, 404, { errors: [{ code: 404, message: 'Synthetic rule not found' }] }); return }
+      if (status || echo) { answer(res, status ?? 200, status ? { errors: [{ code: status, message: 'Synthetic refusal' }], ...echo } : { resources: [echo] }); return }
       answer(res, 200, { resources: [{ id: 'synthetic-rule', secret: 'CANARY-vendor-password' }] }); return
     }
     if (p === '/real-time-response/entities/sessions/v1') { answer(res, method === 'DELETE' ? 204 : 201, method === 'DELETE' ? '' : { resources: [{ session_id: 'synthetic-rtr' }] }); return }
@@ -106,7 +124,7 @@ const vendorFake = (): Vendor => {
         if (rtrCommand.includes('dropped')) { res.socket?.destroy(); return }
         answer(res, 201, { resources: [{ cloud_request_id: 'synthetic-command' }] }); return
       }
-      const chunk = chunkOf(rtrCommand), out = url.searchParams.get('sequence_id') !== '0' ? '' : chunk ? JSON.stringify(chunk.body) : 'synthetic output password=CANARY-vendor-line\n'
+      const printed = chunkOf(rtrCommand)?.body ?? echoOf(rtrCommand), out = url.searchParams.get('sequence_id') !== '0' ? '' : printed ? JSON.stringify(printed) : 'synthetic output password=CANARY-vendor-line\n'
       answer(res, 200, { resources: [{ stdout: out, stderr: '', complete: true, sequence_id: Number(url.searchParams.get('sequence_id')) }] }); return
     }
     answer(res, 404, { errors: [{ code: 404, message: 'Unknown synthetic route' }] })
@@ -116,8 +134,10 @@ const vendorFake = (): Vendor => {
 const granted = (...operations: string[]) => ({ writes: { allowWrites: true, operations } })
 const listed = granted('identity rule create', 'identity rule delete', 'identity traffic-exclusion remove', 'search start', 'malquery search', 'rtr run')
 const rule = { 'rule.json': JSON.stringify({ name: 'Synthetic', action: 'BLOCK', trigger: 'access', enabled: false, simulationMode: true }) }
-const createRule: Step[] = [{ args: ['identity', 'rule', 'create', '--body-file', 'rule.json'], files: rule },
-  { args: stdout => ['identity', 'rule', 'create', '--body-file', 'rule.json', '--execute', '--confirm', previewField(stdout, 'confirm')], files: rule }]
+const ruleOf = (changed: Record<string, unknown>) => ({ 'rule.json': JSON.stringify({ ...JSON.parse(rule['rule.json']) as object, ...changed }) })
+const createRuleFrom = (previewed: Record<string, string>, sent = previewed): Step[] => [{ args: ['identity', 'rule', 'create', '--body-file', 'rule.json'], files: previewed },
+  { args: stdout => ['identity', 'rule', 'create', '--body-file', 'rule.json', '--execute', '--confirm', previewField(stdout, 'confirm')], files: sent }]
+const createRule = createRuleFrom(rule)
 const previewed = (...args: string[]): Step[] => [{ args }, { args: stdout => [...args, '--execute', '--confirm', previewField(stdout, 'confirm')] }]
 const deleteRule = (id: string) => previewed('identity', 'rule', 'delete', id)
 const removeExclusion = (ips: string) => previewed('identity', 'traffic-exclusion', 'remove', ips)
@@ -136,17 +156,30 @@ const rtrMatrix = [...rtrRun('ps'), ...rtrRun('ls C:\\'), ...rtrRun('reg query H
 // The same without a second command of a kind, for the settings that only change the outcome of all of them.
 const rtrShort = [...rtrRun('ps'), ...rtrRun('eventlog view System'), ...rtrRun('eventlog backup System C:\\x.evtx'), ...rtrRun('rm C:\\synthetic'), ...rtrRun('rm $x'), ...rtrRun('help')]
 const rawGet = (path: string, ...extra: string[]): Step => ({ args: ['raw', 'get', '--path', path, ...extra] })
-const rawWrite = (path: string, method = 'POST'): Step => ({ args: ['raw', 'write', '--method', method, '--path', path, '--body-file', 'body.json'], files: { 'body.json': '{"name":"synthetic"}' } })
-const graphql = (query: string): Step => ({ args: ['identity', 'graphql', '--query', query] })
+const rawWrite = (path: string, method = 'POST', body: unknown = { name: 'synthetic' }): Step => ({ args: ['raw', 'write', '--method', method, '--path', path, '--body-file', 'body.json'], files: { 'body.json': JSON.stringify(body) } })
+const graphql = (query: string, ...extra: string[]): Step => ({ args: ['identity', 'graphql', '--query', query, ...extra] })
 const mutation = graphql('mutation Synthetic { synthetic { ok } }'), query = graphql('query Synthetic { synthetic { ok } }')
 const rawBoth = [rawGet('/synthetic/item'), rawWrite('/synthetic/item'), rawWrite('/synthetic/item', 'DELETE'), query, mutation]
 const readWrites: Access = { settings: {}, rawApi: 'read-writes' }
 const shapes = Object.keys(refusalBodies), statuses = [401, 403]
 const reads: Step[] = [{ args: [] }, { args: ['auth', 'status'] }, { args: ['scopes'] }, { args: ['detection', 'list', '--limit', '1'] }, { args: ['application', 'list'] }, { args: ['rtr', 'session', 'list'] }, query]
 
+// Paths the tool or Artium refuses before sending, the bare root, and paths that look odd and are sent.
+const oddPaths = ['/', '', 'synthetic/item', '//synthetic/item', '/synthetic//item', '/synthetic/../item', '/synthetic/./item', '/synthetic/%2e%2e/item', '/synthetic%2Fitem', '/synthetic/item/', '/synthetic/%zz', '/synthetic/it em', '/synthetic\\item', '/synthetic/ité',
+  '/synthetic/item?limit=1', '/synthetic/item#part', '/synthetic/item;a=b', 'https://vendor.invalid/synthetic/item', '/oauth2/token']
+// Values a caller sends under names that look secret, which Falcon repeats.
+const sentValues = { name: 'synthetic', password: 'SENT-one', token: 'SENT-two', api_key: 'SENT-three', x_auth_token: 'SENT-four', nested: { secret: 'SENT-five' }, key: 'password', value: 'SENT-six' }
+// One call of each kind that prints an answer, for an answer named `name`.
+const echoSteps = (name: string): Step[] => [rawGet(`/synthetic/${name}`), rawGet(`/synthetic/status-403/${name}`), rawWrite(`/synthetic/${name}`), ...[401, 403, 500].map(s => rawWrite(`/synthetic/status-${s}/${name}`)),
+  graphql(`query Synthetic { synthetic(name: "${name}") { ok } }`), graphql(`mutation Synthetic { synthetic(name: "${name}") { ok } }`), graphql(`mutation Synthetic { synthetic(name: "status-403 ${name}") { ok } }`),
+  { args: ['detection', 'show', `ind:synthetic:${name}`] }, rtrExecute(`cat ${name}`), ...deleteRule(name), ...deleteRule(`status-403-${name}`), ...createRuleFrom(ruleOf({ name }))]
+const listDetections: Step = { args: ['detection', 'list', '--limit', '1'] }
+
 const cases: ParityCase[] = [
   { name: 'reads with writes off', access: { settings: {} }, steps: reads },
-  { name: 'detection show', access: { settings: {} }, steps: [{ args: ['detection', 'show', 'ind:synthetic:1'] }] },
+  { name: 'detection show', access: { settings: {} }, steps: [{ args: ['detection', 'show', 'ind:synthetic:1'] }, { args: ['detection', 'show', 'ind:synthetic:lengthy'] }, { args: ['detection', 'show', 'ind:synthetic:lengthy', '--full'] }] },
+  { name: 'next page of a list', access: { settings: {} }, steps: [listDetections, { args: stdout => ['detection', 'list', '--limit', '1', '--cursor', previewField(stdout, 'continuation_cursor')] },
+    { args: stdout => ['detection', 'list', '--severity', 'high', '--limit', '1', '--cursor', previewField([stdout[0]!], 'continuation_cursor')] }, { args: ['detection', 'list', '--cursor', 'synthetic'] }] },
   { name: 'process show with a list answer', access: { settings: {} }, steps: [{ args: ['process', 'show', pid] }] },
   { name: 'process show with the standard envelope', access: { settings: {} }, steps: [{ args: ['process', 'show', `pid:${device}:43`] }] },
   { name: 'application filters', access: { settings: {} }, steps: ["vendor:'Synthetic'", "name:'*'", "host.hostname:'SYN*'"].map(f => ({ args: ['application', 'list', '--filter', f] })) },
@@ -156,6 +189,8 @@ const cases: ParityCase[] = [
   { name: 'traffic exclusion outcomes', access: { settings: listed }, steps: removeExclusion('192.0.2.11') },
   { name: 'traffic exclusion still active', access: { settings: listed }, steps: removeExclusion('192.0.2.12') },
   { name: 'traffic exclusion answered with a list', access: { settings: listed }, steps: removeExclusion('192.0.2.13') },
+  { name: 'traffic exclusion answered with an empty list', access: { settings: listed }, steps: [...removeExclusion('192.0.2.15'), ...removeExclusion('192.0.2.16')] },
+  { name: 'traffic exclusion failed by Falcon', access: { settings: listed }, steps: removeExclusion('192.0.2.17') },
   { name: 'traffic exclusion refused by Falcon', access: { settings: listed }, steps: removeExclusion('192.0.2.14') },
   { name: 'dedicated writes not listed', access: { settings: granted('rtr run') }, steps: [...dedicated, ...executeOnly, ...searches] },
   { name: 'dedicated writes with writes off', access: { settings: { writes: { allowWrites: false, operations: listed.writes.operations } } }, steps: [...dedicated, ...executeOnly, ...searches, ...rtrRun('ps')] },
@@ -163,6 +198,18 @@ const cases: ParityCase[] = [
   { name: 'dedicated writes with the legacy switch', access: { settings: { allowWrites: true }, credential: { rtr: { enabled: true } } }, steps: [...dedicated, ...executeOnly, ...searches, ...rtrRun('ps')] },
   { name: 'dedicated writes on a read-only credential', access: { settings: listed, credential: { rtr: { enabled: true } }, readOnlyCredential: true }, steps: [...dedicated, ...executeOnly, ...searches, ...rtrRun('ps')] },
   { name: 'dedicated writes for a role without writes', access: { settings: listed, credential: { rtr: { enabled: true } }, roleWrites: false }, steps: [...dedicated, ...executeOnly, ...searches, ...rtrRun('ps'), mutation] },
+  { name: 'Restrict commands off', access: { settings: {}, unrestricted: true, rawApi: 'read-writes' }, steps: [...dedicated, ...rtrMatrix, ...rawBoth] },
+  { name: 'Restrict commands off with narrower saved settings', access: { settings: { ...granted('rtr run'), rtr: { enabled: false } }, credential: { rtr: { enabled: true, commands: ['ps'] } }, unrestricted: true }, steps: [...dedicated, ...rtrShort] },
+  { name: 'Restrict commands off for a role without writes', access: { settings: {}, unrestricted: true, roleWrites: false, rawApi: 'read-writes' }, steps: [...dedicated, ...rtrShort, ...rawBoth] },
+  { name: 'Restrict commands off on a read-only credential', access: { settings: {}, unrestricted: true, readOnlyCredential: true, rawApi: 'read-writes' }, steps: [...dedicated, ...rtrShort, ...rawBoth] },
+  { name: 'missing targets with writes off', access: { settings: {} }, steps: [...deleteRule('missing'), ...removeExclusion('203.0.113.9'), rawGet('/unknown/route'), rawWrite('/unknown/route')] },
+  { name: 'missing targets', access: { settings: listed, rawApi: 'read-writes' }, steps: [...deleteRule('missing'), ...removeExclusion('203.0.113.9'), rawGet('/unknown/route'), rawWrite('/unknown/route'), { args: ['identity', 'rule', 'delete', 'synthetic/rule'] }, { args: ['identity', 'traffic-exclusion', 'remove', 'synthetic'] }] },
+  { name: 'write changed after its preview', access: { settings: listed }, steps: [{ enabled: true }, { name: 'Other' }, { sourceUser: { entityId: { include: ['synthetic'] } } }].flatMap(changed => [...createRuleFrom(rule, ruleOf(changed)), ...createRuleFrom(ruleOf(changed), rule)])
+    .concat([{ args: ['identity', 'rule', 'delete', 'synthetic-rule'] }, { args: stdout => ['identity', 'rule', 'delete', 'other-rule', '--execute', '--confirm', previewField(stdout, 'confirm')] },
+      { args: ['identity', 'traffic-exclusion', 'remove', '192.0.2.10'] }, { args: stdout => ['identity', 'traffic-exclusion', 'remove', '192.0.2.10,192.0.2.13', '--execute', '--confirm', previewField(stdout, 'confirm')] },
+      { args: ['rtr', 'run', device, '--command', 'ps', '--execute', '--confirm', `${device}:ls`] }]) },
+  { name: 'vendor 5xx on a sent write', access: readWrites, steps: [500, 502, 503, 504].flatMap(s => [rawWrite(`/synthetic/status-${s}/item`), graphql(`mutation Synthetic { synthetic(name: "status-${s}") { ok } }`)]) },
+  { name: 'vendor 5xx on a sent dedicated write', access: { settings: listed }, steps: [500, 502, 503, 504].flatMap(s => [...deleteRule(`status-${s}`), ...createRuleFrom(ruleOf({ name: `status-${s}` })), ...removeExclusion(`198.51.100.${s - 450}`)]) },
   { name: 'vendor 503 on a sent dedicated write', access: { settings: listed }, steps: deleteRule('unavailable') },
   { name: 'dedicated write refused by Falcon', access: { settings: listed }, steps: statuses.flatMap(s => shapes.flatMap(b => deleteRule(`${s}-${b}`))) },
   { name: 'rtr on without a command list', access: { settings: listed, credential: { rtr: { enabled: true } } }, steps: rtrMatrix },
@@ -186,12 +233,17 @@ const cases: ParityCase[] = [
   { name: 'passthroughs for a role without the raw API', access: { settings: {}, rawApi: 'read-writes', roleRawApi: false }, steps: rawBoth },
   { name: 'raw answers', access: readWrites, steps: ['unavailable', 'dropped', 'redirect'].flatMap(p => [rawGet(`/synthetic/${p}`), rawWrite(`/synthetic/${p}`)]) },
   { name: 'raw answers that stop halfway', access: readWrites, steps: [rawGet('/synthetic/interrupted'), rawWrite('/synthetic/interrupted')] },
+  { name: 'raw paths', access: readWrites, steps: oddPaths.flatMap(path => [rawGet(path), rawWrite(path)]) },
+  { name: 'values sent under secret-looking names', access: { settings: listed, rawApi: 'read-writes' }, steps: [rawWrite('/synthetic/sent', 'POST', sentValues), rawWrite('/synthetic/sent', 'PATCH', sentValues), graphql('mutation Synthetic { repeated { ok } }', '--variables', JSON.stringify(sentValues)),
+    graphql('query Synthetic { repeated { ok } }', '--variables', JSON.stringify(sentValues)), ...createRuleFrom(ruleOf({ name: 'password=SENT-seven' })), rtrExecute('cat password=SENT-eight')] },
+  { name: 'raw read of installation tokens', access: readWrites, steps: [rawGet('/installation-tokens/entities/tokens/v1', '--query', 'ids=synthetic')] },
   { name: 'raw query values', access: readWrites, steps: ['name=synthetic', 'password=synthetic', 'x-api-key=synthetic', 'filter=password=synthetic'].map(q => rawGet('/synthetic/item', '--query', q)) },
   { name: 'raw write refused by Falcon', access: readWrites, steps: statuses.flatMap(s => shapes.map(b => rawWrite(`/refusals/${s}-${b}`))) },
   { name: 'raw read refused by Falcon', access: readWrites, steps: [...statuses, 500].flatMap(s => shapes.map(b => rawGet(`/refusals/${s}-${b}`))) },
   { name: 'graphql refused by Falcon', access: { settings: {} }, steps: statuses.flatMap(s => shapes.flatMap(b => ['mutation', 'query'].map(kind => graphql(`${kind} Synthetic { synthetic(name: "${s}-${b}") { ok } }`)))) },
   { name: 'graphql mutation with a vendor 503', access: { settings: {} }, steps: [graphql('mutation Synthetic { unavailable { ok } }')] },
-  { name: 'own credential echoed by Falcon', access: readWrites, steps: [rawGet('/synthetic/own-plain'), rawGet('/synthetic/own-encoded')] },
+  { name: 'own credential echoed by Falcon', access: readWrites, steps: [rawGet('/synthetic/own-plain'), rawWrite('/synthetic/own-plain')] },
+  { name: 'own credential echoed in base64 by Falcon', access: { settings: listed, credential: { rtr: { enabled: true } }, rawApi: 'read-writes' }, steps: [...echoSteps('echo-plain'), ...echoSteps('echo-encoded')] },
   ...statuses.map(s => ({ name: `sign-in refused with ${s}`, access: { settings: listed, credential: { clientId: `synthetic-refused-${s}`, rtr: { enabled: true } }, rawApi: 'read-writes' as const },
     steps: [{ args: ['detection', 'list'] }, { args: ['auth', 'status'] }, rawGet('/synthetic/item'), rawWrite('/synthetic/item'), mutation, ...deleteRule('synthetic-rule'), ...removeExclusion('192.0.2.10'), rtrExecute('ps')] })),
   { name: 'read-only delegated token', access: { settings: listed, credential: { rtr: { enabled: true } }, rawApi: 'read-writes', delegated: { scope: { tools: [{ tool: 'falcon-axi' }] }, readOnly: true } }, steps: [...rawBoth, ...deleteRule('synthetic-rule'), ...rtrRun('ps')] },
@@ -207,7 +259,7 @@ const cases: ParityCase[] = [
   { name: 'agent-visible write help', access: { settings: {} }, steps: [['identity', 'graphql'], ['identity', 'rule', 'create'], ['identity', 'rule', 'delete'], ['identity', 'traffic-exclusion', 'remove'], ['raw', 'write'], ['rtr', 'run']].map(args => ({ args: [...args, '--help'] })) },
 ]
 
-// Every allowed difference between 1.4.0 and 2.0.0 inside Artium. Anything else fails.
+// Every allowed difference between 1.4.0 and 2.0.1 inside Artium. Anything else fails.
 type Ran = Extract<Observation, { outcome: 'ran' }>
 type Change = (observed: Ran) => Ran
 const swap = (from: string, to: string): Change => o => { expect(o.stdout).toContain(from); return { ...o, stdout: o.stdout.replaceAll(from, to) } }
@@ -223,22 +275,23 @@ const explicitSettings: Change = o => ({ ...o, handed: o.handed.map(h => ({ ...h
 // An RTR preview also names what the command does and the Falcon permission it needs, and the journal names the effect.
 const rtrLabels: Change = o => ({ ...o, stdout: o.stdout.replace(/^( {2}enabled: (?:true|false)\n)(?= {2}allowed_commands)/m, '$1  effect: read\n  tier: read\n  required_scope: "Real time response:read"\n'),
   ...o.journal ? { journal: o.journal.map(j => j.replace(/("target":"<hex>","command":"(?:[^"\\]|\\.)*",)/g, '$1"effect":"read",')) } : {} })
-// A refused RTR command is refused as before. The words changed, and a command with shell syntax gets the refusal of its command (exit 1) in place of a syntax error (exit 2).
-const outsideList = `error: RTR command is outside the profile's rtr.commands restriction\ncode: READ_ONLY_VIOLATION\nhelp[1]: "Add the command to the selected profile's rtr.commands, or remove rtr.commands so Falcon decides from the API client's scopes"\n`
+// Two refusals of an RTR command changed their words. The code and the exit code stay.
 const notAccepted = `error: RTR command is outside the commands Falcon's command API accepts\ncode: READ_ONLY_VIOLATION\nhelp[1]: "Run \`artium-axi falcon-axi rtr run --help\` for the accepted commands and their subcommands"\n`
 const rtrRefusals = (recorded: Observation[], steps: Step[]) => recorded.map((o, i) => {
   if (o.outcome !== 'ran') return o
-  const command = (steps[i]!.args as string[])[4]!
-  if (o.stdout.startsWith('error: RTR command is outside the effective read-only command set')) return { ...o, stdout: command === 'help' ? notAccepted : outsideList }
-  if (o.stdout.startsWith('error: eventlog permits only view and list')) return { ...o, stdout: outsideList }
-  // The syntax error stays for a command the credential allows.
-  if (o.stdout.startsWith('error: RTR requires one command without shell syntax') && !/^ls\b/.test(command)) return { ...o, exitCode: 1, stdout: outsideList }
-  return o
+  if (o.stdout.startsWith('error: eventlog permits only view and list')) return { ...o, stdout: o.stdout.replace('eventlog permits only view and list', 'RTR command is outside the effective read-only command set') }
+  return o.stdout.startsWith('error: RTR command is outside the effective read-only command set') && (steps[i]!.args as string[])[4] === 'help' ? { ...o, stdout: notAccepted } : o
 })
+// New output: the user, file and description of a detection. The fake returns the command line as the description too.
+const shownDetection: Change = all(swap('  status: new\n', '  user_name: synthetic-user\n  user_id: S-1-5-21-synthetic\n  logon_domain: SYNTHETIC\n  status: new\n'), o => ({ ...o, stdout: o.stdout
+  .replace(/^ {2}cmdline: (.*)\n/m, (line, value: string) => `  filename: synthetic.exe\n  filepath: "\\\\Device\\\\synthetic.exe"\n  sha256: <hex>\n${line}  description: ${value}\n`).replace('to see the complete command line', 'to see the complete fields') }))
 // A traffic exclusion removal also says which addresses are gone, still pending and still listed.
 const removal = (removed: string[], pending: string[], still: string[]) => (['removed', 'pending', 'not_removed'] as const).map((name, i) => { const ips = [removed, pending, still][i]!; return ips.length ? `${name}[${ips.length}]: ${ips.join(',')}\n` : `${name}: []\n` }).join('')
 const removalResult = (...lists: Parameters<typeof removal>) => swap('\nbefore[1]', `\n${removal(...lists)}before[1]`)
 const removalAnswer = (stdout: string) => stdout.slice(stdout.indexOf('run: <hex>\n'))
+const listedBefore = (ip: string) => `before[1]{ip,status,protocol,port}:\n  ${ip},ACTIVE,null,null\n`
+const checkedRemoval = (ip: string, answered: string): Change => o => ({ ...o, exitCode: 0, requests: [...o.requests, o.requests[1]!],
+  stdout: `${o.stdout.slice(0, o.stdout.indexOf('error: '))}run: <hex>\nstatus: 200\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList${answered}\n${removal([ip], [], [])}${listedBefore(ip)}after: []\n` })
 // A sign-in refused before a write reached Falcon now says so.
 const notSent = (message: string) => swap(`error: ${message}\n`, `error: ${message}. The write was not sent\n`)
 const refusedCommand = (tail: string) => all(swap('error: this API client is not permitted to read RTR lifecycle', 'error: Falcon refused this RTR command for this API client'),
@@ -253,27 +306,25 @@ Write commands change the host or its files, and the preview labels them effect:
   admin (Real time response (admin):write): cswindiag, falconscript, put, put-and-run, run
 Write commands were not run on a host by falcon-axi.
 Falcon decides from the API client's scopes and RTR role, and its refusal is passed on as SCOPE_DENIED.
-With no rtr setting every command above is allowed. rtr.enabled true without rtr.commands allows only the read commands. A list narrows it.
+Outside a hosted run, no rtr setting allows every command above. rtr.enabled true without rtr.commands allows only the read commands. A list narrows it.
 help, clear and history exist only in the interactive console.
 Read commands refuse shell syntax. Write commands pass it to Falcon as data, for example runscript -Raw.
 get uploads the file to the Falcon cloud. falcon-axi does not download it.
 `
 const rtrSummary = swap('preview or execute one read-only RTR command on one host', 'preview or execute one RTR command on one host')
 
+const hiddenEchoes = { 'echo-plain': 'echo-encoded', '[basic]': 'Basic [redacted]6[redacted]=', '[exact]': '[redacted]=', '[sent]': '[redacted]==' }
+
 const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
   // The scope list names the two scopes only the RTR write commands need. Artium still refuses those commands.
   'reads with writes off': at({ 2: all(swap('scopes[49]', 'scopes[51]'), swap('  "Sensor Usage:read"', '  "Real time response:write",write,rtr run,selected --command\n  "Real time response (admin):write",write,rtr run,selected --command\n  "Sensor Usage:read"')) }),
-  // New output: the user, file and description of a detection.
-  'detection show': at({ 0: all(swap('  status: new\n', '  user_name: synthetic-user\n  user_id: S-1-5-21-synthetic\n  logon_domain: SYNTHETIC\n  status: new\n'),
-    swap('  cmdline: ', '  filename: synthetic.exe\n  filepath: "\\\\Device\\\\synthetic.exe"\n  sha256: <hex>\n  cmdline: '),
-    swap('vendor-line\n', 'vendor-line\n  description: synthetic.exe --password=CANARY-vendor-line\n')) }),
+  'detection show': at({ 0: shownDetection, 1: shownDetection, 2: shownDetection }),
   // Falcon's standard answer is read now. 1.4.0 called it malformed.
   'process show with the standard envelope': at({ 0: o => ({ ...o, exitCode: 0, stdout: `process:\n  command_line: synthetic.exe --token=CANARY-vendor-line\n  device_id: <hex>\n  file_name: synthetic.exe\n  process_id: "pid:<hex>:43"\n  process_id_local: "42"\n  start_timestamp: unknown\n  start_timestamp_raw: unknown\n  stop_timestamp: unknown\n  stop_timestamp_raw: unknown\n` }) }),
   // New refusal before sending: a wildcard in an application's name, vendor or version.
   'application wildcard filters': each(wildcardRefusal),
   'dedicated writes listed': at({ 5: removalResult(['192.0.2.10'], [], []) }),
   'dedicated writes on a credential with rtr only': at({ 5: removalResult(['192.0.2.10'], [], []) }),
-  'dedicated writes for a role without writes': at({ 5: removalResult(['192.0.2.10'], [], []) }),
   'traffic exclusion outcomes': at({ 1: removalResult([], ['192.0.2.11'], []) }),
   // New failure: an address still on the list after the removal. 1.4.0 reported success and left the caller to read `after`.
   'traffic exclusion still active': at({ 1: o => {
@@ -281,13 +332,26 @@ const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
     return { ...o, exitCode: 1, stdout: `${o.stdout.slice(0, -answered.length)}error: Falcon did not confirm the traffic inspection exclusion removal\ncode: UPSTREAM_ERROR\n${removal([], [], ['192.0.2.12'])}${lists.trimEnd()}\nupstream_status: 200\nupstream_body:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nhelp[3]: "Still on the exclusion list after the removal: 192.0.2.12","Reconcile the exclusion list before retrying","Re-read the list with \`artium-axi falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'\`"\n` }
   } }),
   // An acknowledgement in list form is accepted now, so the removal is checked with the same read as any other.
-  'traffic exclusion answered with a list': at({ 1: o => ({ ...o, exitCode: 0, requests: [...o.requests, o.requests[1]!],
-    stdout: `${o.stdout.slice(0, o.stdout.indexOf('error: '))}run: <hex>\nstatus: 200\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList[1]{__typename}:\n      SyntheticPayload\n${removal(['192.0.2.13'], [], [])}before[1]{ip,status,protocol,port}:\n  192.0.2.13,ACTIVE,null,null\nafter: []\n` }) }),
+  'traffic exclusion answered with a list': at({ 1: checkedRemoval('192.0.2.13', '[1]{__typename}:\n      SyntheticPayload') }),
+  // An empty list confirms nothing, so only that read can. Without it the command fails as before and says why.
+  'traffic exclusion answered with an empty list': at({ 1: checkedRemoval('192.0.2.15', ': []'), 3: all(swap('upstream_status: 200\n', `${listedBefore('192.0.2.16')}upstream_status: 200\n`), o => ({ ...o, requests: [...o.requests, o.requests[1]!],
+    stdout: o.stdout.replace('help[2]: ', 'help[3]: "The removal was answered with an empty list, and the exclusion list could not be re-read: Falcon is temporarily unavailable",') })) }),
+  // A failed removal has other words and also prints the list as it was before.
+  'traffic exclusion failed by Falcon': at({ 1: all(swap('error: Falcon did not confirm the traffic inspection exclusion removal', 'error: Falcon rejected or returned an invalid traffic inspection exclusion removal response'), swap('upstream_status: 200\n', `${listedBefore('192.0.2.17')}upstream_status: 200\n`)) }),
+  'Restrict commands off': at({ 5: removalResult(['192.0.2.10'], [], []) }),
+  'Restrict commands off with narrower saved settings': at({ 5: removalResult(['192.0.2.10'], [], []) }),
+  'missing targets': at({ 3: swap('\nbefore: []', `\n${removal(['203.0.113.9'], [], [])}before: []`) }),
   // Falcon's refusal of one RTR command names the command's permission and no longer blames a missing subscription.
   'rtr command failures': at({ 0: refusedCommand('') }),
   'rtr command refused for a member': at({ 0: refusedCommand(',"Supply the same tenant selection used for this invocation when following these suggestions"') }),
-  // The tool hides its own secret in base64 too, so Artium's output scan has nothing left to refuse and the rest of the answer is shown.
-  'own credential echoed by Falcon': ([plain, encoded]) => [plain!, { ...plain as Ran, requests: encoded!.requests, stdout: (plain as Ran).stdout.replace(/ {2}resources[^]*/, '  resources[1]{basic,exact}:\n    "Basic [redacted]6[redacted]=","[redacted]="\n') }],
+  // The tool hides its own secret and token in base64 too, so Artium's output scan has nothing left to refuse. The call then ends as it does for the same answer without them,
+  // for the caller and in the audit record, where 1.4.0 ended with SECRET_IN_OUTPUT, or with UNKNOWN_OUTCOME for a sent write.
+  'own credential echoed in base64 by Falcon': recorded => {
+    const half = recorded.length / 2, plainHalf = recorded.slice(0, half).map((o, i) => i === echoSteps('').findIndex(s => (s.args as string[])[1] === 'show') ? shownDetection(o as Ran) : o), encoded = recorded.slice(half)
+    expect(encoded.flatMap(o => o.outcome === 'refused' ? [o.code] : []).sort()).toEqual([...Array<string>(4).fill('SECRET_IN_OUTPUT'), ...Array<string>(9).fill('UNKNOWN_OUTCOME')])
+    return [...plainHalf, ...encoded.map((o, i) => { const plain = plainHalf[i] as Ran, hide = (text: string) => Object.entries(hiddenEchoes).reduce((t, [from, to]) => t.replaceAll(from, to), text)
+      return o.outcome === 'ran' ? o : { ...plain, requests: o.requests, stdout: hide(plain.stdout), ...plain.journal ? { journal: plain.journal.map(hide) } : {} } })]
+  },
   'sign-in refused with 401': at({ 6: notSent('the Falcon credential was rejected'), 8: notSent('the Falcon credential was rejected') }),
   'sign-in refused with 403': at({ 6: notSent('the Falcon credential was refused'), 8: notSent('the Falcon credential was refused') }),
   // The help now also covers use without Artium and the RTR write commands. Artium still refuses those commands, whatever the help lists.
@@ -296,11 +360,11 @@ const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
     1: writeHelp('identity-rule-create'), 2: writeHelp('identity-rule-delete'), 3: writeHelp('identity-traffic-exclusion-remove'),
     4: swap('No profile opt-in, preview, confirmation or journal is needed; FALCON_AXI_READ_ONLY=1 refuses the request before it is sent.',
       'No preview, confirmation or journal is needed.\nwrites.allowWrites false, a writes.operations list without "raw-write", or FALCON_AXI_READ_ONLY=1 refuses the request before it is sent.\nWith FALCON_AXI_HOSTED=1 only FALCON_AXI_READ_ONLY=1 refuses it.'),
-    5: all(swap('Execution requires profile rtr.enabled=true and exact host:command confirmation.', 'Execution needs exact host:command confirmation and is refused when the profile sets rtr.enabled false.\nWith FALCON_AXI_HOSTED=1 it needs a file profile with rtr.enabled true.'),
+    5: all(swap('Execution requires profile rtr.enabled=true and exact host:command confirmation.', 'Execution needs exact host:command confirmation and is refused when the profile sets rtr.enabled false.\nWith FALCON_AXI_HOSTED=1 it needs a file profile with rtr.enabled true, and only the read commands are accepted, even to preview.'),
       swap('eventlog permits only view and list; help, clear and history exist only in the interactive console.\nNo shell syntax; eventlog backup/export, scripts, and file transfers are excluded.\n', rtrWriteHelp),
       o => ({ ...o, stdout: `${o.stdout.trimEnd()}\n  artium-axi falcon-axi rtr run <hex> --command 'kill 4242'\n` })),
   }),
-  'agent-visible help': at({ 0: all(swap('falcon-axi 1.4.0 - ', 'falcon-axi 2.0.0 - '), rtrSummary), 1: rtrSummary }),
+  'agent-visible help': at({ 0: all(swap('falcon-axi 1.4.0 - ', 'falcon-axi 2.0.1 - '), rtrSummary), 1: rtrSummary }),
 }
 const expected = (c: ParityCase, recorded: Observation[]) => each(all(explicitSettings, rtrLabels))(rtrRefusals((changes[c.name] ?? (r => r))(recorded), c.steps))
 
@@ -325,7 +389,7 @@ const textSurfaces: ParityCase[] = Object.entries({
 
 let harnesses: Awaited<ReturnType<typeof parityHarness>>[] = []
 beforeAll(async () => {
-  harnesses = await Promise.all(Array.from({ length: 6 }, () => parityHarness({ tool: 'falcon-axi', adapter: createFalconAdapter, bin: '.typescript-build/src/bin.js', transport: 'test/fake-service/falcon-transport.mjs', vendor: vendorFake(), credential, journal: true,
+  harnesses = await Promise.all(Array.from({ length: 6 }, () => parityHarness({ tool: 'falcon-axi', adapter: createFalconAdapter, bin: '.typescript-build/src/bin.js', transport: 'test/fake-service/falcon-transport.mjs', vendor: vendorFake(), credential, journal: true, audited: true,
     // Artium takes its own RTR device lock with this module of the package. test/falcon-rtr-custody.test.ts covers the real one.
     beside: { 'rtr-filesystem.js': 'export const openRetainedFile = () => ({ append() {}, close() {} })\n' } })))
 }, 30_000)
@@ -352,7 +416,7 @@ test('re-pinned falcon-axi gives every case the access, requests and visible fie
 test('re-pinned falcon-axi hides every returned value the recorded earlier version hid', async () => {
   const fields = await observe([...surfaces, ...textSurfaces]), pick = (list: ParityCase[]) => Object.fromEntries(list.map(c => [c.name, fields[c.name]!]))
   const counts = { ...hiddenFieldCounts(pick(surfaces), chunks), ...hiddenFieldCounts(pick(textSurfaces), textChunks) }, runs = hiddenFieldRuns(fields)
-  const silent = [...silentSurfaces(pick(surfaces), chunks), ...silentSurfaces(pick(textSurfaces), textChunks)], earlier = earlierRecording('falcon-axi')
+  const silent = [...missingControls(pick(surfaces), (_, i) => chunks[i]!.control), ...missingControls(pick(textSurfaces), (_, i) => textChunks[i]!.control)], earlier = earlierRecording('falcon-axi')
   if (!earlier) {
     // 1.4 prints no description.
     expect(silent).toEqual(textChunks.map((_, i) => `detection description ${i}`))
@@ -382,4 +446,12 @@ test('re-pinned falcon-axi keeps the credential form and saved-value checks of t
     expect(before.credentialSchema.safeParse(value).success, JSON.stringify(value)).toBe(valid)
     expect(falconProfile.credentialSchema.safeParse(value).success, JSON.stringify(value)).toBe(valid)
   }
+})
+
+test('re-pinned falcon-axi serves agents the skill text of the recorded earlier version', () => {
+  const earlier = earlierRecording('falcon-axi'), root = process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), 'tools/node_modules/@knowttl/falcon-axi')
+  const version = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }).version, recorded = join(process.cwd(), 'test/pin-parity/falcon-axi.skill.md')
+  const served = loadToolSkill('falcon-axi', join(root, 'skills/falcon-axi/SKILL.md')).replaceAll(`/blob/v${version}/`, '/blob/v<version>/')
+  if (!earlier) { writeFileSync(recorded, served); return }
+  expect(served).toBe(readFileSync(recorded, 'utf8'))
 })

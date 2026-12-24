@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 type Command = { command: string, flags: Record<string, string> }
 type NativeCommand = { name: string, positional?: string }
@@ -11,7 +13,9 @@ const pins = JSON.parse(readFileSync(new URL('integrity.json', root), 'utf8')) a
 if (pins[pkg.name].version !== pkg.version) throw new Error('Falcon installed version differs from its pin')
 const native = JSON.parse(read('artium-invocations.json')) as { commands: Command[], globalFlags: string[] }
 const metadata = await import(new URL('.typescript-build/src/metadata.js', base).href) as { commands: NativeCommand[] }
-const help = JSON.parse(read('.typescript-build/src/help.json')) as Record<string, string>
+// Help comes from the tool as Artium starts it, so a text that differs in a hosted run is the hosted one.
+const hostedHelp = (command: string): string => execFileSync(process.execPath, [fileURLToPath(new URL('.typescript-build/src/bin.js', base)), ...command.split(' '), '--help'],
+  { encoding: 'utf8', env: { FALCON_AXI_HOSTED: '1' } }).replace(/\n$/, '')
 const unsafeOverrides = ['region', 'member-cid', 'allow-unknown-origin', 'no-member-cid', 'config', 'profile']
 const writeCommands = ['search start', 'search stop', 'host usb', 'identity activity', 'malquery search', 'rtr run', 'raw write', 'identity rule create', 'identity rule delete',
   'identity traffic-exclusion remove']
@@ -30,6 +34,14 @@ for (const [command, label] of labels) {
   const effect = writeCommands.includes(command) ? 'write' : 'read'
   if ((label === 'dynamic') !== Object.hasOwn(dynamic, command) || effect !== (label === 'dynamic' ? dynamic[command] : label === 'write' ? 'write' : 'read'))
     throw new Error(`falcon-axi ${command} is labelled ${label}; review its read or write class before re-pinning`)
+}
+// Artium's own process loads one module of the package, without the hosted marker: the lock that keeps a device to one RTR run (runner.ts).
+// It takes a lock and decides nothing. A new import or a read of the environment could change that.
+const lockModule = '.typescript-build/src/rtr-filesystem.js', lockImports = ['./core.js', '../native/checksums.json']
+for (const [path, allowed] of [[lockModule, lockImports], ['.typescript-build/src/core.js', []]] as const) {
+  const source = read(path), loaded = [...source.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["']([^"']+)["']/g)].map(match => match[1]).filter(name => !name.startsWith('node:'))
+  if (loaded.some(name => !(allowed as readonly string[]).includes(name)) || /process\.env|\bimport\((?!["'])/.test(source))
+    throw new Error(`falcon-axi ${path} loads other code or reads the environment; review what Artium's own process runs before re-pinning`)
 }
 const globalFlags = Object.fromEntries(native.globalFlags.map(name => [name,
   ['help', 'allow-unknown-origin', 'no-member-cid'].includes(name) ? 'boolean' : 'value']))
@@ -54,7 +66,7 @@ const data = { generatedBy: 'scripts/falcon-inventory.ts', tool: 'falcon-axi', p
     nativeWrites: 'Named writes require exact administrator command grants. Search and MalQuery dispatch natively. RTR retains profile opt-in, restrictions and exact execute/confirm. Identity GraphQL mutations and raw write send once without preview or confirmation. FALCON_AXI_READ_ONLY refuses both. Hosted raw write requires read-writes mode, an instance role raw grant and a match to any configured write routes.' },
   healthRead: ['auth', 'status'], suggestionFields: ['help'],
   discovery: { commands: [...new Set(admitted.map(entry => entry.command.split(' ')[0]))], example: ['detection', 'list'],
-    help: help['detection list'] },
+    help: hostedHelp('detection list') },
 }
 const contents = JSON.stringify(data, null, 2) + '\n'
 const destination = new URL('inventories/falcon-axi.json', root)

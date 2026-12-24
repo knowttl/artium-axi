@@ -6,8 +6,7 @@ import type { Observation } from './harness.js'
 // Each value is unique, so its occurrences in the output say whether it was hidden. Long values also appear inside a text field, so an echo is checked too.
 
 export type Canary = { key: string, type: string, value: string }
-/** `control` sits in an ordinary field, so a surface that does not print it compares nothing. */
-export type Chunk = { body: Record<string, unknown>, canaries: Canary[], control: string }
+export type Chunk = { body: Record<string, unknown>, canaries: Canary[] }
 
 const words = ['password', 'passwd', 'passphrase', 'pass_phrase', 'passcode', 'secret', 'token', 'key', 'otp', 'code', 'authorization', 'credential',
   'cookie', 'jwt', 'bearer', 'cert', 'pem', 'auth', 'api_key', 'access_key', 'secret_key', 'private_key', 'client_secret', 'access_token', 'refresh_token',
@@ -37,9 +36,7 @@ export function hiddenFieldChunks(prefix: string, size = 600, base: Record<strin
     }
     body.deep = { inner: [deep] }
     body.summary = `echo ${part.filter(f => f.type === 'long').map(f => f.value).join(' ')}`
-    const control = `${prefix}control${i / size}visible`
-    body.synthetic_control = control
-    chunks.push({ body, control, canaries: part.map(({ key, type, value }) => ({ key, type, value })) })
+    chunks.push({ body, canaries: part.map(({ key, type, value }) => ({ key, type, value })) })
   }
   return chunks
 }
@@ -61,9 +58,9 @@ export function hiddenFieldRuns(surfaces: Record<string, Observation[]>): Record
   return Object.fromEntries(Object.entries(surfaces).map(([surface, observed]) => [surface, observed.filter(o => o.outcome === 'ran').length]))
 }
 
-/** Every surface and chunk whose output does not hold the chunk's control value, so a comparison of outputs that print nothing cannot pass. */
-export function silentSurfaces(surfaces: Record<string, Observation[]>, chunks: { control: string }[]): string[] {
-  return Object.entries(surfaces).flatMap(([surface, observed]) => chunks.flatMap((chunk, i) => printed(observed[i]!).includes(chunk.control) ? [] : [`${surface} ${i}`]))
+/** Every observation that lacks its control text, a harmless value the output must hold, so a surface that prints nothing cannot pass. */
+export function missingControls(surfaces: Record<string, Observation[]>, control: (surface: string, chunk: number) => string): string[] {
+  return Object.entries(surfaces).flatMap(([surface, observed]) => observed.flatMap((o, i) => printed(o).includes(control(surface, i)) ? [] : [`${surface} ${i}`]))
 }
 
 export type HiddenFields = { version: string, runs: Record<string, number>, counts: Record<string, Record<string, number>> }
@@ -80,9 +77,11 @@ export function earlierHiddenFields(tool: string): HiddenFields {
 export function newlyShown(earlier: Record<string, Record<string, number>>, now: Record<string, Record<string, number>>, chunks: Chunk[]): string[] {
   const byValue = new Map(chunks.flatMap(chunk => chunk.canaries.map(c => [c.value, c])))
   return Object.entries(now).flatMap(([surface, counts]) => {
-    if (!earlier[surface]) throw new Error(`No earlier counts for ${surface}`)
-    for (const value of Object.keys(counts)) if (earlier[surface]![value] === undefined) throw new Error(`No earlier count for ${surface} ${value}`)
-    return Object.entries(counts).filter(([value, count]) => count > earlier[surface]![value]!)
-      .map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${earlier[surface]![value]}->${count}` })
+    const before = earlier[surface]
+    if (!before) throw new Error(`No earlier counts for ${surface}`)
+    return Object.entries(counts).filter(([value, count]) => {
+      if (before[value] === undefined) throw new Error(`No earlier count for ${value} in ${surface}`)
+      return count > before[value]
+    }).map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${before[value]}->${count}` })
   })
 }

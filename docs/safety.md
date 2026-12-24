@@ -338,6 +338,7 @@ Execution reads the exclusion list, submits one removal mutation, then reads the
 The result reports entries for the requested addresses, with only the `before` snapshot if the second read fails.
 `PENDING_REMOVE` means Falcon accepted the removal and still needs to apply it.
 The output lists the removed and pending addresses, and the command fails with `UPSTREAM_ERROR` when an address is still active on the list after the removal.
+It also fails with `UPSTREAM_ERROR` when Falcon answers the removal with an empty list and the second read fails.
 See the [recovery runbook](runbook.md#falcon-exclusion-removal-recovery) for uncertain outcomes.
 Legacy `allowWrites: true` grants retain only their RTR meaning and never enable other commands.
 Search and MalQuery use native immediate submission without an invented preview or confirmation gate; preserve returned job/request IDs and do not automatically retry uncertain submissions.
