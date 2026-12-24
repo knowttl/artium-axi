@@ -35,7 +35,7 @@ import { parseRawApiRoutes, rawApiModes, toolReadOnly } from '../policy/policy.j
 import { validateRawApiRoutes } from '../policy/raw-api.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
 import { toolUnrestricted } from '../policy/tool-settings.js'
-import { appliedPermissions } from './restrict-commands.js'
+import { appliedPermissions, readPermission, restrictMatters } from './restrict-commands.js'
 import type { Adapter } from '../adapters/types.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
@@ -94,7 +94,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const configured = tool === 'ssh-axi' ? (hasSsh ?? hasSshConfiguration(db)) : configuredCreds.length > 0, adapter = adapterMap.get(tool)
     const status = !row.enabled || !adapter ? 'disabled' : !configured ? 'unconfigured' : health.checking(tool) ? 'checking' : 'unknown'
     const h = { checkedAt: null, credentialRevision: null, errorCode: null, ...cached, ...(status === 'disabled' || status === 'unconfigured' || !cached ? { status } : {}) }
-    const nativeSettings = JSON.parse(row.nativeSettings), writeAccess = writePolicies[tool].read(nativeSettings), commandsUnrestricted = toolUnrestricted(db, tool), readOnly = toolReadOnly(adapter, writeAccess.enabled || commandsUnrestricted && writeAccess.capable)
+    const nativeSettings = JSON.parse(row.nativeSettings), writeAccess = writePolicies[tool].read(nativeSettings), commandsUnrestricted = toolUnrestricted(db, tool) && restrictMatters(tool), readOnly = toolReadOnly(adapter, writeAccess.enabled || commandsUnrestricted)
     const diagnostic = cached && sel?.id ? health.diagnostic(tool, h.credentialRevision, h.checkedAt, sel.id) : undefined, { rawApiMode, rawApiRoutes, restrictCommands, ...fields } = row
     return { configured, configuredCreds, tool: adminToolSchema.parse({ ...fields, version: toolManifests[tool].version, enabled: Boolean(row.enabled), nativeSettings, readOnly, restrictCommands: restrictCommands !== 0, commandsUnrestricted, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false, openWrites: Boolean(adapter?.rawApi?.writes && adapter.openPassthroughs?.length), routes: parseRawApiRoutes(rawApiRoutes) }, health: { ...h, readOnly, ...(diagnostic ? { diagnostic } : {}) } }) }
   }
@@ -211,9 +211,10 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   onAccess(adminToolRoutes.restrictCommands, 'restrict-commands', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.restrictCommands.input, req.body), current = readTool(tool)
     if (settingsKeptTools[tool]) throw new ArtiumError('INVALID_INPUT', `${tool} keeps its safety limits whatever "Restrict commands" says.`, settingsKeptTools[tool])
+    if (!restrictMatters(tool)) throw new ArtiumError('INVALID_INPUT', `"Restrict commands" changes nothing for ${tool}.`, 'Its safety limits apply whatever the switch says.')
     const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.restrictCommands === input.restrict) return save.change({ ...toolReach(tool), permissions: appliedPermissions }, [], saved)
-    return save.adminChange({ ...toolReach(tool), permissions: appliedPermissions }, `set-tool-restrict-commands-${input.restrict ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET restrict_commands = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.restrict), now, actor, tool); return readTool(tool) }, { tool })
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.restrictCommands === input.restrict) return save.change({ ...toolReach(tool), permissions: appliedPermissions, readPermission }, [], saved)
+    return save.adminChange({ ...toolReach(tool), permissions: appliedPermissions, readPermission }, `set-tool-restrict-commands-${input.restrict ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET restrict_commands = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.restrict), now, actor, tool); return readTool(tool) }, { tool })
   })
   onAccess(adminToolRoutes.saveOrigin, 'instance-save', async (req, _reply, save) => {
     const actor = authorize(req), input = parse(adminToolRoutes.saveOrigin.input, req.body); if (!isCanonicalHttpsOrigin(input.origin)) throw new ArtiumError('INVALID_INPUT', 'origin must be an HTTPS origin without a path, query, fragment or embedded credentials.')

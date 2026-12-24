@@ -7,9 +7,11 @@ import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
+import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { authorizeDelegatedCall } from '../../src/server/auth/delegations.js'
+import { checkAccess } from '../../src/server/admin/access-check.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { effectiveAccess, shodanBinding, shodanScanBinding, sshBinding } from '../../src/server/policy/policy.js'
 import { callToolSettings } from '../../src/server/policy/tool-settings.js'
@@ -175,5 +177,41 @@ describe('hashes of a restricted tool use the stored text, as before', () => {
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'awx-axi'").run(unusual)
     expect(await del('--dry-run')).toBe('allowed')
     expect(await del('--confirm')).toBe('allowed')
+  })
+})
+
+describe('Vectra', () => {
+  const credential = { kind: 'qux', apiVersion: '2.5', origin: 'https://vectra.example.test', auth: 'token', token: 'CANARY-vectra-token' }
+  const adapter = () => createVectraAdapter(source, join(directory, 'writes.log'))
+  const role = (level: InstanceLevel, rawApi: boolean) => replaceRoleAccess(db, 'call-role', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi, instances: { [instanceId('vectra-axi')]: level } } }, sshHosts: {} }, null, 1000)
+  const post = (path: string) => ['api', 'post', path, '--body', '{}']
+  const check = async (args: string[]) => (await checkAccess({ db, adapters: [adapter()], resolver, environment: {} }, { userId: user, tool: 'vectra-axi', target: instanceId('vectra-axi'), call: { args } })).result
+  beforeEach(() => {
+    configure('vectra-axi', credential, {})
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = 'vectra-axi'").run(JSON.stringify({ get: [], write: ['POST api/v2.5/detections'] }))
+    role('write', true)
+  })
+
+  test('a relative Raw API write reads its path prefix with the settings of the call', async () => {
+    expect(await realCall(adapter(), post('detections'))).toBe('allowed')
+    restrict('vectra-axi', true)
+    expect(await realCall(adapter(), post('detections'))).toBe('allowed')
+  })
+
+  test('the admin access check answers a relative and an absolute path, and the role, the Raw API checkbox and the routes still decide', async () => {
+    expect((await check(post('detections'))).answer).toBe('depends-on-the-request')
+    expect(await realCall(adapter(), post('/api/v2.5/detections'))).toBe('allowed')
+    expect((await check(post('/api/v2.5/detections'))).answer).toBe('depends-on-the-request')
+    const unlisted = await realCall(adapter(), post('accounts'))
+    expect(unlisted).toMatch(/^denied:/)
+    expect(await check(post('accounts'))).toMatchObject({ answer: 'denied', reason: { code: unlisted.slice('denied:'.length) } })
+    role('read', true)
+    const readOnly = await realCall(adapter(), post('detections'))
+    expect(readOnly).toMatch(/^denied:/)
+    expect(await check(post('detections'))).toMatchObject({ answer: 'denied', reason: { code: readOnly.slice('denied:'.length) } })
+    role('write', false)
+    const noRawApi = await realCall(adapter(), post('detections'))
+    expect(noRawApi).toMatch(/^denied:/)
+    expect(await check(post('detections'))).toMatchObject({ answer: 'denied', reason: { code: noRawApi.slice('denied:'.length) } })
   })
 })

@@ -62,7 +62,7 @@ export const describeWrites = (readOnly: boolean, capable: boolean, ops: number 
   readOnly ? { word: capable ? 'Read-only' : 'Always read-only', tone: 'neutral' } : { word: ops === null ? 'Writes on' : `${ops} operation${ops === 1 ? '' : 's'} on`, tone: 'warn' }
 /**
  * A tool's write state in words. SSH runs commands on every host that is not locked, whatever Allow writes says, so it is never called read only (proposal section 6.2).
- * With "Restrict commands" off and in effect, the vendor's permissions decide, so the stored write switch is not named.
+ * With "Restrict commands" off, in effect and changing something for the tool, the vendor's permissions decide, so the stored write switch is not named.
  */
 export const describeToolWrites = (tool: string, readOnly: boolean, capable: boolean, ops: number | null, unrestricted: boolean): { word: string, tone: 'neutral' | 'warn' } =>
-  tool === 'ssh-axi' ? { word: 'Changes allowed', tone: 'neutral' } : unrestricted && capable ? { word: 'Restrict commands off', tone: 'warn' } : describeWrites(readOnly, capable, ops)
+  tool === 'ssh-axi' ? { word: 'Changes allowed', tone: 'neutral' } : unrestricted ? { word: 'Restrict commands off', tone: 'warn' } : describeWrites(readOnly, capable, ops)
