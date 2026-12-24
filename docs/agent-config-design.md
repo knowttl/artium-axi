@@ -294,7 +294,7 @@ Every configuration, administration, and account operation in `artium-axi` was a
    - Users accept `username` or UUID; roles accept `name` or UUID; SSO providers accept `name` or UUID; instances accept `name`.
    - The CLI fetches current `revision` (and `id` for instances; `ssh_hosts.revision` for SSH bindings/grants) automatically and sends `expectedRevision` / `expectedId`. On `REVISION_CONFLICT` (409), it fails cleanly without blind retry.
 9. **Safe list mutations (`--add`, `--remove`, `--set`)**:
-   - `tools write-access --operations` supports repeatable `--add` / `--remove` as well as mutually exclusive `--set`.
+   - `tools write-access` supports repeatable `--add` / `--remove` as well as mutually exclusive `--set`.
 10. **Tier-3 destructive confirmation & protected outputs**:
     - Destructive commands (`users archive`, `roles delete`, `sso rules delete`, `instances delete`, `ssh hosts delete`, `ssh credentials delete`, `tokens revoke-all`) require `--confirm <exact-target-name>` (sending `x-artium-confirm-name`).
     - `sso invitations create|resend` validate pre-flight (before HTTP) that stdout is a TTY or one of `--claim-url-file <0600-path>`, `--claim-url-fd <fd>` (`fd >= 3`), or explicit `--print-claim-url` is provided, preventing orphaned one-time invitation tokens.
