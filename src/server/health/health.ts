@@ -18,7 +18,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { diagnosticError, safeDiagnostic, toolFailure } from './diagnostic.js'
 import { preflight } from './preflight.js'
-import { toolSettings } from '../policy/tool-settings.js'
+import { toolSettings, withStoredSettings } from '../policy/tool-settings.js'
 export { azureAdvice, certificateErrorCodePattern, diagnosticError, retestCodes, retestFields, safeDiagnostic, toolFailure, toolFailureCode } from './diagnostic.js'
 export { inspectEndpoint, preflight, preflightEndpoint } from './preflight.js'
 
@@ -95,7 +95,11 @@ export class ToolHealth {
       throw e
     }
   }
-  async check(tool: ToolName, actor: string, requestId: string, clientAddress: string | null, authorize?: () => void, credentialId?: string, retest = false) {
+  /** A health check or connection test is Artium's own read, not a person's call, so it runs with the tool's stored settings. */
+  check(tool: ToolName, actor: string, requestId: string, clientAddress: string | null, authorize?: () => void, credentialId?: string, retest = false) {
+    return withStoredSettings(this.db, tool, () => this.checkWithSettings(tool, actor, requestId, clientAddress, authorize, credentialId, retest))
+  }
+  private async checkWithSettings(tool: ToolName, actor: string, requestId: string, clientAddress: string | null, authorize?: () => void, credentialId?: string, retest = false) {
     const { db, audit, runner, store } = this, background = actor === healthDefaults.actor, adapter = this.adapterMap.get(tool)
     let reference: CredentialReference | undefined; const target = this.resolve(tool, credentialId)
     const context = { userId: background ? null : actor, tool, requestId, clientAddress, credentialId: target?.id ?? null, instance: target && store?.listInstances(tool).find(i => i.id === target.id)?.name || null }

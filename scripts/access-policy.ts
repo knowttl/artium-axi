@@ -74,6 +74,7 @@ const storedSettingsReaders: Record<string, string> = {
   'server/policy/tool-settings.ts': 'Defines storedToolSettings',
   'server/access-migration/rebuild.ts': 'The old records the shadow rebuild starts from',
   'server/access-migration/report.ts': 'The migration report compares the old model on its stored settings',
+  'server/admin/access-changes.ts': 'A held step compares the stored settings too, which protected commands keep',
 }
 const settingsColumn = /\b(?:native_settings|raw_api_mode|raw_api_routes|restrict_commands)\b/i
 

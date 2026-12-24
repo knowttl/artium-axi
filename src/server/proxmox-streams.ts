@@ -78,7 +78,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
     if (owner.delegation) authorizeDelegatedOperation(db, owner.userId, owner.delegation, adapter, op, cred.id)
     const instance = (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(cred.id) as { name: string } | undefined)?.name
     admitted.set(req, { credentialId: cred.id, instance })
-    const selection = adapter.inspectStream(input.args, cred, { stdin: input.stdin })
+    const selection = withCallSettings('proxmox-axi', requestToolSettings(db, adapter, input.args, { stdin: input.stdin }), () => adapter.inspectStream(input.args, cred, { stdin: input.stdin }))
     checkInstanceChange(db, owner.userId, 'proxmox-axi', cred.id, readOnly, () => selection.write && !selection.preview)
     if (selection.upload !== !!input.source || (input.source && input.source.bytes > limits.uploadBytes)) throw new ArtiumError('INVALID_INPUT')
     await initialized

@@ -54,7 +54,7 @@ export function registerTransfers(app: PluginApp, db: Database.Database, audit: 
     const tool = transferTool(e.reservation.scope.selection.operation), adapter = adapters.find(a => a.name === tool); if (!adapter?.prepareArtifact) throw new ArtiumError('FLAG_BLOCKED')
     const inst = stmt(db, 'SELECT name FROM credentials WHERE tool = ? AND id = ?').get(tool, e.credential.id) as { name: string } | undefined; if (!inst) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
     const ref = await resolver.resolve(e.reservation.scope.userId, tool, inst.name); if (ref.id !== e.reservation.scope.credentialId || ref.revision !== e.reservation.scope.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
-    return async (args: string[]) => { const p = await withCallSettings(tool, toolSettings(db, tool), () => adapter.prepareArtifact!(args, ref, e.reservation.scope)); return { ...p, limits: { ...p.limits, credentialTrust: readCredentialTrust(db, ref) } } }
+    return async (args: string[]) => { const p = await withCallSettings(tool, toolSettings(db, tool, [e.reservation.scope.selection.operation]), () => adapter.prepareArtifact!(args, ref, e.reservation.scope)); return { ...p, limits: { ...p.limits, credentialTrust: readCredentialTrust(db, ref) } } }
   }
   const ctx = (req: FastifyRequest, signal: AbortSignal) => ({ requestId: req.id, clientAddress: req.ip, signal })
   const transferTools = ['hybrid-axi', 'checkpoint-axi', 'mg-axi', 'beyondtrust-axi', 'gitea-axi'] as const, retrievePaths = new Set(transferTools.map(t => transferRoutesFor(t).retrieve.path))
