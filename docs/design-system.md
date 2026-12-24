@@ -24,7 +24,8 @@ This document describes the stylesheets, their token policy, the render seam, th
 
 ## Stylesheet bundle
 
-Every page links one stylesheet, `/admin/assets/astryx.css`.
+Every page links one stylesheet, `/admin/assets/astryx.css?v=<fingerprint>`.
+The stylesheet and `hydrate.js` each use the fingerprint from their own ETag so a new build can replace either file while browsers still cache the previous one.
 The retired `/admin/assets/style.css` route answers 404.
 `scripts/build-admin-client.mjs` writes the bundle at build time by concatenating, in this order, `tokens.css`, `base.css`, `frame.css`, `forms.css`, `tables.css`, `cards.css`, `dialogs.css`, the Astryx reset, the Astryx component stylesheet, the Astryx neutral theme and four self-hosted Figtree `@font-face` rules.
 The same script builds the React and Astryx browser bundle, and writes both with the font files to `src/server/admin/client/`, which git ignores.

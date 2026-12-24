@@ -6,7 +6,6 @@ import { accountSessionRoutes, devicePollSchema, deviceUserCodeSchema, loginSche
 import { ArtiumError } from '../../shared/errors.js'
 import { intakeReturnSchema } from '../../shared/secret-intake.js'
 import type { AuthBlock, AuthButton, AuthField } from '../../views/auth.js'
-import { reauthCompleteMessage } from '../../views/reauth.js'
 import type { AccessCheckContext } from '../admin/access-check.js'
 import { accountProps, accountRoles } from '../admin/account.js'
 import type { Viewer } from '../admin/chrome.js'
@@ -47,7 +46,7 @@ export const browserViewer = (reply: FastifyReply, current: BrowserSession): Vie
 })
 export function browserDocument(reply: FastifyReply, title: string, body: string, current?: BrowserSession, head = '') {
   const mode = readThemeMode(reply.request)
-  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"${mode === 'system' ? '' : ` data-theme="${mode}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} - artium-axi</title><link rel="stylesheet" href="/admin/assets/astryx.css">${head}</head><body${current ? ` class="signed-in" data-session-id="${escape(current.id)}"` : ''}>${body}</body></html>`)
+  return reply.type('text/html; charset=utf-8').send(`<!doctype html><html lang="en"${mode === 'system' ? '' : ` data-theme="${mode}"`}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} - artium-axi</title><link rel="stylesheet" href="${reply.server.adminAssets.stylesheet}">${head}</head><body${current ? ` class="signed-in" data-session-id="${escape(current.id)}"` : ''}>${body}</body></html>`)
 }
 
 export function registerBrowser(shell: BrowserShell, db: Database.Database, audit: Audit, attempts: AuthAttempts, providerSignOut: (session: BrowserSession, origin: string) => Promise<string | undefined>, accessCheck: AccessCheckContext) {
@@ -59,7 +58,6 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   const home = (c: BrowserSession) => c.must_change ? '/password' : c.administrator ? '/admin' : '/account', cancel = (c: BrowserSession): AuthButton => ({ label: 'Cancel', tone: 'ghost', href: home(c) })
 
   registerThemeRoute(shell)
-  app.get('/admin/assets/reauth-complete.js', async (_req, reply) => reply.type('application/javascript').send(`window.opener?.postMessage('${reauthCompleteMessage}', location.origin);`))
   app.get('/', async (_req, reply) => reply.redirect('/admin'))
   app.get('/login', async (req, reply) => {
     const { returnTo } = parseInput(returnQuery, req.query), hidden = returnTo ? { returnTo } : undefined, ssoReturn = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''
