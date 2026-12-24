@@ -126,11 +126,11 @@ Both entries of the `verify` job must pass before publication.
 It runs the quick check, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
 Re-run the failed jobs when the failure came from the runner.
-Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
-Otherwise fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+If the release is for manual deployment, run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
+If the failure came from the tag's source, fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
 The [host updater](#automatic-host-updates) refuses an image from a manual run that started after `main` moved past the tag.
 Its attestation names the `main` commit that started the run, and the updater requires the release tag's commit.
-When hosts update themselves, release a new version instead, and mark the old release as a pre-release so that it does not hold back the new one.
+For hosts using automatic updates, publish a new version through the release PR and follow the [updater recovery steps](#automatic-host-updates) for the old release.
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.
 Use that digest for deployments and rollback records; version tags can move on a rerun.
