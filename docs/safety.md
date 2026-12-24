@@ -343,7 +343,7 @@ See the [recovery runbook](runbook.md#falcon-exclusion-removal-recovery) for unc
 Legacy `allowWrites: true` grants retain only their RTR meaning and never enable other commands.
 Search and MalQuery use native immediate submission without an invented preview or confirmation gate; preserve returned job/request IDs and do not automatically retry uncertain submissions.
 RTR previews without `--execute`; execution also requires native profile `rtr.enabled: true`, its fixed command restriction and exact `--confirm <device_id>:<complete command>`.
-Artium always passes the command list: the saved `rtr.commands`, or the fifteen read commands when none is saved.
+A saved `rtr.commands` list narrows it, and without one the fifteen read commands are allowed.
 The RTR write commands in the tool's help are refused.
 Shared device custody spans users and case aliases until native session cleanup and process-group settlement finish.
 Native RTR children retain their own device lock in a shared server-owned state directory across calls.

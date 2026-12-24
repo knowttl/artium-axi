@@ -297,7 +297,7 @@ const at = (changes: Record<number, Change>) => (recorded: Observation[]) => rec
 // Artium now always hands over `writes` and `rtr`. Settings a credential had stay as they were, and the added values are what 1.4.0 took a missing setting for.
 const explicitSettings: Change = o => ({ ...o, handed: o.handed.map(h => ({ ...h, files: Object.fromEntries(Object.entries(h.files).map(([name, content]) => {
   const profile = (content as { profiles?: { artium: { rtr?: { enabled: boolean, commands?: string[] } } } }).profiles?.artium
-  return [name, profile ? { ...content as object, profiles: { artium: { writes: { allowWrites: false, operations: [] }, ...profile, rtr: { commands: readCommands, enabled: false, ...profile.rtr } } } } : content]
+  return [name, profile ? { ...content as object, profiles: { artium: { writes: { allowWrites: false, operations: [] }, ...profile, rtr: { enabled: false, ...profile.rtr } } } } : content]
 })) })) })
 // An RTR preview also names what the command does and the Falcon permission it needs, and the journal names the effect.
 const rtrLabels: Change = o => ({ ...o, stdout: o.stdout.replace(/^( {2}enabled: (?:true|false)\n)(?= {2}allowed_commands)/m, '$1  effect: read\n  tier: read\n  required_scope: "Real time response:read"\n'),

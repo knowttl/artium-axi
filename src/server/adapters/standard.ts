@@ -23,7 +23,7 @@ import gtInv from '../../../tools/inventories/gitea-axi.json' with { type: 'json
 import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
-import { checkpointEventActionOperation, falconOpenOperations, falconRtrSettingsSchema, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferCommand, transferOperations, transferTool, transferWarning } from '../../shared/api.js'
+import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferCommand, transferOperations, transferTool, transferWarning } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, normalizeGiteaFileArguments } from '../../shared/file-input.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
@@ -481,12 +481,11 @@ export const falconWritePolicy = { read: (s: Record<string, unknown>) => fcCap.r
 const fcAuth = (c: string, s: Record<string, unknown>) => falconWritePolicy.authorize(s, a => a === c)
 // A previewed operation is prepared with its write enabled, so its limits apply to the preview too.
 const fcPrepareLimits = (call: ReturnType<typeof parseFc>, s: Record<string, unknown>) => { if ((call.executing || call.operation && fcPreviewed.has(call.operation)) && !fcOpenSet.has(call.invocation.command)) fcAuth(call.operation!, s) }
-// 2.0 allows writes and RTR when a profile leaves them out, unless it runs hosted, so Artium always passes both. Without a saved list, RTR keeps the read commands 1.4 allowed.
-const fcRtrReads = falconRtrSettingsSchema.shape.commands.unwrap().element.options
+// 2.0 allows writes and RTR when a profile leaves them out, unless it runs hosted, so Artium always passes both. A hosted run keeps RTR to the read commands itself.
 function fcExplicit(prep: ReturnType<CredentialProfile['prepare']>, operation?: string) {
   const cfg = JSON.parse(String(prep.files[0].content)), native = cfg.profiles.artium
   native.writes = operation ? { allowWrites: true, operations: [operation.replaceAll(' ', '-')] } : { allowWrites: false, operations: [] }
-  native.rtr = { enabled: native.rtr?.enabled === true, commands: native.rtr?.commands ?? fcRtrReads }
+  native.rtr ??= { enabled: false }
   prep.files[0].content = JSON.stringify(cfg)
   return prep
 }

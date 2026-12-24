@@ -67,15 +67,15 @@ test('raw get/write passthrough, revision binding, retired flags, and file/stdin
   ] as const) await expect(rawAdapter().prepare([...args], synthetic, input)).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
 })
 
-test('every call hands the tool its write and RTR settings, with the read commands when no RTR list is saved', async () => {
-  const reads = ['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid', 'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users']
+test('every call hands the tool its write and RTR settings, with the saved RTR settings as they are', async () => {
   for (const [saved, handed] of [
-    [undefined, { enabled: false, commands: reads }], [{ enabled: false }, { enabled: false, commands: reads }], [{ enabled: true }, { enabled: true, commands: reads }],
+    [undefined, { enabled: false }], [{ enabled: false }, { enabled: false }], [{ enabled: true }, { enabled: true }],
     [{ enabled: true, commands: ['ps'] }, { enabled: true, commands: ['ps'] }], [{ enabled: true, commands: [] }, { enabled: true, commands: [] }],
   ] as const) {
     const adapter = createFalconAdapter({ getCredential: async () => ({ ...rawCredential, ...saved ? { rtr: saved } : {} }) }, join(directory, 'writes.log'))
     const profile = JSON.parse((await adapter.prepare(['detection', 'list'], synthetic)).files![0].content as string).profiles.artium
-    expect(profile).toMatchObject({ writes: { allowWrites: false, operations: [] }, rtr: handed })
+    expect(profile.writes).toEqual({ allowWrites: false, operations: [] })
+    expect(profile.rtr).toEqual(handed)
     expect(profile).not.toHaveProperty('showSecrets')
   }
 })
