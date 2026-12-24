@@ -66,13 +66,14 @@ describe('restoring a backup', () => {
     const settings = (s: AccessStore, tool: string, native: Record<string, unknown>) => s.db.prepare('UPDATE tools SET native_settings = ?, restrict_commands = 0 WHERE name = ?').run(JSON.stringify(native), tool)
     const gained = (lines: Line[]) => lines.filter(l => l.kind === 'access').map(l => l.key.replace(/^access:/, '').split('\0'))
 
-    test('a protected change the replaced store had removed from its settings is listed for the person who gets it back', async () => {
-      const operations = ['issueCreateIssue', 'updateRepoSecret', 'updateOrgSecret']
-      const t = await restoredApp(s => settings(s, 'gitea-axi', { writes: { allowWrites: true, operations: ['issueCreateIssue'] } }), true, s => {
-        settings(s, 'gitea-axi', { writes: { allowWrites: true, operations } })
+    test('a protected change the replaced store had removed from its settings is listed for the person who gets it back, and one that only sets a secret is not, because both stores allow it', async () => {
+      const writes = { maxRequests: 1 }, notifier = (...operations: string[]) => ({ writes, allowedOperations: { writes: operations } }), secrets = (...operations: string[]) => ({ writes: { allowWrites: true, operations } })
+      const t = await restoredApp(s => { settings(s, 'shodan-axi', notifier()); settings(s, 'gitea-axi', secrets('issueCreateIssue')) }, true, s => {
+        settings(s, 'shodan-axi', notifier('OP-027')); settings(s, 'gitea-axi', secrets('issueCreateIssue', 'updateRepoSecret', 'updateOrgSecret'))
+        accessRecords(s.db).give('r2', 'shodan-axi', { [s.more['shodan-axi'].x]: 'write' })
         s.db.prepare("UPDATE role_instance_levels SET level = 'write' WHERE role_id = 'r2' AND credential_id = ?").run(s.instances.a)
       })
-      expect(gained((await t.review()).lines).sort()).toEqual(['updateOrgSecret', 'updateRepoSecret'].map(op => ['p2', 'gitea-axi', s!.instances.a, 'change', op]))
+      expect(gained((await t.review()).lines)).toEqual([['p2', 'shodan-axi', s!.more['shodan-axi'].x, 'shodan-write', 'OP-027']])
     })
 
     test('Shodan operations whose settings block the replaced store had removed are listed', async () => {

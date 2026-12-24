@@ -5,6 +5,7 @@ import { rawApiModeSchema, rawApiRoutesSchema, toolSchema } from '../../shared/a
 import { ArtiumError } from '../../shared/errors.js'
 import { revokeUserSessions } from '../auth/tokens.js'
 import { parseRawApiRoutes } from '../policy/policy.js'
+import { showSecretsStored } from '../policy/call-settings.js'
 import { canonicalSettings, restrictCommandsStored, storedToolSettings } from '../policy/tool-settings.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { setPersonRole } from '../store/role-access.js'
@@ -37,7 +38,7 @@ export type AccessExport = z.infer<typeof accessExportSchema>
 /** Everything stored on the tool that limits its calls for every caller. Comparing it whole needs no list of which setting gives what. */
 function toolLimits(db: Database.Database, tool: ToolName): ToolLimits {
   const { native, rawApiMode, rawApiRoutes } = storedToolSettings(db, tool)
-  return JSON.parse(canonicalSettings({ nativeSettings: native, restrictCommands: restrictCommandsStored(db, tool), rawApiMode, rawApiRoutes: parseRawApiRoutes(rawApiRoutes) })!) as ToolLimits
+  return JSON.parse(canonicalSettings({ nativeSettings: { ...native, ...(showSecretsStored(db, tool) ? { showSecrets: true } : {}) }, restrictCommands: restrictCommandsStored(db, tool), rawApiMode, rawApiRoutes: parseRawApiRoutes(rawApiRoutes) })!) as ToolLimits
 }
 
 /** What every person can reach per target and kind of call, who is disabled or archived, every invitation's state, every lock and on-or-off switch, and each tool's limits. */

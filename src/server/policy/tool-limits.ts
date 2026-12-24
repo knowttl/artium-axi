@@ -40,10 +40,10 @@ export interface ToolLimitAnswer {
  * The settings that apply to this exact request. Its own command and every nested operation decide whether a protected command keeps today's settings.
  * A request that cannot be classified keeps them too.
  */
-export function requestToolSettings(db: Database.Database, adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined): AppliedToolSettings {
+export function requestToolSettings(db: Database.Database, adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, picked?: (command: string) => boolean): AppliedToolSettings {
   let commands: string[]
   try { commands = [adapter.classify(args, input).command, ...(adapter.nestedOperations?.(args, input) ?? []).map(o => o.command)] } catch { commands = ['unknown'] }
-  return toolSettings(db, adapter.name, commands)
+  return toolSettings(db, adapter.name, commands, picked)
 }
 
 const refusalOf = (check: () => void): unknown => { try { check() } catch (e) { return e } return undefined }

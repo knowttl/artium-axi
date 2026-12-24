@@ -24,6 +24,8 @@ export interface PreparedCall {
 
 export interface Adapter<Credential> {
   name: ToolName; executable: string; credentialSchema: z.ZodType<Credential>; credentialProfile?: CredentialProfile; timeoutMs: number
+  /** Whether the installed tool can be told to show secrets, for an adapter whose run profile is not its `credentialProfile`. */
+  knowsShowSecrets?: boolean
   blockedFlags: readonly string[]; allowedFlagValues: Readonly<Record<string, readonly string[]>>
   sensitiveArguments(args: readonly string[]): SensitiveArguments; sensitiveInput?(args: readonly string[], input?: RunnerInput): boolean
   rawApi?: { commands: readonly string[], writes: boolean, help(args: readonly string[], input?: RunnerInput): boolean, effect?(args: readonly string[], input?: RunnerInput): 'read' | 'write', pathPrefix?(reference: CredentialReference): Promise<string> }

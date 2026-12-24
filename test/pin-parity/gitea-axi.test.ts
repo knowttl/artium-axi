@@ -281,6 +281,11 @@ test('re-pinned gitea-axi gives every case the access, requests and visible fiel
   // 0.1 printed the token in base64, and Artium's own check then ended the call, for a write that was sent as an unknown outcome.
   for (const form of ['base64', 'base64url']) expect(recorded[`own token repeated as ${form}`]!.map(o => o.outcome === 'refused' ? o.code : o.exitCode)).toEqual([0, 'UNKNOWN_OUTCOME', 0, 'SECRET_IN_OUTPUT', 'SECRET_IN_OUTPUT', 'SECRET_IN_OUTPUT', 'UNKNOWN_OUTCOME', 'UNKNOWN_OUTCOME'])
   expect(JSON.stringify(recorded['own token repeated as pair'])).toContain(pair)
+  // A stored showSecrets made the settings invalid. It is now the choice of the "Show secrets" switch, which changes nothing while Restrict commands is on, so the read answers as with default settings.
+  const shown = 'write settings with showSecrets', view = cases.find(c => c.name === 'reads with default settings')!.steps.findIndex(step => Array.isArray(step.args) && step.args.join(' ') === `issue view 42 --repo ${repo}`)
+  const revision = /\\"revision\\":\d+/, own = revision.exec(JSON.stringify(observed[shown]![0]))![0]
+  expect(recorded[shown]![0]).toMatchObject({ outcome: 'refused', code: 'CREDENTIAL_INVALID' })
+  recorded[shown]![0] = JSON.parse(JSON.stringify(recorded['reads with default settings']![view]).replaceAll(new RegExp(revision, 'g'), own)) as Audited
   const versioned = (o: Audited): Audited => o.outcome === 'ran' && o.stdout === earlier.recording.version + '\n' ? { ...o, stdout: earlier.version + '\n' } : o
   expect(observed).toEqual(Object.fromEntries(cases.map(c => {
     const before = JSON.parse(JSON.stringify(recorded[comparedWith(c.name)]!).replaceAll('_masked', c.name.endsWith('_masked') ? '_masked' : '')) as Audited[]

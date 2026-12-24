@@ -8,7 +8,7 @@ export const accessChangeRoutes = [
   'PUT /v1/admin/tools/:tool/credential', 'PATCH /v1/admin/tools/:tool/credential', 'PUT /v1/admin/tools/:tool/instances/:name/credential', 'PATCH /v1/admin/tools/:tool/instances/:name/credential',
   'PUT /v1/admin/tools/awx-axi/origin', 'POST /v1/admin/tools/gh-axi/device',
   'POST /v1/admin/ssh/hosts', 'POST /v1/admin/ssh/host-delete', 'POST /v1/admin/ssh/binding', 'POST /v1/admin/ssh/credential-delete',
-  'PATCH /v1/admin/tools/:tool', 'PATCH /v1/admin/tools/:tool/write-access', 'PATCH /v1/admin/tools/:tool/raw-api', 'PUT /v1/admin/tools/:tool/raw-api/routes', 'PATCH /v1/admin/tools/:tool/restrict-commands',
+  'PATCH /v1/admin/tools/:tool', 'PATCH /v1/admin/tools/:tool/write-access', 'PATCH /v1/admin/tools/:tool/raw-api', 'PUT /v1/admin/tools/:tool/raw-api/routes', 'PATCH /v1/admin/tools/:tool/restrict-commands', 'PATCH /v1/admin/tools/:tool/show-secrets',
   'POST /v1/admin/sso/role-rules', 'PATCH /v1/admin/sso/role-rules/:id', 'DELETE /v1/admin/sso/role-rules/:id',
   'POST /v1/admin/sso/invitations', 'POST /v1/admin/sso/invitations/:id/resend',
 ] as const

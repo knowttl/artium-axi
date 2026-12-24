@@ -4,7 +4,8 @@ import technitium from '../../../tools/inventories/technitium-axi.json' with { t
 import { shodanWriteCommands } from '../../shared/shodan-write.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { readEffectLabels, reviewedEffectSets, writeEffectLabels } from '../adapters/reviewed-effects.js'
-import { credentialCommands, moreCredentialCommands, secretInputExceptions } from './credential-commands.js'
+import type { ToolName } from '../store/credential-store.js'
+import { confidentialReads, credentialCommands, moreCredentialCommands, ownCredentialCommands, secretEffect, secretInputExceptions, setOnlyCommands } from './credential-commands.js'
 
 type Lists = { first: Partial<Record<string, readonly string[]>>; more: Partial<Record<string, Readonly<Record<string, string>>>>; exceptions: Partial<Record<string, Readonly<Record<string, string>>>> }
 type Inventory = { [section in 'commands' | 'writeCommands' | 'workflows' | 'managedCommands' | 'streamCommands']?: readonly { command: string; effect?: string; privateResult?: boolean; sensitiveInputs?: readonly string[]; flags?: object }[] } & { writeContracts?: readonly { command: string; secrets: readonly string[] }[] }
@@ -62,4 +63,20 @@ test('a marked command missing from both lists, a stale entry and an overlap eac
   expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'unifi-axi': { 'hotspot voucher mint': 'x' } } })).toEqual(['unifi-axi hotspot voucher mint: in the second list but not inventoried'])
   expect(credentialListProblems(inventories, { ...lists, more: { ...moreCredentialCommands, 'awx-axi': { ...moreCredentialCommands['awx-axi'], 'user token-create': 'x' } } })).toEqual(['awx-axi user token-create: in both credential lists'])
   expect(credentialListProblems(inventories, { ...lists, exceptions: { ...secretInputExceptions, 'proxmox-axi': { ...secretInputExceptions['proxmox-axi'], 'set /access/password': 'x' } } })).toEqual(['proxmox-axi set /access/password: an exception and also in a credential list'])
+})
+
+test('every command classed as own or set only is a protected command, and every other protected command counts as returning a secret', () => {
+  const classified = [...Object.entries(ownCredentialCommands).flatMap(([t, m]) => Object.keys(m!).map(c => [t, c] as const)), ...Object.entries(setOnlyCommands).flatMap(([t, l]) => l!.map(c => [t, c] as const))]
+  expect(classified.filter(([t, c]) => secretEffect(t as ToolName, c) === undefined)).toEqual([])
+  expect(classified.filter(([t, c]) => Object.hasOwn(ownCredentialCommands[t as ToolName] ?? {}, c) && setOnlyCommands[t as ToolName]?.includes(c))).toEqual([])
+  const protectedCommands = [...Object.entries(credentialCommands).flatMap(([t, l]) => l!.map(c => [t, c] as const)), ...[moreCredentialCommands, confidentialReads].flatMap(m => Object.entries(m).flatMap(([t, r]) => Object.keys(r!).map(c => [t, c] as const)))]
+  const returns = protectedCommands.filter(([t, c]) => secretEffect(t as ToolName, c) === 'returns').map(([t, c]) => `${t} ${c}`).sort()
+  expect(returns).toEqual(['awx-axi credential copy', 'awx-axi notification-template copy', 'awx-axi user token-create', 'kubernetes-axi certificate approve', 'kubernetes-axi create token', 'kubernetes-axi native -- certificate approve',
+    'proxmox-axi create /access/users/{userid}/token/{tokenid}', 'shodan-axi alert import', 'shodan-axi notifier create', 'shodan-axi notifier update',
+    'technitium-axi admin cluster primary join', 'technitium-axi admin cluster primary transfer-config', 'technitium-axi admin cluster primary update-secondary', 'technitium-axi admin ldap test', 'technitium-axi admin session create-token',
+    'technitium-axi app config get', 'technitium-axi app config set', 'technitium-axi settings backup', 'technitium-axi settings get', 'technitium-axi settings set', 'technitium-axi zone export', 'technitium-axi zone record get',
+    'unifi-axi hotspot voucher create', 'vectra-axi notification destination create', 'vectra-axi notification destination edit'])
+  expect(secretEffect('technitium-axi', 'zone list')).toBeUndefined()
+  expect(secretEffect('technitium-axi', 'settings restore')).toBe('own')
+  expect(secretEffect('proxmox-axi', 'duplex create /nodes/{node}/termproxy')).toBe('own')
 })

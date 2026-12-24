@@ -488,7 +488,7 @@ describe('named settings', () => {
   test('with Restrict commands off, the AWX security switch still opens the protected commands that keep their stored settings', () => {
     db.exec("UPDATE tools SET restrict_commands = 0 WHERE name = 'awx-axi'")
     const [effect] = edited('awx-axi', deletesOn, securityOn)
-    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(sorted(effect!.opened)).toEqual(['user create', 'user edit', 'user token-create'])
+    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(sorted(effect!.opened)).toEqual(['user edit', 'user token-create'])
   })
 
   test('turning changes on leaves out the commands whose own switch is still off', () => {
@@ -512,13 +512,10 @@ describe('named settings', () => {
 
   // With Restrict commands off, an operation that a protected command runs still needs the allow-list, and one that only ordinary commands run does not.
   test.each<[ToolName, string, string, string]>([
-    ['gitea-axi', 'updateRepoSecret', 'updateRepoSecret', 'activitypubPersonInbox'],
-    ['gitea-axi', 'updateOrgSecret', 'updateOrgSecret', 'activitypubPersonInbox'],
     ['technitium-axi', 'OP-003', 'user create-token', 'OP-005'],
     ['proxmox-axi', 'OP-PUT-58526f2846', 'set /access/password', 'OP-DELETE-5e826ea6b0'],
-    ['unifi-axi', 'createWifiBroadcast', 'wifi broadcast create', 'adoptDevice'],
-    ['beyondtrust-axi', 'scim.user.create', 'scim user create', 'admin-request.create'],
-    ['vectra-axi', 'qux.setting.kafka.set', 'setting kafka set', 'qux.account.assignment.create'],
+    ['unifi-axi', 'createVouchers', 'hotspot voucher create', 'adoptDevice'],
+    ['vectra-axi', 'rux.notification-destination.create', 'notification destination create', 'qux.account.assignment.create'],
   ])('with Restrict commands off, taking the protected %s operation %s off the allow-list closes it and putting it back opens it', (tool, operation, shown, ordinary) => {
     db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
     db.exec("INSERT INTO roles (id, name) VALUES ('responders', 'Responders')"); person('ana', 'responders')
@@ -529,6 +526,15 @@ describe('named settings', () => {
     expect(edited(tool, only(all), without(operation))).toMatchObject([{ opened: [], closed: [shown], ...unchanged }])
     expect(edited(tool, without(operation), only(all))).toMatchObject([{ opened: [shown], closed: [], ...unchanged }])
     expect(edited(tool, only(all), without(ordinary))).toEqual([]); expect(edited(tool, without(ordinary), only(all))).toEqual([])
+  })
+
+  test.each<[ToolName, string]>([
+    ['gitea-axi', 'updateRepoSecret'], ['unifi-axi', 'createWifiBroadcast'], ['beyondtrust-axi', 'scim.user.create'], ['vectra-axi', 'qux.setting.kafka.set'], ['technitium-axi', 'OP-102'],
+  ])('with Restrict commands off, the allow-list decides nothing for the %s operation %s, which only sets a secret', (tool, operation) => {
+    db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
+    const all = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]!; expect(all).toContain(operation)
+    const without = allowing(tool, all.filter(x => x !== operation))
+    expect(edited(tool, allowing(tool, all), without)).toEqual([]); expect(edited(tool, without, allowing(tool, all))).toEqual([])
   })
 
   test('the same Check Point event actions in another order change nothing, and an edit naming them in another order has the same effect', () => {

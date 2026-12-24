@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { structuredCredentialFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolCredentialSchemaPaths } from '../config.js'
+import { callShowsSecrets } from '../policy/call-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -205,6 +206,9 @@ export class CredentialProfile {
     })
   }
 
+  /** Whether the installed tool has a `showSecrets` setting, read from the credential schema its package publishes, so a version that adds one needs no list here. */
+  get knowsShowSecrets(): boolean { return this.schema.properties?.showSecrets !== undefined }
+
   private get validateProfile(): ValidateFunction {
     if (!this._validateProfile) { const { $id: _, id: __, ...body } = this.schema; this._validateProfile = getSharedAjv(this.is2020).compile(body) }
     return this._validateProfile
@@ -251,10 +255,13 @@ export class CredentialProfile {
   /** `defaults` are settings the tool needs explicitly but a saved value may leave out. They apply after the saved-value check, only where the value has none. */
   prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}, defaults: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
     if (!noWriteLogTools.has(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
-    const patch = toolProfilePatches[tool], ck = value && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify([tool, value, hostFields]) : undefined
+    const showSecrets = this.knowsShowSecrets && callShowsSecrets(tool)
+    const patch = toolProfilePatches[tool], ck = value && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify([tool, value, hostFields, showSecrets]) : undefined
     const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
     for (const f of patch?.strip ?? []) delete parsed.value[f]
     Object.assign(parsed.value, hostFields)
+    // The one place a tool is told to show secrets. Otherwise the setting is left out and never false, because some tools hide less with an explicit false than with no setting.
+    if (showSecrets) parsed.value.showSecrets = true
     if (tool === 'ldap-axi') parsed.value.url = parserUrl(parsed.value.url as string)
     const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
     for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }

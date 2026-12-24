@@ -4,26 +4,29 @@ import type { Adapter } from '../adapters/types.js'
 import { namedWriteAllowed, namedWritesAllowed, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, toolWriteCatalogues } from '../policy/policy.js'
 import { rawApiEveryRouteCovered, rawApiRouteCovered, rawApiRouteOverlaps, type RawApiRoutes } from '../policy/raw-api.js'
 import { checkOperationLimit, operationLimitAllows, settingsPastSecondGate } from '../policy/tool-limits.js'
-import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
+import { answerSettingsSnapshot, commandSettings, protectedCommandsRunning, toolSettings, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
 import { canonical, type OperationMeasure } from './access-changes.js'
-import { allowedEventActions, commandDecisions, comparePreview, stepOf, type CommandDecision, type PreviewEntry, type PreviewList, type RestrictPreview } from './restrict-commands.js'
+import { allowedEventActions, commandDecisions, comparePreview, onlyChanged, stepOf, type CommandDecision, type PreviewEntry, type PreviewList, type RestrictPreview } from './restrict-commands.js'
 
 // What an edit of a tool's limits opens and closes where no instance level changes, asked of the run's own checks before and after the write.
 
 type AdapterOf = (tool: ToolName) => Adapter<unknown> | undefined
 
-/** The commands the "Restrict commands" switch opens or closes. */
-export const restrictCommandsMeasure = (adapterOf: AdapterOf): OperationMeasure => (db, tool) => {
+const switchMeasure = (adapterOf: AdapterOf, listed: (p: RestrictPreview) => RestrictPreview): OperationMeasure => (db, tool) => {
   const adapter = adapterOf(tool)
   const ask = (): Answers | undefined => {
-    const settingsFor = toolSettingsSnapshot(db, tool), commands = commandDecisions(adapter, tool, settingsFor)
-    return commands && { commands, settingsFor: c => settingsPastSecondGate(tool, settingsFor(c)), eventActions: allowedEventActions(tool, settingsFor([])) }
+    const applied = answerSettingsSnapshot(db, tool), commands = commandDecisions(adapter, tool, applied)
+    return commands && { commands, settingsFor: c => settingsPastSecondGate(tool, applied(c).native), eventActions: allowedEventActions(tool, applied([]).native) }
   }
   const before = ask()
-  return () => { const after = ask(), preview = comparePreview(before?.commands, after?.commands); return adapter && before && after ? withOperations(adapter, tool, preview, before, after) : preview }
+  return () => { const after = ask(), preview = listed(comparePreview(before?.commands, after?.commands)); return adapter && before && after ? withOperations(adapter, tool, preview, before, after) : preview }
 }
+/** The commands the "Restrict commands" switch opens or closes. */
+export const restrictCommandsMeasure = (adapterOf: AdapterOf): OperationMeasure => switchMeasure(adapterOf, p => p)
+/** The commands the "Show secrets" switch opens or closes. */
+export const showSecretsMeasure = (adapterOf: AdapterOf): OperationMeasure => switchMeasure(adapterOf, onlyChanged)
 
 // Settings that decide no call by command: budgets, a description, a switch the adapter ignores, the session kinds effectiveAccess answers, and the ones the commands' own notes or checks read.
 const otherwiseShown: Partial<Record<ToolName, readonly string[]>> = {
@@ -78,7 +81,7 @@ const operationRuns = (adapter: Adapter<unknown>, tool: ToolName, command: strin
 }
 
 function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool: ToolName) {
-  const applied = toolSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => settingsPastSecondGate(tool, applied(commands))
+  const applied = answerSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => settingsPastSecondGate(tool, applied(commands).native)
   const commands = commandDecisions(adapter, tool, applied)!.map((d): SettingsDecision => {
     const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, batch = limited && (d.batch ?? isBatch(adapter, tool, d.command)), off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
     // An operation's own check answers even where the request's arguments decide the rest.
