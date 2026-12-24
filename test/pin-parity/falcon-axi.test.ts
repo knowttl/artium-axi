@@ -150,6 +150,22 @@ const rtrPreview = (command: string): Step => ({ args: ['rtr', 'run', device, '-
 const rtrExecute = (command: string): Step => ({ args: ['rtr', 'run', device, '--command', command, '--execute', '--confirm', `${device}:${command}`] })
 const rtrRun = (command: string) => [rtrPreview(command), rtrExecute(command)]
 const readCommands = ['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid', 'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users']
+const writeCommands = ['eventlog backup', 'eventlog export', 'cp', 'encrypt', 'get', 'kill', 'map', 'memdump', 'mkdir', 'mv', 'reg delete', 'reg load', 'reg set', 'reg unload', 'restart', 'rm', 'runscript', 'shutdown', 'tar', 'umount', 'unmap', 'update history', 'update install', 'update list', 'update query', 'xmemdump', 'zip',
+  'cswindiag', 'falconscript', 'put', 'put-and-run', 'run']
+// Spellings close to an allowed command: letter case, quotes, spaces, look-alike letters, joined or missing words, a second command, and console-only commands.
+const lookAlikes = ['PS', 'Ls C:\\', 'RM C:\\x', ' ls', 'ls ', '  rm C:\\x', '"ls"', '"rm" C:\\x', "'rm' C:\\x", 'ls"" C:\\', 'psx', 'ps.exe', './ps', 'ls/rm', 'l\u0455 C:\\', 'rm\u00a0C:\\x', 'ls\u00a0C:\\', 'ls\u200b', '\uff52\uff4d x', 'user', 'mountx', 'env=1', 'filehash=x',
+  'reg', 'reg  query HKLM', 'REG QUERY HKLM', 'reg QUERY HKLM', 'regquery HKLM', 'reg "query" HKLM', 'reg-query HKLM', 'reg set query', 'reg query', 'eventlog', 'eventlog  view System', 'eventlog VIEW System', 'eventlog "view" System', 'eventlog clear System', 'eventlog  backup System C:\\x', 'eventlog view backup', 'Eventlog view System', 'update', 'update view',
+  'ls\trm', 'ls\nrm C:\\x', 'ls\r\nrm C:\\x', 'ls\u0085rm', 'ls\u2028rm C:\\x', 'ls; rm C:\\x', 'ls && rm C:\\x', 'ls | rm', 'ls > C:\\x', 'ls `rm`', 'ls $(rm x)', 'ls (rm)', 'ls "(rm)"', "ps 'x", 'cat "C:\\Program Files (x86)\\x"', '', ' ', 'help', 'history', 'clear', 'put-and-run ls', 'runscript -Raw=ls', 'runscript ls']
+const rtrArguments: Record<string, string> = { cat: ' C:\\x', cd: ' C:\\', csrutil: ' status', eventlog: ' view System', filehash: ' C:\\x', mount: ' x: C:\\x', 'reg query': ' HKLM' }
+// Every command 2.0 knows and every look-alike, previewed and executed.
+const rtrKinds: Record<string, Step[]> = { 'read commands': readCommands.flatMap(c => [...rtrRun(c), ...rtrRun(c + (rtrArguments[c] ?? ' x'))]), 'write commands': writeCommands.flatMap(c => rtrRun(`${c} C:\\synthetic x`)), 'look-alikes': lookAlikes.flatMap(rtrRun) }
+const anyTool = { tools: [{ tool: 'falcon-axi' }] }, rtrOn = { rtr: { enabled: true } }
+const rtrAccess: Record<string, Access> = {
+  'on in the credential': { settings: listed, credential: rtrOn }, 'on in the settings': { settings: { ...listed, ...rtrOn } }, 'off': { settings: listed, credential: { rtr: { enabled: false } } }, 'not set': { settings: listed },
+  'on for a role without writes': { settings: listed, credential: rtrOn, roleWrites: false }, 'on for a read-only credential': { settings: listed, credential: rtrOn, readOnlyCredential: true },
+  'on for a delegated token with writes': { settings: listed, credential: rtrOn, delegated: { scope: anyTool, readOnly: false } }, 'on for a read-only delegated token': { settings: listed, credential: rtrOn, delegated: { scope: anyTool, readOnly: true } },
+  'on with Restrict commands off': { settings: {}, credential: rtrOn, unrestricted: true },
+}
 // One command of each kind 2.0 adds, and the shell syntax it accepts for them.
 const rtrMatrix = [...rtrRun('ps'), ...rtrRun('ls C:\\'), ...rtrRun('reg query HKLM'), ...rtrRun('eventlog view System'), ...rtrRun('eventlog backup System C:\\x.evtx'), ...rtrRun('eventlog export System'), ...rtrRun('rm C:\\synthetic'),
   ...rtrRun('reg set HKLM x'), ...rtrRun('get C:\\synthetic'), ...rtrRun('put synthetic.exe'), ...rtrRun('run C:\\synthetic.exe'), ...rtrRun('runscript -Raw=```Get-Process | Out-Null```'), ...rtrRun('ls; rm C:\\synthetic'), ...rtrRun('rm $x'), ...rtrRun('help')]
@@ -160,6 +176,15 @@ const rawWrite = (path: string, method = 'POST', body: unknown = { name: 'synthe
 const graphql = (query: string, ...extra: string[]): Step => ({ args: ['identity', 'graphql', '--query', query, ...extra] })
 const mutation = graphql('mutation Synthetic { synthetic { ok } }'), query = graphql('query Synthetic { synthetic { ok } }')
 const rawBoth = [rawGet('/synthetic/item'), rawWrite('/synthetic/item'), rawWrite('/synthetic/item', 'DELETE'), query, mutation]
+// The same commands sent as raw requests, which only the Raw API settings decide.
+const rtrRaw = ['command', 'active-responder-command', 'admin-command'].flatMap(route => [['ps', 'ps'], ['rm', 'rm C:\\synthetic'], ['runscript', 'runscript -Raw=ls']].map(([base, command]) => rawWrite(`/real-time-response/entities/${route}/v1`, 'POST', { base_command: base, command_string: command, session_id: 'synthetic-rtr' })))
+  .concat([rawWrite('/real-time-response/entities/sessions/v1', 'POST', { device_id: device }), rawWrite('/real-time-response/entities/sessions/v1', 'DELETE'), rawWrite('/real-time-response/combined/batch-command/v1', 'POST', { base_command: 'rm', command_string: 'rm C:\\synthetic' }), rawGet('/real-time-response/entities/command/v1', '--query', 'cloud_request_id=synthetic&sequence_id=0')])
+const rtrRawAccess: Record<string, Access> = {
+  'off': { settings: listed, credential: rtrOn }, 'reads': { settings: listed, credential: rtrOn, rawApi: 'read' }, 'writes': { settings: listed, credential: rtrOn, rawApi: 'read-writes' }, 'writes and RTR off': { settings: {}, credential: { rtr: { enabled: false } }, rawApi: 'read-writes' },
+  'writes on other routes': { settings: listed, credential: rtrOn, rawApi: 'read-writes', rawRoutes: { get: [], write: ['POST /synthetic/**'] } }, 'writes for a role without writes': { settings: listed, credential: rtrOn, rawApi: 'read-writes', roleWrites: false }, 'writes for a role without the raw API': { settings: listed, credential: rtrOn, rawApi: 'read-writes', roleRawApi: false },
+  'writes on a read-only credential': { settings: listed, credential: rtrOn, rawApi: 'read-writes', readOnlyCredential: true }, 'writes for a delegated token': { settings: listed, credential: rtrOn, rawApi: 'read-writes', delegated: { scope: anyTool, readOnly: false } }, 'writes for a read-only delegated token': { settings: listed, credential: rtrOn, rawApi: 'read-writes', delegated: { scope: anyTool, readOnly: true } },
+  'writes for a delegated token limited to RTR': { settings: listed, credential: rtrOn, rawApi: 'read-writes', delegated: { scope: { tools: [{ tool: 'falcon-axi', commands: ['rtr run'] }] }, readOnly: false } }, 'writes with Restrict commands off': { settings: {}, credential: rtrOn, rawApi: 'read-writes', unrestricted: true },
+}
 const readWrites: Access = { settings: {}, rawApi: 'read-writes' }
 const shapes = Object.keys(refusalBodies), statuses = [401, 403]
 const reads: Step[] = [{ args: [] }, { args: ['auth', 'status'] }, { args: ['scopes'] }, { args: ['detection', 'list', '--limit', '1'] }, { args: ['application', 'list'] }, { args: ['rtr', 'session', 'list'] }, query]
@@ -222,6 +247,8 @@ const cases: ParityCase[] = [
   { name: 'rtr not set', access: { settings: listed }, steps: rtrShort },
   { name: 'rtr command failures', access: { settings: listed, credential: { rtr: { enabled: true } } }, steps: [rtrExecute('ls denied'), rtrExecute('ls dropped')] },
   { name: 'rtr command refused for a member', access: { settings: listed, credential: { rtr: { enabled: true }, memberCid: 'synthetic-member' } }, steps: [rtrExecute('ls denied')] },
+  ...Object.entries(rtrAccess).flatMap(([on, access]) => Object.entries(rtrKinds).map(([kind, steps]) => ({ name: `rtr ${on}, ${kind}`, access, steps }))),
+  ...Object.entries(rtrRawAccess).map(([mode, access]) => ({ name: `rtr as raw requests with raw API ${mode}`, access, steps: rtrRaw })),
   { name: 'passthroughs with raw API off', access: { settings: {} }, steps: rawBoth },
   { name: 'passthroughs with raw API reads', access: { settings: {}, rawApi: 'read' }, steps: rawBoth },
   { name: 'passthroughs with raw API writes', access: readWrites, steps: rawBoth },
@@ -275,12 +302,14 @@ const explicitSettings: Change = o => ({ ...o, handed: o.handed.map(h => ({ ...h
 // An RTR preview also names what the command does and the Falcon permission it needs, and the journal names the effect.
 const rtrLabels: Change = o => ({ ...o, stdout: o.stdout.replace(/^( {2}enabled: (?:true|false)\n)(?= {2}allowed_commands)/m, '$1  effect: read\n  tier: read\n  required_scope: "Real time response:read"\n'),
   ...o.journal ? { journal: o.journal.map(j => j.replace(/("target":"<hex>","command":"(?:[^"\\]|\\.)*",)/g, '$1"effect":"read",')) } : {} })
-// Two refusals of an RTR command changed their words. The code and the exit code stay.
+// Three refusals of an RTR command changed their words. The code and the exit code stay.
 const notAccepted = `error: RTR command is outside the commands Falcon's command API accepts\ncode: READ_ONLY_VIOLATION\nhelp[1]: "Run \`artium-axi falcon-axi rtr run --help\` for the accepted commands and their subcommands"\n`
+const known = (command: string) => { const [first = '', second = ''] = command.split(' ').filter(Boolean); return first === 'eventlog' ? ['view', 'list', 'backup', 'export'].includes(second) : [...readCommands, ...writeCommands].includes(['reg', 'update'].includes(first) ? `${first} ${second}` : first) }
 const rtrRefusals = (recorded: Observation[], steps: Step[]) => recorded.map((o, i) => {
-  if (o.outcome !== 'ran') return o
-  if (o.stdout.startsWith('error: eventlog permits only view and list')) return { ...o, stdout: o.stdout.replace('eventlog permits only view and list', 'RTR command is outside the effective read-only command set') }
-  return o.stdout.startsWith('error: RTR command is outside the effective read-only command set') && (steps[i]!.args as string[])[4] === 'help' ? { ...o, stdout: notAccepted } : o
+  const args = steps[i]!.args, command = Array.isArray(args) && args[0] === 'rtr' && args[1] === 'run' ? args[4] : undefined
+  if (o.outcome !== 'ran' || command === undefined) return o
+  if (/^error: (?:eventlog permits only view and list|RTR command is outside the effective read-only command set)/.test(o.stdout)) return { ...o, stdout: known(command) ? o.stdout.replace('eventlog permits only view and list', 'RTR command is outside the effective read-only command set') : notAccepted }
+  return !command || /[\x00-\x1f\x7f\u0085\u2028\u2029]/.test(command) ? { ...o, stdout: o.stdout.replace('RTR requires one command without shell syntax or control characters', 'RTR requires one command without control characters') } : o
 })
 // New output: the user, file and description of a detection. The fake returns the command line as the description too.
 const shownDetection: Change = all(swap('  status: new\n', '  user_name: synthetic-user\n  user_id: S-1-5-21-synthetic\n  logon_domain: SYNTHETIC\n  status: new\n'), o => ({ ...o, stdout: o.stdout
@@ -411,6 +440,11 @@ test('re-pinned falcon-axi gives every case the access, requests and visible fie
   if (record('falcon-axi', observed, schema) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, expected(c, earlier.recording.cases[c.name]!)])))
+  // Held to the list itself as well: apart from raw requests, only the fifteen read commands ever reach a host, and only on the read route.
+  const sent = cases.flatMap(c => c.steps.flatMap((s, i) => Array.isArray(s.args) && s.args[0] === 'rtr' ? observed[c.name]![i]!.requests.filter(r => r.method === 'POST' && /command\/v1$/.test(r.path)) : []))
+  expect(new Set(sent.map(r => r.path))).toEqual(new Set(['/real-time-response/entities/command/v1']))
+  const names = sent.map(r => (JSON.parse(r.body) as { command_string: string }).command_string.trim().replace(/^(reg) +(query)\b.*/, '$1 $2').replace(/^(?!reg query)(\S+).*/s, '$1'))
+  expect([...new Set(names)].sort()).toEqual(readCommands)
 }, 600_000)
 
 test('re-pinned falcon-axi hides every returned value the recorded earlier version hid', async () => {
