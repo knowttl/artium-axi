@@ -358,7 +358,7 @@ export function registerKubernetesSessions(app: PluginApp, db: Database.Database
     checkCreate()
     const cred = await resolver.resolve(owner.user, 'kubernetes-axi', input.instance, owner.delegation, cmd)
     authorizeKubernetesOwner(db, owner, adapter, cmd, cred.id); checkCreate(cred.id)
-    const binding = kubernetesBinding(db, owner, cred.id, input.kind), policy = binding.settings.sessions!
+    const binding = kubernetesBinding(db, owner, cred.id, input.kind), policy = binding.settings.sessions ?? {}
     if (binding.credential.revision !== cred.revision) throw new ArtiumError('REVISION_CONFLICT')
     const instance = (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(binding.credential.id) as { name: string } | undefined)?.name
     admitted.set(req, { credentialId: binding.credential.id, instance })
