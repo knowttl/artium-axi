@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
-import type { AddressInfo } from 'node:net'
+import type { AddressInfo, Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
@@ -57,9 +57,9 @@ export function earlierRecording(tool: ToolName): { recording: Recording, versio
 }
 
 /** Writes the observations of the package under ARTIUM_PARITY_RECORD_PACKAGE, and reports whether it did. */
-export function record(tool: ToolName, observed: Record<string, Observation[]>): boolean {
+export function record(tool: ToolName, observed: Record<string, Observation[]>, schema = 'axi-credential.schema.json'): boolean {
   if (!recordingRequested()) return false
-  writeFileSync(recordingPath(tool), JSON.stringify({ tool, version: packageFile(tool, 'package.json').version, credentialSchema: packageFile(tool, 'axi-credential.schema.json'), cases: observed }, null, 2) + '\n')
+  writeFileSync(recordingPath(tool), JSON.stringify({ tool, version: packageFile(tool, 'package.json').version, credentialSchema: packageFile(tool, schema), cases: observed }, null, 2) + '\n')
   return true
 }
 
@@ -74,22 +74,25 @@ function stable(text: string, directory: string): string {
 
 export async function parityHarness(options: {
   tool: ToolName, adapter: (source: EmbeddedSecretSource, writeLog: string) => Adapter<unknown>, credential: Record<string, unknown>,
-  bin: string, transport: string, vendor: Vendor,
+  bin: string, transport?: string, vendor?: Vendor, configEnvironment?: string,
+  /** Serves a vendor that does not speak HTTP, such as LDAP, in place of `vendor`, on `port` when given so recordings can hold the address. */
+  listen?: (certificate: { key: Buffer, cert: Buffer }, record: (request: VendorRequest) => void) => Server, port?: number,
 }) {
   const directory = mkdtempSync(join(tmpdir(), 'artium-pin-parity-'))
   createTestCertificates(directory, ['localhost'])
   const requests: VendorRequest[] = []
-  const server = createServer({ key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) }, (req: IncomingMessage, res: ServerResponse) => {
+  const certificate = { key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) }
+  const server = options.listen ? options.listen(certificate, request => requests.push(request)) : createServer(certificate, (req: IncomingMessage, res: ServerResponse) => {
     let body = ''
     req.on('data', chunk => { body += chunk })
     req.on('end', () => {
       const request = { method: req.method ?? '', path: req.url ?? '', body }
       requests.push(request)
       res.setHeader('content-type', 'application/json; charset=utf-8')
-      options.vendor(request, res)
+      options.vendor!(request, res)
     })
   })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>(resolve => server.listen(options.port ?? 0, '127.0.0.1', resolve))
   const origin = `https://localhost:${(server.address() as AddressInfo).port}`
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   const db = openStore(join(directory, 'artium.db'), provider), store = createCredentialStore(db, provider)
@@ -108,11 +111,13 @@ export async function parityHarness(options: {
   const handoverLog = join(directory, 'handover.jsonl')
   // An adapter that starts the tool with Node itself already names the tool's script in its arguments, so only the preloads go in front.
   const ownScript = toolPaths[options.tool as keyof typeof toolPaths]
+  const preload = options.transport ? ['--import', join(process.cwd(), options.transport)] : []
   const relocate = (call: PreparedCall): PreparedCall => {
     const node = call.executable === process.execPath, script = node ? call.args.map(a => a === ownScript ? executable : a) : [executable, ...call.args]
     return { ...call, executable: process.execPath,
-    args: ['--import', join(process.cwd(), 'test/pin-parity/handover.mjs'), '--import', join(process.cwd(), options.transport), ...script], fileArguments: call.fileArguments?.map(i => i + (node ? 4 : 5)),
-    environment: { ...call.environment, [fixedEnvironment(options.tool)]: origin, ARTIUM_PARITY_HANDOVER: handoverLog, ARTIUM_PARITY_PREFIX: `${options.tool.toUpperCase().replaceAll('-', '_')}_` } }
+    args: ['--import', join(process.cwd(), 'test/pin-parity/handover.mjs'), ...preload, ...script], fileArguments: call.fileArguments?.map(i => i + preload.length + (node ? 2 : 3)),
+    environment: { ...call.environment, [fixedEnvironment(options.tool)]: origin, ARTIUM_PARITY_HANDOVER: handoverLog, ARTIUM_PARITY_PREFIX: `${options.tool.toUpperCase().replaceAll('-', '_')}_`,
+      ...options.configEnvironment ? { ARTIUM_PARITY_CONFIG_ENVIRONMENT: options.configEnvironment } : {} } }
   }
   const basePrepare = adapter.prepare.bind(adapter)
   vi.spyOn(adapter, 'prepare').mockImplementation(async (...args) => relocate(await basePrepare(...args)))
@@ -138,7 +143,7 @@ export async function parityHarness(options: {
     db.prepare('UPDATE credentials SET read_only = ? WHERE tool = ?').run(access.readOnlyCredential ? 1 : 0, options.tool)
     const raw = access.rawApi ?? 'off'
     db.prepare('UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(raw, raw === 'off' ? null : JSON.stringify(access.rawRoutes ?? { get: [], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] }), options.tool)
-    db.prepare('UPDATE role_tools SET raw_api = ? WHERE tool = ?').run(raw !== 'off' && access.roleRawApi !== false ? 1 : 0, options.tool)
+    db.prepare('UPDATE role_tool_access SET raw_api = ? WHERE tool = ?').run(raw !== 'off' && access.roleRawApi !== false ? 1 : 0, options.tool)
     token = access.delegated ? delegatedToken(access.delegated) : ownToken
   }
   const delegatedToken = ({ readOnly, tool }: NonNullable<Access['delegated']>) => {

@@ -6,7 +6,8 @@ import inventory from '../../tools/inventories/awx-axi.json' with { type: 'json'
 import { awxProfile, createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { earlierRecording, parityHarness, record, type Access, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
-import { controlsPrinted, countSurface, earlierHiddenFields, hiddenFieldChunks, newlyShown, randomTexts, recordHiddenFields, type Chunk } from './hidden-fields.js'
+import { controlsPrinted, countSurface, earlierHiddenFields, newlyShown, randomTexts, recordHiddenFields } from './awx-hidden-fields.js'
+import { hiddenFieldChunks, type Chunk } from './hidden-fields.js'
 
 const template = { id: 11, name: 'Synthetic template', project: 3, playbook: 'site.yml', job_type: 'run', ask_variables_on_launch: true, extra_vars: 'region: north\ndb_password: CANARY-template-pw', summary_fields: { project: { id: 3, name: 'Synthetic project' } } }
 const node = { id: 3, unified_job_template: 11, extra_data: { region: 'north', db_password: 'CANARY-node-pw' }, survey_passwords: { answer: 'CANARY-survey' }, char_prompts: { limit: 'web' }, success_nodes: [], failure_nodes: [], always_nodes: [], summary_fields: {} }
@@ -14,6 +15,10 @@ const privateKey = ['-----BEGIN RSA PRIVATE KEY-----', 'CANARY-key-line-1', 'CAN
 const log = ['PLAY [all]', 'cloning https://git:CANARY-scm@scm.example.test/repo', ...privateKey, 'ok: [web1]', 'PLAY RECAP'].join('\n') + '\n'
 const secretBody = { id: 7, name: 'Synthetic', api_key: 'CANARY-vendor-api-key', note: 'echo CANARY-vendor-api-key', inputs: { username: 'svc', password: 'CANARY-vendor-input' }, credential_type: 1,
   webhook: { secret: 'CANARY-vendor-webhook' }, extra_vars: '{"db_password":"CANARY-vendor-extra","region":"north"}', variables: 'ansible_password: CANARY-vendor-variable\nregion: north' }
+// A controller or proxy that repeats the token Artium sent, encoded the ways the scanner looks for and inside longer text.
+const base64Echo = ['CANARY-awx-token', 'Bearer CANARY-awx-token', 'u:CANARY-awx-token'].flatMap(text => [Buffer.from(text).toString('base64'), Buffer.from(text).toString('base64url')])
+const echoBody = (id: number) => ({ id, name: 'Synthetic echo', ...Object.fromEntries(base64Echo.map((text, i) => [`note_${i}`, `proxy saw ${text} here`])), status: 'running', summary_fields: {} })
+const echoText = `proxy saw ${base64Echo[0]} here`
 const objects: Record<string, unknown> = {
   '/api/v2/ping/': { version: '24.6.1', active_node: 'synthetic', ha: false, instances: [], instance_groups: [] },
   '/api/v2/config/': { version: '24.6.1' },
@@ -29,7 +34,7 @@ const objects: Record<string, unknown> = {
   '/api/v2/hosts/7/variable_data/': { region: 'north', ansible_password: 'CANARY-host-pw' },
   '/api/v2/credentials/4/': { id: 4, name: 'Synthetic credential', credential_type: 1, inputs: { username: 'svc', password: '$encrypted$' }, summary_fields: {} },
   '/api/v2/schedules/30/': { id: 30, name: 'Synthetic schedule', unified_job_template: 11, rrule: 'DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1', enabled: true, extra_data: { region: 'north', db_password: 'CANARY-schedule-pw' }, summary_fields: { unified_job_template: { id: 11, name: 'Synthetic template', unified_job_type: 'job' } } },
-  '/api/v2/labels/7/': secretBody,
+  '/api/v2/labels/7/': secretBody, '/api/v2/labels/71/': echoBody(71), '/api/v2/inventories/71/': { ...echoBody(71), name: echoText },
 }
 const refusals: Record<string, [number, unknown]> = {
   'forbidden': [403, { detail: 'You do not have permission to perform this action.' }],
@@ -40,14 +45,15 @@ const refusals: Record<string, [number, unknown]> = {
   'error': [500, { detail: 'Synthetic failure' }],
   'busy': [503, { detail: 'Synthetic outage' }],
   'unsupported': [501, { detail: 'Synthetic gap' }],
+  'echo-forbidden': [403, { detail: echoText }], 'echo-invalid': [400, { name: [echoText] }],
 }
 // Object ids whose reads work and whose writes get the refusal, so a write is refused after its lookups.
-const refusedIds: Record<string, string> = { 401: 'unauthorized', 403: 'forbidden', 413: 'proxy', 423: 'html', 400: 'invalid', 500: 'error', 503: 'busy', 501: 'unsupported' }
+const refusedIds: Record<string, string> = { 401: 'unauthorized', 403: 'forbidden', 413: 'proxy', 423: 'html', 400: 'invalid', 500: 'error', 503: 'busy', 501: 'unsupported', 72: 'echo-forbidden', 73: 'echo-invalid' }
 // Refusals that are not AWX's own JSON: a proxy or a broken answer in front of the controller. None of this text may be printed.
 const unusualBodies = ['Refused CANARY-refusal-text', '<html><body>Refused CANARY-refusal-html</body></html>', '"Refused CANARY-refusal-string"', '{"detail": "Refused CANARY-refusal-cut', '[{"detail": "Refused CANARY-refusal-list"}]', '{"detail": {"reason": "Refused CANARY-refusal-nested"}}', '{"message": "Refused CANARY-refusal-message"}', '']
 const unusualIds = unusualBodies.flatMap((body, i) => [[401, 430 + i, body], [403, 460 + i, body]] as const)
 for (const [status, id, body] of unusualIds) { refusals[`unusual-${id}`] = [status, body]; refusedIds[id] = `unusual-${id}` }
-const preflightIds: Record<string, string> = { 901: 'unauthorized', 903: 'forbidden', 953: 'busy' }
+const preflightIds: Record<string, string> = { 901: 'unauthorized', 903: 'forbidden', 953: 'busy', 972: 'echo-forbidden' }
 
 // A value every answer holds under a plain name, at both ends, so a surface that prints nothing or stops early is noticed.
 const withControl = (chunk: Chunk, id: string): Chunk => ({ body: { control: `visible-first-${id}-x`, ...chunk.body, last: `visible-last-${id}-x` }, canaries: [...chunk.canaries, { key: 'control', type: 'control', value: `visible-first-${id}-x` }, { key: 'last', type: 'control', value: `visible-last-${id}-x` }] })
@@ -69,8 +75,11 @@ const fieldChunks = [...hiddenFieldChunks('C', 600), describedChunk].map((c, i) 
 const textChunks = texts('R', 20261224, 240, 60).map((c, i) => withControl(c, `text${i}`))
 // One short text per answer, because a refused write prints one short reason.
 const reasonChunks = texts('Q', 7, 24, 1).map((c, i) => withControl(c, `reason${i}`))
-const chunks = [...fieldChunks, ...textChunks, ...reasonChunks]
+// Few fields per answer, because activity changes are cut after 1000 characters.
+const changeChunks = Array.from({ length: Math.ceil(describedCanaries.length / 14) }, (_, i) => describedCanaries.slice(i * 14, (i + 1) * 14)).map((part, i) => withControl({ canaries: part, body: { long: Object.fromEntries(part.filter(c => c.type === 'long').map(c => [c.key, c.value])), number: Object.fromEntries(part.filter(c => c.type === 'number').map(c => [c.key, Number(c.value)])) } }, `change${i}`))
+const chunks = [...fieldChunks, ...textChunks, ...reasonChunks, ...changeChunks]
 const joined = (chunk: Chunk) => Object.values(chunk.body).join('\n')
+const logText = (chunk: Chunk, id: number) => (id < 8000 + fieldChunks.length ? JSON.stringify(chunk.body) : joined(chunk)) + '\n'
 // One text per key, because a text that names one secret is hidden whole.
 const vars = (chunk: Chunk, field: string) => chunk.canaries.filter(c => !['nested', 'list', 'deep', 'flag', 'inner'].includes(c.type))
   .map((c, i) => c.type === 'text' ? { note: '' } : { [field]: i % 2 ? `${c.key}: ${c.value}\n` : JSON.stringify({ [c.key]: c.type === 'number' ? Number(c.value) : c.value }) }).concat(Object.entries(chunk.body).filter(([key]) => key.startsWith('note_')).map(([, text]) => ({ [field]: (text as string).replaceAll('&', ';') })))
@@ -87,11 +96,13 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   const answer = (status: number, value?: unknown) => { res.statusCode = status; res.end(value === undefined ? undefined : typeof value === 'string' ? value : JSON.stringify(value)) }
   const hidden = /^\/api\/v2\/labels\/([a-z-]+)-(\d+)\/$/.exec(p)
   if (hidden) { answer(...hiddenAnswers[hidden[1]!]!(chunks[Number(hidden[2])]!)); return }
-  const hiddenHost = /^\/api\/v2\/(hosts|jobs|workflow_job_template_nodes)\/(8\d{3})\/(.*)$/.exec(p)
+  const hiddenHost = /^\/api\/v2\/(hosts|jobs|workflow_job_template_nodes|activity_stream)\/(8\d{3})\/(.*)$/.exec(p)
   if (hiddenHost) {
     const chunk = chunks[Number(hiddenHost[2]) - 8000]!, id = Number(hiddenHost[2])
     if (hiddenHost[1] === 'jobs' && hiddenHost[3] === 'cancel/' && method === 'POST') { answer(...hiddenAnswers['text-forbidden']!(chunk)); return }
-    if (hiddenHost[1] === 'jobs') { answer(200, hiddenHost[3] === 'stdout/' ? { range: { start: 0, end: 1, absolute_end: 1 }, content: (id < 8000 + fieldChunks.length ? JSON.stringify(chunk.body) : joined(chunk)) + '\n' } : hiddenHost[3] === 'cancel/' ? { can_cancel: true } : { id, type: 'job', status: 'running', summary_fields: {} }); return }
+    if (hiddenHost[1] === 'jobs' && url.searchParams.get('format') === 'txt_download') { res.setHeader('content-type', 'text/plain'); answer(200, logText(chunk, id)); return }
+    if (hiddenHost[1] === 'jobs') { answer(200, hiddenHost[3] === 'stdout/' ? { range: { start: 0, end: 1, absolute_end: 1 }, content: logText(chunk, id) } : hiddenHost[3] === 'cancel/' ? { can_cancel: true } : { id, type: 'job', status: 'running', summary_fields: {} }); return }
+    if (hiddenHost[1] === 'activity_stream') { answer(200, { id, operation: 'update', object1: 'job_template', changes: chunk.body, summary_fields: {} }); return }
     if (hiddenHost[1] === 'hosts') { answer(200, hiddenHost[3] === 'variable_data/' ? chunk.body : hiddenHost[3] ? { count: 0, next: null, results: [] } : { id, name: 'web1', inventory: 5, summary_fields: {} }); return }
     if (hiddenHost[3]) { answer(200, { count: 0, next: null, results: [] }); return }
     answer(200, { ...node, id, extra_data: Object.fromEntries(Object.entries(chunk.body).slice(0, 90)), char_prompts: Object.fromEntries(chunk.canaries.slice(-90).map(c => [c.key, c.type === 'number' ? Number(c.value) : c.value])) }); return
@@ -100,8 +111,9 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (refused) { answer(...refused); return }
   if (method === 'GET') {
     if (/\/stdout\/$/.test(p)) {
-      if (url.searchParams.get('format') === 'txt_download') { res.setHeader('content-type', 'text/plain'); answer(200, log); return }
-      answer(200, { range: { start: 0, end: 8, absolute_end: 8 }, content: log }); return
+      const content = id === '71' ? `${echoText}\n${log}` : log
+      if (url.searchParams.get('format') === 'txt_download') { res.setHeader('content-type', 'text/plain'); answer(200, content); return }
+      answer(200, { range: { start: 0, end: 8, absolute_end: 8 }, content }); return
     }
     if (/\/cancel\/$/.test(p)) { answer(200, { can_cancel: true }); return }
     if (/\/job_events\/$/.test(p)) { answer(200, { count: 1, next: null, results: [{ id: 1, counter: 1, event: 'runner_on_failed', event_level: 3, failed: true, host_name: 'web1', task: 'Synthetic', stdout: 'fatal: https://git:CANARY-scm@scm.example.test/repo', event_data: { res: { msg: 'Synthetic failure', api_key: 'CANARY-event-key' } } }] }); return }
@@ -114,6 +126,7 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (/\/personal_tokens\/$/.test(p)) { answer(201, { id: 90, token: 'CANARY-minted-token', refresh_token: 'CANARY-minted-refresh', scope: 'read' }); return }
   if (/\/bulk\/job_launch/i.test(p)) { answer(201, { id: 77, job: 77, status: 'pending' }); return }
   if (/\/cancel\/$/.test(p)) { answer(202, {}); return }
+  if (/\/71\/$/.test(p)) { answer(written, objects[p] ?? echoBody(71)); return }
   if (/\/labels\/(?:7\/)?$/.test(p)) { answer(written, secretBody); return }
   answer(written, { ...body ? JSON.parse(body) as object : {}, id: 91, status: 'pending' })
 }
@@ -181,6 +194,8 @@ const cases: ParityCase[] = [
   { name: 'vendor 5xx on a sent write', access: { settings: all }, steps: [...steps(...['500', '503', '501'].flatMap(id => [['job', 'cancel', id, '--confirm'], ['inventory', 'edit', id, '--name', 'Renamed', '--confirm']])), ...both('inventory', 'delete', '503')] },
   { name: 'vendor refuses or fails a raw write', access: { settings: all, ...rawOn }, steps: ['401', '403', '413', '423', '400', '500', '503', '501'].map(id => raw(`labels/${id}/`, { name: 'Renamed' }, 'patch')) },
   { name: 'vendor refuses a write with an unusual body', access: { settings: all, ...rawOn }, steps: unusualIds.flatMap(([, id]) => [{ args: ['inventory', 'edit', String(id), '--name', 'Renamed', '--confirm'] }, raw(`labels/${id}/`, { name: 'Renamed' }, 'patch')]) },
+  { name: 'vendor repeats the stored token in base64 on reads', access: { settings: {}, ...rawOn }, steps: steps(['api', 'get', 'labels/71/'], ['inventory', 'show', '71'], ['job', 'stdout', '71'], ['job', 'stdout', '71', '--download', 'job.log'], ['inventory', 'show', '972'], ['api', 'get', 'labels/972/']) },
+  { name: 'vendor repeats the stored token in base64 on writes', access: { settings: all, ...rawOn }, steps: [raw('labels/71/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '71', '--name', 'Renamed', '--confirm']), raw('labels/72/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '72', '--name', 'Renamed', '--confirm']), raw('labels/73/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '73', '--name', 'Renamed', '--confirm'])] },
   // A stored address must be exactly canonical, so these are refused before the tool starts, today and after.
   ...[['trailing space', { origin: 'https://controller.example.test ' }], ['inner tab', { origin: 'https://controller.exam\tple.test' }], ['inner newline', { origin: 'https://controller.example\n.test' }], ['empty user part', { origin: 'https://@controller.example.test' }], ['trailing slash', { origin: 'https://controller.example.test/' }],
     ['default port', { origin: 'https://controller.example.test:443' }], ['upper case', { origin: 'https://Controller.example.test' }], ['token with spaces around it', { token: ' CANARY-awx-token ' }], ['token with a newline', { token: 'CANARY-awx-token\n' }], ['token with an inner space', { token: 'CANARY awx token' }], ['short token', { token: 'ab' }], ['token beyond ASCII', { token: 'CANARY-tökén' }],
@@ -202,6 +217,7 @@ const swap = (o: Ran, from: string | RegExp, to: string): Ran => {
   if (stdout === o.stdout) throw new Error(`Recorded output lacks ${from}`)
   return { ...o, stdout }
 }
+const swapText = (o: Ran, from: string, to: string): Ran => ({ ...o, results: o.results!.map(text => { if (!text.includes(from)) throw new Error(`Recorded result lacks ${from}`); return text.replaceAll(from, () => to) }) })
 const reworded = (from: string | RegExp, to: string) => (o: Ran) => swap(o, from, to)
 const refused = (code: string) => (o: Ran): Observation => ({ outcome: 'refused', code, requests: o.requests })
 const managedHelp = `help[1]: ${JSON.stringify(inventory.discovery.help.split('\n')[1] + ' Ask an administrator to update the managed credential.')}\n`
@@ -224,6 +240,11 @@ const verbosity = 'error: "--verbosity must be an integer between 0 and 5"\ncode
 const mapping = 'error: "--extra-vars must be a JSON object or YAML mapping"\ncode: VALIDATION_ERROR\nhelp[1]: "Provide extra vars as a JSON object or YAML mapping, e.g. --extra-vars \'{\\"env\\":\\"prod\\"}\' or --extra-vars \'env: prod\'"\n'
 const credentialRead: Ran['requests'][number] = { method: 'GET', path: '/api/v2/credentials/4/', body: '' }
 const writeHelp = reworded('Writes send immediately without a preview, --confirm, configuration, deletion or security gates, or a journal entry.', "Writes send immediately without a preview, --confirm or a journal entry, and the controller's permissions decide them.")
+
+// The recording holds no output for a call that ended with SECRET_IN_OUTPUT or UNKNOWN_OUTCOME, so only the text around the hidden token is compared.
+const shown = (text: string, exitCode = 0) => (o: Observation): Observation => ({ outcome: 'ran', exitCode, stdout: expect.stringContaining(text) as string, stderr: '', requests: o.requests, handed: expect.any(Array) as Ran['handed'] })
+const hiddenEcho = 'proxy saw ***g== here', echoRefused = (request: string) => shown(`error: "the controller refused ${request} with HTTP 403 and nothing was changed: ${hiddenEcho}"\ncode: FORBIDDEN\n`, 1)
+const hiddenNotes = `  body:\n    id: 71\n    name: Synthetic echo\n    note_0: ${hiddenEcho}\n    note_1: proxy saw ***g here\n    note_2: proxy saw QmVhcmVyIE***4= here\n    note_3: proxy saw QmVhcmVyIE***4 here\n    note_4: proxy saw dTp*** here\n    note_5: proxy saw dTp*** here\n`
 
 // Everything an existing user or administrator can notice. A step that is not listed must match the recording exactly.
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
@@ -252,6 +273,13 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'vendor 5xx on a sent write': at({ 0: unknownWrite('job 500', 'POST jobs/500/cancel/', 'Synthetic failure'), 1: unknownWrite('inventory 500', 'PATCH inventories/500/', 'Synthetic failure'), 4: refused('UNKNOWN_OUTCOME'), 5: refused('UNKNOWN_OUTCOME') }),
   'vendor refuses or fails a raw write': at({ 0: refusedWrite('PATCH labels/401/', 'PATCH labels/401/', 401, unauthorized), 1: refusedWrite('PATCH labels/403/', 'PATCH labels/403/', 403, forbidden),
     5: unknownWrite('PATCH labels/500/', 'PATCH labels/500/', 'Synthetic failure'), 7: refused('UNKNOWN_OUTCOME') }),
+  // The CLI now hides the stored token in base64 itself, so Artium's scan no longer ends the call, and a write that AWX accepted or refused is reported as such.
+  'vendor repeats the stored token in base64 on reads': r => [shown(hiddenNotes), shown(`\n  name: ${hiddenEcho}\n`), shown(`\nstdout:\n${hiddenEcho}\n`),
+    // The downloaded log held the token in base64 before, because the scan does not read it.
+    (o: Observation) => { const now = swapText(o as Ran, base64Echo[0]!, '***g=='); return { ...now, stdout: now.stdout.replaceAll('bytes: 119', 'bytes: 101') } },
+    shown(`error: "inventory 972: ${hiddenEcho}"\ncode: FORBIDDEN\n`, 1), shown(`error: "GET labels/972/: ${hiddenEcho}"\ncode: FORBIDDEN\n`, 1)].map((change, i) => change(r[i]!)),
+  'vendor repeats the stored token in base64 on writes': r => [shown(hiddenNotes), shown(`\n  name: ${hiddenEcho}\n`), echoRefused('PATCH labels/72/'), echoRefused('PATCH inventories/72/'),
+    shown(`error: "PATCH labels/73/: name: ${hiddenEcho}"\ncode: VALIDATION_ERROR\n`, 2), shown(`error: "inventory 73: name: ${hiddenEcho}"\ncode: VALIDATION_ERROR\n`, 2)].map((change, i) => change(r[i]!)),
   // The ad hoc help lists flags that worked before but were not named. The held-back --become and --forks are not shown.
   'agent-visible help': at({ 7: reworded('[<inventory>] [--module-name <m>] [--module-args <a>] [--confirm]', "[<inventory>] [--inventory <id|name>] [--credential <id|name>] [--module-name <m>] [--module-args <a>] [--limit <h>] [--extra-vars '<json|yaml>'] [--verbosity <0-5>] [--wait] [--timeout <s>] [--confirm]"),
     12: writeHelp, 13: writeHelp, 14: writeHelp, 15: writeHelp }),
@@ -278,8 +306,9 @@ test('re-pinned awx-axi gives every case the access, requests and visible fields
   const observed = await observe(cases), earlier = earlierRecording('awx-axi')
   if (record('awx-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
+  expect(JSON.stringify(observed)).not.toContain(base64Echo[0]!.slice(0, 12))
   expect(Object.keys(expectedDifferences).filter(name => !cases.some(c => c.name === name))).toEqual([])
-  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!).map(explicit)])))
+  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(explicit))])))
 }, 600_000)
 
 // Surfaces that print the controller's status only, never its text, so their control value is absent.
@@ -296,8 +325,8 @@ test('re-pinned awx-axi prints no returned value the earlier version hid', async
     'raw read 400': [fieldChunks, label('invalid')], 'raw read 401': [fieldChunks, label('unauthorized')], 'raw read 403': [fieldChunks, label('forbidden')], 'raw read proxy 403': [fieldChunks, label('proxy')], 'raw read 500': [fieldChunks, label('failed')],
     'raw write': [fieldChunks, write('written')], 'raw write 400': [fieldChunks, write('invalid')], 'raw write proxy 403': [fieldChunks, write('proxy')],
     'host variables': [fieldChunks, i => ({ args: ['host', 'show', id(i)] })], 'workflow node prompts': [fieldChunks, i => ({ args: ['workflow', 'template-node', id(i)] })],
-    'job log': [fieldChunks, logOf()], 'job log tail': [fieldChunks, logOf('--tail', '1')],
-    'random texts': [textChunks, label('read')], 'random extra vars text': [textChunks, label('extra-vars')], 'random variables text': [reasonChunks, label('variables')], 'random job log': [textChunks, logOf()], 'random read 400': [textChunks, label('invalid')],
+    'job log': [fieldChunks, logOf()], 'job log tail': [fieldChunks, logOf('--tail', '1')], 'job log download': [fieldChunks, logOf('--download', 'job.log')], 'activity changes': [changeChunks, i => ({ args: ['activity-stream', 'show', id(i)] })],
+    'random texts': [textChunks, label('read')], 'random extra vars text': [textChunks, label('extra-vars')], 'random variables text': [reasonChunks, label('variables')], 'random job log': [textChunks, logOf()], 'random job log download': [textChunks, logOf('--download', 'job.log')], 'random read 400': [textChunks, label('invalid')],
     'random read 401': [textChunks, label('text-unauthorized')], 'random read 403': [textChunks, label('text-forbidden')], 'random read 500': [textChunks, label('text-failed')],
     'random refused write 403': [reasonChunks, refusedJob], 'random refused raw write 401': [reasonChunks, write('text-unauthorized')], 'random refused raw write 403': [reasonChunks, write('text-forbidden')], 'random failed raw write 500': [reasonChunks, write('text-failed')],
   }

@@ -2171,7 +2171,7 @@
               "AWX_AXI_ALLOW_DELETES": "1",
               "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
               "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
+              "AWX_AXI_READ_ONLY": "true"
             },
             "files": {
               "awx-axi/config.json": {
@@ -2191,48 +2191,9 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "job:\n  id: 43\n  name: null\n  status: canceled\n  elapsed: null\nhelp[1]: Run `artium-axi awx-axi job relaunch 43` to run it again\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/v2/unified_jobs/?id=43",
-            "body": ""
-          },
-          {
-            "method": "POST",
-            "path": "/api/v2/jobs/43/cancel/",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_ALLOW_DELETES": "1",
-              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
@@ -2248,7 +2209,7 @@
               "AWX_AXI_ALLOW_DELETES": "1",
               "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
               "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
+              "AWX_AXI_READ_ONLY": "true"
             },
             "files": {
               "awx-axi/config.json": {
@@ -2268,43 +2229,9 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "inventory:\n  id: 91\n  name: Synthetic\n  organization: 1\n  kind: standard\n  host_filter: null\nhelp[1]: Run `artium-axi awx-axi inventory show 91` to inspect inventory\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/inventories/",
-            "body": "{\"name\":\"Synthetic\",\"organization\":1}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_ALLOW_DELETES": "1",
-              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
@@ -2320,7 +2247,7 @@
               "AWX_AXI_ALLOW_DELETES": "1",
               "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
               "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
+              "AWX_AXI_READ_ONLY": "true"
             },
             "files": {
               "awx-axi/config.json": {
@@ -2340,43 +2267,9 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "inventory:\n  id: 5\n  status: deleted\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "DELETE",
-            "path": "/api/v2/inventories/5/",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_ALLOW_DELETES": "1",
-              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
@@ -2392,7 +2285,7 @@
               "AWX_AXI_ALLOW_DELETES": "1",
               "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
               "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
+              "AWX_AXI_READ_ONLY": "true"
             },
             "files": {
               "awx-axi/config.json": {
@@ -2412,43 +2305,9 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "user:\n  id: 9\n  username: null\nhelp[1]: Run `artium-axi awx-axi user show 9` to inspect updated user\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "PATCH",
-            "path": "/api/v2/users/9/",
-            "body": "{\"is_superuser\":true}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_ALLOW_DELETES": "1",
-              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "launches, relaunch and prompts": [
@@ -5292,437 +5151,34 @@
     ],
     "raw calls for a role without writes": [
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "api_response:\n  method: POST\n  path: labels/\n  status: 201\n  body:\n    id: 7\n    name: \"[structured input redacted, 20 bytes]\"\n    api_key: ***\n    note: echo ***\n    inputs: ***\n    credential_type: 1\n    webhook:\n      secret: ***\n    extra_vars: ***\n    variables:\n      ansible_password: ***\n      region: north\ninput:\n  raw_body: \"[structured input redacted, 20 bytes]\"\n  payload: \"[structured input redacted, 20 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/labels/",
-            "body": "{\"name\":\"Synthetic\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              },
-              "awx-input.json": {
-                "values": [],
-                "output": {
-                  "fields": {
-                    "raw_body": "[structured input redacted, 20 bytes]",
-                    "payload": "[structured input redacted, 20 bytes]",
-                    "scm_url": "[SCM URL redacted]"
-                  },
-                  "patterns": [
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\"name\":\"Synthetic\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJuYW1lIjoiU3ludGhldGljIn0=(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJuYW1lIjoiU3ludGhldGljIn0(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])%7B%22name%22%3A%22Synthetic%22%7D(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"name\\\\\":\\\\\"Synthetic\\\\\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])Synthetic(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])U3ludGhldGlj(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 20 bytes]"
-                    ]
-                  ]
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "api_response:\n  method: PATCH\n  path: labels/7/\n  status: 200\n  body:\n    id: 7\n    name: Synthetic\n    api_key: ***\n    note: echo ***\n    inputs: ***\n    credential_type: 1\n    webhook:\n      secret: ***\n    extra_vars: ***\n    variables:\n      ansible_password: ***\n      region: north\ninput:\n  raw_body: \"[structured input redacted, 18 bytes]\"\n  payload: \"[structured input redacted, 18 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "PATCH",
-            "path": "/api/v2/labels/7/",
-            "body": "{\"name\":\"Renamed\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              },
-              "awx-input.json": {
-                "values": [],
-                "output": {
-                  "fields": {
-                    "raw_body": "[structured input redacted, 18 bytes]",
-                    "payload": "[structured input redacted, 18 bytes]",
-                    "scm_url": "[SCM URL redacted]"
-                  },
-                  "patterns": [
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\"name\":\"Renamed\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJuYW1lIjoiUmVuYW1lZCJ9(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])%7B%22name%22%3A%22Renamed%22%7D(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"name\\\\\":\\\\\"Renamed\\\\\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])Renamed(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])UmVuYW1lZA==(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])UmVuYW1lZA(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 18 bytes]"
-                    ]
-                  ]
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "api_response:\n  method: PUT\n  path: labels/7/\n  status: 200\n  body:\n    id: 7\n    name: Synthetic\n    api_key: ***\n    note: echo ***\n    inputs: ***\n    credential_type: 1\n    webhook:\n      secret: ***\n    extra_vars: ***\n    variables:\n      ansible_password: ***\n      region: north\ninput:\n  raw_body: \"[structured input redacted, 19 bytes]\"\n  payload: \"[structured input redacted, 19 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "PUT",
-            "path": "/api/v2/labels/7/",
-            "body": "{\"name\":\"Replaced\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              },
-              "awx-input.json": {
-                "values": [],
-                "output": {
-                  "fields": {
-                    "raw_body": "[structured input redacted, 19 bytes]",
-                    "payload": "[structured input redacted, 19 bytes]",
-                    "scm_url": "[SCM URL redacted]"
-                  },
-                  "patterns": [
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\"name\":\"Replaced\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJuYW1lIjoiUmVwbGFjZWQifQ==(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJuYW1lIjoiUmVwbGFjZWQifQ(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])%7B%22name%22%3A%22Replaced%22%7D(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"name\\\\\":\\\\\"Replaced\\\\\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])Replaced(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])UmVwbGFjZWQ=(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])UmVwbGFjZWQ(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 19 bytes]"
-                    ]
-                  ]
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "api_response:\n  method: DELETE\n  path: labels/7/\n  status: 204\n  body: null\ninput:\n  scm_url: \"[SCM URL redacted]\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "DELETE",
-            "path": "/api/v2/labels/7/",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              },
-              "awx-input.json": {
-                "values": [],
-                "output": {
-                  "fields": {
-                    "scm_url": "[SCM URL redacted]"
-                  },
-                  "patterns": []
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "api_response:\n  method: POST\n  path: users/\n  status: 201\n  body:\n    username: \"[structured input redacted, 50 bytes]\"\n    password: ***\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 50 bytes]\"\n  payload: \"[structured input redacted, 50 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/users/",
-            "body": "{\"username\":\"new\",\"password\":\"CANARY-caller-user\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              },
-              "awx-input.json": {
-                "values": [],
-                "output": {
-                  "fields": {
-                    "raw_body": "[structured input redacted, 50 bytes]",
-                    "payload": "[structured input redacted, 50 bytes]",
-                    "scm_url": "[SCM URL redacted]"
-                  },
-                  "patterns": [
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\"username\":\"new\",\"password\":\"CANARY-caller-user\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJ1c2VybmFtZSI6Im5ldyIsInBhc3N3b3JkIjoiQ0FOQVJZLWNhbGxlci11c2VyIn0=(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJ1c2VybmFtZSI6Im5ldyIsInBhc3N3b3JkIjoiQ0FOQVJZLWNhbGxlci11c2VyIn0(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])%7B%22username%22%3A%22new%22%2C%22password%22%3A%22CANARY-caller-user%22%7D(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"username\\\\\":\\\\\"new\\\\\",\\\\\"password\\\\\":\\\\\"CANARY-caller-user\\\\\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])new(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])bmV3(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])CANARY-caller-user(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci11c2Vy(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 50 bytes]"
-                    ]
-                  ]
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "api_response:\n  method: POST\n  path: job_templates/11/launch/\n  status: 201\n  body:\n    limit: \"[structured input redacted, 15 bytes]\"\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 15 bytes]\"\n  payload: \"[structured input redacted, 15 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/job_templates/11/launch/",
-            "body": "{\"limit\":\"web\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
-              "AWX_AXI_HOSTED": "1",
-              "AWX_AXI_READ_ONLY": "false"
-            },
-            "files": {
-              "awx-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "origin": "https://controller.example.test",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              },
-              "awx-input.json": {
-                "values": [],
-                "output": {
-                  "fields": {
-                    "raw_body": "[structured input redacted, 15 bytes]",
-                    "payload": "[structured input redacted, 15 bytes]",
-                    "scm_url": "[SCM URL redacted]"
-                  },
-                  "patterns": [
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\"limit\":\"web\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 15 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])eyJsaW1pdCI6IndlYiJ9(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 15 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])%7B%22limit%22%3A%22web%22%7D(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 15 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"limit\\\\\":\\\\\"web\\\\\"\\}(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 15 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])web(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 15 bytes]"
-                    ],
-                    [
-                      "(?<![\\p{L}\\p{N}_])d2Vi(?![\\p{L}\\p{N}_])",
-                      "[structured input redacted, 15 bytes]"
-                    ]
-                  ]
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "raw calls outside the configured routes": [
@@ -10682,6 +10138,188 @@
                 }
               }
             }
+          }
+        ]
+      }
+    ],
+    "vendor repeats the stored token in base64 on reads": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/labels/71/",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/inventories/71/",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/unified_jobs/?id=71",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2/jobs/71/stdout/?format=json",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "job_stdout_download:\n  id: \"71\"\n  name: job.log\n  bytes: 119\n  lines: 6\nhelp[1]: The redacted log is available once through the protected result path below\nresult:\n  id: <uuid>\n  operation: stdout-download\n  bytes: 119\n  sha256: <hex>\n  path: /v1/results/awx-axi/stdout-download/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/unified_jobs/?id=71",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2/jobs/71/stdout/?format=txt_download",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": []
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "proxy saw Q0FOQVJZLWF3eC10b2tlbg== here\nPLAY [all]\ncloning https://***@scm.example.test/repo\n***\nok: [web1]\nPLAY RECAP\n"
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/inventories/972/",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/labels/972/",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "vendor repeats the stored token in base64 on writes": [
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/labels/71/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/inventories/71/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/labels/72/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/inventories/72/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/labels/73/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/inventories/73/",
+            "body": "{\"name\":\"Renamed\"}"
           }
         ]
       }

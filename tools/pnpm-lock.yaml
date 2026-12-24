@@ -12,8 +12,8 @@ importers:
         specifier: 0.5.4
         version: 0.5.4
       '@knowttl/awx-axi':
-        specifier: 0.3.0
-        version: 0.3.0
+        specifier: 0.3.1
+        version: 0.3.1
       '@knowttl/az-axi':
         specifier: 0.1.18
         version: 0.1.18
@@ -104,8 +104,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@knowttl/awx-axi@0.3.0':
-    resolution: {integrity: sha512-ssiy9/wb/L06GqM2iCZ1EvYYWTzQSuU4jvPELdByDg+6xJ5++evbEw/MnMAs86W8qXzm+ThESVKJ8qlDj6TKMw==}
+  '@knowttl/awx-axi@0.3.1':
+    resolution: {integrity: sha512-UudunXjS3jtEnve2gw4Esn1iDTijL2gMucUJT4XqVL93nJT/cxjVDnqKHqG+8bKQ+pk9KU6xlsCTxylfqVMnrg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1251,7 +1251,7 @@ snapshots:
       axi-sdk-js: 0.1.14
       cross-spawn: 7.0.6
 
-  '@knowttl/awx-axi@0.3.0':
+  '@knowttl/awx-axi@0.3.1':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.8

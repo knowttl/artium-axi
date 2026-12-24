@@ -13,14 +13,18 @@ if (pkg.version !== readJson('tools/package.json').dependencies['@knowttl/awx-ax
 const sourceFiles = readdirSync(new URL('dist/', upstream), { recursive: true }).filter(path => path.endsWith('.js')).sort()
 const executableDigest = createHash('sha256')
 for (const path of sourceFiles) executableDigest.update(path).update('\0').update(readFileSync(new URL(`dist/${path}`, upstream))).update('\0')
-if (executableDigest.digest('hex') !== 'd393186b21f533b9a8b7f546ad7a114ed37205f1ce93cb2bdd4f356d3e8e5456') throw new Error('upstream executable surface changed; re-review support decisions')
+if (executableDigest.digest('hex') !== 'a1521b9d133390154f2cf1e8f0bd45b4db53740d23417e4f12c711344ce9df90') throw new Error('upstream executable surface changed; re-review support decisions')
 const help = async argv => {
   let output = ''
-  await main({ argv, env: {}, stdout: { write: chunk => { output += chunk } } })
+  await main({ argv, env: { AWX_AXI_HOSTED: '1' }, stdout: { write: chunk => { output += chunk } } })
   return output
 }
 const topHelp = await help(['--help'])
 const updateHelp = await help(['update', '--help'])
+// Artium runs the CLI hosted, so the inventory may only record help that a hosted run prints.
+for (const domain of DOMAINS) for (const route of [{ help: domain.help }, ...domain.subcommands]) {
+  if ((await help([domain.name, ...route.name ? [route.name] : [], '--help'])).trimEnd() !== route.help.trimEnd()) throw new Error(`Hosted help differs from the recorded help: ${domain.name} ${route.name ?? ''}`)
+}
 const globalNames = [...new Set([...topHelp.match(/^globals: (.*)$/m)[1].matchAll(/--([a-z0-9-]+)/g)].map(match => match[1]))]
 const recorded = readJson('tools/inventories/awx-axi-parity.json')
 const decisions = new Map(recorded.commands.map(route => [route.command, route]))

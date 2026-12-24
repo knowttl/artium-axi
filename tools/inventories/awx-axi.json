@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/awx-inventory.mjs",
   "tool": "awx-axi",
-  "version": "0.3.0",
-  "integrity": "sha512-ssiy9/wb/L06GqM2iCZ1EvYYWTzQSuU4jvPELdByDg+6xJ5++evbEw/MnMAs86W8qXzm+ThESVKJ8qlDj6TKMw==",
+  "version": "0.3.1",
+  "integrity": "sha512-UudunXjS3jtEnve2gw4Esn1iDTijL2gMucUJT4XqVL93nJT/cxjVDnqKHqG+8bKQ+pk9KU6xlsCTxylfqVMnrg==",
   "parserEvidence": "Published domain registry, reviewed plan effects and transport safety gates",
   "sources": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "71f2aa4a1bb93ba7ebff63894162f23036fc653f6ab5cf9d22f7bf6804e40046"
+      "sha256": "de8a603b77408d4c944ed65908b5c86dcef24f063d96116fec2e8b34b6e73a71"
     },
     {
       "path": "dist/commands/auth.js",
@@ -35,7 +35,7 @@
     },
     {
       "path": "dist/core/errors.js",
-      "sha256": "1f31d0bbad74c07864382281a64f14e8b40676996a606466ab08e931994a99e2"
+      "sha256": "ca3aad9e0d4bdb74635034845d189ae34262b6c00056734e242602ea0a9e0872"
     },
     {
       "path": "dist/core/flags.js",
@@ -75,11 +75,11 @@
     },
     {
       "path": "dist/core/redact.js",
-      "sha256": "d1e883865f8acac4d4360a29ff5e6ebb078ea56616f32873efcbf58616038859"
+      "sha256": "d931834f01afee7935a26fdb4888585b9095fed39be05ef78049afcd0aafe340"
     },
     {
       "path": "dist/core/registry.js",
-      "sha256": "1588b76a9ddce11b84c41e7fe8a629ff962ca64623e9e7300b1eadb9c1bd0478"
+      "sha256": "5361d2756be281cb7e92180d2e7d7078eeb7a1481976126ba17e46a90ee53606"
     },
     {
       "path": "dist/core/resolve.js",
@@ -95,7 +95,7 @@
     },
     {
       "path": "dist/core/transport.js",
-      "sha256": "eaad0d20ae2da5ac5e362f7497e4f98ca9a34b246940be2044a645d3b7daf228"
+      "sha256": "33f2d3522023d35aa2d53bfdf6cb419f6be888982820641ecb900f4093c646b9"
     },
     {
       "path": "dist/domains/activity-stream/index.js",
@@ -127,7 +127,7 @@
     },
     {
       "path": "dist/domains/host/index.js",
-      "sha256": "06189e272308dbe48a36f945ee932f01587072eec2cd57e55b534498402cb0d7"
+      "sha256": "198e3b98f6acc45a8a628faa4394404a518ef967b141ce80b889416781d07d48"
     },
     {
       "path": "dist/domains/inventory-source/index.js",
@@ -187,7 +187,7 @@
     },
     {
       "path": "dist/domains/workflow/index.js",
-      "sha256": "d1bbb2372d89979c8739689b1385932c91fb98b688d2d4de4361396d056ad7f8"
+      "sha256": "729f615c753cbaad99574eebfe93943db39d59cf07d8ed49055a663e2888971f"
     },
     {
       "path": "dist/response-diagnostics.js",
