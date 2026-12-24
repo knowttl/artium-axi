@@ -1053,6 +1053,7 @@ Use an existing protected directory for the new mode-0600 JSON file.
 The export contains no secrets, but lists people, invitations, targets, tools and what each person can reach, so keep it protected with the backup.
 Pass it to the restore with `--access-export /backups/access-export.json`.
 The review then lists every enabled tool, enabled target, unlocked target, enabled person, unclaimed and unrevoked invitation, and access the backup has beyond the export.
+An export written by an earlier release does not name the AWX commands that handle credentials, so the review lists each one the backup allows as beyond the export.
 Use the offered reduction to remove a line or type its name to accept it.
 Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
 A person who is an administrator in the backup but not in the export gets a line that can demote them, and the last enabled administrator can never be demoted or disabled.

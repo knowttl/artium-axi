@@ -63,15 +63,35 @@ export const commandSettings = (tool: ToolName, stored: Record<string, unknown>,
   brand(unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c)) ? vendorDecided(tool, stored) : stored)
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
+type InventoryRow = { command: string; canonicalCommand?: string; operation?: string; operationId?: string }
+const inventoryRows = (tool: ToolName) => { const manifest = toolManifests[tool] as Partial<Record<typeof sections[number], readonly InventoryRow[]>>; return sections.flatMap(s => manifest[s] ?? []) }
 const inventoryCommands = new Map<ToolName, Set<string>>()
 function inventoried(tool: ToolName, command: string): boolean {
   let known = inventoryCommands.get(tool)
   if (!known) {
-    const manifest = toolManifests[tool] as Partial<Record<typeof sections[number], readonly { command: string; canonicalCommand?: string }[]>>
     // A transfer names its reviewed write operation rather than a command, so the tool's write catalogue counts as known too.
-    inventoryCommands.set(tool, known = new Set(['home', 'version', ...sections.flatMap(s => (manifest[s] ?? []).flatMap(r => [r.command || 'home', ...(r.canonicalCommand ? [r.canonicalCommand] : [])])), ...toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []]))
+    inventoryCommands.set(tool, known = new Set(['home', 'version', ...inventoryRows(tool).flatMap(r => [r.command || 'home', ...(r.canonicalCommand ? [r.canonicalCommand] : [])]), ...toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []]))
   }
   return known.has(command)
+}
+
+/** The commands of the tool that keep today's stored settings because they handle a credential or confidential data. */
+export const protectedCommandsOf = (tool: ToolName): string[] => [...new Set(inventoryRows(tool).map(r => r.command).filter(c => protectedCommand(tool, c)))]
+/** The write operations a protected command runs, for the tools whose inventory does not name them. A test keeps every tool's equal to its adapter's own check. */
+const operationsOf: Partial<Record<ToolName, (command: string) => readonly string[]>> = {
+  'gitea-axi': c => c === 'secret set' ? ['updateRepoSecret', 'updateOrgSecret'] : [],
+  'beyondtrust-axi': c => [c.replaceAll(' ', '.')],
+  'vectra-axi': c => ['qux', 'rux'].map(kind => `${kind}.${c.replace('notification destination', 'notification-destination').replaceAll(' ', '.')}`),
+}
+const protectedByOperation = new Map<ToolName, Map<string, string[]>>()
+/** The protected commands that run the write operation, so its answer can be asked with the settings those commands get. Empty for an operation only ordinary commands run. */
+export function protectedCommandsRunning(tool: ToolName, operation: string): readonly string[] {
+  let known = protectedByOperation.get(tool)
+  if (!known) {
+    protectedByOperation.set(tool, known = new Map())
+    for (const r of inventoryRows(tool)) if (protectedCommand(tool, r.command)) for (const op of operationsOf[tool]?.(r.command) ?? [r.operation ?? r.operationId ?? []].flat()) known.set(op, [...known.get(op) ?? [], r.command])
+  }
+  return known.get(operation) ?? []
 }
 
 const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options

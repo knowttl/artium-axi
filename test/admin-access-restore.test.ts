@@ -55,6 +55,29 @@ async function restoredApp(after: (s: AccessStore) => void, withExport: boolean,
 const code = (r: { statusCode: number, json: () => { error: { code: string } } }) => [r.statusCode, r.json().error.code]
 
 describe('restoring a backup', () => {
+  describe('with "Restrict commands" off', () => {
+    const settings = (s: AccessStore, tool: string, native: Record<string, unknown>) => s.db.prepare('UPDATE tools SET native_settings = ?, restrict_commands = 0 WHERE name = ?').run(JSON.stringify(native), tool)
+    const gained = (lines: Line[]) => lines.map(l => l.key.replace(/^access:/, '').split('\0'))
+
+    test('a protected change the replaced store had removed from its settings is listed for the person who gets it back', async () => {
+      const operations = ['issueCreateIssue', 'updateRepoSecret', 'updateOrgSecret']
+      const t = await restoredApp(s => settings(s, 'gitea-axi', { writes: { allowWrites: true, operations: ['issueCreateIssue'] } }), true, s => {
+        settings(s, 'gitea-axi', { writes: { allowWrites: true, operations } })
+        s.db.prepare("UPDATE role_instance_levels SET level = 'write' WHERE role_id = 'r2' AND credential_id = ?").run(s.instances.a)
+      })
+      expect(gained((await t.review()).lines).sort()).toEqual(['updateOrgSecret', 'updateRepoSecret'].map(op => ['p2', 'gitea-axi', s!.instances.a, 'change', op]))
+    })
+
+    test('Shodan operations whose settings block the replaced store had removed are listed', async () => {
+      const exports = { maxQueryCredits: 1, maxRequests: 1, maxRecords: 1, maxBytes: 1, retentionSeconds: 1 }, allowedOperations = { exports: ['CLI-005'] }
+      const t = await restoredApp(s => settings(s, 'shodan-axi', { allowedOperations }), true, s => {
+        settings(s, 'shodan-axi', { allowedOperations, exports })
+        accessRecords(s.db).give('r2', 'shodan-axi', { [s.more['shodan-axi'].x]: 'write' })
+      })
+      expect(gained((await t.review()).lines).sort()).toEqual(['CLI-005', 'CLI-020'].map(op => ['p2', 'shodan-axi', s!.more['shodan-axi'].x, 'shodan-export', op]))
+    })
+  })
+
   test('with an export, only administrators sign in until every line the export did not have is reduced or accepted by name', async () => {
     const t = await restoredApp(s => { s.db.exec("UPDATE users SET role_id = NULL WHERE id = 'p1'; UPDATE users SET disabled = 1 WHERE id = 'p2'") }, true)
     expect(code(await t.login('p1'))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
