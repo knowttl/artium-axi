@@ -168,6 +168,31 @@ test('Vectra: Restrict commands sits at the top of Safety limits, and turning it
   `)
 })
 
+test('Vectra: with Restrict commands off, Safety limits fits 390px and a long command name wraps inside the screen', () => {
+  resize(390, 844)
+  browser(`${helpers}
+    await page.open(base + '/admin/tools/vectra-axi?tab=limits');
+    await hydrated();
+    await tabTo('Restrict commands');
+    await page.press('Enter');
+    await page.wait('#confirmation[open] [data-access-effect]');
+    for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('#confirmation [data-access-checking]'))); i++) await page.wait(100);
+    check(await page.eval(() => [...document.querySelectorAll('#confirmation [data-access-effect] code')].every(c => c.getBoundingClientRect().right <= innerWidth)), 'An operation name in the preview runs off the screen');
+    await confirmByKeyboard();
+    for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]')))); i++) await page.wait(100);
+    check(await fitsWidth(), 'Safety limits with Restrict commands off overflows 390px');
+    // The pinned Proxmox catalogue has names far longer than Vectra's, so one is added to the list the page shows.
+    const wraps = await page.eval(() => { const list = document.querySelector('[data-limits-still-apply] .item-list'), li = document.createElement('li'), code = document.createElement('code'); code.textContent = 'duplex create /nodes/{node}/qemu/{vmid}/termproxy/'.repeat(3); li.append(code); list.append(li); const r = code.getBoundingClientRect(); return r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; });
+    check(wraps, 'A long command name runs off the screen');
+    await tabTo('Restrict commands');
+    await page.press('Enter');
+    await page.wait('#confirmation[open]');
+    await confirmByKeyboard();
+    for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]'))); i++) await page.wait(100);
+  `)
+  resize(1280, 800)
+})
+
 test('each tool page fits 390px in both themes, with the tabs and the sheet inside the screen', () => {
   for (const theme of ['light', 'dark']) {
     resize(390, 844)
