@@ -3305,6 +3305,246 @@
     }
    ]
   },
+  "exec: end with a signal": {
+   "answer": {
+    "status": 200,
+    "body": {
+     "remoteExit": null,
+     "remoteSignal": "SIGTERM",
+     "termination": "remote-exit",
+     "connectionId": null,
+     "owner": "synthetic-development-user",
+     "sessionFamily": "<uuid>",
+     "endpoint": {
+      "address": "127.0.0.1",
+      "port": "<port>"
+     },
+     "binding": {
+      "hostRevision": 1,
+      "bindingRevision": 1,
+      "credentialRevision": 1,
+      "credentialId": "password"
+     },
+     "outcome": "failed",
+     "address": "127.0.0.1",
+     "durationMs": 0,
+     "stdout": {
+      "text": "ran",
+      "receivedBytes": 3,
+      "retainedBytes": 3,
+      "truncated": false,
+      "encodingLoss": false,
+      "withheld": false,
+      "unit": "bytes"
+     },
+     "stderr": {
+      "text": "",
+      "receivedBytes": 0,
+      "retainedBytes": 0,
+      "truncated": false,
+      "encodingLoss": false,
+      "withheld": false,
+      "unit": "bytes"
+     },
+     "samples": "available",
+     "id": "exec_<uuid>",
+     "host": "password-host",
+     "account": "ordinary",
+     "sudo": false,
+     "command": "end with a signal",
+     "confirmed": true,
+     "requestId": "<uuid>",
+     "startedAt": "<time>",
+     "finishedAt": "<time>",
+     "help": [
+      "Inspect remote state before preparing another uncertain command. No automatic replay.",
+      "artium-axi ssh-axi execution show exec_<uuid>"
+     ]
+    }
+   },
+   "commands": [
+    "end with a signal"
+   ],
+   "logins": [
+    "ordinary password"
+   ],
+   "handed": [
+    {
+     "module": "hosted.js",
+     "args": [
+      "exec",
+      "password-host",
+      "--confirm",
+      "--json"
+     ],
+     "profile": {
+      "version": 1,
+      "defaultProfile": "artium",
+      "profiles": {
+       "artium": {
+        "address": "127.0.0.1",
+        "port": "<port>",
+        "username": "ordinary",
+        "approvedHostKeys": [
+         "<host-key>"
+        ],
+        "allowedAddresses": [
+         "127.0.0.1"
+        ],
+        "password": {
+         "env": "ARTIUM_SECRET_0"
+        }
+       }
+      }
+     },
+     "messages": [
+      {
+       "revision": 1,
+       "hosts": [
+        {
+         "id": "password-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        }
+       ],
+       "execution": {
+        "command": "end with a signal",
+        "timeout": 20,
+        "outputLimit": 8192
+       }
+      }
+     ],
+     "environment": {
+      "ARTIUM_SECRET_0": "CANARY-parity-password",
+      "NODE_OPTIONS": "--max-old-space-size=128",
+      "SSH_AXI_HOSTED": "1",
+      "SSH_AXI_READ_ONLY": "false",
+      "SSH_AXI_WRITE_LOG": "<dir>/writes.log"
+     }
+    }
+   ]
+  },
+  "exec: end with a shifted signal": {
+   "answer": {
+    "status": 200,
+    "body": {
+     "remoteExit": null,
+     "remoteSignal": "SIGdXNlcjpDQU5BUlktcGFyaXR5LXBhc3N3b3Jk",
+     "termination": "remote-exit",
+     "connectionId": null,
+     "owner": "synthetic-development-user",
+     "sessionFamily": "<uuid>",
+     "endpoint": {
+      "address": "127.0.0.1",
+      "port": "<port>"
+     },
+     "binding": {
+      "hostRevision": 1,
+      "bindingRevision": 1,
+      "credentialRevision": 1,
+      "credentialId": "password"
+     },
+     "outcome": "failed",
+     "address": "127.0.0.1",
+     "durationMs": 0,
+     "stdout": {
+      "text": "ran",
+      "receivedBytes": 3,
+      "retainedBytes": 3,
+      "truncated": false,
+      "encodingLoss": false,
+      "withheld": false,
+      "unit": "bytes"
+     },
+     "stderr": {
+      "text": "",
+      "receivedBytes": 0,
+      "retainedBytes": 0,
+      "truncated": false,
+      "encodingLoss": false,
+      "withheld": false,
+      "unit": "bytes"
+     },
+     "samples": "available",
+     "id": "exec_<uuid>",
+     "host": "password-host",
+     "account": "ordinary",
+     "sudo": false,
+     "command": "end with a shifted signal",
+     "confirmed": true,
+     "requestId": "<uuid>",
+     "startedAt": "<time>",
+     "finishedAt": "<time>",
+     "help": [
+      "Inspect remote state before preparing another uncertain command. No automatic replay.",
+      "artium-axi ssh-axi execution show exec_<uuid>"
+     ]
+    }
+   },
+   "commands": [
+    "end with a shifted signal"
+   ],
+   "logins": [
+    "ordinary password"
+   ],
+   "handed": [
+    {
+     "module": "hosted.js",
+     "args": [
+      "exec",
+      "password-host",
+      "--confirm",
+      "--json"
+     ],
+     "profile": {
+      "version": 1,
+      "defaultProfile": "artium",
+      "profiles": {
+       "artium": {
+        "address": "127.0.0.1",
+        "port": "<port>",
+        "username": "ordinary",
+        "approvedHostKeys": [
+         "<host-key>"
+        ],
+        "allowedAddresses": [
+         "127.0.0.1"
+        ],
+        "password": {
+         "env": "ARTIUM_SECRET_0"
+        }
+       }
+      }
+     },
+     "messages": [
+      {
+       "revision": 1,
+       "hosts": [
+        {
+         "id": "password-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        }
+       ],
+       "execution": {
+        "command": "end with a shifted signal",
+        "timeout": 20,
+        "outputLimit": 8192
+       }
+      }
+     ],
+     "environment": {
+      "ARTIUM_SECRET_0": "CANARY-parity-password",
+      "NODE_OPTIONS": "--max-old-space-size=128",
+      "SSH_AXI_HOSTED": "1",
+      "SSH_AXI_READ_ONLY": "false",
+      "SSH_AXI_WRITE_LOG": "<dir>/writes.log"
+     }
+    }
+   ]
+  },
   "exec: print key": {
    "answer": {
     "status": 200,

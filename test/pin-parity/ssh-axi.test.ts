@@ -146,7 +146,7 @@ const cases: Record<string, () => Promise<unknown>> = {
   ...Object.fromEntries(['changed-host-key', 'outside-address', 'odd-address', 'wrong-password'].flatMap(host => [
     [`exec: ${host}`, () => execute({ host, command: 'id' })], [`connection: ${host}`, () => connection(host, false, ['id'])]])),
   ...Object.fromEntries(['changed-host-key', 'wrong-password'].map(host => [`sudo: ${host}`, () => execute({ host, command: 'id', sudo: true })])),
-  ...Object.fromEntries(['id', 'exit 3', "echo 'open", 'print password', 'print encoded', 'print shifted', 'print password on stderr', 'print token', 'print colours', 'print large', 'print large with password'].map(command => [`exec: ${command}`, () => execute({ host: 'password-host', command })])),
+  ...Object.fromEntries(['id', 'exit 3', "echo 'open", 'print password', 'print encoded', 'print shifted', 'print password on stderr', 'print token', 'print colours', 'print large', 'print large with password', 'end with a signal', 'end with a shifted signal'].map(command => [`exec: ${command}`, () => execute({ host: 'password-host', command })])),
   'exec: print key': () => execute({ host: 'key-host', command: 'print key' }),
   'exec: command with the password': () => execute({ host: 'password-host', command: `echo ${password}` }),
   'exec: command with the encoded password': () => execute({ host: 'password-host', command: `echo ${Buffer.from(password).toString('base64')}` }),
@@ -193,12 +193,19 @@ type Body = Record<string, unknown> & { stdout: unknown, stderr: unknown }
 const nowWithheld = (body: Body) => Object.assign(body, { outcome: 'failed', diagnostic: 'Protected output withheld.', stdout: withheld(shifted), stderr: withheld('') })
 // With an Artium token in the same output, Artium's own scan dropped the whole answer and the run ended as unknown. The tool now withholds it first.
 const nowKnown = (body: Body) => Object.assign(nowWithheld(body), { address: '127.0.0.1', remoteExit: 0, termination: 'remote-exit', durationMs: 0, stdout: withheld(`${shifted} artd_${'a'.repeat(43)}`) })
-const expectedDifferences: Record<string, (earlier: Observation) => void> = {
+const expectedDifferences: Record<string, (earlier: Observation, cases: Record<string, Observation>) => void> = {
   'exec: print shifted': o => { nowWithheld((o.answer as { body: Body }).body) },
+  // A remote signal name that holds the password this way was shown too. The run had already failed, and it now ends without the name and the output.
+  'exec: end with a shifted signal': o => { const { body } = o.answer as { body: Body }; Object.assign(nowWithheld(body), { remoteSignal: null, termination: 'unknown', stdout: withheld('ran') }) },
   'password sudo: print shifted': o => { nowWithheld((o.answer as { body: Body }).body) },
   'exec: print shifted and an Artium token': o => { nowKnown((o.answer as { body: Body }).body) },
-  // Not allowed here: the earlier version also closed the connection, so its next command was refused with CONNECTION_CLOSED. It now runs.
-  'connection: print shifted and an Artium token': o => { nowKnown((o.answer as { body: Body }[])[2]!.body) },
+  // Artium's scan also closed the connection, so its next command was refused with CONNECTION_CLOSED. The connection now stays open and the command runs, as after
+  // output with the plain password. No secret shows either way, and the same person could open a new connection. With only an Artium token it still closes, see above.
+  'connection: print shifted and an Artium token': (o, cases) => {
+    const answer = o.answer as { body: Body }[], ordinary = cases['connection: ordinary']!
+    nowKnown(answer[2]!.body); answer[3] = structuredClone((ordinary.answer as { body: Body }[])[2]!)
+    o.commands.push('id'); o.handed[0]!.messages.splice(-1, 0, structuredClone(ordinary.handed[0]!.messages[1]))
+  },
   'connection: ordinary': o => { nowWithheld((o.answer as { body: Body }[])[4]!.body) },
 }
 
@@ -214,7 +221,7 @@ test('ssh-axi keeps every allow, refusal, remote command, output, handover and h
   const earlier = JSON.parse(readFileSync(recorded, 'utf8')) as { version: string, cases: Record<string, Observation> }
   expect(earlier.version).toBe('0.2.0')
   expect(Object.keys(observed)).toEqual(Object.keys(earlier.cases))
-  for (const [name, change] of Object.entries(expectedDifferences)) change(earlier.cases[name]!)
+  for (const [name, change] of Object.entries(expectedDifferences)) change(earlier.cases[name]!, earlier.cases)
   for (const [name, observation] of Object.entries(observed)) expect.soft(observation, name).toEqual(earlier.cases[name])
   expect(JSON.stringify(Object.values(observed).map(o => o.answer))).not.toContain(password)
 }, 240_000)
