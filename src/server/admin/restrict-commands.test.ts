@@ -381,10 +381,10 @@ describe('the tools and calls told to show secrets', () => {
     expect([...knowing].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'ldap-axi', 'mg-axi', 'shodan-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
   })
 
-  test('are calls with Restrict commands off and Show secrets on, never a command on Artium\'s own account, a Kubernetes or LDAP command, a raw Graph POST or a raw Hybrid Analysis call', () => {
+  test('are calls with Restrict commands off and Show secrets on, never a command on Artium\'s own account, a Kubernetes or LDAP command, a raw Graph POST or a raw Hybrid Analysis or Home Assistant call', () => {
     for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) {
       // Azure DevOps and GitHub have their decisions but no setting yet, so their tools ignore being told.
-      const never = (tool === 'ado-axi' ? c === 'api' : tool !== 'gh-axi' && !everTold(tool)) || keepsStoredSettings(tool, c, true) || tool === 'mg-axi' && c === 'api post' || tool === 'hybrid-axi' && /^api /.test(c)
+      const never = (tool === 'ado-axi' ? c === 'api' : tool !== 'gh-axi' && !everTold(tool)) || keepsStoredSettings(tool, c, true) || tool === 'mg-axi' && c === 'api post' || tool === 'hybrid-axi' && /^api /.test(c) || tool === 'ha-axi' && ['api', 'ws'].includes(c)
       const told = (unrestricted: boolean, showSecrets: boolean) => commandAnswerSettings(tool, {}, unrestricted, [c], showSecrets).showSecrets
       expect([told(true, true), told(true, false), told(false, true), told(false, false)], `${tool} ${c}`).toEqual([never ? undefined : true, undefined, undefined, undefined])
     }
@@ -415,7 +415,9 @@ describe('the tools and calls told to show secrets', () => {
 describe('an option a command does not have', () => {
   test('is refused before the run is recorded, or its value is hidden in the audit log, for every command of every tool', () => {
     const canary = 'CANARY-unknown-option-value', accepted = new Set<string>(), shown: string[] = []
-    const forms = [['--zz-secret', canary], [`--zz-secret=${canary}`], ['-Z', canary], [`-Z${canary}`], ['--zz-secret', 'synthetic', canary]]
+    const forms = [['--zz-secret', canary], [`--zz-secret=${canary}`], ['-Z', canary], [`-Z${canary}`], ['--zz-secret', 'synthetic', canary], ['--zz-secret', `--${canary}`],
+      // Names every JavaScript object has, which a lookup in the command's options must not take for one of them.
+      ...Object.getOwnPropertyNames(Object.prototype).flatMap(n => [[`--${n}`, canary], [`--${n}=${canary}`]])]
     for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) for (const form of forms) {
       const args = [...c === 'home' && !namesHome(tool) ? [] : c.split(' '), ...form]
       try { adapter(tool).validateArgs(args) } catch { continue }
@@ -425,5 +427,13 @@ describe('an option a command does not have', () => {
     expect(shown).toEqual([])
     // Only Vectra's adapter passes such an option on to its own tool. A new name here is a tool that started to.
     expect([...accepted]).toEqual(['vectra-axi'])
+  })
+
+  test.each([
+    ['detection --help', 'detection --help'], ['--json --limit 5', '--json [redacted] [redacted]'], ['detection list --json --limit 5', 'detection list --json --limit 5'], ['detection list --zz SECRET --limit 5', 'detection list --zz [redacted] --limit 5'],
+    ['detection SECRET --help', 'detection [redacted] --help'], ['SECRET --help', '[redacted] --help'], ['detection list --zz -SECRET --limit 5', 'detection list --zz [redacted] --limit 5'], ['detection list --limit -SECRET', 'detection list --limit [redacted]'],
+  ])('leaves the command words and known options of a Vectra call readable and hides the rest: %s', (typed, logged) => {
+    const args = typed.split(' ')
+    expect(redactArguments(args, adapter('vectra-axi').sensitiveArguments(args)).join(' ')).toBe(logged)
   })
 })

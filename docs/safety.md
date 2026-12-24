@@ -123,6 +123,8 @@ Sessions, streams, file transfers, health checks and connection tests are never 
 
 - A raw Microsoft Graph POST, which can issue a new password for the app registration.
 - The raw Hybrid Analysis calls, which reach the API key routes.
+- The raw Home Assistant calls, `api` and `ws`, which can register a mobile app or list webhooks. Such a webhook acts as the account without a sign-in.
+- A raw Azure call on the `publishingUsers` route, which returns the publishing password of the account. A Resource Manager batch and a call whose path Artium cannot read are not told either.
 - LDAP, where the setting would show the password attributes of every entry, the one Artium binds as included.
   LDAP therefore has no switch.
 

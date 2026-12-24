@@ -7,6 +7,7 @@ import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
 import { toolLimitError } from './policy.js'
+import { readRawApiCall } from './raw-api.js'
 import { toolSettings, type AppliedToolSettings, type ToolSettings } from './tool-settings.js'
 
 /**
@@ -37,13 +38,24 @@ export interface ToolLimitAnswer {
 }
 
 /**
+ * Whether an Azure raw call can return the password of the caller's own publishing user: its path names that user, or cannot be read.
+ * A Resource Manager batch names its paths in the body, so it counts as one that cannot be read.
+ */
+function azurePublishingUser(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined): boolean {
+  let path: string | null | undefined
+  try { path = readRawApiCall(adapter, args, input)?.path } catch { return true }
+  return !path || /publishingusers|^batch$/i.test(path)
+}
+/**
  * The settings that apply to this exact request. Its own command and every nested operation decide whether a protected command keeps today's settings.
- * A request that cannot be classified keeps them too.
+ * A request that cannot be classified keeps them too. An Azure raw call on the caller's own publishing user is not told to show secrets.
  */
 export function requestToolSettings(db: Database.Database, adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, picked?: (command: string) => boolean): AppliedToolSettings {
   let commands: string[]
   try { commands = [adapter.classify(args, input).command, ...(adapter.nestedOperations?.(args, input) ?? []).map(o => o.command)] } catch { commands = ['unknown'] }
-  return toolSettings(db, adapter.name, commands, picked)
+  const settings = toolSettings(db, adapter.name, commands, picked)
+  if (!settings.showSecrets || adapter.name !== 'az-axi' || !commands.includes('api') || !azurePublishingUser(adapter, args, input)) return settings
+  const { showSecrets: _, ...untold } = settings; return untold
 }
 
 const refusalOf = (check: () => void): unknown => { try { check() } catch (e) { return e } return undefined }

@@ -86,6 +86,13 @@ test('every command that issues or returns a credential says whether it can be o
     .toEqual(['awx-axi credential copy: no reason', 'awx-axi user edit: 2 decisions', 'gitea-axi secret mint: decided but not protected'])
 })
 
+test('the Technitium commands that send the cluster token to an address the input names have a written reason, and it changes no answer', () => {
+  for (const c of ['admin cluster secondary update-primary', 'admin cluster secondary notify']) {
+    expect(secretInputExceptions['technitium-axi']?.[c], c).toContain('cluster API token')
+    expect(secretEffect('technitium-axi', c), c).toBeUndefined()
+  }
+})
+
 test('a protected command nobody decided counts as one on Artium\'s own account, so no switch opens it', () => {
   const list = otherCredentialCommands['unifi-axi'] as Record<string, string>, reason = list['hotspot voucher create']!
   expect(secretEffect('unifi-axi', 'hotspot voucher create')).toBe('returns')

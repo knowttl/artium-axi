@@ -89,7 +89,7 @@ export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<st
   },
 }
 
-/** Inventory commands that take a secret input or option, or are writes named after a secret, but neither list holds, each with the reason. */
+/** Inventory commands that take a secret input or option, are writes named after a secret, or hand a credential to another server, but neither list holds, each with the reason. */
 export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
   'awx-axi': {
     'user token-revoke': 'Only removes a token, and returns no credential.',
@@ -108,6 +108,8 @@ export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<str
     'zone record add': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
     'zone record update': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
     'zone record delete': 'The proxy password only identifies the forwarder record to delete.',
+    'admin cluster secondary update-primary': 'Returns no credential, but the server then signs in with the cluster API token at the primary address the input names. The owner decides how it is granted.',
+    'admin cluster secondary notify': 'Returns no credential, but the server then signs in with the cluster API token at the primary address the input names. The owner decides how it is granted.',
   },
   'proxmox-axi': {
     'get /nodes/{node}/scan/cifs': 'Uses a share password to list a remote share, and returns no credential.',
@@ -256,7 +258,7 @@ const rawVerbs = ['api get', 'api post', 'api put', 'api patch', 'api delete']
 export const shownAnswers: Partial<Record<ToolName, Readonly<Record<string, ShownAnswer>>>> = {
   'mg-axi': {
     named: never('Graph returns no secret of an app registration to a read, and no named write issues one.'),
-    ...each(rawVerbs, never('Graph issues a password only to a POST.')),
+    ...each(rawVerbs, never('Graph issues a password only to a POST. A drive listing can return download links, each with a token that lasts briefly and opens one file the caller can already read.')),
     'api post': possible('Can issue a new password for the app registration Artium signs in with, also inside a batch.'),
   },
   'hybrid-axi': {
@@ -268,11 +270,11 @@ export const shownAnswers: Partial<Record<ToolName, Readonly<Record<string, Show
   'ado-axi': { named: never('No named command returns a personal access token.'), api: possible('The token routes answer for the account that signs in.') },
   'gh-axi': { named: never('No named command returns a token.'), api: never('Sends only reads, and GitHub issues a token only to a write.') },
   'awx-axi': { named: never('The tool hides every access token whatever the setting says, and AWX answers with stored secrets encrypted.'), ...each(rawVerbs, never('The tool hides every access token whatever the setting says.')) },
-  'az-axi': { named: never('Resource Manager holds no secret of the app registration Artium signs in with.'), api: never('A hosted run only reads from Graph, where new app passwords are issued, and Resource Manager holds none.') },
+  'az-axi': { named: never('No named command sends a request whose answer carries a secret.'), api: never('A hosted run only reads from Graph, where new app passwords are issued. Resource Manager returns the password of the caller\'s own publishing user, and `requestToolSettings` never tells the tool for that path.') },
   'beyondtrust-axi': { named: never('Artium signs in with an API account, whose secret the API never returns. The passwords shown are of SCIM users.') },
   'falcon-axi': { named: never('No documented route returns the secret of an API client, and the tool hides every access token whatever the setting says.'), ...each(['raw get', 'raw write'], never('No documented route returns the secret of an API client, and the tool hides every access token whatever the setting says.')) },
   'gitea-axi': { named: never('The tool refuses the access token routes whatever the setting says.'), api: never('The tool refuses the access token routes whatever the setting says. Hook secrets, runner tokens and OAuth2 clients sign in to no account.') },
-  'ha-axi': { named: never('The tool refuses the routes that issue a token whatever the setting says.'), ...each(['api', 'ws'], never('The tool refuses the routes that issue a token or return a backup whatever the setting says. The backup password signs in to no account.')) },
+  'ha-axi': { named: never('The tool refuses the routes that issue a token whatever the setting says.'), ...each(['api', 'ws'], possible('Registering a mobile app returns a webhook that acts as the calling user without a sign-in, and the webhook list returns it again.')) },
   'shodan-axi': { named: never('The setting shows only the arguments of notifiers, which belong to messaging providers.') },
   'tenable-axi': { named: never('No named command returns API keys.'), ...each(['raw get', 'raw write'], never('The tool refuses the key routes of its own user, and any it cannot tell apart, whatever the setting says.')) },
   'unifi-axi': { named: never('The tool hides every API key and token whatever the setting says. The setting shows voucher codes and Wi-Fi passphrases.') },

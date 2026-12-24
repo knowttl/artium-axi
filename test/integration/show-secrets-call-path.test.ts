@@ -298,6 +298,31 @@ describe('every installed tool that has the setting', () => {
     expect(requestToolSettings(db, adapter, ['system', 'stats'], undefined, undefined).showSecrets).toBe(true)
   })
 
+  test('is not told for a raw Home Assistant call, which can return a webhook that acts as the account', async () => {
+    const adapter = (await serverAdapters()).get('ha-axi')!
+    configure('ha-axi', everyTool['ha-axi']!.credential); switches('ha-axi', false, true)
+    for (const args of [['api', 'POST', '/api/mobile_app/registrations'], ['api', 'GET', '/api/states'], ['ws', 'webhook/list']]) expect(requestToolSettings(db, adapter, args, undefined, undefined).showSecrets, args.join(' ')).toBeUndefined()
+    expect(requestToolSettings(db, adapter, ['automations', 'get', 'synthetic'], undefined, undefined).showSecrets).toBe(true)
+  })
+
+  test('is not told for a raw Azure call on the publishing user of the account, or one whose path Artium cannot read, and is told for the others', async () => {
+    const adapter = (await serverAdapters()).get('az-axi')!, group = `/subscriptions/${id}/resourceGroups/synthetic/providers`
+    configure('az-axi', everyTool['az-axi']!.credential); switches('az-axi', false, true)
+    const told = (...args: string[]) => requestToolSettings(db, adapter, ['api', ...args], undefined, undefined).showSecrets
+    for (const path of ['/providers/Microsoft.Web/publishingUsers/web', 'providers/microsoft.web/PUBLISHINGUSERS/web', '/providers/Microsoft.Web/publishing%55sers/web', '/providers/Microsoft.Web/%70%75blishingusers/web/', '/providers/Microsoft.Web/publishing%2555sers/web', '/providers/Microsoft.Web%2FpublishingUsers%2Fweb',
+      '/providers/Microsoft.Web/publishing\tUsers/web', '/providers/x/../Microsoft.Web/publishingUsers/web', '/providers/Microsoft.Web/publishingUsers;a=b/web', 'https://management.azure.com/providers/Microsoft.Web/publishingUsers/web', 'https://management.azure.com/providers/Microsoft.Web/publishing%75sers/web?api-version=2022-03-01',
+      '/providers/Microsoft.Web/%zz/web', '/providers//Microsoft.Web', '']) for (const args of [['GET', path], [path], ['PUT', path, '--body', '{}'], ['GET', path, '--resource', 'arm', '--full']]) expect(told(...args), args.join(' ')).toBeUndefined()
+    for (const path of ['/batch', '/batch/', 'batch', '/BATCH', '/%62atch', 'https://management.azure.com/batch?api-version=2020-06-01', '/batch?api-version=2020-06-01']) expect(told('POST', path, '--api-version', '2020-06-01', '--body', '{"requests":[{"httpMethod":"GET","relativeUrl":"/providers/Microsoft.Web/publishingUsers/web"}]}'), path).toBeUndefined()
+    for (const args of [['POST', `${group}/Microsoft.Storage/storageAccounts/synthetic/listKeys`], ['POST', `${group}/Microsoft.Web/sites/synthetic/config/publishingcredentials/list`], ['GET', `${group}/Microsoft.Batch/batchAccounts/batch`], ['GET', 'v1.0/users', '--resource', 'graph']]) expect(told(...args), args.join(' ')).toBe(true)
+    expect(requestToolSettings(db, adapter, ['account', 'list'], undefined, undefined).showSecrets).toBe(true)
+    // The same decision through a whole call, on the profile handed to the tool process.
+    const handedTo = async (path: string) => { const handed: Record<string, unknown>[] = []; await realCall(adapter, ['api', 'GET', path, '--api-version', '2022-03-01'], handed); return handed }
+    db.prepare("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'az-axi'").run()
+    replaceRoleAccess(db, 'call-role', { tools: { 'az-axi': { laterLevel: 'none', rawApi: true, instances: { [instanceId('az-axi')]: 'write' } } }, sshHosts: {} }, null, 1000)
+    expect((await handedTo('/providers/Microsoft.Web/publishingUsers/web')).map(p => Object.hasOwn(p, 'showSecrets'))).toEqual([false])
+    expect((await handedTo(`/subscriptions/${id}/resourceGroups`)).map(p => p.showSecrets)).toEqual([true])
+  })
+
   test.each([['Show secrets is turned off', false, false], ['Restrict commands is turned on', true, true]])('a call prepared with both switches set for it is refused before the tool starts once %s, and the message names neither switch', async (_, restrict, show) => {
     const adapter = (await serverAdapters()).get('gitea-axi')!, errors: string[] = []
     configure('gitea-axi', everyTool['gitea-axi']!.credential); switches('gitea-axi', false, true)

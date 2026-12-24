@@ -358,18 +358,22 @@ const parseVc = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   }
   return { args: norm, fileArguments, invocation: { command: cmd, help }, effect: !help && hasExec ? 'write' as const : 'read' as const }
 })
+/** How many leading words of a Vectra call name a command or a group of commands. */
+const vcCommandWords = (args: readonly string[]): number => { const n = args.findIndex((_, i) => !vcInv.commands.some(r => `${r.command} `.startsWith(`${args.slice(0, i + 1).join(' ')} `))); return n < 0 ? args.length : n }
 /**
  * The words of a Vectra call that the audit log hides besides the known sensitive options: Artium passes an option the command does not know on to the tool, so its value can be a secret.
  * Hidden are every word after such an option up to the next known one, the option itself unless it is a plain name, and any word the command does not take.
  */
 function vcUnknownWords(args: readonly string[]): { flags: string[]; positions: number[] } {
-  const open = apiOpen4Set.has(args.slice(0, 2).join(' ')), route = matchPrefixRoute(vcIndex, args), known: Record<string, string | undefined> = open ? { body: 'value', query: 'value', help: 'boolean' } : route?.route.flags ?? {}
-  const words = open ? 2 : route?.words.length ?? 0, id = open || route?.route.command.endsWith(' show') ? words : -1, flags: string[] = [], positions: number[] = []
-  let takesValue = false
+  const open = apiOpen4Set.has(args.slice(0, 2).join(' ')), route = matchPrefixRoute(vcIndex, args), known: Record<string, string | undefined> = open ? { body: 'value', query: 'value', help: 'boolean' } : route?.route.flags ?? { help: 'boolean' }
+  const words = open ? 2 : route?.words.length || vcCommandWords(args), id = open || route?.route.command.endsWith(' show') ? words : -1, flags: string[] = [], positions: number[] = []
+  let takesValue = false, afterUnknown = false
   for (let i = words; i < args.length; i++) {
-    const word = args[i], name = /^(?:--[a-z][a-z-]*|-[a-z])(?==|$)/i.exec(word)?.[0], kind = name?.startsWith('--') ? known[name.slice(2)] : undefined
-    if (kind) { takesValue = word === name && kind !== 'boolean'; continue }
-    if (name) { flags.push(name); takesValue = false } else if (takesValue) takesValue = false; else if (i !== id || word.startsWith('-')) positions.push(i)
+    const word = args[i], name = /^(?:--[a-z][a-z-]*|-[a-z])(?==|$)/i.exec(word)?.[0], option = name?.startsWith('--') ? name.slice(2) : ''
+    if (Object.hasOwn(known, option)) { takesValue = word === name && known[option] !== 'boolean'; afterUnknown = false; continue }
+    if (name && !afterUnknown) { if (word === name) afterUnknown = true; else flags.push(name); takesValue = false; continue }
+    if (!takesValue && i !== id || word.startsWith('-') && word !== '-') positions.push(i)
+    takesValue = afterUnknown = false
   }
   return { flags, positions }
 }
