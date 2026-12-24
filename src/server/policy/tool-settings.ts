@@ -50,10 +50,17 @@ export function toolUnrestricted(db: Database.Database, tool: ToolName): boolean
  * A call that runs a protected command, or a command no inventory names, still gets today's stored settings.
  */
 export function toolSettings(db: Database.Database, tool: ToolName, commands?: readonly string[]): AppliedToolSettings {
-  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}
-  if (!toolUnrestricted(db, tool) || commands?.some(c => protectedCommand(tool, c) || !inventoried(tool, c))) return applied(r, stored, false)
-  return applied(r, vendorDecided(tool, stored), true)
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, vendorDecides = toolUnrestricted(db, tool) && !commands?.some(c => keepsStoredSettings(tool, c))
+  return applied(r, vendorDecides ? vendorDecided(tool, stored) : stored, vendorDecides)
 }
+/** Whether a call that runs the command keeps today's stored settings whatever "Restrict commands" says: a protected command, or one no inventory names. */
+export const keepsStoredSettings = (tool: ToolName, command: string): boolean => protectedCommand(tool, command) || !inventoried(tool, command)
+/**
+ * The settings `toolSettings` applies to one call of the commands from `stored`, with "Restrict commands" in effect and off (`unrestricted`) or not.
+ * For the "Restrict commands" preview, which asks the run's own steps with the settings before and after the switch.
+ */
+export const commandSettings = (tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): ToolSettings =>
+  brand(unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c)) ? vendorDecided(tool, stored) : stored)
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
 const inventoryCommands = new Map<ToolName, Set<string>>()
@@ -69,6 +76,8 @@ function inventoried(tool: ToolName, command: string): boolean {
 
 const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
 const shodanCatalogue = (policy: string) => userGrantPolicies['shodan-axi']![policy]!.operations.map(o => o.id)
+/** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
+export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)
 /**
  * The tool's settings with every permission the vendor decides opened, and every other setting as stored.
  * Kept as stored: budgets and limits, scopes such as Azure subscriptions, Graph preview, Raw API writes kept in an allow-list (Tenable raw-write),

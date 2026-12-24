@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
+import { createFalconAdapter } from '../src/server/adapters/falcon.js'
 import { createHybridAdapter } from '../src/server/adapters/hybrid.js'
+import { createMgAdapter } from '../src/server/adapters/mg.js'
+import { createShodanAdapter } from '../src/server/adapters/shodan.js'
+import { createSshAdapter } from '../src/server/adapters/ssh.js'
+import { createTechnitiumAdapter } from '../src/server/adapters/technitium.js'
+import { createTenableAdapter } from '../src/server/adapters/tenable.js'
+import { createVectraAdapter } from '../src/server/adapters/vectra.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { browserCookie } from '../src/server/auth/browser.js'
@@ -18,6 +26,9 @@ import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
+import { protectedCommand } from '../src/server/policy/credential-commands.js'
+import { confirmationEffectHtml, nobodyAffectedText, type AccessEffectShape } from '../src/views/role-access-changes.js'
 
 // The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
 // Expected words and levels come from the proposal and from the roles the test gives, not from the code that renders them.
@@ -45,8 +56,11 @@ beforeAll(async () => {
   const create = (name: string) => store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, admin, 1000).id
   ids = { lab: create('lab'), production: create('production'), restricted: create('restricted') }
   db.exec('UPDATE credentials SET read_only = 0')
-  keepShadowRebuildCurrent(db)
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))],
+  restrictEveryTool(db); keepShadowRebuildCurrent(db)
+  // Hybrid Analysis is the tool the forms post to. The others are installed so the Restrict commands preview can ask them what each command needs.
+  const source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
+    createFalconAdapter(source, log), createTenableAdapter(source, log), createTechnitiumAdapter(source, log)],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
   reset = createStoreSnapshot(db)
@@ -75,7 +89,8 @@ async function toolPage(path: string) {
   return { all, table, form, headers: h, tabs: (tabNav ? nodes(tabNav) : []).filter(e => e.tagName === 'a').map(t => [words(t), attribute(t, 'aria-current')]) }
 }
 
-let previewed: { fingerprint: string, peopleAffected: number } | undefined
+const csrfOf = (p: { all: Element[] }) => attribute(p.all.find(e => e.tagName === 'input' && attribute(e, 'name') === '_csrf')!, 'value')
+let previewed: AccessEffectShape | undefined
 /** The body the page script sends for a form: named controls, checked boxes only, each `data-type` decoded, plus the confirmation token and the preview's fingerprint. */
 async function post(form: Element, h: Record<string, string>, edit: Record<string, string | boolean> = {}) {
   previewed = undefined
@@ -218,6 +233,232 @@ describe('an ordinary tool', () => {
     setModel('shadow')
     const shadow = (await toolPage('/admin/tools/hybrid-axi?sheet=add-instance')).all.find(e => attribute(e, 'data-new-instance-roles') !== undefined)!
     expect(nodes(shadow).filter(e => e.tagName === 'li').map(words)).toEqual(['Synthetic Role All instances'])
+  })
+})
+
+describe('Restrict commands', () => {
+  // The Hybrid Analysis commands its write operations gate, from its inventory.
+  const hybridWrites = ['hunting matches', 'hunting yara create', 'hunting yara delete', 'hunting yara update', 'quick-scan submit', 'submit dropped-file', 'submit file', 'submit url']
+  const sorted = (o: { opened: string[], closed: string[] }) => ({ ...o, opened: [...o.opened].sort(), closed: [...o.closed].sort() })
+  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }]
+  const restricted = () => db.prepare("SELECT restrict_commands AS restrict, native_settings AS settings FROM tools WHERE name = 'hybrid-axi'").get() as { restrict: number, settings: string }
+  const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form('/v1/admin/tools/hybrid-axi/restrict-commands', 'Restrict commands')
+  const writeForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')
+  const headerBadges = (all: Element[]) => nodes(all.find(e => e.tagName === 'code' && words(e).startsWith('hybrid-axi ·'))!.parentNode as Element).filter(e => e.tagName === 'span' && attribute(e, 'class')?.includes('badge')).map(words)
+
+  test('Safety limits opens with one Restrict commands switch, and turning it off previews who gains what, hides the limits and keeps their stored values', async () => {
+    db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'hybrid-axi'").run()
+    const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), toggle = switchForm(on)!
+    const panels = on.all.filter(e => e.tagName === 'h2' || e.tagName === 'h3').map(words)
+    expect(panels[panels.indexOf('Restrict commands') + 1]).toBe('Write access')
+    expect(attribute(nodes(toggle).find(e => e.tagName === 'button')!, 'aria-checked')).toBe('true')
+    expect(attribute(toggle, 'data-confirm-title')).toBe('Turn off Restrict commands for Hybrid Analysis?')
+    expect(attribute(toggle, 'data-access-preview')).toBe('/v1/admin/tools/hybrid-axi/restrict-commands/preview/patch')
+    expect(writeForm(on)).toBeDefined()
+    const stored = restricted().settings, off = await post(toggle, on.headers)
+    expect(off.statusCode, off.body).toBe(200)
+    // Analyst gives Read/write on production, which the stored limits held to read only.
+    expect(previewed!.peopleAffected).toBe(1)
+    expect(previewed!.operations!.map(sorted)).toEqual(opening(hybridWrites))
+    expect(restricted()).toEqual({ restrict: 0, settings: stored })
+    expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-restrict-commands-%'").all()).toEqual([{ action: 'set-tool-restrict-commands-off', tool: 'hybrid-axi' }])
+
+    const after = await toolPage('/admin/tools/hybrid-axi?tab=limits'), text = words(after.all.find(e => e.tagName === 'main')!)
+    expect(writeForm(after)).toBeUndefined()
+    expect(text).toContain('Off. Hybrid Analysis\'s own permissions decide, and commands that handle credentials stay limited.')
+    expect(text).not.toContain('Limits apply to everyone')
+    expect(headerBadges(after.all)).toContain('Restrict commands off')
+    expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('hybrid-axi'))![4]).toBe('Restrict commands off')
+    expect((await toolPage('/admin/tools/hybrid-axi?tab=access')).table('Who can use Hybrid Analysis')!.find(r => r[0] === 'Analyst')![3]).toBe('Read/write')
+
+    const back = switchForm(after)!
+    expect(attribute(back, 'data-confirm-title')).toBe('Turn on Restrict commands for Hybrid Analysis?')
+    expect((await post(back, after.headers)).statusCode).toBe(200)
+    expect(previewed!.operations!.map(sorted)).toEqual([{ ...opening([])[0], closed: hybridWrites }])
+    expect(restricted()).toEqual({ restrict: 1, settings: stored })
+    expect(writeForm(await toolPage('/admin/tools/hybrid-axi?tab=limits'))).toBeDefined()
+    expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all)).not.toContain('Restrict commands off')
+  })
+
+  test('with writes partly open, the preview names only the commands that open, says who holds Read/write, and never says nobody changes', async () => {
+    const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), opened = hybridWrites.filter(c => c !== 'submit url')
+    expect((await post(switchForm(on)!, on.headers)).statusCode).toBe(200)
+    expect(previewed!.operations!.map(sorted)).toEqual(opening(opened))
+    const shown = confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0 }, { 'hybrid-axi': 'Hybrid Analysis' })
+    expect(shown).not.toContain(nobodyAffectedText)
+    expect(shown).toContain(`${opened.length} commands become allowed`)
+    expect(shown).toContain('Read/write is held by the roles Analyst, Responder, 1 person.')
+    for (const o of opened) expect(shown).toContain(`<code>${o}</code>`)
+  })
+
+  test('with Raw API on, the Raw API settings stay shown and editable under Limits that still apply, and the limits with no effect are hidden', async () => {
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', restrict_commands = 0 WHERE name = 'hybrid-axi'").run()
+    const p = await toolPage('/admin/tools/hybrid-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+    expect(words(nodes(still).find(e => e.tagName === 'h2')!)).toBe('Limits that still apply')
+    expect(words(still)).toContain('Raw API calls still follow the Raw API settings below.')
+    expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action')?.startsWith('/v1/admin/tools/hybrid-axi/raw-api'))).toBe(true)
+    expect(writeForm(p)).toBeUndefined()
+    expect(words(p.all.find(e => e.tagName === 'main')!)).not.toContain('Limits apply to everyone')
+  })
+
+  test('a tool with commands that handle credentials keeps its write settings editable under Limits that still apply, and lists those commands', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'vectra-axi'").run()
+    const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+    expect(words(still)).toContain('The write settings below still decide the commands that handle credentials')
+    const listed = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials or confidential data'))!).filter(e => e.tagName === 'code').map(words)
+    expect(listed.length).toBeGreaterThan(0)
+    for (const c of listed) expect(protectedCommand('vectra-axi', c)).toBe(true)
+    expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
+  })
+
+  test('Shodan has no write settings but its grants change, so it gets the switch, and its notifier grants that set secrets stay refused', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { grants: {}, maxRequests: 10 } }))
+    const p = await toolPage('/admin/tools/shodan-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+    expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/shodan-axi/restrict-commands')).toBe(true)
+    const refused = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands still refused'))!).filter(e => e.tagName === 'code').map(words)
+    expect(refused).toEqual(expect.arrayContaining(['notifier create (OP-027)', 'notifier update (OP-030)']))
+    expect(refused).not.toContain('alert create (OP-013)')
+    expect((await toolPage('/admin/tools/ldap-axi?tab=limits')).all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/ldap-axi/restrict-commands')).toBe(false)
+  })
+
+  test('commands whose operations are stored under a write switch that is off are named as newly allowed, and Read/write holders count only people not archived', async () => {
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: ['submitUrl'] } }))
+    db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change, role_id, disabled, archived_at) VALUES ('synthetic-archived', 'archived.person', 'Archived Person', 'CANARY-hash', 0, 'responder', 1, 1)").run()
+    const on = await toolPage('/admin/tools/hybrid-axi?tab=limits')
+    expect((await post(switchForm(on)!, on.headers)).statusCode).toBe(200)
+    expect(previewed!.operations!.map(sorted)).toEqual(opening(hybridWrites))
+    expect(confirmationEffectHtml({ ...previewed!, operations: [{ ...previewed!.operations![0]!, opened: ['submit url'] }] }, {})).toContain('1 command becomes allowed')
+  })
+
+  test('the holders leave out disabled people, a disabled tool, a disabled or locked instance for writes, and a locked or disabled SSH host', async () => {
+    const preview = async (tool: string) => {
+      const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
+      const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
+      expect(r.statusCode, r.body).toBe(200); return (r.json() as AccessEffectShape).operations![0]!.holders
+    }
+    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
+    db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'responder'").run(); db.prepare("DELETE FROM role_tool_access WHERE role_id = 'responder'").run()
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(maya)
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 0 }])
+    db.prepare('UPDATE users SET disabled = 0 WHERE id = ?').run(maya)
+    for (const lock of ['read_only = 1', 'enabled = 0']) {
+      db.prepare(`UPDATE credentials SET ${lock} WHERE id = ?`).run(ids.production)
+      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      db.prepare('UPDATE credentials SET read_only = 0, enabled = 1 WHERE id = ?').run(ids.production)
+    }
+    expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    for (const lock of ['read_only = 1', 'enabled = 0']) {
+      db.prepare(`UPDATE ssh_hosts SET ${lock} WHERE id = 'build-host'`).run()
+      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      db.prepare("UPDATE ssh_hosts SET read_only = 0, enabled = 1 WHERE id = 'build-host'").run()
+    }
+    db.prepare("UPDATE tools SET enabled = 0 WHERE name = 'hybrid-axi'").run()
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], people: 0 }])
+  })
+
+  test('a preview made before a role gains Read/write on the tool is refused, because the holders are part of what was previewed', async () => {
+    const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), toggle = switchForm(on)!
+    const body = { _csrf: csrfOf(on), restrict: false, expectedRevision: Number(attribute(nodes(toggle).find(e => attribute(e, 'name') === 'expectedRevision')!, 'value')) }
+    const twin = await app.inject({ method: 'POST', url: attribute(toggle, 'data-access-preview')!, headers: on.headers, payload: body })
+    expect(twin.statusCode, twin.body).toBe(200)
+    db.exec("INSERT INTO roles (id, name, description) VALUES ('auditor', 'Auditor', 'Reviews.')")
+    replaceRoleAccess(db, 'auditor', { tools: { 'hybrid-axi': { laterLevel: 'write', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
+    const stale = await app.inject({ method: 'PATCH', url: attribute(toggle, 'action')!, headers: on.headers, payload: { ...body, accessFingerprint: twin.json().fingerprint, _confirm: attribute(toggle, 'data-confirm-token') } })
+    expect(stale.statusCode, stale.body).toBe(409)
+    expect(restricted().restrict).toBe(1)
+  })
+
+  test('the preview names Read only holders where an opened command reads, a Microsoft Graph write bound to a pack opens with the pack, and an SSH role reaches through its hosts', async () => {
+    replaceRoleAccess(db, 'responder', { tools: { 'mg-axi': { laterLevel: 'read', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
+    db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'mg-axi'").run()
+    const preview = async (tool: string) => {
+      const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
+      const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
+      expect(r.statusCode, r.body).toBe(200); return (r.json() as AccessEffectShape).operations![0]!
+    }
+    const mg = await preview('mg-axi')
+    expect(mg.opened).toEqual(expect.arrayContaining(['mail message list', 'mail message trash']))
+    expect(mg.notes['mail message trash']).toBe('Needs the mail pack: off before, on after.')
+    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], people: 0 }, { level: 'write', roles: [], people: 0 }])
+    expect(confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0, operations: [mg] } as AccessEffectShape, {})).toContain('Reads: Read only or Read/write is held by the role Responder, 0 people.')
+    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+  })
+
+  test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Technitium write lists', async () => {
+    const preview = async (tool: string, settings: unknown) => {
+      db.prepare('UPDATE tools SET native_settings = ?, enabled = 1 WHERE name = ?').run(JSON.stringify(settings), tool)
+      const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
+      const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
+      expect(r.statusCode, r.body).toBe(200); return (r.json() as AccessEffectShape).operations![0]!
+    }
+    // The legacy write switch already allows rtr run, so it does not open. RTR itself is the vendor tool's setting, explained next to it.
+    const falcon = await preview('falcon-axi', { allowWrites: true, rtr: { enabled: false } })
+    expect(falcon.opened).not.toContain('rtr run')
+    expect(falcon.notes['rtr run']).toContain('RTR off, 0 commands before, RTR on, 15 commands after.')
+    // A stored event action becomes active once the write switch no longer decides, and which one runs depends on the action named.
+    const checkpoint = await preview('checkpoint-axi', { writes: { allowWrites: false, operations: ['event.action.synthetic'] } })
+    expect(checkpoint.depends).toContain('event action')
+    expect(checkpoint.notes['event action']).toContain('Allowed event actions: none before, event.action.synthetic after.')
+    expect(checkpoint.opened).not.toContain('event.action.synthetic')
+    const tenable = await preview('tenable-axi', { writes: { allowWrites: false, operations: ['raw-write'] } })
+    expect(tenable.opened).not.toContain('raw write')
+    expect(tenable.settingChanges).toEqual([])
+    expect(tenable.notes['raw write']).toBeUndefined()
+    // One write list on its own opens nothing today, and the command is named, not its operation code.
+    const technitium = await preview('technitium-axi', { writes: { allowWrites: true, operations: ['OP-003'] }, hostWrites: { allowWrites: false, operations: [] } })
+    expect(technitium.depends.length).toBeGreaterThan(0)
+    expect([...technitium.opened, ...technitium.depends].every(c => !/^OP-\d{3}$/.test(c) && !c.includes('allowWrites'))).toBe(true)
+  })
+
+  test('a tool the switch changes nothing for, such as REST or LDAP, has no switch, no Restrict commands off badge and its usual write panel, and the route refuses it', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name IN ('rest-axi', 'ldap-axi')").run()
+    for (const tool of ['rest-axi', 'ldap-axi']) {
+      const p = await toolPage(`/admin/tools/${tool}?tab=limits`)
+      expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === `/v1/admin/tools/${tool}/restrict-commands`)).toBe(false)
+      expect(p.all.some(e => attribute(e, 'data-limits-still-apply') !== undefined)).toBe(false)
+      expect(words(p.all.find(e => e.tagName === 'main')!)).not.toContain('Restrict commands off')
+      const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: p.headers, payload: { _csrf: csrfOf(p), restrict: true, expectedRevision: 1 } })
+      expect(r.statusCode, r.body).toBe(400)
+      expect(r.json().error.message).toContain('changes nothing for')
+    }
+    expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('rest-axi'))![4]).not.toBe('Restrict commands off')
+  })
+
+  test('Shodan with nothing stored opens nothing with Restrict commands off, so it stays read only with no badge', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, enabled = 1, native_settings = '{}' WHERE name = 'shodan-axi'").run()
+    expect((await app.inject({ url: '/v1/admin/tools/shodan-axi', headers: headers() })).json()).toMatchObject({ readOnly: true, commandsUnrestricted: false })
+    expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('shodan-axi'))![4]).not.toBe('Restrict commands off')
+  })
+
+  test('Shodan with a writes settings object and Restrict commands off is not called read only on the Tools list, the header or in the API', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, enabled = 1, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { grants: {}, maxRequests: 10 } }))
+    const api = await app.inject({ url: '/v1/admin/tools/shodan-axi', headers: headers() })
+    expect(api.json()).toMatchObject({ readOnly: false, commandsUnrestricted: true })
+    expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('shodan-axi'))![4]).toBe('Restrict commands off')
+    expect(words((await toolPage('/admin/tools/shodan-axi')).all.find(e => e.tagName === 'main')!)).not.toContain('Always read-only')
+    db.prepare("UPDATE tools SET restrict_commands = 1 WHERE name = 'shodan-axi'").run()
+    expect((await app.inject({ url: '/v1/admin/tools/shodan-axi', headers: headers() })).json().readOnly).toBe(true)
+  })
+
+  test('in shadow and in a paused trial the switch says it has no effect yet and why, and the limits stay shown', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'hybrid-axi'").run()
+    for (const [model, why] of [['shadow', 'until the access trial starts'], ['trial-paused', 'while the access trial is paused']] as const) {
+      setModel(model)
+      const p = await toolPage('/admin/tools/hybrid-axi?tab=limits'), waiting = p.all.find(e => attribute(e, 'data-restrict-waiting') !== undefined)
+      expect(words(waiting!)).toContain(why)
+      expect(writeForm(p)).toBeDefined()
+      expect(headerBadges(p.all)).not.toContain('Restrict commands off')
+    }
+  })
+
+  test('Kubernetes keeps its limits and says why, with no switch to turn them off', async () => {
+    const p = await toolPage('/admin/tools/kubernetes-axi?tab=limits')
+    expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/kubernetes-axi/restrict-commands')).toBe(false)
+    expect(words(p.all.find(e => e.tagName === 'main')!)).toContain('Kubernetes keeps these limits whatever Restrict commands says')
+    const revision = (db.prepare("SELECT revision FROM tools WHERE name = 'kubernetes-axi'").get() as { revision: number }).revision
+    const r = await app.inject({ method: 'POST', url: '/v1/admin/tools/kubernetes-axi/restrict-commands/preview/patch', headers: p.headers, payload: { restrict: false, expectedRevision: revision, _csrf: attribute(p.all.find(e => e.tagName === 'input' && attribute(e, 'name') === '_csrf')!, 'value') } })
+    expect(r.json()).toMatchObject({ error: { code: 'INVALID_INPUT' } })
   })
 })
 

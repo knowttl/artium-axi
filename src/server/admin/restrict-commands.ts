@@ -1,0 +1,186 @@
+import { ArtiumError } from '../../shared/errors.js'
+import { toolAllowsWrites, toolWriteAllowList, checkpointEventActionOperation } from '../../shared/api.js'
+import { toolManifests } from '../../shared/tool-manifests.js'
+import { userGrantPolicies } from '../../shared/user-grants.js'
+import { mgManifest } from '../adapters/mg.js'
+import type { Adapter } from '../adapters/types.js'
+import { settingsKeptTools } from '../policy/credential-commands.js'
+import { shodanOperationsAllowed, toolReadOnly, type ShodanOperations } from '../policy/policy.js'
+import { prepareLimitRefusal, toolLimits } from '../policy/tool-limits.js'
+import { commandSettings, keepsStoredSettings, type ToolSettings } from '../policy/tool-settings.js'
+import type { ToolName } from '../store/credential-store.js'
+
+// What "Restrict commands" changes for a tool, asked command by command of the run's own steps with the settings before and after the switch, so the preview never keeps a second copy of the rules.
+
+/**
+ * How the run answers one command from its name alone. `depends` means part of the answer needs the request, and `reason` says which part.
+ * `step` is the answer of the command's own limit check when it ran from the name alone, and `kept` says the command keeps today's stored settings whatever the switch says.
+ */
+export interface CommandDecision {
+  command: string; effect: 'read' | 'write'; answer: 'allowed' | 'refused' | 'depends'; reason?: string; step?: 'allowed' | 'refused'; open: boolean; kept: boolean; note?: SettingNote
+  /** The settings the run applied, as text, so a command whose answer needs the request counts as a change only where they differ. */
+  settings: string
+}
+/** A setting the command also needs, with its value in words. */
+export interface SettingNote { label: string; value: string }
+/** The settings the run applies to a call of the commands, before or after the switch. */
+export type SettingsFor = (commands: readonly string[]) => ToolSettings
+
+const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
+type ManifestRow = { command: string; operation?: string }
+const manifestRows = (tool: ToolName) => sections.flatMap(s => ((toolManifests[tool] as Partial<Record<typeof sections[number], readonly ManifestRow[]>>)[s] ?? []).map(r => ({ ...r, stream: s === 'streamCommands' })))
+// A Shodan stream with an operation code is started through a stream session, so it is offered as its operations below, not as a command.
+const shodanOperationCode = /^OP-\d{3}$/
+/** Every command the tool offers through Artium, by name, and for Shodan every operation its sessions, scans, writes and exports offer. */
+export function offeredCommands(tool: ToolName): string[] {
+  const rows = manifestRows(tool).filter(r => !(tool === 'shodan-axi' && r.stream && shodanOperationCode.test(r.operation ?? '')))
+  return [...new Set([...rows.map(r => r.command || 'home'), ...shodanEntries(tool).map(e => e.command)])]
+}
+// Some tools list their dashboard as the bare tool name, which a run also calls home.
+const bareHome = (tool: ToolName, command: string) => command === 'home' && !manifestRows(tool).some(r => r.command === 'home')
+const shodanKinds: Record<string, keyof ShodanOperations> = { sessions: 'streams', scans: 'scans', writes: 'writes', exports: 'exports' }
+const shodanEntries = (tool: ToolName) => tool !== 'shodan-axi' ? [] : Object.entries(userGrantPolicies['shodan-axi']!).flatMap(([policy, p]) => p.operations.map(o => ({ command: `${o.label} (${o.id})`, kind: shodanKinds[policy]!, operation: o.id })))
+
+const limitRefusal = (e: unknown) => e instanceof ArtiumError && e.code === 'FLAG_BLOCKED'
+const stepOf = (check: () => void): 'allowed' | 'refused' | undefined => { try { check(); return 'allowed' } catch (e) { return limitRefusal(e) ? 'refused' : undefined } }
+const fromName = 'Artium checks it with the request\'s arguments.'
+/** How the run answers the command from its name alone with the settings, through the adapter's own classify, limit and prepare steps. */
+function decide(adapter: Adapter<unknown>, command: string, settings: ToolSettings): Omit<CommandDecision, 'kept' | 'note' | 'settings'> {
+  const args = bareHome(adapter.name, command) ? [] : command.split(' '), dependent = adapter.argumentDependentCommands
+  let cls: { command: string; effect: 'read' | 'write' }
+  try { cls = adapter.classify(args) } catch (e) { return limitRefusal(e) ? { command, effect: 'write', answer: 'refused', open: false } : { command, effect: 'write', answer: 'depends', reason: 'Artium classifies it only with the request\'s arguments.', open: false } }
+  const open = !!adapter.openPassthroughs?.includes(cls.command), base = { command, effect: cls.effect, open }
+  if (dependent === 'all' || dependent.includes(command) || dependent.includes(cls.command)) return { ...base, effect: 'write', answer: 'depends', reason: 'Whether it writes depends on the request\'s arguments.' }
+  let answer: ReturnType<typeof toolLimits>
+  try { answer = toolLimits(adapter, args, undefined, settings) } catch (e) { return limitRefusal(e) ? { ...base, answer: 'refused' } : { ...base, answer: 'depends', reason: fromName } }
+  const own = answer.command.refusal, nested = answer.nested.find(o => o.refusal !== undefined)?.refusal
+  if ((own !== undefined && !limitRefusal(own)) || (nested !== undefined && !limitRefusal(nested))) {
+    // The check needs the request. The adapter's own check of the operation alone, which the run uses for nested operations, still says what the settings give.
+    const alone = adapter.authorizeOperation && own !== undefined && !limitRefusal(own) ? stepOf(() => adapter.authorizeOperation!(cls.command, settings)) : undefined
+    return { ...base, answer: 'depends', reason: fromName, ...(alone ? { step: alone } : {}) }
+  }
+  const step = answer.refusal === undefined ? 'allowed' as const : 'refused' as const
+  // An adapter whose check reads the request's arguments answers the operation alone too. Where the two differ, the arguments decide.
+  if (cls.effect === 'write' && !open && adapter.authorizeOperation && stepOf(() => adapter.authorizeOperation!(cls.command, settings)) !== (own === undefined ? 'allowed' : 'refused')) return { ...base, answer: 'depends', reason: 'Its limit depends on the request\'s arguments.' }
+  if (answer.dependsOn) return { ...base, answer: 'depends', reason: answer.dependsOn, step }
+  const prepared = prepareLimitRefusal(adapter, args, undefined, settings)
+  if (prepared !== undefined && !limitRefusal(prepared)) return { ...base, answer: 'depends', reason: 'Artium checks part of its limits with the request\'s arguments when it prepares the call.', step }
+  return { ...base, answer: step === 'allowed' && prepared === undefined ? 'allowed' : 'refused', step }
+}
+
+const onOff = (on: boolean) => on ? 'on' : 'off'
+/**
+ * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
+ * the Microsoft Graph pack, Falcon's RTR switch and command list, and the Check Point event actions.
+ */
+function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
+  if (tool === 'mg-axi') {
+    const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[command]
+    return pack ? { label: `Needs the ${pack} pack`, value: onOff(Array.isArray(settings.enabledPacks) && settings.enabledPacks.includes(pack)) } : undefined
+  }
+  if (tool === 'falcon-axi' && command === 'rtr run') {
+    const rtr = settings.rtr as { enabled?: unknown; commands?: unknown } | undefined, commands = Array.isArray(rtr?.commands) ? rtr.commands.length : 0
+    return { label: 'Falcon also needs RTR on and the command in its RTR command list', value: `RTR ${onOff(rtr?.enabled === true)}, ${commands === 1 ? '1 command' : `${commands} commands`}` }
+  }
+  if (tool === 'checkpoint-axi' && command === 'event action') {
+    const actions = toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)) : []
+    return { label: 'Allowed event actions', value: actions.length ? actions.join(', ') : 'none' }
+  }
+  return undefined
+}
+
+/**
+ * The run's answer for every command the tool offers, with the settings `settingsFor` gives each call.
+ * Undefined when the tool's adapter is not installed, so nothing can be asked.
+ */
+export function commandDecisions(adapter: Adapter<unknown> | undefined, tool: ToolName, settingsFor: SettingsFor): CommandDecision[] | undefined {
+  if (!adapter || adapter.name !== tool) return undefined
+  const entries = new Map(shodanEntries(tool).map(e => [e.command, e]))
+  return offeredCommands(tool).map(command => {
+    const shodan = entries.get(command)
+    if (shodan) {
+      // Shodan sessions, scans, writes and exports are started through their bindings, which ask the same check as here, never through a tool call.
+      const allowed = shodanOperationsAllowed(settingsFor([]), shodan.kind, [shodan.operation])
+      return { command, effect: shodan.kind === 'streams' ? 'read' : 'write', answer: allowed ? 'allowed' : 'refused', step: allowed ? 'allowed' : 'refused', open: false, kept: false, settings: '' }
+    }
+    const settings = settingsFor([command]), note = noteFor(tool, command, settings)
+    return { ...decide(adapter, command, settings), kept: keepsStoredSettings(tool, command), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
+  })
+}
+
+export type PreviewList = 'opens' | 'closes' | 'unchanged' | 'refused' | 'depends'
+export interface PreviewEntry { command: string; effect: 'read' | 'write'; note?: string }
+export interface RestrictPreview {
+  /** Set when the preview cannot be worked out for the tool, and then every list is empty. */
+  unavailable?: string
+  lists: Record<PreviewList, PreviewEntry[]>
+  /** Whether a Read/write holder can change something after the switch, beyond the tool's open passthroughs. */
+  writableAfter: boolean
+  /** Commands whose answer stays the same but a setting they also need changes, such as Falcon's rtr run. Each is also in its own list. */
+  settingChanges: PreviewEntry[]
+  /** Whether anything opens, closes, may change with the request, or changes a setting a command also needs. */
+  changes: boolean
+}
+const emptyLists = (): Record<PreviewList, PreviewEntry[]> => ({ opens: [], closes: [], unchanged: [], refused: [], depends: [] })
+const stepWords = (s: CommandDecision['step']) => s === 'allowed' ? 'allows it' : 'refuses it'
+/** Why a command depends on the request, and what its own check says before and after when it ran. */
+function dependsNote(b: CommandDecision, a: CommandDecision): string {
+  const reason = a.reason ?? b.reason ?? fromName
+  const step = b.step && a.step ? (b.step === a.step ? ` Its own check ${stepWords(a.step)} before and after.` : ` Its own check ${stepWords(b.step)} before and ${stepWords(a.step)} after.`) : ''
+  return `${reason}${step}`
+}
+/** A note that reads the settings, said once when it stays the same and as before and after when it changes. */
+const noteOf = (b: CommandDecision, a: CommandDecision): string | undefined => {
+  const n = a.note ?? b.note; if (!n) return undefined
+  return b.note?.value === a.note?.value ? `${n.label}: ${n.value}.` : `${n.label}: ${b.note?.value ?? 'none'} before, ${a.note?.value ?? 'none'} after.`
+}
+
+/** Sorts each command into exactly one list by comparing the run's answers before and after the switch. */
+export function comparePreview(before: readonly CommandDecision[] | undefined, after: readonly CommandDecision[] | undefined): RestrictPreview {
+  if (!before || !after) return { unavailable: 'The tool is not installed on this server, so Artium cannot ask it what each command needs.', lists: emptyLists(), settingChanges: [], writableAfter: false, changes: false }
+  const lists = emptyLists(), was = new Map(before.map(d => [d.command, d]))
+  if (before.length !== after.length || after.some(d => !was.has(d.command))) throw new ArtiumError('INTERNAL_ERROR', 'The commands before and after the switch differ.')
+  let changes = false; const settingChanges: PreviewEntry[] = []
+  for (const a of after) {
+    const b = was.get(a.command)!, note = noteOf(b, a)
+    const entry = (why?: string): PreviewEntry => { const text = [why, note].filter(Boolean).join(' '); return { command: a.command, effect: a.effect, ...(text ? { note: text } : {}) } }
+    if (a.answer === 'depends' || b.answer === 'depends') { lists.depends.push(entry(dependsNote(b, a))); changes ||= a.settings !== b.settings }
+    else if (b.answer === a.answer) { const e = entry(); lists[a.answer === 'allowed' ? 'unchanged' : 'refused'].push(e); if (b.note?.value !== a.note?.value) { settingChanges.push(e); changes = true } }
+    else { lists[a.answer === 'allowed' ? 'opens' : 'closes'].push(entry()); changes = true }
+  }
+  const writableAfter = after.some(d => d.effect === 'write' && !d.open && (d.answer === 'allowed' || (d.answer === 'depends' && d.step !== 'refused')))
+  return { lists, settingChanges, writableAfter, changes }
+}
+
+/** What turning "Restrict commands" off would change for the tool with these stored settings, from the run's answers with the switch on and off. */
+export function restrictPreview(adapter: Adapter<unknown> | undefined, tool: ToolName, stored: Record<string, unknown>): RestrictPreview {
+  const ask = (unrestricted: boolean) => commandDecisions(adapter, tool, commands => commandSettings(tool, stored, unrestricted, commands))
+  return comparePreview(ask(false), ask(true))
+}
+
+// Shodan opens a kind of operation only where its settings object, with its budgets and grants, exists, so the switch can matter for it only once those objects are there.
+const shodanPolicyObjects = (tool: ToolName): Record<string, unknown> => tool === 'shodan-axi' ? Object.fromEntries(Object.keys(userGrantPolicies['shodan-axi']!).map(p => [p, {}])) : {}
+const matters = new WeakMap<Adapter<unknown>, boolean>()
+/** Whether "Restrict commands" can change anything for the tool, starting from no stored limits and the settings objects it needs. */
+export function restrictMatters(adapter: Adapter<unknown> | undefined, tool: ToolName): boolean {
+  if (settingsKeptTools[tool] || !adapter) return false
+  let m = matters.get(adapter); if (m === undefined) matters.set(adapter, m = restrictPreview(adapter, tool, shodanPolicyObjects(tool)).changes)
+  return m
+}
+
+/** Whether the tool can change anything with the settings after the switch, as the tool lists and headers say it. */
+export const readOnlyAfter = (adapter: Adapter<unknown> | undefined, preview: RestrictPreview): boolean => toolReadOnly(adapter, preview.writableAfter)
+
+export interface LimitsThatStillApply { unavailable?: string; keptCommands: string[]; stillRefused: PreviewEntry[]; depends: PreviewEntry[]; storedSettings: PreviewEntry[] }
+/**
+ * The stored limits that still decide something while "Restrict commands" is off and in effect, from the same answers:
+ * the commands that keep their stored settings, the commands still refused, the ones whose answer needs the request,
+ * and the commands whose setting note still reads a stored value, found by asking again as if nothing were stored.
+ */
+export function limitsThatStillApply(adapter: Adapter<unknown> | undefined, tool: ToolName, stored: Record<string, unknown>): LimitsThatStillApply {
+  const after = (from: Record<string, unknown>) => commandDecisions(adapter, tool, commands => commandSettings(tool, from, true, commands))
+  const preview = restrictPreview(adapter, tool, stored), decided = after(stored), blank = new Map(after({})?.map(d => [d.command, d]) ?? [])
+  const kept = new Set(decided?.filter(d => d.kept).map(d => d.command) ?? []), notKept = (e: PreviewEntry) => !kept.has(e.command)
+  const storedSettings = (decided ?? []).filter(d => !d.kept && d.note && d.note.value !== blank.get(d.command)?.note?.value).map(d => ({ command: d.command, effect: d.effect, note: `${d.note!.label}: ${d.note!.value}.` }))
+  return { ...(preview.unavailable ? { unavailable: preview.unavailable } : {}), keptCommands: [...kept].sort(), stillRefused: [...preview.lists.refused, ...preview.lists.closes].filter(notKept), depends: preview.lists.depends.filter(notKept), storedSettings }
+}
