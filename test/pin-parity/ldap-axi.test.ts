@@ -5,8 +5,8 @@ import { CredentialProfile } from '../../src/server/adapters/credential-profile.
 import { createLdapAdapter, ldapCredentialSchema } from '../../src/server/adapters/ldap.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { createLdapDirectory } from '../fake-service/ldap-directory.mjs'
-import { earlierRecording, parityHarness, record, type Observation, type ParityCase } from './harness.js'
-import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldKeys, hiddenFieldRuns, newlyShown, recordHiddenFields } from './hidden-fields.js'
+import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Recording } from './harness.js'
+import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldKeys, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 // The directory's own secret attribute names, in the spellings a directory returns.
 const secretAttributes = ['userPassword', 'unicodePwd', 'ms-Mcs-AdmPwd', 'msLAPS-Password', 'msLAPS-EncryptedPassword', 'msLAPS-EncryptedPasswordHistory', 'msLAPS-EncryptedDSRMPassword',
@@ -24,15 +24,23 @@ const entries: Entry[] = [
 ]
 const rootDse: Entry = { dn: '', attributes: { objectClass: ['top'], namingContexts: [base], supportedLDAPVersion: ['3'], vendorName: ['Synthetic'],
   supportedControl: ['1.2.840.113556.1.4.319'], supportedExtension: ['1.3.6.1.4.1.1466.20037'] } }
-// Each generated chunk becomes one entry, with list values split across two attribute values.
-const chunkEntry = (i: number): Entry => ({ dn: `cn=hidden-${i},${base}`, attributes: { objectClass: ['top', 'person'], cn: [`hidden-${i}`],
+// Each generated chunk becomes one entry, with list values split across two attribute values. `cn` is the control value every surface prints.
+const control = (i: number) => `shown-control-${i}`
+const chunkEntry = (i: number): Entry => ({ dn: `cn=hidden-${i},${base}`, attributes: { objectClass: ['top', 'person'], cn: [control(i)],
   ...Object.fromEntries(hiddenChunks[i]!.canaries.map(c => [c.key, c.type === 'list' ? [c.value, 'synthetic'] : [c.value]])), description: [String(hiddenChunks[i]!.body.summary)] } })
+// Entries only their own DN reaches, answered with just the requested attributes: a password under its OID name, and the bind password as plain and base64 text.
+const direct: Entry[] = [
+  { dn: `cn=oid,${base}`, attributes: { objectClass: ['top'], cn: ['oid'], 'OID.2.5.4.35': ['CANARY-vendor-oidpassword'], userPassword: ['CANARY-vendor-userpassword'] } },
+  { dn: `cn=echo,${base}`, attributes: { objectClass: ['top'], cn: ['echo'], description: [`token ${Buffer.from('CANARY-ldap-bind').toString('base64')} end`, 'plain CANARY-ldap-bind end'] } },
+]
 // While set, each search below the root answers the next generated chunk.
 const hidden = { next: -1 }
 const below = (dn: string, under: string, scope: number) => { const d = dn.toLowerCase(), u = under.toLowerCase(); return scope === 0 ? d === u : d.endsWith(`,${u}`) && (scope === 2 || !d.slice(0, -u.length - 1).includes(',')) || scope === 2 && d === u }
-const answer = (search: { base: string, scope: number, matches: (entry: Entry) => boolean }): Entry[] => {
+const answer = (search: { base: string, scope: number, attributes: string[], matches: (entry: Entry) => boolean }): Entry[] => {
   if (search.base === '' && search.scope === 0) return [rootDse]
   if (hidden.next >= 0) return [chunkEntry(hidden.next++)]
+  const named = direct.filter(e => e.dn === search.base)
+  if (named.length) return named.map(e => ({ ...e, attributes: Object.fromEntries(Object.entries(e.attributes).filter(([name]) => search.attributes.includes(name))) }))
   return entries.filter(e => below(e.dn, search.base, search.scope) && search.matches(e))
 }
 
@@ -49,6 +57,14 @@ BAMCA0cAMEQCIAxnIjlWuuWCUZ3OaGJ/NmhEKnYEwvGpmPFuF6trG+pgAiAR/EQ6
 YCcCOgYHe3D13NpFf/o6hbG7zlIncM5z485oRA==
 -----END CERTIFICATE-----
 `
+// Addresses saved before the save check refused them. The URL parser drops the odd characters, so 0.3 ran with them.
+const address = 'ldaps://localhost:46360'
+/** Each stored address and the one the tool now reads. */
+const oddAddresses: Record<string, string> = Object.fromEntries([`${address} `, `${address}\u0001\r\n `, 'ldaps://loc\talhost:46360', 'ldaps://localhost:46\r\n360', 'ldaps://@localhost:46360',
+  'ldaps://:@localhost:46360', 'ldaps://\t:\n@localhost:46360 '].map(url => [url, address]).concat([[`${address}/ `, `${address}/`], ['ldap://@localhost:46360 ', 'ldap://localhost:46360']]))
+const refusedAddresses = [` ${address}`, 'ld\taps://localhost:46360', 'LDAPS://localhost:46360', 'ldaps://reader@localhost:46360', 'ldaps://:pw@localhost:46360', 'ldaps://@@localhost:46360', 'ldaps://@:@localhost:46360',
+  'ldaps://local host:46360', `${address}/ x`, `${address} /`, `${address}\u00a0`, 'ldaps://@', 'ldap://@localhost:46360 ']
+const refusedAttributes = [' *', '*;binary', '+;binary', 'userPassword ', ' userPassword', 'OID.2.5.4.35']
 const cases: ParityCase[] = [
   { name: 'reads', access: { settings: {} }, steps: [{ args: [] }, { args: ['auth', 'status'] }, { args: ['server'] }, { args: ['entry', 'search', '--filter', '(objectClass=*)'] },
     { args: ['entry', 'show', userDn] }, { args: ['entry', 'show', userDn, '--attributes', 'cn,mail,msLAPS-Password'] }, { args: ['user', 'list'] }, { args: ['user', 'show', 'alice'] },
@@ -63,6 +79,10 @@ const cases: ParityCase[] = [
   { name: 'read-only credential', access: { settings: {}, readOnlyCredential: true }, steps: [{ args: ['user', 'show', 'alice'] }] },
   { name: 'blocked flags and commands', access: { settings: {} }, steps: [{ args: ['user', 'list', '--url', 'ldaps://other.example.test'] }, { args: ['user', 'list', '--tls-no-verify'] },
     { args: ['profile', 'list'] }, { args: ['config', 'path'] }, { args: ['entry', 'search', '--attributes', '*'] }] },
+  ...Object.keys(oddAddresses).map((url): ParityCase => ({ name: `stored address ${JSON.stringify(url)}`, access: { settings: {}, credential: { url, ...url.startsWith('ldap:') ? { startTls: true } : {} } }, steps: [{ args: [] }, { args: ['auth', 'status'] }, { args: ['user', 'show', 'alice'] }] })),
+  ...refusedAddresses.map((url): ParityCase => ({ name: `refused address ${JSON.stringify(url)}`, access: { settings: {}, credential: { url } }, steps: [{ args: ['user', 'show', 'alice'] }] })),
+  { name: 'attribute spellings', access: { settings: {} }, steps: [...refusedAttributes, 'cn'].map(a => ({ args: ['entry', 'show', `cn=oid,${base}`, '--attributes', a] })) },
+  { name: 'bind password in base64', access: { settings: {} }, steps: [{ args: ['entry', 'show', `cn=echo,${base}`, '--attributes', 'cn,description'] }] },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['entry', 'search', '--help'] }, { args: ['entry', 'show', '--help'] }, { args: ['user', 'show', '--help'] }] },
 ]
 
@@ -70,8 +90,22 @@ const cases: ParityCase[] = [
 const text = (from: string, to: string, value: string) => { expect(value).toContain(from); return value.replace(from, to) }
 const replaced = (steps: Record<number, [string, string][]>) => (recorded: Observation[]) => recorded.map((o, i) => !steps[i] || o.outcome !== 'ran' ? o
   : { ...o, stdout: steps[i]!.reduce((t, [from, to]) => text(from, to, t), o.stdout) })
+const refusedByTool = (o: Observation, stdout: string): Observation => o.outcome !== 'ran' ? o : { ...o, exitCode: 2, stdout, requests: [] }
 const secretsHelp = 'password attributes need showSecrets: true in the profile (LDAP_AXI_SHOW_SECRETS=true for the environment profile), and other secret attributes print as [REDACTED] without it'
-const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
+const expectedDifferences: Record<string, (recorded: Observation[], all: Recording['cases']) => Observation[]> = {
+  // Artium hands the tool the address without the characters the URL parser drops, so the tool shows that one. The requests stay the same.
+  ...Object.fromEntries(Object.entries(oddAddresses).map(([url, read]) => [`stored address ${JSON.stringify(url)}`, (recorded: Observation[]) => JSON.parse(JSON.stringify(recorded, (key, value) => value === url ? read
+    : key === 'stdout' ? (value as string).replace(JSON.stringify(url), JSON.stringify(read)) : value)) as Observation[]])),
+  // 1.0 refuses these spellings before it contacts the directory. 0.3 ran them, and printed the password the directory returned as OID.2.5.4.35.
+  'attribute spellings': recorded => {
+    expect(JSON.stringify(recorded[5])).toContain('CANARY-vendor-oidpassword')
+    return recorded.map((o, i) => i >= refusedAttributes.length ? o : refusedByTool(o, `error: attribute ${i < 3 ? `wildcard ${refusedAttributes[i]} is forbidden because it can return password attributes` : `${refusedAttributes[i]} is never requested or emitted`}\ncode: VALIDATION_ERROR\n`))
+  },
+  // Artium refused the whole output for the encoded bind password. 1.0 hides it itself, so the rest of the entry prints.
+  'bind password in base64': ([recorded], all) => {
+    expect(recorded).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })
+    return [{ ...all.reads![0] as Extract<Observation, { outcome: 'ran' }>, requests: recorded!.requests, stdout: `entry:\n  dn: "cn=echo,${base}"\n  cn: echo\n  description[2]: "token [REDACTED]A== end","plain [REDACTED] end"\ntls_verified: true\n` }]
+  },
   // Help names the showSecrets setting. A hosted run without it prints what 0.3 printed, which the hidden-field test compares.
   'agent-visible help': replaced({ 1: [['wildcards are forbidden\n', `wildcards are forbidden; ${secretsHelp}\n`]],
     2: [['attribute wildcards are forbidden.\n', `attribute wildcards are forbidden.\n${secretsHelp[0]!.toUpperCase()}${secretsHelp.slice(1)}.\n`]] }),
@@ -88,19 +122,21 @@ test('re-pinned ldap-axi gives every case the access, requests and visible field
   const observed = await harness.observe(cases), earlier = earlierRecording('ldap-axi')
   if (record('ldap-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
-  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!)])))
+  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!, earlier.recording.cases)])))
 }, 300_000)
 
 test('re-pinned ldap-axi prints no returned value the earlier version hid', async () => {
   const surfaces: Record<string, ParityCase> = {
     'entry search': { name: 'hidden entry search', access: { settings: {} }, steps: hiddenChunks.map(() => ({ args: ['entry', 'search', '--filter', '(objectClass=*)'] })) },
     'entry show': { name: 'hidden entry show', access: { settings: {} }, steps: hiddenChunks.map((_, i) => ({ args: ['entry', 'show', `cn=hidden-${i},${base}`] })) },
-    'user show': { name: 'hidden user show', access: { settings: {} }, steps: hiddenChunks.map(() => ({ args: ['user', 'show', 'alice'] })) },
+    'user show': { name: 'hidden user show', access: { settings: {} }, steps: hiddenChunks.map(chunk => ({ args: ['user', 'show', 'alice', '--attributes',
+      ['description', ...chunk.canaries.map(c => c.key).filter(key => !/^(userPassword|unicodePwd)\b/i.test(key))].join(',')] })) },
   }
   hidden.next = 0
   const observed: Record<string, Observation[]> = {}
   for (const [surface, c] of Object.entries(surfaces)) { hidden.next = 0; observed[surface] = (await harness.observe([c]))[c.name]! }
   hidden.next = -1
+  expect(missingControls(observed, (_, i) => control(i))).toEqual([])
   const counts = hiddenFieldCounts(observed, hiddenChunks), runs = hiddenFieldRuns(observed), earlier = earlierRecording('ldap-axi')
   if (!earlier) { recordHiddenFields('ldap-axi', { version: JSON.parse(readFileSync(join(process.env.ARTIUM_PARITY_RECORD_PACKAGE!, 'package.json'), 'utf8')).version as string, runs, counts }); return }
   const before = earlierHiddenFields('ldap-axi')

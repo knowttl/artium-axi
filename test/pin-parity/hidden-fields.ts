@@ -58,6 +58,11 @@ export function hiddenFieldRuns(surfaces: Record<string, Observation[]>): Record
   return Object.fromEntries(Object.entries(surfaces).map(([surface, observed]) => [surface, observed.filter(o => o.outcome === 'ran').length]))
 }
 
+/** Every observation that lacks its control text, a harmless value the output must hold, so a surface that prints nothing cannot pass. */
+export function missingControls(surfaces: Record<string, Observation[]>, control: (surface: string, chunk: number) => string): string[] {
+  return Object.entries(surfaces).flatMap(([surface, observed]) => observed.flatMap((o, i) => printed(o).includes(control(surface, i)) ? [] : [`${surface} ${i}`]))
+}
+
 export type HiddenFields = { version: string, runs: Record<string, number>, counts: Record<string, Record<string, number>> }
 
 export function recordHiddenFields(tool: string, recorded: HiddenFields): void {
@@ -72,8 +77,11 @@ export function earlierHiddenFields(tool: string): HiddenFields {
 export function newlyShown(earlier: Record<string, Record<string, number>>, now: Record<string, Record<string, number>>, chunks: Chunk[]): string[] {
   const byValue = new Map(chunks.flatMap(chunk => chunk.canaries.map(c => [c.value, c])))
   return Object.entries(now).flatMap(([surface, counts]) => {
-    if (!earlier[surface]) throw new Error(`No earlier counts for ${surface}`)
-    return Object.entries(counts).filter(([value, count]) => count > (earlier[surface]![value] ?? Infinity))
-      .map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${earlier[surface]![value]}->${count}` })
+    const before = earlier[surface]
+    if (!before) throw new Error(`No earlier counts for ${surface}`)
+    return Object.entries(counts).filter(([value, count]) => {
+      if (before[value] === undefined) throw new Error(`No earlier count for ${value} in ${surface}`)
+      return count > before[value]
+    }).map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${before[value]}->${count}` })
   })
 }

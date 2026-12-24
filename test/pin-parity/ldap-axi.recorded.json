@@ -1469,6 +1469,1847 @@
         ]
       }
     ],
+    "stored address \"ldaps://localhost:46360 \"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://localhost:46360 \"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://localhost:46360 \"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://localhost:46360\\u0001\\r\\n \"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://localhost:46360\\u0001\\r\\n \"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360\u0001\r\n ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://localhost:46360\\u0001\\r\\n \"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360\u0001\r\n ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360\u0001\r\n ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://loc\\talhost:46360\"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://loc\\talhost:46360\"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://loc\talhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://loc\\talhost:46360\"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://loc\talhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://loc\talhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://localhost:46\\r\\n360\"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://localhost:46\\r\\n360\"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46\r\n360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://localhost:46\\r\\n360\"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46\r\n360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46\r\n360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://@localhost:46360\"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://@localhost:46360\"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://@localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://@localhost:46360\"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://@localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://@localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://:@localhost:46360\"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://:@localhost:46360\"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://:@localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://:@localhost:46360\"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://:@localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://:@localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://\\t:\\n@localhost:46360 \"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://\\t:\\n@localhost:46360 \"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://\t:\n@localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://\\t:\\n@localhost:46360 \"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://\t:\n@localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://\t:\n@localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldaps://localhost:46360/ \"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldaps://localhost:46360/ \"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: live\nflavor: ldapv3\nbase: \"dc=example,dc=test\"\npreview:\n  scope: immediate children only\n  count: 0 of 0 total\n  entries: 0 entries matched (entries hidden by access control are indistinguishable from absent entries)\ntls_verified: true\nhelp[4]: Run `artium-axi ldap-axi entry search --scope one --all --max-rows <n>` with the same profile and base for a larger bounded preview,Run `artium-axi ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?1?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360/ ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nbind_password_source: env\nconfigured_bind_dn: \"cn=reader,dc=example,dc=test\"\nurl: \"ldaps://localhost:46360/ \"\nconnection: live\ncredentials: resolved\ncredential_source: environment\ncredentials_file_permissions: not-used\nauth: simple\nauth_source: profile\nmechanism: simple\nsasl_security_layer: not applicable\nchannel_binding: none\ntls: verified\nca_trust: appended\nnative_provider: unchecked\nnative_provider_installation: not installed\nnative_provider_detail: native installation has not run in this package\nflavor: ldapv3\nbound_as: \"cn=reader,dc=example,dc=test\"\nidentity_method: configured-bind-dn\nhelp[1]: \"The server does not advertise RFC 4532 Who Am I, so the bound identity is not server-resolved\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360/ ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "user:\n  dn: \"uid=alice,ou=people,dc=example,dc=test\"\n  uid: alice\n  name: Alice\n  mail: alice@example.test\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "dc=example,dc=test?2?a0:a13ba31c040b6f626a656374436c617373040d696e65744f7267506572736f6ea31b040b6f626a656374436c617373040c706f7369784163636f756e74a30c04037569640405616c696365",
+            "body": "{\"attributes\":[\"uid\",\"cn\",\"mail\",\"pwdAccountLockedTime\",\"uidNumber\",\"gidNumber\",\"homeDirectory\",\"loginShell\",\"gecos\",\"entryUUID\",\"createTimestamp\",\"modifyTimestamp\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360/ ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "stored address \"ldap://@localhost:46360 \"": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi ldap-axi\ndescription: Read Active Directory and LDAPv3 directories safely with ldap-axi (read-only)\nserver: \"ldap://@localhost:46360 \"\ncredentials: configured for simple auth\ncommands[12]: entry search,entry show,user list,user show,user groups,group list,group show,group members,computer list,computer show,auth status,server\nconnection: offline\noffline_reason: UNKNOWN\ndirectory_error: an unexpected directory error occurred\nhelp[4]: Run `ldap-axi --offline` for local status or `ldap-axi auth status` to diagnose the connection,Run `ldap-axi auth status` to report the selected authentication and its transport,Use the compact investigation guide in the ldap-axi skill; reserve --help for a failed or unfamiliar command,Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldap://@localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "startTls": true,
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: an unexpected directory error occurred\ncode: UNKNOWN\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldap://@localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "startTls": true,
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: an unexpected directory error occurred\ncode: UNKNOWN\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldap://@localhost:46360 ",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "startTls": true,
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "refused address \" ldaps://localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ld\\taps://localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"LDAPS://localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://reader@localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://:pw@localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://@@localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://@:@localhost:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://local host:46360\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://localhost:46360/ x\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://localhost:46360 /\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://localhost:46360 \"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldaps://@\"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "refused address \"ldap://@localhost:46360 \"": [
+      {
+        "outcome": "refused",
+        "code": "CREDENTIAL_INVALID",
+        "requests": []
+      }
+    ],
+    "attribute spellings": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\" *\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"*;binary\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"+;binary\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"userPassword \"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\" userPassword\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\n  OID.2.5.4.35: CANARY-vendor-oidpassword\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"OID.2.5.4.35\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "entry:\n  dn: \"cn=oid,dc=example,dc=test\"\n  cn: oid\ntls_verified: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=oid,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "LDAP_AXI_HOSTED": "1"
+            },
+            "files": {
+              "ldap-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "url": "ldaps://localhost:46360",
+                    "auth": "simple",
+                    "bindDn": "cn=reader,dc=example,dc=test",
+                    "bindPassword": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "base": "dc=example,dc=test",
+                    "caFile": "/proc/self/cwd/ldap-axi/ldap-ca.pem"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "bind password in base64": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "bind",
+            "path": "cn=reader,dc=example,dc=test",
+            "body": ""
+          },
+          {
+            "method": "search",
+            "path": "?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"supportedCapabilities\",\"supportedControl\",\"supportedExtension\",\"supportedLDAPVersion\",\"supportedSASLMechanisms\",\"namingContexts\",\"vendorName\",\"vendorVersion\",\"subschemaSubentry\",\"defaultNamingContext\",\"rootDomainNamingContext\",\"configurationNamingContext\",\"schemaNamingContext\",\"dnsHostName\",\"serverName\",\"domainFunctionality\",\"forestFunctionality\",\"domainControllerFunctionality\",\"isGlobalCatalogReady\",\"supportedLDAPPolicies\",\"currentTime\",\"maxPageSize\",\"maxQueryDuration\",\"sizeLimit\",\"timeLimit\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "search",
+            "path": "cn=echo,dc=example,dc=test?0?87:6f626a656374436c617373",
+            "body": "{\"attributes\":[\"cn\",\"description\"],\"sizeLimit\":0,\"controls\":[\"1.2.840.113556.1.4.319\"]}"
+          },
+          {
+            "method": "unbind",
+            "path": "",
+            "body": ""
+          }
+        ]
+      }
+    ],
     "agent-visible help": [
       {
         "outcome": "ran",

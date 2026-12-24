@@ -139,6 +139,8 @@ export function loadCredentialProfile(tool: ToolName, file: string | undefined =
 }
 
 const unescPtr = (s: string) => s.replace(/~1/g, '/').replace(/~0/g, '~')
+// ldap-axi 1.0 refuses the characters the URL parser drops, which addresses stored before the save check may hold.
+const parserUrl = (s: string) => s.replace(/^[\0-\x20]+|[\0-\x20]+$/g, '').replace(/[\t\n\r]/g, '').replace(/^(ldaps?:\/\/):?@/, '$1')
 
 export class CredentialProfile {
   readonly credentialSchema: z.ZodType<Record<string, unknown>>
@@ -218,6 +220,7 @@ export class CredentialProfile {
     const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
     for (const f of patch?.strip ?? []) delete parsed.value[f]
     Object.assign(parsed.value, hostFields)
+    if (tool === 'ldap-axi') parsed.value.url = parserUrl(parsed.value.url as string)
     const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
     for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }
     // The check sees the CA file path the tool reads, not the stored PEM.
