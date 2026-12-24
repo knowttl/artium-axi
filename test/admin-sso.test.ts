@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { adminCommand } from '../src/cli/admin/index.js'
 import { writeReauthTicket } from '../src/cli/reauth.js'
 import { SessionStore, sessionPath } from '../src/cli/session.js'
@@ -18,6 +18,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
 import { ArtiumError } from '../src/shared/errors.js'
+import { accessRecords } from './fixtures/access-records.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { previewThenSave } from './fixtures/admin-cli.js'
 
@@ -205,38 +206,42 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   expect(captured.join('\n')).not.toContain(canarySecret)
 })
 
-test('non-TTY invitations create/resend without claim-URL flag and existing/symlink claim-url-file fail pre-flight with exit 2 and zero HTTP requests', async () => {
+describe('invitation claim URL destinations without a terminal', () => {
+  const commands = [
+    ['create', ['sso', 'invitations', 'create', '--provider', 'Synthetic IdP', '--username', 'alice', '--display-name', 'Alice']],
+    ['resend', ['sso', 'invitations', 'resend', 'open-invitation']],
+  ] as const
+  let destinations: [string, string[]][], existing: string
+  beforeEach(() => {
+    db.exec("INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test', 1)"); const records = accessRecords(db); records.person('admin'); records.invitation('open-invitation', roleId)
+    existing = join(directory, 'existing-claim.txt'); const link = join(directory, 'symlink-claim.txt')
+    writeFileSync(existing, 'taken', { mode: 0o600 }); symlinkSync(existing, link)
+    destinations = [['none', []], ['an existing file', ['--claim-url-file', existing]], ['a symbolic link', ['--claim-url-file', link]], ['a file under a file', ['--claim-url-file', join(existing, 'claim.txt')]]]
+    requestCount = 0
+  })
+
+  test.each(commands)('%s saves nothing and sends no request without a usable destination', async (_name, args) => {
+    for (const [name, destination] of destinations) await expect(runAdmin([...args, ...destination, '--access-fingerprint', 'A'.repeat(43)]), name).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringMatching(/claim URL/i) })
+    expect(requestCount).toBe(0)
+  })
+
+  test.each(commands)('a dry run of %s needs no destination and leaves an existing file alone', async (_name, args) => {
+    const invitations = () => db.prepare('SELECT * FROM invitations ORDER BY id').all(), before = invitations()
+    for (const [name, destination] of destinations) {
+      const dry = JSON.parse((await runAdmin([...args, ...destination, '--dry-run', '--json'])).stdout)
+      expect(dry, name).toMatchObject({ status: 'dry-run', accessFingerprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
+    }
+    expect(readFileSync(existing, 'utf8')).toBe('taken'); expect(invitations()).toEqual(before)
+  })
+
+  test.each(commands)('a dry run of %s still refuses claim URL flags that are wrong in themselves', async (_name, args) => {
+    for (const flags of [['--claim-url-file', join(directory, 'new.txt'), '--claim-url-fd', '3'], ['--claim-url-fd', '1'], ['--claim-url-fd', 'three']]) await expect(runAdmin([...args, ...flags, '--dry-run'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    expect(requestCount).toBe(0)
+  })
+})
+
+test('sso commands refuse unknown flags offline', async () => {
   requestCount = 0
-  await expect(previewThenSave(runAdmin, [
-    'sso', 'invitations', 'create',
-    '--provider', 'Acme OIDC',
-    '--username', 'alice',
-    '--display-name', 'Alice',
-  ])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  expect(requestCount).toBe(0)
-
-  const existing = join(directory, 'existing-claim.txt')
-  writeFileSync(existing, 'taken', { mode: 0o600 })
-  await expect(previewThenSave(runAdmin, [
-    'sso', 'invitations', 'create',
-    '--provider', 'Acme OIDC',
-    '--username', 'alice',
-    '--display-name', 'Alice',
-    '--claim-url-file', existing,
-  ])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  expect(requestCount).toBe(0)
-
-  const linkPath = join(directory, 'symlink-claim.txt')
-  symlinkSync(existing, linkPath)
-  await expect(previewThenSave(runAdmin, [
-    'sso', 'invitations', 'create',
-    '--provider', 'Acme OIDC',
-    '--username', 'alice',
-    '--display-name', 'Alice',
-    '--claim-url-file', linkPath,
-  ])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  expect(requestCount).toBe(0)
-
   await expect(runAdmin(['sso', 'providers', 'list', '--bogus-flag'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   await expect(runAdmin(['sso', 'rules', 'list', '--bogus-flag'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   await expect(runAdmin(['sso', 'invitations', 'list', '--bogus-flag'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
