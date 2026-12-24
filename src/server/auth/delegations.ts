@@ -106,17 +106,19 @@ function checkDelegatedNativeSettings(db: Database.Database, adapter: Adapter<un
   }
 }
 
-export function authorizeDelegatedOperation(db: Database.Database, userId: string, delegation: { scopeJson: string; readOnly: boolean }, adapter: Adapter<unknown>, cls: { command: string; effect: 'read' | 'write'; help?: boolean }, instanceId?: string, args?: readonly string[], input?: RunnerInput) {
+export function authorizeDelegatedOperation(db: Database.Database, userId: string, delegation: { scopeJson: string; readOnly: boolean }, adapter: Adapter<unknown>, cls: { command: string; effect: 'read' | 'write'; help?: boolean }, instanceId?: string, args?: readonly string[], input?: RunnerInput, callCommands: readonly string[] = [cls.command]) {
   checkToolPolicy(db, userId, adapter.name); checkDelegation(delegation.scopeJson, delegation.readOnly, adapter, cls.command, cls.effect, cls.help, instanceId)
-  checkDelegatedNativeSettings(db, adapter, toolSettings(db, adapter.name, [cls.command]).native, cls, args, input)
+  checkDelegatedNativeSettings(db, adapter, toolSettings(db, adapter.name, callCommands).native, cls, args, input)
 }
 
 export function authorizeDelegatedCall(db: Database.Database, userId: string, delegation: { scopeJson: string; readOnly: boolean }, adapter: Adapter<unknown>, args: readonly string[], input?: RunnerInput, continuationCommand?: string, instanceId?: string, resolver?: IdentityResolver) {
   const cls = continuationCommand === undefined ? classifyDelegatedCommand(adapter, args, input) : { command: continuationCommand, effect: 'write' as const }
   if (adapter.kubernetesContinuation?.(args, input)?.help) { if (!delegatedDiscovery(db, userId, delegation, [adapter], resolver)[0]?.commands.includes(cls.command)) throw new ArtiumError('DELEGATED_SCOPE_DENIED'); return [] }
-  const ops = [cls, ...(adapter.nestedOperations?.(args, input) ?? []).map(o => ({ ...o, command: commandOperation(adapter.name, o.command) }))]
+  const nested = adapter.nestedOperations?.(args, input) ?? [], ops = [cls, ...nested.map(o => ({ ...o, command: commandOperation(adapter.name, o.command) }))]
+  // The settings are those of the whole call, so a nested protected command keeps the stored settings for every operation of it, as the call itself does.
+  const callCommands = [cls.command, ...nested.map(o => o.command)]
   const help = adapter.name === 'ssh-axi' && args.includes('--help') && ssh.managedCommands.some(r => r.command === cls.command)
-  for (const [i, op] of ops.entries()) authorizeDelegatedOperation(db, userId, delegation, adapter, { ...op, help }, instanceId, i === 0 && continuationCommand === undefined ? args : undefined, i === 0 && continuationCommand === undefined ? input : undefined)
+  for (const [i, op] of ops.entries()) authorizeDelegatedOperation(db, userId, delegation, adapter, { ...op, help }, instanceId, i === 0 && continuationCommand === undefined ? args : undefined, i === 0 && continuationCommand === undefined ? input : undefined, callCommands)
   return ops
 }
 

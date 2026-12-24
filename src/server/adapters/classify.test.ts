@@ -48,7 +48,7 @@ test('every adapter inventory command matches its reviewed classification', () =
     }
     for (const route of [...inv.commands, ...(inv.writeCommands ?? []), ...(inv.workflows ?? []), ...(inv.managedCommands ?? []), ...(inv.streamCommands ?? [])]) {
       const reviewedRead = adapter.name === 'ldap-axi' || adapter.name === 'technitium-axi' && route.command === 'dns-client resolve'
-      const effect = !inv.workflows?.includes(route) && (reviewedRead || route.effect === 'read' || route.effect === 'local') ? 'read' : 'write'
+      const effect = (reviewedRead || route.effect === 'read' || route.effect === 'local') ? 'read' : 'write'
       const canonical = route.canonicalCommand ?? (route.command || 'home')
       const got = adapter.classify(route.command ? route.command.split(' ') : [])
       if (['mg-axi', 'vectra-axi'].includes(adapter.name)) expect(got.command, `${adapter.name} ${route.command}`).toBe(canonical)

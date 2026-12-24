@@ -259,7 +259,7 @@ export function decideSshCommand<T extends { selected: { read_only: number } }>(
 export interface SshOwner { user: string; family: string }
 export function sshBinding(db: Database.Database, hosts: SshHosts, owner: SshOwner, host: string, sudo = false) {
   checkToolPolicy(db, owner.user, 'ssh-axi'); if (verifyFamilyPrincipal(db, owner.family).userId !== owner.user) throw new ArtiumError('TOKEN_INVALID')
-  const tool = { ...stmt(db, "SELECT revision FROM tools WHERE name='ssh-axi'").get() as { revision: number }, native_settings: JSON.stringify(toolSettings(db, 'ssh-axi').native) }, selected = hosts.executionBinding(owner.user, host, sudo)
+  const tool = { ...stmt(db, "SELECT revision FROM tools WHERE name='ssh-axi'").get() as { revision: number }, native_settings: toolSettings(db, 'ssh-axi').nativeText }, selected = hosts.executionBinding(owner.user, host, sudo)
   return { selected, tool, hash: createHash('sha256').update(JSON.stringify({ selected, tool })).digest('hex') }
 }
 

@@ -1,4 +1,7 @@
-import { spawn, type ChildProcessWithoutNullStreams, type Serializable } from 'node:child_process'
+import type { ChildProcessWithoutNullStreams, Serializable } from 'node:child_process'
+import { spawnTool } from '../tool-process.js'
+import type { ToolName } from '../store/credential-store.js'
+import { AsyncResource } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { chmod, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
@@ -137,7 +140,7 @@ export class Runner {
       this.queue.splice(idx, 1)[0].admit()
     }
   }
-  run(userId: string, executable: string, args: readonly string[], environment: Readonly<Record<string, string>>, secrets: readonly string[], limits: RunnerLimits = {}, input: RunnerInput = {}, files: readonly TemporaryFile[] = [], beforeSpawn?: () => void, pathPrefix?: string): Promise<RunnerResult> {
+  run(tool: ToolName, userId: string, executable: string, args: readonly string[], environment: Readonly<Record<string, string>>, secrets: readonly string[], limits: RunnerLimits = {}, input: RunnerInput = {}, files: readonly TemporaryFile[] = [], beforeSpawn?: () => void, pathPrefix?: string): Promise<RunnerResult> {
     if (!userId) return Promise.reject(new TypeError('An authenticated user is required'))
     if (pathPrefix !== undefined && (!isAbsolute(pathPrefix) || pathPrefix !== adoPathPrefix)) return Promise.reject(new TypeError('Unsupported runtime PATH prefix'))
     try { input = validateInput(args, input) } catch (e) { return Promise.reject(e) }
@@ -148,7 +151,7 @@ export class Runner {
       if (directoryScope) this.directoryScopes.add(directoryScope)
       try {
         const custody = limits.falconRtrDevice ? await acquireFalconRtrLock(this.root, executable === process.execPath ? args[0] : executable, limits.falconRtrDevice) : undefined
-        try { return await execute(this.root, executable, args, environment, secrets, { ...limits, directoryScope, signal }, input, files, beforeSpawn, this.trustedCa, pathPrefix) }
+        try { return await execute(tool, this.root, executable, args, environment, secrets, { ...limits, directoryScope, signal }, input, files, beforeSpawn, this.trustedCa, pathPrefix) }
         finally { custody?.close() }
       } finally { if (directoryScope) this.directoryScopes.delete(directoryScope) }
     }, limits.delegated)
@@ -157,6 +160,8 @@ export class Runner {
     if (!userId) return Promise.reject(new TypeError('An authenticated user is required'))
     if (this.closed) return Promise.reject(new RunnerError('RUNNER_CLOSED'))
     if (signal?.aborted) return Promise.reject(new RunnerError('CANCELLED'))
+    // A queued operation starts when another call finishes, so it is bound to its own caller's context, including that call's tool settings.
+    operation = AsyncResource.bind(operation)
     return new Promise<T>((resolve, reject) => {
       const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
       const pending = {
@@ -193,7 +198,7 @@ function runtimeTrust(limits: Pick<RunnerLimits, 'systemCaBundle' | 'credentialT
   return { credentialTrust, trustPem }
 }
 
-async function execute(root: string, executable: string, args: readonly string[], environment: Readonly<Record<string, string>>, secrets: readonly string[], limits: RunnerLimits = {}, input: RunnerInput = {}, files: readonly TemporaryFile[] = [], beforeSpawn?: () => void, trustedCa?: TrustedCaBundle, pathPrefix?: string): Promise<RunnerResult> {
+async function execute(tool: ToolName, root: string, executable: string, args: readonly string[], environment: Readonly<Record<string, string>>, secrets: readonly string[], limits: RunnerLimits = {}, input: RunnerInput = {}, files: readonly TemporaryFile[] = [], beforeSpawn?: () => void, trustedCa?: TrustedCaBundle, pathPrefix?: string): Promise<RunnerResult> {
   const { credentialTrust, trustPem } = runtimeTrust(limits, trustedCa)
   const pins = credentialTrust.map(c => { const ep = certificateEndpoint(c.endpoint); return { hostname: ep.hostname, port: ep.port, protocol: new URL(c.endpoint).protocol, leafFingerprint: c.leafFingerprint, pem: c.pem, mode: c.mode, replaceHostname: limits.proxmoxReplaceHostname !== undefined && certificateEndpoint(limits.proxmoxReplaceHostname).href === ep.href } })
   const cap = limits.outputBytesPerStream ?? runnerLimits.outputBytesPerStream, timeoutMs = limits.timeoutMs ?? runnerLimits.timeoutMs, graceMs = limits.terminationGraceMs ?? runnerLimits.terminationGraceMs
@@ -264,7 +269,7 @@ async function execute(root: string, executable: string, args: readonly string[]
         const launcher = `import os,resource,sys; resource.setrlimit(resource.RLIMIT_AS, (${runnerLimits.pythonAddressSpaceBytes}, ${runnerLimits.pythonAddressSpaceBytes})); os.execv(sys.argv[1], sys.argv[1:])`
         beforeSpawn?.()
         const caFile = join(dirs.XDG_CONFIG_HOME, 'artium-trusted-ca.pem')
-        const child = spawn(python ? '/usr/bin/python3' : executable, python ? ['-c', launcher, executable, ...args] : [...args], {
+        const child = spawnTool(tool, python ? '/usr/bin/python3' : executable, python ? ['-c', launcher, executable, ...args] : [...args], {
           shell: false, detached: true, cwd: dirs.XDG_CONFIG_HOME,
           env: { ...environment, ...(limits.protectedPipe && 'environment' in limits.protectedPipe ? { [limits.protectedPipe.environment]: '4' } : {}), ...(limits.bytePipe ? { [limits.bytePipe.environment]: '5' } : {}),
             ...(trustPem ? { NODE_EXTRA_CA_CERTS: caFile, REQUESTS_CA_BUNDLE: caFile, ...(limits.systemCaBundle ? { SSL_CERT_FILE: caFile } : {}) } : {}),

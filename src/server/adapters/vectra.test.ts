@@ -61,18 +61,18 @@ test('pinned read uses generated profile, private CA, redacts tokens, and reject
     const runner = await Runner.create(join(directory, 'calls'))
     try {
       const call = await adapter.prepare(['detection', 'list'], reference)
-      const res = await runner.run('synthetic-user', process.execPath, [binary, ...call.args], call.environment, call.secrets, call.limits, {}, call.files)
+      const res = await runner.run('vectra-axi', 'synthetic-user', process.execPath, [binary, ...call.args], call.environment, call.secrets, call.limits, {}, call.files)
       expect(res).toMatchObject({ exitCode: 0, stderr: '' })
       expect(JSON.parse(await send('/__evidence')).mutations).toBe(0)
       const show = await adapter.prepare(['detection', 'show', '42'], reference)
-      const redacted = await runner.run('synthetic-user', process.execPath, [binary, ...show.args], show.environment, show.secrets, show.limits, {}, show.files)
+      const redacted = await runner.run('vectra-axi', 'synthetic-user', process.execPath, [binary, ...show.args], show.environment, show.secrets, show.limits, {}, show.files)
       expect(redacted.stdout).toContain('***redacted***')
       expect(redacted.stdout).not.toMatch(/CANARY-vectra-secret|CANARY-vectra-minted|CANARY-vectra-refresh/)
       const withoutCA = await adapter.prepare(['detection', 'list'], reference)
       const prof = JSON.parse(withoutCA.files[0].content as string)
       delete prof.profiles.artium.caBundle
       withoutCA.files = [{ name: withoutCA.files[0].name, content: JSON.stringify(prof) }]
-      const untrusted = await runner.run('synthetic-user', process.execPath, [binary, ...withoutCA.args], withoutCA.environment, withoutCA.secrets, withoutCA.limits, {}, withoutCA.files)
+      const untrusted = await runner.run('vectra-axi', 'synthetic-user', process.execPath, [binary, ...withoutCA.args], withoutCA.environment, withoutCA.secrets, withoutCA.limits, {}, withoutCA.files)
       expect(untrusted.exitCode).not.toBe(0)
       expect(untrusted.stdout).toContain('TLS_TRUST_ERROR')
     } finally { await runner.shutdown() }

@@ -208,7 +208,7 @@ Read-only tokens cannot start any session or create a workspace, including for l
 Session kinds retain their administrator grants and write settings; credential-producing operations additionally require their exact pick.
 Delegated workspaces and sessions are limited to two per creator per surface, leaving capacity for the creator, and are bound to the exchanged family so revocation ends that family's work.
 Unknown commands, parsing failures and dynamic or conditional inventory effects default to write unless an adapter resolves the effect, as with [Azure raw API calls](#raw-api-access); reviewed read-command labels remain reads even when those commands have outside effects.
-Read-only tokens refuse write-classified commands, including previews and Kubernetes prepare/preview workflows, but do not prevent all outbound data or spending.
+Read-only tokens refuse write-classified commands, including previews, and every Kubernetes prepare, preview and confirm workflow, but do not prevent all outbound data or spending.
 Hybrid Analysis quick scans, for example, still send samples or URLs to a third party as reads.
 Tool-wide grants exclude credential-producing commands and broad API and native escape hatches; those require exact selections, and credential-producing commands additionally require a writable token.
 An exact API or native selection remains broad because it can reach many operations.
@@ -461,6 +461,9 @@ Native writes refuse file, stdin and remote manifest input, `exec`, `attach`, `c
 Guarded writes default off and require administrator **Allow writes**.
 Use `prepare -- <mutation>`, inspect `preview <request-key>`, then `confirm <request-key> --digest <exact-digest>` through `artium-axi kubernetes-axi`.
 Preparation freezes native targets and UID/resourceVersion preconditions without forwarding mutations; preview reads the saved snapshot offline.
+Preview is a read: the pinned tool accepts only the request key, reads the saved snapshot offline and never contacts the cluster, so a **Read only** role, also on a locked instance, can open a saved preview.
+A request is saved for one person, sign-in and instance, so a reader can open only a request they prepared themselves.
+Confirmation still needs **Read/write** on an instance that is not locked.
 Saved requests bind the caller, sign-in family, credential identity/revision and native identity; a different family or replacement credential cannot use them.
 Administrator write-setting changes rotate the credential revision and invalidate earlier requests; prepare again after the intended policy is saved.
 Confirmation claims the native request atomically and preserves native partial and uncertain outcomes; repeated confirmation reconciles or reports the recorded result without replaying mutations.

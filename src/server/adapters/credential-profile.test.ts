@@ -137,7 +137,7 @@ test('connection worker custody: private 0600 profile, crash/restart cleanup, no
     await expect(readFile(join(abandoned, 'config.json'))).rejects.toMatchObject({ code: 'ENOENT' })
     vi.stubEnv('SSH_AUTH_SOCK', '/synthetic/agent')
     vi.stubEnv('ARTIUM_SECRET_99', 'CANARY-unselected')
-    const run = (stdin: string) => runner.run('synthetic-owner', process.execPath, [worker], prepared.environment, prepared.secrets, {}, { stdin }, prepared.files)
+    const run = (stdin: string) => runner.run('hybrid-axi', 'synthetic-owner', process.execPath, [worker], prepared.environment, prepared.secrets, {}, { stdin }, prepared.files)
     const ok = await run('inspect\ninspect\nclose\n')
     expect(ok.exitCode).toBe(0)
     const [first, second] = ok.stdout.trim().split('\n').map(l => JSON.parse(l))

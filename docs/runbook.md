@@ -1020,6 +1020,9 @@ Never copy only a live `artium.db` file: committed changes can still be in its W
 The master key is never bundled with the backup.
 Save the printed full SHA-256 key ID, backup timestamp and the source image digest in a protected recovery inventory.
 
+For supported migration histories, backup, backup verification and restore accept schema formatting differences that preserve definition tokens, including comments, spacing, ASCII case of names and keywords, and equivalent identifier quoting.
+Missing required schema objects or differing definition tokens, including changed string literals, cause `STORE_SCHEMA_INVALID`.
+
 For a container backup, use the matching image and runtime UID, mount the source volume at `/data`, the protected backup directory at `/backups`, and the matching raw 32-byte key read-only at `/run/secrets/artium_master_key`.
 Set `ARTIUM_AXI_MASTER_KEY_FILE=/run/secrets/artium_master_key` and run `artium-axi-server backup --out /backups/pre-upgrade.db` in a one-shot container with `--network none --read-only --tmpfs /tmp`.
 The source-volume directory must be writable by the runtime UID because SQLite may need its WAL shared-memory file.
@@ -1113,7 +1116,7 @@ Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVAL
 The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that already applied migration 41, which shipped in 0.0.66.
 It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool row the store has, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
-A tool first added by a later release starts with the setting off.
+A tool first added by a later release starts with the setting off, so in the trial and final access models its roles' Read only and Read/write decide.
 An administrator turns the setting off or on from the tool's **Safety limits** tab, as [Restrict commands](safety.md#restrict-commands) describes.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
 Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.

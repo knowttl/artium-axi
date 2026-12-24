@@ -56,7 +56,7 @@ export function checkTransferAccess(db: Database.Database, owner: TransferOwner,
 export function checkTransferPolicy(db: Database.Database, userId: string, operation: TransferScope['selection']['operation']): void {
   const name = transferTool(operation)
   checkToolPolicy(db, userId, name)
-  const settings = toolSettings(db, name).native
+  const settings = toolSettings(db, name, [operation]).native
   if (name === 'mg-axi' && !(settings.enabledPacks as string[] | undefined)?.includes('mail')) throw new ArtiumError('FLAG_BLOCKED')
   const state = (name === 'gitea-axi' ? giteaWritePolicy : name === 'beyondtrust-axi' ? beyondtrustWritePolicy : name === 'mg-axi' ? mgWritePolicy : name === 'checkpoint-axi' ? checkpointWritePolicy : hybridWritePolicy).read(settings)
   if (!state.enabled || !state.supportedOperations?.includes(operation) || !state.allowedOperations.includes(operation)) throw new ArtiumError('FLAG_BLOCKED')

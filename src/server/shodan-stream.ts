@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawnTool } from './tool-process.js'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -120,7 +121,7 @@ export async function runShodanNative(directory: string, args: string[], profile
     if (scanner.scan('stdout', Buffer.from(JSON.stringify(args)))) throw new ArtiumError('INVALID_INPUT')
     authorize(); if (signal.aborted) throw new ArtiumError('CANCELLED'); beforeSpawn?.()
     const output = await new Promise<string>((res, rej) => {
-      const child = spawn(process.execPath, [toolPaths['shodan-axi'], ...args], { cwd: dirs.HOME, detached: true, env: { ...profile.environment, ...dirs, XDG_STATE_HOME: state, PATH: runtimePath, NODE_OPTIONS: '--max-old-space-size=256', ...(configuredCaPem ? { NODE_EXTRA_CA_CERTS: caFile } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawnTool('shodan-axi', process.execPath, [toolPaths['shodan-axi'], ...args], { cwd: dirs.HOME, detached: true, env: { ...profile.environment, ...dirs, XDG_STATE_HOME: state, PATH: runtimePath, NODE_OPTIONS: '--max-old-space-size=256', ...(configuredCaPem ? { NODE_EXTRA_CA_CERTS: caFile } : {}) }, stdio: ['ignore', 'pipe', 'pipe'] })
       const stdout: Buffer[] = []; let bytes = 0, failed = false
       const cancel = () => { failed = true; killGroup(child.pid) }, timer = setTimeout(cancel, timeoutMs).unref()
       signal.addEventListener('abort', cancel, { once: true }); if (signal.aborted) cancel()
@@ -174,7 +175,7 @@ export class ShodanWorker {
       const { dirs, caFile } = await setupShodanEnv(directory, profile, this.options.configuredCaPem)
       if (scanner.scan('stdout', Buffer.from(JSON.stringify(input)))) throw new ArtiumError('INVALID_INPUT')
       this.options.authorize(); if (signal.aborted || this.stopping) throw new ArtiumError('CANCELLED')
-      const child = spawn(process.execPath, [join(dirname(toolPaths['shodan-axi']), 'shodan-stream-worker.js')], {
+      const child = spawnTool('shodan-axi', process.execPath, [join(dirname(toolPaths['shodan-axi']), 'shodan-stream-worker.js')], {
         detached: true, cwd: dirs.HOME, stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
         env: { ...profile.environment, ...dirs, PATH: runtimePath, SHODAN_AXI_READ_ONLY: 'false', NODE_OPTIONS: '--max-old-space-size=256', ...(this.options.configuredCaPem ? { NODE_EXTRA_CA_CERTS: caFile } : {}) },
       })

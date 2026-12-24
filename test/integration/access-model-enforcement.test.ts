@@ -74,7 +74,7 @@ describe('in trial the role model decides each call', () => {
     const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
     levels({ lab: 'write', production: 'read' })
     await run(['quota'], 'lab'); await run(['quota'], 'production')
-    expect(native.mock.calls.map(c => c[3].HYBRID_AXI_READ_ONLY === 'true')).toEqual([false, true])
+    expect(native.mock.calls.map(c => c[4].HYBRID_AXI_READ_ONLY === 'true')).toEqual([false, true])
   })
 
   test('an instance the role does not give is reported as not found', async () => {
@@ -103,7 +103,7 @@ describe('in trial the role model decides each call', () => {
   test('a downgrade between start and spawn is caught by the re-check before the process starts', async () => {
     levels({ lab: 'write' })
     let started = false
-    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({ lab: 'read' }); (call[8] as () => void)(); started = true; return nativeResult })
+    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({ lab: 'read' }); (call[9] as () => void)(); started = true; return nativeResult })
     await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'READ_ONLY_ACCESS' })
     expect(started).toBe(false)
   })
@@ -111,7 +111,7 @@ describe('in trial the role model decides each call', () => {
   test('removing the instance from the role between start and spawn is caught the same way', async () => {
     levels({ lab: 'read' })
     let started = false
-    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[8] as () => void)(); started = true; return nativeResult })
+    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[9] as () => void)(); started = true; return nativeResult })
     await expect(run(['quota'], 'lab')).rejects.toMatchObject({ code: 'TOOL_NOT_GRANTED' })
     expect(started).toBe(false)
   })
@@ -155,7 +155,7 @@ describe('in shadow the old model decides each call', () => {
 
   test('a downgrade in the role model between start and spawn changes nothing', async () => {
     levels({ lab: 'write' })
-    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[8] as () => void)(); return nativeResult })
+    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[9] as () => void)(); return nativeResult })
     expect(await run(write, 'lab')).toMatchObject({ exitCode: 0 })
   })
 })

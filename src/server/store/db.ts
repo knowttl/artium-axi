@@ -12,7 +12,7 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { accessModel, copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
-import { processToolSettings } from '../policy/tool-settings.js'
+import { callToolSettings, processToolSettings } from '../policy/tool-settings.js'
 
 export type ToolName = z.infer<typeof toolSchema>
 export const isAwxOriginOnly = (tool: ToolName, value: unknown): boolean => tool === 'awx-axi' && value !== null && typeof value === 'object' && 'origin' in value && !('token' in value)
@@ -90,6 +90,8 @@ export class EmbeddedSecretSource implements SecretSource {
   getTrust = (ref: CredentialReference): readonly CredentialTrust[] => this.store.readCredentialTrust?.(ref) ?? []
   getSettings = (ref: CredentialReference): Record<string, unknown> => this.store.readToolSettings?.(ref.tool) ?? {}
   async getCredential(ref: CredentialReference): Promise<unknown> {
+    // The credential carries the tool's settings, so it is read under the same rule as the settings themselves.
+    this.store.readToolSettings?.(ref.tool)
     const credential = this.store.readCredential(ref); if (credential === undefined) throw new ArtiumError('REVISION_CONFLICT')
     if (isAwxOriginOnly(ref.tool, credential)) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
     return this.keyVaults ? this.keyVaults.resolve(credential) : credential
@@ -174,7 +176,50 @@ export function validateSchema(db: Database.Database, directory?: string): void 
     try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); for (const m of (directory ? loadDirMigrations(directory) : []).slice(0, applied.length)) mem.exec(m.sql); return mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[] } finally { mem.close() }
   })()
   const def = stmt(db, 'SELECT sql FROM sqlite_master WHERE name = ? AND type = ?')
-  for (const row of expectedRows) if ((def.get(row.name, row.type) as { sql: string | null } | undefined)?.sql !== row.sql) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  for (const row of expectedRows) {
+    const stored = def.get(row.name, row.type) as { sql: string | null } | undefined
+    if (!stored || (stored.sql === null) !== (row.sql === null) || (row.sql !== null && !sameDefinition(stored.sql!, row.sql))) throw new ArtiumError('STORE_SCHEMA_INVALID')
+  }
+}
+
+// A store upgraded through the per-file migrations that preceded the baseline keeps their comments, spacing and identifier quotes in its stored
+// definitions, so definitions are compared as tagged tokens. A definition that cannot be read to its end never matches.
+function sameDefinition(stored: string, expected: string): boolean {
+  const tokens = schemaTokens(stored)
+  return tokens !== null && tokens === schemaTokens(expected)
+}
+
+const sqlWhitespace = ' \t\n\f\r', operators = ['<=', '>=', '!=', '<>', '==', '||', '<<', '>>'], wordChar = /[A-Za-z0-9_$\u0080-\uffff]/
+const asciiFold = (word: string) => word.replace(/[A-Z]/g, c => c.toLowerCase())
+// SQLite's keywords (https://sqlite.org/lang_keywords.html). Quoting one makes it a name, so a quoted keyword never matches the keyword.
+const sqlKeywords = new Set(`abort action add after all alter always analyze and as asc attach autoincrement before begin between by cascade case cast check collate column
+  commit conflict constraint create cross current current_date current_time current_timestamp database default deferrable deferred delete desc detach distinct do drop each
+  else end escape except exclude exclusive exists explain fail filter first following for foreign from full generated glob group groups having if ignore immediate in index
+  indexed initially inner insert instead intersect into is isnull join key last left like limit match materialized natural no not nothing notnull null nulls of offset on or
+  order others outer over partition plan pragma preceding primary query raise range recursive references regexp reindex release rename replace restrict returning right
+  rollback row rows savepoint select set table temp temporary then ties to transaction trigger unbounded union unique update using vacuum values view virtual when where window
+  with without`.split(/\s+/))
+/** Names fold ASCII case and lose their quotes, as SQLite compares them, and an unquoted keyword is its own kind. String literals stay exact. Null when a quote or comment is never closed. */
+function schemaTokens(sql: string): string | null {
+  const tokens: string[] = []
+  const closing = (start: number, close: string, doubledEscapes: boolean) => {
+    for (let end = start + 1; end < sql.length; end++) if (sql[end] === close) { if (doubledEscapes && sql[end + 1] === close) end++; else return end }
+    return -1
+  }
+  for (let i = 0; i < sql.length;) {
+    const c = sql[i]!, pair = sql.slice(i, i + 2)
+    if (sqlWhitespace.includes(c)) i++
+    else if (pair === '--') { const end = sql.indexOf('\n', i); i = end < 0 ? sql.length : end }
+    else if (pair === '/*') { const end = sql.indexOf('*/', i + 2); if (end < 0) return null; i = end + 2 }
+    else if (c === "'") { const end = closing(i, "'", true); if (end < 0) return null; tokens.push(`s${sql.slice(i, end + 1)}`); i = end + 1 }
+    else if (c === '"' || c === '`' || c === '[') {
+      const close = c === '[' ? ']' : c, end = closing(i, close, c !== '['); if (end < 0) return null
+      const name = sql.slice(i + 1, end); tokens.push(`i${asciiFold(c === '[' ? name : name.replaceAll(close + close, close))}`); i = end + 1
+    } else if (wordChar.test(c)) { let end = i + 1; while (end < sql.length && wordChar.test(sql[end]!)) end++; const word = asciiFold(sql.slice(i, end)); tokens.push(`${/[0-9]/.test(c) ? 'n' : sqlKeywords.has(word) ? 'k' : 'i'}${word}`); i = end }
+    else if (operators.includes(pair)) { tokens.push(`p${pair}`); i += 2 }
+    else { tokens.push(`p${c}`); i++ }
+  }
+  return JSON.stringify(tokens)
 }
 
 const instanceSelect = 'SELECT id, tool, name, description, enabled, read_only, revision FROM credentials'
@@ -212,7 +257,7 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
   const requireInstance = (tool: ToolName, name: string, expectedId: string, expectedRevision: number) => { const cur = findInstance(tool, name); if (cur?.id !== expectedId || cur.revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT'); return cur }
   return {
     readCredentialTrust: ref => readCredentialTrust(db, ref),
-    readToolSettings: tool => processToolSettings(db, tool),
+    readToolSettings: tool => callToolSettings(db, tool),
     findCredential: tool => { const r = stmt(db, 'SELECT id, tool, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as CredentialReference[]; return r.length === 1 ? r[0] : undefined },
     readCredential(ref) {
       const row = stmt(db, 'SELECT * FROM credentials WHERE id = ? AND tool = ?').get(ref.id, ref.tool) as (EncryptedCredential & { revision: number }) | undefined
