@@ -57,7 +57,7 @@ const code = (r: { statusCode: number, json: () => { error: { code: string } } }
 describe('restoring a backup', () => {
   describe('with "Restrict commands" off', () => {
     const settings = (s: AccessStore, tool: string, native: Record<string, unknown>) => s.db.prepare('UPDATE tools SET native_settings = ?, restrict_commands = 0 WHERE name = ?').run(JSON.stringify(native), tool)
-    const gained = (lines: Line[]) => lines.map(l => l.key.replace(/^access:/, '').split('\0'))
+    const gained = (lines: Line[]) => lines.filter(l => l.kind === 'access').map(l => l.key.replace(/^access:/, '').split('\0'))
 
     test('a protected change the replaced store had removed from its settings is listed for the person who gets it back', async () => {
       const operations = ['issueCreateIssue', 'updateRepoSecret', 'updateOrgSecret']
@@ -65,7 +65,7 @@ describe('restoring a backup', () => {
         settings(s, 'gitea-axi', { writes: { allowWrites: true, operations } })
         s.db.prepare("UPDATE role_instance_levels SET level = 'write' WHERE role_id = 'r2' AND credential_id = ?").run(s.instances.a)
       })
-      expect(gained((await t.review()).lines).sort()).toEqual(['switch:credential-commands', 'updateOrgSecret', 'updateRepoSecret'].map(op => ['p2', 'gitea-axi', s!.instances.a, 'change', op]))
+      expect(gained((await t.review()).lines).sort()).toEqual(['updateOrgSecret', 'updateRepoSecret'].map(op => ['p2', 'gitea-axi', s!.instances.a, 'change', op]))
     })
 
     test('Shodan operations whose settings block the replaced store had removed are listed', async () => {
@@ -74,37 +74,19 @@ describe('restoring a backup', () => {
         settings(s, 'shodan-axi', { allowedOperations, exports })
         accessRecords(s.db).give('r2', 'shodan-axi', { [s.more['shodan-axi'].x]: 'write' })
       })
-      expect(gained((await t.review()).lines).sort()).toEqual([['change', 'switch:exports'], ['shodan-export', 'CLI-005'], ['shodan-export', 'CLI-020']].map(call => ['p2', 'shodan-axi', s!.more['shodan-axi'].x, ...call]))
+      expect(gained((await t.review()).lines).sort()).toEqual([['shodan-export', 'CLI-005'], ['shodan-export', 'CLI-020']].map(call => ['p2', 'shodan-axi', s!.more['shodan-axi'].x, ...call]))
     })
   })
 
-  describe('with "Restrict commands" on', () => {
-    const writes = (operations: string[], extra = {}) => ({ writes: { allowWrites: true, operations, ...extra } }), rtr = (enabled: boolean, commands?: string[]) => ({ ...writes(['rtr run']), rtr: { enabled, ...(commands ? { commands } : {}) } })
-    const awx = { origin: 'https://awx.example.test', token: 'CANARY-awx' }, beyondtrust = { host: 'https://bt.example.test', clientId: 'synthetic', clientSecret: 'CANARY-bt' }
-    const everyRtr = ['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid', 'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users']
-    test.each([
-      ['AWX deletes', 'awx-axi', awx, { allowWrites: true }, { allowWrites: true, allowDeletes: true }, ['switch:deletes']],
-      ['AWX security administration', 'awx-axi', awx, { allowWrites: true }, { allowWrites: true, allowSecurityAdministration: true }, ['switch:credential-commands-security-administration', 'switch:security-administration']],
-      ['BeyondTrust deletes', 'beyondtrust-axi', beyondtrust, writes(['computer.delete', 'group.create']), writes(['computer.delete', 'group.create'], { allowDeletes: true }), ['computer.delete', 'switch:deletes']],
-      ['Falcon RTR', 'falcon-axi', undefined, rtr(false, ['ps']), rtr(true, ['ps']), ['rtr run ps']],
-      ['one more Falcon RTR command', 'falcon-axi', undefined, rtr(true, ['ps']), rtr(true, ['ps', 'cat']), ['rtr run cat']],
-      ['Falcon RTR with no command list, which allows them all', 'falcon-axi', undefined, rtr(true, ['ps']), rtr(true), everyRtr.filter(c => c !== 'ps').map(c => `rtr run ${c}`)],
-      ['Kubernetes token acquisition', 'kubernetes-axi', undefined, { allowWrites: true }, { allowWrites: true, acquireCredential: true }, ['switch:token-acquisition']],
-      ['Kubernetes bulk deletion', 'kubernetes-axi', undefined, { allowWrites: true }, { allowWrites: true, collectionDelete: true }, ['switch:bulk-deletion']],
-    ] as const)('%s on only in the backup is listed, and on only in the replaced store is not', async (_name, tool, credential, off, on, gained) => {
-      const save = (s: AccessStore, native: unknown) => s.db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(native), tool)
-      let id = ''
-      const reviewed = async (backup: unknown, replaced: unknown) => {
-        const t = await restoredApp(s => save(s, replaced), true, s => {
-          save(s, backup); id = credential ? createCredentialStore(s.db, storeKey).createInstance(tool, { name: 'target', description: '' }, credential, 'admin', 1000).id : s.more[tool as 'falcon-axi' | 'kubernetes-axi'].x
-          s.db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(id); accessRecords(s.db).give('r2', tool, { [id]: 'write' })
-        })
-        const { lines } = await t.review(); await close?.(); restored?.close(); s?.db.close(); rmSync(s!.directory, { recursive: true, force: true }); s = restored = close = undefined
-        return lines.map(l => l.key)
-      }
-      expect(await reviewed(off, on)).toEqual([])
-      expect(await reviewed(on, off)).toEqual(gained.map(detail => `access:${['p2', tool, id, 'change', detail].join('\0')}`))
-    })
+  test('a tool whose limits differ has a line with both values, whichever store allowed more, and turning the tool off removes it', async () => {
+    const save = (s: AccessStore, allowDeletes: boolean) => s.db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'awx-axi'").run(JSON.stringify({ allowWrites: true, allowDeletes }))
+    for (const backup of [true, false]) {
+      const t = await restoredApp(s => save(s, !backup), true, s => save(s, backup)), { lines } = await t.review()
+      expect(lines).toEqual([expect.objectContaining({ kind: 'tool-limits', tool: 'awx-axi', confirmName: 'awx-axi', reduction: 'turn-off-tool', changes: [{ setting: 'allowDeletes', before: !backup, now: backup }] })])
+      expect((await t.resolve(lines[0]!.key, 'reduce')).json()).toMatchObject({ open: false, lines: [] })
+      expect(t.db.prepare("SELECT enabled FROM tools WHERE name = 'awx-axi'").pluck().get()).toBe(0)
+      await close?.(); restored?.close(); s?.db.close(); rmSync(s!.directory, { recursive: true, force: true }); s = restored = close = undefined
+    }
   })
 
   test('with an export, only administrators sign in until every line the export did not have is reduced or accepted by name', async () => {

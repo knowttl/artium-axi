@@ -38,6 +38,11 @@ export function storedToolSettings(db: Database.Database, tool: ToolName): Appli
   const r = row(db, tool); return applied(r, r ? parsed(r.native_settings) : {}, false)
 }
 
+/** The tool's "Restrict commands" setting as stored, whether or not it has an effect. */
+export const restrictCommandsStored = (db: Database.Database, tool: ToolName): boolean => row(db, tool)?.restrict_commands !== 0
+const sortedSettings = (v: unknown): unknown => Array.isArray(v) ? [...new Set(v)].sort() : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, e]) => [k, sortedSettings(e)])) : v
+/** Settings as canonical text. Every list in them is a set, so another key or list order is the same settings. */
+export const canonicalSettings = (value: unknown): string | undefined => JSON.stringify(sortedSettings(value))
 /** Whether the tool's "Restrict commands" setting is off and has an effect: the tool does not keep its settings. */
 export function toolUnrestricted(db: Database.Database, tool: ToolName): boolean {
   return row(db, tool)?.restrict_commands === 0 && !settingsKeptTools[tool]
@@ -97,8 +102,7 @@ export function protectedCommandsRunning(tool: ToolName, operation: string): rea
   return known.get(operation) ?? []
 }
 
-/** Every command the Falcon RTR list can name. */
-export const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
+const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
 const shodanCatalogue = (category: keyof typeof shodanOperationCatalogues) => shodanOperationCatalogues[category].map(o => o.id)
 /** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
 export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)

@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { z } from 'zod'
-import { toolSchema } from '../../shared/api.js'
+import { rawApiRoutesSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { revokeUserSessions } from '../auth/tokens.js'
+import { parseRawApiRoutes } from '../policy/policy.js'
+import { canonicalSettings, restrictCommandsStored, storedToolSettings } from '../policy/tool-settings.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { setPersonRole } from '../store/role-access.js'
 import { allowedAccessKeys } from './access-calls.js'
@@ -12,19 +15,28 @@ import { allowedAccessKeys } from './access-calls.js'
 // Without one, every open invitation is revoked at restore, and administrators confirm the people on each role, role by role.
 
 const personStates = ['enabled', 'disabled', 'archived'] as const, invitationStates = ['pending', 'expired', 'claimed', 'revoked'] as const
+const toolLimitsSchema = z.strictObject({ nativeSettings: z.record(z.string(), z.unknown()), restrictCommands: z.boolean(), rawApiMode: z.string(), rawApiRoutes: rawApiRoutesSchema })
+type ToolLimits = z.infer<typeof toolLimitsSchema>
 export const accessExportSchema = z.strictObject({
   // Exports from earlier releases name the access model their store was in. This release writes `final` only.
   format: z.literal('artium-access-export'), version: z.literal(1), exportedAt: z.string(), accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']),
   people: z.array(z.strictObject({ id: z.string(), username: z.string(), state: z.enum(personStates), administrator: z.boolean() })),
   invitations: z.array(z.strictObject({ id: z.string(), state: z.enum(invitationStates) })),
   targets: z.array(z.strictObject({ tool: toolSchema, id: z.string(), name: z.string(), enabled: z.boolean(), locked: z.boolean() })),
-  tools: z.array(z.strictObject({ name: toolSchema, enabled: z.boolean() })),
+  /** The exports of releases up to 0.0.73 have no `limits`. */
+  tools: z.array(z.strictObject({ name: toolSchema, enabled: z.boolean(), limits: toolLimitsSchema.optional() })),
   /** Every call a person can make, as `person\0tool\0target\0call\0detail`. */
   access: z.array(z.string()),
 })
 export type AccessExport = z.infer<typeof accessExportSchema>
 
-/** What every person can reach per target and kind of call, who is disabled or archived, every invitation's state, and every lock and on-or-off switch. */
+/** Everything stored on the tool that limits its calls for every caller. Comparing it whole needs no list of which setting gives what. */
+function toolLimits(db: Database.Database, tool: ToolName): ToolLimits {
+  const { native, rawApiMode, rawApiRoutes } = storedToolSettings(db, tool)
+  return JSON.parse(canonicalSettings({ nativeSettings: native, restrictCommands: restrictCommandsStored(db, tool), rawApiMode, rawApiRoutes: parseRawApiRoutes(rawApiRoutes) })!) as ToolLimits
+}
+
+/** What every person can reach per target and kind of call, who is disabled or archived, every invitation's state, every lock and on-or-off switch, and each tool's limits. */
 export function buildAccessExport(db: Database.Database, environment: NodeJS.ProcessEnv): AccessExport {
   const now = Date.now()
   return {
@@ -36,18 +48,20 @@ export function buildAccessExport(db: Database.Database, environment: NodeJS.Pro
     targets: [...(stmt(db, "SELECT tool, id, name, enabled, read_only FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { tool: ToolName; id: string; name: string; enabled: number; read_only: number }[]),
       ...(stmt(db, "SELECT 'ssh-axi' AS tool, id, id AS name, enabled, read_only FROM ssh_hosts ORDER BY id").all() as { tool: ToolName; id: string; name: string; enabled: number; read_only: number }[])]
       .map(t => ({ tool: t.tool, id: t.id, name: t.name, enabled: t.enabled === 1, locked: t.read_only === 1 })),
-    tools: (stmt(db, 'SELECT name, enabled FROM tools ORDER BY name').all() as { name: ToolName; enabled: number }[]).map(t => ({ name: t.name, enabled: t.enabled === 1 })),
+    tools: (stmt(db, 'SELECT name, enabled FROM tools ORDER BY name').all() as { name: ToolName; enabled: number }[]).map(t => ({ name: t.name, enabled: t.enabled === 1, limits: toolLimits(db, t.name) })),
     access: allowedAccessKeys(db, environment),
   }
 }
 
-export type RestoreLineKind = 'tool-on' | 'target-on' | 'target-unlocked' | 'person-enabled' | 'administrator' | 'invitation-open' | 'access' | 'role-members'
+export type RestoreLineKind = 'tool-on' | 'tool-limits' | 'target-on' | 'target-unlocked' | 'person-enabled' | 'administrator' | 'invitation-open' | 'access' | 'role-members'
 export type RestoreReduction = 'turn-off-tool' | 'turn-off-target' | 'lock-target' | 'disable-person' | 'demote-administrator' | 'revoke-invitation' | 'remove-role' | null
 /**
  * One thing the restore gives beyond the export, or one role whose people need confirming. `confirmName` is what the administrator types to accept or confirm it.
  * `reduction` is the offered change that removes it, or null for a role confirmation.
+ * A `tool-limits` line has the top-level settings that differ in `changes`, each without `before` or `now` where it is not set, or no `changes` when the export does not record the tool's limits.
  */
-export interface RestoreLine { key: string; kind: RestoreLineKind; reduction: RestoreReduction; confirmName: string; subject: string; tool: ToolName | null; target: string | null; call: string | null; detail: string | null; members?: string[] }
+export interface SettingChange { setting: string; before?: unknown; now?: unknown }
+export interface RestoreLine { key: string; kind: RestoreLineKind; reduction: RestoreReduction; confirmName: string; subject: string; tool: ToolName | null; target: string | null; call: string | null; detail: string | null; members?: string[]; changes?: SettingChange[] }
 export interface RestoreReview { mode: 'export' | 'no-export'; startedAt: number; lines: RestoreLine[] }
 
 interface ReviewRow { mode: 'export' | 'no-export'; access_export: string | null; started_at: number }
@@ -69,14 +83,23 @@ export function openRestoreReview(db: Database.Database, accessExport: AccessExp
   }).immediate()
 }
 
-const line = (kind: RestoreLineKind, reduction: RestoreReduction, key: string, confirmName: string, subject: string, rest: Partial<Pick<RestoreLine, 'tool' | 'target' | 'call' | 'detail' | 'members'>> = {}): RestoreLine =>
-  ({ key: `${kind}:${key}`, kind, reduction, confirmName, subject, tool: rest.tool ?? null, target: rest.target ?? null, call: rest.call ?? null, detail: rest.detail ?? null, ...(rest.members ? { members: rest.members } : {}) })
+const line = (kind: RestoreLineKind, reduction: RestoreReduction, key: string, confirmName: string, subject: string, rest: Partial<Pick<RestoreLine, 'tool' | 'target' | 'call' | 'detail' | 'members' | 'changes'>> = {}): RestoreLine =>
+  ({ key: `${kind}:${key}`, kind, reduction, confirmName, subject, tool: rest.tool ?? null, target: rest.target ?? null, call: rest.call ?? null, detail: rest.detail ?? null, ...(rest.members ? { members: rest.members } : {}), ...(rest.changes ? { changes: rest.changes } : {}) })
 const open = (state: string) => state === 'pending' || state === 'expired'
 
+function limitChanges(before: ToolLimits, now: ToolLimits): SettingChange[] {
+  const flat = ({ nativeSettings, ...limits }: ToolLimits): Record<string, unknown> => ({ ...nativeSettings, ...limits }), was = flat(before), is = flat(now)
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])].sort().filter(k => canonicalSettings(was[k]) !== canonicalSettings(is[k])).map(setting => ({ setting, before: was[setting], now: is[setting] }))
+}
 function exportLines(db: Database.Database, environment: NodeJS.ProcessEnv, exported: AccessExport): RestoreLine[] {
   const now = buildAccessExport(db, environment), lines: RestoreLine[] = []
   const tools = new Map(exported.tools.map(t => [t.name, t])), targets = new Map(exported.targets.map(t => [`${t.tool}\0${t.id}`, t])), people = new Map(exported.people.map(p => [p.id, p])), invitations = new Map(exported.invitations.map(i => [i.id, i]))
   for (const t of now.tools) if (t.enabled && !tools.get(t.name)?.enabled) lines.push(line('tool-on', 'turn-off-tool', t.name, t.name, t.name, { tool: t.name }))
+  for (const t of now.tools) {
+    const before = tools.get(t.name)?.limits, changes = before && limitChanges(before, t.limits!)
+    // The digest makes accepting the line hold only for the limits it was accepted with.
+    if (t.enabled && (!changes || changes.length)) lines.push(line('tool-limits', 'turn-off-tool', `${t.name}\0${createHash('sha256').update(canonicalSettings(t.limits)!).digest('base64url')}`, t.name, t.name, { tool: t.name, changes }))
+  }
   for (const t of now.targets) {
     const before = targets.get(`${t.tool}\0${t.id}`)
     if (t.enabled && !before?.enabled) lines.push(line('target-on', 'turn-off-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool, target: t.id }))
@@ -138,7 +161,7 @@ export function resolveRestoreLine(db: Database.Database, environment: NodeJS.Pr
 function reduce(db: Database.Database, l: RestoreLine, actor: string, now: number): void {
   const id = l.key.slice(l.kind.length + 1), [tool, target] = id.split('\0') as [ToolName, string], table = tool === 'ssh-axi' ? 'ssh_hosts' : 'credentials'
   switch (l.reduction) {
-    case 'turn-off-tool': stmt(db, 'UPDATE tools SET enabled = 0, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(now, actor, id); return
+    case 'turn-off-tool': stmt(db, 'UPDATE tools SET enabled = 0, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(now, actor, tool); return
     case 'turn-off-target': stmt(db, `UPDATE ${table} SET enabled = 0, revision = revision + 1 WHERE id = ?`).run(target); return
     case 'lock-target': stmt(db, `UPDATE ${table} SET read_only = 1, revision = revision + 1 WHERE id = ?`).run(target); return
     case 'disable-person': stmt(db, 'UPDATE users SET disabled = 1, revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id); revokeUserSessions(db, id, now); return

@@ -167,6 +167,23 @@ describe('the restore review', () => {
     expect(words((await t.view('/admin/access-restore')).main)).toContain('No restore review is open')
   })
 
+  test('a tool with other limits shows each difference in words, and an export without limits says so', async () => {
+    const t = await migrationApp(), save = (tool: string, native: unknown, restrict: number, mode: string, routes: unknown) => t.db.prepare('UPDATE tools SET native_settings = ?, restrict_commands = ?, raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(JSON.stringify(native), restrict, mode, JSON.stringify(routes), tool)
+    const shown = async (name: string) => { const [row] = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr' && words(e).includes(name)); return nodes(row!).filter(e => e.tagName === 'strong' || (e.tagName === 'span' && attr(e, 'class') === 'supporting')).map(words) }
+    save('beyondtrust-axi', { writes: { allowWrites: true, operations: ['group.create', 'group.update'] } }, 1, 'off', { get: [], write: [] })
+    save('gh-axi', {}, 1, 'read', { get: ['*'], write: [] }); save('az-axi', { description: 'plain' }, 1, 'off', { get: [], write: [] })
+    const exported = buildAccessExport(t.db, {})
+    save('beyondtrust-axi', { writes: { allowWrites: true, operations: ['group.create', 'group.delete'], allowDeletes: true } }, 0, 'off', { get: [], write: [] })
+    save('gh-axi', {}, 1, 'read-writes', { get: [], write: ['POST repos/*'] }); save('az-axi', { description: '<b>CANARY</b>' }, 1, 'off', { get: [], write: [] })
+    openRestoreReview(t.db, exported)
+    const differ = 'These settings differ from the replaced store.'
+    expect(await shown('BeyondTrust')).toEqual(['BeyondTrust PM Cloud has other limits', differ, 'Restrict commands: on before, off now', 'writes / operations: adds group.delete and removes group.update', 'Allow deletes: not set before, on now'])
+    expect(await shown('GitHub')).toEqual(['GitHub has other limits', differ, 'Raw API mode: read before, read-writes now', 'Raw API GET routes: * before, any path now', 'Raw API write routes: none before, POST repos/* now'])
+    expect(await shown('Azure has other limits')).toContain('description: plain before, <b>CANARY</b> now')
+    openRestoreReview(t.db, { ...exported, tools: exported.tools.map(({ name, enabled }) => ({ name, enabled })) })
+    expect(await shown('GitHub')).toEqual(['The export does not record the limits of GitHub', 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.'])
+  })
+
   test('a new administrator is offered the demotion, and reducing the last line closes the review', async () => {
     const t = await migrationApp(); openRestoreReview(t.db, buildAccessExport(t.db, {}))
     t.db.prepare("UPDATE users SET administrator = 1 WHERE id = 'p1'").run()
