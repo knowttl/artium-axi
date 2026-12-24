@@ -1,4 +1,4 @@
-import { type AccessRun, confirmed, savingRun } from './access-change.js'
+import { type AccessRun, confirmed, refusePlaceholder, savingRun } from './access-change.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
 import { lstatSync, writeSync } from 'node:fs'
@@ -226,9 +226,10 @@ function validateClaimUrlPreflight(
   if (claimUrlFile !== undefined && claimUrlFd !== undefined) {
     throw new ArtiumError('INVALID_INPUT', '--claim-url-file and --claim-url-fd cannot be combined.', 'Choose one claim URL destination.')
   }
+  refusePlaceholder('--claim-url-file', claimUrlFile)
   const noDestination = !stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl
   if (access.previewing) {
-    if (noDestination) access.saveNeeds('--claim-url-file', '<path>')
+    if (noDestination) access.saveNeeds('--claim-url-file')
     return { claimUrlFile, claimUrlFd, printClaimUrl }
   }
   if (noDestination) {

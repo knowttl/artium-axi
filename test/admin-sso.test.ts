@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -270,6 +270,15 @@ describe('invitation claim URL destinations without a terminal', () => {
     for (const given of [['--claim-url-file', file], ['--claim-url-fd', '3'], ['--print-claim-url']]) expect((await next(...given)).next.match(/--(claim-url|print-claim)\S*/g)).toEqual([given[0]])
     await runAdmin([...args, '--json', '--claim-url-file', file, '--access-fingerprint', bare.accessFingerprint])
     expect(readFileSync(file, 'utf8')).toContain('invitation=')
+  })
+
+  test.each(commands)('the next step of a dry run of %s is refused until its placeholder is replaced, before any request', async (_name, args) => {
+    const { accessFingerprint } = JSON.parse((await runAdmin([...args, '--dry-run', '--json'])).stdout) as { accessFingerprint: string }
+    requestCount = 0
+    for (const flag of [['--claim-url-file', '<path>'], ['--claim-url-file=<path>']]) for (const mode of [['--access-fingerprint', accessFingerprint], ['--dry-run']]) {
+      await expect(runAdmin([...args, ...flag, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('<path>') })
+    }
+    expect(requestCount).toBe(0); expect(existsSync('<path>')).toBe(false)
   })
 
   test.each(commands)('a dry run of %s still refuses claim URL flags that are wrong in themselves', async (_name, args) => {
