@@ -16,7 +16,7 @@ import { toolManifests } from '../src/shared/tool-manifests.js'
 type Tool = keyof typeof toolManifests
 const applies = "while the tool's Restrict commands setting is on, and always for commands that handle credentials"
 const awxRule = `Named AWX writes and their previews need Allow writes (allowWrites). Deletes and bulk host operations also need Allow destructive deletes (allowDeletes), and security administration also needs Allow security administration (allowSecurityAdministration). These settings decide ${applies}.`
-const setting = /allowWrites|allowDeletes|allowSecurityAdministration|Allow (?:writes|deletes|destructive deletes|security administration)|administrator-(?:selected|enabled)|administrator (?:host|write|enablement|grant)|native grant|operation grants?|off by default|defaults? off|selected independently|hostWrites/i
+const setting = /allowWrites|allowDeletes|allowSecurityAdministration|Allow (?:writes|deletes|destructive deletes|security administration)|administrator-(?:selected|enabled)|administrator (?:host|write|enablement|grant)|native grant|operation grants?|off by default|defaults? off|selected independently|hostWrites|writes are unavailable/i
 const saysWhen = /Restrict commands (?:setting )?is on|without (?:the )?(?:administrator write switch|allowWrites|an administrator write grant)|not (?:the |administrator )?Allow ?writes|need (?:none of them|no administrator grant)/i
 /** The sentences that name a stored write setting without saying when it applies. */
 const unqualified = (text: string) => text.replaceAll(awxRule, '').split(/(?<=\.)\s+|\\n|\n/).filter(s => setting.test(s) && !saysWhen.test(s))
@@ -64,6 +64,7 @@ const promises: [tool: Tool, paths: string[], sentence: string][] = [
   ['beyondtrust-axi', ['home', 'command', 'dropped', 'view', 'discovery'], `Writes require administrator-selected exact operations, and deletes Allow deletes, ${applies}.`],
   ['checkpoint-axi', ['home', 'command', 'dropped', 'view', 'discovery'], `administrator-enabled exact operations ${applies}. An event action always needs its exact name selected.`],
   ['hybrid-axi', ['home', 'command', 'text', 'view', 'discovery'], `independently selected administrator-enabled operations ${applies}.`],
+  ['shodan-axi', ['status', 'view', 'discovery'], `Confirmed writes need an owner session, a saved write policy, and an administrator grant for each operation ${applies}.`],
   ['tenable-axi', ['home', 'view', 'discovery'], `administrator-enabled operations ${applies}.`],
 ]
 test.each(promises)('%s says when its write settings apply wherever its inventory help is served', (tool, paths, sentence) => {

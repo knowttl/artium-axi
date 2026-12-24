@@ -14,7 +14,7 @@ import type { ToolName } from '../store/db.js'
 import { setPersonRole, type InstanceTool } from '../store/role-access.js'
 import type { AccessCall } from './access-calls.js'
 import { readGeneratedRoles } from './needs-review.js'
-import { closingReductions, restoreReview, settingChanges, type RestoreLine, type SettingChange } from './restore-review.js'
+import { restoreReview, settingChanges, type RestoreLine, type SettingChange } from './restore-review.js'
 import { effectLines } from '../../views/role-access-changes.js'
 
 // The Needs review and restore review screens of proposal sections 7.1 and 7.3, rendered from the same previews and restore review the admin API answers with.
@@ -58,17 +58,17 @@ function changeWords(tool: ToolName, path: readonly string[], before: unknown, n
 const limitWords = (tool: ToolName, changes: readonly SettingChange[]) => changes.flatMap(c => changeWords(tool, [c.setting], c.before, c.now))
 
 /** The words the restore review page shows for one line. */
-const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) => string): Omit<RestoreLineView, 'key' | 'confirmName' | 'members' | 'reductionCloses'> => {
+const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) => string): Omit<RestoreLineView, 'key' | 'confirmName' | 'members'> => {
   const where = l.tool ? `${product(l.tool)}${l.target ? ` ${targetName(l.tool, l.target)}` : ''}` : ''
   switch (l.kind) {
-    case 'tool-on': return { title: `${where} is on`, detail: 'The tool was off in the replaced store.', reduction: 'Turn off the tool', accept: 'accept' }
-    case 'tool-limits': return { title: l.changes ? `${where} has other limits` : `The export does not record the limits of ${where}`, detail: l.changes ? l.changes.length ? 'These settings differ from the replaced store.' : 'Its limits differ from the replaced store.' : 'It may allow more than the replaced store did.', advice: l.changes?.length ? undefined : 'Check its Safety limits and Advanced tabs before you accept it.', changes: limitWords(l.tool!, l.changes ?? []), reduction: 'Turn off the tool', accept: 'accept' }
-    case 'target-on': return { title: `${l.subject} is on`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was off in the replaced store.`, reduction: `Turn off ${l.subject}`, accept: 'accept' }
-    case 'target-unlocked': return { title: `${l.subject} is unlocked`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was locked read only in the replaced store.`, reduction: `Lock ${l.subject} read only`, accept: 'accept' }
-    case 'person-enabled': return { title: `${l.subject} is enabled`, detail: 'This person was disabled or archived in the replaced store.', reduction: `Disable ${l.subject}`, accept: 'accept' }
-    case 'administrator': return { title: `${l.subject} is an administrator`, detail: 'This person was not an administrator in the replaced store.', reduction: `Remove administrator from ${l.subject}`, accept: 'accept' }
-    case 'invitation-open': return { title: `Invitation ${l.subject} is open`, detail: 'This invitation was claimed or revoked in the replaced store.', reduction: 'Revoke the invitation', accept: 'accept' }
-    case 'access': return { title: `${l.subject} has ${callWords[l.call as AccessCall]?.(l.detail ?? '') ?? l.call} on ${where}`, detail: 'The replaced store did not give this.', reduction: `Remove ${l.subject}'s role`, accept: 'accept' }
+    case 'tool-on': return { title: `${where} is on`, detail: 'The tool was off in the replaced store.', reduction: { action: 'Turn off the tool', takesAway: 'Nobody can use this tool while it is off.' }, accept: 'accept' }
+    case 'tool-limits': return { title: l.changes ? `${where} has other limits` : `The export does not record the limits of ${where}`, detail: l.changes ? l.changes.length ? 'These settings differ from the replaced store.' : 'Its limits differ from the replaced store.' : 'It may allow more than the replaced store did.', advice: l.changes?.length ? undefined : 'Check its Safety limits and Advanced tabs before you accept it.', changes: limitWords(l.tool!, l.changes ?? []), reduction: { action: 'Turn off the tool', takesAway: 'Nobody can use this tool while it is off.' }, accept: 'accept' }
+    case 'target-on': return { title: `${l.subject} is on`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was off in the replaced store.`, reduction: { action: `Turn off ${l.subject}`, takesAway: 'Nobody can use it while it is off.' }, accept: 'accept' }
+    case 'target-unlocked': return { title: `${l.subject} is unlocked`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was locked read only in the replaced store.`, reduction: { action: `Lock ${l.subject} read only`, takesAway: l.tool === 'ssh-axi' ? 'No command runs on it for anyone.' : 'Changes through it are blocked for everyone.' }, accept: 'accept' }
+    case 'person-enabled': return { title: `${l.subject} is enabled`, detail: 'This person was disabled or archived in the replaced store.', reduction: { action: `Disable ${l.subject}`, takesAway: 'Their sign-in is blocked and all their sessions are revoked.' }, accept: 'accept' }
+    case 'administrator': return { title: `${l.subject} is an administrator`, detail: 'This person was not an administrator in the replaced store.', reduction: { action: `Remove administrator from ${l.subject}`, takesAway: 'They lose administrator access and any break-glass designation, and all their sessions are revoked.' }, accept: 'accept' }
+    case 'invitation-open': return { title: `Invitation ${l.subject} is open`, detail: 'This invitation was claimed or revoked in the replaced store.', reduction: { action: 'Revoke the invitation', takesAway: 'Its link stops working.' }, accept: 'accept' }
+    case 'access': return { title: `${l.subject} has ${callWords[l.call as AccessCall]?.(l.detail ?? '') ?? l.call} on ${where}`, detail: 'The replaced store did not give this.', reduction: { action: `Remove ${l.subject}'s role`, takesAway: 'They lose everything their role gives.' }, accept: 'accept' }
     case 'role-members': return { title: `People on ${l.subject}`, detail: 'Confirm that these people should keep this role.', reduction: null, accept: 'confirm' }
   }
 }
@@ -110,11 +110,11 @@ export function registerAccessMigrationPages(shell: BrowserShell, db: Database.D
 
   app.get(restorePath, async (req, reply) => {
     requireBrowserAdmin(req, false)
-    const current = readBrowserSession(req), review = restoreReview(db, environment), closing = closingReductions(db, environment, review?.lines ?? [], current.user_id)
+    const current = readBrowserSession(req), review = restoreReview(db, environment)
     const targetName = (tool: ToolName, id: string) => tool === 'ssh-axi' ? id : (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id
     return renderPage(reply, 'Restore review', 'accessRestore', {
       csrf: reply.generateCsrf(), action: adminAccessRestoreRoutes.resolve.path, closeAction: adminAccessRestoreRoutes.close.path, open: review !== null, mode: review?.mode ?? null,
-      lines: (review?.lines ?? []).map(l => ({ key: l.key, confirmName: l.confirmName, members: l.members ?? [], reductionCloses: closing.has(l.key), ...restoreText(l, targetName) })),
+      lines: (review?.lines ?? []).map(l => ({ key: l.key, confirmName: l.confirmName, members: l.members ?? [], ...restoreText(l, targetName) })),
     }, current, 'What a restored backup gives beyond the store it replaced. Only administrators are let in until the list is empty.')
   })
 }
