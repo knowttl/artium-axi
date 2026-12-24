@@ -376,7 +376,7 @@ const menuHelpers = `
   const focusOn = button => inPage(b => document.activeElement === document.querySelector(b), button);
   const whatIsWrong = (button, needsView) => inPage((b, needsView) => {
     const panel = document.querySelector(b).nextElementSibling, box = panel.getBoundingClientRect(), wrong = [];
-    if (needsView && (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)) wrong.push('outside the screen: ' + [box.left, box.top, box.right, box.bottom].map(Math.round) + ' in ' + innerWidth + 'x' + innerHeight);
+    if (box.left < 0 || box.right > innerWidth || needsView && (box.top < 0 || box.bottom > innerHeight)) wrong.push('outside the screen: ' + [box.left, box.top, box.right, box.bottom].map(Math.round) + ' in ' + innerWidth + 'x' + innerHeight);
     const items = [...panel.querySelectorAll('a, button, p')].filter(e => e.checkVisibility());
     if (!items.length) wrong.push('no items');
     for (const item of items) {
