@@ -82,7 +82,7 @@ export function renderPeople({ filters, people, empty, pager, addUser }: PeopleP
     ${sheet({
       name: 'add-user', open: addUser.open, closeHref: addUser.closeHref, title: 'Add a local user', description: 'For people without SSO, or a break-glass admin.',
       submit: 'Add user', action: '/v1/admin/users', csrf: addUser.csrf,
-      confirmation: { title: 'Add this local user?', action: 'Add user', consequence: 'Create this local account? They can sign in with the temporary password and must replace it first. Tool access comes from the selected role.' },
+      confirmation: { title: 'Add this local user?', action: 'Add user', consequence: 'They can sign in with the temporary password and must replace it first. Tool access comes from the selected role.' },
       children: html`${textInput({ label: 'Display name', name: 'displayName', required: true })}
         ${textInput({ label: 'Username', name: 'username', description: 'No spaces. It can’t be renamed later.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true })}
         ${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}
@@ -117,8 +117,8 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
         ${active.menu.breakGlass ? actionForm({
           action: active.path, method: 'PATCH', csrf: active.csrf,
           confirmation: active.menu.breakGlass.designated
-            ? { consequence: `Remove ${username}’s break-glass designation and revoke all their sessions?`, title: `Remove ${username}’s break-glass designation?`, action: 'Remove designation' }
-            : { consequence: `Designate ${username} for emergency local password access when SSO is enabled? Reserve this for emergency access; every use is flagged in the audit log.`, title: `Designate ${username} as a break-glass admin?`, action: 'Designate' },
+            ? { consequence: 'All their sessions are revoked. While SSO is enabled, their local password no longer signs them in.', title: `Remove ${username}’s break-glass designation?`, action: 'Remove designation' }
+            : { consequence: 'Their local password also works while SSO is enabled. Reserve this for emergency access. Every use is flagged in the audit log.', title: `Designate ${username} as a break-glass admin?`, action: 'Designate' },
           children: html`${revisionInput(active.revision)}${hid('breakGlass', String(!active.menu.breakGlass.designated), 'boolean')}${btn({ type: 'submit', label: active.menu.breakGlass.designated ? 'Remove break-glass designation…' : 'Make break-glass admin…', variant: 'ghost', icon: 'shield' })}`,
         }) : ''}<hr />${btn({ href: active.menu.auditHref, label: 'View in audit log', variant: 'ghost', icon: 'list' })}
       `)}</div>` : ''}
@@ -143,10 +143,10 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
         ${active ? html`
           ${renderCheckCall(active.access.check)}
           ${panel({ title: 'Profile', children: trackedForm({ action: active.path, method: 'PATCH', csrf: active.csrf,
-            confirmation: { consequence: `Update ${username}’s profile and administrator capability? Administrator access changes immediately.`, title: `Save ${username}’s profile?`, action: 'Save profile' },
+            confirmation: { consequence: 'A changed display name or administrator setting applies immediately.', title: `Save ${username}’s profile?`, action: 'Save profile' },
             children: html`<div class="stack gap-3">${revisionInput(active.revision)}${textInput({ label: 'Display name', name: 'displayName', value: active.displayName, required: true })}${chk('administrator', 'Administrator', { desc: 'Manage people, roles, tools and sign-in. Changes immediately.', checked: active.administrator, bool: true })}</div>` }) })}
           ${panel({ title: 'Sign-in', children: html`<div class="stack gap-3"><dl class="kv"><dt>Method</dt><dd>${active.facts.method}</dd><dt>Failed sign-ins</dt><dd>${active.facts.failedAttempts}</dd><dt>Locked</dt><dd>${active.facts.lockedUntil === null ? 'No' : html`Until ${timeEl(active.facts.lockedUntil)}`}</dd>${active.facts.password !== null ? html`<dt>Password</dt><dd>${active.facts.password}</dd>` : ''}</dl>
-            ${active.facts.lockedUntil !== null ? actionForm({ action: active.path + '/unlock', method: 'POST', csrf: active.csrf, confirmation: { consequence: `Clear ${username}’s failed sign-in attempts and lockout? Their password and sessions stay unchanged.`, title: `Unlock ${username}?`, action: 'Unlock' }, children: btn({ type: 'submit', label: 'Unlock', variant: 'secondary', size: 'sm', icon: 'unlock' }) }) : ''}</div>` })}
+            ${active.facts.lockedUntil !== null ? actionForm({ action: active.path + '/unlock', method: 'POST', csrf: active.csrf, confirmation: { consequence: 'Their failed sign-in attempts and lockout are cleared. Their password and sessions stay unchanged.', title: `Unlock ${username}?`, action: 'Unlock' }, children: btn({ type: 'submit', label: 'Unlock', variant: 'secondary', size: 'sm', icon: 'unlock' }) }) : ''}</div>` })}
         ` : ''}${lastChange(changed.actor, changed.at)}
       </div>
     </div>
@@ -211,7 +211,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
         ${textInput({ label: 'Expected username', name: 'expectedUsername', description: 'The exact preferred_username claim the provider sends: the Entra ID sign-in name, or the OpenID Connect username. It must match when the link is claimed. Accounts are never linked by email.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true, maxLength: 256 })}
         ${ssoRoleMappingNotice()}${roleOptions('Role to save for later', create.roles)}${lifetime()}`,
     }) : ''}
-    ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'Replace this invitation link? The old link immediately stops working. Send the new link securely yourself.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
+    ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'The old link stops working immediately. The new link is shown once. Send it securely yourself.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
     ${claimLinkDialog()}
   </div>`
 }
