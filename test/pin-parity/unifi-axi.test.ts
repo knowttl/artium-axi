@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { createUnifiAdapter, unifiProfile } from '../../src/server/adapters/unifi.js'
-import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Recording, type Vendor } from './harness.js'
+import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Recording, type Step, type Vendor } from './harness.js'
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 const hiddenChunks = hiddenFieldChunks('U', 600)
@@ -28,12 +28,17 @@ const base64 = (value: string) => Buffer.from(value).toString('base64url')
 const keyJwts = ['', 'a', 'ab'].flatMap(pad => { const held = JSON.stringify({ [`k${pad}`]: 'CANARY-unifi-key' }), plain = JSON.stringify({ alg: 'HS256' })
   return [[base64(held), base64(plain), 'JWTMARK'].join('.'), [base64(plain), base64(held), 'JWTMARK'].join('.')] })
 const jwtNetwork = '77777777-7777-4777-8777-777777777777'
+// Writes that take a list of targets, at sizes around the limits other AXI tools set and at the largest one the test sends.
+const manyId = (i: number) => `88888888-8888-4888-8888-${String(i).padStart(12, '0')}`, zone = (size: number) => `99999999-9999-4999-8999-${String(size).padStart(12, '0')}`
+const targets = (size: number) => Array.from({ length: size }, (_, i) => manyId(i)), sizes = [20, 21, 200]
+// The ACL order answers with this many rules.
+const order = { size: 0 }
 // While set, each voucher list answers the next generated chunk.
 const hiddenVouchers = { next: -1 }
 const vendor: Vendor = ({ method, path, body }, res) => {
   const p = new URL(path, 'https://vendor.invalid').pathname.replace('/proxy/network/integration', '')
   const send = (status: number, value?: unknown) => { res.statusCode = status; res.end(value === undefined ? undefined : JSON.stringify(value)) }
-  const sites = `/v1/sites/${site}`, named = /\/(networks|wifi\/broadcasts)\/([a-f0-9-]{36})$/.exec(p), chunk = named && hiddenOf(named[2]!)
+  const query = new URL(path, 'https://vendor.invalid').searchParams, sites = `/v1/sites/${site}`, named = /\/(networks|wifi\/broadcasts)\/([a-f0-9-]{36})$/.exec(p), chunk = named && hiddenOf(named[2]!)
   if (p === '/v1/info') return send(200, { applicationVersion: '10.6.109' })
   if (p === '/v1/sites') return send(200, page([{ id: site, internalReference: 'default', name: 'Synthetic' }]))
   if (method === 'GET' && p === `${sites}/networks`) return send(200, page([network]))
@@ -43,12 +48,21 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (method === 'GET' && p === `${sites}/hotspot/vouchers/${voucher.id}`) return send(200, voucher)
   if (method === 'GET' && p === `${sites}/networks/${net}`) return send(200, network)
   if (method === 'GET' && p === `${sites}/wifi/broadcasts/${broadcast}`) return send(200, wifi)
+  const many = /many-(\d+)/.exec(query.get('filter') ?? '')
+  if (many && method === 'GET') {
+    const offset = Number(query.get('offset')), limit = Number(query.get('limit')), data = targets(Number(many[1])).slice(offset, offset + limit).map(id => ({ ...voucher, id }))
+    return send(200, { data, offset, limit, count: data.length, totalCount: Number(many[1]) })
+  }
+  if (many) return send(200, { vouchersDeleted: Number(many[1]) })
+  if (method === 'POST' && p === `${sites}/hotspot/vouchers`) return send(201, { vouchers: targets((JSON.parse(body) as { count: number }).count).map(id => ({ ...voucher, id })) })
+  if (p === `${sites}/acl-rules/ordering`) return send(200, method === 'PUT' ? JSON.parse(body) : { orderedAclRuleIds: targets(order.size) })
+  if (p === `${sites}/firewall/policies/ordering`) return send(200, method === 'PUT' ? JSON.parse(body) : { orderedFirewallPolicyIds: { beforeSystemDefined: targets(Number(query.get('sourceFirewallZoneId')!.slice(-12))), afterSystemDefined: [] } })
   if (method === 'GET' && p === `${sites}/hotspot/vouchers`) return send(200, page([hiddenVouchers.next < 0 ? voucher : { ...hiddenChunks[hiddenVouchers.next]!.body, ...voucher, name: control(hiddenVouchers.next++) }]))
   if (method === 'POST' && p === `${sites}/networks`) {
     const name = (JSON.parse(body) as { name: string }).name, hidden = /^(answer|refused)-(\d+)$/.exec(name), part = hidden && hiddenChunks[Number(hidden[2])]
     if (name === 'unavailable') return send(503, { statusCode: 503, statusName: 'SERVICE_UNAVAILABLE', message: 'Synthetic outage' })
     if (name === 'rejected') return send(409, { statusCode: 409, statusName: 'CONFLICT', code: 'SYNTHETIC_CONFLICT', message: 'Rejected CANARY-unifi-key' })
-    const denied = /^denied-(401|403)-(.+)$/.exec(name)
+    const denied = /^denied-(\d+)-(.+)$/.exec(name)
     if (denied) { res.statusCode = Number(denied[1]); res.end(deniedBodies[denied[2] as keyof typeof deniedBodies]); return }
     if (name === 'jwt') return send(409, { statusCode: 409, statusName: 'CONFLICT', message: keyJwts.map(jwt => `shown ${jwt} shown`).join(' ') })
     if (hidden?.[1] === 'refused') return send(409, { statusCode: 409, statusName: 'CONFLICT', ...part!.body, message: `${control(Number(hidden[2]))} ${JSON.stringify(part!.body)}` })
@@ -86,11 +100,32 @@ const cases: ParityCase[] = [
     { args: ['hotspot', 'voucher', 'create', '--help'] }, { args: ['wifi', 'broadcast', 'create', '--help'] }, { args: ['wifi', 'broadcast', 'update', '--help'] }, { args: ['write', 'show', '--help'] }, { args: ['write', 'reconcile', '--help'] }] },
   { name: 'voucher read', access: { settings: {} }, steps: [{ args: ['hotspot', 'voucher', 'show', '--voucher-id', voucher.id] }] },
 ]
-// 0.2.2 prints text in these that 0.1.4 hid, so each group has a test of its own.
-const refusedWrites = [401, 403].flatMap(status => deniedKinds.map((kind): ParityCase => {
+const refusedWrites = [400, 401, 403, 409].flatMap(status => deniedKinds.map((kind): ParityCase => {
   const name = `denied-${status}-${kind}`, id = name.replace(' ', '-')
   return { name: `write refused with ${status} and ${kind}`, access: granted(), steps: [create(name), confirmed(name, id), { args: ['write', 'show', '--request-id', id] }, { args: ['write', 'reconcile', '--request-id', id] }] }
 }))
+const manyFile = (body: object) => ({ 'many.json': JSON.stringify(body) })
+const listWrites: Record<string, { grant: string, sizes: number[], write: (size: number) => Step }> = {
+  'hotspot voucher delete-many': { grant: 'deleteVouchers', sizes, write: size => ({ args: ['hotspot', 'voucher', 'delete-many', '--filter', `name.eq('many-${size}')`] }) },
+  'acl-rule order set': { grant: 'updateAclRuleOrdering', sizes, write: size => ({ args: () => { order.size = size; return ['acl-rule', 'order', 'set', '--body-file', 'many.json'] }, files: manyFile({ orderedAclRuleIds: targets(size).reverse() }) }) },
+  'firewall policy order set': { grant: 'updateFirewallPolicyOrdering', sizes, write: size => ({ args: ['firewall', 'policy', 'order', 'set', '--source-firewall-zone-id', zone(size), '--destination-firewall-zone-id', zone(size), '--body-file', 'many.json'], files: manyFile({ orderedFirewallPolicyIds: { beforeSystemDefined: targets(size).reverse(), afterSystemDefined: [] } }) }) },
+  // The contract allows at most 1,000 vouchers per request.
+  'hotspot voucher create': { grant: 'createVouchers', sizes: [20, 21, 1000, 1001], write: size => ({ args: ['hotspot', 'voucher', 'create', '--body-file', 'many.json'], files: manyFile({ name: 'Synthetic', count: size, timeLimitMinutes: 60 }) }) },
+}
+const execute = (step: Step, id: string): Step => ({ ...step, args: stdout => [...typeof step.args === 'function' ? step.args(stdout) : step.args, '--execute', '--confirm', previewField(stdout, 'confirmation'), '--request-id', id] })
+const oddIds = [net.toUpperCase(), '..', `../${net}`, `${net}/references`, `${net}%2Freferences`, `${net}?x=1`, ` ${net}`, `{${net}}`, ''], oddNumbers = ['0', '201', '-1', '1e2', '0x10', '+5', ' 5', '5.0', '05', '2147483648']
+const oddFilters = [`name.eq('many-20'))`, `(name.eq('many-20')`, `name.eq('many-20`, `name.eq("many-20")`, `name.eq('many-20')&limit=1`, `name.eq('many-20')\nor`, ' ', `name.eq('many-20') or (name.like('*'))`]
+const listCases: ParityCase[] = [
+  ...Object.entries(listWrites).map(([command, { grant, sizes, write }]): ParityCase => ({ name: `${command} by number of targets`, access: granted([grant]),
+    steps: sizes.flatMap(size => [write(size), execute(write(size), `${grant}-${size}`)]) })),
+  // Artium alone refuses the next two. The tool runs the held commands, and from 0.2 it reads a missing list as every operation.
+  { name: 'held commands in other word orders', access: granted(), steps: [['--site', site, 'hotspot', 'guest', 'list'], ['hotspot', '--site', site, 'guest', 'list'], ['hotspot', 'guest', '--limit', '1', 'list'], ['hotspot guest list'], ['hotspot guest', 'list'],
+    ['hotspot', 'voucher', 'list', 'guest'], ['network', 'list', '--', 'hotspot', 'guest', 'list'], ['HOTSPOT', 'guest', 'list'], ['hotspot', 'guest', 'list', '--full'], ['hotspot', 'guest'], ['hotspot', '--help'], ['hotspot', 'guest', '--help'], ['hotspot', 'guest', 'unauthorize', '--guest-id', net]].map(args => ({ args })) },
+  { name: 'write settings without an operation list', access: { settings: { writes: { allowWrites: true } } }, steps: [create('created'), unconfirmed('created')] },
+  { name: 'odd selectors', access: { settings: {} }, steps: [...oddIds.flatMap(id => [show(id), { args: ['network', 'list', '--site', id] }]),
+    ...oddNumbers.flatMap(n => [{ args: ['network', 'list', '--limit', n] }, { args: ['network', 'list', '--offset', n] }])] },
+  { name: 'odd deletion filters', access: granted(['deleteVouchers']), steps: oddFilters.map(filter => ({ args: ['hotspot', 'voucher', 'delete-many', '--filter', filter] })) },
+]
 const keyJwtCases: ParityCase[] = [{ name: 'JWT with the API key in a read', access: { settings: {} }, steps: [show(jwtNetwork)] },
   { name: 'JWT with the API key in a refused write', access: granted(), steps: [create('jwt'), confirmed('jwt', 'jwt'), { args: ['write', 'show', '--request-id', 'jwt'] }] }]
 
@@ -123,7 +158,8 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     7: [['summary: Inspect durable write ownership using reads only', 'summary: Show durable write ownership using controller reads only']],
     8: [['summary: Inspect durable write ownership using reads only', 'summary: Reconcile durable write ownership using controller reads and record the observation in the local journal']] }),
   'voucher read': recorded => recorded.map(o => o.outcome === 'ran' ? { ...o, stdout: `${o.stdout}${hint}` } : o),
-  ...Object.fromEntries([401, 403].flatMap(status => deniedKinds.map(kind => [`write refused with ${status} and ${kind}`, replaced({ 1: [refusedFinal(status)], 2: [refusedFinal(status)], 3: [refusedFinal(status)] })]))),
+  ...Object.fromEntries([400, 401, 403, 409].flatMap(status => deniedKinds.map(kind => { const wording = status === 401 || status === 403 ? refusedFinal(status) : final
+    return [`write refused with ${status} and ${kind}`, replaced({ 1: [wording], 2: [wording], 3: [wording] })] }))),
   'JWT with the API key in a refused write': replaced({ 1: [final], 2: [final] }),
 }
 
@@ -143,13 +179,13 @@ beforeAll(async () => {
 afterAll(() => harness?.close())
 
 test('re-pinned unifi-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const earlier = earlierRecording('unifi-axi'), observed = await harness.observe(earlier ? cases : [...cases, ...refusedWrites, ...keyJwtCases])
+  const earlier = earlierRecording('unifi-axi'), observed = await harness.observe(earlier ? cases : [...cases, ...refusedWrites, ...listCases, ...keyJwtCases])
   if (record('unifi-axi', observed, 'dist/axi-credential.schema.json') || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(observed).toEqual(expected(cases, earlier.recording))
 }, 300_000)
 
-for (const [title, group] of [['hides the vendor text of a write refused with 401 or 403 that 0.1.4 hid', refusedWrites], ['hides a JWT that carries the API key whole', keyJwtCases]] as const)
+for (const [title, group] of [['hides the vendor text of a refused write that 0.1.4 hid', refusedWrites], ['keeps the target limits and selector checks of 0.1.4', listCases], ['hides a JWT that carries the API key whole', keyJwtCases]] as const)
   test(`re-pinned unifi-axi ${title}`, async () => {
     const earlier = earlierRecording('unifi-axi')
     if (earlier) expect(await harness.observe(group)).toEqual(expected(group, earlier.recording))

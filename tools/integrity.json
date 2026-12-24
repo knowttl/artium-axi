@@ -16,8 +16,8 @@
     "integrity": "sha512-9z9cA0OqOw/ZxBDM1MmFvdOQ0DtCRes77GBrMxZXQ5HUy1WWteNh9U/HllLD6Glntmp7/YVN8J44ZnwXeIJadA=="
   },
   "@knowttl/unifi-axi": {
-    "version": "0.2.2",
-    "integrity": "sha512-gFju6+7bQFAe1u3f7OMIQ6MqOQJDSoVMj+hE/4qHTSQJhZ6cHaLeHg0i1cHoUseTgUgDVAEqva1kReBs4HywJQ=="
+    "version": "0.2.3",
+    "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg=="
   },
   "@knowttl/proxmox-axi": {
     "version": "0.1.4",

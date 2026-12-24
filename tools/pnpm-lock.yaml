@@ -60,8 +60,8 @@ importers:
         specifier: 0.1.9
         version: 0.1.9
       '@knowttl/unifi-axi':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.2.3
+        version: 0.2.3
       '@knowttl/vectra-axi':
         specifier: 0.1.15
         version: 0.1.15
@@ -180,8 +180,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/unifi-axi@0.2.2':
-    resolution: {integrity: sha512-gFju6+7bQFAe1u3f7OMIQ6MqOQJDSoVMj+hE/4qHTSQJhZ6cHaLeHg0i1cHoUseTgUgDVAEqva1kReBs4HywJQ==}
+  '@knowttl/unifi-axi@0.2.3':
+    resolution: {integrity: sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1358,7 +1358,7 @@ snapshots:
       smol-toml: 1.9.1
       zod: 4.3.6
 
-  '@knowttl/unifi-axi@0.2.2':
+  '@knowttl/unifi-axi@0.2.3':
     dependencies:
       '@toon-format/toon': 2.3.1
 

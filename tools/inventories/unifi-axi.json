@@ -2,12 +2,12 @@
   "generatedBy": "scripts/network-read-inventory.ts",
   "tool": "unifi-axi",
   "package": "@knowttl/unifi-axi",
-  "version": "0.2.2",
-  "integrity": "sha512-gFju6+7bQFAe1u3f7OMIQ6MqOQJDSoVMj+hE/4qHTSQJhZ6cHaLeHg0i1cHoUseTgUgDVAEqva1kReBs4HywJQ==",
+  "version": "0.2.3",
+  "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "6f88610236190c6690e795a04e6bff40ac61d9da7d0980a3e8f1071e20ad95f2"
+      "sha256": "d4f91b052ef35cf8d62d07d94e421f753566ebc906489e6fc3447bd0aabf36d6"
     },
     {
       "path": "dist/application.js",
@@ -91,11 +91,11 @@
     },
     {
       "path": "dist/security.js",
-      "sha256": "030bcb7868cf035c70b2ebdf399d893d082b000592aee58a43a60cf8387cebea"
+      "sha256": "95cada88f5cf9243f0bd0a7765a07d8ae2807984d65685ea241cec02f323083b"
     },
     {
       "path": "dist/transport.js",
-      "sha256": "5448b3b82190a4a4ac01ed56b1f96a8551f3d5934a64315160b45ade95c65c20"
+      "sha256": "cbb2dd1b2a39490949d348f5c2dc30a26c28680f0e98411e9a6712cf7d85685b"
     },
     {
       "path": "dist/validation.js",
