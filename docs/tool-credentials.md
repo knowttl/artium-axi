@@ -1,5 +1,9 @@
 # Tool credentials
 
+Give each role **Read only** or **Read/write** on a tool to control what agents can run, and let the vendor's own permissions on the saved credential decide the rest.
+The write settings named below are Safety limits, an optional extra that applies while the tool's **Restrict commands** setting is on.
+See [Restrict commands](safety.md#restrict-commands) for what still applies with it off.
+
 ## BeyondTrust PM Cloud
 
 The package profile schema captured in the [reviewed inventory](../tools/inventories/beyondtrust-axi.json) owns the managed fields; [tools/package.json](../tools/package.json) owns the exact package pin.
