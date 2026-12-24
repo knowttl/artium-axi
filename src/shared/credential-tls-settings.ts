@@ -30,3 +30,23 @@ export function retainCredentialTls(tool: ToolName, stored: Record<string, unkno
   }
   return next
 }
+
+/** An address as a save stores it. Anything that is not a plain address is returned as it is. */
+export function canonicalUrl(value: string, protocols: readonly string[]): string {
+  if (!/^[a-z]+:\/\/[^\s\\/?#@]+\/?$/i.test(value)) return value
+  try {
+    const u = new URL(value)
+    if (!protocols.includes(u.protocol) || !u.hostname || u.username || u.password) return value
+    if (u.protocol === 'https:') return u.origin
+    return `${u.protocol}//${u.hostname.toLowerCase()}${u.port && u.port !== (u.protocol === 'ldaps:' ? '636' : '389') ? `:${u.port}` : ''}`
+  } catch { return value }
+}
+/** The non-secret fields as a save stores them. Every tool with certificate settings normalises its address, and only the same address keeps the saved trust. */
+export function savedFields(tool: ToolName, stored: Record<string, unknown>, value: Record<string, unknown>, replace = false): Record<string, unknown> {
+  if (!tlsCredentialRoots(tool).length) return value
+  const address = Object.fromEntries(['origin', 'url'].flatMap(k => {
+    const typed = value[k]
+    return typeof typed === 'string' ? [[k, canonicalUrl(typed.trim(), ['https:', 'ldap:', 'ldaps:'])] as const] : []
+  }))
+  return replace ? { ...value, ...address } : retainCredentialTls(tool, stored, { ...value, ...address })
+}

@@ -358,6 +358,7 @@ test('a number that is out of range is refused before any request', async () => 
 
 test.each<[string, string, string[]]>([
   ['gh-axi', 'permissions', ['--config-json', '{"permissions":null}']], ['falcon-axi', 'memberCid', ['--config-json', '{"memberCid":null}']], ['unifi-axi', 'tls', ['--config-json', '{"tls":null}']], ['unifi-axi', 'tls', ['--field', 'tls=null']],
+  ['proxmox-axi', 'caBundle', ['--field', 'caBundle=null']], ['kubernetes-axi', 'tlsServerName', ['--field', 'tlsServerName=null']],
   ['rest-axi', 'openApiUrl', ['--config-json', '{"openApiUrl":null}']], ['rest-axi', 'timeoutMs', ['--field', 'timeoutMs=null']],
 ])('a null for the %s field %s is refused where no saved value can be cleared, before any request', async (tool, field, flags) => {
   for (const command of [['create', tool, 'lab'], ['credential', tool, 'lab', '--replace']]) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
@@ -395,6 +396,8 @@ test.each<[string, string[], object[]]>([
     { field: 'origin', before: 'https://pve.example.test', after: 'https://new.example.test' }, { field: 'caBundle', before: 'synthetic-ca', after: null }, { field: 'certificatePin', before: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }, after: null }]],
   ['a replacement that leaves the trust out', ['--replace', '--field', 'auth=api-token', '--field', 'origin=https://pve.example.test', '--field', 'tokenId=reader@pve!artium'], [
     { field: 'caBundle', before: 'synthetic-ca', after: null }, { field: 'certificatePin', before: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }, after: null }]],
+  ['a trusted certificate set to null', ['--field', 'caBundle=null'], [{ field: 'caBundle', before: 'synthetic-ca', after: null }]],
+  ['the same address written another way, which keeps the trust', ['--field', 'origin= https://PVE.example.test/'], []],
   ['a change to another field, which keeps the trust', ['--field', 'tokenId=other@pve!artium'], [{ field: 'tokenId', before: 'reader@pve!artium', after: 'other@pve!artium' }]],
 ])('a credential dry run shows what happens to the saved certificate trust: %s', async (_what, flags, changes) => {
   createCredentialStore(db, key).createInstance('proxmox-axi', { name: 'lab', description: '' }, { auth: 'api-token', origin: 'https://pve.example.test', tokenId: 'reader@pve!artium', token: 'CANARY-proxmox-token', caBundle: 'synthetic-ca', certificatePin: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' } }, 'synthetic-development-user', Date.now())

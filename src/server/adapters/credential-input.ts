@@ -1,5 +1,6 @@
 import type { Ajv, ValidateFunction } from 'ajv'
 import type { FormatName } from 'ajv-formats'
+import { canonicalUrl } from '../../shared/credential-tls-settings.js'
 
 type Schema = Record<string, any>
 type Format = { validate: (value: string) => boolean, normalize: ((value: string) => string) | 'none', reason: string }
@@ -10,16 +11,6 @@ export const standardCredentialFormats = Object.fromEntries(
 
 export function isCanonicalHttpsOrigin(value: string): boolean {
   try { const u = new URL(value); return u.protocol === 'https:' && value === u.origin && !u.username && !u.password } catch { return false }
-}
-
-function canonicalUrl(value: string, protocols: readonly string[]): string {
-  if (!/^[a-z]+:\/\/[^\s\\/?#@]+\/?$/i.test(value)) return value
-  try {
-    const u = new URL(value)
-    if (!protocols.includes(u.protocol) || !u.hostname || u.username || u.password) return value
-    if (u.protocol === 'https:') return u.origin
-    return `${u.protocol}//${u.hostname.toLowerCase()}${u.port && u.port !== (u.protocol === 'ldaps:' ? '636' : '389') ? `:${u.port}` : ''}`
-  } catch { return value }
 }
 
 export const credentialFormats: Record<string, Format> = {
