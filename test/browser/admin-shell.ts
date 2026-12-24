@@ -433,7 +433,7 @@ test('a created token stays in its one-time dialog without a document event', ()
     await page.open(base + '/admin/tools/vectra-axi');
     await page.click('form:has([name=enabled]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
-    await page.wait('[name=enabled][value=false]');
+    await page.wait('form[action="/v1/admin/tools/vectra-axi"] [name=enabled][value=false]');
     for (const dismissal of [true, false, 'Done', 'Escape']) {
       await page.open(base + '/account');
       check(await page.eval(() => document.querySelector('#created-token input').value === ''), 'The token field was not empty on load');
