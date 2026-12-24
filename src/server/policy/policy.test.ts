@@ -27,50 +27,49 @@ const adapters: Adapter<unknown>[] = [az, gh, mg, ado, gitea, vectra, hybrid, te
 const anyWriteRoutes = JSON.stringify({ get: [], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] })
 
 let db: Database.Database
+const addInstance = (tool: string, id: string) => db.prepare(`INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag)
+  VALUES (?, ?, ?, 1, 'k', zeroblob(12), x'00', zeroblob(16))`).run(id, tool, id)
 beforeEach(() => {
   db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
   migrate(db)
-  db.exec(`INSERT INTO users (id, username, display_name, password_hash, administrator) VALUES ('synthetic-user', 'synthetic-user', 'S', 'h', 1), ('synthetic-admin-2', 'synthetic-admin-2', 'A', 'h', 1);
-    INSERT INTO roles (id, name) VALUES ('synthetic-role', 'R');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role');`)
+  db.exec(`INSERT INTO roles (id, name) VALUES ('synthetic-role', 'R');
+    INSERT INTO users (id, username, display_name, password_hash, administrator, role_id) VALUES ('synthetic-user', 'synthetic-user', 'S', 'h', 1, 'synthetic-role'), ('synthetic-admin-2', 'synthetic-admin-2', 'A', 'h', 1, NULL);`)
   for (const a of adapters) {
     db.prepare('INSERT OR IGNORE INTO tools (name, enabled, pinned_version) VALUES (?, 1, ?)').run(a.name, 'v')
-    db.prepare('INSERT OR IGNORE INTO role_tools (role_id, tool) VALUES (?, ?)').run('synthetic-role', a.name)
+    db.prepare("INSERT OR IGNORE INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', ?, 'write')").run(a.name)
+    addInstance(a.name, `${a.name}-default`)
+    db.prepare("INSERT OR IGNORE INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('synthetic-role', ?, ?, 'write')").run(a.name, `${a.name}-default`)
   }
 })
 afterEach(() => { db.close() })
 
-test('checkToolPolicy enforces user disabled, tool disabled, role grants, and instance grants', () => {
+test('checkToolPolicy enforces user disabled, tool disabled, the role and its instances', () => {
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi')).not.toThrow()
-  db.exec('DELETE FROM role_tools')
+  db.exec("DELETE FROM role_instance_levels WHERE tool = 'falcon-axi'")
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi')).toThrow(expect.objectContaining({ code: 'TOOL_NOT_GRANTED' }))
-  db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'falcon-axi')")
+  db.exec("INSERT INTO role_instance_levels VALUES ('synthetic-role', 'falcon-axi', 'falcon-axi-default', 'read')")
   db.exec("UPDATE tools SET enabled = 0 WHERE name = 'falcon-axi'")
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi')).toThrow(expect.objectContaining({ code: 'TOOL_DISABLED' }))
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; UPDATE users SET disabled = 1 WHERE id = 'synthetic-user'")
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi')).toThrow(expect.objectContaining({ code: 'USER_DISABLED' }))
 
-  db.exec(`UPDATE users SET disabled = 0 WHERE id = 'synthetic-user';
-    INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag)
-      VALUES ('lab', 'falcon-axi', 'lab', 1, 'k', zeroblob(12), x'00', zeroblob(16)),
-             ('prod', 'falcon-axi', 'prod', 1, 'k', zeroblob(12), x'00', zeroblob(16));
-    INSERT INTO roles (id, name) VALUES ('role2', 'R2');
-    INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('role2', 'falcon-axi', 0);
-    UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role';
-    INSERT INTO role_tool_instances VALUES ('synthetic-role', 'falcon-axi', 'lab'), ('role2', 'falcon-axi', 'prod');`)
+  db.exec("UPDATE users SET disabled = 0 WHERE id = 'synthetic-user'")
+  addInstance('falcon-axi', 'lab'); addInstance('falcon-axi', 'prod')
+  db.exec(`INSERT INTO roles (id, name) VALUES ('role2', 'R2');
+    INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('role2', 'falcon-axi', 'none');
+    INSERT INTO role_instance_levels VALUES ('synthetic-role', 'falcon-axi', 'lab', 'read'), ('role2', 'falcon-axi', 'prod', 'read');`)
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi', 'lab')).not.toThrow()
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi', 'prod')).toThrow(expect.objectContaining({ code: 'INSTANCE_NOT_FOUND' }))
-  db.exec("INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'role2')")
+  db.exec("UPDATE users SET role_id = 'role2' WHERE id = 'synthetic-user'")
   expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi', 'prod')).not.toThrow()
-  db.exec("DELETE FROM role_tools WHERE role_id = 'synthetic-role'")
-  expect(db.prepare("SELECT COUNT(*) AS n FROM role_tool_instances WHERE role_id = 'synthetic-role'").get()).toEqual({ n: 0 })
+  expect(() => checkToolPolicy(db, 'synthetic-user', 'falcon-axi', 'lab')).toThrow(expect.objectContaining({ code: 'INSTANCE_NOT_FOUND' }))
 })
 
 test('checkRawApiPolicy enforces off/read/read-writes modes, role grants, help exemptions, and unclassified fail-closed', () => {
   const run = (adapter: Adapter<unknown>, mode: string, grant: number, args: readonly string[]) => {
     db.prepare('UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(mode, anyWriteRoutes, adapter.name)
-    db.prepare('UPDATE role_tools SET raw_api = ? WHERE tool = ?').run(grant, adapter.name)
+    db.prepare('UPDATE role_tool_access SET raw_api = ? WHERE tool = ?').run(grant, adapter.name)
     return checkRawApiPolicy(db, 'synthetic-user', adapter, [...args])
   }
   for (const [adapter, read, write] of [
@@ -101,7 +100,7 @@ test('checkRawApiPolicy enforces off/read/read-writes modes, role grants, help e
 test('raw route allow-lists match methods/paths, block traversal, and distinguish Hybrid stable vs Labs APIs', () => {
   const check = (adapter: Adapter<unknown>, routes: object | null, args: readonly string[]) => {
     db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = ?").run(routes && JSON.stringify(routes), adapter.name)
-    db.prepare('UPDATE role_tools SET raw_api = 1 WHERE tool = ?').run(adapter.name)
+    db.prepare('UPDATE role_tool_access SET raw_api = 1 WHERE tool = ?').run(adapter.name)
     return checkRawApiPolicy(db, 'synthetic-user', adapter, [...args])
   }
   expect(check(ado, { get: ['_apis/projects/**'], write: ['PATCH _apis/wit/workitems/*'] }, ['api', 'PATCH', '_apis/wit/workitems/1', '--body', '{}']).route).toBe('PATCH _apis/wit/workitems/*')

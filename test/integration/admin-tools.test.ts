@@ -18,10 +18,12 @@ import { checkRawApiPolicy } from '../../src/server/policy/policy.js'
 import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { replaceRoleAccess } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
 import { adminInstanceSchema, adminToolSchema, loginResponseSchema } from '../../src/shared/api.js'
+import { isAccessChangeRoute } from '../../src/shared/access-change-routes.js'
 import { errors, type ErrorCode } from '../../src/shared/errors.js'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
@@ -71,10 +73,23 @@ async function loginHeaders(targetUrl: string, username: string) {
   return { ...proof, 'x-artium-reauth-ticket': ticket }
 }
 
-function request(method: string, path: string, body?: unknown, proof = headers) {
+function send(method: string, path: string, body: unknown, proof: Record<string, string>) {
   const { 'content-type': _ct, ...noCt } = proof
   return fetch(`${url}/v1/admin/tools${path}`, { method, headers: body === undefined ? noCt : proof,
     body: body === undefined ? undefined : JSON.stringify(body) })
+}
+
+/** An access change goes through its preview first and saves with the preview's fingerprint, as the admin screens do. After a refused preview the save is sent too, must refuse for the same reason and is the answer. */
+async function request(method: string, path: string, body?: unknown, proof = headers) {
+  if (!isAccessChangeRoute(method, `/v1/admin/tools${path}`) || (typeof body === 'object' && body !== null && 'accessFingerprint' in body)) return send(method, path, body, proof)
+  const preview = await send('POST', `${path}/preview/${method.toLowerCase()}`, body ?? {}, proof)
+  if (!preview.ok) {
+    const { error } = await preview.json() as { error: { code: string } }, saved = await send(method, path, { ...(body as object | undefined), accessFingerprint: 'A'.repeat(43) }, proof)
+    expect(await saved.clone().json()).toMatchObject({ error: { code: error.code } })
+    return saved
+  }
+  const { fingerprint } = await preview.json() as { fingerprint: string }
+  return send(method, path, { ...(body as object | undefined), accessFingerprint: fingerprint }, proof)
 }
 
 async function failure(response: Response, code: ErrorCode) {
@@ -89,7 +104,7 @@ beforeAll(async () => {
   db.exec(`UPDATE users SET administrator = 1;
     INSERT INTO users (id, username, display_name, password_hash, must_change)
       SELECT 'synthetic-ordinary', 'synthetic-ordinary', 'Ordinary', password_hash, 0 FROM users LIMIT 1;
-    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-ordinary', 'synthetic-role')`)
+    UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-ordinary'`)
   store = createCredentialStore(db, provider)
   const source = new EmbeddedSecretSource(store)
   network = new FakeTokenTransport()
@@ -210,7 +225,7 @@ test('instance lifecycle: create read-only, edit retaining secret, toggle flags,
   expect(store.findInstance('falcon-axi', 'lab')).toBeUndefined()
 })
 
-test('write-switch and per-person grants reject unknown operations and journal changes', async () => {
+test('the write switch rejects unknown operations and journals changes', async () => {
   expect((await request('PUT', '/vectra-axi/credential', { value: sampleValues['vectra-axi'], expectedRevision: 0, expectedToolRevision: 1 })).status).toBe(200)
   await failure(await request('PATCH', '/vectra-axi/write-access', {
     expectedRevision: 2, enabled: true, operations: ['not.a.real.operation'],
@@ -227,21 +242,20 @@ test.each([
   ['PUT', '/az-axi/raw-api/routes', { get: [], write: [] }],
   ['PATCH', '/az-axi/raw-api', { mode: 'off' }],
 ] as const)('a no-op %s %s with a stale access fingerprint is refused like every other access save', async (method, path, body) => {
-  db.prepare("UPDATE access_settings SET access_model = 'trial'").run(); db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'az-axi'").run(JSON.stringify({ get: [], write: [] }))
+  db.prepare("UPDATE tools SET raw_api_routes = ? WHERE name = 'az-axi'").run(JSON.stringify({ get: [], write: [] }))
   const revision = (db.prepare("SELECT revision FROM tools WHERE name = 'az-axi'").get() as { revision: number }).revision
   await failure(await request(method, path, { ...body, expectedRevision: revision, accessFingerprint: 'A'.repeat(43) }), 'ACCESS_PREVIEW_STALE')
   const preview = await (await request('POST', `${path}/preview/${method.toLowerCase()}`, { ...body, expectedRevision: revision })).json() as { fingerprint: string }
   expect((await request(method, path, { ...body, expectedRevision: revision, accessFingerprint: preview.fingerprint })).status).toBe(200)
 })
 
-test('Raw API modes, route patterns, role grants, and runtime policy enforcement', async () => {
+test('Raw API modes, route patterns, the role Raw API switch, and runtime policy enforcement', async () => {
   await failure(await request('PATCH', '/az-axi/raw-api', { mode: 'read', expectedRevision: 1 }, ordinaryHeaders), 'ADMIN_REQUIRED')
   expect((await request('PATCH', '/az-axi/raw-api', { mode: 'read', expectedRevision: 1 })).status).toBe(200)
   expect((await request('PUT', '/az-axi/raw-api/routes', { get: ['subscriptions/**'], write: [], expectedRevision: 2 })).status).toBe(200)
-  const roleGrant = await fetch(`${url}/v1/admin/roles/synthetic-role/tools/az-axi/raw-api`, {
-    method: 'PUT', headers, body: JSON.stringify({ enabled: true, expectedRevision: 1 }),
-  })
-  expect(roleGrant.status).toBe(200)
+  expect((await request('PUT', '/az-axi/credential', { value: sampleValues['az-axi'], expectedRevision: 0, expectedToolRevision: 3 })).status).toBe(200)
+  const { id } = db.prepare("SELECT id FROM credentials WHERE tool = 'az-axi'").get() as { id: string }
+  replaceRoleAccess(db, 'synthetic-role', { tools: { 'az-axi': { laterLevel: 'none', rawApi: true, instances: { [id]: 'read' } } }, sshHosts: {} }, null, 1000)
   const az = adapters.find(a => a.name === 'az-axi')!
   expect(checkRawApiPolicy(db, 'synthetic-ordinary', az, ['api', 'GET', '/subscriptions/1'], undefined, undefined, { method: 'GET', path: 'subscriptions/1', query: [], bodySha256: '', bodyBytes: 0 }).route).toBe('subscriptions/**')
   expect(() => checkRawApiPolicy(db, 'synthetic-ordinary', az, ['api', 'PUT', '/subscriptions/1'])).toThrow(expect.objectContaining({ code: 'RAW_API_DENIED' }))

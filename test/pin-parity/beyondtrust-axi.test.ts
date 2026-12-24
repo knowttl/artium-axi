@@ -82,7 +82,8 @@ const cases: ParityCase[] = [
 const managedHelp = JSON.stringify(`artium-axi ${btInv.discovery.help}`)
 const stdout = (step: number, ...replacements: [string, string][]) => (recorded: Observation[]) => recorded.map((o, i) =>
   i !== step || o.outcome !== 'ran' ? o : { ...o, stdout: replacements.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse. */
+const readOnlyPreview = () => expectedDifferences['write on a read-only credential is refused']!(earlierRecording('beyondtrust-axi')!.recording.cases['write on a read-only credential is refused']!)[0]!
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // auth status reports the new setting, which Artium never passes.
   'read with writes off': stdout(2, ['readOnly: true\n', 'readOnly: true\nshowSecrets: false\n']),
@@ -98,6 +99,9 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
       ['requires file-profile permission for computer.authorise;', 'write operation computer.authorise;'])(recorded)[2]!,
     stdout(3, ['description: "Read scim user show', 'effect: read\ndescription: "Read scim user show'], ['fields[15]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,active,', 'fields[16]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,password,active,'])(recorded)[3]!,
     stdout(4, ['description: Read scim user list', 'effect: read\ndescription: Read scim user list'], ['fields[15]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,active,', 'fields[16]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,password,active,'])(recorded)[4]!],
+  // The recording is from the old access model, where a role without writes still changed the computer. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
 }
 
 let harness: Awaited<ReturnType<typeof parityHarness>>

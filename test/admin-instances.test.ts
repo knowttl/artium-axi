@@ -27,6 +27,7 @@ import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { ArtiumError, errors } from '../src/shared/errors.js'
 import { fakeTool } from './fake-tool/tool.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -138,15 +139,15 @@ test('instances create --dry-run, create with --secret-file, list, show, update,
 
   const dryRequired = await run(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--dry-run'])
   expect(dryRequired.stdout).toContain('status: dry-run')
-  expect(dryRequired.stdout).toContain('[required]')
+  expect(dryRequired.stdout).toContain('accessFingerprint:')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi'").get() as { n: number }).n).toBe(0)
 
   const dryProvided = await run(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile1}`, '--dry-run'])
   expect(dryProvided.stdout).toContain('status: dry-run')
-  expect(dryProvided.stdout).toContain('[provided]')
+  expect(dryProvided.stdout).toContain('accessFingerprint:')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi'").get() as { n: number }).n).toBe(0)
 
-  const created = await run(['instances', 'create', 'falcon-axi', 'prod', '--description', 'Production', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile1}`])
+  const created = await previewThenSave(run, ['instances', 'create', 'falcon-axi', 'prod', '--description', 'Production', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile1}`])
   expect(created.stdout).toContain('status: created')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n).toBe(1)
 
@@ -165,34 +166,34 @@ test('instances create --dry-run, create with --secret-file, list, show, update,
 
   const updDry = await run(['instances', 'update', 'falcon-axi', 'prod', '--writable', '--dry-run'])
   expect(updDry.stdout).toContain('status: dry-run')
-  const upd = await run(['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
+  const upd = await previewThenSave(run, ['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
   expect(upd.stdout).toContain('readOnly: false')
-  const updNoop = await run(['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
+  const updNoop = await previewThenSave(run, ['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
   expect(updNoop.stdout).toContain('status: no-op')
 
   const credPatchDry = await run(['instances', 'credential', 'falcon-axi', 'prod', '--field', 'memberCid=m-1', '--dry-run'])
-  expect(credPatchDry.stdout).toContain('[unchanged]')
-  const credPatch = await run(['instances', 'credential', 'falcon-axi', 'prod', '--field', 'memberCid=m-1'])
+  expect(credPatchDry.stdout).toContain('status: dry-run')
+  const credPatch = await previewThenSave(run, ['instances', 'credential', 'falcon-axi', 'prod', '--field', 'memberCid=m-1'])
   expect(credPatch.stdout).toContain('status: saved')
   expect(credPatch.stdout).toContain('memberCid: m-1')
 
-  const credPut = await run(['instances', 'credential', 'falcon-axi', 'prod', '--replace', '--field', 'clientId=cid-2', '--field', 'region=us-2', '--secret-file', `clientSecret=${secretFile2}`])
+  const credPut = await previewThenSave(run, ['instances', 'credential', 'falcon-axi', 'prod', '--replace', '--field', 'clientId=cid-2', '--field', 'region=us-2', '--secret-file', `clientSecret=${secretFile2}`])
   expect(credPut.stdout).toContain('status: replaced')
   expect(credPut.stdout).toContain('clientId: cid-2')
 
   let missingConfirmErr: unknown
-  try { await runAdmin(['instances', 'delete', 'falcon-axi', 'prod']) } catch (err) { missingConfirmErr = err }
+  try { await previewThenSave(runAdmin, ['instances', 'delete', 'falcon-axi', 'prod']) } catch (err) { missingConfirmErr = err }
   expect(missingConfirmErr).toBeInstanceOf(ArtiumError)
   expect(errors[(missingConfirmErr as ArtiumError).code].exitCode).toBe(2)
 
   let wrongConfirmErr: unknown
-  try { await runAdmin(['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'wrong-name']) } catch (err) { wrongConfirmErr = err }
+  try { await previewThenSave(runAdmin, ['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'wrong-name']) } catch (err) { wrongConfirmErr = err }
   expect(wrongConfirmErr).toBeInstanceOf(ArtiumError)
   expect((wrongConfirmErr as ArtiumError).code).toBe('CONFIRMATION_REQUIRED')
 
-  const delDry = await run(['instances', 'delete', 'falcon-axi', 'prod', '--dry-run'])
+  const delDry = await run(['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'prod', '--dry-run'])
   expect(delDry.stdout).toContain('status: dry-run')
-  const del = await run(['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'prod'])
+  const del = await previewThenSave(run, ['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'prod'])
   expect(del.stdout).toContain('status: deleted')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n).toBe(0)
 
@@ -225,4 +226,142 @@ test('instances subcommands reject unknown flags and inline secret fields offlin
     expect((caught as ArtiumError).message).not.toContain('CANARY-never-sent')
   }
   expect(seenRequests.every(r => !r.body.includes('CANARY-never-sent'))).toBe(true)
+})
+
+test('a create dry run reads no secret and sends no credential value, and its fingerprint saves the real value', async () => {
+  const secret = 'CANARY-falcon-dry-run-secret-33333', secretFile = join(directory, 's3.txt'), missing = join(directory, 'never-written.txt')
+  writeFileSync(secretFile, `${secret}\n`, { mode: 0o600 })
+  const count = () => (db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n
+  const previews = () => seenRequests.filter(r => r.url.includes('/preview/')).map(r => JSON.parse(r.body) as Record<string, unknown>)
+  const dryRun = async (args: string[]) => JSON.parse((await runAdmin([...args, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
+
+  const create = await dryRun(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${missing}`])
+  expect(create.status).toBe('dry-run')
+  expect(previews()).toEqual([expect.objectContaining({ name: 'prod', value: {} })])
+  expect(count()).toBe(0)
+  await runAdmin(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`, '--access-fingerprint', create.accessFingerprint])
+  expect(count()).toBe(1)
+})
+
+test('a credential dry run reads no secret and sends no credential value, and its fingerprint saves the real value', async () => {
+  const secret = 'CANARY-falcon-dry-run-secret-55555', secretFile = join(directory, 's5.txt'), missing = join(directory, 'never-written.txt')
+  writeFileSync(secretFile, `${secret}\n`, { mode: 0o600 })
+  await previewThenSave(runAdmin, ['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`])
+  const previews = () => seenRequests.filter(r => r.url.includes('/preview/')).map(r => JSON.parse(r.body) as Record<string, unknown>)
+  const dryRun = async (args: string[]) => JSON.parse((await runAdmin([...args, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
+  seenRequests.length = 0
+  const replace = ['instances', 'credential', 'falcon-axi', 'prod', '--replace', '--field', 'clientId=cid-2', '--field', 'region=us-2']
+  const credential = await dryRun([...replace, '--secret-file', `clientSecret=${missing}`])
+  expect(previews()).toEqual([expect.objectContaining({ value: {} })])
+  expect(JSON.stringify(seenRequests)).not.toContain(secret)
+  expect(JSON.parse((await runAdmin([...replace, '--secret-file', `clientSecret=${secretFile}`, '--access-fingerprint', credential.accessFingerprint, '--json'])).stdout)).toMatchObject({ status: 'replaced' })
+})
+
+test('a delete dry run needs no --confirm and saves nothing, and its next step names the confirmation and deletes', async () => {
+  const secretFile = join(directory, 's4.txt'); writeFileSync(secretFile, 'CANARY-falcon-delete-secret-44444\n', { mode: 0o600 })
+  await previewThenSave(runAdmin, ['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`])
+  const count = () => (db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n
+  const del = JSON.parse((await runAdmin(['instances', 'delete', 'falcon-axi', 'prod', '--dry-run', '--json'])).stdout) as { accessFingerprint: string, next: string }
+  expect(del.next).toBe(`artium-axi admin instances delete falcon-axi prod --json --confirm=prod --access-fingerprint ${del.accessFingerprint}`)
+  expect(count()).toBe(1)
+  expect(JSON.parse((await runAdmin(del.next.split(' ').slice(2))).stdout)).toMatchObject({ status: 'deleted' })
+  expect(count()).toBe(0)
+})
+
+const canaryLogin = 'https://CANARY-user:CANARY-password@api.example.test'
+const refusedInput: [string, string, string, unknown][] = [
+  ['a login in a REST base URL', 'rest-axi', 'baseUrl', canaryLogin],
+  ['a login in a base URL that does not parse', 'rest-axi', 'baseUrl', 'https://CANARY-user:CANARY/password@api.example.test'],
+  ['a query in a REST base URL', 'rest-axi', 'baseUrl', 'https://api.example.test/?key=CANARY-query'],
+  ['an authentication header', 'rest-axi', 'defaultHeaders', { Authorization: 'Bearer CANARY-bearer' }],
+  ['a session header', 'rest-axi', 'defaultHeaders', { 'X-Env': 'lab', cookie: 'session=CANARY-session' }],
+  ['a header typed as its own name', 'rest-axi', 'defaultHeaders', { 'X-Key: CANARY-header': 'lab' }],
+  ['a login in a documentation URL', 'rest-axi', 'docsUrls', ['https://docs.example.test', canaryLogin]],
+  ['a login in an OpenAPI URL', 'rest-axi', 'openApiUrl', `${canaryLogin}/openapi.json`],
+  ['a login in an origin', 'gitea-axi', 'origin', canaryLogin],
+  ['a login without a scheme in a host', 'beyondtrust-axi', 'host', 'CANARY-user:CANARY-password@tenant.example.test'],
+  ['an unknown field in a certificate setting', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', privateKey: 'CANARY-key' }],
+  ['an unknown field in a certificate pin', 'proxmox-axi', 'certificatePin', { 'CANARY-name': 'CANARY-value' }],
+  ['an unknown field in a Check Point download setting', 'checkpoint-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
+  ['an unknown field in a BeyondTrust download setting', 'beyondtrust-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
+  ['a GitHub permission that is not a level', 'gh-axi', 'permissions', { contents: 'read', token: 'CANARY-token' }],
+  ['text for a certificate setting', 'unifi-axi', 'tls', 'CANARY-key'],
+  ['a login in an LDAP URL', 'ldap-axi', 'url', 'ldaps://CANARY-user:CANARY-password@directory.example.test'],
+]
+const inputForms: [string, (field: string, value: unknown) => string[]][] = [
+  ['--field', (field, value) => ['--field', `${field}=${typeof value === 'string' ? value : JSON.stringify(value)}`]],
+  ['--field=', (field, value) => [`--field=${field}=${typeof value === 'string' ? value : JSON.stringify(value)}`]],
+  ['--config-json', (field, value) => ['--config-json', JSON.stringify({ [field]: value })]],
+]
+test.each(refusedInput.flatMap(([what, ...rest]) => inputForms.map(([form, flags]) => [what, form, ...rest, flags] as const)))('%s in %s is refused before any request and never repeated', async (_what, _form, tool, field, value, flags) => {
+  const saves = [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)], []]
+  for (const command of [['create', tool, 'lab'], ['credential', tool, 'lab'], ['credential', tool, 'lab', '--replace']]) for (const save of saves) {
+    let output = '', refusal: ArtiumError | undefined
+    try { await adminCommand(['instances', ...command, ...flags(field, value), ...save], (_stream, text) => { output += text }, undefined, adminEnv) } catch (error) { refusal = error as ArtiumError }
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) })
+    expect(output + refusal!.message + refusal!.next).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})
+
+// The server parses an address as a browser does, so these all hold a login.
+test.each([
+  ['written plainly', 'https://CANARY-user:CANARY-pass@docs.example.test/b', 'https://CANARY-user@api.example.test/openapi.json'],
+  ['after a space or with one slash', ' https://CANARY-user:CANARY-pass@docs.example.test/b', 'https:/CANARY-user@api.example.test/openapi.json'],
+  ['with backslashes or a tab in it', 'https:\\\\CANARY-user:CANARY-pass@docs.example.test\\b', 'ht\ttps://CANARY-user@api.example.test/openapi.json'],
+])('a dry run never shows the login of an address an earlier release saved, %s', async (_how, docs, openApiUrl) => {
+  createCredentialStore(db, key).createInstance('rest-axi', { name: 'legacy', description: '' }, { baseUrl: 'https://api.example.test', auth: { type: 'none' }, docsUrls: ['https://docs.example.test/a', docs], openApiUrl }, 'synthetic-development-user', 1000)
+  const output = (await runAdmin(['instances', 'credential', 'rest-axi', 'legacy', '--config-json', JSON.stringify({ docsUrls: ['https://docs.example.test/a'], openApiUrl: null }), '--dry-run', '--json'])).stdout
+  expect(output).not.toContain('CANARY')
+  expect((JSON.parse(output) as { changes: object[] }).changes).toEqual(expect.arrayContaining([
+    { field: 'docsUrls', before: ['https://docs.example.test/a', 'https://[redacted]@docs.example.test/b'], after: ['https://docs.example.test/a'] }, { field: 'openApiUrl', before: 'https://[redacted]@api.example.test/openapi.json', after: null }]))
+})
+
+// JSON input is saved as it is, so text that only a --field flag would turn into another type is refused as text.
+test.each<[string, Record<string, unknown>]>([
+  ['defaultHeaders', { defaultHeaders: JSON.stringify({ 'X-Env': 'CANARY-header' }) }], ['docsUrls', { docsUrls: '["https://docs.example.test"]' }], ['openApiUrl', { openApiUrl: 'null' }], ['baseUrl', { baseUrl: null }],
+])('a %s of the wrong type in --config-json is refused before any request and never repeated', async (field, config) => {
+  for (const command of [['create'], ['credential']]) {
+    let output = '', refusal: ArtiumError | undefined
+    try { await adminCommand(['instances', ...command, 'rest-axi', 'lab', '--config-json', JSON.stringify({ baseUrl: 'https://api.example.test', ...config }), '--dry-run', '--json'], (_stream, text) => { output += text }, undefined, adminEnv) } catch (error) { refusal = error as ArtiumError }
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) }); expect(output + refusal!.message + refusal!.next).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})
+
+test.each([
+  ['--field', (headers: object) => ['--field', 'baseUrl=https://api.example.test', '--field', `defaultHeaders=${JSON.stringify(headers)}`], ['--field', 'baseUrl=https://api.example.test', '--field', `'defaultHeaders={"X-Env":<value>,"X-Team":<value>}'`]],
+  ['--config-json', (headers: object) => ['--config-json', JSON.stringify({ baseUrl: 'https://api.example.test', defaultHeaders: headers })], ['--config-json', `'{"baseUrl":"https://api.example.test","defaultHeaders":{"X-Env":<value>,"X-Team":<value>}}'`]],
+])('the dry runs of a REST instance name its default headers from %s without their values', async (_form, flags, shown) => {
+  const auth = join(directory, 'auth.json'); writeFileSync(auth, '{"type":"none"}', { mode: 0o600 })
+  const headers = { 'X-Env': 'CANARY-env', 'X-Team': 'CANARY-team' }, create = ['instances', 'create', 'rest-axi', 'lab', ...flags(headers), '--secret-file', `auth=${auth}`]
+  const dryRun = async (args: string[]) => (await runAdmin([...args, '--dry-run', '--json'])).stdout
+  const created = await dryRun(create), plan = JSON.parse(created) as { changes: object[], next: string, accessFingerprint: string }
+  expect(created).not.toContain('CANARY'); expect(JSON.stringify(seenRequests)).not.toContain('CANARY')
+  expect(plan.changes).toContainEqual({ field: 'defaultHeaders', before: null, after: ['X-Env', 'X-Team'] })
+  expect(plan.next).toContain(['artium-axi admin instances create rest-axi lab', ...shown].join(' '))
+
+  await runAdmin([...create, '--access-fingerprint', plan.accessFingerprint])
+  const saved = () => (createCredentialStore(db, key).readCredential(createCredentialStore(db, key).findInstance('rest-axi', 'lab')!) as { defaultHeaders: object }).defaultHeaders
+  expect(saved()).toEqual(headers)
+
+  seenRequests.length = 0
+  const changed = await dryRun(['instances', 'credential', 'rest-axi', 'lab', ...flags({ 'X-Env': 'CANARY-other', 'X-Team': 'CANARY-team' })])
+  expect(changed).not.toContain('CANARY'); expect(JSON.stringify(seenRequests)).not.toContain('CANARY')
+  expect((JSON.parse(changed) as { changes: object[] }).changes).toContainEqual({ field: 'defaultHeaders', before: ['X-Env', 'X-Team'], after: ['X-Env', 'X-Team'] })
+  // The placeholder is not JSON, so the printed line cannot save it as a header value.
+  await expect(runAdmin(['instances', 'credential', 'rest-axi', 'lab', ...flags(headers).map(a => a.replaceAll(/"CANARY-[a-z]+"/g, '<value>')), '--access-fingerprint', plan.accessFingerprint])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  expect(saved()).toEqual(headers)
+})
+
+test.each([
+  ['awx-origin', ['instances', 'awx-origin', 'lab', '--origin']],
+  ['gh-connect', ['instances', 'gh-connect', 'lab', '--origin']],
+])('%s refuses an origin that holds a login before any request and never repeats it', async (_command, args) => {
+  for (const save of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)], []]) {
+    const refusal = await runAdmin([...args, canaryLogin, ...save]).catch((error: unknown) => error) as ArtiumError
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--origin') })
+    expect(`${refusal.message} ${refusal.next}`).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
 })

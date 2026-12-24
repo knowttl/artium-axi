@@ -42,17 +42,23 @@ export function createRestAuthSchema(allowInsecureHttp = false) {
 export const restAuthSchema = createRestAuthSchema(false)
 export type RestAuth = z.infer<typeof restAuthSchema>
 
+const restDefaultHeadersSchema = z.record(z.string().min(1).max(128), z.string().max(4096)).superRefine((headers, ctx) => {
+  for (const [name, value] of Object.entries(headers)) {
+    if (!headerRe.test(name) || ctrlRe.test(value)) ctx.addIssue({ code: 'custom', path: [name], message: 'Invalid default header name or value.' })
+    else if (blockedDefaultHeaderNames.has(name.toLowerCase())) ctx.addIssue({ code: 'custom', path: [name], message: 'Authentication or session headers are forbidden in default headers.' })
+  }
+})
+
 export function createRestInstanceConfigSchema(options?: { allowInsecureHttp?: boolean }) {
   const insecure = options?.allowInsecureHttp ?? false
   return z.strictObject({
-    baseUrl: createRestUrlSchema(insecure), auth: createRestAuthSchema(insecure), defaultHeaders: z.record(z.string().min(1).max(128), z.string().max(4096)).default({}), allowPatterns: restPatternsSchema, denyPatterns: restPatternsSchema,
+    baseUrl: createRestUrlSchema(insecure), auth: createRestAuthSchema(insecure), defaultHeaders: restDefaultHeadersSchema.default({}), allowPatterns: restPatternsSchema, denyPatterns: restPatternsSchema,
     docsUrls: z.array(z.string().url().max(2048)).max(16).default([]), openApiUrl: z.string().url().max(2048).optional(), skill: z.string().refine(v => Buffer.byteLength(v, 'utf8') <= restAxiDefaults.maxSkillBytes, `Skill must be at most ${restAxiDefaults.maxSkillBytes} UTF-8 bytes.`).optional(),
     timeoutMs: z.number().int().min(100).max(restAxiDefaults.maxTimeoutMs).default(restAxiDefaults.timeoutMs), maxResponseBytes: z.number().int().min(1).max(restAxiDefaults.maxConfiguredResponseBytes).default(restAxiDefaults.maxResponseBytes),
   }).superRefine((cfg, ctx) => {
     const keyHdr = cfg.auth.type === 'api-key' ? cfg.auth.name.toLowerCase() : undefined
-    for (const [name, value] of Object.entries(cfg.defaultHeaders)) {
-      if (!headerRe.test(name) || ctrlRe.test(value)) { ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Invalid default header name or value.' }); continue }
-      if (blockedDefaultHeaderNames.has(name.toLowerCase()) || name.toLowerCase() === keyHdr) ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Authentication or session headers are forbidden in default headers.' })
+    for (const name of Object.keys(cfg.defaultHeaders)) {
+      if (name.toLowerCase() === keyHdr) ctx.addIssue({ code: 'custom', path: ['defaultHeaders', name], message: 'Authentication or session headers are forbidden in default headers.' })
     }
   })
 }
