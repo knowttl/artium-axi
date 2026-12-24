@@ -28,11 +28,26 @@ export const credentialFields: Record<typeof toolSchema.options[number], readonl
   'rest-axi': ['baseUrl', 'defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill', 'timeoutMs', 'maxResponseBytes'],
 }
 
-/** What each credential setting that is a JSON object accepts: only these names, or any name with one of these values. The same test keeps it equal to the credential schemas. */
-export const credentialObjectFields: Partial<Record<keyof typeof credentialFields, Readonly<Record<string, { names: readonly string[] } | { values: readonly string[] }>>>> = {
-  'checkpoint-axi': { downloads: { names: ['allow'] } },
-  'beyondtrust-axi': { downloads: { names: ['allow'] } },
-  'gh-axi': { permissions: { values: ['read', 'write'] } },
-  'unifi-axi': { tls: { names: ['trustedCertificatePem', 'peerFingerprintSha256', 'connectAddress'] } },
-  'proxmox-axi': { certificatePin: { names: ['sha256', 'origin', 'replaceHostname'] } },
-}
+export interface StructuredField { type: 'object' | 'array', items?: object, [keyword: string]: unknown }
+const allowSwitch = { type: 'object', additionalProperties: false, required: ['allow'], properties: { allow: { type: 'boolean' } } } as const
+/**
+ * The JSON schemas of the fields above that hold an object or a list. The CLI checks a typed value against them before it shows or sends it.
+ * REST instances have their own schema in rest-axi.ts. A test keeps these equal to the credential schemas a save uses.
+ */
+export const structuredCredentialFields = {
+  'gh-axi': {
+    repositories: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[A-Za-z0-9_.-]+$' } },
+    permissions: { type: 'object', minProperties: 1, propertyNames: { pattern: '^[a-z][a-z_]*$' }, additionalProperties: { enum: ['read', 'write'] } },
+  },
+  'mg-axi': { sensitiveAreas: { type: 'array', maxItems: 0 } },
+  'checkpoint-axi': { downloads: allowSwitch },
+  'beyondtrust-axi': { downloads: allowSwitch },
+  'unifi-axi': { tls: { type: 'object', additionalProperties: false, required: ['trustedCertificatePem', 'peerFingerprintSha256'], properties: {
+    trustedCertificatePem: { type: 'string', pattern: '^\\s*-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\\s]+-----END CERTIFICATE-----\\s*$' },
+    peerFingerprintSha256: { type: 'string', pattern: '^[A-Fa-f0-9]{64}$' },
+    connectAddress: { oneOf: [{ type: 'string', format: 'ipv4' }, { type: 'string', format: 'ipv6' }] },
+  } } },
+  'proxmox-axi': { certificatePin: { type: 'object', additionalProperties: false, required: ['sha256', 'origin'], properties: {
+    sha256: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' }, origin: { type: 'string', pattern: '^https://[^/?#@]+$' }, replaceHostname: { type: 'boolean' },
+  } } },
+} as const satisfies Partial<Record<keyof typeof credentialFields, Record<string, StructuredField>>>
