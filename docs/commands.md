@@ -518,6 +518,7 @@ An instance field with an address that holds a login, or a REST default header t
 Default headers are shown by name only, so type their values again in the `next` command.
 A secret a flag names, or a required one `--prompt-secrets` would ask for, is `[provided]`, a kept one `[unchanged]` and a missing required one `[required]`.
 A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if in JSON]`, because the dry run does not read the JSON.
+The dry runs of `users reset-password`, `ssh credentials save` and `sso providers credential` read no secret either and use the same markers.
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
 A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.

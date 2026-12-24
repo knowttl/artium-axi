@@ -34,14 +34,22 @@ function parseFieldAssignment(entry: string): [string, string] {
   return [entry.slice(0, sep), entry.slice(sep + 1)]
 }
 
-/** Reads the non-secret flags without a request. A name outside `known` is refused without repeating it or its value, because a secret can be typed as either. */
-export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: readonly string[]): {
+/** The non-secret flags, read once. What was checked is what is shown and sent, even when the config file changes meanwhile. */
+export interface NonSecretInput {
   rawFields: [string, string][]
   configObject: Record<string, unknown>
-} {
-  const checkKnown = (key: string, flag: string) => {
-    if (known && !known.includes(key)) throw new ArtiumError('INVALID_INPUT', `${flag} names a field that is unknown here or holds a secret. Nothing was sent.`, `Valid fields: ${known.join(', ') || 'none'}. Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.`)
-  }
+}
+
+const checkKnownField = (known: readonly string[], key: string, flag: string) => {
+  if (!known.includes(key)) throw new ArtiumError('INVALID_INPUT', `${flag} names a field that is unknown here or holds a secret. Nothing was sent.`, `Valid fields: ${known.join(', ') || 'none'}. Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.`)
+}
+export function checkKnownFields({ rawFields, configObject }: NonSecretInput, known: readonly string[]): void {
+  for (const [key] of rawFields) checkKnownField(known, key, '--field')
+  for (const key of Object.keys(configObject)) checkKnownField(known, key, 'Config JSON')
+}
+
+/** Reads the non-secret flags without a request. A name outside `known` is refused without repeating it or its value, because a secret can be typed as either. */
+export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: readonly string[]): NonSecretInput {
   const rawFields: [string, string][] = []
   const seen = new Set<string>()
   for (const entry of parsed.repeatables.get('--field') ?? []) {
@@ -53,7 +61,7 @@ export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: re
         'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
       )
     }
-    checkKnown(key, '--field')
+    if (known) checkKnownField(known, key, '--field')
     if (seen.has(key)) {
       throw new ArtiumError('INVALID_INPUT', 'Duplicate --field.', 'Supply each field once.')
     }
@@ -90,7 +98,7 @@ export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: re
           'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
         )
       }
-      checkKnown(key, configFile !== undefined ? '--config-json-file' : '--config-json')
+      if (known) checkKnownField(known, key, configFile !== undefined ? '--config-json-file' : '--config-json')
     }
     configObject = decoded as Record<string, unknown>
   }
@@ -98,7 +106,7 @@ export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: re
   return { rawFields, configObject }
 }
 
-const refuseValue = (name: string, reason: string) => new ArtiumError('INVALID_INPUT', `${name} was refused: ${reason} Nothing was sent.`, 'Correct the value. Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.')
+export const refuseValue = (name: string, reason: string) => new ArtiumError('INVALID_INPUT', `${name} was refused: ${reason} Nothing was sent.`, 'Correct the value. Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.')
 
 /** Refuses an address that could hold a login, without repeating it. No tool accepts one with these characters. */
 export function checkAddress(name: string, address: string): void {
@@ -112,7 +120,10 @@ const restFieldTypes = { baseUrl: 'string', defaultHeaders: 'object', docsUrls: 
 const holdsLogin = (url: string) => { const { username, password } = new URL(url); return username !== '' || password !== '' }
 
 function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown): void {
-  if (addressFields.includes(key) && typeof value === 'string') return checkAddress(key, value)
+  if (addressFields.includes(key) && value !== null) {
+    if (typeof value !== 'string') throw refuseValue(key, 'It must be text.')
+    return checkAddress(key, value)
+  }
   if (tool !== 'rest-axi' || !Object.hasOwn(restFieldTypes, key)) return
   const name = key as keyof typeof restFieldTypes, typed = typeof value === 'string' ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value) : value
   if (typed === null) return
@@ -122,9 +133,10 @@ function checkValue(tool: keyof typeof credentialFields, key: string, value: unk
 }
 
 /** Checks the non-secret flags of an instance credential before any request, because a dry run shows them and sends none of them for the server to check. */
-export function checkOfflineCredentialInput(tool: keyof typeof credentialFields, parsed: ParsedCommandArgs): void {
-  const { rawFields, configObject } = parseOfflineNonSecretInput(parsed, credentialFields[tool])
-  for (const [key, value] of [...rawFields, ...Object.entries(configObject)]) checkValue(tool, key, value)
+export function checkOfflineCredentialInput(tool: keyof typeof credentialFields, parsed: ParsedCommandArgs): NonSecretInput {
+  const input = parseOfflineNonSecretInput(parsed, credentialFields[tool])
+  for (const [key, value] of [...input.rawFields, ...Object.entries(input.configObject)]) checkValue(tool, key, value)
+  return input
 }
 
 /** A change to default headers as a dry run shows it: their names, not their values. */
@@ -189,8 +201,7 @@ function toSecretSpecs(secretFields: readonly ToolSchemaSecretField[]): SecretFi
 type CredentialMode = { mode: 'create' | 'patch' | 'replace', configured?: boolean }
 
 /** The non-secret fields of the flags, checked against the schema. A secret is refused here, so it never travels as a field. */
-function nonSecretInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>, parsed: ParsedCommandArgs): Record<string, unknown> {
-  const { rawFields, configObject } = parseOfflineNonSecretInput(parsed)
+function nonSecretInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>, { rawFields, configObject }: NonSecretInput): Record<string, unknown> {
   const fieldByName = new Map(schema.fields.map(field => [field.name, field]))
   const secretNames = new Set(schema.secretFields.map(field => field.name))
 
@@ -249,25 +260,24 @@ export const secretInputOptions = (parsed: ParsedCommandArgs): SecretInputOption
 })
 
 /** The checked non-secret fields and the secret markers of a dry run, from the flags and the schema alone. No secret source is read and no prompt is shown. */
-export function previewCredentialInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>, parsed: ParsedCommandArgs, options: CredentialMode): Pick<AssembledCredentialInput, 'nonSecretFields' | 'secretMarkers'> {
-  const nonSecretFields = nonSecretInput(schema, parsed)
+export function previewCredentialInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>, input: NonSecretInput, parsed: ParsedCommandArgs, options: CredentialMode): Pick<AssembledCredentialInput, 'nonSecretFields' | 'secretMarkers'> {
+  const nonSecretFields = nonSecretInput(schema, input)
   const sources = secretSources(toSecretSpecs(schema.secretFields), secretInputOptions(parsed))
   return { nonSecretFields, secretMarkers: secretMarkersFor(schema.secretFields, field => sources.named.has(field.name) || (sources.prompts && field.required !== false), sources.json, options) }
 }
 
 export async function assembleCredentialInput(
   schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>,
+  input: NonSecretInput,
   parsed: ParsedCommandArgs,
   guard: AdminOutputGuard,
   options: CredentialMode & {
-    dryRun?: boolean
     secretOptions?: Partial<SecretInputOptions>
   },
 ): Promise<AssembledCredentialInput> {
-  const nonSecretFields = nonSecretInput(schema, parsed)
+  const nonSecretFields = nonSecretInput(schema, input)
   const secretResult = await readSecrets(toSecretSpecs(schema.secretFields), {
     ...secretInputOptions(parsed),
-    dryRun: options.dryRun,
     ...options.secretOptions,
   })
   guard.addSecrets(secretResult.rawSecrets)

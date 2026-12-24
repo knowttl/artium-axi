@@ -70,7 +70,7 @@ function checkNativeSettings(tool: ToolName, settings: Record<string, unknown>):
   if (result.success) return
   const known = Object.keys(schema.shape), wrong = known.filter(name => result.error.issues.some(issue => issue.path[0] === name))
   throw new ArtiumError('INVALID_INPUT', wrong.length ? `Invalid value for the ${tool} setting ${wrong.join(', ')}.` : `Settings input holds a setting ${tool} does not have.`,
-    known.length ? `Valid settings: ${known.join(', ')}. Credentials are saved with artium-axi admin instances credential, never in settings.` : `${tool} has no native settings.`)
+    known.length ? `Valid settings: ${known.join(', ')}. Credentials are never settings. Preview one with artium-axi admin instances credential ${tool} <name> --dry-run.` : `${tool} has no native settings.`)
 }
 
 async function readAdminTool(client: Client, headers: Record<string, string>, tool: ToolName): Promise<AdminTool> {

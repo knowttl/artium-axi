@@ -8,7 +8,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
-import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput } from './fields.js'
+import { assembleCredentialInput, checkKnownFields, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput } from './fields.js'
 import {
   computeChanges,
   emitDryRun,
@@ -495,7 +495,7 @@ async function handleProviders(
       || parsed.booleans.has('--browser-secret-intake')
     const browser = usesBrowserIntake(parsed)
 
-    if (hasWriteInput) parseOfflineNonSecretInput(parsed)
+    const input = parseOfflineNonSecretInput(parsed)
 
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
@@ -515,33 +515,23 @@ async function handleProviders(
 
     const schemaRes = await client.authenticated('/v1/admin/sso/providers/schema', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as SsoProvidersSchemaResponse
     const kindSchema = schemaRes.providers[provider.kind]
-    parseOfflineNonSecretInput(parsed, kindSchema.fields.map(field => field.name))
-    const assembled = await assembleCredentialInput(kindSchema, parsed, guard, {
-      mode: 'patch',
-      configured: currentCred.configured,
-      dryRun,
-    })
-
-    const value: Record<string, unknown> = {
-      ...(provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}),
-      ...assembled.payload,
-    }
+    checkKnownFields(input, kindSchema.fields.map(field => field.name))
+    const credentialMode = { mode: 'patch', configured: currentCred.configured } as const
+    const tenant = provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}
 
     if (dryRun) {
-      const nonSecretTarget: Record<string, unknown> = {
-        ...(provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}),
-        ...assembled.nonSecretFields,
-      }
+      const planned = previewCredentialInput(kindSchema, input, parsed, credentialMode)
       emitDryRun(guard, {
         action: 'sso-provider-credential',
         target: provider.name,
-        changes: computeChanges(currentCred.metadata, nonSecretTarget, assembled.secretMarkers),
+        changes: computeChanges(currentCred.metadata, { ...tenant, ...planned.nonSecretFields }, planned.secretMarkers),
         next: `artium-axi admin sso providers credential ${selector}${browser ? ' --browser-secret-intake' : ''}`,
         json: parsed.json,
       })
       return
     }
 
+    const value: Record<string, unknown> = { ...tenant, ...(await assembleCredentialInput(kindSchema, input, parsed, guard, credentialMode)).payload }
     const saved = browser ? await browserSecretIntake(client, { 'x-artium-reauth-ticket': ticket }, guard, { target: { kind: 'sso-provider-credential', provider: provider.id }, nonSecretFields: value, expectedRevision: currentCred.revision, expectedProviderRevision: provider.revision }) as ProviderCredentialResponse : await client.authenticated(
       `/v1/admin/sso/providers/${encodeURIComponent(provider.id)}/credential`,
       'PATCH',

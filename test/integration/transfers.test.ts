@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encode } from '@toon-format/toon'
@@ -93,16 +93,22 @@ test('transfer prepare enforces write-gate and retrieve rejects unknown transfer
 // The expected codes are the refusals of proposal section 2.2 and of the policy checks before it, each beside the same transfer allowed.
 describe('a transfer with Restrict commands off', () => {
   const routes = transferRoutesFor('hybrid-axi'), targetDigest = transferTargetDigest('/tmp/out.bin')
+  const archive = Buffer.from('synthetic inert archive')
   let started: string[]
   beforeEach(() => {
     db.exec("UPDATE credentials SET read_only = 0 WHERE tool = 'hybrid-axi'")
     started = []
-    vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, , , args, , , , , , beforeSpawn]) => {
+    vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, , , args, environment, , , , , beforeSpawn]) => {
       beforeSpawn?.()
       const output = args[args.indexOf('--output') + 1]!, executing = args.includes('--execute')
       started.push(executing ? 'execute' : 'preview')
       const confirm = JSON.stringify(['synthetic-profile', selection.operation, { output, type: selection.type, sha256: selection.selector }, 'b'.repeat(64)])
-      const stdout = encode(executing ? {} : { kind: 'dry-run', preview: { confirm, warnings: [] } }) + '\n'
+      const auditId = randomUUID(), record = { time: new Date().toISOString(), auditId, intentKey: 'c'.repeat(64), profile: 'synthetic-profile', operation: selection.operation, target: 'b'.repeat(64), effect: 'write' }
+      if (executing) {
+        writeFileSync(output, archive, { mode: 0o600 })
+        appendFileSync(environment.HYBRID_AXI_WRITE_LOG!, [{ ...record, kind: 'intent' }, { ...record, kind: 'outcome', result: 'SUCCESS', status: 200 }].map(r => JSON.stringify(r) + '\n').join(''))
+      }
+      const stdout = encode(executing ? { id: selection.selector, type: selection.type, output, bytes: archive.length, auditId } : { kind: 'dry-run', preview: { confirm, warnings: [] } }) + '\n'
       return { stdout, stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: stdout.length, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
     })
   })
@@ -110,18 +116,24 @@ describe('a transfer with Restrict commands off', () => {
   async function transfer(as = headers) {
     const preview = await app.inject({ method: 'POST', url: routes.prepare.path, headers: as, payload: { selection, targetDigest } })
     if (preview.statusCode >= 300) return { prepared: answer(preview), started }
-    await app.inject({ method: 'POST', url: routes.execute.path, headers: as, payload: { transferId: preview.json().transferId, selection, targetDigest, execute: true, confirm: preview.json().confirm } })
-    return { prepared: 'allowed', started }
+    const request = { transferId: preview.json().transferId as string, selection, targetDigest }, send = (path: string, payload: object) => app.inject({ method: 'POST', url: path, headers: as, payload })
+    const execute = await send(routes.execute.path, { ...request, execute: true, confirm: preview.json().confirm }), retrieved = await send(routes.retrieve.path, request), status = await send(routes.status.path, request)
+    return { prepared: 'allowed', started, executed: execute.json(), retrieved: retrieved.rawPayload, status: status.json() }
   }
   const delegated = (commands?: string[]) => {
     const del = createDelegation(db, actor, { label: 'Delegated', scope: { tools: [{ tool: 'hybrid-axi', ...commands && { commands } }] }, readOnly: false, reusable: true, expiresAt: Date.now() + 600_000 }, [adapter])
     return { authorization: `Bearer ${exchangeDelegation(db, del.token).accessToken}` }
   }
 
-  test('an enabled tool on an unlocked instance with Read/write reaches the tool, and so does a delegated token with the exact command', async () => {
-    expect(await transfer()).toEqual({ prepared: 'allowed', started: ['preview', 'execute'] })
-    started.length = 0
-    expect(await transfer(delegated([selection.operation]))).toEqual({ prepared: 'allowed', started: ['preview', 'execute'] })
+  test('an enabled tool on an unlocked instance with Read/write gives the archive, and so does a delegated token with the exact command', async () => {
+    const received = { archiveBytes: archive.length, archiveSha256: createHash('sha256').update(archive).digest('hex') }
+    for (const caller of [headers, delegated([selection.operation])]) {
+      started.length = 0
+      expect(await transfer(caller)).toEqual({
+        prepared: 'allowed', started: ['preview', 'execute'], retrieved: archive,
+        executed: expect.objectContaining({ outcome: 'ready', archive: received }), status: expect.objectContaining({ outcome: 'delivery-completed', archive: received }),
+      })
+    }
   })
 
   test.each([

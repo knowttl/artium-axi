@@ -97,22 +97,24 @@ const temporaryPasswordSpec = [
   { name: 'password', label: 'Temporary password', required: false },
 ]
 
+const twoTemporaryPasswords = () => new ArtiumError('INVALID_INPUT', 'Supply only one of temporaryPassword or password.', 'Provide a single temporary password secret.')
+
 /** The temporary password marker of a dry run, from the flags alone. */
 function temporaryPasswordMarker(parsed: ReturnType<typeof parseCommandArgs>): SecretMarker {
   const sources = secretSources(temporaryPasswordSpec, secretInputOptions(parsed))
+  if (sources.named.size > 1) throw twoTemporaryPasswords()
   return sources.named.size || sources.prompts ? '[provided]' : sources.json ? '[if in JSON]' : '[required]'
 }
 
 async function readTemporaryPassword(
   parsed: ReturnType<typeof parseCommandArgs>,
-  dryRun: boolean,
   guard: AdminOutputGuard,
 ): Promise<string | undefined> {
-  const result = await readSecrets(temporaryPasswordSpec, { ...secretInputOptions(parsed), dryRun })
+  const result = await readSecrets(temporaryPasswordSpec, secretInputOptions(parsed))
   guard.addSecrets(result.rawSecrets)
   const password = (result.values.temporaryPassword ?? result.values.password) as string | undefined
   if (result.values.temporaryPassword !== undefined && result.values.password !== undefined) {
-    throw new ArtiumError('INVALID_INPUT', 'Supply only one of temporaryPassword or password.', 'Provide a single temporary password secret.')
+    throw twoTemporaryPasswords()
   }
   return password
 }
@@ -217,10 +219,10 @@ export async function adminUsersCommand(
     const username = parsed.strings.get('--username')
     const displayName = parsed.strings.get('--display-name')
     if (!username || !displayName) {
-      throw new ArtiumError('INVALID_INPUT', '--username and --display-name are required.', 'Use artium-axi admin users create --username <username> --display-name <name> --secret-file temporaryPassword=<path>.')
+      throw new ArtiumError('INVALID_INPUT', '--username and --display-name are required.', 'Use artium-axi admin users create --username <username> --display-name <name> --secret-file temporaryPassword=<path> --dry-run.')
     }
     const browser = usesBrowserIntake(parsed)
-    const password = access.previewing ? undefined : await readTemporaryPassword(parsed, false, guard)
+    const password = access.previewing ? undefined : await readTemporaryPassword(parsed, guard)
     if (!access.previewing && !browser && !password) {
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
     }
@@ -330,7 +332,7 @@ export async function adminUsersCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users reset-password <user> [--secret-file temporaryPassword=<path>] [--browser-secret-intake] [--dry-run] [--json]\n'); return }
     const dryRun = parsed.booleans.has('--dry-run')
     const browser = usesBrowserIntake(parsed)
-    const password = await readTemporaryPassword(parsed, dryRun, guard)
+    const password = dryRun ? undefined : await readTemporaryPassword(parsed, guard)
     if (!dryRun && !browser && !password) {
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
     }
@@ -340,7 +342,7 @@ export async function adminUsersCommand(
       emitDryRun(guard, {
         action: 'reset-user-password',
         target: current.username,
-        changes: computeChanges({}, { mustChange: true }, { temporaryPassword: password ? '[provided]' : '[required]' }),
+        changes: computeChanges({}, { mustChange: true }, { temporaryPassword: temporaryPasswordMarker(parsed) }),
         next: `artium-axi admin users reset-password ${current.username} ${browser ? '--browser-secret-intake' : '--secret-file temporaryPassword=<path>'}`,
         json: parsed.json,
       })

@@ -46,11 +46,10 @@ const mapInlineInput = (args: readonly string[], show: (flag: string, value: str
 const againLine = (args: readonly string[]) => commandLine(mapInlineInput(args, flag => inlineInput.get(flag)!))
 
 const headerField = 'defaultHeaders', shownHeaders = (headers: object | null) => headers && `{${Object.keys(headers).map(name => `${JSON.stringify(name)}:<value>`).join(',')}}`
-/** The checked inline input of a dry run's next step, with the names of the default headers and not their values. The placeholder is not JSON, so a save refuses a line that still has it. */
+/** The checked inline input of a dry run's next step, with the names of the default headers and not their values. JSON is printed as parsed, because the text can give a key twice and only the last value is checked. The placeholder is not JSON, so a save refuses a line that still has it. */
 function shownInput(flag: string, value: string): string {
   if (flag === '--field') return value.startsWith(`${headerField}=`) ? `${headerField}=${shownHeaders(JSON.parse(value.slice(headerField.length + 1)) as object | null)}` : value
-  const config = JSON.parse(value) as Record<string, unknown>
-  return Object.hasOwn(config, headerField) ? `{${Object.entries(config).map(([k, v]) => `${JSON.stringify(k)}:${k === headerField ? shownHeaders(v as object | null) : JSON.stringify(v)}`).join(',')}}` : value
+  return `{${Object.entries(JSON.parse(value) as Record<string, unknown>).map(([k, v]) => `${JSON.stringify(k)}:${k === headerField ? shownHeaders(v as object | null) : JSON.stringify(v)}`).join(',')}}`
 }
 
 const browserIntake = (args: readonly string[]) => args.includes('--browser-secret-intake')
