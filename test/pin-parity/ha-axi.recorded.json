@@ -5996,6 +5996,26 @@
         "outcome": "refused",
         "code": "RAW_API_DENIED",
         "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
       }
     ],
     "refused families": [
@@ -20806,6 +20826,146 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: config_entries /flow/progress\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "config_entries /flow/progress",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46375",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: \"config_entries\\\\flow\\\\progress\"\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "config_entries\\flow\\progress",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46375",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: config_entries/flow /progress\nsuccess: true\nentryId: <uuid>\nresult:\n  ok: true\n  message: Synthetic answer\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "config_entries/flow /progress",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46375",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: \" config_entries/flow\"\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": " config_entries/flow",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46375",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "refused raw writes": [
@@ -30706,6 +30866,288 @@
         "requests": []
       }
     ],
+    "raw commands with a space or a backslash in a refused family": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: supervisor /api\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "supervisor /api",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: \"hassio\\\\update/addon\"\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "hassio\\update/addon",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: backup /info\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "backup /info",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: \"backup\\\\config/info\"\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "backup\\config/info",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: hacs /repositories/list\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "hacs /repositories/list",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: config/auth /list\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "config/auth /list",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: \"config\\\\auth_provider/x\"\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "config\\auth_provider/x",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: auth /sign_path\nsuccess: false\nentryId: <uuid>\nerror:\n  code: unknown_command\n  message: Unknown command.\nhelp[1]: Home Assistant does not recognise this command type; check the spelling and that its integration is loaded\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "auth /sign_path",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46376",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "writes switched off with a full list": [
       {
         "outcome": "ran",
@@ -33300,7 +33742,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.repeat_base64\nconfirm: 1798109193.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798109193.<hex> within 5 minutes to apply it\n",
+        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.repeat_base64\nconfirm: 1798112238.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798112238.<hex> within 5 minutes to apply it\n",
         "stderr": "",
         "requests": [],
         "handed": [
@@ -33394,7 +33836,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.repeat_base64url\nconfirm: 1798109200.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798109200.<hex> within 5 minutes to apply it\n",
+        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.repeat_base64url\nconfirm: 1798112242.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798112242.<hex> within 5 minutes to apply it\n",
         "stderr": "",
         "requests": [],
         "handed": [
@@ -33449,6 +33891,78 @@
             "method": "WS",
             "path": "call_service",
             "body": "{\"domain\":\"synthetic\",\"service\":\"repeat_base64url\",\"return_response\":true}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/synthetic/denied_repeat_base64",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.denied_repeat_base64\nconfirm: 1798112246.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798112246.<hex> within 5 minutes to apply it\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "call_service",
+            "body": "{\"domain\":\"synthetic\",\"service\":\"denied_repeat_base64\"}"
           }
         ]
       }
@@ -33765,6 +34279,788 @@
         "outcome": "refused",
         "code": "CREDENTIAL_INVALID",
         "requests": []
+      }
+    ],
+    "answers that repeat a value sent under a secret name": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "request: POST /api/synthetic/echo\nstatus: 200\nentryId: <uuid>\nbody:\n  note: echo kitchen-lamp-9 and light.kitchen\n  password: \"[REDACTED]\"\n  access_token_name: \"[REDACTED]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/synthetic/echo",
+            "body": "{\"password\":\"kitchen-lamp-9\",\"access_token_name\":\"light.kitchen\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: synthetic/echo\nsuccess: true\nentryId: <uuid>\nresult:\n  note: echo kitchen-lamp-9 and light.kitchen\n  password: \"[REDACTED]\"\n  access_token_name: \"[REDACTED]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "synthetic/echo",
+            "body": "{\"password\":\"kitchen-lamp-9\",\"access_token_name\":\"light.kitchen\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "request: POST /api/template\nstatus: 200\nbody: rendered kitchen-lamp-9 and light.kitchen\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/template",
+            "body": "{\"template\":\"{{ x }}\",\"variables\":{\"password\":\"kitchen-lamp-9\",\"access_token_name\":\"light.kitchen\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.echo\nconfirm: 1798112252.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798112252.<hex> within 5 minutes to apply it\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: executed_unverified\nentryId: <uuid>\ngrantId: actions.call\ntarget: synthetic.echo\ndetails:\n  response:\n    note: echo kitchen-lamp-9 and light.kitchen\n    password: \"[REDACTED]\"\n    access_token_name: \"[REDACTED]\"\n  readback: no entity target\nhelp[2]: Home Assistant acknowledged the write; check synthetic.echo to confirm its effect,Run `artium-axi ha-axi writes status <uuid>` to see the journal entry\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "call_service",
+            "body": "{\"domain\":\"synthetic\",\"service\":\"echo\",\"service_data\":{\"password\":\"kitchen-lamp-9\",\"access_token_name\":\"light.kitchen\"},\"return_response\":true}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false",
+              "HA_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "request: POST /api/synthetic/denied_echo\nstatus: 400\nentryId: <uuid>\nbody:\n  message: echo kitchen-lamp-9 and light.kitchen\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/synthetic/denied_echo",
+            "body": "{\"password\":\"kitchen-lamp-9\",\"access_token_name\":\"light.kitchen\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\ngrantId: states.set\ntarget: light.synthetic\nconfirm: 1798112254.<hex>\nexpiresAt: \"<time>\"\nchanges:\n  before:\n    state: off\n    attributes:\n  after:\n    state: on\n    attributes:\n      friendly_name: light.synthetic\n      token_name: \"[REDACTED]\"\nhelp[1]: Run the same command with --execute --confirm 1798112254.<hex> within 5 minutes to apply it\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/states/light.synthetic",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: executed_verified\nentryId: <uuid>\ngrantId: states.set\ntarget: light.synthetic\ndetails:\n  state: on\nhelp[1]: Run `artium-axi ha-axi writes status <uuid>` to see the journal entry\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/states/light.synthetic",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/states/light.synthetic",
+            "body": "{\"state\":\"on\",\"attributes\":{\"friendly_name\":\"light.synthetic\",\"token_name\":\"light.synthetic\"}}"
+          },
+          {
+            "method": "GET",
+            "path": "/api/states/light.synthetic",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false",
+              "HA_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "request: POST /api/synthetic/echo\nstatus: 200\nentryId: <uuid>\nbody:\n  note: echo lamp-9\n  password: \"[REDACTED]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/synthetic/echo",
+            "body": "{\"password\":\"lamp-9\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "request: POST /api/synthetic/denied_echo\nstatus: 400\nentryId: <uuid>\nbody:\n  message: echo lamp-9\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/synthetic/denied_echo",
+            "body": "{\"password\":\"lamp-9\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.denied_echo\nconfirm: 1798112256.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798112256.<hex> within 5 minutes to apply it\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 6,
+        "stdout": "error:\n  code: UPSTREAM_ERROR\n  message: \"WebSocket command call_service failed (service_validation_error): echo kitchen-lamp-9 and light.kitchen\"\nhelp[1]: Run `artium-axi ha-axi writes status <uuid>` to see the journal entry\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "call_service",
+            "body": "{\"domain\":\"synthetic\",\"service\":\"denied_echo\",\"service_data\":{\"password\":\"kitchen-lamp-9\",\"access_token_name\":\"light.kitchen\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false",
+              "HA_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\ngrantId: actions.call\ntarget: synthetic.denied_echo\nconfirm: 1798112258.<hex>\nexpiresAt: \"<time>\"\nhelp[1]: Run the same command with --execute --confirm 1798112258.<hex> within 5 minutes to apply it\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 6,
+        "stdout": "error:\n  code: UPSTREAM_ERROR\n  message: \"WebSocket command call_service failed (service_validation_error): echo lamp-9\"\nhelp[1]: Run `artium-axi ha-axi writes status <uuid>` to see the journal entry\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "WS",
+            "path": "call_service",
+            "body": "{\"domain\":\"synthetic\",\"service\":\"denied_echo\",\"service_data\":{\"password\":\"lamp-9\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HA_AXI_HOSTED": "1",
+              "HA_AXI_READ_ONLY": "false",
+              "HA_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "ha-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://localhost:46377",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "actions.call",
+                        "automations.delete",
+                        "automations.write",
+                        "dashboards.delete",
+                        "dashboards.write",
+                        "events.fire",
+                        "helpers.create",
+                        "helpers.delete",
+                        "helpers.update",
+                        "registries.delete",
+                        "registries.write",
+                        "scenes.delete",
+                        "scenes.write",
+                        "scripts.delete",
+                        "scripts.write",
+                        "states.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ]
   }

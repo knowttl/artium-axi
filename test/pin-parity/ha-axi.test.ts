@@ -68,11 +68,19 @@ function synthetic() {
     if (path.startsWith('/api/history/')) return { json: [[{ entity_id: 'light.synthetic', state: 'off', last_changed: when }]] }
     if (path === '/api/error_log') return { text: `2026-12-01 ERROR Synthetic log line ${secretText}` }
     if (path === '/api/config/config_entries/entry') return { json: [entryRow] }
-    const repeat = /repeat_(base64(?:url)?)$/.exec(path === 'call_service' ? String(body.service) : path)
+    const called = path === 'call_service' ? String(body.service) : path, repeat = /repeat_(base64(?:url)?)$/.exec(called)
     if (repeat) {
       const echo = { message: `before ${Buffer.from(repeated).toString(repeat[1] as BufferEncoding)} after`, kept: 'shown' }
+      if (called.includes('denied')) return method === 'WS' ? { error: { code: 'unauthorized', message: echo.message } } : { status: 403, json: echo }
       return method === 'WS' ? { result: path === 'call_service' ? { context: { id: 'synthetic-context' }, response: echo } : echo } : { json: echo }
     }
+    const echoed = !called.includes('echo') ? undefined : path === 'call_service' ? body.service_data : body
+    if (echoed) {
+      const echo = { note: `echo ${Object.values(echoed).join(' and ')}`, ...echoed }
+      if (called.includes('denied')) return method === 'WS' ? { error: { code: 'service_validation_error', message: echo.note } } : { status: 400, json: { message: echo.note } }
+      return method === 'WS' ? { result: path === 'call_service' ? { context: { id: 'synthetic-context' }, response: echo } : echo } : { json: echo }
+    }
+    if (path === '/api/template' && body.variables) return { text: `rendered ${Object.values(body.variables).join(' and ')}` }
     if (path.startsWith('/api/calendars/')) return { json: texts[path.slice(15)] }
     if (path.startsWith('/api/synthetic/')) return { json: { ok: true, message: 'Synthetic answer' } }
     const many = /^\/api\/states\/(light\.many_\d+)$/.exec(path)
@@ -147,12 +155,19 @@ const rawReads = [rest('GET', 'config'), rest('GET', '/api/states/light.syntheti
   ...inventory.webSocketReads.map(type => ws(type)), ws('config_entries/get', { type_filter: ['hub'] })]
 const rawWrites = [rest('POST', 'services/light/turn_on', { entity_id: 'light.synthetic' }), rest('POST', 'events/synthetic_event'), rest('DELETE', 'config/automation/config/existing_auto'), rest('PUT', 'synthetic/put', { a: 1 }), rest('PATCH', 'synthetic/patch', '{"a":1,"a":2}'),
   rest('POST', 'services/homeassistant/restart'), rest('POST', 'events/homeassistant_stop'), rest('POST', 'template/x'), ws('call_service', { domain: 'homeassistant', service: 'restart' }), ws('call_service', { domain: 'light', service: 'turn_on', target: { entity_id: 'light.synthetic' } }),
-  ws('synthetic/write', { a: 1 }), ws('Get_States'), ws('config_entries/get_single', { entry_id: 'entry1' }), ws('config_entries/subentries/list', { entry_id: 'entry1' }), ws('config_entries/disable', { entry_id: 'entry1', disabled_by: 'user' }), ws('config/area_registry/create', { name: 'Fresh' }), rest('POST', 'synthetic/id'), ws('synthetic/id', { id: 7 })]
+  ws('synthetic/write', { a: 1 }), ws('Get_States'), ws('config_entries/get_single', { entry_id: 'entry1' }), ws('config_entries/subentries/list', { entry_id: 'entry1' }), ws('config_entries/disable', { entry_id: 'entry1', disabled_by: 'user' }), ws('config/area_registry/create', { name: 'Fresh' }), rest('POST', 'synthetic/id'), ws('synthetic/id', { id: 7 }), ...['config_entries /flow/progress', 'config_entries\\flow\\progress', 'config_entries/flow /progress', ' config_entries/flow'].map(type => ws(type))]
+/** Raw commands with whitespace or a backslash inside the name of a refused family. */
+const spacedFamilies = ['supervisor /api', 'hassio\\update/addon', 'backup /info', 'backup\\config/info', 'hacs /repositories/list', 'config/auth /list', 'config\\auth_provider/x', 'auth /sign_path']
 /** Routes and commands alpha.7 refuses for every method, in the spellings that reach the same handler. */
 const refusedFamilies = [...['hassio/core/logs', '/api/hassio/host/logs', '/api//hassio/host/logs', '/api/%68assio/host/logs', '/API/hassio/host/logs', '/api/hassio_ingress/x/y', 'hassio/backups/0123abcd/info', 'hassio/addons/probe/changelog', 'backup/info', 'hacs', 'config/config_entries/flow_handlers',
   'config/config_entries/flow/x', 'config/config_entries/options/flow/x', '/api/x/../hassio/info', 'https://home.invalid/api/config', '//evil.invalid/api/config', '/other'].flatMap(path => [rest('GET', path), rest('POST', path)]), rest('POST', 'config/config_entries/flow', { handler: 'x' }), rest('DELETE', 'config/config_entries/subentries/flow/x'),
   rest('POST', 'services/hassio/host_reboot'), rest('POST', 'services/Hassio/addon_stop'), rest('POST', 'hassio/backups/new/upload'), ...['supervisor/api', 'supervisor/event', 'hassio/update/addon', 'backup/info', 'Backup/Info', 'backup/generate', 'backup/config/info', 'backup/config/update', 'hacs/repositories/list', 'config_entries/flow',
     'config_entries/flow/progress', 'config/auth/list', 'config/auth/create', 'config/auth_provider/homeassistant/create', 'auth/sign_path', 'auth/long_lived_access_token'].map(type => ws(type, {})), ws('call_service', { domain: 'hassio', service: 'host_reboot' }), ws('call_service', '{"domain":"light","domain":"HASSIO","service":"x"}'), ws('CALL_SERVICE', { domain: 'hassio', service: 'x' })]
+/** Payloads whose field names look secret, for answers that repeat the values under harmless names. */
+const named = { password: 'kitchen-lamp-9', access_token_name: 'light.kitchen' }, shortNamed = { password: 'lamp-9' }
+const echoes = [rest('POST', 'synthetic/echo', named), ws('synthetic/echo', named), rest('POST', 'template', { template: '{{ x }}', variables: named }), ...both(withFile(['actions', 'call', 'synthetic.echo', '--return-response'], { data: named })), rest('POST', 'synthetic/denied_echo', named),
+  ...both(withFile(['states', 'set', 'light.synthetic', 'on'], { friendly_name: 'light.synthetic', token_name: 'light.synthetic' })), rest('POST', 'synthetic/echo', shortNamed), rest('POST', 'synthetic/denied_echo', shortNamed),
+  ...[named, shortNamed].flatMap(body => both(withFile(['actions', 'call', 'synthetic.denied_echo'], { data: body })))]
 const statuses = [400, 401, 403, 404, 409, 500, 503], kinds = Object.keys(refusals)
 const bodies = statuses.flatMap(status => (status === 403 || status === 500 ? kinds : ['object']).map(kind => `refuse_${status}_${kind}`))
 const refusedWrites = [...bodies.flatMap(name => both(run('states', 'set', `light.${name}`, 'on'))), ...['unauthorized', 'not_found', 'home_assistant_error', 'service_validation_error', 'unknown_error', 'drop'].flatMap(code => both(run('actions', 'call', `synthetic.refuse_${code}`))), ...both(run('events', 'fire', 'synthetic_disconnect'))]
@@ -184,7 +199,7 @@ const cases: ParityCase[] = [
   { name: 'refused families', access: { ...raw('read-writes'), settings: all }, steps: refusedFamilies },
   { name: 'refused raw writes', access: raw('read-writes'), steps: refusedRaw },
   { name: 'texts with secrets', access: raw('read'), steps: Object.keys(texts).map(name => rest('GET', `calendars/${name}`)) },
-  { name: 'answers that repeat the token encoded', access: { ...raw('read-writes'), settings: all, credential: { token: repeated } }, steps: ['base64', 'base64url'].flatMap(form => [rest('GET', `calendars/repeat_${form}`), rest('POST', `synthetic/repeat_${form}`), ws(`synthetic/repeat_${form}`), ...both(run('actions', 'call', `synthetic.repeat_${form}`, '--return-response'))]) },
+  { name: 'answers that repeat the token encoded', access: { ...raw('read-writes'), settings: all, credential: { token: repeated } }, steps: ['base64', 'base64url'].flatMap(form => [rest('GET', `calendars/repeat_${form}`), rest('POST', `synthetic/repeat_${form}`), ws(`synthetic/repeat_${form}`), ...both(run('actions', 'call', `synthetic.repeat_${form}`, '--return-response'))]).concat(rest('POST', 'synthetic/denied_repeat_base64'), both(run('actions', 'call', 'synthetic.denied_repeat_base64'))) },
   { name: 'blocked flags and commands', access: { ...raw('read-writes'), settings: all }, steps: [['status', '--config', '/tmp/x.json'], ['status', '--profile', 'other'], ['profile', 'set', 'x'], ['profile', 'remove', 'artium'], ['writes', 'pending'], ['writes', 'status', 'x'], ['config', 'path'], ['integrations', 'list', '--domain', 'x'], ['integrations', 'get', 'entry1'],
     ['integrations', 'handlers'], ['integrations', 'flows', 'list'], ['integrations', 'subentries', 'list', 'entry1'], ['integrations', 'reload', 'entry1'], ['integrations', 'disable', 'entry1'], ['integrations', 'enable', 'entry1'], ['integrations', 'remove', 'entry1'], ['integrations', 'subentries', 'delete', 'entry1', 's1'],
     ['integrations', 'flows', 'start', 'synthetic'], ['integrations', 'options', 'start', 'entry1'], ['integrations', 'subentries', 'start', 'entry1', 'x'], ['integrations', 'flows', 'resume', 'f1'], ['integrations', 'flows', 'step', 'f1'], ['integrations', 'flows', 'step', 'f1', '--secret-env', 'x=HA_AXI_TOKEN'], ['integrations', 'flows', 'abort', 'f1'],
@@ -196,6 +211,8 @@ const cases: ParityCase[] = [
   ...Object.entries({ 'half a write setting': { allowWrites: true }, 'a list alone': { operations: ['states.set'] }, 'an unknown grant': { allowWrites: true, operations: ['unknown.grant'] }, 'a new grant': { allowWrites: true, operations: ['integrations.manage'] }, 'a repeated grant': { allowWrites: true, operations: ['states.set', 'states.set'] } })
     .map(([name, writes]): ParityCase => ({ name: `tool settings with ${name}`, access: { ...raw('read-writes'), settings: { writes } }, steps: [run('status'), ...both(writeSteps['states set']!), rest('POST', 'events/synthetic_event')] })),
   { name: 'help of every command', access: { ...raw('read-writes'), settings: all }, steps: [run('help'), run('--help'), run('-h'), run('--version'), ...inventory.commands.map(c => run(...c.command.split(' '), '--help'))] },
+  { name: 'raw commands with a space or a backslash in a refused family', access: raw('read-writes'), steps: spacedFamilies.map(type => ws(type)) },
+  { name: 'answers that repeat a value sent under a secret name', access: { ...raw('read-writes'), settings: all }, steps: echoes },
 ]
 
 /** Reads the tool sends at once, so their order is chance: states around an action, and the four reads of the summary. */
@@ -231,7 +248,7 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     // The tool moved this command behind the helpers in its own list. Artium still offers the same 64 commands.
     printed(0, integrationsList, ''), printed(0, '  api,passthrough,', `${integrationsList}  api,passthrough,`),
     // The version itself.
-    printed(3, '0.1.0-alpha.7', '0.1.0-alpha.8'),
+    printed(3, '0.1.0-alpha.7', inventory.version),
   ),
   'texts with secrets': inTurn(
     // The access token inside other base64 text is hidden, the text around it stays.
@@ -244,21 +261,42 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     recorded => recorded.map((o, i): Observation => i !== text('encoded') ? o : { ...recorded[text('plain')] as Ran, requests: o.requests, stdout: 'request: GET /api/calendars/encoded\nstatus: 200\nbody: "[REDACTED]"\n' }),
   ),
   // The same for an answer that repeats the token in base64 or base64url: alpha.7 printed it, so Artium ended a read with SECRET_IN_OUTPUT and a sent write with UNKNOWN_OUTCOME.
-  // Now the answer arrives with the token hidden. The last four bits and the padding stay.
+  // Now the answer, or the refusal of a denied write, arrives with the token hidden. The last four bits and the padding stay.
   'answers that repeat the token encoded': recorded => recorded.map((o, i): Observation => {
     if (o.outcome === 'ran') return o
-    const form = i < 5 ? 'base64' : 'base64url', { handed: [preview], stderr } = recorded[3] as Ran
-    const answer = (indent: string) => `${indent}message: "before [REDACTED]4${i < 5 ? '=' : ''} after"\n${indent}kept: shown\n`
-    const [environment, stdout] = [
+    const form = i < 5 || i > 9 ? 'base64' : 'base64url', { handed: [preview], stderr } = recorded[3] as Ran
+    const answer = (indent: string) => `${indent}message: "before [REDACTED]4${form === 'base64' ? '=' : ''} after"\n${indent}kept: shown\n`
+    const [environment, stdout, exitCode = 0] = [
       [{ HA_AXI_READ_ONLY: 'true' }, `request: GET /api/calendars/repeat_${form}\nstatus: 200\nbody:\n${answer('  ')}`],
       [{ HA_AXI_READ_ONLY: 'false' }, `request: POST /api/synthetic/repeat_${form}\nstatus: 200\nentryId: <uuid>\nbody:\n${answer('  ')}`],
       [{ HA_AXI_READ_ONLY: 'false' }, `command: synthetic/repeat_${form}\nsuccess: true\nentryId: <uuid>\nresult:\n${answer('  ')}`],
       [],
       [{ HA_AXI_READ_ONLY: 'false', HA_AXI_WRITE_LOG: '<dir>/writes.log' }, `outcome: executed_unverified\nentryId: <uuid>\ngrantId: actions.call\ntarget: synthetic.repeat_${form}\ndetails:\n  response:\n${answer('    ')}  readback: no entity target\n`
         + `help[2]: Home Assistant acknowledged the write; check synthetic.repeat_${form} to confirm its effect,Run \`artium-axi ha-axi writes status <uuid>\` to see the journal entry\n`],
-    ][i % 5] as [Record<string, string>, string]
-    return { outcome: 'ran', exitCode: 0, stdout, stderr, requests: o.requests, handed: [{ ...preview!, environment: { ...preview!.environment, ...environment } }] }
+      ...i < 10 ? [] : [
+        [{ HA_AXI_READ_ONLY: 'false' }, `request: POST /api/synthetic/denied_repeat_base64\nstatus: 403\nentryId: <uuid>\nbody:\n${answer('  ')}`],
+        [],
+        [{ HA_AXI_READ_ONLY: 'false', HA_AXI_WRITE_LOG: '<dir>/writes.log' }, 'error:\n  code: FORBIDDEN\n  message: "WebSocket command call_service failed (unauthorized): before [REDACTED]4= after"\n'
+          + 'help[2]: Use a token from a Home Assistant administrator account,Run `artium-axi ha-axi writes status <uuid>` to see the journal entry\n', 3],
+      ],
+    ][i < 10 ? i % 5 : i - 5] as [Record<string, string>, string, number?]
+    return { outcome: 'ran', exitCode, stdout, stderr, requests: o.requests, handed: [{ ...preview!, environment: { ...preview!.environment, ...environment } }] }
   }),
+  // alpha.7 sent these spellings and Home Assistant has no such command. The tool now refuses them itself. The same spellings of a config flow command are still sent, see the raw writes.
+  'raw commands with a space or a backslash in a refused family': recorded => recorded.map((o, i): Observation => {
+    const type = spacedFamilies[i]!, family = /^(?:hassio|hacs|backup(?!.config))/.exec(type)?.[0]
+    const message = family ? `Command ${JSON.stringify(type)} is in the checked ${family} family but has capitals, whitespace or a backslash, so it is refused`
+      : `Command ${type} can create or return a credential (user and auth management, the backup encryption password, or any Supervisor endpoint) and is refused for reads and writes`
+    if (o.outcome !== 'ran' || o.requests[0]?.path !== type) throw new Error(`${type} was not sent before`)
+    return { ...o, exitCode: 2, stdout: `error:\n  code: INVALID_ARGUMENT\n  message: ${JSON.stringify(message)}\n`, requests: [] }
+  }),
+  // A value sent under a field name with "passw", "secret" or "token" is hidden wherever the output repeats it. Below 8 characters only error messages hide it.
+  'answers that repeat a value sent under a secret name': inTurn(
+    ...[0, 1, 4, 5].map(step => printed(step, 'echo kitchen-lamp-9 and light.kitchen', '"echo [REDACTED] and [REDACTED]"')),
+    printed(2, 'rendered kitchen-lamp-9 and light.kitchen', '"rendered [REDACTED] and [REDACTED]"'),
+    printed(6, 'target: light.synthetic', 'target: "[REDACTED]"'), printed(6, 'friendly_name: light.synthetic', 'friendly_name: "[REDACTED]"'), printed(7, 'target: light.synthetic', 'target: "[REDACTED]"'),
+    printed(11, 'echo kitchen-lamp-9 and light.kitchen', 'echo [REDACTED] and [REDACTED]'), printed(13, 'echo lamp-9', 'echo [REDACTED]'),
+  ),
 }
 
 type Instance = { harness: Awaited<ReturnType<typeof parityHarness>>, fresh: () => ReturnType<typeof synthetic> }
