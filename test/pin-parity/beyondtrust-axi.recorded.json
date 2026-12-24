@@ -1163,7 +1163,310 @@
         ]
       }
     ],
-    "write with twenty-one targets": [
+    "computer authorise with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.authorise\npreview:\n  count: 20\n  hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: computer.authorise 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.authorise"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.authorise\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/Authorise",
+            "body": "{\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"],\"allComputers\":false}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.authorise"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer authorise with twenty-one targets": [
       {
         "outcome": "ran",
         "exitCode": 2,
@@ -1177,6 +1480,3994 @@
               "BEYONDTRUST_AXI_HOSTED": "1",
               "BEYONDTRUST_AXI_READ_ONLY": "false",
               "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.authorise"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.authorise"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer reject with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.reject\npreview:\n  count: 20\n  hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: computer.reject 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.reject"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.reject\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/Reject",
+            "body": "{\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"],\"allComputers\":false}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.reject"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer reject with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.reject"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.reject"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer archive with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.archive\npreview:\n  count: 20\n  hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: computer.archive 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.archive\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/archive",
+            "body": "{\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer archive with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer unarchive with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.unarchive\npreview:\n  count: 20\n  hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: computer.unarchive 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.unarchive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.unarchive\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/Unarchive",
+            "body": "{\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.unarchive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer unarchive with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.unarchive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.unarchive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer delete with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.delete\npreview:\n  count: 20\n  hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  request:\n    method: DELETE\n    path: /v3/Computers\n    body:\n      computerIds[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n      allComputers: false\nconfirmation: computer.delete 20 state <hex>\ndeleteConfirmation: \"DELETE computer.delete 20 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020 hosts [\\\"11111111-1111-4111-8111-000000000001\\\",\\\"11111111-1111-4111-8111-000000000002\\\",\\\"11111111-1111-4111-8111-000000000003\\\",\\\"11111111-1111-4111-8111-000000000004\\\",\\\"11111111-1111-4111-8111-000000000005\\\",\\\"11111111-1111-4111-8111-000000000006\\\",\\\"11111111-1111-4111-8111-000000000007\\\",\\\"11111111-1111-4111-8111-000000000008\\\",\\\"11111111-1111-4111-8111-000000000009\\\",\\\"11111111-1111-4111-8111-000000000010\\\",\\\"11111111-1111-4111-8111-000000000011\\\",\\\"11111111-1111-4111-8111-000000000012\\\",\\\"11111111-1111-4111-8111-000000000013\\\",\\\"11111111-1111-4111-8111-000000000014\\\",\\\"11111111-1111-4111-8111-000000000015\\\",\\\"11111111-1111-4111-8111-000000000016\\\",\\\"11111111-1111-4111-8111-000000000017\\\",\\\"11111111-1111-4111-8111-000000000018\\\",\\\"11111111-1111-4111-8111-000000000019\\\",\\\"11111111-1111-4111-8111-000000000020\\\"]\"\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' --confirm-delete '<exact delete confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.delete"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.delete\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/management-api/v3/Computers",
+            "body": "{\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"],\"allComputers\":false}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.delete"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer delete with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.delete"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.delete"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer deactivate with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.deactivate\npreview:\n  count: 20\n  hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  warning: Archives and deletes the selected computers\n  request:\n    method: POST\n    path: /v3/Computers/Deactivate\n    body:\n      computerIds[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n      allComputers: false\nconfirmation: computer.deactivate 20 state <hex>\ndeleteConfirmation: \"DELETE computer.deactivate 20 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020 hosts [\\\"11111111-1111-4111-8111-000000000001\\\",\\\"11111111-1111-4111-8111-000000000002\\\",\\\"11111111-1111-4111-8111-000000000003\\\",\\\"11111111-1111-4111-8111-000000000004\\\",\\\"11111111-1111-4111-8111-000000000005\\\",\\\"11111111-1111-4111-8111-000000000006\\\",\\\"11111111-1111-4111-8111-000000000007\\\",\\\"11111111-1111-4111-8111-000000000008\\\",\\\"11111111-1111-4111-8111-000000000009\\\",\\\"11111111-1111-4111-8111-000000000010\\\",\\\"11111111-1111-4111-8111-000000000011\\\",\\\"11111111-1111-4111-8111-000000000012\\\",\\\"11111111-1111-4111-8111-000000000013\\\",\\\"11111111-1111-4111-8111-000000000014\\\",\\\"11111111-1111-4111-8111-000000000015\\\",\\\"11111111-1111-4111-8111-000000000016\\\",\\\"11111111-1111-4111-8111-000000000017\\\",\\\"11111111-1111-4111-8111-000000000018\\\",\\\"11111111-1111-4111-8111-000000000019\\\",\\\"11111111-1111-4111-8111-000000000020\\\"]\"\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' --confirm-delete '<exact delete confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.deactivate"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.deactivate\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/Deactivate",
+            "body": "{\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"],\"allComputers\":false}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.deactivate"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "computer deactivate with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.deactivate"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.deactivate"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group assign-policy with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: group.assign-policy\npreview:\n  groups[20]{id,name,policyId}:\n    11111111-1111-4111-8111-000000000001,example,null\n    11111111-1111-4111-8111-000000000002,example,null\n    11111111-1111-4111-8111-000000000003,example,null\n    11111111-1111-4111-8111-000000000004,example,null\n    11111111-1111-4111-8111-000000000005,example,null\n    11111111-1111-4111-8111-000000000006,example,null\n    11111111-1111-4111-8111-000000000007,example,null\n    11111111-1111-4111-8111-000000000008,example,null\n    11111111-1111-4111-8111-000000000009,example,null\n    11111111-1111-4111-8111-000000000010,example,null\n    11111111-1111-4111-8111-000000000011,example,null\n    11111111-1111-4111-8111-000000000012,example,null\n    11111111-1111-4111-8111-000000000013,example,null\n    11111111-1111-4111-8111-000000000014,example,null\n    11111111-1111-4111-8111-000000000015,example,null\n    11111111-1111-4111-8111-000000000016,example,null\n    11111111-1111-4111-8111-000000000017,example,null\n    11111111-1111-4111-8111-000000000018,example,null\n    11111111-1111-4111-8111-000000000019,example,null\n    11111111-1111-4111-8111-000000000020,example,null\n  request:\n    policyRevisionId: 11111111-1111-4111-8111-111111111111\n    groupIds[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: group.assign-policy 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020 state <hex>\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.assign-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: group.assign-policy\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Groups/AssignPolicyToMultipleGroups",
+            "body": "{\"policyRevisionId\":\"11111111-1111-4111-8111-111111111111\",\"groupIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.assign-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group assign-policy with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct group UUIDs\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.assign-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct group UUIDs\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.assign-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group clear-policy with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: group.clear-policy\npreview:\n  groups[20]{id,name,policyId}:\n    11111111-1111-4111-8111-000000000001,example,null\n    11111111-1111-4111-8111-000000000002,example,null\n    11111111-1111-4111-8111-000000000003,example,null\n    11111111-1111-4111-8111-000000000004,example,null\n    11111111-1111-4111-8111-000000000005,example,null\n    11111111-1111-4111-8111-000000000006,example,null\n    11111111-1111-4111-8111-000000000007,example,null\n    11111111-1111-4111-8111-000000000008,example,null\n    11111111-1111-4111-8111-000000000009,example,null\n    11111111-1111-4111-8111-000000000010,example,null\n    11111111-1111-4111-8111-000000000011,example,null\n    11111111-1111-4111-8111-000000000012,example,null\n    11111111-1111-4111-8111-000000000013,example,null\n    11111111-1111-4111-8111-000000000014,example,null\n    11111111-1111-4111-8111-000000000015,example,null\n    11111111-1111-4111-8111-000000000016,example,null\n    11111111-1111-4111-8111-000000000017,example,null\n    11111111-1111-4111-8111-000000000018,example,null\n    11111111-1111-4111-8111-000000000019,example,null\n    11111111-1111-4111-8111-000000000020,example,null\n  request:\n    groupIds[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  warning: Endpoints in these groups lose their assigned policy.\nconfirmation: group.clear-policy 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020 state <hex>\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.clear-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: group.clear-policy\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Groups/bulkclearpolicy",
+            "body": "{\"groupIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.clear-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group clear-policy with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct group UUIDs\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.clear-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct group UUIDs\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.clear-policy"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group add-computers with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: group.add-computers\npreview:\n  groups[1]{id,name}:\n    11111111-1111-4111-8111-111111111111,example\n  request:\n    allComputers: false\n    computerIds[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  computers:\n    count: 20\n    hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n    ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: group.add-computers 11111111-1111-4111-8111-111111111111 11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020 state <hex>\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-111111111111",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.add-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: group.add-computers\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-111111111111",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-111111111111/AssignComputers",
+            "body": "{\"allComputers\":false,\"computerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.add-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group add-computers with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.add-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.add-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group remove-computers with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: group.remove-computers\npreview:\n  groups: []\n  request:\n    allComputers: false\n    selectionComputerIds[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n  computers:\n    count: 20\n    hosts[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\n    ids[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: group.remove-computers  11111111-1111-4111-8111-000000000001 11111111-1111-4111-8111-000000000002 11111111-1111-4111-8111-000000000003 11111111-1111-4111-8111-000000000004 11111111-1111-4111-8111-000000000005 11111111-1111-4111-8111-000000000006 11111111-1111-4111-8111-000000000007 11111111-1111-4111-8111-000000000008 11111111-1111-4111-8111-000000000009 11111111-1111-4111-8111-000000000010 11111111-1111-4111-8111-000000000011 11111111-1111-4111-8111-000000000012 11111111-1111-4111-8111-000000000013 11111111-1111-4111-8111-000000000014 11111111-1111-4111-8111-000000000015 11111111-1111-4111-8111-000000000016 11111111-1111-4111-8111-000000000017 11111111-1111-4111-8111-000000000018 11111111-1111-4111-8111-000000000019 11111111-1111-4111-8111-000000000020 state <hex>\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.remove-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: group.remove-computers\nauditId: <uuid>\nresult: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000010",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000011",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000012",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000013",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000014",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000015",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000016",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000017",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000018",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000019",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000020",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Groups/UnassignComputers",
+            "body": "{\"allComputers\":false,\"selectionComputerIds\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.remove-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "group remove-computers with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.remove-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Provide 1 to 20 distinct computer UUIDs or a supported filter selection\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "group.remove-computers"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "policy app remove with twenty targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: policy.app.remove\npreview:\n  current:\n    id: 11111111-1111-4111-8111-111111111111\n    name: example\n  applicationGroups[1]:\n    - id: 11111111-1111-4111-8111-111111111111\n      applications[21]{id,description}:\n        11111111-1111-4111-8111-000000000001,null\n        11111111-1111-4111-8111-000000000002,null\n        11111111-1111-4111-8111-000000000003,null\n        11111111-1111-4111-8111-000000000004,null\n        11111111-1111-4111-8111-000000000005,null\n        11111111-1111-4111-8111-000000000006,null\n        11111111-1111-4111-8111-000000000007,null\n        11111111-1111-4111-8111-000000000008,null\n        11111111-1111-4111-8111-000000000009,null\n        11111111-1111-4111-8111-000000000010,null\n        11111111-1111-4111-8111-000000000011,null\n        11111111-1111-4111-8111-000000000012,null\n        11111111-1111-4111-8111-000000000013,null\n        11111111-1111-4111-8111-000000000014,null\n        11111111-1111-4111-8111-000000000015,null\n        11111111-1111-4111-8111-000000000016,null\n        11111111-1111-4111-8111-000000000017,null\n        11111111-1111-4111-8111-000000000018,null\n        11111111-1111-4111-8111-000000000019,null\n        11111111-1111-4111-8111-000000000020,null\n        11111111-1111-4111-8111-000000000021,null\n  request:\n    method: POST\n    path: /PolicyEditor/v3/Policy/11111111-1111-4111-8111-111111111111/Windows/ApplicationGroups/Applications\n    body:\n      applicationData:\n        applicationGroups:\n          edit[1]:\n            - id: 11111111-1111-4111-8111-111111111111\n              applications:\n                delete[20]: 11111111-1111-4111-8111-000000000001,11111111-1111-4111-8111-000000000002,11111111-1111-4111-8111-000000000003,11111111-1111-4111-8111-000000000004,11111111-1111-4111-8111-000000000005,11111111-1111-4111-8111-000000000006,11111111-1111-4111-8111-000000000007,11111111-1111-4111-8111-000000000008,11111111-1111-4111-8111-000000000009,11111111-1111-4111-8111-000000000010,11111111-1111-4111-8111-000000000011,11111111-1111-4111-8111-000000000012,11111111-1111-4111-8111-000000000013,11111111-1111-4111-8111-000000000014,11111111-1111-4111-8111-000000000015,11111111-1111-4111-8111-000000000016,11111111-1111-4111-8111-000000000017,11111111-1111-4111-8111-000000000018,11111111-1111-4111-8111-000000000019,11111111-1111-4111-8111-000000000020\nconfirmation: policy.app.remove 20 state <hex>\ndeleteConfirmation: \"DELETE policy.app.remove 20 11111111-1111-4111-8111-111111111111 windows group 11111111-1111-4111-8111-111111111111 applications [{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000001\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000001\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000002\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000002\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000003\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000003\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000004\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000004\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000005\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000005\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000006\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000006\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000007\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000007\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000008\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000008\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000009\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000009\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000010\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000010\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000011\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000011\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000012\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000012\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000013\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000013\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000014\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000014\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000015\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000015\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000016\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000016\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000017\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000017\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000018\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000018\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000019\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000019\\\"},{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000020\\\",\\\"name\\\":\\\"11111111-1111-4111-8111-000000000020\\\"}]\"\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' --confirm-delete '<exact delete confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Policies/11111111-1111-4111-8111-111111111111",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/PolicyEditor/v3/Policy/11111111-1111-4111-8111-111111111111/Windows/ApplicationGroups?Filter.ApplicationGroupId=11111111-1111-4111-8111-111111111111",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "policy.app.remove"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: policy.app.remove\nauditId: <uuid>\nresult:\n  revisionId: 11111111-1111-4111-8111-111111111111\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Policies/11111111-1111-4111-8111-111111111111",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/PolicyEditor/v3/Policy/11111111-1111-4111-8111-111111111111/Windows/ApplicationGroups?Filter.ApplicationGroupId=11111111-1111-4111-8111-111111111111",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/PolicyEditor/v3/Policy/11111111-1111-4111-8111-111111111111/Windows/ApplicationGroups/Applications",
+            "body": "{\"applicationData\":{\"applicationGroups\":{\"edit\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"applications\":{\"delete\":[\"11111111-1111-4111-8111-000000000001\",\"11111111-1111-4111-8111-000000000002\",\"11111111-1111-4111-8111-000000000003\",\"11111111-1111-4111-8111-000000000004\",\"11111111-1111-4111-8111-000000000005\",\"11111111-1111-4111-8111-000000000006\",\"11111111-1111-4111-8111-000000000007\",\"11111111-1111-4111-8111-000000000008\",\"11111111-1111-4111-8111-000000000009\",\"11111111-1111-4111-8111-000000000010\",\"11111111-1111-4111-8111-000000000011\",\"11111111-1111-4111-8111-000000000012\",\"11111111-1111-4111-8111-000000000013\",\"11111111-1111-4111-8111-000000000014\",\"11111111-1111-4111-8111-000000000015\",\"11111111-1111-4111-8111-000000000016\",\"11111111-1111-4111-8111-000000000017\",\"11111111-1111-4111-8111-000000000018\",\"11111111-1111-4111-8111-000000000019\",\"11111111-1111-4111-8111-000000000020\"]}}]}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "policy.app.remove"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "policy app remove with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"Provide a target UUID and, for app removal, 1 to 20 distinct application UUIDs\"\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "policy.app.remove"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"Provide a target UUID and, for app removal, 1 to 20 distinct application UUIDs\"\nhelp[1]: Run the command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "policy.app.remove"
+                      ],
+                      "allowDeletes": true
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write the vendor refuses with HTTP 401": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.archive\npreview:\n  count: 1\n  hosts[1]: 11111111-1111-4111-8111-000000000401\n  ids[1]: 11111111-1111-4111-8111-000000000401\nconfirmation: computer.archive 11111111-1111-4111-8111-000000000401\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000401",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: AUTH_FAILED\n  message: The API rejected authentication; the API account may lack access to the Management API\nhelp[1]: Enable Management API access for the API account in the tenant\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000401",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000401/archive",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write the vendor refuses with HTTP 403": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.archive\npreview:\n  count: 1\n  hosts[1]: 11111111-1111-4111-8111-000000000403\n  ids[1]: 11111111-1111-4111-8111-000000000403\nconfirmation: computer.archive 11111111-1111-4111-8111-000000000403\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000403",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: API_FORBIDDEN\n  message: The API account lacks permission\nhelp[1]: Check the API account permissions\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000403",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000403/archive",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
             },
             "files": {
               "beyondtrust-axi/config.json": {
