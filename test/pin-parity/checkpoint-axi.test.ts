@@ -12,14 +12,17 @@ const email = (entityId: string) => ({ entityInfo: { entityId, saasEntityType: '
 const event = (eventId: string) => ({ eventId, entityId: 'synthetic-email', type: 'phishing', state: 'open', severity: 'high', availableEventActions: [{ actionName: 'dismiss', actionParameter: {} }] })
 const artifact = Buffer.from('Synthetic inert Check Point artifact\n')
 
+// Each of these emails answers its first read with a 429.
+const throttled = ['synthetic-throttled-1', 'synthetic-throttled-2', 'synthetic-throttled-3'], waiting = new Set(throttled)
+
 const vendor: Vendor = ({ method, path, body }, res) => {
   const p = new URL(path, 'https://vendor.invalid').pathname
-  if (p === '/auth/external') { res.end(JSON.stringify({ token: 'CANARY-checkpoint-token' })); return }
+  if (p === '/auth/external') { if (body.includes('synthetic-refused-client')) { res.statusCode = 401; res.end('{}'); return } res.end(JSON.stringify({ token: 'CANARY-checkpoint-token' })); return }
   if (p.startsWith('/app/hec-api/v1.0/download/entity/')) {
     res.setHeader('x-av-sha256', createHash('sha256').update(artifact).digest('hex')); res.setHeader('content-type', 'application/octet-stream'); res.end(artifact); return
   }
   if (p.endsWith('/search/query')) { res.end(envelope([email('synthetic-email')])); return }
-  if (p.includes('/search/entity/')) { res.end(envelope([email(decodeURIComponent(p.split('/').at(-1)!))])); return }
+  if (p.includes('/search/entity/')) { if (waiting.delete(p.split('/').at(-1)!)) { res.statusCode = 429; res.setHeader('retry-after', '0'); res.end('{}'); return } res.end(envelope([email(decodeURIComponent(p.split('/').at(-1)!))])); return }
   if (p.endsWith('/event/query')) { res.end(envelope([event('synthetic-event')])); return }
   if (p.includes('/event/') && method === 'GET') { res.end(envelope([event(decodeURIComponent(p.split('/').at(-1)!))])); return }
   if (p.endsWith('/task/synthetic-task')) { res.end(envelope([{ id: 'synthetic-task', status: 'completed', actions: [{ action_status: 'completed' }], progress: 1, total: 1 }])); return }
@@ -47,6 +50,9 @@ const targetLimits = Object.entries({ 'email.quarantine': ['email', 'quarantine'
   return { name: `${operation} with ${count} targets`, access: listed([operation]), steps: [{ args }, { args: [...args, '--execute', '--confirm', `${operation} ${ids(count)}`] }] }
 }))
 
+const removeItem = ['exception', 'remove-items', 'click-time', '--ids', 'synthetic-item']
+const throttledBatch = [...throttled, ids(17)].join(',')
+
 const cases: ParityCase[] = [
   { name: 'reads with writes off', access: { settings: {} }, steps: [{ args: ['email', 'search', '--limit', '1'] }, { args: ['email', 'show', 'synthetic-email'] },
     { args: ['event', 'list', '--limit', '1'] }, { args: ['task', 'show', 'synthetic-task'] }, { args: ['exception', 'list', 'phishing-allow'] }, { args: ['auth', 'status'] }] },
@@ -69,17 +75,28 @@ const cases: ParityCase[] = [
   { name: 'managed download without the operation selected', access: downloading(['email.quarantine']), steps: [{ args: ['email', 'download', 'synthetic-email', '--out', out], artifact: { operation: 'email.download', selector: 'synthetic-email' } }] },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['email', 'quarantine', '--help'] }, { args: ['event', 'action', '--help'] }, { args: ['exception', 'remove-items', '--help'] }] },
   ...targetLimits,
+  { name: 'sign-in refused on an executed write', access: { ...listed(['exception.click-time.remove-items']), credential: { clientId: 'synthetic-refused-client' } },
+    steps: [{ args: [...removeItem, '--execute', '--confirm', 'exception.click-time.remove-items synthetic-item'] }] },
+  { name: 'twenty targets with three throttled reads', access: listed(['email.quarantine']), steps: [{ args: [...quarantine(throttledBatch), '--execute', '--confirm', `email.quarantine ${throttledBatch}`] }] },
 ]
 
 const stdout = (step: number, ...replacements: [string, string][]) => (recorded: Observation[]) => recorded.map((o, i) =>
   i !== step || o.outcome !== 'ran' ? o : { ...o, stdout: replacements.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse. */
+/** Each place where the re-pinned output may differ from the recorded output. None changes what a role may do. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // Command help gains the published read or write label.
   'agent-visible help': recorded => [recorded[0]!, ...[1, 2, 3].map(step => stdout(step, ['\ndescription:', '\neffect: write\ndescription:'])(recorded)[step]!)],
   // The unknown outcome also names the vendor's HTTP status. The code, the help and the requests are unchanged. This is reported to the tool.
   'vendor 503 on a sent write': stdout(1, ['  message: Action outcome is unknown; never replay automatically\n', '  message: Action outcome is unknown; never replay automatically\n  vendorStatus: 503\n']),
+  // This write reads nothing before it signs in. The earlier version called the outcome unknown, although the write was never sent.
+  'sign-in refused on an executed write': stdout(0, ['  code: OUTCOME_UNKNOWN\n  message: Action outcome is unknown; never replay automatically\n', '  code: AUTH_FAILED\n  message: "Nothing was sent: Regional API authentication failed"\n  outcome: NOT_SENT\n'],
+    ['Inspect the write journal and read back every target before deciding what to do next', 'Check the selected region and credentials; run checkpoint-axi doctor']),
+  // The earlier version stopped at 44 requests, before the write. The pinned one allows 53 for twenty targets, so the retries leave room to send it once.
+  'twenty targets with three throttled reads': recorded => recorded.map(o => o.outcome !== 'ran' ? o : { ...o, exitCode: 0,
+    stdout: ['outcome: accepted', 'auditId: <uuid>', 'tasks[20]{entityId,taskId,outcome}:', ...throttledBatch.split(',').map(id => `  ${id},synthetic-task,accepted`),
+      'help[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed', ''].join('\n'),
+    requests: [...o.requests, { method: 'POST', path: '/app/hec-api/v1.0/action/entity', body: JSON.stringify({ requestData: { entityIds: throttledBatch.split(','), entityActionName: ['quarantine'], entityActionParam: [''] } }) }] }),
 }
 
 // 0.2 allows writes when the writes block is absent, so Artium now passes writes off whenever neither the credential nor the settings have them.

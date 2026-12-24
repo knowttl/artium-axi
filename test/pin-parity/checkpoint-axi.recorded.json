@@ -3081,6 +3081,317 @@
           }
         ]
       }
+    ],
+    "sign-in refused on an executed write": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Action outcome is unknown; never replay automatically\nhelp[2]: \"Audit ID: <uuid>\",Inspect the write journal and read back every target before deciding what to do next\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-refused-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-refused-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "exception.click-time.remove-items"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "twenty targets with three throttled reads": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Action outcome is unknown; never replay automatically\nhelp[2]: \"Audit ID: <uuid>\",Inspect the write journal and read back every target before deciding what to do next\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-throttled-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.quarantine"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
     ]
   }
 }
