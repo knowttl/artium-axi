@@ -2,12 +2,12 @@
   "generatedBy": "scripts/ha-inventory.ts",
   "tool": "ha-axi",
   "package": "@knowttl/ha-axi",
-  "version": "0.1.0-alpha.8",
-  "integrity": "sha512-lXC3Ub2lICERZFB2OLUwNOlVxDM9LII3RN31G9OHL1uzAfN6DQCpSnBIja53QLZ/7/xuuG8Rg128kaerljUs+Q==",
+  "version": "0.1.0-alpha.9",
+  "integrity": "sha512-/JnzOYPxe5mlKoUJhC/k+a9BX8bT/w6PUG14eeooD6B5rcR9FjlpBL6I1YwEg9wyI3gceseavKN841e420PXDQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "621282a9990a422e06d22eb9b67df34bc8c6f2031ad144c397f3f6a5f7353f1a"
+      "sha256": "b2c9b3a844165b83f3cad8a8ecf5e819081e155d3db804236e4787056618fcdd"
     },
     {
       "path": "artium-inventory.json",
