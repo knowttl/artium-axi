@@ -1163,6 +1163,426 @@
         ]
       }
     ],
+    "vendor repeats the encoded secret or token": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-000000000064",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-00000000064a",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "data:\n  id: 11111111-1111-4111-8111-00000000064b\n  name: Q0FOQVJZLWJleW9uZHRydXN0LXRva2Vu\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Groups/11111111-1111-4111-8111-00000000064b",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.archive\npreview:\n  count: 1\n  hosts[1]: 11111111-1111-4111-8111-000000000064\n  ids[1]: 11111111-1111-4111-8111-000000000064\nconfirmation: computer.archive 11111111-1111-4111-8111-000000000064\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000064",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  auditId: <uuid>\n  message: Write outcome is unknown; do not replay the request\nhelp[1]: Reconcile the durable intent and remote state before taking further action. The operation was not retried.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000064",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-000000000064/archive",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.archive\npreview:\n  count: 1\n  hosts[1]: 11111111-1111-4111-8111-00000000064a\n  ids[1]: 11111111-1111-4111-8111-00000000064a\nconfirmation: computer.archive 11111111-1111-4111-8111-00000000064a\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-00000000064a",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  auditId: <uuid>\n  message: Write outcome is unknown; do not replay the request\nhelp[1]: Reconcile the durable intent and remote state before taking further action. The operation was not retried.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-00000000064a",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-00000000064a/archive",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: preview\noperation: computer.archive\npreview:\n  count: 1\n  hosts[1]: 11111111-1111-4111-8111-00000000064b\n  ids[1]: 11111111-1111-4111-8111-00000000064b\nconfirmation: computer.archive 11111111-1111-4111-8111-00000000064b\nhelp[1]: Repeat with --execute --confirm '<exact confirmation>' to send once\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-00000000064b",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: sent\noperation: computer.archive\nauditId: <uuid>\nresult: Q0FOQVJZLWJleW9uZHRydXN0LXRva2Vu\nhelp[1]: The response is not assumed to be a task ID; verify the remote state before further changes\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth/connect/token",
+            "body": "grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi"
+          },
+          {
+            "method": "GET",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-00000000064b",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/management-api/v3/Computers/11111111-1111-4111-8111-00000000064b/archive",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "BEYONDTRUST_AXI_CONFIG": "/proc/self/cwd/beyondtrust-axi/config.json",
+              "BEYONDTRUST_AXI_HOSTED": "1",
+              "BEYONDTRUST_AXI_READ_ONLY": "false",
+              "BEYONDTRUST_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "beyondtrust-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "host": "example.pm.beyondtrustcloud.com",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "computer.archive"
+                      ],
+                      "allowDeletes": false
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "computer authorise with twenty targets": [
       {
         "outcome": "ran",
