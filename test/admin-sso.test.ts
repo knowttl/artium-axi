@@ -211,6 +211,18 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   expect(captured.join('\n')).not.toContain(canarySecret)
 })
 
+test.each(['create', 'update'])('sso providers %s refuses an issuer that holds a login before any request and never repeats it', async command => {
+  const name = command === 'create' ? ['--name', 'Acme OIDC', '--kind', 'oidc'] : ['Acme OIDC']
+  if (command === 'update') await runAdmin(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test'])
+  requestCount = 0
+  for (const issuer of ['https://CANARY-user:CANARY-password@idp.example.test', 'https://idp.example.test/?key=CANARY-query', 'https://idp.example.test/#CANARY-fragment']) for (const mode of [['--dry-run'], []]) {
+    const refused = await runAdmin(['sso', 'providers', command, ...name, '--issuer', issuer, ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--issuer') })
+    expect(`${refused.message} ${refused.next}`).not.toContain('CANARY')
+  }
+  expect(requestCount).toBe(0)
+})
+
 describe('invitation claim URL destinations without a terminal', () => {
   const commands = [
     ['create', ['sso', 'invitations', 'create', '--provider', 'Synthetic IdP', '--username', 'alice', '--display-name', 'Alice']],

@@ -3,6 +3,7 @@ import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './bro
 import { resolveUser } from './users.js'
 import { lstatSync, writeSync } from 'node:fs'
 import type { RoleRuleMatchesResponse, SsoProvidersSchemaResponse } from '../../server/admin/parity-api.js'
+import { oidcIssuerSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
@@ -73,6 +74,11 @@ interface RoleSummary {
 
 export interface SsoCommandOptions {
   stdoutIsTty?: boolean
+}
+
+/** Refuses an issuer the save would refuse, without repeating it, because a dry run prints it. */
+function checkIssuer(issuer: string): void {
+  if (!oidcIssuerSchema.safeParse(issuer).success) throw new ArtiumError('INVALID_INPUT', '--issuer must be an HTTPS URL without a login, a query or a fragment. Nothing was sent.', 'Pass --issuer <https-url>.')
 }
 
 const ssoHelpText = [
@@ -367,6 +373,7 @@ async function handleProviders(
     if (kind === 'oidc' && (!issuer || tenantId)) {
       throw new ArtiumError('INVALID_INPUT', 'OIDC providers require --issuer and do not accept --tenant-id.', 'Pass --issuer <https-url>.')
     }
+    if (issuer) checkIssuer(issuer)
     const payload = kind === 'entra' ? { name, kind, tenantId: tenantId! } : { name, kind, issuer: issuer! }
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
@@ -412,6 +419,7 @@ async function handleProviders(
     if (nextName === undefined && nextTenantId === undefined && nextIssuer === undefined) {
       throw new ArtiumError('INVALID_INPUT', 'Specify at least one field to update.', 'Pass --name, --tenant-id, or --issuer.')
     }
+    if (nextIssuer) checkIssuer(nextIssuer)
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const current = await resolveProvider(client, ticket, selector)
