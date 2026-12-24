@@ -18,6 +18,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { transferTargetDigest } from '../../src/server/transfer.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
 let directory: string
@@ -34,6 +35,7 @@ beforeAll(async () => {
   db = openStore(join(directory, 'artium.db'), provider)
   await seedToolUser(db)
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'hybrid-axi'")
+  restrictEveryTool(db)
   const store = createCredentialStore(db, provider)
   store.replaceCredential('hybrid-axi', { apiKey: 'CANARY-hybrid-key' }, 0, actor, Date.now())
   const adapter = createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))
@@ -77,6 +79,7 @@ test('transfer prepare enforces write-gate and retrieve rejects unknown transfer
   const payload = { selection, targetDigest: transferTargetDigest('/tmp/out.bin') }
   const blocked = await app.inject({ method: 'POST', url: routes.prepare.path, headers, payload })
   expect([400, 403]).toContain(blocked.statusCode)
+  expect(blocked.json().error.code).toBe('FLAG_BLOCKED')
   expect(blocked.body).not.toContain('CANARY-hybrid-key')
 
   const missing = await app.inject({ method: 'POST', url: routes.retrieve.path, headers,

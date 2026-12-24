@@ -54,6 +54,8 @@ try {
   db.exec("UPDATE users SET must_change = 1; UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'")
   const store = createCredentialStore(db, key)
   const reference = store.replaceCredential('falcon-axi', { clientId: 'CANARY-check-client', clientSecret: 'CANARY-check-secret', region: 'us-2' }, 0, 'synthetic-development-user', Date.now())
+  // A new instance starts locked read only. The administrator unlocks it, as the check's writable listing expects.
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(reference.id)
   db.prepare("INSERT INTO tool_health (credential_id, tool, status, checked_at, credential_revision, error_code) VALUES (?, 'falcon-axi', 'ok', ?, ?, NULL)").run(reference.id, Date.now(), reference.revision)
   runner = await Runner.create(join(directory, 'calls'))
   const adapter = createRunnerTestAdapter({ getCredential: async ref => store.readCredential(ref) })
