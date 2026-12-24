@@ -243,6 +243,28 @@ test('a users create dry run reads and sends no password, quotes its next step, 
   expect(saved).toMatchObject({ status: 'created', user: { username: 'alice', displayName: "Alice O'Brien $1" } })
 })
 
+// Both names hold the one temporary password, and a prompt asks for temporaryPassword.
+test.each([
+  ['users create', ['--username', 'alice', '--display-name', 'Alice']],
+  ['users reset-password', ['nonadmin']],
+])('a dry run and a save of %s refuse a temporary password given under both names the same way, before any request', async (command, args) => {
+  const file = join(directory, 'temporary.txt'), json = join(directory, 'both.json')
+  writeFileSync(file, 'CANARY-temporary\n', { mode: 0o600 }); writeFileSync(json, '{"password":"CANARY-temporary"}', { mode: 0o600 })
+  const refusal = { code: 'INVALID_INPUT', message: 'Supply only one of temporaryPassword or password.' }, run = (...flags: string[]) => runAdmin([...command.split(' '), ...args, ...flags])
+  for (const first of [['--secret-file', `temporaryPassword=${file}`], ['--prompt-secrets']]) for (const mode of [['--dry-run'], []]) await expect(run(...first, '--secret-file', `password=${file}`, ...mode)).rejects.toMatchObject(refusal)
+  for (const first of [['--secret-file', `temporaryPassword=${file}`], ['--prompt-secrets']]) await expect(run(...first, '--secrets-json-file', json)).rejects.toMatchObject(refusal)
+  expect(seenRequests).toEqual([])
+})
+
+// The next step a dry run prints holds the placeholder, which is also a valid file name.
+test('a password reset refuses the placeholder of its printed next step before any request', async () => {
+  const { next } = JSON.parse((await runAdmin(['users', 'reset-password', 'nonadmin', '--dry-run', '--json'])).stdout) as { next: string }
+  expect(next).toContain('--secret-file temporaryPassword=<path>')
+  seenRequests.length = 0
+  for (const mode of [[], ['--dry-run']]) await expect(runAdmin([...next.split(' ').slice(2), ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('<path>') })
+  expect(seenRequests).toEqual([])
+})
+
 test('users create takes one role and refuses a second before any request', async () => {
   const create = ['users', 'create', '--username', 'alice', '--display-name', 'Alice', '--role', 'viewer', '--secret-file', `temporaryPassword=${join(directory, 'unread.txt')}`]
   for (const second of ['viewer', 'soc-analyst']) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
