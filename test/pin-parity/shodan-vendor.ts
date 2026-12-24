@@ -6,6 +6,8 @@ export const apiKey = 'CANARY-shodan+key/42=synthetic'
 /** Text that holds the own key in several forms, a JWT around it, a signed address and a private key block. */
 export const vendorText = (key = apiKey) => `shown text ${key} ${encodeURIComponent(key)} https://u:VENDORPW@host.example.test/p?key=${encodeURIComponent(key)}&sig=VENDORSIG#f eyJVENDORHEAD.eyJ${Buffer.from(`u:${key}`).toString('base64url')}VENDORBODY.VENDORTAIL `
   + '?sig=-----BEGIN PRIVATE KEY-----\nVENDORPEM\n-----END PRIVATE KEY----- after'
+/** Text that repeats the whole key in base64 with nothing encoded around it, the form Artium's own output check looks for. */
+export const wholeKeyText = (key = apiKey, encoding: 'base64' | 'base64url' = 'base64') => `shown text ${Buffer.from(key).toString(encoding)} after`
 export const banner = (ip = '192.0.2.7', data = vendorText(), extra: object = {}) => ({ ip_str: ip, port: 443, transport: 'tcp', timestamp: '2026-01-01', data, hostnames: ['host.example.test'], metadata: {}, ...extra })
 
 type Answer = { status?: number, body: string }
@@ -17,9 +19,9 @@ export const failures: Record<string, string> = {
   text: `VENDORTEXT denied\nsecond ${vendorText()}`, html: `<html><body>VENDORTEXT ${vendorText()}</body></html>`, 'cut json': `{"error":"VENDORTEXT ${apiKey}`,
 }
 
-/** Answers of the read endpoints. A generated chunk adds its fields to every object the endpoint returns. */
-export function readAnswer(url: URL, chunk?: Chunk): Answer | undefined {
-  const extra = chunk?.body ?? {}, text = chunk ? String(chunk.body.summary) : vendorText(url.searchParams.get('key') ?? apiKey)
+/** Answers of the read endpoints. A generated chunk adds its fields to every object the endpoint returns. `says` replaces the text they hold. */
+export function readAnswer(url: URL, chunk?: Chunk, says?: string): Answer | undefined {
+  const extra = chunk?.body ?? {}, text = says ?? (chunk ? String(chunk.body.summary) : vendorText(url.searchParams.get('key') ?? apiKey))
   const rows = (count: number) => Array.from({ length: count }, (_, i) => banner(`192.0.2.${i}`, i === 1 ? 'x'.repeat(490) + apiKey + 'tail'.repeat(9) : i ? 'shown row' : text, extra))
   const answers: Record<string, () => unknown> = {
     'api.shodan.io/api-info': () => ({ query_credits: 20, scan_credits: 98, plan: 'dev', unlocked: true, https: false, telnet: false, monitored_ips: 1, unlocked_left: 20, usage_limits: { scan_credits: 100, query_credits: 100, monitored_ips: 16 }, ...extra }),

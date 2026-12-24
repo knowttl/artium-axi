@@ -21,9 +21,10 @@ import { shodanWriteOutcome } from '../../src/shared/shodan-write.js'
 import { createTestCertificates } from '../fake-service/certificates.js'
 import { shodanWrites } from '../fake-service/shodan-writes.mjs'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 import type { Access, Handover, Observation, VendorRequest } from './harness.js'
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields, type Chunk } from './hidden-fields.js'
-import { apiKey, banner, failures, hidesEncodedKey, readAnswer, vendorText } from './shodan-vendor.js'
+import { apiKey, banner, failures, hidesEncodedKey, readAnswer, vendorText, wholeKeyText } from './shodan-vendor.js'
 
 // Writes, exports, scans and streams start the tool from their own routes instead of runTool, so this test drives those routes with the real executable and stream worker.
 // Record it like the other parity tests, with ARTIUM_PARITY_RECORD_PACKAGE set to the installed package of the earlier pin.
@@ -31,7 +32,7 @@ import { apiKey, banner, failures, hidesEncodedKey, readAnswer, vendorText } fro
 const user = 'synthetic-development-user', prefix = '/v1/tools/shodan-axi'
 type Failure = { status: number, shape: string } | 'dropped' | 'unreachable' | 'unstarted'
 type Json = Record<string, unknown>
-type Step = { route: 'writes' | 'exports' | 'scan-collections' | 'sessions', input: Json, replay?: boolean, changed?: Json, failRead?: { status: number, shape: string }, failWrite?: { at: number, how: Failure }, alerts?: number, events?: string[], streamStatus?: number }
+type Step = { route: 'writes' | 'exports' | 'scan-collections' | 'sessions', input: Json, replay?: boolean, changed?: Json, failRead?: { status: number, shape: string }, failWrite?: { at: number, how: Failure }, alerts?: number, events?: string[], streamStatus?: number, says?: string }
 type Answered = { step: string, status: number, body: unknown }
 type Outcome = { answers: Answered[], requests: VendorRequest[], handed: Handover[], processes: number }
 type RouteCase = { name: string, access: Access, steps: Step[] }
@@ -74,7 +75,7 @@ async function routesHarness() {
       if (planned && ++world.writes === planned.at) { if (planned.how === 'dropped') req.on('end', () => req.socket.destroy()); else req.on('end', () => fail(res, planned.how as Exclude<Failure, string>)); return }
       if (path === '/shodan/scan') { req.on('end', () => { res.end(JSON.stringify({ id: 'scan-a', count: 1, credits_left: 9, note: vendorText() })); sendEvents() }); return }
     } else if (step.failRead) { fail(res, step.failRead); return }
-    const known = path === '/shodan/alert/info' || path.startsWith('/notifier') || path === '/org' ? undefined : readAnswer(url, world.chunk)
+    const known = path === '/shodan/alert/info' || path.startsWith('/notifier') || path === '/org' ? undefined : readAnswer(url, world.chunk, step.says)
     if (known) { res.end(known.body); return }
     if (url.searchParams.get('key') === apiKey) url.searchParams.set('key', 'CANARY-shodan-key')
     url.pathname = path
@@ -89,6 +90,8 @@ async function routesHarness() {
   children.set(directory, child)
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   const db = openStore(join(directory, 'artium.db'), provider), store = createCredentialStore(db, provider)
+  // The recording was made with the stored Safety limits applying.
+  restrictEveryTool(db)
   await seedToolUser(db)
   const base = { auth: 'api-key', origin: 'https://api.shodan.io', apiKey }
   store.replaceCredential('shodan-axi', base, 0, user, Date.now())
@@ -101,7 +104,7 @@ async function routesHarness() {
     const credential = JSON.stringify({ ...base, ...access.credential })
     if (credential !== stored) { store.replaceCredential('shodan-axi', JSON.parse(credential) as Json, (db.prepare("SELECT revision FROM credentials WHERE tool = 'shodan-axi'").get() as { revision: number }).revision, user, Date.now()); stored = credential }
     db.prepare("UPDATE tools SET enabled = 1, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify(access.settings))
-    db.prepare("UPDATE role_tools SET writes = ? WHERE tool = 'shodan-axi'").run(access.roleWrites === false ? 0 : 1)
+    db.prepare("UPDATE role_instance_levels SET level = ? WHERE tool = 'shodan-axi'").run(access.roleWrites === false ? 'read' : 'write')
     db.prepare("UPDATE credentials SET read_only = ? WHERE tool = 'shodan-axi'").run(access.readOnlyCredential ? 1 : 0)
   }
   const step = async (s: Step, chunk?: Chunk): Promise<Outcome> => {
@@ -155,11 +158,13 @@ function manyAlerts(count: number): ReturnType<typeof shodanWrites> {
 
 const writeOperations = ['OP-013', 'OP-015', 'OP-016', 'OP-019', 'OP-020', 'OP-021', 'OP-022', 'OP-023', 'OP-024', 'OP-027', 'OP-028', 'OP-030', 'OP-037', 'OP-038', 'OP-040', 'OP-070']
 const settings = {
-  writes: { grants: { [user]: writeOperations }, maxQueryCredits: 1000, maxRequests: 1000 }, scans: { grants: { [user]: ['OP-009'] }, maxScanCredits: 1000000, maxRequests: 10 },
-  exports: { grants: { [user]: ['CLI-005', 'CLI-020'] }, maxQueryCredits: 10, maxRequests: 50, maxRecords: 1000, maxBytes: 1048576, retentionSeconds: 600 },
-  sessions: { grants: { [user]: ['OP-046', 'OP-067'] }, perUser: 10, perCredential: 10, total: 10, sessionEvents: 1000, totalEvents: 1000000, sessionBytes: 1048576, totalBytes: 1073741824, retentionSeconds: 60, leaseSeconds: 60 },
+  writes: { maxQueryCredits: 1000, maxRequests: 1000 }, scans: { maxScanCredits: 1000000, maxRequests: 10 },
+  exports: { maxQueryCredits: 10, maxRequests: 50, maxRecords: 1000, maxBytes: 1048576, retentionSeconds: 600 },
+  sessions: { perUser: 10, perCredential: 10, total: 10, sessionEvents: 1000, totalEvents: 1000000, sessionBytes: 1048576, totalBytes: 1073741824, retentionSeconds: 60, leaseSeconds: 60 },
   allowedOperations: { streams: ['OP-046', 'OP-067'], scans: ['OP-009'], writes: writeOperations, exports: ['CLI-005', 'CLI-020'] },
 }
+// A credential saved before the role model may still hold the grants per person that the settings had then.
+const savedSettings = { ...settings, writes: { grants: { [user]: writeOperations }, ...settings.writes }, scans: { grants: { [user]: ['OP-009'] }, ...settings.scans }, exports: { grants: { [user]: ['CLI-005', 'CLI-020'] }, ...settings.exports }, sessions: { grants: { [user]: ['OP-046', 'OP-067'] }, ...settings.sessions } }
 const open: Access = { settings }
 const write = (command: string, args: string[] = [], more: Json = {}, step: Partial<Step> = {}): Step => ({ route: 'writes', input: { command, arguments: args, queryCreditBudget: 20, maxRequests: 100, ...more }, ...step })
 const addresses = (count: number) => Array.from({ length: count }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`).join(',')
@@ -203,9 +208,9 @@ const cases: RouteCase[] = [
   { name: 'streams', access: open, steps: [session('OP-046'), session('OP-067'), session('OP-047', { selector: { flag: '--asn', value: 'AS64496' } }), session('OP-046', { bounds: { limit: 2, maxBytes: 1048576, timeout: 60000, idleTimeout: 30000 } }), session('OP-046', { selector: { flag: '--execute', value: 'x' } }), session('OP-046', {}, { streamStatus: 401 }), session('OP-046', {}, { streamStatus: 429 }),
     session('OP-046', {}, { events: ['not JSON'] }), session('OP-046', {}, { events: ['{"error":"shown text"}'] })] },
   { name: 'credential without settings', access: { settings: {} }, steps: one },
-  { name: 'policies only in the stored credential', access: { settings: {}, credential: settings }, steps: one },
-  { name: 'policies in the settings and the stored credential', access: { settings, credential: settings }, steps: one },
-  { name: 'policies without grants', access: { settings: { ...settings, writes: { ...settings.writes, grants: {} }, scans: { ...settings.scans, grants: {} }, exports: { ...settings.exports, grants: {} }, sessions: { ...settings.sessions, grants: {} } } }, steps: one },
+  { name: 'policies only in the stored credential', access: { settings: {}, credential: savedSettings }, steps: one },
+  { name: 'policies in the settings and the stored credential', access: { settings, credential: savedSettings }, steps: one },
+  { name: 'policies without grants', access: open, steps: one },
   { name: 'policies without allowed operations', access: { settings: { ...settings, allowedOperations: { streams: [], scans: [], writes: [], exports: [] } } }, steps: one },
   { name: 'some allowed operations', access: { settings: { ...settings, allowedOperations: { writes: ['OP-013'] } } }, steps: [...one, write('alert remove', ['synthetic-alert'])] },
   { name: 'role without writes', access: { ...open, roleWrites: false }, steps: one },
@@ -216,10 +221,14 @@ const cases: RouteCase[] = [
   { name: 'write without an answer', access: open, steps: [create({ failWrite: { at: 1, how: 'dropped' } }), write('alert domain', ['example.test'], {}, { failWrite: { at: 2, how: 'dropped' } })] },
   { name: 'write that never left', access: open, steps: [create({ failWrite: { at: 1, how: 'unreachable' } }), write('alert clear', [], {}, { failWrite: { at: 1, how: 'unreachable' } })] },
   { name: 'write whose request never started', access: open, steps: [create({ failWrite: { at: 1, how: 'unstarted' } }), write('alert clear', [], {}, { alerts: 2, failWrite: { at: 1, how: 'unstarted' } })] },
+  { name: 'whole key in base64', access: open, steps: [session('OP-046', {}, { events: [JSON.stringify(banner('192.0.2.1', wholeKeyText()))] }), session('OP-067', {}, { events: [JSON.stringify({ text: wholeKeyText() })] }),
+    scan({ waitSeconds: 30 }, { events: [JSON.stringify(banner('192.0.2.1', wholeKeyText()))] }), download({ limit: 1 }, { says: wholeKeyText() })] },
   { name: 'preview whose read fails', access: open, steps: [401, 403, 500].map(status => create({ failRead: { status, shape: 'json' } })) },
 ]
 
-/** Each place where the re-pinned answers may differ from the recorded ones. None changes an allow or refuse, a request to Shodan or what Artium hands the tool. */
+const readOnlyAccess: Outcome = { answers: [{ step: 'preview', status: 403, body: { error: { code: 'READ_ONLY_ACCESS', source: 'artium-axi', message: 'Your role gives Read only on this instance.',
+  next: 'Ask an administrator for Read/write on this instance through your role.', requestId: '<uuid>' } } }], requests: [], handed: [], processes: 0 }
+/** Each place where the re-pinned answers may differ from the recorded ones. None changes a request to Shodan or what Artium hands the tool, except the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Outcome[]) => Outcome[]> = {
   // Shodan's own JSON answer of 401 or 403 to the first write now says that nothing changed, where the outcome used to be unknown. The reason names only the HTTP status.
   'first write answered 401 as json': recorded => settled(recorded, 'REFUSED', { upstreamStatus: 401, reason: 'HTTP 401' }),
@@ -227,6 +236,21 @@ const expectedDifferences: Record<string, (recorded: Outcome[]) => Outcome[]> = 
   'write that sends secrets refused or lost': ([first, ...rest]) => [...settled([first!], 'REFUSED', { upstreamStatus: 401, reason: 'HTTP 401' }), ...rest],
   // A write whose request could not even be created now says that nothing was sent. A refused or broken connection stays unknown.
   'write whose request never started': recorded => settled(recorded, 'NOT_SENT', { reason: 'Request could not be completed' }),
+  // Artium used to end a stream whose event held the whole key in base64. The tool now hides the key first, so the stream and the scan collection reach their end and an export holds the marker.
+  'whole key in base64': ([banners, events, scanned, exported]) => {
+    const hidden = 'shown text [REDACTED] after', found = { ...banner('192.0.2.1', hidden) }, ended = (bytes: number) => ({ state: 'closed', summary: { stopReason: 'upstream-eof', count: 1, bytes, partialRecordCount: 0, debugDiscarded: 0 } })
+    const changed = (o: Outcome, change: (body: Json, step: string) => unknown): Outcome => ({ ...o, answers: o.answers.map(a => ({ ...a, body: change(a.body as Json, a.step) })) })
+    const streamed = (o: Outcome, value: Json, bytes: number) => changed(o, (body, step) => step === 'end' ? { ...body, ...ended(bytes) } : step === 'read' ? { ...body, state: 'closed', items: [{ sequence: 1, value }] } : body)
+    return [streamed(banners!, found, 192), streamed(events!, { text: hidden }, 69),
+      changed(scanned!, (body, step) => {
+        if (step !== 'end') return body
+        const { error: _, ...result } = body.result as Json
+        return { ...body, state: 'completed', result: { ...result, status: 'completed', events: [found], stream: { ...result.stream as Json, ...ended(192) } } }
+      }),
+      changed(exported!, (body, step) => step === 'retrieve' ? String(body).replace(wholeKeyText(), hidden) : body)]
+  },
+  // The recording is from the old access model, where a role without writes still changed Shodan. In the role model Read refuses the write, the scan and the export before any request. A stream needs no Read/write.
+  'role without writes': ([, , , stream]) => [...Array.from({ length: 3 }, () => readOnlyAccess), stream!],
 }
 function settled(recorded: Outcome[], status: 'REFUSED' | 'NOT_SENT', why: Json): Outcome[] {
   const [name, field] = status === 'REFUSED' ? ['refused', 'refused'] : ['not-sent', 'notSent']

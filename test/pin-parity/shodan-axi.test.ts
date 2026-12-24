@@ -7,14 +7,14 @@ import { createShodanAdapter, shodanProfile } from '../../src/server/adapters/sh
 import { toolPaths } from '../../src/server/config.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Vendor } from './harness.js'
-import { apiKey, failures, hidesEncodedKey, readAnswer } from './shodan-vendor.js'
+import { apiKey, failures, hidesEncodedKey, readAnswer, wholeKeyText } from './shodan-vendor.js'
 
-// While `failure` is set every request of its harness fails with it.
-type World = { failure?: { status: number, body: string, headers?: Record<string, string> } }
+// While `failure` is set every request of its harness fails with it. `says` replaces the text of the answers.
+type World = { says?: string, failure?: { status: number, body: string, headers?: Record<string, string> } }
 const vendor = (world: World): Vendor => ({ path }, res) => {
   const url = new URL(path, 'https://vendor.invalid')
   if (world.failure) { res.writeHead(world.failure.status, world.failure.headers); res.end(world.failure.body); return }
-  const answer = readAnswer(url)
+  const answer = readAnswer(url, undefined, world.says)
   res.statusCode = answer?.status ?? (answer ? 200 : 404); res.end(answer?.body ?? '{}')
 }
 
@@ -25,13 +25,15 @@ const reads: string[][] = [[], ['info'], ['account', 'profile'], ['host', '192.0
   ['tools', 'headers'], ['myip'], ['myip', '--ipv6'], ['internetdb', 'host', '192.0.2.7'], ['query', 'list'], ['query', 'search', 'ssh'], ['query', 'tags'], ['trends', 'filters'], ['trends', 'facets'], ['alert', 'info', 'alert-a'],
   ['alert', 'list'], ['alert', 'triggers'], ['alert', 'stats'], ['notifier', 'list'], ['notifier', 'providers'], ['notifier', 'get', 'notifier-a'], ['org', 'info'], ['data', 'list'], ['data', 'list', '--dataset', 'raw-daily']]
 const steps = (...args: string[][]) => args.map(a => ({ args: a }))
-const grants = { 'synthetic-development-user': ['OP-013', 'OP-015'] }
 const allPolicies = {
-  queries: { maxQueryCredits: 2 }, writes: { grants, maxQueryCredits: 5, maxRequests: 50 }, scans: { grants: { 'synthetic-development-user': ['OP-009'] }, maxScanCredits: 5, maxRequests: 5 },
-  exports: { grants: { 'synthetic-development-user': ['CLI-005'] }, maxQueryCredits: 5, maxRequests: 5, maxRecords: 100, maxBytes: 100000, retentionSeconds: 60 },
-  sessions: { grants: { 'synthetic-development-user': ['OP-046'] }, perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 },
+  queries: { maxQueryCredits: 2 }, writes: { maxQueryCredits: 5, maxRequests: 50 }, scans: { maxScanCredits: 5, maxRequests: 5 },
+  exports: { maxQueryCredits: 5, maxRequests: 5, maxRecords: 100, maxBytes: 100000, retentionSeconds: 60 },
+  sessions: { perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 },
   allowedOperations: { streams: ['OP-046'], scans: ['OP-009'], writes: ['OP-013'], exports: ['CLI-005'] },
 }
+// A credential saved before the role model may still hold the grants per person that the settings had then.
+const userGrants = (operations: string[]) => ({ grants: { 'synthetic-development-user': operations } })
+const savedPolicies = { ...allPolicies, writes: { ...userGrants(['OP-013', 'OP-015']), ...allPolicies.writes }, scans: { ...userGrants(['OP-009']), ...allPolicies.scans }, exports: { ...userGrants(['CLI-005']), ...allPolicies.exports }, sessions: { ...userGrants(['OP-046']), ...allPolicies.sessions } }
 const mixed = steps(['info'], ['notifier', 'list'], search('1', '--limit', '1'), ['alert', 'create', 'synthetic', '192.0.2.0/24'], ['scan', 'submit', '192.0.2.7'])
 const secret = (value: string) => ({ apiKey: value })
 const cases: ParityCase[] = [
@@ -43,10 +45,10 @@ const cases: ParityCase[] = [
   { name: 'credit reads under a ceiling', access: { settings: { queries: { maxQueryCredits: 2 } } }, steps: steps(search('2', '--limit', '2'), search('3', '--limit', '2'), ['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget=3'], ['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget=2', '--limit', '2'], domain('2'), domain('3'), ['info']) },
   { name: 'credit reads with the ceiling only in the stored credential', access: { settings: {}, credential: { queries: { maxQueryCredits: 1 } } }, steps: steps(search('2', '--limit', '2'), domain('2')) },
   { name: 'stored credential without settings', access: { settings: {} }, steps: mixed },
-  { name: 'stored credential with every policy', access: { settings: allPolicies, credential: allPolicies }, steps: mixed },
-  { name: 'stored credential with some policies', access: { settings: {}, credential: { writes: allPolicies.writes, allowedOperations: { writes: ['OP-013'] } } }, steps: mixed },
-  { name: 'policies with empty lists', access: { settings: { writes: { ...allPolicies.writes, grants: {} }, allowedOperations: { writes: [] } }, credential: { allowedOperations: {} } }, steps: mixed },
-  { name: 'policies removed from the settings', access: { settings: {}, credential: allPolicies }, steps: mixed },
+  { name: 'stored credential with every policy', access: { settings: allPolicies, credential: savedPolicies }, steps: mixed },
+  { name: 'stored credential with some policies', access: { settings: {}, credential: { writes: savedPolicies.writes, allowedOperations: { writes: ['OP-013'] } } }, steps: mixed },
+  { name: 'policies with empty lists', access: { settings: { writes: allPolicies.writes, allowedOperations: { writes: [] } }, credential: { allowedOperations: {} } }, steps: mixed },
+  { name: 'policies removed from the settings', access: { settings: {}, credential: savedPolicies }, steps: mixed },
   { name: 'read-only credential', access: { settings: allPolicies, readOnlyCredential: true }, steps: mixed },
   { name: 'role without writes', access: { settings: allPolicies, roleWrites: false }, steps: mixed },
   { name: 'raw calls off', access: { settings: {} }, steps: steps(['api', 'get', '/api-info'], ['raw', '/api-info']) },
@@ -65,12 +67,28 @@ const failing = [['info'], ['notifier', 'list'], ['alert', 'stats'], search('1')
 const failureCases = [302, 400, 401, 403, 404, 429, 500, 503].flatMap(status => Object.keys(failures).filter(shape => shape === 'json' || [401, 503].includes(status))
   .map(shape => ({ status, shape, case: { name: `vendor ${status} as ${shape}`, access: { settings: {} }, steps: steps(...failing) } satisfies ParityCase })))
 
+// This key has different base64 and base64url forms.
+const wholeKey = 'CANARY-key~~~???>>>42'
+const wholeKeyCases = (['base64', 'base64url'] as const).flatMap(encoding => {
+  const says = wholeKeyText(wholeKey, encoding), access = { settings: {}, credential: secret(wholeKey) }
+  return [{ says, case: { name: `whole key in ${encoding}`, access, steps: steps(['ports'], ['tools', 'headers'], ['alert', 'triggers']) } satisfies ParityCase },
+    { failure: { status: 401, body: JSON.stringify({ error: says }) }, case: { name: `whole key in ${encoding} in an error`, access, steps: steps(['tools', 'headers']) } satisfies ParityCase }]
+})
+
 const printed = (recorded: Observation[], change: (stdout: string) => string) => recorded.map(o => o.outcome === 'ran' ? { ...o, stdout: change(o.stdout) } : o)
 // The second search row holds the key across the 500 characters a banner shows. Its first ten characters used to be printed. Now the key is hidden before the text is cut, and the reported length counts the text after hiding.
 const cutKey = (recorded: Observation[]) => printed(recorded, text => text.replace(/data: (x{490})CANARY-sho\.\.\./g, 'data: "$1[REDACTED]..."').replaceAll(',data,556', ',data,536'))
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, a request to Shodan or what Artium hands the tool. */
+// Artium used to stop a call whose output held the whole key in base64. The tool now hides the key first, so the same call prints its answer. The error and the refusal both end a failed call.
+const nowPrinted = (exitCode: number, ...stdout: string[]) => (recorded: Observation[]): Observation[] => {
+  const { handed } = earlierRecording('shodan-axi')!.recording.cases['whole key in base64']![0] as Extract<Observation, { outcome: 'ran' }>, texts = [...stdout]
+  return recorded.map(o => o.outcome === 'refused' && o.code === 'SECRET_IN_OUTPUT' ? { outcome: 'ran', exitCode, stdout: texts.shift()!, stderr: '', requests: o.requests, handed } : o)
+}
+const hiddenAnswers = nowPrinted(0, '"User-Agent": "shown text [REDACTED] after"\n', 'items[1]{name,rule,description}:\n  any,*,"shown text [REDACTED] after"\ncount: 1\n')
+const hiddenError = nowPrinted(1, 'error: UPSTREAM_ERROR\nmessage: "Request to api.shodan.io failed with HTTP 401: shown text [REDACTED] after"\nhelp: Check access and retry later\n')
+/** Each place where the re-pinned output may differ from the recorded output. None changes a request to Shodan or what Artium hands the tool, and only the whole key in base64 changes a refusal. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   'credit reads without a ceiling': cutKey, 'credit reads under a ceiling': cutKey, 'credit reads with the ceiling only in the stored credential': cutKey,
+  'whole key in base64': hiddenAnswers, 'whole key in base64url': hiddenAnswers, 'whole key in base64 in an error': hiddenError, 'whole key in base64url in an error': hiddenError,
   // The tool's own version.
   'commands and flags outside the inventory': recorded => printed(recorded, text => text.replace(/^0\.1\.2\n$/, `${shInv.version}\n`)),
 }
@@ -90,10 +108,10 @@ afterAll(async () => { await Promise.all(harnesses.map(h => h.close())); Object.
 
 test('re-pinned shodan-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
   const sentHeaders = (status: number): Record<string, string> => status === 302 ? { location: `https://api.shodan.io/x?key=${encodeURIComponent(apiKey)}&sig=VENDORSIG` } : status === 429 ? { 'retry-after': '7' } : {}
-  const waiting: { case: ParityCase, failure?: World['failure'] }[] = [...cases.map(c => ({ case: c })),
+  const waiting: (World & { case: ParityCase })[] = [...cases.map(c => ({ case: c })), ...wholeKeyCases,
     ...failureCases.map(({ status, shape, case: c }) => ({ case: c, failure: { status, body: failures[shape]!, headers: sentHeaders(status) } }))], names = waiting.map(w => w.case.name)
   const seen: Record<string, Observation[]> = {}
-  await Promise.all(harnesses.map(async harness => { for (let next = waiting.shift(); next; next = waiting.shift()) { harness.world.failure = next.failure; Object.assign(seen, await harness.observe([next.case])) } }))
+  await Promise.all(harnesses.map(async harness => { for (let next = waiting.shift(); next; next = waiting.shift()) { Object.assign(harness.world, { failure: next.failure, says: next.says }); Object.assign(seen, await harness.observe([next.case])) } }))
   const keys: Record<string, string> = Object.fromEntries(cases.filter(c => typeof c.access.credential?.apiKey === 'string').map(c => [c.name, c.access.credential!.apiKey as string]))
   const observed = Object.fromEntries(names.map(name => [name, seen[name]!]))
   const earlier = earlierRecording('shodan-axi')

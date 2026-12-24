@@ -6368,6 +6368,152 @@
         ]
       }
     ],
+    "whole key in base64": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "items[1]: 22\ncount: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/shodan/ports?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "SHODAN_AXI_HOSTED": "1",
+              "SHODAN_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "shodan-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "api-key",
+                    "origin": "https://api.shodan.io",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/tools/httpheaders?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/shodan/alert/triggers?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "whole key in base64 in an error": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/tools/httpheaders?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "whole key in base64url": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "items[1]: 22\ncount: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/shodan/ports?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "SHODAN_AXI_HOSTED": "1",
+              "SHODAN_AXI_READ_ONLY": "true"
+            },
+            "files": {
+              "shodan-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "api-key",
+                    "origin": "https://api.shodan.io",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/tools/httpheaders?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/shodan/alert/triggers?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "whole key in base64url in an error": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api.shodan.io/tools/httpheaders?key=CANARY-key%7E%7E%7E%3F%3F%3F%3E%3E%3E42",
+            "body": ""
+          }
+        ]
+      }
+    ],
     "vendor 302 as json": [
       {
         "outcome": "ran",

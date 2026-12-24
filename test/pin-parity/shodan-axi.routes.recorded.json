@@ -23908,6 +23908,548 @@
     "processes": 2
    }
   ],
+  "whole key in base64": [
+   {
+    "answers": [
+     {
+      "step": "preview",
+      "status": 200,
+      "body": {
+       "confirm": "<uuid>",
+       "instance": "default",
+       "operation": "OP-046",
+       "selector": {},
+       "bounds": {
+        "limit": 1000,
+        "maxBytes": 1048576,
+        "timeout": 60000,
+        "idleTimeout": 30000
+       },
+       "limits": {
+        "events": 1000,
+        "bytes": 1048576,
+        "retentionSeconds": 60,
+        "leaseSeconds": 60
+       },
+       "origin": "https://stream.shodan.io",
+       "cost": "unknown",
+       "status": "preview",
+       "expiresAt": 0
+      }
+     },
+     {
+      "step": "start",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "instance": "default",
+       "state": "starting",
+       "operation": "OP-046",
+       "selector": {},
+       "bounds": {
+        "limit": 1000,
+        "maxBytes": 1048576,
+        "timeout": 60000,
+        "idleTimeout": 30000
+       },
+       "limits": {
+        "events": 1000,
+        "bytes": 1048576,
+        "retentionSeconds": 60,
+        "leaseSeconds": 60
+       },
+       "expiresAt": 0,
+       "cleaned": false
+      }
+     },
+     {
+      "step": "end",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "instance": "default",
+       "state": "failed",
+       "operation": "OP-046",
+       "selector": {},
+       "bounds": {
+        "limit": 1000,
+        "maxBytes": 1048576,
+        "timeout": 60000,
+        "idleTimeout": 30000
+       },
+       "limits": {
+        "events": 1000,
+        "bytes": 1048576,
+        "retentionSeconds": 60,
+        "leaseSeconds": 60
+       },
+       "expiresAt": 0,
+       "cleaned": true,
+       "retainedUntil": 0
+      }
+     },
+     {
+      "step": "read",
+      "status": 200,
+      "body": {
+       "items": [],
+       "lost": [],
+       "upstreamLoss": {},
+       "continuation": "",
+       "complete": false,
+       "hasMore": false,
+       "upstreamCompleteness": "unverified",
+       "state": "failed",
+       "cleaned": true
+      }
+     }
+    ],
+    "requests": [
+     {
+      "method": "GET",
+      "path": "/stream.shodan.io/shodan/banners?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&t=json&debug=1",
+      "body": ""
+     }
+    ],
+    "handed": [
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "true"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "false"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "processes": 2
+   },
+   {
+    "answers": [
+     {
+      "step": "preview",
+      "status": 200,
+      "body": {
+       "confirm": "<uuid>",
+       "instance": "default",
+       "operation": "OP-067",
+       "selector": {},
+       "bounds": {
+        "limit": 1000,
+        "maxBytes": 1048576,
+        "timeout": 60000,
+        "idleTimeout": 30000
+       },
+       "limits": {
+        "events": 1000,
+        "bytes": 1048576,
+        "retentionSeconds": 60,
+        "leaseSeconds": 60
+       },
+       "origin": "https://stream.shodan.io",
+       "cost": "unknown",
+       "status": "preview",
+       "expiresAt": 0
+      }
+     },
+     {
+      "step": "start",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "instance": "default",
+       "state": "starting",
+       "operation": "OP-067",
+       "selector": {},
+       "bounds": {
+        "limit": 1000,
+        "maxBytes": 1048576,
+        "timeout": 60000,
+        "idleTimeout": 30000
+       },
+       "limits": {
+        "events": 1000,
+        "bytes": 1048576,
+        "retentionSeconds": 60,
+        "leaseSeconds": 60
+       },
+       "expiresAt": 0,
+       "cleaned": false
+      }
+     },
+     {
+      "step": "end",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "instance": "default",
+       "state": "failed",
+       "operation": "OP-067",
+       "selector": {},
+       "bounds": {
+        "limit": 1000,
+        "maxBytes": 1048576,
+        "timeout": 60000,
+        "idleTimeout": 30000
+       },
+       "limits": {
+        "events": 1000,
+        "bytes": 1048576,
+        "retentionSeconds": 60,
+        "leaseSeconds": 60
+       },
+       "expiresAt": 0,
+       "cleaned": true,
+       "retainedUntil": 0
+      }
+     },
+     {
+      "step": "read",
+      "status": 200,
+      "body": {
+       "items": [],
+       "lost": [],
+       "upstreamLoss": {},
+       "continuation": "",
+       "complete": false,
+       "hasMore": false,
+       "upstreamCompleteness": "unverified",
+       "state": "failed",
+       "cleaned": true
+      }
+     }
+    ],
+    "requests": [
+     {
+      "method": "GET",
+      "path": "/stream.shodan.io/threatnet/events?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic",
+      "body": ""
+     }
+    ],
+    "handed": [
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "true"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "false"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "processes": 2
+   },
+   {
+    "answers": [
+     {
+      "step": "preview",
+      "status": 200,
+      "body": {
+       "confirm": "<uuid>",
+       "instance": "default",
+       "operations": [
+        "OP-046",
+        "OP-009"
+       ],
+       "scope": {
+        "kind": "targets",
+        "targets": "192.0.2.0/30",
+        "force": false
+       },
+       "bounds": {
+        "waitSeconds": 30,
+        "limit": 10,
+        "maxBytes": 65536,
+        "idleTimeout": 20000
+       },
+       "scanCreditBudget": 4,
+       "maxRequests": 1,
+       "cost": "unknown",
+       "expiresAt": 0
+      }
+     },
+     {
+      "step": "start",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "state": "running"
+      }
+     },
+     {
+      "step": "end",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "state": "partial",
+       "result": {
+        "status": "partial",
+        "error": "OUTCOME_UNKNOWN",
+        "scanId": "scan-a",
+        "vendorCompletion": "unknown",
+        "vendorCancellation": "not-requested",
+        "events": [],
+        "duplicates": 0,
+        "outOfScope": 0,
+        "lost": [],
+        "upstreamLoss": {},
+        "stream": {
+         "id": "<uuid>",
+         "instance": "default",
+         "state": "failed",
+         "operation": "OP-046",
+         "selector": {},
+         "bounds": {
+          "limit": 10,
+          "maxBytes": 65536,
+          "timeout": 30000,
+          "idleTimeout": 20000
+         },
+         "limits": {
+          "events": 10,
+          "bytes": 65536,
+          "retentionSeconds": 60,
+          "leaseSeconds": 30
+         },
+         "expiresAt": 0,
+         "cleaned": true,
+         "retainedUntil": 0
+        },
+        "cleanup": "completed",
+        "attribution": "Matching stream records are not proof of scan ownership"
+       }
+      }
+     }
+    ],
+    "requests": [
+     {
+      "method": "GET",
+      "path": "/stream.shodan.io/shodan/banners?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&t=json&debug=1",
+      "body": ""
+     },
+     {
+      "method": "POST",
+      "path": "/api.shodan.io/shodan/scan?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic",
+      "body": "ips=192.0.2.0%2F30"
+     }
+    ],
+    "handed": [
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "true"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "false"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "processes": 4
+   },
+   {
+    "answers": [
+     {
+      "step": "preview",
+      "status": 200,
+      "body": {
+       "confirm": "<uuid>",
+       "instance": "default",
+       "command": "download",
+       "operation": "CLI-005",
+       "total": 2,
+       "queryCredits": 20,
+       "limit": 1,
+       "maxBytes": 1048576,
+       "queryCreditBudget": 1,
+       "maxRequests": 10,
+       "retentionSeconds": 600,
+       "expiresAt": 0
+      }
+     },
+     {
+      "step": "start",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "state": "running"
+      }
+     },
+     {
+      "step": "end",
+      "status": 200,
+      "body": {
+       "id": "<uuid>",
+       "state": "partial",
+       "instance": "default",
+       "result": {
+        "count": 1,
+        "total": 250,
+        "complete": false,
+        "bytes": 0,
+        "sha256": "<hex>",
+        "requests": 3,
+        "retainedUntil": 0
+       }
+      }
+     },
+     {
+      "step": "retrieve",
+      "status": 200,
+      "body": "{\"metadata\":{},\"ip_str\":\"192.0.2.0\",\"port\":443,\"transport\":\"tcp\",\"timestamp\":\"2026-01-01\",\"data\":\"shown text Q0FOQVJZLXNob2RhbitrZXkvNDI9c3ludGhldGlj after\",\"hostnames\":[\"host.example.test\"]}\n"
+     }
+    ],
+    "requests": [
+     {
+      "method": "GET",
+      "path": "/api.shodan.io/api-info?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic",
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/api.shodan.io/api-info?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic",
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/api.shodan.io/shodan/host/count?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&query=port%3A443",
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/api.shodan.io/shodan/host/count?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&query=port%3A443",
+      "body": ""
+     },
+     {
+      "method": "GET",
+      "path": "/api.shodan.io/shodan/host/search?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&query=port%3A443&page=1&minify=false",
+      "body": ""
+     }
+    ],
+    "handed": [
+     {
+      "environment": {
+       "SHODAN_AXI_HOSTED": "1",
+       "SHODAN_AXI_READ_ONLY": "false"
+      },
+      "files": {
+       "config": {
+        "version": 1,
+        "defaultProfile": "artium",
+        "profiles": {
+         "artium": {
+          "auth": "api-key",
+          "origin": "https://api.shodan.io",
+          "apiKey": {
+           "env": "ARTIUM_SECRET_0"
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "processes": 2
+   }
+  ],
   "preview whose read fails": [
    {
     "answers": [
