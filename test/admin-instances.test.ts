@@ -384,9 +384,14 @@ test.each<[string, Record<string, unknown>]>([
   for (const [field, after] of Object.entries(fields)) expect(changes).toContainEqual({ field, before: null, after })
 })
 
-test('a dry run of a credential save clears a certificate setting with null', async () => {
-  createCredentialStore(db, key).createInstance('unifi-axi', { name: 'lab', description: '' }, { origin: 'https://unifi.example.test', apiKey: 'CANARY-key' }, 'synthetic-development-user', Date.now())
-  for (const input of [['--config-json', '{"tls":null}'], ['--field', 'tls=null'], ['--config-json', '{"tls":{"connectAddress":null}}']]) expect(JSON.parse((await runAdmin(['instances', 'credential', 'unifi-axi', 'lab', ...input, '--dry-run', '--json'])).stdout)).toMatchObject({ status: 'dry-run' })
+test.each<[string, string[], object | null]>([
+  ['the whole setting in JSON', ['--config-json', '{"tls":null}'], null], ['the whole setting', ['--field', 'tls=null'], null],
+  ['only the connection address', ['--config-json', '{"tls":{"connectAddress":null}}'], { trustedCertificatePem: '-----BEGIN CERTIFICATE-----AAAA-----END CERTIFICATE-----', peerFingerprintSha256: 'a'.repeat(64) }],
+])('a credential dry run shows a certificate setting cleared with null: %s', async (_what, input, after) => {
+  const tls = { trustedCertificatePem: '-----BEGIN CERTIFICATE-----AAAA-----END CERTIFICATE-----', peerFingerprintSha256: 'a'.repeat(64), connectAddress: '192.0.2.10' }
+  createCredentialStore(db, key).createInstance('unifi-axi', { name: 'lab', description: '' }, { origin: 'https://unifi.example.test', apiKey: 'CANARY-key', tls }, 'synthetic-development-user', Date.now())
+  const { changes } = JSON.parse((await runAdmin(['instances', 'credential', 'unifi-axi', 'lab', ...input, '--dry-run', '--json'])).stdout) as { changes: object[] }
+  expect(changes).toContainEqual({ field: 'tls', before: tls, after })
 })
 
 test.each<[string, string[], object[]]>([

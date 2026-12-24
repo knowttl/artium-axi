@@ -256,6 +256,15 @@ test.each([
   expect(seenRequests).toEqual([])
 })
 
+// The next step a dry run prints holds the placeholder, which is also a valid file name.
+test('a password reset refuses the placeholder of its printed next step before any request', async () => {
+  const { next } = JSON.parse((await runAdmin(['users', 'reset-password', 'nonadmin', '--dry-run', '--json'])).stdout) as { next: string }
+  expect(next).toContain('--secret-file temporaryPassword=<path>')
+  seenRequests.length = 0
+  for (const mode of [[], ['--dry-run']]) await expect(runAdmin([...next.split(' ').slice(2), ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('<path>') })
+  expect(seenRequests).toEqual([])
+})
+
 test('users create takes one role and refuses a second before any request', async () => {
   const create = ['users', 'create', '--username', 'alice', '--display-name', 'Alice', '--role', 'viewer', '--secret-file', `temporaryPassword=${join(directory, 'unread.txt')}`]
   for (const second of ['viewer', 'soc-analyst']) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {

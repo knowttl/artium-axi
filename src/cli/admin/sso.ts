@@ -1,4 +1,4 @@
-import { type AccessRun, confirmed, refusePlaceholder, savingRun } from './access-change.js'
+import { type AccessRun, confirmed, savingRun } from './access-change.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
 import { lstatSync, writeSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { oidcIssuerSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
-import type { AdminOutputGuard } from '../secrets.js'
+import { type AdminOutputGuard, refusePlaceholder } from '../secrets.js'
 import { assembleCredentialInput, checkKnownFields, checkSingleValue, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput, refuseValue } from './fields.js'
 import {
   computeChanges,

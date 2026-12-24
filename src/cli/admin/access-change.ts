@@ -1,7 +1,7 @@
 import { isAccessChangeRoute, previewPath } from '../../shared/access-change-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { Client } from '../http.js'
-import type { AdminOutputGuard } from '../secrets.js'
+import { type AdminOutputGuard, pathPlaceholder } from '../secrets.js'
 import { jsonFields } from './fields.js'
 import { emitStructured, type PlannedChange } from './plan.js'
 
@@ -22,11 +22,6 @@ export interface AccessCommand { args: string[]; mode?: AccessChangeMode; help?:
  * A delete's dry run passes its confirmation name, and one that leaves out a path flag the save needs passes the flag, so the printed next step names it with a placeholder. A dry run with credential input shows the fields and secret markers it would send.
  */
 export interface AccessRun { readonly previewing: boolean; confirmWith(name: string): void; showChanges(changes: readonly PlannedChange[]): void; saveNeeds(flag: string): void }
-const pathPlaceholder = '<path>'
-/** Refuses the placeholder of a printed next step, which would otherwise be a valid file name. */
-export function refusePlaceholder(flag: string, value: string | undefined): void {
-  if (value === pathPlaceholder) throw new ArtiumError('INVALID_INPUT', `${flag} still has the placeholder ${pathPlaceholder}. Nothing was sent.`, `Replace ${pathPlaceholder} with a file path.`)
-}
 export const savingRun: AccessRun = { previewing: false, confirmWith: () => {}, showChanges: () => {}, saveNeeds: () => {} }
 export const accessRun = (mode: AccessChangeMode | undefined): AccessRun => mode?.preview ? { previewing: true, confirmWith: name => { mode.confirm = name }, showChanges: changes => { mode.changes = changes }, saveNeeds: flag => { mode.args = [...mode.args, flag, pathPlaceholder] } } : savingRun
 /** The headers of a delete. A save sends its typed confirmation. A dry run needs none and passes the target's name to its next step. */
