@@ -177,9 +177,16 @@ test('Recent changes names what earlier releases recorded, for as long as the au
   expect(shown).toEqual(labels)
 })
 
-test('an open restore review is the first thing that needs attention', async () => {
-  expect((await overview()).attention).not.toContainEqual(expect.objectContaining({ href: '/admin/access-restore' }))
+// @ts-expect-error An `admin-change` takes its action from adminChangeNames or recordedActivity, so an action without either does not compile.
+void ({ event: 'admin-change', action: 'unnamed-change', outcome: 'success', userId: 'synthetic-development-user', targetId: 'synthetic-target', tool: null, requestId: 'synthetic-request', clientAddress: '127.0.0.1' } satisfies AuditEvent)
+
+test('an open restore review comes before everything else that needs attention', async () => {
+  db.exec(`INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp-off', 'Synthetic Identity', 'oidc', 'https://identity.example.test');
+    INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, created_at, created_by, expires_at) VALUES ('waiting', 'CANARY-hash', 'idp-off', 'waiting@example.test', 'Waiting Person', 1, 'synthetic-development-user', ${Date.now() + 3_600_000})`)
+  const before = (await overview()).attention
+  expect(before).toContainEqual(expect.objectContaining({ href: '/admin/invitations', action: 'Review' }))
+  expect(before).not.toContainEqual(expect.objectContaining({ href: '/admin/access-restore' }))
   const exported = buildAccessExport(db, {})
   openRestoreReview(db, { ...exported, tools: exported.tools.map(t => ({ ...t, enabled: false })) })
-  expect((await overview()).attention[0]).toMatchObject({ title: 'A restore review is open', href: '/admin/access-restore', action: 'Open restore review' })
+  expect((await overview()).attention).toEqual([{ mark: 'RR', title: 'A restore review is open', text: 'Only administrators can sign in while the review is open.', href: '/admin/access-restore', action: 'Open restore review' }, ...before])
 })

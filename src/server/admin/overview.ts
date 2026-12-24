@@ -71,7 +71,7 @@ export function computeAdminOverview(db: Database.Database, tools: AdminToolList
   const unclaimable = pending.filter(invitation => !invitation.enabled)
 
   const attention: OverviewProps['attention'] = [
-    ...(readRestoreReview(db) ? [{ mark: 'RR', title: 'A restore review is open', text: 'Only administrators can sign in until every line is resolved.', href: '/admin/access-restore', action: 'Open restore review' }] : []),
+    ...(readRestoreReview(db) ? [{ mark: 'RR', title: 'A restore review is open', text: 'Only administrators can sign in while the review is open.', href: '/admin/access-restore', action: 'Open restore review' }] : []),
     ...failing.map(tool => ({ mark: toolProducts[tool.name].mark, title: `${toolProducts[tool.name].name} test is failing`, text: `Its last check failed${tool.health.errorCode ? ` with ${tool.health.errorCode}` : ''}. People with this tool get errors until it passes.`, status: describe('health', 'failing'), href: `/admin/tools/${tool.name}`, action: 'Open tool' })),
     ...missing.map(tool => ({ mark: toolProducts[tool.name].mark, title: `${toolProducts[tool.name].name} is enabled without a credential`, text: 'Calls fail until a credential is saved and tested.', status: describe('health', 'needs-credential'), href: `/admin/tools/${tool.name}`, action: 'Add credential' })),
     ...unclaimable.map(invitation => ({ mark: initials(invitation.name), title: `${invitation.name} can’t claim their invitation yet`, text: `${invitation.provider} is not enabled. Invitations work once it is enabled.`, status: describe('invitation', 'pending'), href: '/admin/invitations', action: 'Review' })),
