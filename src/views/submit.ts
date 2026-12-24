@@ -87,7 +87,8 @@ async function previewAccess(url: string, body: Body, signal: AbortSignal): Prom
     const response = await deliver(url, 'POST', Object.fromEntries(Object.entries(body).filter(([k]) => !confirmFields.includes(k))), signal)
     if (!response || signal.aborted) return null
     if (response.redirected) return { redirect: response.url }
-    return response.ok ? { effect: await response.json() as AccessEffectShape } : { failure: response }
+    // A refused preview closes the confirmation, which aborts the request, so the refusal is read before that can cut it off.
+    return response.ok ? { effect: await response.json() as AccessEffectShape } : { failure: new Response(await response.arrayBuffer(), { status: response.status, headers: response.headers }) }
   } catch (e) { if (signal.aborted) return null; throw e }
 }
 const staleEffect = async (response: Response) => response.status === 409 ? (await response.clone().json() as { error: { code: string, accessEffect?: AccessEffectShape } }).error : undefined
