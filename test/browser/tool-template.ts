@@ -150,7 +150,7 @@ test('Vectra: Restrict commands sits at the top of Safety limits, and turning it
     for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('#confirmation [data-access-checking]'))); i++) await page.wait(100);
     const effect = await page.eval(() => document.querySelector('#confirmation [data-access-effect]').innerText.replace(/\\s+/g, ' ').trim());
     check(effect.length > 0 && !effect.includes('Checking'), 'The preview did not load: ' + effect);
-    check(/\\d+ operations become allowed/.test(effect) && effect.includes('Read/write is held by') && !effect.includes('Nobody'), 'The preview does not name the writes that open: ' + effect);
+    check(/\\d+ commands become allowed/.test(effect) && effect.includes('Read/write is held by') && !effect.includes('Nobody'), 'The preview does not name the writes that open: ' + effect);
     await confirmByKeyboard();
     for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]')))); i++) await page.wait(100);
     check(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply] form[action$="/write-access"]')) && document.querySelector('[data-limits-still-apply] h2').textContent.trim() === 'Limits that still apply'), 'The write settings that still apply are not shown under their heading');
@@ -177,7 +177,7 @@ test('Vectra: with Restrict commands off, Safety limits fits 390px and a long co
     await page.press('Enter');
     await page.wait('#confirmation[open] [data-access-effect]');
     for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('#confirmation [data-access-checking]'))); i++) await page.wait(100);
-    check(await page.eval(() => [...document.querySelectorAll('#confirmation [data-access-effect] code')].every(c => c.getBoundingClientRect().right <= innerWidth)), 'An operation name in the preview runs off the screen');
+    check(await page.eval(() => [...document.querySelectorAll('#confirmation [data-access-effect] code')].every(c => c.getBoundingClientRect().right <= innerWidth)), 'A command name in the preview runs off the screen');
     await confirmByKeyboard();
     for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]')))); i++) await page.wait(100);
     check(await fitsWidth(), 'Safety limits with Restrict commands off overflows 390px');

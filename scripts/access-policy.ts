@@ -54,7 +54,7 @@ const toolLimitReaders: Record<string, string> = {
   'server/auth/delegations.ts': 'The change commands a delegated token is offered, in every state. To move behind the wrapper',
   'server/health/health.ts': 'The read-only flag in tool health, in every state. To move behind the wrapper',
   'server/admin/tools.ts': 'The write-access audit compares the saved allow-lists before and after a save, to record what changed',
-  'server/admin/restrict-commands.ts': 'Names the operations the settings give, for the Restrict commands preview and the limits that still apply. It decides no access',
+  'server/admin/restrict-commands.ts': 'Explains in words the settings a command also needs, such as Tenable raw-write and Check Point event actions, for the Restrict commands preview. It decides no access',
   'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch, in every state. To move behind the wrapper',
 }
 // Only these owners may query a tool's stored settings columns. Every other reader takes the settings that apply from toolSettings,

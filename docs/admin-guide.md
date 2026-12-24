@@ -326,11 +326,12 @@ See [credential rotation](runbook.md#roles-credentials-and-health).
 The **Safety limits** tab on a tool page starts with the **Restrict commands** switch.
 **Read only** and **Read/write** on each role are the recommended way to control what agents can run, and the limits below the switch are an optional extra that narrows them.
 With the switch off, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
-The tab then shows only the settings that still apply, under **Limits that still apply**, editable as before: the write settings when the tool has commands that handle credentials or operations kept as stored, which it names, and the Raw API settings.
+The tab then shows only what still applies, under **Limits that still apply**: the commands that handle credentials, the commands that read a stored setting, the commands still refused and the ones whose answer depends on the request.
+The write settings stay editable there when the tool has commands that handle credentials or read a stored setting, and the Raw API settings stay editable too.
 The limits that no longer decide anything are hidden but kept.
 The Tools list, the Overview page and the tool header then say **Restrict commands off** in place of the write state, for a tool the switch changes something for.
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
-The confirmation previews whose access changes and the operations that become allowed or refused.
+The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.
 For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
 In shadow and in a paused trial the switch has no effect yet, and the tab says why.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
