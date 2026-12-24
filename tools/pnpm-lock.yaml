@@ -39,8 +39,8 @@ importers:
         specifier: 0.1.7
         version: 0.1.7
       '@knowttl/ldap-axi':
-        specifier: 0.3.4
-        version: 0.3.4
+        specifier: 1.0.0
+        version: 1.0.0
       '@knowttl/mg-axi':
         specifier: 0.1.22
         version: 0.1.22
@@ -149,8 +149,8 @@ packages:
     engines: {node: 24.14.0, npm: 11.9.0}
     hasBin: true
 
-  '@knowttl/ldap-axi@0.3.4':
-    resolution: {integrity: sha512-mFhX4IZCOyNz3Fg+6IdE3C7dRmEuBQf/3OMYFV6WRbMu1qtNU6HRUg7KwyfdDDjHQruMKT4fSUjk8XS5B0owNw==}
+  '@knowttl/ldap-axi@1.0.0':
+    resolution: {integrity: sha512-frsYmbCh3lblMsr8PFxBVyUWf0mwFY7whopvapqbteZE2Pp+6Jdq+JEuXKCMF4MXghhSWJ6xWcuiQ/0fb4V5Eg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1313,11 +1313,10 @@ snapshots:
       ajv: 8.20.0
       protobufjs: 7.6.6
 
-  '@knowttl/ldap-axi@0.3.4':
+  '@knowttl/ldap-axi@1.0.0':
     dependencies:
       '@toon-format/toon': 2.3.1
       ldapts: 9.2.0
-      toml-eslint-parser: 1.0.3
     optionalDependencies:
       node-addon-api: 8.9.2
       node-gyp: 12.4.0
