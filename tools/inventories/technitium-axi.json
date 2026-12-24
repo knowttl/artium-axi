@@ -2,16 +2,16 @@
   "generatedBy": "scripts/technitium-inventory.ts",
   "tool": "technitium-axi",
   "package": "@knowttl/technitium-axi",
-  "version": "0.2.2",
-  "integrity": "sha512-7x9ZjbaGlqskA15pu6Thfbq0/nfmZ+zG+LUkvzbFpcVd2/sryNqfiiad3W3L+uJ8DtAir428webTwFQWJHpH7w==",
+  "version": "0.2.3",
+  "integrity": "sha512-y+ISPCPAxdWLMuxDfyChRCs2/SU6KIbjdHv1DYGMWXrpHyStLbAnVj+0iEoYkGTwBN438Y6EFIlVlfrgRKLBYw==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "f5f8cc3106793c126d349f96770185b8036d284f6cc43013bc2eacde9d667f26"
+      "sha256": "aa8fa1ff08a57751b972f03fad438aa6ebe35c7bc06f97b0a5e4023d477289f3"
     },
     {
       "path": "README.md",
-      "sha256": "a39f7812f3d66e3c0aea867b1fad96238b2addbc4a33cd7987bbb004c4593db5"
+      "sha256": "c73f254a060bf95a12dc45f02bf7029574523aa472ce46a0b19f132eb8f64a44"
     },
     {
       "path": "command-inventory.json",
@@ -83,7 +83,7 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "2779df5435c9f7f6e683b4cd3d56dfd85c896e9662f5ac1b8f100f7a08694e92"
+      "sha256": "50ed1d2257af7a5042b3b19fd104536fb6d6ae265f36e63c69567f32b0433d78"
     }
   ],
   "credentialSchema": {

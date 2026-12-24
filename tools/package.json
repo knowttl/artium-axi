@@ -20,7 +20,7 @@
     "@knowttl/unifi-axi": "0.1.4",
     "@knowttl/proxmox-axi": "0.1.4",
     "@knowttl/shodan-axi": "0.1.2",
-    "@knowttl/technitium-axi": "0.2.2",
+    "@knowttl/technitium-axi": "0.2.3",
     "@knowttl/gitea-axi": "0.1.5",
     "@knowttl/falcon-axi": "1.4.0",
     "@knowttl/kubernetes-axi": "0.1.7",

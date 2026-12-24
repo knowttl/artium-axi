@@ -54,8 +54,8 @@ importers:
         specifier: 0.2.0
         version: 0.2.0
       '@knowttl/technitium-axi':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.2.3
+        version: 0.2.3
       '@knowttl/tenable-axi':
         specifier: 0.1.9
         version: 0.1.9
@@ -174,8 +174,8 @@ packages:
     engines: {node: '>=24.11.0'}
     hasBin: true
 
-  '@knowttl/technitium-axi@0.2.2':
-    resolution: {integrity: sha512-7x9ZjbaGlqskA15pu6Thfbq0/nfmZ+zG+LUkvzbFpcVd2/sryNqfiiad3W3L+uJ8DtAir428webTwFQWJHpH7w==}
+  '@knowttl/technitium-axi@0.2.3':
+    resolution: {integrity: sha512-y+ISPCPAxdWLMuxDfyChRCs2/SU6KIbjdHv1DYGMWXrpHyStLbAnVj+0iEoYkGTwBN438Y6EFIlVlfrgRKLBYw==}
     engines: {node: '>=24.14.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
@@ -1351,7 +1351,7 @@ snapshots:
       axi-sdk-js: 0.1.13
       ssh2: 1.17.0
 
-  '@knowttl/technitium-axi@0.2.2':
+  '@knowttl/technitium-axi@0.2.3':
     dependencies:
       '@toon-format/toon': 2.3.1
       tr46: 6.0.0

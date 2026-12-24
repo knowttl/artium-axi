@@ -28,8 +28,8 @@
     "integrity": "sha512-Cra2jdrj7Yfjfb5MdIZoGDNoJaPFZDeoYcnvU3Q2svp4zDafTYyIKfSVZBt2DcPmuMe0ZArMQhj/EjiSuLOqYQ=="
   },
   "@knowttl/technitium-axi": {
-    "version": "0.2.2",
-    "integrity": "sha512-7x9ZjbaGlqskA15pu6Thfbq0/nfmZ+zG+LUkvzbFpcVd2/sryNqfiiad3W3L+uJ8DtAir428webTwFQWJHpH7w=="
+    "version": "0.2.3",
+    "integrity": "sha512-y+ISPCPAxdWLMuxDfyChRCs2/SU6KIbjdHv1DYGMWXrpHyStLbAnVj+0iEoYkGTwBN438Y6EFIlVlfrgRKLBYw=="
   },
   "@knowttl/shodan-axi": {
     "version": "0.1.2",

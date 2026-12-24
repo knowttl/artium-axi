@@ -48,7 +48,12 @@ const vendor: Vendor = ({ path, body }, res) => {
     rData: { protocol: 'Udp', forwarder: '192.0.2.53', priority: 0, dnssecValidation: false, proxyType: 'Http', proxyAddress: '192.0.2.1', proxyPort: 8080, proxyUsername: 'synthetic', proxyPassword: 'CANARY-vendor-fwdproxy' } }] })); return }
   if (p === '/api/zones/records/get') { res.end(ok({ zone: { name: 'synthetic.test', type: 'Primary' }, records: [{ name: 'synthetic.test', type: 'TXT', ttl: 60, rData: { text: 'synthetic' } }] })); return }
   if (p === '/api/allowed/add' && form.get('domain') === 'unavailable.test') { res.statusCode = 503; res.end('Synthetic outage'); return }
-  if (p === '/api/allowed/add') { res.end(ok({})); return }
+  // A write naming the target "answer-<status>.test" is refused with that status, and "answer-denied.test" with the vendor's own denial message.
+  const answer = /^answer-(\w+)\.test$/.exec((form.get('domain') ?? form.get('zone') ?? form.get('zones') ?? form.get('allowedZones') ?? '').split(',')[0]!)?.[1]
+  if (answer === 'denied') { res.end(JSON.stringify({ status: 'error', errorMessage: 'Access was denied.' })); return }
+  if (answer) { res.statusCode = Number(answer); res.end(JSON.stringify({ status: 'error', errorMessage: 'CANARY-vendor-reason' })); return }
+  if (p === '/api/zones/options/get') { res.end(ok({ name: 'synthetic.test', type: 'Primary', notifyNameServers: [], queryAccessNetworkACL: [] })); return }
+  if (/^\/api\/(allowed\/(add|import)|blocked\/import|zones\/(delete|enable|options\/set)|logs\/delete|admin\/users\/set)$/.test(p)) { res.end(ok({})); return }
   res.end(JSON.stringify({ status: 'error', errorMessage: 'Unknown synthetic route' }))
 }
 
@@ -93,6 +98,17 @@ const cases: ParityCase[] = [
     write('dhcp scope add-reserved-lease', { parameters: { name: 'synthetic', hardwareAddress, ipAddress: '192.0.2.30' } })) },
   { name: 'DHCP reservation in a scope with an unreadable one', access: granted(['OP-093']), steps: write('dhcp scope add-reserved-lease', { parameters: { name: 'odd', hardwareAddress: '00-11-22-AA-BB-CC', ipAddress: '192.0.2.30' } }) },
   { name: 'forwarder record with a proxy password', access: { settings: {} }, steps: [recordGet('forwarder.test')] },
+  { name: 'refused writes', access: granted(['OP-029', 'OP-057', 'OP-060']), steps: ['400', '401', '403', '409', 'denied'].map(answer => `answer-${answer}.test`).flatMap(name =>
+    [write('allowed add', { parameters: { domain: name } }), write('zone delete', { parameters: { zones: [name, 'synthetic.test'] } }), write('allowed import', { parameters: { allowedZones: [name] } })].flat()) },
+  { name: 'targets per write', access: granted(['OP-029', 'OP-060', 'OP-066', 'OP-104']), steps: [20, 21, 1000].flatMap(n => { const names = Array.from({ length: n }, (_, i) => `d${i}.test`)
+    return [write('zone delete', { parameters: { zones: names } }), write('allowed import', { parameters: { allowedZones: names } }), write('blocked import', { parameters: { blockedZones: names } }), write('admin user set', { parameters: { user: 'synthetic', memberOfGroups: names } })].flat() }) },
+  { name: 'odd write targets', access: granted(['OP-027', 'OP-029', 'OP-136']), steps: [...['../x', 'a/b.test', '%2e%2e', 'A.TEST.', 'a.test,b.test'].flatMap(zone => write('zone enable', { parameters: { zone } })),
+    ...[[], [''], ['a.test,b.test'], ['a.test', 'a.test']].flatMap(zones => write('zone delete', { parameters: { zones } })), ...['../x', '..', 'a/b'].flatMap(log => write('log delete', { parameters: { log } }))] },
+  { name: 'odd page values', access: { settings: {} }, steps: ['0', '-1', '1.5', '01', 'x', '99999999999'].flatMap(n => [{ args: ['zone', 'list', '--page-number', n] }, { args: ['zone', 'list', '--full', '--max-pages', n] }]) },
+  { name: 'commands Artium holds, in other word orders', access: granted(['OP-057', 'OP-120']), steps: [['user', 'login'], ['login', 'user'], ['--json', 'user', 'login'], ['user', '--json', 'login'], ['zone', '--full', 'list'],
+    ['admin', 'cluster', 'primary', 'delete', '--reconcile-profile', 'artium'], ['admin', 'cluster', 'primary', 'delete', '--reconcile-profile=artium']].map(args => ({ args })) },
+  { name: 'scoped IPv6 addresses in zone options', access: granted(['OP-032']), steps: [...write('zone options set', { parameters: { zone: 'synthetic.test', notifyNameServers: ['fe80::1%eth0'] }, baseline: { notifyNameServers: [] } }),
+    ...write('zone options set', { parameters: { zone: 'synthetic.test', queryAccessNetworkACL: ['fe80::1%eth0/64'] }, baseline: { queryAccessNetworkACL: [] } })] },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['allowed', 'add', '--help'] }, { args: ['settings', 'get', '--help'] }] },
 ]
 
@@ -114,17 +130,19 @@ const post = (path: string, body: string): VendorRequest => ({ method: 'POST', p
 /** `details` holds the route, routing and cluster lines in print order. */
 const permittedPreview = (id: string, target: string, details: string) => `preview:\n  digest: <uuid>.<hex>\n  operation: ${id}\n  origin: "https://dns.example.test"\n  identity: artium\n  node: null\n  target: ${target}\n  permitted: true\n  upload: null\n${details}  replaces: []\n`
 const written200 = (id: string, extra = '') => ({ exitCode: 0, stdout: `status: ok\noperation: ${id}\nauditId: <uuid>\n${extra}result:\n  id: <uuid>\n  operation: ${id}\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/${id}/<uuid>\n`, results: ['{"status":"ok","response":{}}'] })
+const uncertain = (o: Observation, requests: VendorRequest[]) => failed(o, 1, 'OUTCOME_UNKNOWN', 'Mutation may have applied; audit ID <uuid>', '"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation"', requests)
+const optionsRead = post('/api/zones/options/get', 'zone=synthetic.test')
 const stateRead = post('/api/admin/cluster/state', '')
 const unreadCluster = (effects: string, indent: string) => ['cluster:', '  scope: selected node', `  effects: ${effects}`, '  completion: selected-node state only', '  topology: unknown',
   '  warning: "The caller may not read the cluster state, so the preview cannot name affected members and the result is not verified"'].map(line => `${indent}${line}\n`).join('')
 
-/** Each place where the re-pinned output may differ from the recorded output. The cases under "waiting for the owner's decision" send writes 0.1 refused. Every other changed allow or refuse is a new refusal. */
+/** Each place where the re-pinned output may differ from the recorded output. The three cases marked "Open" send writes 0.1.1 stopped by itself. Every other changed allow or refuse is a new refusal. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   'reads with writes off': recorded => recorded.map((o, i) => i !== 2 || o.outcome !== 'ran' ? o : { ...o,
     stdout: secretsNamed.reduce((t, [from, to]) => text(from, to, t), o.stdout), results: o.results!.map(r => secretsNamedResult.reduce((t, [from, to]) => text(from, to, t), r)) }),
   // 0.2 dropped --max-pages, --fields and --full where they had no effect, so Artium refuses them as unknown flags before anything is sent.
   'flags 0.2 removed from reads': recorded => recorded.map(() => ({ outcome: 'refused', code: 'INVALID_INPUT', requests: [] })),
-  // Waiting for the owner's decision: 0.1 refused these cluster writes itself when the token may not read the cluster state. 0.2 previews and sends them.
+  // Open: 0.1.1 refused these cluster writes itself when the token may not read the cluster state. 0.2 previews and sends them.
   'cluster writes when the cluster state is denied': recorded => recorded.map((o, i) => {
     expect(o).toMatchObject({ exitCode: 1, requests: [stateRead], stdout: expect.stringContaining('Access was denied.') })
     const [id, effects, sent] = i < 2 ? ['OP-120', 'Delete selected primary cluster configuration; remote nodes are not reset', post('/api/admin/cluster/primary/delete', '')] as const
@@ -132,11 +150,27 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     return changed(o, i % 2 ? { ...written200(id, `${unreadCluster(effects, '')}verified: false\n`), requests: [stateRead, sent] }
       : { exitCode: 0, stdout: permittedPreview(id, 'null', `  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n${unreadCluster(effects, '  ')}`) })
   }),
-  // Waiting for the owner's decision: 0.1 refused this write itself when the session reports no Administration Modify. 0.2 sends it.
+  // Open: 0.1.1 refused this write itself when the session reports no Administration Modify. 0.2 sends it.
   'SSO user create without Administration Modify': recorded => recorded.map((o, i) => {
     expect(o).toMatchObject({ exitCode: 1, stdout: expect.stringContaining('code: PERMISSION_DENIED') })
     return changed(o, i ? { ...written200('OP-116'), requests: [...o.requests, post('/api/admin/sso/users/create', 'user=synthetic-user&displayName=Synthetic&ssoIdentifier=synthetic-id')] }
       : { exitCode: 0, stdout: permittedPreview('OP-116', 'synthetic-user', '  route:\n    requested: "https://dns.example.test"\n    effective: "https://primary.example.test/"\n    caller: synthetic\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n') })
+  }),
+  // Open: 0.1.1 stopped with an internal error after the first read when an address had an IPv6 zone. 0.2 sends the write.
+  'scoped IPv6 addresses in zone options': recorded => recorded.map((o, i) => {
+    if (i % 2 === 0) return o
+    expect(o).toEqual({ outcome: 'refused', code: 'UNKNOWN_OUTCOME', requests: [optionsRead] })
+    return uncertain(recorded[i - 1]!, [optionsRead, post('/api/zones/options/set', `zone=synthetic.test&${i === 1 ? 'notifyNameServers=fe80%3A%3A1%25eth0' : 'queryAccessNetworkACL=fe80%3A%3A1%25eth0%2F64'}`), optionsRead])
+  }),
+  // A write refused with 401, 403 or the vendor's own denial message is now a clear refusal without other vendor text. 400 and 409 stay as they were.
+  'refused writes': recorded => recorded.map((o, i) => {
+    const answer = Math.floor(i / 6)
+    if (i % 2 === 0) return o
+    if (i === 25) return changed(o, { stdout: text('UPSTREAM_ERROR', 'PERMISSION_DENIED', (o as { stdout: string }).stdout) })
+    expect(o).toMatchObject({ stdout: expect.stringContaining('code: OUTCOME_UNKNOWN') })
+    if (answer === 1) return failed(o, 1, 'AUTH_REQUIRED', 'Server refused the operation with HTTP 401; audit ID <uuid>', 'Ask an administrator to update the managed credential and connection settings.', o.requests)
+    if (answer === 2) return failed(o, 1, 'PERMISSION_DENIED', 'Server refused the operation with HTTP 403; audit ID <uuid>', 'The server refused this request and nothing changed. Check the selected credential and its server permissions', o.requests)
+    return answer === 4 ? failed(o, 1, 'PERMISSION_DENIED', '"Server refused the operation: Access was denied; audit ID <uuid>"', 'The server reported an explicit failure; fix the cause and preview again', o.requests) : o
   }),
   // 0.2 refuses a page larger than the rows it prints, before anything is sent.
   'page sizes': recorded => recorded.map((o, i) => i % 2 === 0 ? o : failed(o, 2, 'USAGE', `"--${i < 4 ? 'zones' : 'entries'}-per-page requires an integer from 1 to ${i === 3 ? 10000 : 100}"`, 'Run the selected command with --help')),

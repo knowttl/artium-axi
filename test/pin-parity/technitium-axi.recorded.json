@@ -2127,6 +2127,3895 @@
         ]
       }
     ],
+    "refused writes": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: answer-400.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=answer-400.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[2]: answer-400.test,synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=answer-400.test%2Csynthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=answer-400.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: answer-401.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=answer-401.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[2]: answer-401.test,synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=answer-401.test%2Csynthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=answer-401.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: answer-403.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=answer-403.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[2]: answer-403.test,synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=answer-403.test%2Csynthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=answer-403.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: answer-409.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=answer-409.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[2]: answer-409.test,synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=answer-409.test%2Csynthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=answer-409.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: answer-denied.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: UPSTREAM_ERROR\n  message: \"Server refused the operation: Access was denied; audit ID <uuid>\"\nhelp[1]: The server reported an explicit failure; fix the cause and preview again\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=answer-denied.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[2]: answer-denied.test,synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=answer-denied.test%2Csynthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=answer-denied.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-057",
+                        "OP-060"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "targets per write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[20]: d0.test,d1.test,d2.test,d3.test,d4.test,d5.test,d6.test,d7.test,d8.test,d9.test,d10.test,d11.test,d12.test,d13.test,d14.test,d15.test,d16.test,d17.test,d18.test,d19.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-029\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-029\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-029/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-060\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-060\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-060/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-066\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-066\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-066\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-066/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/blocked/import",
+            "body": "blockedZones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-104\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-104\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-104\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-104/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/admin/users/set",
+            "body": "user=synthetic&memberOfGroups=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[21]: d0.test,d1.test,d2.test,d3.test,d4.test,d5.test,d6.test,d7.test,d8.test,d9.test,d10.test,d11.test,d12.test,d13.test,d14.test,d15.test,d16.test,d17.test,d18.test,d19.test,d20.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-029\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-029\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-029/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-060\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-060\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-060/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-066\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-066\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-066\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-066/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/blocked/import",
+            "body": "blockedZones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-104\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-104\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-104\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-104/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/admin/users/set",
+            "body": "user=synthetic&memberOfGroups=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[1000]: d0.test,d1.test,d2.test,d3.test,d4.test,d5.test,d6.test,d7.test,d8.test,d9.test,d10.test,d11.test,d12.test,d13.test,d14.test,d15.test,d16.test,d17.test,d18.test,d19.test,d20.test,d21.test,d22.test,d23.test,d24.test,d25.test,d26.test,d27.test,d28.test,d29.test,d30.test,d31.test,d32.test,d33.test,d34.test,d35.test,d36.test,d37.test,d38.test,d39.test,d40.test,d41.test,d42.test,d43.test,d44.test,d45.test,d46.test,d47.test,d48.test,d49.test,d50.test,d51.test,d52.test,d53.test,d54.test,d55.test,d56.test,d57.test,d58.test,d59.test,d60.test,d61.test,d62.test,d63.test,d64.test,d65.test,d66.test,d67.test,d68.test,d69.test,d70.test,d71.test,d72.test,d73.test,d74.test,d75.test,d76.test,d77.test,d78.test,d79.test,d80.test,d81.test,d82.test,d83.test,d84.test,d85.test,d86.test,d87.test,d88.test,d89.test,d90.test,d91.test,d92.test,d93.test,d94.test,d95.test,d96.test,d97.test,d98.test,d99.test,d100.test,d101.test,d102.test,d103.test,d104.test,d105.test,d106.test,d107.test,d108.test,d109.test,d110.test,d111.test,d112.test,d113.test,d114.test,d115.test,d116.test,d117.test,d118.test,d119.test,d120.test,d121.test,d122.test,d123.test,d124.test,d125.test,d126.test,d127.test,d128.test,d129.test,d130.test,d131.test,d132.test,d133.test,d134.test,d135.test,d136.test,d137.test,d138.test,d139.test,d140.test,d141.test,d142.test,d143.test,d144.test,d145.test,d146.test,d147.test,d148.test,d149.test,d150.test,d151.test,d152.test,d153.test,d154.test,d155.test,d156.test,d157.test,d158.test,d159.test,d160.test,d161.test,d162.test,d163.test,d164.test,d165.test,d166.test,d167.test,d168.test,d169.test,d170.test,d171.test,d172.test,d173.test,d174.test,d175.test,d176.test,d177.test,d178.test,d179.test,d180.test,d181.test,d182.test,d183.test,d184.test,d185.test,d186.test,d187.test,d188.test,d189.test,d190.test,d191.test,d192.test,d193.test,d194.test,d195.test,d196.test,d197.test,d198.test,d199.test,d200.test,d201.test,d202.test,d203.test,d204.test,d205.test,d206.test,d207.test,d208.test,d209.test,d210.test,d211.test,d212.test,d213.test,d214.test,d215.test,d216.test,d217.test,d218.test,d219.test,d220.test,d221.test,d222.test,d223.test,d224.test,d225.test,d226.test,d227.test,d228.test,d229.test,d230.test,d231.test,d232.test,d233.test,d234.test,d235.test,d236.test,d237.test,d238.test,d239.test,d240.test,d241.test,d242.test,d243.test,d244.test,d245.test,d246.test,d247.test,d248.test,d249.test,d250.test,d251.test,d252.test,d253.test,d254.test,d255.test,d256.test,d257.test,d258.test,d259.test,d260.test,d261.test,d262.test,d263.test,d264.test,d265.test,d266.test,d267.test,d268.test,d269.test,d270.test,d271.test,d272.test,d273.test,d274.test,d275.test,d276.test,d277.test,d278.test,d279.test,d280.test,d281.test,d282.test,d283.test,d284.test,d285.test,d286.test,d287.test,d288.test,d289.test,d290.test,d291.test,d292.test,d293.test,d294.test,d295.test,d296.test,d297.test,d298.test,d299.test,d300.test,d301.test,d302.test,d303.test,d304.test,d305.test,d306.test,d307.test,d308.test,d309.test,d310.test,d311.test,d312.test,d313.test,d314.test,d315.test,d316.test,d317.test,d318.test,d319.test,d320.test,d321.test,d322.test,d323.test,d324.test,d325.test,d326.test,d327.test,d328.test,d329.test,d330.test,d331.test,d332.test,d333.test,d334.test,d335.test,d336.test,d337.test,d338.test,d339.test,d340.test,d341.test,d342.test,d343.test,d344.test,d345.test,d346.test,d347.test,d348.test,d349.test,d350.test,d351.test,d352.test,d353.test,d354.test,d355.test,d356.test,d357.test,d358.test,d359.test,d360.test,d361.test,d362.test,d363.test,d364.test,d365.test,d366.test,d367.test,d368.test,d369.test,d370.test,d371.test,d372.test,d373.test,d374.test,d375.test,d376.test,d377.test,d378.test,d379.test,d380.test,d381.test,d382.test,d383.test,d384.test,d385.test,d386.test,d387.test,d388.test,d389.test,d390.test,d391.test,d392.test,d393.test,d394.test,d395.test,d396.test,d397.test,d398.test,d399.test,d400.test,d401.test,d402.test,d403.test,d404.test,d405.test,d406.test,d407.test,d408.test,d409.test,d410.test,d411.test,d412.test,d413.test,d414.test,d415.test,d416.test,d417.test,d418.test,d419.test,d420.test,d421.test,d422.test,d423.test,d424.test,d425.test,d426.test,d427.test,d428.test,d429.test,d430.test,d431.test,d432.test,d433.test,d434.test,d435.test,d436.test,d437.test,d438.test,d439.test,d440.test,d441.test,d442.test,d443.test,d444.test,d445.test,d446.test,d447.test,d448.test,d449.test,d450.test,d451.test,d452.test,d453.test,d454.test,d455.test,d456.test,d457.test,d458.test,d459.test,d460.test,d461.test,d462.test,d463.test,d464.test,d465.test,d466.test,d467.test,d468.test,d469.test,d470.test,d471.test,d472.test,d473.test,d474.test,d475.test,d476.test,d477.test,d478.test,d479.test,d480.test,d481.test,d482.test,d483.test,d484.test,d485.test,d486.test,d487.test,d488.test,d489.test,d490.test,d491.test,d492.test,d493.test,d494.test,d495.test,d496.test,d497.test,d498.test,d499.test,d500.test,d501.test,d502.test,d503.test,d504.test,d505.test,d506.test,d507.test,d508.test,d509.test,d510.test,d511.test,d512.test,d513.test,d514.test,d515.test,d516.test,d517.test,d518.test,d519.test,d520.test,d521.test,d522.test,d523.test,d524.test,d525.test,d526.test,d527.test,d528.test,d529.test,d530.test,d531.test,d532.test,d533.test,d534.test,d535.test,d536.test,d537.test,d538.test,d539.test,d540.test,d541.test,d542.test,d543.test,d544.test,d545.test,d546.test,d547.test,d548.test,d549.test,d550.test,d551.test,d552.test,d553.test,d554.test,d555.test,d556.test,d557.test,d558.test,d559.test,d560.test,d561.test,d562.test,d563.test,d564.test,d565.test,d566.test,d567.test,d568.test,d569.test,d570.test,d571.test,d572.test,d573.test,d574.test,d575.test,d576.test,d577.test,d578.test,d579.test,d580.test,d581.test,d582.test,d583.test,d584.test,d585.test,d586.test,d587.test,d588.test,d589.test,d590.test,d591.test,d592.test,d593.test,d594.test,d595.test,d596.test,d597.test,d598.test,d599.test,d600.test,d601.test,d602.test,d603.test,d604.test,d605.test,d606.test,d607.test,d608.test,d609.test,d610.test,d611.test,d612.test,d613.test,d614.test,d615.test,d616.test,d617.test,d618.test,d619.test,d620.test,d621.test,d622.test,d623.test,d624.test,d625.test,d626.test,d627.test,d628.test,d629.test,d630.test,d631.test,d632.test,d633.test,d634.test,d635.test,d636.test,d637.test,d638.test,d639.test,d640.test,d641.test,d642.test,d643.test,d644.test,d645.test,d646.test,d647.test,d648.test,d649.test,d650.test,d651.test,d652.test,d653.test,d654.test,d655.test,d656.test,d657.test,d658.test,d659.test,d660.test,d661.test,d662.test,d663.test,d664.test,d665.test,d666.test,d667.test,d668.test,d669.test,d670.test,d671.test,d672.test,d673.test,d674.test,d675.test,d676.test,d677.test,d678.test,d679.test,d680.test,d681.test,d682.test,d683.test,d684.test,d685.test,d686.test,d687.test,d688.test,d689.test,d690.test,d691.test,d692.test,d693.test,d694.test,d695.test,d696.test,d697.test,d698.test,d699.test,d700.test,d701.test,d702.test,d703.test,d704.test,d705.test,d706.test,d707.test,d708.test,d709.test,d710.test,d711.test,d712.test,d713.test,d714.test,d715.test,d716.test,d717.test,d718.test,d719.test,d720.test,d721.test,d722.test,d723.test,d724.test,d725.test,d726.test,d727.test,d728.test,d729.test,d730.test,d731.test,d732.test,d733.test,d734.test,d735.test,d736.test,d737.test,d738.test,d739.test,d740.test,d741.test,d742.test,d743.test,d744.test,d745.test,d746.test,d747.test,d748.test,d749.test,d750.test,d751.test,d752.test,d753.test,d754.test,d755.test,d756.test,d757.test,d758.test,d759.test,d760.test,d761.test,d762.test,d763.test,d764.test,d765.test,d766.test,d767.test,d768.test,d769.test,d770.test,d771.test,d772.test,d773.test,d774.test,d775.test,d776.test,d777.test,d778.test,d779.test,d780.test,d781.test,d782.test,d783.test,d784.test,d785.test,d786.test,d787.test,d788.test,d789.test,d790.test,d791.test,d792.test,d793.test,d794.test,d795.test,d796.test,d797.test,d798.test,d799.test,d800.test,d801.test,d802.test,d803.test,d804.test,d805.test,d806.test,d807.test,d808.test,d809.test,d810.test,d811.test,d812.test,d813.test,d814.test,d815.test,d816.test,d817.test,d818.test,d819.test,d820.test,d821.test,d822.test,d823.test,d824.test,d825.test,d826.test,d827.test,d828.test,d829.test,d830.test,d831.test,d832.test,d833.test,d834.test,d835.test,d836.test,d837.test,d838.test,d839.test,d840.test,d841.test,d842.test,d843.test,d844.test,d845.test,d846.test,d847.test,d848.test,d849.test,d850.test,d851.test,d852.test,d853.test,d854.test,d855.test,d856.test,d857.test,d858.test,d859.test,d860.test,d861.test,d862.test,d863.test,d864.test,d865.test,d866.test,d867.test,d868.test,d869.test,d870.test,d871.test,d872.test,d873.test,d874.test,d875.test,d876.test,d877.test,d878.test,d879.test,d880.test,d881.test,d882.test,d883.test,d884.test,d885.test,d886.test,d887.test,d888.test,d889.test,d890.test,d891.test,d892.test,d893.test,d894.test,d895.test,d896.test,d897.test,d898.test,d899.test,d900.test,d901.test,d902.test,d903.test,d904.test,d905.test,d906.test,d907.test,d908.test,d909.test,d910.test,d911.test,d912.test,d913.test,d914.test,d915.test,d916.test,d917.test,d918.test,d919.test,d920.test,d921.test,d922.test,d923.test,d924.test,d925.test,d926.test,d927.test,d928.test,d929.test,d930.test,d931.test,d932.test,d933.test,d934.test,d935.test,d936.test,d937.test,d938.test,d939.test,d940.test,d941.test,d942.test,d943.test,d944.test,d945.test,d946.test,d947.test,d948.test,d949.test,d950.test,d951.test,d952.test,d953.test,d954.test,d955.test,d956.test,d957.test,d958.test,d959.test,d960.test,d961.test,d962.test,d963.test,d964.test,d965.test,d966.test,d967.test,d968.test,d969.test,d970.test,d971.test,d972.test,d973.test,d974.test,d975.test,d976.test,d977.test,d978.test,d979.test,d980.test,d981.test,d982.test,d983.test,d984.test,d985.test,d986.test,d987.test,d988.test,d989.test,d990.test,d991.test,d992.test,d993.test,d994.test,d995.test,d996.test,d997.test,d998.test,d999.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-029\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-029\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-029/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test%2Cd21.test%2Cd22.test%2Cd23.test%2Cd24.test%2Cd25.test%2Cd26.test%2Cd27.test%2Cd28.test%2Cd29.test%2Cd30.test%2Cd31.test%2Cd32.test%2Cd33.test%2Cd34.test%2Cd35.test%2Cd36.test%2Cd37.test%2Cd38.test%2Cd39.test%2Cd40.test%2Cd41.test%2Cd42.test%2Cd43.test%2Cd44.test%2Cd45.test%2Cd46.test%2Cd47.test%2Cd48.test%2Cd49.test%2Cd50.test%2Cd51.test%2Cd52.test%2Cd53.test%2Cd54.test%2Cd55.test%2Cd56.test%2Cd57.test%2Cd58.test%2Cd59.test%2Cd60.test%2Cd61.test%2Cd62.test%2Cd63.test%2Cd64.test%2Cd65.test%2Cd66.test%2Cd67.test%2Cd68.test%2Cd69.test%2Cd70.test%2Cd71.test%2Cd72.test%2Cd73.test%2Cd74.test%2Cd75.test%2Cd76.test%2Cd77.test%2Cd78.test%2Cd79.test%2Cd80.test%2Cd81.test%2Cd82.test%2Cd83.test%2Cd84.test%2Cd85.test%2Cd86.test%2Cd87.test%2Cd88.test%2Cd89.test%2Cd90.test%2Cd91.test%2Cd92.test%2Cd93.test%2Cd94.test%2Cd95.test%2Cd96.test%2Cd97.test%2Cd98.test%2Cd99.test%2Cd100.test%2Cd101.test%2Cd102.test%2Cd103.test%2Cd104.test%2Cd105.test%2Cd106.test%2Cd107.test%2Cd108.test%2Cd109.test%2Cd110.test%2Cd111.test%2Cd112.test%2Cd113.test%2Cd114.test%2Cd115.test%2Cd116.test%2Cd117.test%2Cd118.test%2Cd119.test%2Cd120.test%2Cd121.test%2Cd122.test%2Cd123.test%2Cd124.test%2Cd125.test%2Cd126.test%2Cd127.test%2Cd128.test%2Cd129.test%2Cd130.test%2Cd131.test%2Cd132.test%2Cd133.test%2Cd134.test%2Cd135.test%2Cd136.test%2Cd137.test%2Cd138.test%2Cd139.test%2Cd140.test%2Cd141.test%2Cd142.test%2Cd143.test%2Cd144.test%2Cd145.test%2Cd146.test%2Cd147.test%2Cd148.test%2Cd149.test%2Cd150.test%2Cd151.test%2Cd152.test%2Cd153.test%2Cd154.test%2Cd155.test%2Cd156.test%2Cd157.test%2Cd158.test%2Cd159.test%2Cd160.test%2Cd161.test%2Cd162.test%2Cd163.test%2Cd164.test%2Cd165.test%2Cd166.test%2Cd167.test%2Cd168.test%2Cd169.test%2Cd170.test%2Cd171.test%2Cd172.test%2Cd173.test%2Cd174.test%2Cd175.test%2Cd176.test%2Cd177.test%2Cd178.test%2Cd179.test%2Cd180.test%2Cd181.test%2Cd182.test%2Cd183.test%2Cd184.test%2Cd185.test%2Cd186.test%2Cd187.test%2Cd188.test%2Cd189.test%2Cd190.test%2Cd191.test%2Cd192.test%2Cd193.test%2Cd194.test%2Cd195.test%2Cd196.test%2Cd197.test%2Cd198.test%2Cd199.test%2Cd200.test%2Cd201.test%2Cd202.test%2Cd203.test%2Cd204.test%2Cd205.test%2Cd206.test%2Cd207.test%2Cd208.test%2Cd209.test%2Cd210.test%2Cd211.test%2Cd212.test%2Cd213.test%2Cd214.test%2Cd215.test%2Cd216.test%2Cd217.test%2Cd218.test%2Cd219.test%2Cd220.test%2Cd221.test%2Cd222.test%2Cd223.test%2Cd224.test%2Cd225.test%2Cd226.test%2Cd227.test%2Cd228.test%2Cd229.test%2Cd230.test%2Cd231.test%2Cd232.test%2Cd233.test%2Cd234.test%2Cd235.test%2Cd236.test%2Cd237.test%2Cd238.test%2Cd239.test%2Cd240.test%2Cd241.test%2Cd242.test%2Cd243.test%2Cd244.test%2Cd245.test%2Cd246.test%2Cd247.test%2Cd248.test%2Cd249.test%2Cd250.test%2Cd251.test%2Cd252.test%2Cd253.test%2Cd254.test%2Cd255.test%2Cd256.test%2Cd257.test%2Cd258.test%2Cd259.test%2Cd260.test%2Cd261.test%2Cd262.test%2Cd263.test%2Cd264.test%2Cd265.test%2Cd266.test%2Cd267.test%2Cd268.test%2Cd269.test%2Cd270.test%2Cd271.test%2Cd272.test%2Cd273.test%2Cd274.test%2Cd275.test%2Cd276.test%2Cd277.test%2Cd278.test%2Cd279.test%2Cd280.test%2Cd281.test%2Cd282.test%2Cd283.test%2Cd284.test%2Cd285.test%2Cd286.test%2Cd287.test%2Cd288.test%2Cd289.test%2Cd290.test%2Cd291.test%2Cd292.test%2Cd293.test%2Cd294.test%2Cd295.test%2Cd296.test%2Cd297.test%2Cd298.test%2Cd299.test%2Cd300.test%2Cd301.test%2Cd302.test%2Cd303.test%2Cd304.test%2Cd305.test%2Cd306.test%2Cd307.test%2Cd308.test%2Cd309.test%2Cd310.test%2Cd311.test%2Cd312.test%2Cd313.test%2Cd314.test%2Cd315.test%2Cd316.test%2Cd317.test%2Cd318.test%2Cd319.test%2Cd320.test%2Cd321.test%2Cd322.test%2Cd323.test%2Cd324.test%2Cd325.test%2Cd326.test%2Cd327.test%2Cd328.test%2Cd329.test%2Cd330.test%2Cd331.test%2Cd332.test%2Cd333.test%2Cd334.test%2Cd335.test%2Cd336.test%2Cd337.test%2Cd338.test%2Cd339.test%2Cd340.test%2Cd341.test%2Cd342.test%2Cd343.test%2Cd344.test%2Cd345.test%2Cd346.test%2Cd347.test%2Cd348.test%2Cd349.test%2Cd350.test%2Cd351.test%2Cd352.test%2Cd353.test%2Cd354.test%2Cd355.test%2Cd356.test%2Cd357.test%2Cd358.test%2Cd359.test%2Cd360.test%2Cd361.test%2Cd362.test%2Cd363.test%2Cd364.test%2Cd365.test%2Cd366.test%2Cd367.test%2Cd368.test%2Cd369.test%2Cd370.test%2Cd371.test%2Cd372.test%2Cd373.test%2Cd374.test%2Cd375.test%2Cd376.test%2Cd377.test%2Cd378.test%2Cd379.test%2Cd380.test%2Cd381.test%2Cd382.test%2Cd383.test%2Cd384.test%2Cd385.test%2Cd386.test%2Cd387.test%2Cd388.test%2Cd389.test%2Cd390.test%2Cd391.test%2Cd392.test%2Cd393.test%2Cd394.test%2Cd395.test%2Cd396.test%2Cd397.test%2Cd398.test%2Cd399.test%2Cd400.test%2Cd401.test%2Cd402.test%2Cd403.test%2Cd404.test%2Cd405.test%2Cd406.test%2Cd407.test%2Cd408.test%2Cd409.test%2Cd410.test%2Cd411.test%2Cd412.test%2Cd413.test%2Cd414.test%2Cd415.test%2Cd416.test%2Cd417.test%2Cd418.test%2Cd419.test%2Cd420.test%2Cd421.test%2Cd422.test%2Cd423.test%2Cd424.test%2Cd425.test%2Cd426.test%2Cd427.test%2Cd428.test%2Cd429.test%2Cd430.test%2Cd431.test%2Cd432.test%2Cd433.test%2Cd434.test%2Cd435.test%2Cd436.test%2Cd437.test%2Cd438.test%2Cd439.test%2Cd440.test%2Cd441.test%2Cd442.test%2Cd443.test%2Cd444.test%2Cd445.test%2Cd446.test%2Cd447.test%2Cd448.test%2Cd449.test%2Cd450.test%2Cd451.test%2Cd452.test%2Cd453.test%2Cd454.test%2Cd455.test%2Cd456.test%2Cd457.test%2Cd458.test%2Cd459.test%2Cd460.test%2Cd461.test%2Cd462.test%2Cd463.test%2Cd464.test%2Cd465.test%2Cd466.test%2Cd467.test%2Cd468.test%2Cd469.test%2Cd470.test%2Cd471.test%2Cd472.test%2Cd473.test%2Cd474.test%2Cd475.test%2Cd476.test%2Cd477.test%2Cd478.test%2Cd479.test%2Cd480.test%2Cd481.test%2Cd482.test%2Cd483.test%2Cd484.test%2Cd485.test%2Cd486.test%2Cd487.test%2Cd488.test%2Cd489.test%2Cd490.test%2Cd491.test%2Cd492.test%2Cd493.test%2Cd494.test%2Cd495.test%2Cd496.test%2Cd497.test%2Cd498.test%2Cd499.test%2Cd500.test%2Cd501.test%2Cd502.test%2Cd503.test%2Cd504.test%2Cd505.test%2Cd506.test%2Cd507.test%2Cd508.test%2Cd509.test%2Cd510.test%2Cd511.test%2Cd512.test%2Cd513.test%2Cd514.test%2Cd515.test%2Cd516.test%2Cd517.test%2Cd518.test%2Cd519.test%2Cd520.test%2Cd521.test%2Cd522.test%2Cd523.test%2Cd524.test%2Cd525.test%2Cd526.test%2Cd527.test%2Cd528.test%2Cd529.test%2Cd530.test%2Cd531.test%2Cd532.test%2Cd533.test%2Cd534.test%2Cd535.test%2Cd536.test%2Cd537.test%2Cd538.test%2Cd539.test%2Cd540.test%2Cd541.test%2Cd542.test%2Cd543.test%2Cd544.test%2Cd545.test%2Cd546.test%2Cd547.test%2Cd548.test%2Cd549.test%2Cd550.test%2Cd551.test%2Cd552.test%2Cd553.test%2Cd554.test%2Cd555.test%2Cd556.test%2Cd557.test%2Cd558.test%2Cd559.test%2Cd560.test%2Cd561.test%2Cd562.test%2Cd563.test%2Cd564.test%2Cd565.test%2Cd566.test%2Cd567.test%2Cd568.test%2Cd569.test%2Cd570.test%2Cd571.test%2Cd572.test%2Cd573.test%2Cd574.test%2Cd575.test%2Cd576.test%2Cd577.test%2Cd578.test%2Cd579.test%2Cd580.test%2Cd581.test%2Cd582.test%2Cd583.test%2Cd584.test%2Cd585.test%2Cd586.test%2Cd587.test%2Cd588.test%2Cd589.test%2Cd590.test%2Cd591.test%2Cd592.test%2Cd593.test%2Cd594.test%2Cd595.test%2Cd596.test%2Cd597.test%2Cd598.test%2Cd599.test%2Cd600.test%2Cd601.test%2Cd602.test%2Cd603.test%2Cd604.test%2Cd605.test%2Cd606.test%2Cd607.test%2Cd608.test%2Cd609.test%2Cd610.test%2Cd611.test%2Cd612.test%2Cd613.test%2Cd614.test%2Cd615.test%2Cd616.test%2Cd617.test%2Cd618.test%2Cd619.test%2Cd620.test%2Cd621.test%2Cd622.test%2Cd623.test%2Cd624.test%2Cd625.test%2Cd626.test%2Cd627.test%2Cd628.test%2Cd629.test%2Cd630.test%2Cd631.test%2Cd632.test%2Cd633.test%2Cd634.test%2Cd635.test%2Cd636.test%2Cd637.test%2Cd638.test%2Cd639.test%2Cd640.test%2Cd641.test%2Cd642.test%2Cd643.test%2Cd644.test%2Cd645.test%2Cd646.test%2Cd647.test%2Cd648.test%2Cd649.test%2Cd650.test%2Cd651.test%2Cd652.test%2Cd653.test%2Cd654.test%2Cd655.test%2Cd656.test%2Cd657.test%2Cd658.test%2Cd659.test%2Cd660.test%2Cd661.test%2Cd662.test%2Cd663.test%2Cd664.test%2Cd665.test%2Cd666.test%2Cd667.test%2Cd668.test%2Cd669.test%2Cd670.test%2Cd671.test%2Cd672.test%2Cd673.test%2Cd674.test%2Cd675.test%2Cd676.test%2Cd677.test%2Cd678.test%2Cd679.test%2Cd680.test%2Cd681.test%2Cd682.test%2Cd683.test%2Cd684.test%2Cd685.test%2Cd686.test%2Cd687.test%2Cd688.test%2Cd689.test%2Cd690.test%2Cd691.test%2Cd692.test%2Cd693.test%2Cd694.test%2Cd695.test%2Cd696.test%2Cd697.test%2Cd698.test%2Cd699.test%2Cd700.test%2Cd701.test%2Cd702.test%2Cd703.test%2Cd704.test%2Cd705.test%2Cd706.test%2Cd707.test%2Cd708.test%2Cd709.test%2Cd710.test%2Cd711.test%2Cd712.test%2Cd713.test%2Cd714.test%2Cd715.test%2Cd716.test%2Cd717.test%2Cd718.test%2Cd719.test%2Cd720.test%2Cd721.test%2Cd722.test%2Cd723.test%2Cd724.test%2Cd725.test%2Cd726.test%2Cd727.test%2Cd728.test%2Cd729.test%2Cd730.test%2Cd731.test%2Cd732.test%2Cd733.test%2Cd734.test%2Cd735.test%2Cd736.test%2Cd737.test%2Cd738.test%2Cd739.test%2Cd740.test%2Cd741.test%2Cd742.test%2Cd743.test%2Cd744.test%2Cd745.test%2Cd746.test%2Cd747.test%2Cd748.test%2Cd749.test%2Cd750.test%2Cd751.test%2Cd752.test%2Cd753.test%2Cd754.test%2Cd755.test%2Cd756.test%2Cd757.test%2Cd758.test%2Cd759.test%2Cd760.test%2Cd761.test%2Cd762.test%2Cd763.test%2Cd764.test%2Cd765.test%2Cd766.test%2Cd767.test%2Cd768.test%2Cd769.test%2Cd770.test%2Cd771.test%2Cd772.test%2Cd773.test%2Cd774.test%2Cd775.test%2Cd776.test%2Cd777.test%2Cd778.test%2Cd779.test%2Cd780.test%2Cd781.test%2Cd782.test%2Cd783.test%2Cd784.test%2Cd785.test%2Cd786.test%2Cd787.test%2Cd788.test%2Cd789.test%2Cd790.test%2Cd791.test%2Cd792.test%2Cd793.test%2Cd794.test%2Cd795.test%2Cd796.test%2Cd797.test%2Cd798.test%2Cd799.test%2Cd800.test%2Cd801.test%2Cd802.test%2Cd803.test%2Cd804.test%2Cd805.test%2Cd806.test%2Cd807.test%2Cd808.test%2Cd809.test%2Cd810.test%2Cd811.test%2Cd812.test%2Cd813.test%2Cd814.test%2Cd815.test%2Cd816.test%2Cd817.test%2Cd818.test%2Cd819.test%2Cd820.test%2Cd821.test%2Cd822.test%2Cd823.test%2Cd824.test%2Cd825.test%2Cd826.test%2Cd827.test%2Cd828.test%2Cd829.test%2Cd830.test%2Cd831.test%2Cd832.test%2Cd833.test%2Cd834.test%2Cd835.test%2Cd836.test%2Cd837.test%2Cd838.test%2Cd839.test%2Cd840.test%2Cd841.test%2Cd842.test%2Cd843.test%2Cd844.test%2Cd845.test%2Cd846.test%2Cd847.test%2Cd848.test%2Cd849.test%2Cd850.test%2Cd851.test%2Cd852.test%2Cd853.test%2Cd854.test%2Cd855.test%2Cd856.test%2Cd857.test%2Cd858.test%2Cd859.test%2Cd860.test%2Cd861.test%2Cd862.test%2Cd863.test%2Cd864.test%2Cd865.test%2Cd866.test%2Cd867.test%2Cd868.test%2Cd869.test%2Cd870.test%2Cd871.test%2Cd872.test%2Cd873.test%2Cd874.test%2Cd875.test%2Cd876.test%2Cd877.test%2Cd878.test%2Cd879.test%2Cd880.test%2Cd881.test%2Cd882.test%2Cd883.test%2Cd884.test%2Cd885.test%2Cd886.test%2Cd887.test%2Cd888.test%2Cd889.test%2Cd890.test%2Cd891.test%2Cd892.test%2Cd893.test%2Cd894.test%2Cd895.test%2Cd896.test%2Cd897.test%2Cd898.test%2Cd899.test%2Cd900.test%2Cd901.test%2Cd902.test%2Cd903.test%2Cd904.test%2Cd905.test%2Cd906.test%2Cd907.test%2Cd908.test%2Cd909.test%2Cd910.test%2Cd911.test%2Cd912.test%2Cd913.test%2Cd914.test%2Cd915.test%2Cd916.test%2Cd917.test%2Cd918.test%2Cd919.test%2Cd920.test%2Cd921.test%2Cd922.test%2Cd923.test%2Cd924.test%2Cd925.test%2Cd926.test%2Cd927.test%2Cd928.test%2Cd929.test%2Cd930.test%2Cd931.test%2Cd932.test%2Cd933.test%2Cd934.test%2Cd935.test%2Cd936.test%2Cd937.test%2Cd938.test%2Cd939.test%2Cd940.test%2Cd941.test%2Cd942.test%2Cd943.test%2Cd944.test%2Cd945.test%2Cd946.test%2Cd947.test%2Cd948.test%2Cd949.test%2Cd950.test%2Cd951.test%2Cd952.test%2Cd953.test%2Cd954.test%2Cd955.test%2Cd956.test%2Cd957.test%2Cd958.test%2Cd959.test%2Cd960.test%2Cd961.test%2Cd962.test%2Cd963.test%2Cd964.test%2Cd965.test%2Cd966.test%2Cd967.test%2Cd968.test%2Cd969.test%2Cd970.test%2Cd971.test%2Cd972.test%2Cd973.test%2Cd974.test%2Cd975.test%2Cd976.test%2Cd977.test%2Cd978.test%2Cd979.test%2Cd980.test%2Cd981.test%2Cd982.test%2Cd983.test%2Cd984.test%2Cd985.test%2Cd986.test%2Cd987.test%2Cd988.test%2Cd989.test%2Cd990.test%2Cd991.test%2Cd992.test%2Cd993.test%2Cd994.test%2Cd995.test%2Cd996.test%2Cd997.test%2Cd998.test%2Cd999.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-060\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-060\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-060\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-060/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/import",
+            "body": "allowedZones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test%2Cd21.test%2Cd22.test%2Cd23.test%2Cd24.test%2Cd25.test%2Cd26.test%2Cd27.test%2Cd28.test%2Cd29.test%2Cd30.test%2Cd31.test%2Cd32.test%2Cd33.test%2Cd34.test%2Cd35.test%2Cd36.test%2Cd37.test%2Cd38.test%2Cd39.test%2Cd40.test%2Cd41.test%2Cd42.test%2Cd43.test%2Cd44.test%2Cd45.test%2Cd46.test%2Cd47.test%2Cd48.test%2Cd49.test%2Cd50.test%2Cd51.test%2Cd52.test%2Cd53.test%2Cd54.test%2Cd55.test%2Cd56.test%2Cd57.test%2Cd58.test%2Cd59.test%2Cd60.test%2Cd61.test%2Cd62.test%2Cd63.test%2Cd64.test%2Cd65.test%2Cd66.test%2Cd67.test%2Cd68.test%2Cd69.test%2Cd70.test%2Cd71.test%2Cd72.test%2Cd73.test%2Cd74.test%2Cd75.test%2Cd76.test%2Cd77.test%2Cd78.test%2Cd79.test%2Cd80.test%2Cd81.test%2Cd82.test%2Cd83.test%2Cd84.test%2Cd85.test%2Cd86.test%2Cd87.test%2Cd88.test%2Cd89.test%2Cd90.test%2Cd91.test%2Cd92.test%2Cd93.test%2Cd94.test%2Cd95.test%2Cd96.test%2Cd97.test%2Cd98.test%2Cd99.test%2Cd100.test%2Cd101.test%2Cd102.test%2Cd103.test%2Cd104.test%2Cd105.test%2Cd106.test%2Cd107.test%2Cd108.test%2Cd109.test%2Cd110.test%2Cd111.test%2Cd112.test%2Cd113.test%2Cd114.test%2Cd115.test%2Cd116.test%2Cd117.test%2Cd118.test%2Cd119.test%2Cd120.test%2Cd121.test%2Cd122.test%2Cd123.test%2Cd124.test%2Cd125.test%2Cd126.test%2Cd127.test%2Cd128.test%2Cd129.test%2Cd130.test%2Cd131.test%2Cd132.test%2Cd133.test%2Cd134.test%2Cd135.test%2Cd136.test%2Cd137.test%2Cd138.test%2Cd139.test%2Cd140.test%2Cd141.test%2Cd142.test%2Cd143.test%2Cd144.test%2Cd145.test%2Cd146.test%2Cd147.test%2Cd148.test%2Cd149.test%2Cd150.test%2Cd151.test%2Cd152.test%2Cd153.test%2Cd154.test%2Cd155.test%2Cd156.test%2Cd157.test%2Cd158.test%2Cd159.test%2Cd160.test%2Cd161.test%2Cd162.test%2Cd163.test%2Cd164.test%2Cd165.test%2Cd166.test%2Cd167.test%2Cd168.test%2Cd169.test%2Cd170.test%2Cd171.test%2Cd172.test%2Cd173.test%2Cd174.test%2Cd175.test%2Cd176.test%2Cd177.test%2Cd178.test%2Cd179.test%2Cd180.test%2Cd181.test%2Cd182.test%2Cd183.test%2Cd184.test%2Cd185.test%2Cd186.test%2Cd187.test%2Cd188.test%2Cd189.test%2Cd190.test%2Cd191.test%2Cd192.test%2Cd193.test%2Cd194.test%2Cd195.test%2Cd196.test%2Cd197.test%2Cd198.test%2Cd199.test%2Cd200.test%2Cd201.test%2Cd202.test%2Cd203.test%2Cd204.test%2Cd205.test%2Cd206.test%2Cd207.test%2Cd208.test%2Cd209.test%2Cd210.test%2Cd211.test%2Cd212.test%2Cd213.test%2Cd214.test%2Cd215.test%2Cd216.test%2Cd217.test%2Cd218.test%2Cd219.test%2Cd220.test%2Cd221.test%2Cd222.test%2Cd223.test%2Cd224.test%2Cd225.test%2Cd226.test%2Cd227.test%2Cd228.test%2Cd229.test%2Cd230.test%2Cd231.test%2Cd232.test%2Cd233.test%2Cd234.test%2Cd235.test%2Cd236.test%2Cd237.test%2Cd238.test%2Cd239.test%2Cd240.test%2Cd241.test%2Cd242.test%2Cd243.test%2Cd244.test%2Cd245.test%2Cd246.test%2Cd247.test%2Cd248.test%2Cd249.test%2Cd250.test%2Cd251.test%2Cd252.test%2Cd253.test%2Cd254.test%2Cd255.test%2Cd256.test%2Cd257.test%2Cd258.test%2Cd259.test%2Cd260.test%2Cd261.test%2Cd262.test%2Cd263.test%2Cd264.test%2Cd265.test%2Cd266.test%2Cd267.test%2Cd268.test%2Cd269.test%2Cd270.test%2Cd271.test%2Cd272.test%2Cd273.test%2Cd274.test%2Cd275.test%2Cd276.test%2Cd277.test%2Cd278.test%2Cd279.test%2Cd280.test%2Cd281.test%2Cd282.test%2Cd283.test%2Cd284.test%2Cd285.test%2Cd286.test%2Cd287.test%2Cd288.test%2Cd289.test%2Cd290.test%2Cd291.test%2Cd292.test%2Cd293.test%2Cd294.test%2Cd295.test%2Cd296.test%2Cd297.test%2Cd298.test%2Cd299.test%2Cd300.test%2Cd301.test%2Cd302.test%2Cd303.test%2Cd304.test%2Cd305.test%2Cd306.test%2Cd307.test%2Cd308.test%2Cd309.test%2Cd310.test%2Cd311.test%2Cd312.test%2Cd313.test%2Cd314.test%2Cd315.test%2Cd316.test%2Cd317.test%2Cd318.test%2Cd319.test%2Cd320.test%2Cd321.test%2Cd322.test%2Cd323.test%2Cd324.test%2Cd325.test%2Cd326.test%2Cd327.test%2Cd328.test%2Cd329.test%2Cd330.test%2Cd331.test%2Cd332.test%2Cd333.test%2Cd334.test%2Cd335.test%2Cd336.test%2Cd337.test%2Cd338.test%2Cd339.test%2Cd340.test%2Cd341.test%2Cd342.test%2Cd343.test%2Cd344.test%2Cd345.test%2Cd346.test%2Cd347.test%2Cd348.test%2Cd349.test%2Cd350.test%2Cd351.test%2Cd352.test%2Cd353.test%2Cd354.test%2Cd355.test%2Cd356.test%2Cd357.test%2Cd358.test%2Cd359.test%2Cd360.test%2Cd361.test%2Cd362.test%2Cd363.test%2Cd364.test%2Cd365.test%2Cd366.test%2Cd367.test%2Cd368.test%2Cd369.test%2Cd370.test%2Cd371.test%2Cd372.test%2Cd373.test%2Cd374.test%2Cd375.test%2Cd376.test%2Cd377.test%2Cd378.test%2Cd379.test%2Cd380.test%2Cd381.test%2Cd382.test%2Cd383.test%2Cd384.test%2Cd385.test%2Cd386.test%2Cd387.test%2Cd388.test%2Cd389.test%2Cd390.test%2Cd391.test%2Cd392.test%2Cd393.test%2Cd394.test%2Cd395.test%2Cd396.test%2Cd397.test%2Cd398.test%2Cd399.test%2Cd400.test%2Cd401.test%2Cd402.test%2Cd403.test%2Cd404.test%2Cd405.test%2Cd406.test%2Cd407.test%2Cd408.test%2Cd409.test%2Cd410.test%2Cd411.test%2Cd412.test%2Cd413.test%2Cd414.test%2Cd415.test%2Cd416.test%2Cd417.test%2Cd418.test%2Cd419.test%2Cd420.test%2Cd421.test%2Cd422.test%2Cd423.test%2Cd424.test%2Cd425.test%2Cd426.test%2Cd427.test%2Cd428.test%2Cd429.test%2Cd430.test%2Cd431.test%2Cd432.test%2Cd433.test%2Cd434.test%2Cd435.test%2Cd436.test%2Cd437.test%2Cd438.test%2Cd439.test%2Cd440.test%2Cd441.test%2Cd442.test%2Cd443.test%2Cd444.test%2Cd445.test%2Cd446.test%2Cd447.test%2Cd448.test%2Cd449.test%2Cd450.test%2Cd451.test%2Cd452.test%2Cd453.test%2Cd454.test%2Cd455.test%2Cd456.test%2Cd457.test%2Cd458.test%2Cd459.test%2Cd460.test%2Cd461.test%2Cd462.test%2Cd463.test%2Cd464.test%2Cd465.test%2Cd466.test%2Cd467.test%2Cd468.test%2Cd469.test%2Cd470.test%2Cd471.test%2Cd472.test%2Cd473.test%2Cd474.test%2Cd475.test%2Cd476.test%2Cd477.test%2Cd478.test%2Cd479.test%2Cd480.test%2Cd481.test%2Cd482.test%2Cd483.test%2Cd484.test%2Cd485.test%2Cd486.test%2Cd487.test%2Cd488.test%2Cd489.test%2Cd490.test%2Cd491.test%2Cd492.test%2Cd493.test%2Cd494.test%2Cd495.test%2Cd496.test%2Cd497.test%2Cd498.test%2Cd499.test%2Cd500.test%2Cd501.test%2Cd502.test%2Cd503.test%2Cd504.test%2Cd505.test%2Cd506.test%2Cd507.test%2Cd508.test%2Cd509.test%2Cd510.test%2Cd511.test%2Cd512.test%2Cd513.test%2Cd514.test%2Cd515.test%2Cd516.test%2Cd517.test%2Cd518.test%2Cd519.test%2Cd520.test%2Cd521.test%2Cd522.test%2Cd523.test%2Cd524.test%2Cd525.test%2Cd526.test%2Cd527.test%2Cd528.test%2Cd529.test%2Cd530.test%2Cd531.test%2Cd532.test%2Cd533.test%2Cd534.test%2Cd535.test%2Cd536.test%2Cd537.test%2Cd538.test%2Cd539.test%2Cd540.test%2Cd541.test%2Cd542.test%2Cd543.test%2Cd544.test%2Cd545.test%2Cd546.test%2Cd547.test%2Cd548.test%2Cd549.test%2Cd550.test%2Cd551.test%2Cd552.test%2Cd553.test%2Cd554.test%2Cd555.test%2Cd556.test%2Cd557.test%2Cd558.test%2Cd559.test%2Cd560.test%2Cd561.test%2Cd562.test%2Cd563.test%2Cd564.test%2Cd565.test%2Cd566.test%2Cd567.test%2Cd568.test%2Cd569.test%2Cd570.test%2Cd571.test%2Cd572.test%2Cd573.test%2Cd574.test%2Cd575.test%2Cd576.test%2Cd577.test%2Cd578.test%2Cd579.test%2Cd580.test%2Cd581.test%2Cd582.test%2Cd583.test%2Cd584.test%2Cd585.test%2Cd586.test%2Cd587.test%2Cd588.test%2Cd589.test%2Cd590.test%2Cd591.test%2Cd592.test%2Cd593.test%2Cd594.test%2Cd595.test%2Cd596.test%2Cd597.test%2Cd598.test%2Cd599.test%2Cd600.test%2Cd601.test%2Cd602.test%2Cd603.test%2Cd604.test%2Cd605.test%2Cd606.test%2Cd607.test%2Cd608.test%2Cd609.test%2Cd610.test%2Cd611.test%2Cd612.test%2Cd613.test%2Cd614.test%2Cd615.test%2Cd616.test%2Cd617.test%2Cd618.test%2Cd619.test%2Cd620.test%2Cd621.test%2Cd622.test%2Cd623.test%2Cd624.test%2Cd625.test%2Cd626.test%2Cd627.test%2Cd628.test%2Cd629.test%2Cd630.test%2Cd631.test%2Cd632.test%2Cd633.test%2Cd634.test%2Cd635.test%2Cd636.test%2Cd637.test%2Cd638.test%2Cd639.test%2Cd640.test%2Cd641.test%2Cd642.test%2Cd643.test%2Cd644.test%2Cd645.test%2Cd646.test%2Cd647.test%2Cd648.test%2Cd649.test%2Cd650.test%2Cd651.test%2Cd652.test%2Cd653.test%2Cd654.test%2Cd655.test%2Cd656.test%2Cd657.test%2Cd658.test%2Cd659.test%2Cd660.test%2Cd661.test%2Cd662.test%2Cd663.test%2Cd664.test%2Cd665.test%2Cd666.test%2Cd667.test%2Cd668.test%2Cd669.test%2Cd670.test%2Cd671.test%2Cd672.test%2Cd673.test%2Cd674.test%2Cd675.test%2Cd676.test%2Cd677.test%2Cd678.test%2Cd679.test%2Cd680.test%2Cd681.test%2Cd682.test%2Cd683.test%2Cd684.test%2Cd685.test%2Cd686.test%2Cd687.test%2Cd688.test%2Cd689.test%2Cd690.test%2Cd691.test%2Cd692.test%2Cd693.test%2Cd694.test%2Cd695.test%2Cd696.test%2Cd697.test%2Cd698.test%2Cd699.test%2Cd700.test%2Cd701.test%2Cd702.test%2Cd703.test%2Cd704.test%2Cd705.test%2Cd706.test%2Cd707.test%2Cd708.test%2Cd709.test%2Cd710.test%2Cd711.test%2Cd712.test%2Cd713.test%2Cd714.test%2Cd715.test%2Cd716.test%2Cd717.test%2Cd718.test%2Cd719.test%2Cd720.test%2Cd721.test%2Cd722.test%2Cd723.test%2Cd724.test%2Cd725.test%2Cd726.test%2Cd727.test%2Cd728.test%2Cd729.test%2Cd730.test%2Cd731.test%2Cd732.test%2Cd733.test%2Cd734.test%2Cd735.test%2Cd736.test%2Cd737.test%2Cd738.test%2Cd739.test%2Cd740.test%2Cd741.test%2Cd742.test%2Cd743.test%2Cd744.test%2Cd745.test%2Cd746.test%2Cd747.test%2Cd748.test%2Cd749.test%2Cd750.test%2Cd751.test%2Cd752.test%2Cd753.test%2Cd754.test%2Cd755.test%2Cd756.test%2Cd757.test%2Cd758.test%2Cd759.test%2Cd760.test%2Cd761.test%2Cd762.test%2Cd763.test%2Cd764.test%2Cd765.test%2Cd766.test%2Cd767.test%2Cd768.test%2Cd769.test%2Cd770.test%2Cd771.test%2Cd772.test%2Cd773.test%2Cd774.test%2Cd775.test%2Cd776.test%2Cd777.test%2Cd778.test%2Cd779.test%2Cd780.test%2Cd781.test%2Cd782.test%2Cd783.test%2Cd784.test%2Cd785.test%2Cd786.test%2Cd787.test%2Cd788.test%2Cd789.test%2Cd790.test%2Cd791.test%2Cd792.test%2Cd793.test%2Cd794.test%2Cd795.test%2Cd796.test%2Cd797.test%2Cd798.test%2Cd799.test%2Cd800.test%2Cd801.test%2Cd802.test%2Cd803.test%2Cd804.test%2Cd805.test%2Cd806.test%2Cd807.test%2Cd808.test%2Cd809.test%2Cd810.test%2Cd811.test%2Cd812.test%2Cd813.test%2Cd814.test%2Cd815.test%2Cd816.test%2Cd817.test%2Cd818.test%2Cd819.test%2Cd820.test%2Cd821.test%2Cd822.test%2Cd823.test%2Cd824.test%2Cd825.test%2Cd826.test%2Cd827.test%2Cd828.test%2Cd829.test%2Cd830.test%2Cd831.test%2Cd832.test%2Cd833.test%2Cd834.test%2Cd835.test%2Cd836.test%2Cd837.test%2Cd838.test%2Cd839.test%2Cd840.test%2Cd841.test%2Cd842.test%2Cd843.test%2Cd844.test%2Cd845.test%2Cd846.test%2Cd847.test%2Cd848.test%2Cd849.test%2Cd850.test%2Cd851.test%2Cd852.test%2Cd853.test%2Cd854.test%2Cd855.test%2Cd856.test%2Cd857.test%2Cd858.test%2Cd859.test%2Cd860.test%2Cd861.test%2Cd862.test%2Cd863.test%2Cd864.test%2Cd865.test%2Cd866.test%2Cd867.test%2Cd868.test%2Cd869.test%2Cd870.test%2Cd871.test%2Cd872.test%2Cd873.test%2Cd874.test%2Cd875.test%2Cd876.test%2Cd877.test%2Cd878.test%2Cd879.test%2Cd880.test%2Cd881.test%2Cd882.test%2Cd883.test%2Cd884.test%2Cd885.test%2Cd886.test%2Cd887.test%2Cd888.test%2Cd889.test%2Cd890.test%2Cd891.test%2Cd892.test%2Cd893.test%2Cd894.test%2Cd895.test%2Cd896.test%2Cd897.test%2Cd898.test%2Cd899.test%2Cd900.test%2Cd901.test%2Cd902.test%2Cd903.test%2Cd904.test%2Cd905.test%2Cd906.test%2Cd907.test%2Cd908.test%2Cd909.test%2Cd910.test%2Cd911.test%2Cd912.test%2Cd913.test%2Cd914.test%2Cd915.test%2Cd916.test%2Cd917.test%2Cd918.test%2Cd919.test%2Cd920.test%2Cd921.test%2Cd922.test%2Cd923.test%2Cd924.test%2Cd925.test%2Cd926.test%2Cd927.test%2Cd928.test%2Cd929.test%2Cd930.test%2Cd931.test%2Cd932.test%2Cd933.test%2Cd934.test%2Cd935.test%2Cd936.test%2Cd937.test%2Cd938.test%2Cd939.test%2Cd940.test%2Cd941.test%2Cd942.test%2Cd943.test%2Cd944.test%2Cd945.test%2Cd946.test%2Cd947.test%2Cd948.test%2Cd949.test%2Cd950.test%2Cd951.test%2Cd952.test%2Cd953.test%2Cd954.test%2Cd955.test%2Cd956.test%2Cd957.test%2Cd958.test%2Cd959.test%2Cd960.test%2Cd961.test%2Cd962.test%2Cd963.test%2Cd964.test%2Cd965.test%2Cd966.test%2Cd967.test%2Cd968.test%2Cd969.test%2Cd970.test%2Cd971.test%2Cd972.test%2Cd973.test%2Cd974.test%2Cd975.test%2Cd976.test%2Cd977.test%2Cd978.test%2Cd979.test%2Cd980.test%2Cd981.test%2Cd982.test%2Cd983.test%2Cd984.test%2Cd985.test%2Cd986.test%2Cd987.test%2Cd988.test%2Cd989.test%2Cd990.test%2Cd991.test%2Cd992.test%2Cd993.test%2Cd994.test%2Cd995.test%2Cd996.test%2Cd997.test%2Cd998.test%2Cd999.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-066\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: null\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-066\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-066\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-066/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/blocked/import",
+            "body": "blockedZones=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test%2Cd21.test%2Cd22.test%2Cd23.test%2Cd24.test%2Cd25.test%2Cd26.test%2Cd27.test%2Cd28.test%2Cd29.test%2Cd30.test%2Cd31.test%2Cd32.test%2Cd33.test%2Cd34.test%2Cd35.test%2Cd36.test%2Cd37.test%2Cd38.test%2Cd39.test%2Cd40.test%2Cd41.test%2Cd42.test%2Cd43.test%2Cd44.test%2Cd45.test%2Cd46.test%2Cd47.test%2Cd48.test%2Cd49.test%2Cd50.test%2Cd51.test%2Cd52.test%2Cd53.test%2Cd54.test%2Cd55.test%2Cd56.test%2Cd57.test%2Cd58.test%2Cd59.test%2Cd60.test%2Cd61.test%2Cd62.test%2Cd63.test%2Cd64.test%2Cd65.test%2Cd66.test%2Cd67.test%2Cd68.test%2Cd69.test%2Cd70.test%2Cd71.test%2Cd72.test%2Cd73.test%2Cd74.test%2Cd75.test%2Cd76.test%2Cd77.test%2Cd78.test%2Cd79.test%2Cd80.test%2Cd81.test%2Cd82.test%2Cd83.test%2Cd84.test%2Cd85.test%2Cd86.test%2Cd87.test%2Cd88.test%2Cd89.test%2Cd90.test%2Cd91.test%2Cd92.test%2Cd93.test%2Cd94.test%2Cd95.test%2Cd96.test%2Cd97.test%2Cd98.test%2Cd99.test%2Cd100.test%2Cd101.test%2Cd102.test%2Cd103.test%2Cd104.test%2Cd105.test%2Cd106.test%2Cd107.test%2Cd108.test%2Cd109.test%2Cd110.test%2Cd111.test%2Cd112.test%2Cd113.test%2Cd114.test%2Cd115.test%2Cd116.test%2Cd117.test%2Cd118.test%2Cd119.test%2Cd120.test%2Cd121.test%2Cd122.test%2Cd123.test%2Cd124.test%2Cd125.test%2Cd126.test%2Cd127.test%2Cd128.test%2Cd129.test%2Cd130.test%2Cd131.test%2Cd132.test%2Cd133.test%2Cd134.test%2Cd135.test%2Cd136.test%2Cd137.test%2Cd138.test%2Cd139.test%2Cd140.test%2Cd141.test%2Cd142.test%2Cd143.test%2Cd144.test%2Cd145.test%2Cd146.test%2Cd147.test%2Cd148.test%2Cd149.test%2Cd150.test%2Cd151.test%2Cd152.test%2Cd153.test%2Cd154.test%2Cd155.test%2Cd156.test%2Cd157.test%2Cd158.test%2Cd159.test%2Cd160.test%2Cd161.test%2Cd162.test%2Cd163.test%2Cd164.test%2Cd165.test%2Cd166.test%2Cd167.test%2Cd168.test%2Cd169.test%2Cd170.test%2Cd171.test%2Cd172.test%2Cd173.test%2Cd174.test%2Cd175.test%2Cd176.test%2Cd177.test%2Cd178.test%2Cd179.test%2Cd180.test%2Cd181.test%2Cd182.test%2Cd183.test%2Cd184.test%2Cd185.test%2Cd186.test%2Cd187.test%2Cd188.test%2Cd189.test%2Cd190.test%2Cd191.test%2Cd192.test%2Cd193.test%2Cd194.test%2Cd195.test%2Cd196.test%2Cd197.test%2Cd198.test%2Cd199.test%2Cd200.test%2Cd201.test%2Cd202.test%2Cd203.test%2Cd204.test%2Cd205.test%2Cd206.test%2Cd207.test%2Cd208.test%2Cd209.test%2Cd210.test%2Cd211.test%2Cd212.test%2Cd213.test%2Cd214.test%2Cd215.test%2Cd216.test%2Cd217.test%2Cd218.test%2Cd219.test%2Cd220.test%2Cd221.test%2Cd222.test%2Cd223.test%2Cd224.test%2Cd225.test%2Cd226.test%2Cd227.test%2Cd228.test%2Cd229.test%2Cd230.test%2Cd231.test%2Cd232.test%2Cd233.test%2Cd234.test%2Cd235.test%2Cd236.test%2Cd237.test%2Cd238.test%2Cd239.test%2Cd240.test%2Cd241.test%2Cd242.test%2Cd243.test%2Cd244.test%2Cd245.test%2Cd246.test%2Cd247.test%2Cd248.test%2Cd249.test%2Cd250.test%2Cd251.test%2Cd252.test%2Cd253.test%2Cd254.test%2Cd255.test%2Cd256.test%2Cd257.test%2Cd258.test%2Cd259.test%2Cd260.test%2Cd261.test%2Cd262.test%2Cd263.test%2Cd264.test%2Cd265.test%2Cd266.test%2Cd267.test%2Cd268.test%2Cd269.test%2Cd270.test%2Cd271.test%2Cd272.test%2Cd273.test%2Cd274.test%2Cd275.test%2Cd276.test%2Cd277.test%2Cd278.test%2Cd279.test%2Cd280.test%2Cd281.test%2Cd282.test%2Cd283.test%2Cd284.test%2Cd285.test%2Cd286.test%2Cd287.test%2Cd288.test%2Cd289.test%2Cd290.test%2Cd291.test%2Cd292.test%2Cd293.test%2Cd294.test%2Cd295.test%2Cd296.test%2Cd297.test%2Cd298.test%2Cd299.test%2Cd300.test%2Cd301.test%2Cd302.test%2Cd303.test%2Cd304.test%2Cd305.test%2Cd306.test%2Cd307.test%2Cd308.test%2Cd309.test%2Cd310.test%2Cd311.test%2Cd312.test%2Cd313.test%2Cd314.test%2Cd315.test%2Cd316.test%2Cd317.test%2Cd318.test%2Cd319.test%2Cd320.test%2Cd321.test%2Cd322.test%2Cd323.test%2Cd324.test%2Cd325.test%2Cd326.test%2Cd327.test%2Cd328.test%2Cd329.test%2Cd330.test%2Cd331.test%2Cd332.test%2Cd333.test%2Cd334.test%2Cd335.test%2Cd336.test%2Cd337.test%2Cd338.test%2Cd339.test%2Cd340.test%2Cd341.test%2Cd342.test%2Cd343.test%2Cd344.test%2Cd345.test%2Cd346.test%2Cd347.test%2Cd348.test%2Cd349.test%2Cd350.test%2Cd351.test%2Cd352.test%2Cd353.test%2Cd354.test%2Cd355.test%2Cd356.test%2Cd357.test%2Cd358.test%2Cd359.test%2Cd360.test%2Cd361.test%2Cd362.test%2Cd363.test%2Cd364.test%2Cd365.test%2Cd366.test%2Cd367.test%2Cd368.test%2Cd369.test%2Cd370.test%2Cd371.test%2Cd372.test%2Cd373.test%2Cd374.test%2Cd375.test%2Cd376.test%2Cd377.test%2Cd378.test%2Cd379.test%2Cd380.test%2Cd381.test%2Cd382.test%2Cd383.test%2Cd384.test%2Cd385.test%2Cd386.test%2Cd387.test%2Cd388.test%2Cd389.test%2Cd390.test%2Cd391.test%2Cd392.test%2Cd393.test%2Cd394.test%2Cd395.test%2Cd396.test%2Cd397.test%2Cd398.test%2Cd399.test%2Cd400.test%2Cd401.test%2Cd402.test%2Cd403.test%2Cd404.test%2Cd405.test%2Cd406.test%2Cd407.test%2Cd408.test%2Cd409.test%2Cd410.test%2Cd411.test%2Cd412.test%2Cd413.test%2Cd414.test%2Cd415.test%2Cd416.test%2Cd417.test%2Cd418.test%2Cd419.test%2Cd420.test%2Cd421.test%2Cd422.test%2Cd423.test%2Cd424.test%2Cd425.test%2Cd426.test%2Cd427.test%2Cd428.test%2Cd429.test%2Cd430.test%2Cd431.test%2Cd432.test%2Cd433.test%2Cd434.test%2Cd435.test%2Cd436.test%2Cd437.test%2Cd438.test%2Cd439.test%2Cd440.test%2Cd441.test%2Cd442.test%2Cd443.test%2Cd444.test%2Cd445.test%2Cd446.test%2Cd447.test%2Cd448.test%2Cd449.test%2Cd450.test%2Cd451.test%2Cd452.test%2Cd453.test%2Cd454.test%2Cd455.test%2Cd456.test%2Cd457.test%2Cd458.test%2Cd459.test%2Cd460.test%2Cd461.test%2Cd462.test%2Cd463.test%2Cd464.test%2Cd465.test%2Cd466.test%2Cd467.test%2Cd468.test%2Cd469.test%2Cd470.test%2Cd471.test%2Cd472.test%2Cd473.test%2Cd474.test%2Cd475.test%2Cd476.test%2Cd477.test%2Cd478.test%2Cd479.test%2Cd480.test%2Cd481.test%2Cd482.test%2Cd483.test%2Cd484.test%2Cd485.test%2Cd486.test%2Cd487.test%2Cd488.test%2Cd489.test%2Cd490.test%2Cd491.test%2Cd492.test%2Cd493.test%2Cd494.test%2Cd495.test%2Cd496.test%2Cd497.test%2Cd498.test%2Cd499.test%2Cd500.test%2Cd501.test%2Cd502.test%2Cd503.test%2Cd504.test%2Cd505.test%2Cd506.test%2Cd507.test%2Cd508.test%2Cd509.test%2Cd510.test%2Cd511.test%2Cd512.test%2Cd513.test%2Cd514.test%2Cd515.test%2Cd516.test%2Cd517.test%2Cd518.test%2Cd519.test%2Cd520.test%2Cd521.test%2Cd522.test%2Cd523.test%2Cd524.test%2Cd525.test%2Cd526.test%2Cd527.test%2Cd528.test%2Cd529.test%2Cd530.test%2Cd531.test%2Cd532.test%2Cd533.test%2Cd534.test%2Cd535.test%2Cd536.test%2Cd537.test%2Cd538.test%2Cd539.test%2Cd540.test%2Cd541.test%2Cd542.test%2Cd543.test%2Cd544.test%2Cd545.test%2Cd546.test%2Cd547.test%2Cd548.test%2Cd549.test%2Cd550.test%2Cd551.test%2Cd552.test%2Cd553.test%2Cd554.test%2Cd555.test%2Cd556.test%2Cd557.test%2Cd558.test%2Cd559.test%2Cd560.test%2Cd561.test%2Cd562.test%2Cd563.test%2Cd564.test%2Cd565.test%2Cd566.test%2Cd567.test%2Cd568.test%2Cd569.test%2Cd570.test%2Cd571.test%2Cd572.test%2Cd573.test%2Cd574.test%2Cd575.test%2Cd576.test%2Cd577.test%2Cd578.test%2Cd579.test%2Cd580.test%2Cd581.test%2Cd582.test%2Cd583.test%2Cd584.test%2Cd585.test%2Cd586.test%2Cd587.test%2Cd588.test%2Cd589.test%2Cd590.test%2Cd591.test%2Cd592.test%2Cd593.test%2Cd594.test%2Cd595.test%2Cd596.test%2Cd597.test%2Cd598.test%2Cd599.test%2Cd600.test%2Cd601.test%2Cd602.test%2Cd603.test%2Cd604.test%2Cd605.test%2Cd606.test%2Cd607.test%2Cd608.test%2Cd609.test%2Cd610.test%2Cd611.test%2Cd612.test%2Cd613.test%2Cd614.test%2Cd615.test%2Cd616.test%2Cd617.test%2Cd618.test%2Cd619.test%2Cd620.test%2Cd621.test%2Cd622.test%2Cd623.test%2Cd624.test%2Cd625.test%2Cd626.test%2Cd627.test%2Cd628.test%2Cd629.test%2Cd630.test%2Cd631.test%2Cd632.test%2Cd633.test%2Cd634.test%2Cd635.test%2Cd636.test%2Cd637.test%2Cd638.test%2Cd639.test%2Cd640.test%2Cd641.test%2Cd642.test%2Cd643.test%2Cd644.test%2Cd645.test%2Cd646.test%2Cd647.test%2Cd648.test%2Cd649.test%2Cd650.test%2Cd651.test%2Cd652.test%2Cd653.test%2Cd654.test%2Cd655.test%2Cd656.test%2Cd657.test%2Cd658.test%2Cd659.test%2Cd660.test%2Cd661.test%2Cd662.test%2Cd663.test%2Cd664.test%2Cd665.test%2Cd666.test%2Cd667.test%2Cd668.test%2Cd669.test%2Cd670.test%2Cd671.test%2Cd672.test%2Cd673.test%2Cd674.test%2Cd675.test%2Cd676.test%2Cd677.test%2Cd678.test%2Cd679.test%2Cd680.test%2Cd681.test%2Cd682.test%2Cd683.test%2Cd684.test%2Cd685.test%2Cd686.test%2Cd687.test%2Cd688.test%2Cd689.test%2Cd690.test%2Cd691.test%2Cd692.test%2Cd693.test%2Cd694.test%2Cd695.test%2Cd696.test%2Cd697.test%2Cd698.test%2Cd699.test%2Cd700.test%2Cd701.test%2Cd702.test%2Cd703.test%2Cd704.test%2Cd705.test%2Cd706.test%2Cd707.test%2Cd708.test%2Cd709.test%2Cd710.test%2Cd711.test%2Cd712.test%2Cd713.test%2Cd714.test%2Cd715.test%2Cd716.test%2Cd717.test%2Cd718.test%2Cd719.test%2Cd720.test%2Cd721.test%2Cd722.test%2Cd723.test%2Cd724.test%2Cd725.test%2Cd726.test%2Cd727.test%2Cd728.test%2Cd729.test%2Cd730.test%2Cd731.test%2Cd732.test%2Cd733.test%2Cd734.test%2Cd735.test%2Cd736.test%2Cd737.test%2Cd738.test%2Cd739.test%2Cd740.test%2Cd741.test%2Cd742.test%2Cd743.test%2Cd744.test%2Cd745.test%2Cd746.test%2Cd747.test%2Cd748.test%2Cd749.test%2Cd750.test%2Cd751.test%2Cd752.test%2Cd753.test%2Cd754.test%2Cd755.test%2Cd756.test%2Cd757.test%2Cd758.test%2Cd759.test%2Cd760.test%2Cd761.test%2Cd762.test%2Cd763.test%2Cd764.test%2Cd765.test%2Cd766.test%2Cd767.test%2Cd768.test%2Cd769.test%2Cd770.test%2Cd771.test%2Cd772.test%2Cd773.test%2Cd774.test%2Cd775.test%2Cd776.test%2Cd777.test%2Cd778.test%2Cd779.test%2Cd780.test%2Cd781.test%2Cd782.test%2Cd783.test%2Cd784.test%2Cd785.test%2Cd786.test%2Cd787.test%2Cd788.test%2Cd789.test%2Cd790.test%2Cd791.test%2Cd792.test%2Cd793.test%2Cd794.test%2Cd795.test%2Cd796.test%2Cd797.test%2Cd798.test%2Cd799.test%2Cd800.test%2Cd801.test%2Cd802.test%2Cd803.test%2Cd804.test%2Cd805.test%2Cd806.test%2Cd807.test%2Cd808.test%2Cd809.test%2Cd810.test%2Cd811.test%2Cd812.test%2Cd813.test%2Cd814.test%2Cd815.test%2Cd816.test%2Cd817.test%2Cd818.test%2Cd819.test%2Cd820.test%2Cd821.test%2Cd822.test%2Cd823.test%2Cd824.test%2Cd825.test%2Cd826.test%2Cd827.test%2Cd828.test%2Cd829.test%2Cd830.test%2Cd831.test%2Cd832.test%2Cd833.test%2Cd834.test%2Cd835.test%2Cd836.test%2Cd837.test%2Cd838.test%2Cd839.test%2Cd840.test%2Cd841.test%2Cd842.test%2Cd843.test%2Cd844.test%2Cd845.test%2Cd846.test%2Cd847.test%2Cd848.test%2Cd849.test%2Cd850.test%2Cd851.test%2Cd852.test%2Cd853.test%2Cd854.test%2Cd855.test%2Cd856.test%2Cd857.test%2Cd858.test%2Cd859.test%2Cd860.test%2Cd861.test%2Cd862.test%2Cd863.test%2Cd864.test%2Cd865.test%2Cd866.test%2Cd867.test%2Cd868.test%2Cd869.test%2Cd870.test%2Cd871.test%2Cd872.test%2Cd873.test%2Cd874.test%2Cd875.test%2Cd876.test%2Cd877.test%2Cd878.test%2Cd879.test%2Cd880.test%2Cd881.test%2Cd882.test%2Cd883.test%2Cd884.test%2Cd885.test%2Cd886.test%2Cd887.test%2Cd888.test%2Cd889.test%2Cd890.test%2Cd891.test%2Cd892.test%2Cd893.test%2Cd894.test%2Cd895.test%2Cd896.test%2Cd897.test%2Cd898.test%2Cd899.test%2Cd900.test%2Cd901.test%2Cd902.test%2Cd903.test%2Cd904.test%2Cd905.test%2Cd906.test%2Cd907.test%2Cd908.test%2Cd909.test%2Cd910.test%2Cd911.test%2Cd912.test%2Cd913.test%2Cd914.test%2Cd915.test%2Cd916.test%2Cd917.test%2Cd918.test%2Cd919.test%2Cd920.test%2Cd921.test%2Cd922.test%2Cd923.test%2Cd924.test%2Cd925.test%2Cd926.test%2Cd927.test%2Cd928.test%2Cd929.test%2Cd930.test%2Cd931.test%2Cd932.test%2Cd933.test%2Cd934.test%2Cd935.test%2Cd936.test%2Cd937.test%2Cd938.test%2Cd939.test%2Cd940.test%2Cd941.test%2Cd942.test%2Cd943.test%2Cd944.test%2Cd945.test%2Cd946.test%2Cd947.test%2Cd948.test%2Cd949.test%2Cd950.test%2Cd951.test%2Cd952.test%2Cd953.test%2Cd954.test%2Cd955.test%2Cd956.test%2Cd957.test%2Cd958.test%2Cd959.test%2Cd960.test%2Cd961.test%2Cd962.test%2Cd963.test%2Cd964.test%2Cd965.test%2Cd966.test%2Cd967.test%2Cd968.test%2Cd969.test%2Cd970.test%2Cd971.test%2Cd972.test%2Cd973.test%2Cd974.test%2Cd975.test%2Cd976.test%2Cd977.test%2Cd978.test%2Cd979.test%2Cd980.test%2Cd981.test%2Cd982.test%2Cd983.test%2Cd984.test%2Cd985.test%2Cd986.test%2Cd987.test%2Cd988.test%2Cd989.test%2Cd990.test%2Cd991.test%2Cd992.test%2Cd993.test%2Cd994.test%2Cd995.test%2Cd996.test%2Cd997.test%2Cd998.test%2Cd999.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-104\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-104\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-104\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-104/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/admin/users/set",
+            "body": "user=synthetic&memberOfGroups=d0.test%2Cd1.test%2Cd2.test%2Cd3.test%2Cd4.test%2Cd5.test%2Cd6.test%2Cd7.test%2Cd8.test%2Cd9.test%2Cd10.test%2Cd11.test%2Cd12.test%2Cd13.test%2Cd14.test%2Cd15.test%2Cd16.test%2Cd17.test%2Cd18.test%2Cd19.test%2Cd20.test%2Cd21.test%2Cd22.test%2Cd23.test%2Cd24.test%2Cd25.test%2Cd26.test%2Cd27.test%2Cd28.test%2Cd29.test%2Cd30.test%2Cd31.test%2Cd32.test%2Cd33.test%2Cd34.test%2Cd35.test%2Cd36.test%2Cd37.test%2Cd38.test%2Cd39.test%2Cd40.test%2Cd41.test%2Cd42.test%2Cd43.test%2Cd44.test%2Cd45.test%2Cd46.test%2Cd47.test%2Cd48.test%2Cd49.test%2Cd50.test%2Cd51.test%2Cd52.test%2Cd53.test%2Cd54.test%2Cd55.test%2Cd56.test%2Cd57.test%2Cd58.test%2Cd59.test%2Cd60.test%2Cd61.test%2Cd62.test%2Cd63.test%2Cd64.test%2Cd65.test%2Cd66.test%2Cd67.test%2Cd68.test%2Cd69.test%2Cd70.test%2Cd71.test%2Cd72.test%2Cd73.test%2Cd74.test%2Cd75.test%2Cd76.test%2Cd77.test%2Cd78.test%2Cd79.test%2Cd80.test%2Cd81.test%2Cd82.test%2Cd83.test%2Cd84.test%2Cd85.test%2Cd86.test%2Cd87.test%2Cd88.test%2Cd89.test%2Cd90.test%2Cd91.test%2Cd92.test%2Cd93.test%2Cd94.test%2Cd95.test%2Cd96.test%2Cd97.test%2Cd98.test%2Cd99.test%2Cd100.test%2Cd101.test%2Cd102.test%2Cd103.test%2Cd104.test%2Cd105.test%2Cd106.test%2Cd107.test%2Cd108.test%2Cd109.test%2Cd110.test%2Cd111.test%2Cd112.test%2Cd113.test%2Cd114.test%2Cd115.test%2Cd116.test%2Cd117.test%2Cd118.test%2Cd119.test%2Cd120.test%2Cd121.test%2Cd122.test%2Cd123.test%2Cd124.test%2Cd125.test%2Cd126.test%2Cd127.test%2Cd128.test%2Cd129.test%2Cd130.test%2Cd131.test%2Cd132.test%2Cd133.test%2Cd134.test%2Cd135.test%2Cd136.test%2Cd137.test%2Cd138.test%2Cd139.test%2Cd140.test%2Cd141.test%2Cd142.test%2Cd143.test%2Cd144.test%2Cd145.test%2Cd146.test%2Cd147.test%2Cd148.test%2Cd149.test%2Cd150.test%2Cd151.test%2Cd152.test%2Cd153.test%2Cd154.test%2Cd155.test%2Cd156.test%2Cd157.test%2Cd158.test%2Cd159.test%2Cd160.test%2Cd161.test%2Cd162.test%2Cd163.test%2Cd164.test%2Cd165.test%2Cd166.test%2Cd167.test%2Cd168.test%2Cd169.test%2Cd170.test%2Cd171.test%2Cd172.test%2Cd173.test%2Cd174.test%2Cd175.test%2Cd176.test%2Cd177.test%2Cd178.test%2Cd179.test%2Cd180.test%2Cd181.test%2Cd182.test%2Cd183.test%2Cd184.test%2Cd185.test%2Cd186.test%2Cd187.test%2Cd188.test%2Cd189.test%2Cd190.test%2Cd191.test%2Cd192.test%2Cd193.test%2Cd194.test%2Cd195.test%2Cd196.test%2Cd197.test%2Cd198.test%2Cd199.test%2Cd200.test%2Cd201.test%2Cd202.test%2Cd203.test%2Cd204.test%2Cd205.test%2Cd206.test%2Cd207.test%2Cd208.test%2Cd209.test%2Cd210.test%2Cd211.test%2Cd212.test%2Cd213.test%2Cd214.test%2Cd215.test%2Cd216.test%2Cd217.test%2Cd218.test%2Cd219.test%2Cd220.test%2Cd221.test%2Cd222.test%2Cd223.test%2Cd224.test%2Cd225.test%2Cd226.test%2Cd227.test%2Cd228.test%2Cd229.test%2Cd230.test%2Cd231.test%2Cd232.test%2Cd233.test%2Cd234.test%2Cd235.test%2Cd236.test%2Cd237.test%2Cd238.test%2Cd239.test%2Cd240.test%2Cd241.test%2Cd242.test%2Cd243.test%2Cd244.test%2Cd245.test%2Cd246.test%2Cd247.test%2Cd248.test%2Cd249.test%2Cd250.test%2Cd251.test%2Cd252.test%2Cd253.test%2Cd254.test%2Cd255.test%2Cd256.test%2Cd257.test%2Cd258.test%2Cd259.test%2Cd260.test%2Cd261.test%2Cd262.test%2Cd263.test%2Cd264.test%2Cd265.test%2Cd266.test%2Cd267.test%2Cd268.test%2Cd269.test%2Cd270.test%2Cd271.test%2Cd272.test%2Cd273.test%2Cd274.test%2Cd275.test%2Cd276.test%2Cd277.test%2Cd278.test%2Cd279.test%2Cd280.test%2Cd281.test%2Cd282.test%2Cd283.test%2Cd284.test%2Cd285.test%2Cd286.test%2Cd287.test%2Cd288.test%2Cd289.test%2Cd290.test%2Cd291.test%2Cd292.test%2Cd293.test%2Cd294.test%2Cd295.test%2Cd296.test%2Cd297.test%2Cd298.test%2Cd299.test%2Cd300.test%2Cd301.test%2Cd302.test%2Cd303.test%2Cd304.test%2Cd305.test%2Cd306.test%2Cd307.test%2Cd308.test%2Cd309.test%2Cd310.test%2Cd311.test%2Cd312.test%2Cd313.test%2Cd314.test%2Cd315.test%2Cd316.test%2Cd317.test%2Cd318.test%2Cd319.test%2Cd320.test%2Cd321.test%2Cd322.test%2Cd323.test%2Cd324.test%2Cd325.test%2Cd326.test%2Cd327.test%2Cd328.test%2Cd329.test%2Cd330.test%2Cd331.test%2Cd332.test%2Cd333.test%2Cd334.test%2Cd335.test%2Cd336.test%2Cd337.test%2Cd338.test%2Cd339.test%2Cd340.test%2Cd341.test%2Cd342.test%2Cd343.test%2Cd344.test%2Cd345.test%2Cd346.test%2Cd347.test%2Cd348.test%2Cd349.test%2Cd350.test%2Cd351.test%2Cd352.test%2Cd353.test%2Cd354.test%2Cd355.test%2Cd356.test%2Cd357.test%2Cd358.test%2Cd359.test%2Cd360.test%2Cd361.test%2Cd362.test%2Cd363.test%2Cd364.test%2Cd365.test%2Cd366.test%2Cd367.test%2Cd368.test%2Cd369.test%2Cd370.test%2Cd371.test%2Cd372.test%2Cd373.test%2Cd374.test%2Cd375.test%2Cd376.test%2Cd377.test%2Cd378.test%2Cd379.test%2Cd380.test%2Cd381.test%2Cd382.test%2Cd383.test%2Cd384.test%2Cd385.test%2Cd386.test%2Cd387.test%2Cd388.test%2Cd389.test%2Cd390.test%2Cd391.test%2Cd392.test%2Cd393.test%2Cd394.test%2Cd395.test%2Cd396.test%2Cd397.test%2Cd398.test%2Cd399.test%2Cd400.test%2Cd401.test%2Cd402.test%2Cd403.test%2Cd404.test%2Cd405.test%2Cd406.test%2Cd407.test%2Cd408.test%2Cd409.test%2Cd410.test%2Cd411.test%2Cd412.test%2Cd413.test%2Cd414.test%2Cd415.test%2Cd416.test%2Cd417.test%2Cd418.test%2Cd419.test%2Cd420.test%2Cd421.test%2Cd422.test%2Cd423.test%2Cd424.test%2Cd425.test%2Cd426.test%2Cd427.test%2Cd428.test%2Cd429.test%2Cd430.test%2Cd431.test%2Cd432.test%2Cd433.test%2Cd434.test%2Cd435.test%2Cd436.test%2Cd437.test%2Cd438.test%2Cd439.test%2Cd440.test%2Cd441.test%2Cd442.test%2Cd443.test%2Cd444.test%2Cd445.test%2Cd446.test%2Cd447.test%2Cd448.test%2Cd449.test%2Cd450.test%2Cd451.test%2Cd452.test%2Cd453.test%2Cd454.test%2Cd455.test%2Cd456.test%2Cd457.test%2Cd458.test%2Cd459.test%2Cd460.test%2Cd461.test%2Cd462.test%2Cd463.test%2Cd464.test%2Cd465.test%2Cd466.test%2Cd467.test%2Cd468.test%2Cd469.test%2Cd470.test%2Cd471.test%2Cd472.test%2Cd473.test%2Cd474.test%2Cd475.test%2Cd476.test%2Cd477.test%2Cd478.test%2Cd479.test%2Cd480.test%2Cd481.test%2Cd482.test%2Cd483.test%2Cd484.test%2Cd485.test%2Cd486.test%2Cd487.test%2Cd488.test%2Cd489.test%2Cd490.test%2Cd491.test%2Cd492.test%2Cd493.test%2Cd494.test%2Cd495.test%2Cd496.test%2Cd497.test%2Cd498.test%2Cd499.test%2Cd500.test%2Cd501.test%2Cd502.test%2Cd503.test%2Cd504.test%2Cd505.test%2Cd506.test%2Cd507.test%2Cd508.test%2Cd509.test%2Cd510.test%2Cd511.test%2Cd512.test%2Cd513.test%2Cd514.test%2Cd515.test%2Cd516.test%2Cd517.test%2Cd518.test%2Cd519.test%2Cd520.test%2Cd521.test%2Cd522.test%2Cd523.test%2Cd524.test%2Cd525.test%2Cd526.test%2Cd527.test%2Cd528.test%2Cd529.test%2Cd530.test%2Cd531.test%2Cd532.test%2Cd533.test%2Cd534.test%2Cd535.test%2Cd536.test%2Cd537.test%2Cd538.test%2Cd539.test%2Cd540.test%2Cd541.test%2Cd542.test%2Cd543.test%2Cd544.test%2Cd545.test%2Cd546.test%2Cd547.test%2Cd548.test%2Cd549.test%2Cd550.test%2Cd551.test%2Cd552.test%2Cd553.test%2Cd554.test%2Cd555.test%2Cd556.test%2Cd557.test%2Cd558.test%2Cd559.test%2Cd560.test%2Cd561.test%2Cd562.test%2Cd563.test%2Cd564.test%2Cd565.test%2Cd566.test%2Cd567.test%2Cd568.test%2Cd569.test%2Cd570.test%2Cd571.test%2Cd572.test%2Cd573.test%2Cd574.test%2Cd575.test%2Cd576.test%2Cd577.test%2Cd578.test%2Cd579.test%2Cd580.test%2Cd581.test%2Cd582.test%2Cd583.test%2Cd584.test%2Cd585.test%2Cd586.test%2Cd587.test%2Cd588.test%2Cd589.test%2Cd590.test%2Cd591.test%2Cd592.test%2Cd593.test%2Cd594.test%2Cd595.test%2Cd596.test%2Cd597.test%2Cd598.test%2Cd599.test%2Cd600.test%2Cd601.test%2Cd602.test%2Cd603.test%2Cd604.test%2Cd605.test%2Cd606.test%2Cd607.test%2Cd608.test%2Cd609.test%2Cd610.test%2Cd611.test%2Cd612.test%2Cd613.test%2Cd614.test%2Cd615.test%2Cd616.test%2Cd617.test%2Cd618.test%2Cd619.test%2Cd620.test%2Cd621.test%2Cd622.test%2Cd623.test%2Cd624.test%2Cd625.test%2Cd626.test%2Cd627.test%2Cd628.test%2Cd629.test%2Cd630.test%2Cd631.test%2Cd632.test%2Cd633.test%2Cd634.test%2Cd635.test%2Cd636.test%2Cd637.test%2Cd638.test%2Cd639.test%2Cd640.test%2Cd641.test%2Cd642.test%2Cd643.test%2Cd644.test%2Cd645.test%2Cd646.test%2Cd647.test%2Cd648.test%2Cd649.test%2Cd650.test%2Cd651.test%2Cd652.test%2Cd653.test%2Cd654.test%2Cd655.test%2Cd656.test%2Cd657.test%2Cd658.test%2Cd659.test%2Cd660.test%2Cd661.test%2Cd662.test%2Cd663.test%2Cd664.test%2Cd665.test%2Cd666.test%2Cd667.test%2Cd668.test%2Cd669.test%2Cd670.test%2Cd671.test%2Cd672.test%2Cd673.test%2Cd674.test%2Cd675.test%2Cd676.test%2Cd677.test%2Cd678.test%2Cd679.test%2Cd680.test%2Cd681.test%2Cd682.test%2Cd683.test%2Cd684.test%2Cd685.test%2Cd686.test%2Cd687.test%2Cd688.test%2Cd689.test%2Cd690.test%2Cd691.test%2Cd692.test%2Cd693.test%2Cd694.test%2Cd695.test%2Cd696.test%2Cd697.test%2Cd698.test%2Cd699.test%2Cd700.test%2Cd701.test%2Cd702.test%2Cd703.test%2Cd704.test%2Cd705.test%2Cd706.test%2Cd707.test%2Cd708.test%2Cd709.test%2Cd710.test%2Cd711.test%2Cd712.test%2Cd713.test%2Cd714.test%2Cd715.test%2Cd716.test%2Cd717.test%2Cd718.test%2Cd719.test%2Cd720.test%2Cd721.test%2Cd722.test%2Cd723.test%2Cd724.test%2Cd725.test%2Cd726.test%2Cd727.test%2Cd728.test%2Cd729.test%2Cd730.test%2Cd731.test%2Cd732.test%2Cd733.test%2Cd734.test%2Cd735.test%2Cd736.test%2Cd737.test%2Cd738.test%2Cd739.test%2Cd740.test%2Cd741.test%2Cd742.test%2Cd743.test%2Cd744.test%2Cd745.test%2Cd746.test%2Cd747.test%2Cd748.test%2Cd749.test%2Cd750.test%2Cd751.test%2Cd752.test%2Cd753.test%2Cd754.test%2Cd755.test%2Cd756.test%2Cd757.test%2Cd758.test%2Cd759.test%2Cd760.test%2Cd761.test%2Cd762.test%2Cd763.test%2Cd764.test%2Cd765.test%2Cd766.test%2Cd767.test%2Cd768.test%2Cd769.test%2Cd770.test%2Cd771.test%2Cd772.test%2Cd773.test%2Cd774.test%2Cd775.test%2Cd776.test%2Cd777.test%2Cd778.test%2Cd779.test%2Cd780.test%2Cd781.test%2Cd782.test%2Cd783.test%2Cd784.test%2Cd785.test%2Cd786.test%2Cd787.test%2Cd788.test%2Cd789.test%2Cd790.test%2Cd791.test%2Cd792.test%2Cd793.test%2Cd794.test%2Cd795.test%2Cd796.test%2Cd797.test%2Cd798.test%2Cd799.test%2Cd800.test%2Cd801.test%2Cd802.test%2Cd803.test%2Cd804.test%2Cd805.test%2Cd806.test%2Cd807.test%2Cd808.test%2Cd809.test%2Cd810.test%2Cd811.test%2Cd812.test%2Cd813.test%2Cd814.test%2Cd815.test%2Cd816.test%2Cd817.test%2Cd818.test%2Cd819.test%2Cd820.test%2Cd821.test%2Cd822.test%2Cd823.test%2Cd824.test%2Cd825.test%2Cd826.test%2Cd827.test%2Cd828.test%2Cd829.test%2Cd830.test%2Cd831.test%2Cd832.test%2Cd833.test%2Cd834.test%2Cd835.test%2Cd836.test%2Cd837.test%2Cd838.test%2Cd839.test%2Cd840.test%2Cd841.test%2Cd842.test%2Cd843.test%2Cd844.test%2Cd845.test%2Cd846.test%2Cd847.test%2Cd848.test%2Cd849.test%2Cd850.test%2Cd851.test%2Cd852.test%2Cd853.test%2Cd854.test%2Cd855.test%2Cd856.test%2Cd857.test%2Cd858.test%2Cd859.test%2Cd860.test%2Cd861.test%2Cd862.test%2Cd863.test%2Cd864.test%2Cd865.test%2Cd866.test%2Cd867.test%2Cd868.test%2Cd869.test%2Cd870.test%2Cd871.test%2Cd872.test%2Cd873.test%2Cd874.test%2Cd875.test%2Cd876.test%2Cd877.test%2Cd878.test%2Cd879.test%2Cd880.test%2Cd881.test%2Cd882.test%2Cd883.test%2Cd884.test%2Cd885.test%2Cd886.test%2Cd887.test%2Cd888.test%2Cd889.test%2Cd890.test%2Cd891.test%2Cd892.test%2Cd893.test%2Cd894.test%2Cd895.test%2Cd896.test%2Cd897.test%2Cd898.test%2Cd899.test%2Cd900.test%2Cd901.test%2Cd902.test%2Cd903.test%2Cd904.test%2Cd905.test%2Cd906.test%2Cd907.test%2Cd908.test%2Cd909.test%2Cd910.test%2Cd911.test%2Cd912.test%2Cd913.test%2Cd914.test%2Cd915.test%2Cd916.test%2Cd917.test%2Cd918.test%2Cd919.test%2Cd920.test%2Cd921.test%2Cd922.test%2Cd923.test%2Cd924.test%2Cd925.test%2Cd926.test%2Cd927.test%2Cd928.test%2Cd929.test%2Cd930.test%2Cd931.test%2Cd932.test%2Cd933.test%2Cd934.test%2Cd935.test%2Cd936.test%2Cd937.test%2Cd938.test%2Cd939.test%2Cd940.test%2Cd941.test%2Cd942.test%2Cd943.test%2Cd944.test%2Cd945.test%2Cd946.test%2Cd947.test%2Cd948.test%2Cd949.test%2Cd950.test%2Cd951.test%2Cd952.test%2Cd953.test%2Cd954.test%2Cd955.test%2Cd956.test%2Cd957.test%2Cd958.test%2Cd959.test%2Cd960.test%2Cd961.test%2Cd962.test%2Cd963.test%2Cd964.test%2Cd965.test%2Cd966.test%2Cd967.test%2Cd968.test%2Cd969.test%2Cd970.test%2Cd971.test%2Cd972.test%2Cd973.test%2Cd974.test%2Cd975.test%2Cd976.test%2Cd977.test%2Cd978.test%2Cd979.test%2Cd980.test%2Cd981.test%2Cd982.test%2Cd983.test%2Cd984.test%2Cd985.test%2Cd986.test%2Cd987.test%2Cd988.test%2Cd989.test%2Cd990.test%2Cd991.test%2Cd992.test%2Cd993.test%2Cd994.test%2Cd995.test%2Cd996.test%2Cd997.test%2Cd998.test%2Cd999.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-029",
+                        "OP-060",
+                        "OP-066",
+                        "OP-104"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      }
+    ],
+    "odd write targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-027\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: ../x\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-027\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-027\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-027/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/enable",
+            "body": "zone=..%2Fx"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-027\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: a/b.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-027\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-027\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-027/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/enable",
+            "body": "zone=a%2Fb.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-027\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: %2e%2e\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-027\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-027\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-027/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/enable",
+            "body": "zone=%252e%252e"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-027\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: A.TEST.\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-027\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-027\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-027/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/enable",
+            "body": "zone=A.TEST."
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-027\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: \"a.test,b.test\"\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-027\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-027\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-027/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/enable",
+            "body": "zone=a.test%2Cb.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: Choose a zone or a nonempty zones list\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: Choose a zone or a nonempty zones list\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[1]: \"\"\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-029\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-029\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-029/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones="
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: List input requires an array of strings without separators\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: List input requires an array of strings without separators\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-029\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target[2]: a.test,a.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-029\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-029\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-029/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/delete",
+            "body": "zones=a.test%2Ca.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"Log deletion requires the fileName returned by log list, without a path\"\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"Log deletion requires the fileName returned by log list, without a path\"\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"Log deletion requires the fileName returned by log list, without a path\"\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"Log deletion requires the fileName returned by log list, without a path\"\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"Log deletion requires the fileName returned by log list, without a path\"\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"Log deletion requires the fileName returned by log list, without a path\"\nhelp[1]: Use --input-file with the typed input contract shown in inventory\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-027",
+                        "OP-029",
+                        "OP-136"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "odd page values": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--page-number requires a bounded integer\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--max-pages requires an integer from 1 to 100\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--page-number requires a bounded integer\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--max-pages requires an integer from 1 to 100\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  pageNumber: 1\n  totalPages: 1\n  totalZones: 1\n  zones[1]{name,type,disabled,internal}:\n    synthetic.test,Primary,false,false\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 160\n  collections:\n    zones:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-020\n  bytes: 300\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-020/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/list",
+            "body": "pageNumber=01&zonesPerPage=100"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  pageNumber: 1\n  totalPages: 1\n  totalZones: 1\n  zones[1]{name,type,disabled,internal}:\n    synthetic.test,Primary,false,false\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 160\n  collections:\n    zones:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--max-pages requires an integer from 1 to 100\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--page-number requires a bounded integer\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--max-pages requires an integer from 1 to 100\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--page-number requires a bounded integer\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: \"--max-pages requires an integer from 1 to 100\"\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "commands Artium holds, in other word orders": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "scoped IPv6 addresses in zone options": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-032\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces[1]: notifyNameServers\n  concurrency: A single-writer window is required between the final read and write; the vendor has no atomic conditional setter\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-032"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/options/get",
+            "body": "zone=synthetic.test"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-032\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n  replaces[1]: queryAccessNetworkACL\n  concurrency: A single-writer window is required between the final read and write; the vendor has no atomic conditional setter\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-032"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/options/get",
+            "body": "zone=synthetic.test"
+          }
+        ]
+      }
+    ],
     "agent-visible help": [
       {
         "outcome": "ran",
