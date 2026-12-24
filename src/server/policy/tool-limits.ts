@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { toolManifests } from '../../shared/tool-manifests.js'
 import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -88,9 +89,25 @@ export function checkOperationLimit(db: Database.Database, adapter: Adapter<unkn
 /** Whether the adapter's own Safety limits step lets the command run with the settings, asked without a request. */
 export const operationLimitAllows = (adapter: Adapter<unknown>, command: string, settings: ToolSettings): boolean => refusalOf(() => adapter.authorizeOperation?.(command, settings)) === undefined
 
+type OperationList = { allowWrites?: boolean; allowDeletes?: boolean; operations?: readonly string[] } | undefined
+/**
+ * The BeyondTrust operations that need Allow deletes, each with the operation its command always needs.
+ * Its tool asks for a second confirmation, `--confirm-delete`, on exactly the commands it counts as deletes, whatever their names say. `--force` needs an operation of its own too.
+ */
+const beyondtrustDeletes = new Map(toolManifests['beyondtrust-axi'].commands.filter(c => 'confirm-delete' in c.flags).flatMap(c => {
+  const operation = c.command.replaceAll(' ', '.'); return [operation, ...('force' in c.flags ? [`${operation}.force`] : [])].map(o => [o, operation] as const)
+}))
+/** Whether the BeyondTrust command needs Allow deletes. */
+export const beyondtrustDeleteCommand = (command: string): boolean => beyondtrustDeletes.has(command.replaceAll(' ', '.'))
+
 /** The second gate a run asks of an operation on the allow-list, which the adapter's step for the operation alone does not read: Proxmox's own list, the Microsoft Graph pack and BeyondTrust's delete switch. */
-export const secondGates: Partial<Record<ToolName, (operation: string, settings: ToolSettings) => boolean>> = {
-  'proxmox-axi': (o, s) => !!(s.writes as { operations?: readonly string[] } | undefined)?.operations?.includes(o),
+const secondGates: Partial<Record<ToolName, (operation: string, settings: ToolSettings) => boolean>> = {
+  'proxmox-axi': (o, s) => !!(s.writes as OperationList)?.operations?.includes(o),
   'mg-axi': (o, s) => { const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[o.replaceAll('.', ' ')]; return !pack || Array.isArray(s.enabledPacks) && s.enabledPacks.includes(pack) },
-  'beyondtrust-axi': (o, s) => !o.split('.').includes('delete') || (s.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes === true,
+  'beyondtrust-axi': (o, s) => { const needs = beyondtrustDeletes.get(o), writes = s.writes as OperationList; return !needs || writes?.allowDeletes === true && !!writes.operations?.includes(needs) },
+}
+/** The settings with the tool's allow-list cut to the operations that a run lets through both gates. */
+export function settingsPastSecondGate(tool: ToolName, settings: ToolSettings): ToolSettings {
+  const gate = secondGates[tool], key = tool === 'proxmox-axi' ? 'hostWrites' : 'writes', list = settings[key] as OperationList
+  return gate && list?.operations ? { ...settings, [key]: { ...list, operations: list.operations.filter(o => gate(o, settings)) } } : settings
 }

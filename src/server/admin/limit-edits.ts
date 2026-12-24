@@ -3,7 +3,7 @@ import { awxCommandLimits } from '../adapters/awx.js'
 import type { Adapter } from '../adapters/types.js'
 import { namedWriteAllowed, namedWritesAllowed, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, toolWriteCatalogues } from '../policy/policy.js'
 import { rawApiEveryRouteCovered, rawApiRouteCovered, type RawApiRoutes } from '../policy/raw-api.js'
-import { checkOperationLimit, operationLimitAllows, secondGates } from '../policy/tool-limits.js'
+import { checkOperationLimit, operationLimitAllows, settingsPastSecondGate } from '../policy/tool-limits.js'
 import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
@@ -34,19 +34,12 @@ type OperationList = { allowWrites?: boolean; operations?: readonly string[] } |
 /** The settings with each of the tool's operation lists cut to the operations. */
 const listsCutTo = (settings: ToolSettings, operations: ReadonlySet<string>): ToolSettings =>
   Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, k === 'writes' || k === 'hostWrites' ? { ...v as object, operations: (v as OperationList)?.operations?.filter(o => operations.has(o)) ?? [] } : v])) as ToolSettings
-/** The settings with the allow-list cut to the operations that a run lets through both gates. */
-const asRun = (tool: ToolName, settings: ToolSettings): ToolSettings => {
-  const listed = (settings[listKey(tool)] as OperationList)?.operations, passes = secondGates[tool]
-  return listed && passes ? listsCutTo(settings, new Set(listed.filter(o => passes(o, settings)))) : settings
-}
-
-// The restrict preview counts Falcon's RTR commands. An edit can replace one with another, so here they are named. BeyondTrust's own tool reads the delete switch.
+// The restrict preview counts Falcon's RTR commands. An edit can replace one with another, so here they are named.
 function noteOf(tool: ToolName, d: CommandDecision, settings: ToolSettings): CommandDecision['note'] {
   if (tool === 'falcon-axi' && d.command === 'rtr run') {
     const rtr = settings.rtr as { enabled?: boolean; commands?: string[] } | undefined
     return { label: 'Falcon also needs RTR on and the command in its RTR command list', value: `RTR ${rtr?.enabled ? 'on' : 'off'} with ${[...rtr?.commands ?? []].sort().join(', ') || 'no commands'}` }
   }
-  if (tool === 'beyondtrust-axi' && d.effect === 'write' && /\bdelete\b/.test(d.command)) return { label: 'Needs Allow deletes', value: (settings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes ? 'on' : 'off' }
   return d.note
 }
 
@@ -80,8 +73,8 @@ const operationRuns = (adapter: Adapter<unknown>, tool: ToolName, command: strin
 }
 
 function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool: ToolName) {
-  const applied = toolSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => asRun(tool, applied(commands))
-  const commands = commandDecisions(adapter, tool, settingsFor)!.map((d): SettingsDecision => {
+  const applied = toolSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => settingsPastSecondGate(tool, applied(commands))
+  const commands = commandDecisions(adapter, tool, applied)!.map((d): SettingsDecision => {
     const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, batch = limited && isBatch(adapter, tool, d.command), off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
     // An operation's own check answers even where the request's arguments decide the rest.
     const own = d.step ?? (d.answer === 'depends' && d.effect === 'write' && adapter.authorizeOperation ? stepOf(() => checkOperationLimit(db, adapter, d.command, settings)) : undefined)

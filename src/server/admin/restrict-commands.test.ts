@@ -42,10 +42,13 @@ const alone = (a: Adapter<unknown>, command: string, s: ToolSettings) => { try {
 const shodanOperations = new Map<string, { kind: keyof typeof shodanOperationCatalogues; id: string }>((Object.keys(shodanOperationCatalogues) as (keyof typeof shodanOperationCatalogues)[]).flatMap(kind => shodanOperationCatalogues[kind].map(o => [`${o.label} (${o.id})`, { kind, id: o.id }] as const)))
 /** Whether the tool lists home as a command. The others list their dashboard as the bare tool name, which runs without arguments. */
 const namesHome = (tool: ToolName) => (toolManifests[tool] as { commands?: readonly { command: string }[] }).commands?.some(r => r.command === 'home') ?? false
+// The commands BeyondTrust's own tool counts as deletes, from its deletes.js. It refuses them without Allow deletes, after Artium's own steps.
+const beyondtrustDeletes = ['computer deactivate', 'computer delete', 'domain delete', 'group delete', 'policy app remove', 'policy delete', 'policy discard-draft']
 /** The run's answer for the command's name alone, asked of its own steps. */
 function oracle(a: Adapter<unknown>, command: string, s: ToolSettings): Answer {
   const shodan = a.name === 'shodan-axi' ? shodanOperations.get(command) : undefined
   if (shodan) return shodanOperationsAllowed(s, shodan.kind, [shodan.id]) ? 'allowed' : 'refused'
+  if (a.name === 'beyondtrust-axi' && beyondtrustDeletes.includes(command) && (s.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes !== true) return 'refused'
   const args = command === 'home' && !namesHome(a.name) ? [] : command.split(' ')
   let cls: { command: string; effect: string }
   try { cls = a.classify(args) } catch (e) { return limit(e) ? 'refused' : 'depends' }
@@ -178,6 +181,11 @@ describe('the cases the hand-written preview got wrong', () => {
     expect(entry(p, 'mail message trash')!.note).toBe('Needs the mail pack: off before, on after.')
     // A Read only holder gains the pack's reads too.
     expect(p.lists.opens.find(e => e.command === 'mail message list')?.effect).toBe('read')
+  })
+
+  test.each([...beyondtrustDeletes.map(c => [c, 'opens', 'Needs Allow deletes: off before, on after.'] as const), ['group remove-computers', 'unchanged', undefined] as const])('BeyondTrust %s, allowed with Allow deletes off, is listed as %s by the switch', (command, list, note) => {
+    const stored = (allowDeletes: boolean) => ({ writes: { allowWrites: true, allowDeletes, operations: [command.replaceAll(' ', '.')] } }), off = preview('beyondtrust-axi', stored(false))
+    expect([listOf(off, command), entry(off, command)!.note]).toEqual([[list], note]); expect(listOf(preview('beyondtrust-axi', stored(true)), command)).toEqual(['unchanged'])
   })
 
   test('Shodan with nothing stored opens nothing, so it stays read only and the switch changes nothing for it', () => {

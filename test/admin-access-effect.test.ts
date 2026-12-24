@@ -299,6 +299,24 @@ describe('named settings', () => {
     ['the Kubernetes token switch', 'kubernetes-axi', { allowWrites: true }, { allowWrites: true, acquireCredential: true }, { opened: ['create token'], closed: [] }],
   ])('%s is named', (_name, tool, before, after, expected) => { expect(edited(tool, before, after)).toMatchObject([expected]) })
 
+  // BeyondTrust's own tool counts these as deletes, whatever their names say, and `policy delete --force` needs its own operation besides `policy.delete`.
+  const deletesOnly = (operations: string[], allowDeletes: boolean) => ({ writes: { allowWrites: true, allowDeletes, operations: ['admin-request.create', ...operations] } })
+  test.each<[string, string, string[]]>([
+    ['computer.deactivate', 'computer deactivate', []], ['computer.delete', 'computer delete', []], ['domain.delete', 'domain delete', []], ['group.delete', 'group delete', []],
+    ['policy.app.remove', 'policy app remove', []], ['policy.delete', 'policy delete', []], ['policy.discard-draft', 'policy discard-draft', []], ['policy.delete.force', 'policy.delete.force', ['policy.delete']],
+  ])('the BeyondTrust operation %s opens only with Allow deletes on', (operation, shown, needs) => {
+    const tool = 'beyondtrust-axi', listed = [...needs, operation], base = needs.length ? ['policy delete'] : [], opens = (...opened: string[]) => [[{ opened, closed: [], depends: [], settingChanges: [] }], [{ opened: [], closed: opened, depends: [], settingChanges: [] }]]
+    expect(both(tool, deletesOnly(listed, false), deletesOnly(listed, true))).toMatchObject(opens(...base, shown))
+    expect(both(tool, deletesOnly(needs, false), deletesOnly(listed, false))).toEqual([[], []])
+    expect(both(tool, deletesOnly(needs, true), deletesOnly(listed, true))).toMatchObject(opens(shown))
+  })
+  test('the BeyondTrust operation group.remove-computers needs no Allow deletes, and policy.delete.force opens nothing without policy.delete', () => {
+    const tool = 'beyondtrust-axi', remove = ['group.remove-computers']
+    expect(both(tool, deletesOnly(remove, false), deletesOnly(remove, true))).toEqual([[], []])
+    for (const on of [false, true]) expect(edited(tool, deletesOnly([], on), deletesOnly(remove, on))).toMatchObject([{ opened: ['group remove-computers'], closed: [], depends: [], notes: {} }])
+    expect(both(tool, deletesOnly([], true), deletesOnly(['policy.delete.force'], true))).toEqual([[], []])
+  })
+
   // A second switch opens nothing while the write switch or an empty allow-list refuses every change.
   const off = { allowWrites: false, operations: [] }
   test.each<[string, ToolName, object, object]>([

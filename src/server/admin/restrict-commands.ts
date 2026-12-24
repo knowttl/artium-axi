@@ -6,7 +6,7 @@ import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
 import { shodanOperationsAllowed, toolReadOnly, type ShodanOperations } from '../policy/policy.js'
-import { prepareLimitRefusal, toolLimits } from '../policy/tool-limits.js'
+import { beyondtrustDeleteCommand, prepareLimitRefusal, settingsPastSecondGate, toolLimits } from '../policy/tool-limits.js'
 import { commandSettings, keepsStoredSettings, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 
@@ -77,13 +77,14 @@ export const allowedEventActions = (tool: ToolName, settings: ToolSettings): str
 
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
- * the Microsoft Graph pack, Falcon's RTR switch and command list, and the Check Point event actions.
+ * the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
  */
 function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
   if (tool === 'mg-axi') {
     const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[command]
     return pack ? { label: `Needs the ${pack} pack`, value: onOff(Array.isArray(settings.enabledPacks) && settings.enabledPacks.includes(pack)) } : undefined
   }
+  if (tool === 'beyondtrust-axi' && beyondtrustDeleteCommand(command)) return { label: 'Needs Allow deletes', value: onOff((settings.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes === true) }
   if (tool === 'falcon-axi' && command === 'rtr run') {
     const rtr = settings.rtr as { enabled?: unknown; commands?: unknown } | undefined, commands = Array.isArray(rtr?.commands) ? rtr.commands.length : 0
     return { label: 'Falcon also needs RTR on and the command in its RTR command list', value: `RTR ${onOff(rtr?.enabled === true)}, ${commands === 1 ? '1 command' : `${commands} commands`}` }
@@ -109,7 +110,7 @@ export function commandDecisions(adapter: Adapter<unknown> | undefined, tool: To
       const allowed = shodanOperationsAllowed(settingsFor([]), shodan.kind, [shodan.operation])
       return { command, effect: shodan.kind === 'streams' ? 'read' : 'write', answer: allowed ? 'allowed' : 'refused', step: allowed ? 'allowed' : 'refused', open: false, kept: false, settings: '' }
     }
-    const settings = settingsFor([command]), note = noteFor(tool, command, settings)
+    const settings = settingsPastSecondGate(tool, settingsFor([command])), note = noteFor(tool, command, settings)
     return { ...decide(adapter, command, settings), kept: keepsStoredSettings(tool, command), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
   })
 }
