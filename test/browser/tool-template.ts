@@ -368,6 +368,21 @@ const menus: [path: string, button: string, width?: 390 | 1440][] = [
   ['/admin/roles', '.astryx-app-shell-sidenav .side-foot summary', 1440],
   ['/admin/roles', '[data-testid="mobile-nav-toggle"]', 390],
 ]
+// page.click only sends a click, and a person's press also moves the pointer down, so `press` goes through the browser's own input.
+const devtools = (tab: string) => `
+  const socket = new WebSocket(${JSON.stringify(tab)});
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  let sent = 0;
+  const send = (method, params = {}) => new Promise(resolve => {
+    const id = ++sent;
+    socket.addEventListener('message', function answer(e) { if (JSON.parse(e.data).id === id) { socket.removeEventListener('message', answer); resolve(); } });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const press = async selector => {
+    const [x, y] = await inPage(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, selector);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  };
+`
 const menuHelpers = `
   // Module scripts have run once the page has loaded.
   const loaded = async () => { while (!(await page.eval(() => document.readyState === 'complete'))) await page.wait(50); };
@@ -396,18 +411,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) test(`each men
     browser("await page.open(base + '/admin/roles');")
     const tab = await browserTarget('/admin/roles')
     browser(`${helpers}${menuHelpers}
-      // page.click only sends a click, and a person's press also moves the pointer down, so this one goes through the browser's own input.
-      const press = async selector => {
-        const [x, y] = await inPage(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, selector);
-        const socket = new WebSocket(${JSON.stringify(tab)});
-        await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-        for (const [id, type] of ['mousePressed', 'mouseReleased'].entries()) {
-          const answered = new Promise(resolve => { socket.onmessage = resolve; });
-          socket.send(JSON.stringify({ id, method: 'Input.dispatchMouseEvent', params: { type, x, y, button: 'left', clickCount: 1 } }));
-          await answered;
-        }
-        socket.close();
-      };
+      ${devtools(tab)}
       const failures = [];
       for (const [path, button, only] of ${JSON.stringify(menus)}) {
         if (only && only !== ${width}) continue;
@@ -425,9 +429,36 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) test(`each men
         await press('.crumbs [aria-current=page]');
         if (await isOpen(button)) problem('a press elsewhere left it open');
       }
+      socket.close();
       check(!failures.length, failures.join(String.fromCharCode(10)));
     `)
   } finally { resize(1280, 800) }
+})
+
+test('without popover, as in Firefox 120 to 124, a press under an open menu reaches its control and closes the menu', async () => {
+  browser("await page.open(base + '/admin/roles');")
+  const tab = await browserTarget('/admin/roles')
+  browser(`${helpers}${menuHelpers}
+    ${devtools(tab)}
+    // The browser applies this to each page it loads while the socket is open.
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete HTMLElement.prototype.popover' });
+    await page.open(base + '/admin/tools/ssh-axi');
+    await loaded();
+    check(await page.eval(() => !('popover' in HTMLElement.prototype)), 'The page still has popover');
+    const [first, second] = ['bastion-01', 'build-02'].map(host => 'summary[aria-label="More actions for ' + host + '"]');
+    const top = () => inPage(b => document.querySelector(b).getBoundingClientRect().top, second);
+    const before = await top();
+    await press(first);
+    check(await isOpen(first) && await top() > before, 'The first menu did not open in the page above the second button');
+    await press(second);
+    const open = [await isOpen(first), await isOpen(second)];
+    await press('.crumbs [aria-current=page]');
+    const left = await isOpen(second);
+    socket.close();
+    check(open.join() === 'false,true', 'After a press on the second button, the menus are open: ' + open);
+    check(!left, 'A press elsewhere left the menu open');
+  `)
 })
 
 test('a menu works by keyboard: Enter opens it, Tab goes through its items, and leaving it closes it', () => {

@@ -379,7 +379,8 @@ Until then the panel opens in the page under its button, where no table or card 
 The panel always stays 8px inside the screen and scrolls when it is taller than the room it has.
 Escape closes the menu and returns focus to its button, and a press or focus elsewhere closes it without moving focus.
 A menu inside another one, as the account menu in the phone Navigation menu, closes first.
-Firefox 120 to 124 has no `popover`, so there the panel stays in the page and closes in the same ways.
+Firefox 120 to 124 has no `popover`, so there the panel stays in the page.
+Escape closes it in the same way, and a completed click elsewhere closes it, because closing it earlier would move the control being pressed.
 CSS anchor positioning is not used, because no supported browser has it at its [minimum version](#browser-support).
 
 **Forms and saving.**

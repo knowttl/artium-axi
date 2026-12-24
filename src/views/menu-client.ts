@@ -1,5 +1,6 @@
 const gap = 6, edge = 8
 // Firefox 120 to 124 is supported and has no popover. There a panel stays where the stylesheet puts it, and only the closing rules below apply.
+// Closing such a panel moves the page under it, so it waits for the click. On the press it would move the control being pressed away from the pointer.
 const liftable = 'popover' in HTMLElement.prototype
 const button = (menu: HTMLDetailsElement) => menu.querySelector<HTMLElement>(':scope > summary')!
 const panel = (menu: HTMLDetailsElement) => menu.querySelector<HTMLElement>(':scope > .menu-panel')!
@@ -9,7 +10,7 @@ function place(menu: HTMLDetailsElement) {
   const el = panel(menu), at = button(menu).getBoundingClientRect(), { clientWidth: width, clientHeight: height } = document.documentElement
   const below = height - at.bottom - gap - edge, above = at.top - gap - edge, needed = el.scrollHeight + el.offsetHeight - el.clientHeight
   const down = needed <= below || below >= above
-  el.style.maxHeight = `${Math.min(down ? below : above, height - 2 * edge)}px`
+  el.style.maxHeight = `${Math.max(0, Math.min(down ? below : above, height - 2 * edge))}px`
   const inside = (start: number, size: number, room: number) => `${Math.max(edge, Math.min(start, room - size - edge))}px`
   el.style.left = inside(at.left + at.right > width ? at.right - el.offsetWidth : at.left, el.offsetWidth, width)
   el.style.top = inside(down ? at.bottom + gap : at.top - gap - el.offsetHeight, el.offsetHeight, height)
@@ -17,7 +18,8 @@ function place(menu: HTMLDetailsElement) {
 
 /**
  * Makes each `menu` of ui.ts one that no table, card or drawer can clip, by lifting its open panel into the browser's top layer.
- * Opening a menu closes the others, and Escape, a press elsewhere or focus moving elsewhere closes it. A dialog opened from a menu leaves the menu open, so focus can return to its item.
+ * Opening a menu closes the others, and Escape, a press elsewhere or focus moving elsewhere closes it.
+ * A confirmation opened from a menu leaves the menu open, so focus can return to its item. A sheet closes it, and focus returns to the menu's button.
  */
 export function initMenus(root: HTMLElement) {
   const menus = Array.from(root.querySelectorAll<HTMLDetailsElement>('details.menu'))
@@ -43,8 +45,7 @@ export function initMenus(root: HTMLElement) {
     menu.addEventListener('toggle', e => { if (e.target === menu) sync(menu) })
     sync(menu)
   }
-  document.addEventListener('pointerdown', e => closeOutside(e.target))
-  document.addEventListener('focusin', e => closeOutside(e.target))
+  for (const type of liftable ? ['pointerdown', 'focusin'] : ['click']) document.addEventListener(type, e => closeOutside(e.target))
   document.addEventListener('keydown', e => {
     const menu = menus.filter(m => m.open).at(-1)
     if (e.key !== 'Escape' || !menu || document.querySelector('dialog:modal')) return
