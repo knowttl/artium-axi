@@ -4,7 +4,7 @@ import type { CertificateInspection, GithubDeviceStart } from './credentials.js'
 import { completePemFields } from './pem.js'
 import { requestReauth } from './reauth.js'
 import type { AccessEffectShape } from './role-access-changes.js'
-import { changedControls, validateSelections, type ConfirmDiscardOthers } from './tracked-form.js'
+import { validateSelections, type ConfirmDiscardOthers } from './tracked-form.js'
 import type { Confirmation } from './ui.js'
 
 export const confirmationEvent = 'artium-confirm', claimLinkEvent = 'artium-claim-link', toastEvent = 'artium-toast', successKey = 'artium-toast'
@@ -97,45 +97,9 @@ function askConfirmation(confirmation: Confirmation, access?: ConfirmationReques
   return new Promise<string | null>(resolve => document.dispatchEvent(new CustomEvent(confirmationEvent, { cancelable: true, detail: { action: confirmation.action, title: confirmation.title, consequence: confirmation.consequence, typedName: confirmation.typedName ?? '', resolve, access } satisfies ConfirmationRequest })))
 }
 
-const listed = (names: string[]) => `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]} ${names.length > 1 ? 'were' : 'was'}`
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
 async function reportFailure(response: Response, report: Report, prefix = '') {
   const { error } = await response.json() as { error: { message: string, next: string, code: string } }
   report(`${prefix}${error.message} ${error.next}`, Boolean(prefix) || error.code === 'REVISION_CONFLICT', error.code)
-}
-
-const partValue = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) =>
-  el.dataset.type === 'boolean' && el instanceof HTMLInputElement ? el.checked : el.dataset.type === 'number' ? Number(el.value) : el.value
-
-// Each changed part is saved through its own route before the form's own route, threading the record revision between calls.
-// A part tied to a tool the same save removes is skipped, because removing the grant also drops that access.
-async function submitParts(form: HTMLFormElement, parts: HTMLFieldSetElement[], main: { action: string, method: string, body: Body }, report: Report, leave: () => void) {
-  const changed = changedControls(form)
-  const removed = (p: HTMLFieldSetElement) => p.dataset.tool !== undefined && form.querySelector<HTMLInputElement>(`input[name=tools][value="${CSS.escape(p.dataset.tool)}"]`)?.checked === false
-  const steps = parts.filter(p => changed.some(c => p.contains(c)) && !removed(p)).map(p => ({
-    name: p.dataset.part!, action: p.dataset.action!, method: p.dataset.method!,
-    body: { ...Object.fromEntries(Array.from(p.querySelectorAll<Control>('[name]'), el => [el.name, partValue(el)])), _confirm: p.dataset.confirmToken } as Body,
-  }))
-  if (changed.some(c => !parts.some(p => p.contains(c)))) steps.push({ name: form.dataset.part!, ...main })
-  let revision = main.body.expectedRevision
-  for (const [i, step] of steps.entries()) {
-    const body = { ...step.body, _csrf: main.body._csrf, expectedRevision: revision }
-    const saved = i ? `${sentence(listed(steps.slice(0, i).map(s => s.name)))} saved. ` : '', unsaved = sentence(listed(steps.slice(i).map(s => s.name)))
-    try {
-      const response = await deliver(step.action, step.method, body)
-      if (!response) return saved ? report(`${saved}${unsaved} not saved because the confirmation was cancelled. Reload latest to see what was saved.`, true) : undefined
-      if (response.redirected) return saved ? report(`${saved}${unsaved} not saved. Reload latest to see what was saved.`, true) : location.assign(response.url)
-      if (!response.ok) return await reportFailure(response, report, saved && `${saved}${unsaved} not saved. `)
-      revision = (await response.json() as { revision?: number }).revision ?? revision
-    } catch (e) {
-      if (!saved) throw e
-      const later = steps.slice(i + 1).map(s => s.name)
-      return report(`${saved}${sentence(step.name)} could not be confirmed.${later.length ? ` ${sentence(listed(later))} not saved.` : ''} Reload latest to see what was saved.`, true)
-    }
-  }
-  sessionStorage.setItem(successKey, 'Changes saved.')
-  leave(); location.reload()
 }
 
 export async function submitForm(req: SubmitRequest) {
@@ -147,7 +111,7 @@ export async function submitForm(req: SubmitRequest) {
   try {
     const fields = new FormData(form)
     const edited = new Set(Array.from(form.querySelectorAll<HTMLInputElement>('input[data-profile-clearable]')).filter(wasEdited).map(i => i.name))
-    const typed = Array.from(form.querySelectorAll<Control>('[data-type]'), i => ({ el: i, name: i.name, value: i.value, type: i.dataset.type, checked: i instanceof HTMLInputElement && i.type === 'checkbox' ? i.checked : undefined }))
+    const typed = Array.from(form.querySelectorAll<Control>('[data-type]'), i => ({ name: i.name, value: i.value, type: i.dataset.type, checked: i instanceof HTMLInputElement && i.type === 'checkbox' ? i.checked : undefined }))
     const invalidPem = form.querySelector('[data-credential-editor]') ? await completePemFields(fields) : undefined
     const body: Body = bodyFrom ? { _csrf: fields.get('_csrf'), ...bodyFrom(fields) } : Object.fromEntries(fields)
     const invalidProfile = applyProfile(form, fields, edited, body)
@@ -157,8 +121,7 @@ export async function submitForm(req: SubmitRequest) {
     report(''); showTest?.({ message: '' })
     if (!validateSelections(form)) return
     let invalid = invalidProfile
-    const parts = Array.from(form.querySelectorAll<HTMLFieldSetElement>('fieldset[data-subrequest]')), inPart = (el: Element) => parts.some(p => p.contains(el))
-    for (const { name, value, type, checked } of typed.filter(t => !inPart(t.el))) {
+    for (const { name, value, type, checked } of typed) {
       if (invalid) break
       if (type === 'boolean') body[name] = checked ?? (value === 'true')
       else if (type === 'number') body[name] = Number(value)
@@ -173,7 +136,6 @@ export async function submitForm(req: SubmitRequest) {
       if (!confirmed) { button.disabled = false; button.focus(); return }
       leave = confirmed
     }
-    for (const el of parts.flatMap(p => Array.from(p.querySelectorAll<Control>('[name]')))) delete body[el.name]
     const previewing = new AbortController(), previewUrl = form.dataset.accessPreview, preview = previewUrl ? previewAccess(previewUrl, body, previewing.signal) : undefined
     const cancelled = async () => {
       const dlg = document.getElementById('confirmation') as HTMLDialogElement
@@ -191,7 +153,6 @@ export async function submitForm(req: SubmitRequest) {
       for (const n of ['_confirmTitle', '_confirmAction', '_confirmText']) delete body[n]
       if (previewed) body.accessFingerprint = previewed.effect.fingerprint
     }
-    if (parts.length) return await submitParts(form, parts, { action, method, body }, report, leave)
     let response = await deliver(action, method, body)
     // The effect changed between the preview and the save, so nothing was saved: the same dialog shows the new effect and the save goes again only once it is confirmed.
     for (let error = preview && response && await staleEffect(response); confirmation && error?.code === 'ACCESS_PREVIEW_STALE' && error.accessEffect; error = response && await staleEffect(response)) {

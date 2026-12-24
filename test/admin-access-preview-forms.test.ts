@@ -3,9 +3,8 @@ import { expect, test } from 'vitest'
 import { onAccessChange, type AccessRouteContext } from '../src/server/admin/access-changes.js'
 import { accessChangeRoutes } from '../src/shared/access-change-routes.js'
 import { confirmationRouteFor } from '../src/shared/confirmation-routes.js'
-import { html } from '../src/views/html.js'
 import { confirmationEffectHtml } from '../src/views/role-access-changes.js'
-import { actionForm, chk, sheet, subrequest, trackedForm, type Confirmation } from '../src/views/ui.js'
+import { actionForm, chk, sheet, trackedForm, type Confirmation } from '../src/views/ui.js'
 
 // Proposal section 6.3 and line 839: no access-changing route can be called without a preview fingerprint, so no caller can skip the check.
 // The routes come from the proposal's list of changes that can alter access, mapped to today's paths, independently of the list the code reads.
@@ -38,9 +37,8 @@ test('a form that changes no access has no preview, and one whose page already s
   expect(() => actionForm({ action: '/v1/admin/users/ana/password-reset', method: 'POST', csrf: 'CANARY-csrf', previewedOnPage: true, staleUrl: '/admin', confirmation: confirmationFor('POST', '/'), children: '' })).toThrow('is not an access change')
 })
 
-test('no form can post to an access change without a confirmation to preview it in, or as part of another form', () => {
+test('no form can post to an access change without a confirmation to preview it in', () => {
   expect(() => actionForm({ action: '/v1/admin/tools/falcon-axi/credential', method: 'PUT', csrf: 'CANARY-csrf', children: '' })).toThrow('needs a confirmation to show the preview in')
-  expect(() => subrequest({ action: '/v1/admin/tools/falcon-axi/raw-api/routes', method: 'PUT', legend: 'Routes', part: 'routes', tool: 'falcon-axi', children: html`` })).toThrow('changes access')
 })
 
 test('registering an access change route that the list of access change routes leaves out fails at startup', () => {

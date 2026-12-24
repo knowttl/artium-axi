@@ -374,7 +374,7 @@ There are two ways to change something.
 A switch applies at once, after one confirmation when the change is risky.
 Everything else is edited in place in a `trackedForm` and saved with its sticky save bar, which appears only when something changed and shows "N unsaved changes", Discard and Save (Review and save for the new role editor).
 While the save bar shows, the page reserves scroll padding below it, so a focused control is never hidden underneath it (WCAG 2.2, 2.4.11).
-`trackedForm` and `subrequest` reject a switch at type level, because `html` marks any markup containing an `asSwitch` control, and they throw at render time for a switch the types cannot see.
+`trackedForm` rejects a switch at type level, because `html` marks any markup containing an `asSwitch` control, and it throws at render time for a switch the types cannot see.
 Save is never enabled when nothing changed, including Save in an edit sheet that sets `trackChanges`.
 Leaving a page with unsaved changes through a link asks "Leave without saving?" with "Keep editing" and "Discard changes", and other navigation uses the browser's own prompt.
 An edit sheet closed with Cancel keeps its draft, so it counts as unsaved changes too.
@@ -384,7 +384,6 @@ The other drafts are only discarded, and the saved form only leaves without the 
 A cancelled confirmation, a cancelled sign-in check or a failed save keeps every draft.
 Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
 A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
-When an earlier part of a legacy multi-request save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.
 
 **Tables.**
 The pager is hidden when the whole list fits on one page.
@@ -413,7 +412,7 @@ API forms choose their tier:
 Recent-auth confirmation and CSRF apply to every tier; revision-checked mutations also include `expectedRevision`.
 Confirmed browser requests carry a server-issued confirmation token.
 For access mutations, `src/shared/access-change-routes.ts` owns the list of routes and `actionForm` derives the shared dialog preview from that list.
-A form with its own preview supplies `previewedOnPage` and `staleUrl`, and a `subrequest` cannot use a listed access-changing route.
+A form with its own preview supplies `previewedOnPage` and `staleUrl`.
 See [Browser administration](admin-guide.md#browser-administration) for what the preview displays and how stale effects are handled.
 
 **Interstitials.**

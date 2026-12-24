@@ -271,13 +271,6 @@ export function trackedForm<C extends HtmlPart>(p: TrackedFormProps<C>): RawHtml
 /** The save bar of a form marked data-tracked. Discard resets the form and the primary button submits it. */
 export const saveBar = (submit: string, submitId?: string) => html`<div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span class="save-bar-count" data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm' })}${btn({ type: 'submit', label: submit, variant: 'primary', size: 'sm', id: submitId, ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}</div></div>`
 
-/** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
-export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, part: string, tool: string, children: C & NoSwitch<C> }): RawHtml {
-  if (!confirmationRouteFor(o.method, o.action)) throw new Error(`${o.method} ${o.action} is not a confirmed route`)
-  if (isAccessChangeRoute(o.method, o.action)) throw new Error(`${o.method} ${o.action} changes access, so it needs its own form with a preview, not a subrequest`)
-  return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-part': o.part, 'data-method': o.method, 'data-action': o.action, 'data-tool': o.tool, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
-}
-
 export const revisionInput = (value: number) => hid('expectedRevision', value, 'number')
 export const formMessage = () => raw('<p class="message" data-sheet-message="" role="alert" tabindex="-1"></p>')
 export const sheetTriggerAttrs = (sheetId: string) => ({ 'data-sheet': sheetId })
