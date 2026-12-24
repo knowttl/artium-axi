@@ -12,7 +12,8 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { accessModel, copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
-import { callToolSettings, processToolSettings } from '../policy/tool-settings.js'
+import { callToolSettings, processToolSettings } from '../policy/call-settings.js'
+import { stmt } from './statements.js'
 
 export type ToolName = z.infer<typeof toolSchema>
 export const isAwxOriginOnly = (tool: ToolName, value: unknown): boolean => tool === 'awx-axi' && value !== null && typeof value === 'object' && 'origin' in value && !('token' in value)
@@ -134,15 +135,12 @@ export function rotateKey(file: string, oldProvider: KeyProvider, newProvider: K
   } catch (error) { throw error instanceof ArtiumError ? error : new ArtiumError('ROTATION_FAILED') } finally { release() }
 }
 
-const statementCache = new WeakMap<Database.Database, Map<string, Database.Statement>>(), nativeSettingsMigrated = new WeakSet<Database.Database>()
+export { stmt }
+const nativeSettingsMigrated = new WeakSet<Database.Database>()
 type SchemaEntry = { name: string, type: string, sql: string | null }
 let cachedSchema: SchemaEntry[] | undefined
 const cachedUpgradedSchemas = new Map<number, SchemaEntry[]>()
 
-export function stmt(db: Database.Database, sql: string): Database.Statement {
-  let cache = statementCache.get(db); if (!cache) statementCache.set(db, cache = new Map())
-  let prepared = cache.get(sql); if (!prepared) cache.set(sql, prepared = db.prepare(sql)); return prepared
-}
 export function upsertEncryptedRow(db: Database.Database, table: 'credentials' | 'provider_credentials' | 'ssh_credentials', id: string, tool: string, value: unknown, key: MasterKey, revision: number, now: number, actor: string): void {
   stmt(db, `INSERT INTO ${table} (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, revision, updated_at, updated_by) VALUES (@id, @tool, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, @revision, @now, @actor) ON CONFLICT(id) DO UPDATE SET schema_version=excluded.schema_version, key_id=excluded.key_id, nonce=excluded.nonce, ciphertext=excluded.ciphertext, authentication_tag=excluded.authentication_tag, revision=excluded.revision, updated_at=excluded.updated_at, updated_by=excluded.updated_by`)
     .run({ ...encryptJson(id, tool, value, key), revision, now, actor })

@@ -59,7 +59,8 @@ const toolLimitReaders: Record<string, string> = {
 // Only these owners may query a tool's stored settings columns. Every other reader takes the settings that apply from toolSettings,
 // which honours "Restrict commands" and keeps protected commands on today's settings.
 const settingsOwners: Record<string, string> = {
-  'server/policy/tool-settings.ts': 'toolSettings and storedToolSettings, the one reader of the settings that apply',
+  'server/policy/tool-settings.ts': 'toolSettings, the one reader of the settings that apply',
+  'server/policy/call-settings.ts': 'storedToolSettings and the settings of the current call, which the credential store reads',
   'server/store/schema.ts': 'Migrations',
   'server/store/db.ts': 'Moves native settings out of old credential rows, and seeds new tools with "Restrict commands" off',
   'server/admin/tools.ts': 'The tool pages show and save the stored settings',
@@ -71,7 +72,8 @@ const settingsOwners: Record<string, string> = {
 }
 // The stored settings bypass "Restrict commands", so only screens and migrations that describe or rewrite them may read them.
 const storedSettingsReaders: Record<string, string> = {
-  'server/policy/tool-settings.ts': 'Defines storedToolSettings',
+  'server/policy/tool-settings.ts': 'Re-exports storedToolSettings and withStoredSettings',
+  'server/policy/call-settings.ts': 'Defines storedToolSettings and withStoredSettings',
   'server/access-migration/rebuild.ts': 'The old records the shadow rebuild starts from',
   'server/access-migration/report.ts': 'The migration report compares the old model on its stored settings',
   'server/admin/access-changes.ts': 'A held step compares the stored settings too, which protected commands keep',
