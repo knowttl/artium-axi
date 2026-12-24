@@ -22,7 +22,6 @@ Contents:
 
 
 All tools start disabled, and every new instance starts locked read only.
-A new install starts with [Restrict commands](#restrict-commands) off, so on an unlocked instance the vendor's own permissions decide which commands a **Read/write** role can run.
 Administrator capability alone grants no tool access; upstream permissions remain an additional boundary.
 
 ## Credential instances
@@ -87,7 +86,8 @@ When the tool is not installed on the server, the preview says it cannot work ou
 Preview, confirmation and dry-run steps, instance locks, disabled tools and instances, host, URL and header protections, secret redaction and delegated token scopes do not change.
 A delegated token never gets more than its scope or more than the person who created it.
 New stores and newly added tools start with **Restrict commands** off.
-Existing tools keep their saved setting once migration 47 has run.
+The stored **Allow writes** setting starts off for tools that offer it.
+Existing tools keep their saved setting after the [upgrade migration](runbook.md#backup-restore-and-upgrade-rollback).
 
 ## Agent session context
 

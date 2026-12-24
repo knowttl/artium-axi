@@ -153,7 +153,7 @@ Choose **New role**, enter a name and select **Create role** to open the new rol
 The roles list marks disabled tools with a grey dot.
 The identity schema supports SSO users, providers, rules and invitations; see [Sign-in settings](admin-guide.md#sign-in-settings) for the available provider editor and current SSO limits.
 SSO accounts cannot be given a local password.
-While an SSO provider is enabled, a local password signs in only a designated break-glass administrator, and Add user, Reset password and Enable say so.
+Add user, Reset password and Enable explain the applicable [SSO password sign-in limits](#sign-in-settings).
 Enter temporary passwords manually in Add user and Reset password; the fields keep them masked.
 Archived user detail is read-only and displays the retained role and change history.
 Remove or retarget a role's SSO rules in **Sign-in & SSO** before deleting the role.
@@ -322,12 +322,9 @@ The Tools list, the Overview page and the tool header then say **Restrict comman
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
 The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.
 For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
-See [Restrict commands](safety.md#restrict-commands) for the defaults on new and upgraded stores.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
 Use the limits on the tab to change writes without replacing other native settings.
-The stored **Allow writes** setting starts off for every tool.
-While **Restrict commands** is on, that blocks the tool's named writes until you turn it on and select operations.
-While it is off, the stored write settings, an empty operations list included, limit only what [Restrict commands](safety.md#restrict-commands) lists.
+See [Restrict commands](safety.md#restrict-commands) for the defaults and when **Allow writes** and the stored operation selections apply.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
 Review the current grant, actions enabled by the setting and actions that always stay blocked.
@@ -344,10 +341,7 @@ The card-level controls include collapsed groups, and the selection counts updat
 See the [UniFi capability boundary](safety.md#network-appliance-reads) for required operation and variant grants.
 See the [Falcon capability boundary](safety.md#write-gates-by-tool) for exact lifecycle grants and the independent RTR profile opt-in and command restriction.
 For BeyondTrust, the separate **Allow deletes** toggle can be saved while writes are off; see the [delete gates](safety.md#beyondtrust-endpoint-privilege-management) before enabling it.
-Check Point name-only event actions use exact `event.action.<name>` entries added through native settings or the write-access API, based on `event show`; no wildcard is accepted.
-An event action always needs its entry, and while **Restrict commands** is off it runs even when **Allow writes** is off.
-Check Point email/attachment downloads always use [host-owned CLI confirmation](client-reference.md#check-point-email-and-attachment-saving), and mutations retain their native gates.
-While **Restrict commands** is on, each download operation must also be selected.
+See [Check Point setup](tool-credentials.md#check-point-email-security) for adding event actions and configuring email and attachment downloads.
 See the [Vectra supported boundary and native write gates](safety.md) before selecting operations.
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
 Tenable `raw write` and the Vectra and Hybrid Analysis API writes follow [Raw API access](safety.md#raw-api-access).

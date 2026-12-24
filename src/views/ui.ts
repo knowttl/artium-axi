@@ -217,7 +217,7 @@ export interface Confirmation { consequence: string, title: `${string}?`, action
 const restatingOpeners = /^(are you sure|you are about to|this will|do you want)\b/i
 /**
  * How a consequence says its dialog's question again, or undefined when it does not.
- * The rules read only its first sentence and its last character, so a name in it belongs after a first sentence of fixed words.
+ * User-chosen names can contain question marks, including as their last character.
  */
 function restatement({ consequence, title, action }: Confirmation): string | undefined {
   const text = consequence.trim(), firstWord = (s: string) => s.trim().split(/\s+/)[0]!.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), word = firstWord(text)

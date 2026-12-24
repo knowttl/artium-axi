@@ -501,9 +501,7 @@ Users with no tool access receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
-The stored administrator switches for named writes start off, independently of whether the tool is enabled.
-They decide a tool's named writes while its [Restrict commands](safety.md#restrict-commands) setting is on, which is how every tool an upgraded store already had starts.
-A new install starts with that setting off, so there the vendor's own permissions decide, and the stored switches limit only what that section lists, every guarded Kubernetes write included.
+See [Restrict commands](safety.md#restrict-commands) for defaults and when the stored write limits apply.
 Follow [browser administration](admin-guide.md#browser-administration) to use **Safety limits** or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
 `writeAccess` describes the stored settings, and `restrictCommands` in the same response says whether the tool's setting is on.
@@ -536,7 +534,7 @@ See the [write capability boundaries](safety.md#write-gates-by-tool) for Graph a
 Write-policy changes, including changes through the Advanced tab or complete credential replacement, commit atomically with a dedicated [write-access audit event](admin-guide.md#audit-screen-and-api).
 Stale revisions never mutate settings, and an audit failure rolls back the change.
 Tool lists and health responses report `readOnly`; LDAP remains fixed read-only.
-GitHub writes require Artium-owned preview/confirmation, and exact administrator-selected operations while [Restrict commands](safety.md#restrict-commands) is on; see [GitHub setup](tool-credentials.md#github) for the tiers and interrupted-write recovery.
+See [GitHub setup](tool-credentials.md#github) for write settings, operation tiers and interrupted-write recovery.
 Existing explicit write opt-ins are preserved; omitted grants remain off.
 The write-access endpoint rejects changes for LDAP with the fixed read-only reason.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for named and passthrough write gates.

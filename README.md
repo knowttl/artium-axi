@@ -105,8 +105,7 @@ The [client reference](docs/client-reference.md#command-surface-and-subcommands)
 
 ## Safety
 
-Tools start disabled, new instances start locked read only, and tool access requires a role grant.
-A new install starts with [Restrict commands](docs/safety.md#restrict-commands) off, so the vendor's own permissions decide which commands a Read/write role can run.
+See [Restrict commands](docs/safety.md#restrict-commands) for new-install defaults and the limits that still apply with the switch off.
 See the [Raw API boundary](docs/safety.md#raw-api-access) and [SSH execution boundary](docs/safety.md#ssh-reads) before granting passthrough access.
 Some reads, such as Hybrid Analysis quick scans, transmit samples or URLs.
 There is no universal Artium confirmation flag or `ARTIUM_AXI_READ_ONLY` environment switch.
