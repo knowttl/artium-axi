@@ -113,7 +113,7 @@ const rewritten: [page: string, title: string, before: string, after: string][] 
   ['/admin/users/lee', 'Remove lee.tanaka’s break-glass designation?', 'Remove lee.tanaka’s break-glass designation and revoke all their sessions?',
     'All their sessions are revoked. While SSO is enabled, their local password no longer signs them in.'],
   ['/admin/users/noor', 'Designate noor.haddad as a break-glass admin?', 'Designate noor.haddad for emergency local password access when SSO is enabled? Reserve this for emergency access; every use is flagged in the audit log.',
-    'Their local password also works while SSO is enabled. Every use is flagged in the audit log.'],
+    'An enabled SSO provider no longer refuses their local password. Every use is flagged in the audit log.'],
   ['/admin/users/maya', 'Save maya.okafor’s profile?', 'Update maya.okafor’s profile and administrator capability? Administrator access changes immediately.',
     'A changed display name or administrator setting applies immediately.'],
   ['/admin/users/maya', 'Unlock maya.okafor?', 'Clear maya.okafor’s failed sign-in attempts and lockout? Their password and sessions stay unchanged.',
@@ -240,7 +240,9 @@ test('a GitHub instance offers Connect, and Reconnect once a device sign-in made
 })
 
 test('a name that reads like a question or repeats the verb never stops the restore review from rendering', () => {
-  const line = { key: 'person-enabled:x', title: 'disable? is enabled', detail: 'This person was disabled or archived in the replaced store.', reduction: 'Disable disable?', confirmName: 'disable?', accept: 'accept' as const, members: [] }
-  const page = parse(renderRestoreReview({ csrf: 'CANARY-csrf', action: '/v1/admin/access-restore/review/resolve', closeAction: '/v1/admin/access-restore/review/close', open: true, mode: 'export', lines: [line] }).value)
-  expect(nodes(page).filter(e => e.tagName === 'form').map(f => attribute(f, 'data-confirm'))).toEqual(['This only takes access away. disable? is enabled. This person was disabled or archived in the replaced store.', 'The restored access stays as it is.'])
+  const line = { key: 'person-enabled:x', title: 'disable? is enabled', detail: 'This person was disabled or archived in the replaced store.', reduction: 'Disable disable?', reductionCloses: false, confirmName: 'disable?', accept: 'accept' as const, members: [] }
+  const texts = (lines: (typeof line)[]) => nodes(parse(renderRestoreReview({ csrf: 'CANARY-csrf', action: '/v1/admin/access-restore/review/resolve', closeAction: '/v1/admin/access-restore/review/close', open: true, mode: 'export', lines }).value)).filter(e => e.tagName === 'form').map(f => attribute(f, 'data-confirm'))
+  const resolved = 'disable? is enabled. This person was disabled or archived in the replaced store.', closes = 'No line is left after this, so the review closes and people who are not administrators are let in again.'
+  expect(texts([line, line]).slice(0, 2)).toEqual([`This only takes access away. ${resolved}`, 'The restored access stays as it is.'])
+  expect(texts([{ ...line, reductionCloses: true }])).toEqual([`This takes access away. ${resolved} ${closes}`, `The restored access stays as it is. ${closes}`])
 })

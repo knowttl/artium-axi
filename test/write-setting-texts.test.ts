@@ -1,10 +1,18 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import { commandHelp } from '../src/cli/help.js'
+import { createAdoAdapter } from '../src/server/adapters/ado.js'
 import { awxWritePolicy, createAwxAdapter } from '../src/server/adapters/awx.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
 import { hostedStatus } from '../src/server/adapters/hosted-status.js'
-import { namedWriteAllowed } from '../src/server/policy/policy.js'
+import { checkRawApiPolicy, namedWriteAllowed } from '../src/server/policy/policy.js'
 import { commandSettings } from '../src/server/policy/tool-settings.js'
+import { openStore } from '../src/server/store/db.js'
+import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
+import { discoveryHelp } from '../src/shared/discovery-help.js'
+import { allowRawApi, seedToolUser } from './fixtures/tokens.js'
 
 // Each text about a stored write setting is checked next to the run it describes, with Restrict commands on and off.
 
@@ -56,4 +64,19 @@ test('the Falcon status names a grant only for the commands a grant controls', a
   for (const name of ['Search start/stop', 'malquery search', 'rtr run']) expect.soft(needsGrant).toContain(name)
   expect(needsGrant).not.toMatch(/raw|graphql|all writes|^writes/i)
   expect(sentences).toContain('Raw write and identity graphql mutations need no administrator grant.')
+})
+
+test('the Azure DevOps help asks for a matching route only where the tool has Raw API routes', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'artium-ado-help-'))
+  const db = openStore(join(directory, 'artium.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }))
+  try {
+    await seedToolUser(db)
+    const patch = (routes: string[]) => {
+      allowRawApi(db, 'ado-axi', 'read-writes', routes)
+      try { checkRawApiPolicy(db, 'synthetic-development-user', createAdoAdapter({ getCredential: async () => ({}) }), ['api', 'PATCH', '_apis/wit/workitems/1', '--body', '{}']); return 'allowed' } catch (e) { return (e as { code: string }).code }
+    }
+    expect([patch([]), patch(['PATCH _apis/wit/workitems/*']), patch(['POST _apis/**'])]).toEqual(['allowed', 'allowed', 'RAW_API_DENIED'])
+  } finally { db.close(); rmSync(directory, { recursive: true, force: true }) }
+  expect(discoveryHelp('ado-axi')).toContain('requires Raw API read-writes access, not allowWrites, a relative path matching any configured write route and bounded JSON --body.')
+  expect(discoveryHelp('ado-axi')).not.toContain('server-listed')
 })

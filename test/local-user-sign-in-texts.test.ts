@@ -99,10 +99,21 @@ test('Enable access promises no sign-in that is still refused', async () => {
   const created = await create(), page = `/admin/users/${created.id}`, enable = 'Enable tess?'
   const { revision } = await save('PATCH', `${users}/${created.id}`, { enabled: false, expectedRevision: created.revision }, { 'x-artium-confirm-name': 'tess' })
   expect(await signIn(temporary)).toBe('SIGN_IN_FAILED')
-  expect((await dialog(page, enable)).consequence).toBe('Their sign-in is no longer blocked. Revoked sessions stay signed out.')
+  expect((await dialog(page, enable)).consequence).toBe('Their account is no longer disabled. Revoked sessions stay signed out.')
   setSso(true)
   expect((await dialog(page, enable)).consequence).toContain(needsBreakGlass)
   await save('PATCH', `${users}/${created.id}`, { enabled: true, expectedRevision: revision })
   expect(await signIn(temporary)).toBe('SIGN_IN_FAILED')
   setSso(false); expect(await signIn(temporary)).toBe('password-change-required')
+})
+
+test('Enable access says only that the account is no longer disabled, because a lockout still refuses the sign-in', async () => {
+  const created = await create(), page = `/admin/users/${created.id}`
+  const { revision } = await save('PATCH', `${users}/${created.id}`, { enabled: false, expectedRevision: created.revision }, { 'x-artium-confirm-name': 'tess' })
+  db.prepare('UPDATE users SET locked_until = ? WHERE id = ?').run(Date.now() + 3_600_000, created.id)
+  const r = await app.inject({ url: page, headers: { host: 'localhost', cookie: `${browserCookie}=${createBrowserSession(db, admin, 'CANARY-csrf').id}; _csrf=CANARY-csrf` } })
+  expect(words(nodes(parse(r.body)).find(e => e.tagName === 'main')!)).toContain('Their account is no longer disabled. Revoked sessions stay signed out.')
+  expect((await dialog(page, 'Enable tess?')).consequence).toBe('Their account is no longer disabled. Revoked sessions stay signed out.')
+  await save('PATCH', `${users}/${created.id}`, { enabled: true, expectedRevision: revision })
+  expect(await signIn(temporary)).toBe('ACCOUNT_LOCKED')
 })

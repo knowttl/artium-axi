@@ -191,7 +191,7 @@ const SAVED = 'Saving keeps the credential and other settings. Audited.'
 const stillApplyTexts = {
   listed: {
     confirmation: 'These settings decide only the commands and operations listed under Limits that still apply.',
-    switches: 'Decides only the commands and operations listed above.', operations: 'For the commands and operations listed above, unselected operations stay blocked.',
+    switches: 'While Restrict commands is off, this can only affect the commands and operations listed above.', operations: 'For the commands and operations listed above, unselected operations stay blocked.',
   },
   eventActions: {
     confirmation: 'The selected event actions can run whether Allow writes is on or off. The other write settings decide nothing while Restrict commands is off.',

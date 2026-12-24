@@ -120,7 +120,7 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
           action: active.path, method: 'PATCH', csrf: active.csrf,
           confirmation: active.menu.breakGlass.designated
             ? { consequence: 'All their sessions are revoked. While SSO is enabled, their local password no longer signs them in.', title: `Remove ${username}’s break-glass designation?`, action: 'Remove designation' }
-            : { consequence: 'Their local password also works while SSO is enabled. Every use is flagged in the audit log.', title: `Designate ${username} as a break-glass admin?`, action: 'Designate' },
+            : { consequence: 'An enabled SSO provider no longer refuses their local password. Every use is flagged in the audit log.', title: `Designate ${username} as a break-glass admin?`, action: 'Designate' },
           children: html`${revisionInput(active.revision)}${hid('breakGlass', String(!active.menu.breakGlass.designated), 'boolean')}${btn({ type: 'submit', label: active.menu.breakGlass.designated ? 'Remove break-glass designation…' : 'Make break-glass admin…', variant: 'ghost', icon: 'shield' })}`,
         }) : ''}<hr />${btn({ href: active.menu.auditHref, label: 'View in audit log', variant: 'ghost', icon: 'list' })}
       `)}</div>` : ''}
@@ -131,9 +131,9 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
         ${renderRoleCard(active.access.roleCard)}${renderAccessTable(active.access.table)}
         ${renderSessions(active.sessions)}
         ${panel({ title: 'Danger zone', children: html`<div class="stack gap-3">
-          ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Stops blocking their sign-in. Revoked sessions stay signed out.',
+          ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Their account is no longer disabled. Revoked sessions stay signed out.',
             actionForm({ action: active.path, method: 'PATCH', csrf: active.csrf,
-              confirmation: active.enabled ? { consequence: 'Sign-in is blocked and all their browser and CLI sessions are revoked immediately.', title: `Disable ${username}?`, action: 'Disable' } : { consequence: `Their sign-in is no longer blocked. ${active.passwordRefused ? passwordNeedsBreakGlass + ' ' : ''}Revoked sessions stay signed out.`, title: `Enable ${username}?`, action: 'Enable' },
+              confirmation: active.enabled ? { consequence: 'Sign-in is blocked and all their browser and CLI sessions are revoked immediately.', title: `Disable ${username}?`, action: 'Disable' } : { consequence: `Their account is no longer disabled. ${active.passwordRefused ? passwordNeedsBreakGlass + ' ' : ''}Revoked sessions stay signed out.`, title: `Enable ${username}?`, action: 'Enable' },
               children: html`${revisionInput(active.revision)}${hid('enabled', String(!active.enabled), 'boolean')}${btn({ type: 'submit', label: active.enabled ? 'Disable…' : 'Enable…', variant: active.enabled ? 'destructive' : 'secondary', size: 'sm' })}` }))}
           ${dangerRow('Archive person', 'Permanent. Hides them from People, blocks sign-in and revokes all sessions. History and role membership are kept.',
             actionForm({ action: active.path + '/archive', method: 'POST', csrf: active.csrf, successUrl: '/admin/users',
@@ -148,7 +148,7 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
             confirmation: { consequence: 'A changed display name or administrator setting applies immediately.', title: `Save ${username}’s profile?`, action: 'Save profile' },
             children: html`<div class="stack gap-3">${revisionInput(active.revision)}${textInput({ label: 'Display name', name: 'displayName', value: active.displayName, required: true })}${chk('administrator', 'Administrator', { desc: 'Manage people, roles, tools and sign-in. Changes immediately.', checked: active.administrator, bool: true })}</div>` }) })}
           ${panel({ title: 'Sign-in', children: html`<div class="stack gap-3"><dl class="kv"><dt>Method</dt><dd>${active.facts.method}</dd><dt>Failed sign-ins</dt><dd>${active.facts.failedAttempts}</dd><dt>Locked</dt><dd>${active.facts.lockedUntil === null ? 'No' : html`Until ${timeEl(active.facts.lockedUntil)}`}</dd>${active.facts.password !== null ? html`<dt>Password</dt><dd>${active.facts.password}</dd>` : ''}</dl>
-            ${active.menu.breakGlass && !active.menu.breakGlass.designated ? html`<p class="supporting">Make break-glass admin, under More actions, keeps this password working while SSO is enabled. Reserve it for emergency access.</p>` : ''}
+            ${active.menu.breakGlass && !active.menu.breakGlass.designated ? html`<p class="supporting">Make break-glass admin, under More actions, keeps an enabled SSO provider from refusing this password. Reserve it for emergency access.</p>` : ''}
             ${active.facts.lockedUntil !== null ? actionForm({ action: active.path + '/unlock', method: 'POST', csrf: active.csrf, confirmation: { consequence: 'Their failed sign-in attempts and lockout are cleared. Their password and sessions stay unchanged.', title: `Unlock ${username}?`, action: 'Unlock' }, children: btn({ type: 'submit', label: 'Unlock', variant: 'secondary', size: 'sm', icon: 'unlock' }) }) : ''}</div>` })}
         ` : ''}${lastChange(changed.actor, changed.at)}
       </div>

@@ -7,7 +7,7 @@ type Manifests = typeof toolManifests
 export const discoveryHelpCorrections: Partial<Record<keyof Manifests, readonly (readonly [generated: string, hosted: string])[]>> = {
   'ado-axi': [
     ['requires allowWrites; --file is unavailable.', `requires allowWrites ${writeGrantsApply}. --file is unavailable.`],
-    ['-X/--method POST|PATCH|PUT|DELETE requires allowWrites, a server-listed', '-X/--method POST|PATCH|PUT|DELETE requires Raw API read-writes access, not allowWrites, a server-listed'],
+    ['-X/--method POST|PATCH|PUT|DELETE requires allowWrites, a server-listed relative path', '-X/--method POST|PATCH|PUT|DELETE requires Raw API read-writes access, not allowWrites, a relative path matching any configured write route'],
   ],
   'awx-axi': [
     ['requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration.',

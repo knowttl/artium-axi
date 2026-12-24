@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { createBeyondtrustAdapter } from '../src/server/adapters/beyondtrust.js'
 import { createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
 import { createHybridAdapter } from '../src/server/adapters/hybrid.js'
@@ -27,8 +28,8 @@ import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
 import { protectedCommand } from '../src/server/policy/credential-commands.js'
-import { namedWriteAllowed, shodanOperationsAllowed } from '../src/server/policy/policy.js'
-import { toolSettings } from '../src/server/policy/tool-settings.js'
+import { namedWriteAllowed, shodanOperationsAllowed, toolWriteCatalogues } from '../src/server/policy/policy.js'
+import { commandSettings, toolSettings } from '../src/server/policy/tool-settings.js'
 import { confirmationEffectHtml, nobodyAffectedText, type AccessEffectShape } from '../src/views/role-access-changes.js'
 
 // The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
@@ -61,7 +62,7 @@ beforeAll(async () => {
   // Hybrid Analysis is the tool the forms post to. The others are installed so the Restrict commands preview can ask them what each command needs.
   const source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
-    createFalconAdapter(source, log), createTenableAdapter(source, log), createTechnitiumAdapter(source, log)],
+    createFalconAdapter(source, log), createTenableAdapter(source, log), createTechnitiumAdapter(source, log), createBeyondtrustAdapter(source, log)],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
   reset = createStoreSnapshot(db)
@@ -319,6 +320,16 @@ describe('Restrict commands', () => {
     expect(off.limits).toContain('Other named commands follow the role\'s level and the vendor\'s permissions, within the budgets and scopes set in Advanced. Raw API calls follow their own settings.')
     expect(off.advanced).toContain('the vendor\'s own permissions decide most named commands. Omitting write settings can still block the commands Safety limits lists under Limits that still apply. Use Safety limits')
     expect(off.advanced).toContain('Current: Restrict commands off.')
+  })
+
+  test('with Restrict commands off, a write switch promises no effect, because Allow deletes for BeyondTrust has none', async () => {
+    const operations = [...toolWriteCatalogues['beyondtrust-axi']!], stored = (allowDeletes: boolean) => ({ writes: { allowWrites: true, operations, allowDeletes } })
+    const allowed = (allowDeletes: boolean, unrestricted: boolean) => operations.filter(op => namedWriteAllowed('beyondtrust-axi', op, commandSettings('beyondtrust-axi', stored(allowDeletes), unrestricted, [op.replaceAll('.', ' ')])))
+    expect(allowed(false, false)).not.toEqual(allowed(true, false))
+    expect(allowed(false, true)).toEqual(allowed(true, true))
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'beyondtrust-axi'").run(JSON.stringify(stored(true)))
+    const p = await toolPage('/admin/tools/beyondtrust-axi?tab=limits'), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/beyondtrust-axi/write-access')!
+    for (const label of ['Allow writes', 'Allow deletes']) expect(words(nodes(form).find(e => e.tagName === 'label' && words(e).startsWith(label))!)).toBe(`${label} On. While Restrict commands is off, this can only affect the commands and operations listed above.`)
   })
 
   test('the Advanced tab says that a removed Shodan settings object blocks its commands, and it does', async () => {
