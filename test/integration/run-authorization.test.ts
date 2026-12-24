@@ -27,6 +27,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { azureTestTenant, FakeTokenTransport } from '../fixtures/azure-token-transport.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 const mgProfile = join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi/axi-credential.schema.json')
 const credentials = {
@@ -76,13 +77,15 @@ let source: EmbeddedSecretSource
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-run-authorization-'))
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
-  db = openStore(join(directory, 'artium.db'), provider)
+  db = openStore(join(directory, 'artium.db'), provider); restrictEveryTool(db)
   const store = createCredentialStore(db, provider)
   await seedToolUser(db)
   for (const [tool, value] of Object.entries(credentials)) {
     store.replaceCredential(tool as ToolName, value, 0, 'synthetic-development-user', Date.now())
     db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
   }
+  // A saved credential starts locked read only. Each test that needs the lock sets it.
+  db.exec('UPDATE credentials SET read_only = 0')
   source = new EmbeddedSecretSource(store)
   resolver = new SharedIdentityResolver(store, db)
   audit = new Audit(db, Date.now, () => {})
@@ -158,10 +161,10 @@ test.each(Object.keys(reads) as (keyof typeof reads)[])(
     const switchName = `${tool.toUpperCase().replaceAll('-', '_')}_READ_ONLY`
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(reads[tool].settings), tool)
     await run(tool, reads[tool].args)
-    expect(native.mock.calls[0][3][switchName]).not.toBe('true')
+    expect(native.mock.calls[0][4][switchName]).not.toBe('true')
     db.prepare('UPDATE credentials SET read_only = 1 WHERE tool = ?').run(tool)
     await run(tool, reads[tool].args)
-    expect(native.mock.calls[1][3][switchName]).toBe('true')
+    expect(native.mock.calls[1][4][switchName]).toBe('true')
   })
 
 test('vectra-axi refuses an executing write whose operation is selected only for the other deployment kind', async () => {

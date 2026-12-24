@@ -5,6 +5,7 @@ import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
 import { toolLimitError } from './policy.js'
+import { toolSettings, type AppliedToolSettings, type ToolSettings } from './tool-settings.js'
 
 /**
  * Adapters whose Safety limits are only partly decided from the request and the tool settings.
@@ -33,6 +34,16 @@ export interface ToolLimitAnswer {
   dependsOn?: string
 }
 
+/**
+ * The settings that apply to this exact request. Its own command and every nested operation decide whether a protected command keeps today's settings.
+ * A request that cannot be classified keeps them too.
+ */
+export function requestToolSettings(db: Database.Database, adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined): AppliedToolSettings {
+  let commands: string[]
+  try { commands = [adapter.classify(args, input).command, ...(adapter.nestedOperations?.(args, input) ?? []).map(o => o.command)] } catch { commands = ['unknown'] }
+  return toolSettings(db, adapter.name, commands)
+}
+
 const refusalOf = (check: () => void): unknown => { try { check() } catch (e) { return e } return undefined }
 
 /**
@@ -42,11 +53,11 @@ const refusalOf = (check: () => void): unknown => { try { check() } catch (e) { 
  * Errors from classification, which means invalid input, are thrown.
  */
 /** The refusal of the Safety limit checks the adapter's prepare makes for this request, or undefined when they allow it. */
-export function prepareLimitRefusal(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): unknown {
+export function prepareLimitRefusal(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: ToolSettings): unknown {
   return adapter.prepareLimits ? refusalOf(() => adapter.prepareLimits!(args, input, settings)) : undefined
 }
 
-export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): ToolLimitAnswer {
+export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], input: RunnerInput | undefined, settings: ToolSettings): ToolLimitAnswer {
   const cls = adapter.classify(args, input), open = (command: string) => !!adapter.openPassthroughs?.includes(command)
   const authorize = (command: string, withRequest: boolean) => () => {
     if (adapter.authorizeOperation) { if (withRequest) adapter.authorizeOperation(command, settings, args, input); else adapter.authorizeOperation(command, settings) }
@@ -64,11 +75,11 @@ export const toolLimitRefusal = (refusal: unknown): unknown =>
   refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' ? toolLimitError() : refusal
 
 /** The tool-wide write switch, for callers that classify the call themselves. */
-export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, settings: Record<string, unknown>): void {
+export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, settings: ToolSettings): void {
   if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(new ArtiumError('FLAG_BLOCKED'))
 }
 
 /** The adapter's own Safety limits step for an already classified operation, for callers that classify the call themselves. */
-export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void {
+export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: ToolSettings, args?: readonly string[], input?: RunnerInput): void {
   try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(e) }
 }

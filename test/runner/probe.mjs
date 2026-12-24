@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Runner } from '../../dist/src/server/runner/runner.js'
 
 const runner = await Runner.create()
-const call = (args, limits = {}) => runner.run('synthetic-user', process.execPath, args, {}, [], limits)
+const call = (args, limits = {}) => runner.run('hybrid-axi', 'synthetic-user', process.execPath, args, {}, [], limits)
 try {
   assert.equal(process.getuid(), 10001)
   assert.equal(readFileSync('/sys/fs/cgroup/pids.max', 'utf8').trim(), '192')

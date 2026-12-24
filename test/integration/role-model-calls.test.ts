@@ -20,6 +20,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { replaceRoleAccess, setPersonRole, type InstanceLevel, type RoleAccess } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 // Expected answers come from the proposal: sections 6.2 and 7.5 name the re-checks, 2.2 the messages.
 
@@ -32,7 +33,7 @@ let ids: Record<'lab' | 'production', string>
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-role-model-calls-'))
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
-  db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider)
+  db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec(`UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'tenable-axi'); INSERT INTO roles (id, name) VALUES ('new-role', 'New role')`)
   db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: ['submitUrl'] } }), 'hybrid-axi')
@@ -68,7 +69,7 @@ describe('the role model decides each call', () => {
     const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
     levels({ lab: 'write', production: 'read' })
     await run(['quota'], 'lab'); await run(['quota'], 'production')
-    expect(native.mock.calls.map(c => c[3].HYBRID_AXI_READ_ONLY === 'true')).toEqual([false, true])
+    expect(native.mock.calls.map(c => c[4].HYBRID_AXI_READ_ONLY === 'true')).toEqual([false, true])
   })
 
   test('an instance the role does not give is reported as not found', async () => {
@@ -95,7 +96,7 @@ describe('the role model decides each call', () => {
   test('a downgrade between start and spawn is caught by the re-check before the process starts', async () => {
     levels({ lab: 'write' })
     let started = false
-    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({ lab: 'read' }); (call[8] as () => void)(); started = true; return nativeResult })
+    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({ lab: 'read' }); (call[9] as () => void)(); started = true; return nativeResult })
     await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'READ_ONLY_ACCESS' })
     expect(started).toBe(false)
   })
@@ -103,7 +104,7 @@ describe('the role model decides each call', () => {
   test('removing the instance from the role between start and spawn is caught the same way', async () => {
     levels({ lab: 'read' })
     let started = false
-    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[8] as () => void)(); started = true; return nativeResult })
+    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[9] as () => void)(); started = true; return nativeResult })
     await expect(run(['quota'], 'lab')).rejects.toMatchObject({ code: 'TOOL_NOT_GRANTED' })
     expect(started).toBe(false)
   })

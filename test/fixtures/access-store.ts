@@ -5,6 +5,7 @@ import type Database from 'better-sqlite3'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import { SshHosts } from '../../src/server/store/ssh-hosts.js'
+import { restrictEveryTool } from './tool-settings.js'
 
 // A file-backed store with synthetic people, roles, Gitea instances and SSH hosts, all with encrypted canary credentials so a real backup verifies.
 
@@ -24,6 +25,7 @@ export function accessStore(prefix = 'artium-access-'): AccessStore {
   const directory = mkdtempSync(join(tmpdir(), prefix)), file = join(directory, 'data', 'artium.db'), backups = join(directory, 'backups')
   mkdirSync(backups, { mode: 0o700 })
   const db = openStore(file, storeKey), run = (sql: string, ...args: unknown[]) => db.prepare(sql).run(...args)
+  restrictEveryTool(db)
   run("UPDATE tools SET enabled = 1")
   run("INSERT INTO users (id, username, display_name, password_hash, administrator, must_change) VALUES ('admin', 'admin', 'Admin', 'CANARY-hash', 1, 0)")
   for (const p of ['p1', 'p2', 'p3', 'p4']) run("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)", p, p, p)

@@ -1,0 +1,161 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createServer } from 'node:https'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { vi } from 'vitest'
+import { rewriteSuggestions } from '../../src/cli/rewrite.js'
+import type { Adapter, PreparedCall } from '../../src/server/adapters/types.js'
+import { Audit } from '../../src/server/audit/audit.js'
+import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { runTool } from '../../src/server/runner/run.js'
+import { Runner } from '../../src/server/runner/runner.js'
+import type { ToolName } from '../../src/server/store/credential-store.js'
+import { createCredentialStore, openStore } from '../../src/server/store/db.js'
+import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
+import { loadTrustedCa } from '../../src/server/trusted-ca.js'
+import type { TransferScope } from '../../src/shared/api.js'
+import { createTestCertificates } from '../fake-service/certificates.js'
+import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
+
+// Runs a pinned tool's real executable through Artium's run path against a loopback vendor fake.
+// To record the earlier version, run the parity test in a checkout of the earlier pin with ARTIUM_PARITY_RECORD_PACKAGE set to its installed package directory.
+// Both versions cannot be installed together, so the re-pinned package is compared with that recording.
+
+export type VendorRequest = { method: string, path: string, body: string }
+export type Vendor = (request: VendorRequest, response: ServerResponse) => void
+export type Access = { settings: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean }
+export type Step = { args: string[] | ((previousStdout: string[]) => string[]), artifact?: { operation: string, selector: string } }
+export type ParityCase = { name: string, access: Access, steps: Step[] }
+export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
+export type Recording = { tool: string, version: string, credentialSchema: Record<string, unknown>, cases: Record<string, Observation[]> }
+
+const fixedEnvironment = (tool: ToolName) => `ARTIUM_TEST_${tool.replace(/-axi$/, '').toUpperCase()}_ORIGIN`
+
+function packageRoot(tool: ToolName): string {
+  return process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), `tools/node_modules/@knowttl/${tool}`)
+}
+
+const recordingPath = (tool: ToolName) => join(process.cwd(), `test/pin-parity/${tool}.recorded.json`)
+const recordingRequested = () => process.env.ARTIUM_PARITY_RECORD_PACKAGE !== undefined
+const packageFile = (tool: ToolName, path: string) => JSON.parse(readFileSync(join(packageRoot(tool), path), 'utf8')) as Record<string, unknown>
+
+/** The earlier recording and the pinned version to compare with it, or undefined while recording. */
+export function earlierRecording(tool: ToolName): { recording: Recording, version: string } | undefined {
+  if (recordingRequested()) return undefined
+  return { recording: JSON.parse(readFileSync(recordingPath(tool), 'utf8')) as Recording, version: packageFile(tool, 'package.json').version as string }
+}
+
+/** Writes the observations of the package under ARTIUM_PARITY_RECORD_PACKAGE, and reports whether it did. */
+export function record(tool: ToolName, observed: Record<string, Observation[]>): boolean {
+  if (!recordingRequested()) return false
+  writeFileSync(recordingPath(tool), JSON.stringify({ tool, version: packageFile(tool, 'package.json').version, credentialSchema: packageFile(tool, 'axi-credential.schema.json'), cases: observed }, null, 2) + '\n')
+  return true
+}
+
+/** Masks values that change between runs, such as audit IDs, digests, timestamps and private directories. */
+function stable(text: string, directory: string): string {
+  return text.replaceAll(directory, '<dir>').replace(/artium-call-\w+/g, 'artium-call-<id>')
+    .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\b/g, '<time>')
+    .replace(/\b(?!11111111-1111-4111-8111-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<uuid>')
+    .replace(/\b[0-9a-f]{16,}\b/g, '<hex>')
+    .replace(/\b[A-Za-z0-9_-]{43}\b/g, '<digest>')
+}
+
+export async function parityHarness(options: {
+  tool: ToolName, adapter: (source: EmbeddedSecretSource, writeLog: string) => Adapter<unknown>, credential: Record<string, unknown>,
+  bin: string, transport: string, vendor: Vendor,
+}) {
+  const directory = mkdtempSync(join(tmpdir(), 'artium-pin-parity-'))
+  createTestCertificates(directory, ['localhost'])
+  const requests: VendorRequest[] = []
+  const server = createServer({ key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) }, (req: IncomingMessage, res: ServerResponse) => {
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      const request = { method: req.method ?? '', path: req.url ?? '', body }
+      requests.push(request)
+      res.setHeader('content-type', 'application/json; charset=utf-8')
+      options.vendor(request, res)
+    })
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const origin = `https://localhost:${(server.address() as AddressInfo).port}`
+  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
+  const db = openStore(join(directory, 'artium.db'), provider), store = createCredentialStore(db, provider)
+  // The recording was made with the stored Safety limits applying.
+  restrictEveryTool(db)
+  await seedToolUser(db)
+  db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(options.tool)
+  store.replaceCredential(options.tool, options.credential, 0, 'synthetic-development-user', Date.now())
+  const source = new EmbeddedSecretSource(store), resolver = new SharedIdentityResolver(store, db), audit = new Audit(db, Date.now, () => {})
+  writeFileSync(join(directory, 'trusted.crt'), readFileSync(join(directory, 'ca.crt')))
+  const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'trusted.crt') }))
+  const token = issueTestAccessToken(db, 'synthetic-development-user')
+  const adapter = options.adapter(source, join(directory, 'writes.log'))
+  const executable = join(packageRoot(options.tool), options.bin)
+  const relocate = (call: PreparedCall): PreparedCall => ({ ...call, executable: process.execPath, args: ['--import', join(process.cwd(), options.transport), executable, ...call.args],
+    environment: { ...call.environment, [fixedEnvironment(options.tool)]: origin } })
+  const basePrepare = adapter.prepare.bind(adapter)
+  vi.spyOn(adapter, 'prepare').mockImplementation(async (...args) => relocate(await basePrepare(...args)))
+  let sequence = 0
+
+  const configure = (access: Access) => {
+    db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(access.settings), options.tool)
+    db.prepare('UPDATE role_instance_levels SET level = ? WHERE tool = ?').run(access.roleWrites === false ? 'read' : 'write', options.tool)
+    db.prepare('UPDATE credentials SET read_only = ? WHERE tool = ?').run(access.readOnlyCredential ? 1 : 0, options.tool)
+  }
+  const reference = () => {
+    const row = db.prepare('SELECT id, revision FROM credentials WHERE tool = ?').get(options.tool) as { id: string, revision: number }
+    return { id: row.id, tool: options.tool, revision: row.revision }
+  }
+  const artifact = async (args: string[], selection: { operation: string, selector: string }) => {
+    const ref = reference()
+    const scope = { transferId: `synthetic-transfer-${sequence}`, credentialRevision: ref.revision, selection } as unknown as TransferScope
+    const call = relocate(await adapter.prepareArtifact!(args, ref, scope))
+    return runner.run(options.tool, 'synthetic-development-user', call.executable, call.args, call.environment, call.secrets, call.limits, {}, call.files)
+  }
+  const step = async (s: Step, previousStdout: string[]): Promise<[Observation, string]> => {
+    requests.length = 0
+    const args = typeof s.args === 'function' ? s.args(previousStdout) : s.args
+    const sent = () => requests.map(r => ({ ...r, body: stable(r.body, directory) }))
+    try {
+      const result = s.artifact ? await artifact(args, s.artifact)
+        : await runTool(db, audit, runner, token, { args }, adapter, resolver, { requestId: `synthetic-parity-${sequence++}`, clientAddress: '192.0.2.1' })
+      const stdout = rewriteSuggestions(result.stdout, options.tool)
+      return [{ outcome: 'ran', exitCode: result.exitCode, stdout: stable(stdout, directory), stderr: stable(rewriteSuggestions(result.stderr, options.tool), directory), requests: sent() }, stdout]
+    } catch (error) {
+      return [{ outcome: 'refused', code: (error as { code?: string }).code ?? String(error), requests: sent() }, '']
+    }
+  }
+  return {
+    async observe(cases: readonly ParityCase[]): Promise<Record<string, Observation[]>> {
+      const observed: Record<string, Observation[]> = {}
+      for (const c of cases) {
+        configure(c.access)
+        const steps: Observation[] = [], stdout: string[] = []
+        for (const s of c.steps) { const [observation, raw] = await step(s, stdout); steps.push(observation); stdout.push(raw) }
+        observed[c.name] = steps
+      }
+      return observed
+    },
+    async close() {
+      vi.restoreAllMocks()
+      await runner.shutdown()
+      db.close()
+      await new Promise(resolve => server.close(resolve))
+      rmSync(directory, { recursive: true, force: true })
+    },
+  }
+}
+
+/** Reads the confirmation a native preview printed, so the next step can execute exactly what was previewed. */
+export function previewField(previousStdout: string[], field: 'confirmation' | 'deleteConfirmation'): string {
+  const line = previousStdout.at(-1)?.split('\n').find(l => l.startsWith(`${field}: `))
+  if (!line) return '<no preview>'
+  const value = line.slice(field.length + 2)
+  return value.startsWith('"') ? JSON.parse(value) as string : value
+}

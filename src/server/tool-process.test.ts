@@ -1,0 +1,52 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { once } from 'node:events'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { toolSchema } from '../shared/cli-api.js'
+import { createUnifiAdapter } from './adapters/standard.js'
+import { Runner } from './runner/runner.js'
+import { execToolSync, forkTool, hostedMarker, spawnTool } from './tool-process.js'
+
+const print = (name: string) => `process.stdout.write(String(process.env[${JSON.stringify(name)}]))`
+let directory: string, runner: Runner
+beforeAll(async () => { directory = mkdtempSync(join(tmpdir(), 'artium-tool-process-')); runner = await Runner.create(join(directory, 'calls')) })
+afterAll(async () => { await runner.shutdown(); rmSync(directory, { recursive: true, force: true }) })
+
+test('every tool has a hosted marker with the prefix of its other variables', () => {
+  expect(Object.fromEntries(toolSchema.options.map(tool => [tool, hostedMarker(tool)]))).toEqual({
+    'falcon-axi': 'FALCON_AXI_HOSTED', 'vectra-axi': 'VECTRA_AXI_HOSTED', 'az-axi': 'AZ_AXI_HOSTED', 'mg-axi': 'MG_AXI_HOSTED', 'ldap-axi': 'LDAP_AXI_HOSTED',
+    'ado-axi': 'ADO_AXI_HOSTED', 'awx-axi': 'AWX_AXI_HOSTED', 'tenable-axi': 'TENABLE_AXI_HOSTED', 'hybrid-axi': 'HYBRID_AXI_HOSTED', 'checkpoint-axi': 'CHECKPOINT_AXI_HOSTED',
+    'beyondtrust-axi': 'BEYONDTRUST_AXI_HOSTED', 'gh-axi': 'GH_AXI_HOSTED', 'unifi-axi': 'UNIFI_AXI_HOSTED', 'proxmox-axi': 'PROXMOX_AXI_HOSTED', 'technitium-axi': 'TECHNITIUM_AXI_HOSTED',
+    'shodan-axi': 'SHODAN_AXI_HOSTED', 'gitea-axi': 'GITEA_AXI_HOSTED', 'kubernetes-axi': 'KUBERNETES_AXI_HOSTED', 'ssh-axi': 'SSH_AXI_HOSTED', 'ha-axi': 'HA_AXI_HOSTED', 'rest-axi': 'REST_AXI_HOSTED',
+  })
+})
+
+test('a spawned, forked or synchronously run tool sees its marker as 1, even when the environment it is given sets it otherwise', async () => {
+  const env = { PATH: process.env.PATH, TECHNITIUM_AXI_HOSTED: '0' }
+  const child = spawnTool('technitium-axi', process.execPath, ['-e', print('TECHNITIUM_AXI_HOSTED')], { env }), out: Buffer[] = []
+  child.stdout.on('data', (b: Buffer) => out.push(b)); await once(child, 'close')
+  expect(Buffer.concat(out).toString()).toBe('1')
+  const worker = join(directory, 'worker.cjs'); writeFileSync(worker, print('SSH_AXI_HOSTED'))
+  const forked = forkTool('ssh-axi', worker, [], { env: { SSH_AXI_HOSTED: '' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }), forkOut: Buffer[] = []
+  forked.stdout!.on('data', (b: Buffer) => forkOut.push(b))
+  await once(forked, 'close')
+  expect(Buffer.concat(forkOut).toString()).toBe('1')
+  expect(execToolSync('shodan-axi', process.execPath, ['-e', print('SHODAN_AXI_HOSTED')], { env: {}, encoding: 'utf8' })).toBe('1')
+})
+
+test('a runner call gets the marker of the tool it runs, which its environment cannot remove or change', async () => {
+  for (const value of ['0', 'false', '']) {
+    const result = await runner.run('unifi-axi', 'synthetic-user', process.execPath, ['-e', print('UNIFI_AXI_HOSTED')], { UNIFI_AXI_HOSTED: value }, [])
+    expect(result.stdout).toBe('1')
+  }
+  expect((await runner.run('hybrid-axi', 'synthetic-user', process.execPath, ['-e', print('UNIFI_AXI_HOSTED')], {}, [])).stdout).toBe('undefined')
+})
+
+// unifi-axi 0.1.4, pinned today, reads UNIFI_AXI_HOSTED only to refuse setup and --secret-output. Artium refuses both before the tool starts, so the marker changes nothing for it.
+test('the pinned unifi-axi branches that read the marker are refused before any process starts', async () => {
+  const unifi = createUnifiAdapter({ getCredential: async () => { throw new Error('no credential is read') } }), ref = { id: 'synthetic', tool: 'unifi-axi' as const, revision: 1 }
+  await expect(unifi.prepare(['setup'], ref)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  for (const args of [['config', 'show', '--secret-output', '/tmp/synthetic'], ['wifi', 'broadcast', 'create', '--secret-output=/tmp/synthetic']])
+    await expect(unifi.prepare(args, ref)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+})

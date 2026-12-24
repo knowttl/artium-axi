@@ -52,7 +52,7 @@ test.each([
       connectAddress: '127.0.0.1', trustedCertificatePem: pem, peerFingerprintSha256: new X509Certificate(pem).fingerprint256.replaceAll(':', ''),
     } }
     const call = await createUnifiAdapter({ getCredential: async () => credential }).prepare(['info'], { id: 'synthetic', tool: 'unifi-axi', revision: 1 })
-    const result = await runner.run('synthetic', call.executable, call.args, call.environment, call.secrets, call.limits, {}, call.files)
+    const result = await runner.run('hybrid-axi', 'synthetic', call.executable, call.args, call.environment, call.secrets, call.limits, {}, call.files)
     if (success) {
       expect(result.exitCode, result.stdout + result.stderr).toBe(0)
       expect(requests).toEqual([{ path: '/proxy/network/integration/v1/info', key: 'CANARY-unifi-key' }])
@@ -129,14 +129,14 @@ test('UniFi 0.1.4 inventory and adapter support Network 11.1.61 non-device write
     const siteId = '22222222-2222-4222-8222-222222222222'
     const bodyFile = { name: 'network.json', contentBase64: Buffer.from(JSON.stringify({ name: 'Synthetic 11.1.61 VLAN', vlanId: 61, enabled: true, management: 'UNMANAGED' })).toString('base64') }
     const previewCall = await adapter.prepare(['network', 'create', '--site', siteId, '--body-file', 'network.json'], { id: 'synthetic', tool: 'unifi-axi', revision: 1 }, { files: [bodyFile] })
-    const preview = await runner.run('synthetic', previewCall.executable, previewCall.args, previewCall.environment, previewCall.secrets, previewCall.limits, { files: [bodyFile], fileArguments: previewCall.fileArguments }, previewCall.files)
+    const preview = await runner.run('hybrid-axi', 'synthetic', previewCall.executable, previewCall.args, previewCall.environment, previewCall.secrets, previewCall.limits, { files: [bodyFile], fileArguments: previewCall.fileArguments }, previewCall.files)
     expect(preview.exitCode, preview.stdout + preview.stderr).toBe(0)
     const confirm = /confirm(?:ation)?:\s*([a-f0-9]{64})/i.exec(preview.stdout)?.[1]
     expect(confirm, preview.stdout).toMatch(/^[a-f0-9]{64}$/)
     expect(events.filter(event => event.method === 'POST')).toHaveLength(0)
 
     const execCall = await adapter.prepare(['network', 'create', '--site', siteId, '--body-file', 'network.json', '--execute', '--confirm', confirm!, '--request-id', 'req-11-1-61-create'], { id: 'synthetic', tool: 'unifi-axi', revision: 1 }, { files: [bodyFile] })
-    const executed = await runner.run('synthetic', execCall.executable, execCall.args, execCall.environment, execCall.secrets, execCall.limits, { files: [bodyFile], fileArguments: execCall.fileArguments }, execCall.files)
+    const executed = await runner.run('hybrid-axi', 'synthetic', execCall.executable, execCall.args, execCall.environment, execCall.secrets, execCall.limits, { files: [bodyFile], fileArguments: execCall.fileArguments }, execCall.files)
     expect(executed.exitCode, executed.stdout + executed.stderr).toBe(0)
     expect(events.filter(event => event.method === 'POST' && event.path === `/proxy/network/integration/v1/sites/${siteId}/networks`)).toHaveLength(1)
   } finally {

@@ -106,7 +106,7 @@ function effectOf(db: Database.Database, kind: AccessChangeKind, people: Map<str
 export type FingerprintRule = 'always' | 'when-access-reads-change'
 // The tool and instance rows effectiveAccess reads besides the role model and people, which every effect already covers.
 const accessInputs = (db: Database.Database) => canonical([
-  (stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all() as { native_settings: string; raw_api_routes: string | null }[])
+  (stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes, restrict_commands FROM tools ORDER BY name').all() as { native_settings: string; raw_api_routes: string | null }[])
     .map(t => ({ ...t, native_settings: JSON.parse(t.native_settings) as unknown, raw_api_routes: t.raw_api_routes === null ? null : JSON.parse(t.raw_api_routes) as unknown })),
   stmt(db, 'SELECT id, enabled, read_only FROM credentials ORDER BY id').all(), stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all(),
 ])

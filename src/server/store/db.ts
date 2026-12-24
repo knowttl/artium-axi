@@ -12,6 +12,7 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { ACCESS_FINAL_SQL, ACCESS_FINAL_VERSION, ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, OLD_ACCESS_MODEL_SQL, OLD_ACCESS_SETTINGS_SQL, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
+import { callToolSettings, processToolSettings } from '../policy/tool-settings.js'
 
 export type ToolName = z.infer<typeof toolSchema>
 export const isAwxOriginOnly = (tool: ToolName, value: unknown): boolean => tool === 'awx-axi' && value !== null && typeof value === 'object' && 'origin' in value && !('token' in value)
@@ -89,6 +90,8 @@ export class EmbeddedSecretSource implements SecretSource {
   getTrust = (ref: CredentialReference): readonly CredentialTrust[] => this.store.readCredentialTrust?.(ref) ?? []
   getSettings = (ref: CredentialReference): Record<string, unknown> => this.store.readToolSettings?.(ref.tool) ?? {}
   async getCredential(ref: CredentialReference): Promise<unknown> {
+    // The credential carries the tool's settings, so it is read under the same rule as the settings themselves.
+    this.store.readToolSettings?.(ref.tool)
     const credential = this.store.readCredential(ref); if (credential === undefined) throw new ArtiumError('REVISION_CONFLICT')
     if (isAwxOriginOnly(ref.tool, credential)) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
     return this.keyVaults ? this.keyVaults.resolve(credential) : credential
@@ -285,12 +288,12 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
   const requireInstance = (tool: ToolName, name: string, expectedId: string, expectedRevision: number) => { const cur = findInstance(tool, name); if (cur?.id !== expectedId || cur.revision !== expectedRevision) throw new ArtiumError('REVISION_CONFLICT'); return cur }
   return {
     readCredentialTrust: ref => readCredentialTrust(db, ref),
-    readToolSettings: tool => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings),
+    readToolSettings: tool => callToolSettings(db, tool),
     findCredential: tool => { const r = stmt(db, 'SELECT id, tool, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as CredentialReference[]; return r.length === 1 ? r[0] : undefined },
     readCredential(ref) {
       const row = stmt(db, 'SELECT * FROM credentials WHERE id = ? AND tool = ?').get(ref.id, ref.tool) as (EncryptedCredential & { revision: number }) | undefined
       if (!row || (ref.revision !== undefined && row.revision !== ref.revision)) return undefined
-      return { ...decryptJson<Record<string, unknown>>(row, key), ...JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(ref.tool) as { native_settings: string }).native_settings) }
+      return { ...decryptJson<Record<string, unknown>>(row, key), ...processToolSettings(db, ref.tool) }
     },
     replaceCredential(tool, value, expectedRevision, actor, now, expectedId) {
       const rows = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as { id: string, revision: number }[]; if (rows.length > 1) throw new ArtiumError('INVALID_INPUT')
@@ -376,7 +379,8 @@ export function openStore(file: string, provider: KeyProvider = new EnvironmentK
       }
       if (!metadata && existingStore && !rotation && totalRows === 0) throw new ArtiumError('MASTER_KEY_INVALID')
       if (!metadata) stmt(db, 'INSERT INTO store_metadata (id, master_key_id) VALUES (1, ?)').run(key.id)
-      const insertTool = stmt(db, "INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 0, '') ON CONFLICT(name) DO NOTHING")
+      // A tool first seeded by this version starts with "Restrict commands" off. Every row that already exists keeps the value it has.
+      const insertTool = stmt(db, "INSERT INTO tools (name, enabled, pinned_version, restrict_commands) VALUES (?, 0, '', 0) ON CONFLICT(name) DO NOTHING")
       for (const tool of toolSchema.options) insertTool.run(tool)
     }).immediate()
     nativeSettingsMigrated.add(db); db.pragma('foreign_keys = ON'); return db

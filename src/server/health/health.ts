@@ -18,6 +18,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { diagnosticError, safeDiagnostic, toolFailure } from './diagnostic.js'
 import { preflight } from './preflight.js'
+import { toolSettings, withStoredSettings } from '../policy/tool-settings.js'
 export { azureAdvice, certificateErrorCodePattern, diagnosticError, retestCodes, retestFields, safeDiagnostic, toolFailure, toolFailureCode } from './diagnostic.js'
 export { inspectEndpoint, preflight, preflightEndpoint } from './preflight.js'
 
@@ -94,7 +95,11 @@ export class ToolHealth {
       throw e
     }
   }
-  async check(tool: ToolName, actor: string, requestId: string, clientAddress: string | null, authorize?: () => void, credentialId?: string, retest = false) {
+  /** A health check or connection test is Artium's own read, not a person's call, so it runs with the tool's stored settings. */
+  check(tool: ToolName, actor: string, requestId: string, clientAddress: string | null, authorize?: () => void, credentialId?: string, retest = false) {
+    return withStoredSettings(this.db, tool, () => this.checkWithSettings(tool, actor, requestId, clientAddress, authorize, credentialId, retest))
+  }
+  private async checkWithSettings(tool: ToolName, actor: string, requestId: string, clientAddress: string | null, authorize?: () => void, credentialId?: string, retest = false) {
     const { db, audit, runner, store } = this, background = actor === healthDefaults.actor, adapter = this.adapterMap.get(tool)
     let reference: CredentialReference | undefined; const target = this.resolve(tool, credentialId)
     const context = { userId: background ? null : actor, tool, requestId, clientAddress, credentialId: target?.id ?? null, instance: target && store?.listInstances(tool).find(i => i.id === target.id)?.name || null }
@@ -130,7 +135,7 @@ export class ToolHealth {
         const prepared = await adapter.prepare(args, reference); secrets.push(...prepared.secrets)
         journal = await prepareRunJournal(prepared.environment, tool, prepared.effect)
         const beforeSpawn = () => { prepared.beforeSpawn?.(); authorize?.(); if (background && !this.isRequired(tool, reference) && !(stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(tool) as { enabled: number }).enabled) throw new ArtiumError('TOOL_DISABLED'); if (!this.isCurrent(tool, reference)) throw new ArtiumError('REVISION_CONFLICT') }
-        const invoke = (limits: Partial<RunnerLimits> = {}) => runner.run(background ? `${actor}:${tool}` : actor, prepared.executable, prepared.args, journal!.environment, prepared.secrets, { ...prepared.limits, publicContent: prepared.publicContent, credentialTrust, ...limits }, {}, prepared.files, beforeSpawn, prepared.pathPrefix)
+        const invoke = (limits: Partial<RunnerLimits> = {}) => runner.run(tool, background ? `${actor}:${tool}` : actor, prepared.executable, prepared.args, journal!.environment, prepared.secrets, { ...prepared.limits, publicContent: prepared.publicContent, credentialTrust, ...limits }, {}, prepared.files, beforeSpawn, prepared.pathPrefix)
         let res = await logRun({ requestId, tool, suppressToolCode: retest }, () => prepared.proxmox && this.proxmox ? this.proxmox.health(actor, reference!, requestId, prepared, beforeSpawn, invoke) : invoke())
         if (prepared.proxmox) secrets.push(...prepared.secrets)
         if (tool === 'gh-axi') res = hostedGhOutput(prepared.invocation, res)
@@ -142,8 +147,7 @@ export class ToolHealth {
         const eps = toolEndpoints(tool, credential); detail.host = (detail.stage === 'token acquisition' ? eps[0] : eps[['az-axi', 'mg-axi'].includes(tool) || (tool === 'ado-axi' && credential.auth === 'client-secret') ? 1 : 0])?.hostname
       }
       const diagnostic = safeDiagnostic(detail, secrets); if (failure) failure.diagnostic = diagnostic
-      const settings = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }
-      const health = healthSchema.parse({ status: failure ? 'error' : 'ok', checkedAt, diagnostic, readOnly: toolReadOnly(adapter, toolAllowsWrites(tool, JSON.parse(settings.native_settings))) || (store?.listInstances(tool).find(i => i.id === reference!.id)?.readOnly ?? false), credentialRevision: reference.revision, errorCode: failure?.code ?? null })
+      const health = healthSchema.parse({ status: failure ? 'error' : 'ok', checkedAt, diagnostic, readOnly: toolReadOnly(adapter, toolAllowsWrites(tool, toolSettings(db, tool).native)) || (store?.listInstances(tool).find(i => i.id === reference!.id)?.readOnly ?? false), credentialRevision: reference.revision, errorCode: failure?.code ?? null })
       const evidence = { checkedAt: health.checkedAt, credentialRevision: health.credentialRevision, errorCode: health.errorCode }
       audit.record({ ...context, event: 'run-terminal', action: await journal?.action(!failure) ?? 'unknown', outcome: failure?.code ?? 'completed', exitCode, durationMs, outputBytes, ...evidence, failure: failure ? { diagnostic, secrets } : undefined })
       audit.change({ ...context, event: background ? 'health-check' : 'credential-test', action: background ? healthDefaults.actor : undefined, outcome: failure?.code ?? 'success', ...evidence }, () => {

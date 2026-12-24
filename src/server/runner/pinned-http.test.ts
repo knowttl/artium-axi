@@ -159,7 +159,7 @@ nativeTest('native gh and bundled gh-axi enforce saved pin and cancel cleanly', 
     .prepare(['api', '/rate_limit'], { id: 'synthetic-credential', tool: 'gh-axi', revision: 1 })
   const runner = await Runner.create(runnerRoot)
   try {
-    const runBundled = () => runner.run('synthetic-user', process.execPath,
+    const runBundled = () => runner.run('hybrid-axi', 'synthetic-user', process.execPath,
       [join(process.cwd(), 'tools/node_modules/gh-axi/dist/bin/gh-axi.js'), ...call.args],
       { ...call.environment, GH_BIN: gh }, call.secrets, { ...call.limits, credentialTrust: [...trust(), { ...trust()[0], mode: 'ca' }] })
     expect(decode((await runBundled()).stdout)).toMatchObject({ remaining: 4999 })
@@ -172,7 +172,7 @@ nativeTest('native gh and bundled gh-axi enforce saved pin and cancel cleanly', 
       .prepare(['api', '/held'], { id: 'synthetic-credential', tool: 'gh-axi', revision: 1 })
     const controller = new AbortController()
     const reached = once(server, 'request')
-    const running = runner.run('synthetic-user', gh, heldCall.args, heldCall.environment, heldCall.secrets, { ...heldCall.limits, credentialTrust: trust(), signal: controller.signal })
+    const running = runner.run('hybrid-axi', 'synthetic-user', gh, heldCall.args, heldCall.environment, heldCall.secrets, { ...heldCall.limits, credentialTrust: trust(), signal: controller.signal })
     const cancelled = expect(running).rejects.toMatchObject({ code: 'CANCELLED' })
     const [inc] = await reached
     const closed = once(inc.socket, 'close')
@@ -187,7 +187,7 @@ async function kubernetesCall(runner: Runner, args: string[], saved = trust(), t
   const adapter = await createKubernetesAdapter({ getCredential: async () => ({ origin: endpoint,
     ...(identity ?? { auth: 'token', token }), certificateAuthority: pem('ca') }), getSettings: () => ({ allowWrites: true }) }, kubernetesBinary, join(directory, 'workflow'))
   const call = await adapter.prepare(args, { id: 'synthetic-credential', tool: 'kubernetes-axi', revision: 1 })
-  return runner.run('synthetic-user', call.executable, [call.args[0], '--json', ...call.args.slice(1)], call.environment, call.secrets,
+  return runner.run('hybrid-axi', 'synthetic-user', call.executable, [call.args[0], '--json', ...call.args.slice(1)], call.environment, call.secrets,
     { ...call.limits, signal, credentialTrust: saved, kubernetesRequests: { root: join(directory, 'workflow'), scope: 'a'.repeat(64) } }, {}, call.files)
 }
 

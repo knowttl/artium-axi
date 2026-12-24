@@ -48,7 +48,7 @@ async function withAccess(check: (execute: (delegated: boolean) => Promise<Runne
     const profile = proxmoxProfile.prepare('proxmox-axi', password, undefined, true)
     call.files.push(...profile.files); Object.assign(call.environment, profile.environment); call.secrets.push(...profile.secrets)
     return access.execute({ userId, familyId: verifyPrincipal(db, token).familyId, credential, delegated, requestId: 'synthetic-request' }, call,
-      limits => runner.run(userId, process.execPath, ['-e', 'console.log("synthetic result")'], {}, [], { ...limits, delegated }), () => {})
+      limits => runner.run('proxmox-axi', userId, process.execPath, ['-e', 'console.log("synthetic result")'], {}, [], { ...limits, delegated }), () => {})
   }
   try { await check(execute, () => { db.exec("DELETE FROM role_instance_levels WHERE role_id='synthetic-role' AND tool='proxmox-axi'") }) }
   finally { await access.close(); results.clear(); db.close() }

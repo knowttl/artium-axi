@@ -205,7 +205,7 @@ BeyondTrust PM Cloud reads use bounded native paging, events and opaque cursors.
 Every write requires configured writes.allowWrites and an exact writes.operations entry; unselected operations stay disabled.
 Preview before --execute and exact --confirm.
 Delete operations, including computer deactivate and policy application removal, also require writes.allowDeletes and exact --confirm-delete.
-Bulk computer commands accept up to 20 explicit UUIDs or supported filters.
+Bulk computer, group and policy application commands accept explicit UUIDs up to the 64-argument run limit, or supported filters.
 Filter previews show the matching count and first 20 hosts without a count maximum; confirmation binds the count and execution re-applies the filter.
 All-computers selectors remain refused.
 The native coordinator persists a redacted private intent before a single send and never retries writes.

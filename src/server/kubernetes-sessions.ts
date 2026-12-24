@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawnTool } from './tool-process.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { constants, mkdirSync } from 'node:fs'
@@ -8,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { Readable, type Duplex } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import type Database from 'better-sqlite3'
+import { withAppliedSettings } from './policy/tool-settings.js'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { ArtiumError } from '../shared/errors.js'
@@ -110,6 +112,7 @@ function attachKubernetesTunnel(socket: Duplex, head: Buffer, session: string,
 }
 
 export function registerKubernetesWorkspaces(app: PluginApp, db: Database.Database, resolver: IdentityResolver, adapter: Adapter<unknown>, audit: Audit) {
+  adapter = withAppliedSettings(db, adapter)
   const mgr = new SessionLeaseManager<Workspace>(), admitted = new WeakMap<FastifyRequest, { credentialId: string; instance?: string }>()
   const root = initScratchDir(app, join(dirname(db.name), 'tool-logs', 'kubernetes-axi', 'workspaces'), 'workspace-'), prefix = '/v1/tools/kubernetes-axi/workspaces'
   const ownerFor = (req: FastifyRequest, cmd?: string) => { const o = kubernetesOwner(db, req); if (cmd) authorizeKubernetesOwner(db, o, adapter, cmd); return o }
@@ -211,6 +214,7 @@ export function registerKubernetesWorkspaces(app: PluginApp, db: Database.Databa
 
 export function registerKubernetesSessions(app: PluginApp, db: Database.Database, resolver: IdentityResolver,
   adapter: Adapter<unknown>, runner: Runner, audit: Audit, workspaces: ReturnType<typeof registerKubernetesWorkspaces>, trustedProxies: readonly string[] = []) {
+  adapter = withAppliedSettings(db, adapter)
   const mgr = new SessionLeaseManager<Session>(), admitted = new WeakMap<FastifyRequest, { credentialId: string; instance?: string }>()
   const root = join(dirname(db.name), 'tool-logs', 'kubernetes-axi', 'byte-sessions'), prefix = '/v1/tools/kubernetes-axi/sessions', initialized = initScratchDir(app, root, 'session-')
   const isActive = (s: Session) => ['starting', 'prepared', 'running'].includes(s.state)
@@ -265,7 +269,7 @@ export function registerKubernetesSessions(app: PluginApp, db: Database.Database
           })
         }
         access(s); if (signal.aborted) throw new ArtiumError('CANCELLED')
-        const child = spawn(process.execPath, [join(dirname(adapter.executable), '../dist/hosted-session.js')], {
+        const child = spawnTool('kubernetes-axi', process.execPath, [join(dirname(adapter.executable), '../dist/hosted-session.js')], {
           detached: true, cwd: dirs.HOME, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
           env: { ...prepared.environment, ...dirs, TMPDIR: s.directory, PATH: runtimePath, NODE_OPTIONS: '--max-old-space-size=256',
             KUBERNETES_AXI_READ_ONLY: String(['logs', 'watch'].includes(s.kind)), KUBERNETES_AXI_COLLECTION_DELETE: String(binding.settings.collectionDelete === true) },

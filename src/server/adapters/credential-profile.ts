@@ -72,6 +72,8 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   'beyondtrust-axi': { extraEnv: { BEYONDTRUST_AXI_CONFIG: '/proc/self/cwd/beyondtrust-axi/config.json' }, patch: s => {
     s.required = ['host', 'clientId', 'clientSecret']; s.properties.clientSecret.description = 'Enter the API account client secret itself. Leave blank to keep a stored secret for the same identity.'
     s.properties.downloads.description = dlDesc; s.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. Writes and deletes are disabled by default.'
+    s.properties.downloads.default = { allow: false }; s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.default = { allowWrites: false, operations: [], allowDeletes: false }
+    s.properties.writes.properties.allowDeletes.default = false; delete s.properties.showSecrets
   } },
   'checkpoint-axi': { patch: s => {
     s.required = ['region', 'clientId', 'clientSecret']; s.properties.clientSecret.title = 'Client secret'; s.properties.clientSecret.description = 'Enter the API client secret itself. Leave blank to keep a stored secret for the same identity.'; s.properties.downloads.description = dlDesc

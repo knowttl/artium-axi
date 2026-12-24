@@ -12,6 +12,7 @@ import { createCredentialStore, openStore } from '../store/db.js'
 import { encryptCredential } from '../store/crypto.js'
 import { EnvironmentKeyProvider } from '../store/key-provider.js'
 import { grantToolAccess } from '../../../test/fixtures/tokens.js'
+import { toolSettings, withCallSettings } from '../policy/tool-settings.js'
 import { toolPaths } from '../config.js'
 import { toolInput } from '../../cli/input.js'
 
@@ -113,7 +114,8 @@ test('blocked overrides, SHA-256 selector scoping, secret file validation, and s
     grantToolAccess(reopened, 'synthetic-user')
     const store = createCredentialStore(reopened, provider)
     const id = await new SharedIdentityResolver(store, reopened).resolve('synthetic-user', 'falcon-axi')
-    const prepared = await createFalconAdapter(new EmbeddedSecretSource(store)).prepare(['detection', 'list', '--help'], id)
+    // As a call does, the adapter prepares under the settings that apply.
+    const prepared = await withCallSettings('falcon-axi', toolSettings(reopened, 'falcon-axi'), () => createFalconAdapter(new EmbeddedSecretSource(store)).prepare(['detection', 'list', '--help'], id))
     expect(prepared.limits).toEqual({ timeoutMs: 65_000, terminationGraceMs: 12_000 })
     expect(JSON.parse(prepared.files[0].content as string).profiles.artium).toMatchObject({ clientSecret: { env: 'ARTIUM_SECRET_0' }, memberCid: 'm' })
   } finally { reopened.close() }
@@ -125,9 +127,9 @@ test('security prepared canaries reach trusted TLS fake and runner blocks secret
     try {
       const prepared = await prepareFalcon(['detection', 'list'], configuration)
       const program = `const https=require('node:https'),fs=require('node:fs');const req=https.request({hostname:'localhost',port:${port},path:'/oauth2/token',method:'POST',ca:fs.readFileSync(${JSON.stringify(join(certs, 'ca.crt'))}),headers:{'content-type':'application/x-www-form-urlencoded'}},r=>r.on('data',c=>process.stdout.write(c)));req.end(new URLSearchParams({client_id:'CANARY-falcon-id',client_secret:process.env.ARTIUM_SECRET_0}).toString());`
-      expect((await runner.run('synthetic-user', process.execPath, ['-e', program], prepared.environment, prepared.secrets)).exitCode).toBe(0)
+      expect((await runner.run('falcon-axi', 'synthetic-user', process.execPath, ['-e', program], prepared.environment, prepared.secrets)).exitCode).toBe(0)
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([{ method: 'POST', host: `localhost:${port}`, path: '/oauth2/token', canaryReceived: true }])
-      await expect(runner.run('synthetic-user', process.execPath, ['-e', 'console.log(process.env.ARTIUM_SECRET_0)'], prepared.environment, prepared.secrets))
+      await expect(runner.run('falcon-axi', 'synthetic-user', process.execPath, ['-e', 'console.log(process.env.ARTIUM_SECRET_0)'], prepared.environment, prepared.secrets))
         .rejects.toMatchObject({ code: 'SECRET_IN_OUTPUT' })
     } finally { await runner.shutdown() }
   })

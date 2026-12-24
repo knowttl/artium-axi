@@ -41,6 +41,25 @@ const toolLimitReaders: Record<string, string> = {
   'server/access-migration/access-calls.ts': 'The access export lists each named change the Safety limits allow, for the restore review',
   'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch. To move behind the wrapper',
 }
+// Only these owners may query a tool's stored settings columns. Every other reader takes the settings that apply from toolSettings,
+// which honours "Restrict commands" and keeps protected commands on today's settings.
+const settingsOwners: Record<string, string> = {
+  'server/policy/tool-settings.ts': 'toolSettings and storedToolSettings, the one reader of the settings that apply',
+  'server/store/schema.ts': 'Migrations',
+  'server/store/db.ts': 'Moves native settings out of old credential rows, and seeds new tools with "Restrict commands" off',
+  'server/admin/tools.ts': 'The tool pages show and save the stored settings',
+  'server/admin/access-changes.ts': 'The fingerprint of the rows effectiveAccess reads covers the stored settings',
+  'server/policy/raw-api.ts': 'Moves the Azure DevOps write routes from the environment into the store once',
+  'server/auth/tokens.ts': 'Bootstrap checks that the store is untouched',
+}
+// The stored settings bypass "Restrict commands", so only screens and migrations that describe or rewrite them may read them.
+const storedSettingsReaders: Record<string, string> = {
+  'server/policy/tool-settings.ts': 'Defines storedToolSettings',
+  'server/admin/access-changes.ts': 'A held step compares the stored settings too, which protected commands keep',
+  'server/health/health.ts': 'Health checks and connection tests are started by Artium, not by a person, so they run on the stored settings',
+}
+const settingsColumn = /\b(?:native_settings|raw_api_mode|raw_api_routes|restrict_commands)\b/i
+
 // Proposal section 6.3: a form the shared submit sends is marked data-api, and only actionForm marks it, from the list of access change routes,
 // so a form posting to an access change always previews it in the confirmation. Another builder of such forms could leave the mark out.
 const formBuilders: Record<string, string> = {
@@ -128,13 +147,17 @@ export function accessPolicyFailures(root: string): string[] {
       const name = relative(root, path).split(sep).join('/')
       const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
       const reads = new Set<string>(), written = new Set<string>(), old = new Set<string>(), limits = new Set<string>()
-      let forms = false
+      let forms = false, settings = false, stored = false
       const visit = (node: ts.Node) => {
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
           const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w)); use.old.forEach(t => old.add(t)); if (formMark.test(node.getText(source))) forms = true
+          if (settingsColumn.test(node.getText(source))) settings = true
         }
         if (datasetMark(node)) forms = true
         if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
+        // Reading a settings column as a property or a destructured name, as from a row fetched with SELECT *.
+        if (ts.isPropertyAccessExpression(node) && settingsColumn.test(node.name.text) || ts.isBindingElement(node) && settingsColumn.test((node.propertyName ?? node.name).getText(source))) settings = true
+        if (ts.isIdentifier(node) && (node.text === 'storedToolSettings' || node.text === 'withStoredSettings')) stored = true
         if (authorizeRead(node)) limits.add('authorizeOperation')
         if (allowListRead(node)) limits.add('native_settings allow-list')
         ts.forEachChild(node, visit)
@@ -144,6 +167,8 @@ export function accessPolicyFailures(root: string): string[] {
       if (reads.size && !accessReaders[name] && !accessWriters[name]) failures.push(`${name}: queries ${[...reads].sort().join(', ')} outside the access owners`)
       if (written.size && !accessWriters[name]) failures.push(`${name}: writes ${[...written].sort().join(', ')} outside the access mutation contract`)
       if (forms && !formBuilders[name]) failures.push(`${name}: builds a data-api form outside actionForm, so an access change it posts could skip its preview`)
+      if (settings && !settingsOwners[name]) failures.push(`${name}: queries a tool's stored settings outside toolSettings, so "Restrict commands" and the protected commands could be skipped`)
+      if (stored && !storedSettingsReaders[name]) failures.push(`${name}: reads storedToolSettings or withStoredSettings, which skip "Restrict commands", outside the screens, migrations and Artium's own checks that use the stored settings`)
       if (limits.size && !toolLimitReaders[name] && !isAdapter(name)) failures.push(`${name}: reads ${[...limits].sort().join(', ')} outside the tool-limit wrapper, policy.ts and the adapters`)
     }
   }
@@ -155,5 +180,5 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)))
   const failures = accessPolicyFailures(root)
   if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
-  console.log('Access policy: only the listed owners query or write access and read tool limits, and only actionForm builds submitted forms')
+  console.log('Access policy: only the listed owners query or write access, read tool limits or stored tool settings, and only actionForm builds submitted forms')
 }

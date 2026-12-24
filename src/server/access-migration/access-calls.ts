@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import { nativeSettingsSchemas, toolSchema, toolWriteAllowList } from '../../shared/api.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
 import { effectiveAccess, hasTool, namedWriteAllowed, openWriteCommands, parseRawApiRoutes, rawApiCapabilities, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import { toolSettings } from '../policy/tool-settings.js'
 import { stmt, type ToolName } from '../store/db.js'
 import type { InstanceTool } from '../store/role-access.js'
 
@@ -13,17 +14,16 @@ export type AccessCall = typeof accessCalls[number]
 interface Answer { call: AccessCall; detail: string; allowed: boolean }
 
 const collectionStream = 'OP-046'
-const settingsOf = (db: Database.Database, tool: ToolName) => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, unknown>
 
 function instanceAnswers(db: Database.Database, tool: InstanceTool, a: InstanceAccess): Answer[] {
-  const settings = settingsOf(db, tool), out: Answer[] = [{ call: 'see', detail: '', allowed: a.roleLevel !== 'none' }, { call: 'read', detail: '', allowed: a.level !== 'none' }]
+  const applied = toolSettings(db, tool), settings = applied.native, out: Answer[] = [{ call: 'see', detail: '', allowed: a.roleLevel !== 'none' }, { call: 'read', detail: '', allowed: a.level !== 'none' }]
   if (tool !== 'shodan-axi') {
     for (const action of (toolWriteAllowList(tool, settings) ?? ['*']).filter(op => namedWriteAllowed(tool, op, settings))) out.push({ call: 'change', detail: action, allowed: a.level === 'write' })
     for (const command of openWriteCommands[tool] ?? []) out.push({ call: 'change', detail: command, allowed: a.level === 'write' })
   }
   const raw = rawApiCapabilities[tool]
   if (raw) {
-    const routes = parseRawApiRoutes((stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes)
+    const routes = parseRawApiRoutes(applied.rawApiRoutes)
     for (const route of routes.get.length ? routes.get : ['*']) out.push({ call: 'raw-read', detail: route, allowed: a.rawApi.level !== 'none' })
     if (raw.writes) for (const route of routes.write.length ? routes.write : raw.openWrites ? ['*'] : []) out.push({ call: 'raw-change', detail: route, allowed: a.rawApi.level === 'write' })
   }

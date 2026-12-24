@@ -33,7 +33,7 @@ const { decode } = await import(createRequire(realpathSync(binary)).resolve('@to
 const evidence = async () => (await fetch('https://management.azure.com/__evidence')).json()
 const run = async (args, input = {}, selected = adapter) => {
   const call = await selected.prepare(args, reference, input)
-  return runner.run('synthetic-user', process.execPath, [binary, ...call.args],
+  return runner.run('az-axi', 'synthetic-user', process.execPath, [binary, ...call.args],
     call.environment, call.secrets, call.limits,
     { ...input, fileArguments: call.fileArguments?.map(index => index + 1) }, call.files)
 }

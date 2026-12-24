@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.0.72](https://github.com/knowttl/artium-axi/compare/v0.0.71...v0.0.72) (2026-12-24)
+
+
+### Features
+
+* **beyondtrust:** pin @knowttl/beyondtrust-axi 0.2.1 with today's access ([#763](https://github.com/knowttl/artium-axi/issues/763)) ([c2232a6](https://github.com/knowttl/artium-axi/commit/c2232a61e3137c281f791c965140a1525adfe853))
+* **policy:** read every tool setting through one effective settings function ([#753](https://github.com/knowttl/artium-axi/issues/753)) ([9a869c1](https://github.com/knowttl/artium-axi/commit/9a869c1945ec9bc60df65e78d20fb831130b7d85))
+
+## [0.0.71](https://github.com/knowttl/artium-axi/compare/v0.0.70...v0.0.71) (2026-12-24)
+
+
+### Features
+
+* **runner:** start every tool process with its hosted marker ([#759](https://github.com/knowttl/artium-axi/issues/759)) ([903def2](https://github.com/knowttl/artium-axi/commit/903def2ee6a02c33281ee22c7ef84b7f610285eb))
+
+
+### Bug Fixes
+
+* **kubernetes:** treat preview of a saved request as a read ([#755](https://github.com/knowttl/artium-axi/issues/755)) ([b788112](https://github.com/knowttl/artium-axi/commit/b788112ecef874c306f57928352f7be8db32b035))
+
 ## [0.0.70](https://github.com/knowttl/artium-axi/compare/v0.0.69...v0.0.70) (2026-12-23)
 
 

@@ -23,6 +23,7 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { transferTargetDigest } from '../../src/server/transfer.js'
 import { transferLimits, transferRoutesFor } from '../../src/shared/api.js'
 import { seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 vi.mock('node:child_process', async importOriginal => {
   const original = await importOriginal<typeof import('node:child_process')>()
@@ -63,7 +64,7 @@ let directory: string, db: Database.Database, app: ReturnType<typeof createApp>,
 const instanceIds = {} as Record<Layer, Record<'lab' | 'production', string>>
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-denied-layers-'))
-  db = openStore(join(directory, 'artium.db'), provider)
+  db = openStore(join(directory, 'artium.db'), provider); restrictEveryTool(db)
   await seedToolUser(db, { withRole: false })
   db.exec('UPDATE users SET administrator = 1')
   const store = createCredentialStore(db, provider), source = new EmbeddedSecretSource(store)
@@ -97,7 +98,7 @@ afterAll(async () => { vi.restoreAllMocks(); await app.close(); db.close(); Obje
 function syntheticTools() {
   vi.restoreAllMocks()
   const commands: string[] = []
-  vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, executable, args, , , limits, , , beforeSpawn]) => {
+  vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, , executable, args, , , limits, , , beforeSpawn]) => {
     beforeSpawn?.()
     let result: Record<string, unknown> = { synthetic: true }
     // Only a download names an output file. Other Check Point commands, such as the connection check's doctor, write nothing.

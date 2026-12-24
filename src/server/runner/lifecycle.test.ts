@@ -35,7 +35,7 @@ function start(mode: string, options = {}, args: string[] = []) {
       try { resolve(JSON.parse(await readFile(path, 'utf8'))) } catch (e) { reject(e) }
     })
   })
-  const settled = runner.run('synthetic-user', fakeTool.executable, [...fakeTool.args, mode, ...args], {
+  const settled = runner.run('hybrid-axi', 'synthetic-user', fakeTool.executable, [...fakeTool.args, mode, ...args], {
     ARTIUM_TEST_READY_FILE: path, ARTIUM_TEST_CLEANUP_FILE: join(fixture, 'cleanup'), ARTIUM_TEST_WORKER_MARKER: marker,
   }, [], options).catch(e => { watcher.close(); rejectReady(e); return e })
   return { ready, result: settled }
@@ -87,7 +87,7 @@ test('startup purges abandoned dirs/symlinks without following and shutdown canc
   await runner.shutdown()
   expect((await active.result).code).toBe('CANCELLED')
   expect(await state(pids.parent)).toBeUndefined()
-  await expect(runner.run('synthetic-user', fakeTool.executable, fakeTool.args, {}, [])).rejects.toMatchObject({ code: 'RUNNER_CLOSED' })
+  await expect(runner.run('hybrid-axi', 'synthetic-user', fakeTool.executable, fakeTool.args, {}, [])).rejects.toMatchObject({ code: 'RUNNER_CLOSED' })
 })
 
 test('admission limits per-user/global slots, delegates without starving creator, and handles queue wait/cancellation', async () => {
@@ -104,10 +104,10 @@ test('admission limits per-user/global slots, delegates without starving creator
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const occupy = (users: string[]) => users.map(u => {
     const controller = new AbortController()
-    const result = runner.run(u, fakeTool.executable, [...fakeTool.args, 'sleep', '60000'], {}, [], { signal: controller.signal }).catch(e => e)
+    const result = runner.run('hybrid-axi', u, fakeTool.executable, [...fakeTool.args, 'sleep', '60000'], {}, [], { signal: controller.signal }).catch(e => e)
     return { controller, result }
   })
-  const print = (u = 'a', signal?: AbortSignal) => runner.run(u, fakeTool.executable, [...fakeTool.args, 'print', 'ok'], {}, [], { signal })
+  const print = (u = 'a', signal?: AbortSignal) => runner.run('hybrid-axi', u, fakeTool.executable, [...fakeTool.args, 'print', 'ok'], {}, [], { signal })
   const calls = occupy(['a', 'a', 'a', 'a'])
   const otherUser = print('c')
   await expect(otherUser).resolves.toMatchObject({ stdout: 'ok' })

@@ -37,7 +37,7 @@ const resultBinding = (p: PreparedCall, operation: string): ProxmoxResultBinding
 
 export async function acquireProxmox(runner: Runner, user: string, prepared: PreparedCall, trust: readonly CredentialTrust[], signal: AbortSignal | undefined, beforeSpawn: () => void, delegated = false): Promise<Session> {
   let payload: unknown; const binding = resultBinding(prepared, 'auth acquire')
-  const result = await runner.run(user, prepared.executable, [prepared.args[0], 'auth', 'acquire', '--format', 'json'], prepared.environment, prepared.secrets,
+  const result = await runner.run('proxmox-axi', user, prepared.executable, [prepared.args[0], 'auth', 'acquire', '--format', 'json'], prepared.environment, prepared.secrets,
     { ...prepared.limits, delegated, publicContent: prepared.publicContent, signal, credentialTrust: trust,
       protectedPipe: { environment: 'PROXMOX_AXI_RESULT_FD', receive(bytes) { const r = proxmoxResult(bytes, binding); payload = r.payload; prepared.secrets.push(...r.secrets); return r.secrets } } },
     {}, prepared.files, beforeSpawn).catch(e => { if (e instanceof RunnerError) e.processStarted = false; throw e })

@@ -48,6 +48,7 @@ import type { ProviderCredentials } from './store/provider-credentials.js'
 import { hasSshConfiguration, type SshHosts } from './store/ssh-hosts.js'
 import { loadToolSkill, withInstanceGuidance } from './tool-skills.js'
 import { registerTransfers } from './transfer-routes.js'
+import { toolSettings } from './policy/tool-settings.js'
 
 const tokenSettingsPatchSchema = z.strictObject({ mintingEnabled: z.boolean(), maxLifetimeMs: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), ssoWindowMs: z.number().int().min(86400000).max(2592000000).optional() })
 
@@ -125,7 +126,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
 
   app.get('/v1/tools', async request => {
     const { userId, delegation } = verifiedPrincipal(db, request)
-    const toolRows = new Map((stmt(db, 'SELECT name, enabled, native_settings AS nativeSettings, raw_api_mode AS rawApiMode FROM tools').all() as { name: string, enabled: number, nativeSettings: string, rawApiMode: string }[]).map(r => [r.name, r]))
+    const toolRows = new Map((stmt(db, 'SELECT name, enabled FROM tools').all() as { name: ToolName, enabled: number }[]).map(r => [r.name, r]))
     const configuredTools = new Set((stmt(db, 'SELECT DISTINCT tool FROM credentials').all() as { tool: string }[]).map(r => r.tool))
     const healthByCredential = new Map((stmt(db, 'SELECT credential_id AS credentialId, status, checked_at AS checkedAt, credential_revision AS credentialRevision, error_code AS errorCode FROM tool_health').all() as { credentialId: string, status: string, checkedAt: number, credentialRevision: number, errorCode: string | null }[]).map(r => [r.credentialId, r]))
     let discovery: { adapter: Adapter<unknown>, commands?: string[], readOnly?: boolean, instanceReadOnly?: (id: string) => boolean, visibleInstances?: ReadonlySet<string | undefined> }[]
@@ -139,7 +140,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly, visibleInstances }) => {
       const row = toolRows.get(adapter.name)!, configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
         : adapter.name === 'awx-axi' && options.credentialStore ? options.credentialStore.listInstances(adapter.name).some(i => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(i))) : configuredTools.has(adapter.name)
-      const dedicatedWrites = toolAllowsWrites(adapter.name, JSON.parse(row.nativeSettings))
+      const dedicatedWrites = toolAllowsWrites(adapter.name, toolSettings(db, adapter.name).native)
       const usable = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation).filter(i => !visibleInstances || visibleInstances.has(i.id))
       const roPolicy = readOnly ?? (!delegation && usable.length ? usable.every(i => i.readOnly || instanceReadOnly!(i.id)) : toolReadOnly(adapter, dedicatedWrites))
       const instances = usable.map(i => {

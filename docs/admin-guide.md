@@ -715,6 +715,12 @@ Browser mutations require same-origin requests and CSRF tokens.
 
 The [access policy check](../scripts/access-policy.ts) runs in `pnpm test:gate` and `pnpm lint`.
 It fails when code outside a listed owner queries the access tables or the `read_only` columns, writes to them or to `users.role_id` and `role_rule_id`, or reads the tool write allow-list outside the Safety limits wrapper, the policy module and the adapters.
+It also fails when code outside a listed owner queries the stored settings columns `native_settings`, `raw_api_mode`, `raw_api_routes` and `restrict_commands`, by name in a query or as a property or destructured name of a fetched row.
+Every other reader takes the settings that apply from `toolSettings`, which honours "Restrict commands" and keeps protected commands on the stored settings.
+It fails when code outside a listed reader calls `storedToolSettings` or `withStoredSettings`, which skip "Restrict commands".
+The listed readers are the screens and migrations that describe the stored settings and the health checks and connection tests that Artium starts itself.
+The check does not see a column name built from parts, a name read through a computed key, or code that reaches the settings without naming them.
+At run time, adapter code that reads the settings of a tool with "Restrict commands" off outside a call fails with `INTERNAL_ERROR` instead of using the stored settings.
 Each owner is listed with a reason, and the retired access tables have no owner, so any code that names one fails the check.
 The check also refuses shared-submission form builders outside `actionForm`, which derives preview URLs from the [access change routes](../src/shared/access-change-routes.ts).
 

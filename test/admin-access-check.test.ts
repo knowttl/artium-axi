@@ -16,6 +16,7 @@ import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 // Expected answers come from the proposal: section 2.2 (the four answers and the denied messages) and 7.3 (who answers in each state).
 
@@ -26,7 +27,7 @@ let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentia
 let ids: { lab: string; scanner: string; repo: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-check-api-'))
-  db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key)
+  db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1; INSERT INTO roles (id, name) VALUES ('checked-role', 'Checked role')`)
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, 'Checked person', 'CANARY-hash', 0)").run(person, person)

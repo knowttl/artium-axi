@@ -18,13 +18,14 @@ import { protectedResultLimits } from './config.js'
 import { toolFailureCode } from './health/diagnostic.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
 import { checkInstanceChange, checkToolPolicy } from './policy/policy.js'
-import { checkOperationLimit, checkToolWriteSwitch } from './policy/tool-limits.js'
+import { checkOperationLimit, checkToolWriteSwitch, requestToolSettings } from './policy/tool-limits.js'
 import type { ProtectedResults, ResultScope } from './protected-results.js'
 import { ProxmoxAccess, proxmoxTrust } from './runner/proxmox.js'
 import { RunnerError, type Runner } from './runner/runner.js'
 import { SessionLeaseManager, registerDenialHook, registerUpgradeRoute, singleEnabledCandidate } from './session-leases.js'
 import { initScratchDir, parseInput, stmt, verifiedPrincipal, type PluginApp, type RequestPrincipal } from './shell.js'
 import { readCredentialTrust } from './store/trusted-certificates.js'
+import { withCallSettings } from './policy/tool-settings.js'
 
 type Input = z.infer<typeof proxmoxStreamStart>
 interface Lease {
@@ -54,7 +55,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
     if (l.controller.signal.aborted || l.expiresAt <= Date.now() || !access.valid(l.owner)) throw new ArtiumError('TOKEN_INVALID')
     if (l.selection.write && !l.selection.preview) {
       checkInstanceChange(db, l.owner.userId, 'proxmox-axi', l.owner.credential.id, () => true)
-      const settings = JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name = 'proxmox-axi'").get() as { native_settings: string }).native_settings)
+      const settings = requestToolSettings(db, adapter, l.input.args, { stdin: l.input.stdin }).native
       checkToolWriteSwitch(db, 'proxmox-axi', settings)
       checkOperationLimit(db, adapter, classifyDelegatedCommand(adapter, l.input.args, { stdin: l.input.stdin }).command, settings)
     }
@@ -77,7 +78,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
     if (owner.delegation) authorizeDelegatedOperation(db, owner.userId, owner.delegation, adapter, op, cred.id)
     const instance = (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(cred.id) as { name: string } | undefined)?.name
     admitted.set(req, { credentialId: cred.id, instance })
-    const selection = adapter.inspectStream(input.args, cred, { stdin: input.stdin })
+    const selection = withCallSettings('proxmox-axi', requestToolSettings(db, adapter, input.args, { stdin: input.stdin }), () => adapter.inspectStream(input.args, cred, { stdin: input.stdin }))
     checkInstanceChange(db, owner.userId, 'proxmox-axi', cred.id, () => selection.write && !selection.preview)
     if (selection.upload !== !!input.source || (input.source && input.source.bytes > limits.uploadBytes)) throw new ArtiumError('INVALID_INPUT')
     await initialized
@@ -111,7 +112,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
           const recCred = (outcome: 'attempt' | 'preview' | 'success') => audit.record({ event: 'credential-issue', ...ident, userId: l.owner.userId, delegationId: l.owner.delegation?.id, tool: 'proxmox-axi', requestId: l.id, clientAddress: req.socket.remoteAddress ?? null, targetId: command, outcome })
           try {
             authorize(l); if (credIssue) recCred(l.selection.preview ? 'preview' : 'attempt')
-            const prepared = await adapter.prepareStream(l.input.args, l.owner.credential, { stdin: l.input.stdin }); authorize(l)
+            const prepared = await withCallSettings('proxmox-axi', requestToolSettings(db, adapter, l.input.args, { stdin: l.input.stdin }), () => adapter.prepareStream(l.input.args, l.owner.credential, { stdin: l.input.stdin })); authorize(l)
             if (l.input.source) prepared.args.push('--input-file', join(l.directory, 'source.bin'))
             const lifetime = l.expiresAt - Date.now(), nativeMs = Math.min(streamMs, (l.selection.duplex || l.selection.spice) ? protectedResultLimits.lifetimeMs : streamMs)
             Object.assign(prepared.environment, { PROXMOX_AXI_TRANSFER_BYTES: String(limits.bytes), PROXMOX_AXI_TRANSFER_MS: String(nativeMs), PROXMOX_AXI_DUPLEX_BYTES: String(limits.duplexBytes), PROXMOX_AXI_DUPLEX_MS: String(nativeMs), PROXMOX_AXI_DUPLEX_IDLE_MS: String(limits.idleMs) })
@@ -119,7 +120,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
             audit.record({ event: 'run-start', userId: l.owner.userId, delegationId: l.owner.delegation?.id, tool: 'proxmox-axi', requestId: l.id, ...ident, clientAddress: req.socket.remoteAddress ?? null, outcome: 'started', args: l.input.args.slice(0, 3), sensitive: { positions: [], flags: [] } })
             let downloaded = 0; const dlHash = createHash('sha256')
             let result = await access.execute({ userId: l.owner.userId, familyId: l.owner.familyId, credential: l.owner.credential, requestId: l.id, signal: l.controller.signal, delegated: !!l.owner.delegation }, prepared,
-              overrides => runner.run(l.owner.userId, prepared.executable, prepared.args, prepared.environment, prepared.secrets, { ...prepared.limits, delegated: !!l.owner.delegation, publicContent: prepared.publicContent, outputBytesPerStream: 32768, credentialTrust: readCredentialTrust(db, l.owner.credential), timeoutMs: lifetime,
+              overrides => runner.run('proxmox-axi', l.owner.userId, prepared.executable, prepared.args, prepared.environment, prepared.secrets, { ...prepared.limits, delegated: !!l.owner.delegation, publicContent: prepared.publicContent, outputBytesPerStream: 32768, credentialTrust: readCredentialTrust(db, l.owner.credential), timeoutMs: lifetime,
                 bytePipe: { environment: 'PROXMOX_AXI_STREAM_FD', async connect(native, sig) {
                   l.native = native; const cancel = () => { native.destroy(); socket.destroy() }; sig.addEventListener('abort', cancel, { once: true }); const parts: Buffer[] = []; let count = 0
                   try {

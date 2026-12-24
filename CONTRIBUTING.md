@@ -220,6 +220,8 @@ A stable pin is behind when the `latest` tag is a newer version.
 A prerelease pin is behind when any tag, such as `next`, is a newer version, so a prerelease ahead of an older `latest` is current.
 It never changes a pin.
 Review the newer release, re-pin `tools/package.json`, `tools/pnpm-lock.yaml` and `tools/integrity.json` together, then regenerate the inventories.
+Artium starts every tool process with `<TOOL>_AXI_HOSTED=1`, such as `UNIFI_AXI_HOSTED=1`, from [tool-process.ts](src/server/tool-process.ts), and `pnpm lint` refuses any other way to start one.
+Newer tool versions allow writes when no setting is given unless they run hosted, so the marker keeps today's limits after a re-pin until Artium passes the read/write choice explicitly.
 For Home Assistant, pin the scoped `@knowttl/ha-axi` package.
 `pnpm lint` checks the tools manifest and lockfile for pins to the unrelated unscoped `ha-axi` package, including npm aliases.
 

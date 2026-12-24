@@ -17,6 +17,7 @@ import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 // The person page and the Account page, rendered by the server as a browser gets them before scripts load.
 // Expected words come from the proposal: section 2.2 (the person page, Check a call, the Account page), and 6.2 (SSH is never "Read only").
@@ -30,7 +31,7 @@ let ids: Record<'lab' | 'production' | 'restricted', string>
 
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-person-access-page-'))
-  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db)
+  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db); restrictEveryTool(db)
   store = createCredentialStore(db, key)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'ssh-axi');
     INSERT INTO roles (id, name, description) VALUES ('analyst', 'Analyst', 'Investigates detections.'), ('responder', 'Responder', 'Contains incidents.');

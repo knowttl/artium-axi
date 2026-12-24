@@ -8,13 +8,14 @@ import type { Adapter } from '../adapters/types.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
 import { accessRefusal, changesAllowed, effectiveAccess, checkInstanceChange, checkRawApiCall, checkToolPolicy, decideSshCommand, instanceLockedError, namedWritesAllowed, openWriteCommands, rawApiCapabilities, rawApiRouteList, roleWriteGranted, toolLimitError, type AccessDecider } from '../policy/policy.js'
 import { rawApiTargetCall } from '../policy/raw-api.js'
-import { prepareLimitRefusal, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
+import { prepareLimitRefusal, requestToolSettings, toolLimitRefusal, toolLimits, toolLimitsDecidedLive } from '../policy/tool-limits.js'
 import { authorizeRun, requestsWrite, roleWriteRefusal, runAuthorization } from '../runner/run.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
 import type { SshHosts } from '../store/ssh-hosts.js'
 import { parseBody, stmt } from './forms.js'
+import { toolSettings } from '../policy/tool-settings.js'
 
 // "Check a call" (proposal sections 2.2 and 6.3). It runs the side-effect-free steps a real call takes and nothing else: no tool, no process, no audit record.
 
@@ -41,7 +42,6 @@ function denied(error: unknown): Answer {
 }
 const depends = (dependsOn: string): Answer => ({ answer: 'depends-on-the-request', title: 'Depends on the request', dependsOn })
 const allowed = (fields: { command?: string; effect?: 'read' | 'write'; route?: string | null; note?: string } = {}): Answer => ({ answer: 'allowed', title: 'Allowed', decidedBy: 'role', ...fields })
-const toolSettings = (db: Database.Database, tool: ToolName): Record<string, unknown> => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings)
 const rawEffect = (kind: string): 'read' | 'write' => kind === 'raw-change' ? 'write' : 'read'
 
 // The exact command with its input: the runner's own authorization steps, then the steps it reaches only while preparing are reported as what the answer depends on.
@@ -51,13 +51,13 @@ async function commandAnswer({ db, resolver }: AccessCheckContext, adapter: Adap
   const { run } = step
   if (run.resolutionFailure) throw run.resolutionFailure.error
   if (isRestAdapter(adapter) || adapter.prepareForCaller) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The call is prepared for the person when it runs.')
-  const prepared = prepareLimitRefusal(adapter, run.args, run.input, toolSettings(db, adapter.name)); if (prepared !== undefined) throw toolLimitRefusal(prepared)
+  const settings = requestToolSettings(db, adapter, run.args, run.input).native, prepared = prepareLimitRefusal(adapter, run.args, run.input, settings); if (prepared !== undefined) throw toolLimitRefusal(prepared)
   if (run.continuation && !run.continuation.help) return depends(toolLimitsDecidedLive[adapter.name] ?? 'The request recorded when it was prepared.')
   const change = requestsWrite(adapter, run.args, run.input), command = adapter.classify(run.args, run.input).command
   // The runner gates a change only when the request executes it. Without its confirmation the request previews the change and makes none.
   if (change && !run.executing && !run.apiCall) { const live = toolLimitsDecidedLive[adapter.name]; return live ? depends(live) : allowed({ command, effect: 'read', route: run.apiRoute, note: previewNote }) }
   if (change) {
-    const limits = toolLimits(adapter, run.args, run.input, toolSettings(db, adapter.name))
+    const limits = toolLimits(adapter, run.args, run.input, settings)
     // The runner leaves the write switch of an adapter with no authorize step to the adapter's prepare step, which the wrapper answers.
     if (!adapter.authorizeOperation && limits.refusal !== undefined) throw toolLimitRefusal(limits.refusal)
     const live = limits.dependsOn ?? decidedWhenPrepared[adapter.name]; if (live) return depends(live)
@@ -87,12 +87,12 @@ async function kindAnswer({ db, resolver }: AccessCheckContext, adapter: Adapter
   if (raw) {
     checkRawApiCall(db, userId, adapter, effect, open, reference.id, 'defer-route')
     if (effect === 'write') checkInstanceChange(db, userId, tool, reference.id, () => true)
-    const routes = rawApiRouteList((stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes, effect)
+    const routes = rawApiRouteList(toolSettings(db, tool).rawApiRoutes, effect)
     return routes.length ? { answer: 'allowed-for-listed-routes', title: 'Allowed for listed routes', decidedBy: 'tool-limit', safetyLimits: `/admin/tools/${tool}?tab=limits`, routes: [...routes] } : depends(routesDepend)
   }
   checkInstanceChange(db, userId, tool, reference.id, () => true)
   if (adapter.requiresRoleWriteGrant && !roleWriteGranted(db, userId, tool, reference.id)) throw roleWriteRefusal()
-  const settings = toolSettings(db, tool), openWrites = openWriteCommands[tool as InstanceTool]
+  const settings = toolSettings(db, tool).native, openWrites = openWriteCommands[tool as InstanceTool]
   if (!changesAllowed(tool as InstanceTool, settings)) throw toolLimitRefusal(new ArtiumError('FLAG_BLOCKED'))
   const live = toolLimitsDecidedLive[tool]; if (live) return depends(live)
   if (openWrites && !namedWritesAllowed(tool as InstanceTool, settings)) return depends(`Only ${openWrites.join(' and ')} runs, because the tool's other changes are off in its Safety limits.`)

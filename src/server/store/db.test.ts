@@ -14,6 +14,7 @@ import { backupStore, restoreStore } from './backup.js'
 import { rotateKey } from './rotate-key.js'
 import { errorDiagnostic } from '../error-diagnostic.js'
 import { toolSchema } from '../../shared/api.js'
+import { restrictEveryTool } from '../../../test/fixtures/tool-settings.js'
 
 let directory: string
 let file: string
@@ -77,7 +78,7 @@ it('reopens a real database with WAL, FK, strict file modes, revision binding, a
 })
 
 it('migrates legacy native settings written via replaceCredential when createCredentialStore runs again on the same db (#716 regression)', () => {
-  const db = openStore(file, provider)
+  const db = openStore(file, provider); restrictEveryTool(db)
   try {
     db.exec("INSERT INTO users (id, username, display_name, password_hash) VALUES ('actor', 'actor', 'Actor', 'h')")
     createCredentialStore(db, provider).replaceCredential('falcon-axi', {

@@ -44,6 +44,13 @@ test.each([
   ['an allow-list destructured from the writes object', 'server/planted.ts', 'const { operations } = settings.writes\nexport const listed = operations', 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
   ['an allow-list read by string keys through parentheses', 'server/planted.ts', "export const listed = (settings['writes'])['operations']", 'server/planted.ts: reads native_settings allow-list outside the tool-limit wrapper'],
   ['a person role write with a schema prefix', 'server/planted.ts', "stmt(db, 'UPDATE main.users SET role_id = ?')", 'server/planted.ts: writes users.role_id outside the access mutation contract'],
+  ['a stored settings read', 'server/planted.ts', "stmt(db, 'SELECT native_settings FROM tools WHERE name = ?')", 'server/planted.ts: queries a tool\'s stored settings outside toolSettings'],
+  ['a Raw API mode read in a template', 'server/planted.ts', 'stmt(db, `SELECT raw_api_mode FROM tools WHERE name = ${tool}`)', 'server/planted.ts: queries a tool\'s stored settings outside toolSettings'],
+  ['a Restrict commands read', 'server/planted.ts', "stmt(db, 'SELECT restrict_commands FROM tools')", 'server/planted.ts: queries a tool\'s stored settings outside toolSettings'],
+  ['a stored settings call outside the migration', 'server/planted.ts', "import { storedToolSettings } from './policy/tool-settings.js'\nexport const s = storedToolSettings(db, 'gh-axi')", 'server/planted.ts: reads storedToolSettings or withStoredSettings, which skip "Restrict commands"'],
+  ['a call run on the stored settings outside the listed checks', 'server/planted.ts', "import { withStoredSettings } from './policy/tool-settings.js'\nexport const s = withStoredSettings(db, 'gh-axi', () => adapter.prepare(call))", 'server/planted.ts: reads storedToolSettings or withStoredSettings, which skip "Restrict commands"'],
+  ['a stored settings column read from a row fetched with SELECT *', 'server/planted.ts', "const row = stmt(db, 'SELECT * FROM tools WHERE name = ?').get(tool) as Row\nexport const s = JSON.parse(row.native_settings)", 'server/planted.ts: queries a tool\'s stored settings outside toolSettings'],
+  ['a Restrict commands column destructured from a row', 'server/planted.ts', "const { restrict_commands: on } = stmt(db, 'SELECT * FROM tools').get() as Row\nexport const restricted = on", 'server/planted.ts: queries a tool\'s stored settings outside toolSettings'],
   ['a role table write with a quoted schema and a comment', 'server/planted.ts', 'stmt(db, \'DELETE FROM /* tidy */ "main"."role_instance_levels" WHERE role_id = ?\')', 'server/planted.ts: writes role_instance_levels outside the access mutation contract'],
   ['an authorize step called by its string key', 'server/planted.ts', "adapter['authorizeOperation'](command, settings)", 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
   ['an authorize step called through a non-null assertion', 'server/planted.ts', 'adapter.authorizeOperation!(command, settings)', 'server/planted.ts: reads authorizeOperation outside the tool-limit wrapper'],
@@ -85,6 +92,7 @@ test.each([
   ['actionForm marking its form', 'views/ui.ts', 'export const form = html`<form data-api="" action="/v1/admin/users">`'],
   ['an unrelated data attribute', 'views/planted.ts', 'export const form = html`<div data-api-version="1">`'],
   ['an unrelated dataset key', 'client/planted.ts', "form.dataset.apiVersion = '1'\nexport const api = settings.api"],
+  ['a settings column named as a key of a value being built', 'server/planted.ts', "export const hashed = JSON.stringify({ revision: 1, native_settings: applied.nativeText })"],
   ['a test file', 'server/planted.test.ts', "stmt(db, 'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')"],
 ])('it passes on %s', (_label, file, source) => {
   expect(tree({ [file]: source })).toMatchObject({ status: 0 })
