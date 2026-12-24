@@ -45,12 +45,13 @@ beforeEach(() => { resetStore() })
 afterEach(() => { vi.restoreAllMocks() })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-/** An admin SSH change through its preview, saved with the preview's fingerprint as the admin screens do. A refused preview is the answer. */
+/** An admin SSH change through its preview, saved with the preview's fingerprint as the admin screens do. After a refused preview the save is sent too, must refuse for the same reason and is the answer. */
 async function adminSave(route: string, payload: Record<string, unknown>, extra: Record<string, string> = {}) {
   const url = `/v1/admin/ssh/${route}`
   const preview = await app.inject({ method: 'POST', url: `${url}/preview/post`, headers: { ...headers, ...extra }, payload })
-  if (preview.statusCode !== 200) return preview
-  return app.inject({ method: 'POST', url, headers: { ...headers, ...extra }, payload: { ...payload, accessFingerprint: preview.json().fingerprint } })
+  const refused = preview.statusCode !== 200, saved = await app.inject({ method: 'POST', url, headers: { ...headers, ...extra }, payload: { ...payload, accessFingerprint: refused ? 'A'.repeat(43) : preview.json().fingerprint } })
+  if (refused) expect(saved.json()).toMatchObject({ error: { code: preview.json().error.code } })
+  return saved
 }
 const post = (route: string, payload: Record<string, unknown>, id = headers) => app.inject({ method: 'POST', url: `/v1/ssh/${route}`, headers: id, payload })
 

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { AccessEffect, TargetAnswer } from '../src/server/admin/access-changes.js'
+import { createAzAdapter } from '../src/server/adapters/az.js'
+import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { credentialFetch } from '../src/server/credential-tls.js'
@@ -13,6 +15,7 @@ import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { readPersonRole, readRoleAccess, replaceRoleAccess, type RoleAccess } from '../src/server/store/role-access.js'
+import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { accessChangeRoutes } from '../src/shared/access-change-routes.js'
 import { falconOpenOperations, falconWriteOperations } from '../src/shared/api.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
@@ -26,7 +29,7 @@ const admin = 'synthetic-development-user', password = 'CANARY-local-password'
 const falconValue = { clientId: 'synthetic-client', clientSecret: 'CANARY-secret', region: 'us-2' }
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 let directory: string, db: Database.Database, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], reset: () => void
-let headers: Record<string, string>
+let headers: Record<string, string>, ordinaryHeaders: Record<string, string>
 const routes: string[] = []
 
 beforeAll(async () => {
@@ -35,13 +38,17 @@ beforeAll(async () => {
   await seedToolUser(db, { withRole: false })
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('falcon-axi', 'awx-axi', 'gh-axi')`)
   store = createCredentialStore(db, key)
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [], credentialStore: store,
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createAzAdapter(new EmbeddedSecretSource(store), join(directory, 'az-writes.log'))] as unknown as Adapter<unknown>[], credentialStore: store,
     resolver: new SharedIdentityResolver(store, db), environment: {}, onRoute: (method, url) => { for (const m of [method].flat()) routes.push(`${m} ${url}`) } }).app
   await app.ready()
-  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
-  const authorization = `Bearer ${login.json().accessToken as string}`
-  const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: { authorization }, payload: { password } })
-  headers = { authorization, 'x-artium-reauth-ticket': reauth.json().ticket as string }
+  db.exec("INSERT INTO users (id, username, display_name, password_hash, must_change) SELECT 'synthetic-ordinary', 'synthetic-ordinary', 'Ordinary', password_hash, 0 FROM users LIMIT 1")
+  const confirmed = async (username: string) => {
+    const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username, password } })
+    const authorization = `Bearer ${login.json().accessToken as string}`
+    const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: { authorization }, payload: { password } })
+    return { authorization, 'x-artium-reauth-ticket': reauth.json().ticket as string }
+  }
+  headers = await confirmed('synthetic-user'); ordinaryHeaders = await confirmed('synthetic-ordinary')
   reset = createStoreSnapshot(db)
 })
 beforeEach(() => { reset() })
@@ -55,6 +62,11 @@ async function preview(method: Method, url: string, payload: unknown): Promise<A
 async function save(method: Method, url: string, payload: Record<string, unknown>, extra: Record<string, string> = {}) {
   const effect = await preview(method, url, payload), r = await call(method, url, { ...payload, accessFingerprint: effect.fingerprint }, extra)
   expect(r.statusCode, r.body).toBeLessThan(300); return { effect, body: r.json() }
+}
+/** The refusal of a preview and of the save itself, which must be the same. */
+async function refusal(method: Method, url: string, payload: Record<string, unknown>, extra: Record<string, string> = {}) {
+  const [previewed, saved] = [await call('POST', `${url}/preview/${method.toLowerCase()}`, payload, extra), await call(method, url, { ...payload, accessFingerprint: 'A'.repeat(43) }, extra)].map(r => ({ status: r.statusCode, ...r.json().error, requestId: undefined }) as { status: number, code: string, message: string })
+  expect(saved).toEqual(previewed); return saved!
 }
 const failure = (r: { statusCode: number, json: () => { error: { code: string } } }) => [r.statusCode, r.json().error.code]
 const revision = (table: 'users' | 'roles', id: string) => (db.prepare(`SELECT revision FROM ${table} WHERE id = ?`).get(id) as { revision: number }).revision
@@ -154,6 +166,80 @@ test('every route in the contract has a preview twin, and every route but the cr
   expect(db.prepare('SELECT COUNT(*) AS n FROM audit').get()).toEqual(before)
 })
 
+const lab = () => store.findInstance('falcon-axi', 'lab')!
+const labRevisions = () => ({ expectedId: lab().id, expectedRevision: lab().revision })
+const credentialSave = () => ({ value: { ...falconValue, region: 'us-1' }, expectedRevision: lab().revision, expectedToolRevision: toolRevision('falcon-axi') })
+const hostRevision = () => ({ expectedRevision: (db.prepare("SELECT revision FROM ssh_hosts WHERE id = 'host-1'").get() as { revision: number }).revision, confirm: true })
+type ContractRoute = typeof accessChangeRoutes[number]
+/** For each route in the contract, the input of a save that changes something once `seedSaves` has run. A new route without one does not compile. */
+const validSaves: Record<ContractRoute, () => Record<string, unknown>> = {
+  'POST /v1/admin/users': () => createBody('carla', ['ops']),
+  'PATCH /v1/admin/users/:id': () => ({ enabled: false, expectedRevision: revision('users', 'ana') }),
+  'POST /v1/admin/users/:id/archive': () => ({ expectedRevision: revision('users', 'ana') }),
+  'PUT /v1/admin/users/:id/role': () => ({ roleId: 'spare', expectedRevision: revision('users', 'ana') }),
+  'DELETE /v1/admin/roles/:id': () => ({ expectedRevision: revision('roles', 'spare') }),
+  'PUT /v1/admin/roles/:id/access': () => ({ access: falconAccess({ [lab().id]: 'write' }), expectedRevision: revision('roles', 'spare') }),
+  'PUT /v1/admin/roles/:id/members': () => ({ add: ['ana'], remove: [], expectedRevision: revision('roles', 'spare') }),
+  'POST /v1/admin/tools/:tool/instances': () => ({ name: 'second', value: falconValue, expectedToolRevision: toolRevision('falcon-axi') }),
+  'PATCH /v1/admin/tools/:tool/instances/:name': () => ({ readOnly: false, ...labRevisions() }),
+  'DELETE /v1/admin/tools/:tool/instances/:name': labRevisions,
+  'PUT /v1/admin/tools/:tool/credential': credentialSave,
+  'PATCH /v1/admin/tools/:tool/credential': credentialSave,
+  'PUT /v1/admin/tools/:tool/instances/:name/credential': () => ({ ...credentialSave(), expectedId: lab().id }),
+  'PATCH /v1/admin/tools/:tool/instances/:name/credential': () => ({ ...credentialSave(), expectedId: lab().id }),
+  'PUT /v1/admin/tools/awx-axi/origin': () => ({ origin: 'https://controller.example', expectedRevision: 0, expectedToolRevision: toolRevision('awx-axi') }),
+  'POST /v1/admin/tools/gh-axi/device': () => ({ origin: 'https://github.example', expectedRevision: 0, expectedToolRevision: toolRevision('gh-axi') }),
+  'POST /v1/admin/ssh/hosts': () => ({ id: 'host-1', address: '192.0.2.1', port: 22, approvedHostKeys: ['ssh-ed25519 YWJj'], allowedAddresses: ['192.0.2.1'], independentVerification: 'Synthetic check',
+    enabled: false, readOnly: true, commandSeconds: 60, outputBytes: 1024, idleMinutes: 5, ...hostRevision() }),
+  'POST /v1/admin/ssh/host-delete': () => ({ id: 'host-1', ...hostRevision() }),
+  'POST /v1/admin/ssh/binding': () => ({ host: 'host-1', sudo: false, username: 'ops-account', credential: 'cred-1', ...hostRevision() }),
+  'POST /v1/admin/ssh/credential-delete': () => ({ id: 'cred-1', expectedRevision: 1, confirm: true }),
+  'PATCH /v1/admin/tools/:tool': () => ({ enabled: false, expectedRevision: toolRevision('falcon-axi') }),
+  'PATCH /v1/admin/tools/:tool/write-access': () => ({ enabled: true, operations: ['rtr run'], expectedRevision: toolRevision('falcon-axi') }),
+  'PATCH /v1/admin/tools/:tool/raw-api': () => ({ mode: 'read', expectedRevision: toolRevision('az-axi') }),
+  'PUT /v1/admin/tools/:tool/raw-api/routes': () => ({ get: ['subscriptions/**'], write: [], expectedRevision: toolRevision('az-axi') }),
+  'PATCH /v1/admin/tools/:tool/restrict-commands': () => ({ restrict: false, expectedRevision: toolRevision('az-axi') }),
+  'POST /v1/admin/sso/role-rules': () => ({ providerId: 'idp', claim: 'groups', value: 'second-group', roleId: 'ops' }),
+  'PATCH /v1/admin/sso/role-rules/:id': () => ({ ...ruleBody('spare') }),
+  'DELETE /v1/admin/sso/role-rules/:id': () => ({ expectedRevision: 1 }),
+  'POST /v1/admin/sso/invitations': () => ({ providerId: 'idp', expectedUsername: 'invitee', displayName: 'Invitee', roleIds: ['ops'], expiresInDays: 7 }),
+  'POST /v1/admin/sso/invitations/:id/resend': () => ({ expiresInDays: 7, expectedRevision: 1 }),
+}
+function seedSaves() {
+  seedTargets(); role('spare', 'Spare')
+  db.exec(`INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, created_at, created_by, expires_at) VALUES ('inv-1', 'CANARY-hash', 'idp', 'invited', 'Invited', 1, '${admin}', 2);
+    INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('cred-2', 'ssh-axi', 1, 'synthetic', zeroblob(12), zeroblob(1), zeroblob(16), 0)`)
+  vi.mocked(credentialFetch).mockImplementation(async () => new Response(JSON.stringify({ device_code: 'CANARY-device-code', user_code: 'ABCD-EFGH', verification_uri: 'https://github.example/login/device', expires_in: 900, interval: 5 })))
+}
+/** Every row of every table but the audit records of refusals, so a refused save that changed anything at all shows. */
+const contents = () => Object.fromEntries((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[])
+  .map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}"${name === 'audit' ? " WHERE event != 'denial'" : ''}`).all()]))
+const stale = (body: Record<string, unknown>) => Object.keys(body).filter(k => k === 'expectedRevision' || k === 'expectedToolRevision').map(k => ({ ...body, [k]: (body[k] as number) + 1 }))
+
+// The preview runs the same handler, so a test that stops at a refused preview says nothing about the save. These saves carry the fingerprint an administrator was given.
+test.each(accessChangeRoutes)('%s refuses the save itself without an administrator, a recent confirmation, the current revision, valid input or the typed name', async route => {
+  seedSaves()
+  const [method, path] = route.split(' ') as [Method, string], url = concrete(/raw-api|restrict-commands/.test(path) ? path.replace(':tool', 'az-axi') : path.replace('/roles/:id', '/roles/spare')), body = validSaves[route]()
+  const name = method === 'PATCH' ? undefined : path === '/v1/admin/roles/:id' ? 'Spare' : confirmNames[path], confirm: Record<string, string> = name ? { 'x-artium-confirm-name': name } : {}
+  const { fingerprint: accessFingerprint } = await preview(method, url, body), before = contents(), { authorization } = headers
+  const send = (sent: Record<string, unknown>, sender: Record<string, string>) => app.inject({ method, url, headers: sender, payload: { ...sent, accessFingerprint } })
+  const refused = async (sent: Record<string, unknown>, sender: Record<string, string>, expected: [number, string]) => {
+    expect(failure(await send(sent, sender)), JSON.stringify(sent)).toEqual(expected)
+    expect(contents()).toEqual(before)
+  }
+
+  await refused(body, { ...ordinaryHeaders, ...confirm }, [403, 'ADMIN_REQUIRED'])
+  await refused(body, { authorization: authorization!, ...confirm }, [401, 'REAUTH_REQUIRED'])
+  for (const sent of stale(body)) await refused(sent, { ...headers, ...confirm }, [409, 'REVISION_CONFLICT'])
+  await refused({ ...body, unknownField: true }, { ...headers, ...confirm }, [400, 'INVALID_INPUT'])
+  if (name) await refused(body, headers, [428, 'CONFIRMATION_REQUIRED'])
+
+  // The same save from an administrator goes through, so each refusal above came from what was wrong with it.
+  const saved = await send(body, { ...headers, ...confirm })
+  expect(saved.statusCode, saved.body).toBeLessThan(300)
+  if (route !== 'POST /v1/admin/tools/gh-axi/device') expect(contents()).not.toEqual(before)
+})
+
 const removedRoutes: [Method, string][] = [
   ['PUT', '/v1/admin/roles/ops/tools'], ['PUT', '/v1/admin/roles/ops/tools/falcon-axi/instances'], ['PUT', '/v1/admin/roles/ops/tools/falcon-axi/raw-api'], ['PUT', '/v1/admin/roles/ops/tools/falcon-axi/writes'],
   ['PUT', '/v1/admin/users/ana/roles'], ['POST', '/v1/admin/ssh/grant'], ['PUT', '/v1/admin/tools/shodan-axi/user-grants'],
@@ -178,7 +264,8 @@ test('role members are added and removed in one save, and people whose role an S
   expect([body.revision, revision('roles', 'ops')]).toEqual([1, 1])
   db.exec(`INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example');
     INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('rule-1', 'idp', 'groups', 'other-group', 'other'); UPDATE users SET role_id = 'other', role_rule_id = 'rule-1' WHERE id = 'ana'`)
-  expect(failure(await call('POST', '/v1/admin/roles/ops/members/preview/put', { add: ['ana'], remove: [], expectedRevision: revision('roles', 'ops') }))).toEqual([400, 'INVALID_INPUT'])
+  expect(await refusal('PUT', '/v1/admin/roles/ops/members', { add: ['ana'], remove: [], expectedRevision: revision('roles', 'ops') })).toMatchObject({ status: 400, code: 'INVALID_INPUT' })
+  expect(readPersonRole(db, 'ana')).toEqual({ roleId: 'other', ruleId: 'rule-1' })
 })
 
 const creationPaths: [string, () => [Method, string, Record<string, unknown>], string][] = [
@@ -280,7 +367,7 @@ test('the last enabled administrator cannot be demoted, disabled or archived thr
 
 test('a role is deleted once no active person, SSO rule or open invitation uses it, and archived people lose it', async () => {
   seedTargets()
-  const refusedBy = async () => (await call('POST', '/v1/admin/roles/ops/preview/delete', { expectedRevision: revision('roles', 'ops') })).json().error?.message as string | undefined
+  const refusedBy = async () => (await refusal('DELETE', '/v1/admin/roles/ops', { expectedRevision: revision('roles', 'ops') }, { 'x-artium-confirm-name': 'Ops' })).message
   expect(await refusedBy()).toBe('This role still has people.')
   db.exec("UPDATE users SET disabled = 1, archived_at = 1 WHERE id = 'ana'")
   expect(await refusedBy()).toBe('This role is used by an SSO rule.')

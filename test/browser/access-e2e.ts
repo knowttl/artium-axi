@@ -318,6 +318,24 @@ test('the Add user sheet creates a local user, and its confirmation says plainly
     check(!(await page.eval(() => document.body.innerText.includes('(ACCESS_PREVIEW_REQUIRED)'))), 'The sheet saved without a preview and was refused with ACCESS_PREVIEW_REQUIRED');
     await page.open(base + '/admin/users?q=tessa.brandt');
     check(await page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Tessa Brandt')), 'The new local user is not listed');
+    check(await page.eval(() => !document.querySelector('a.row-link').closest('tr').innerText.includes('SOC Analyst')), 'A user added with No role has a role');
+  `)
+  browser(`${helpers}
+    await page.open(base + '/admin/users?sheet=add-user');
+    await page.wait('#sheet-add-user[open] [name=displayName]');
+    const chosen = () => page.eval(() => [...document.querySelectorAll('#sheet-add-user [name=roleIds]:checked')].map(i => i.value));
+    check(JSON.stringify(await chosen()) === '[""]', 'The sheet does not start with No role: ' + JSON.stringify(await chosen()));
+    await page.fill('#sheet-add-user [name=displayName]', 'Nils Berg');
+    await page.fill('#sheet-add-user [name=username]', 'nils.berg');
+    await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
+    await page.click('#sheet-add-user [name=roleIds][value=soc-analyst]');
+    check(JSON.stringify(await chosen()) === '["soc-analyst"]', 'More than one role can be chosen: ' + JSON.stringify(await chosen()));
+    await page.click('#sheet-add-user .sheet-foot button[type=submit]');
+    await previewed();
+    await confirm();
+    for (let i = 0; i < 100 && !(await page.eval(() => document.body.innerText.includes('Nils Berg'))); i++) await page.wait(100);
+    await page.open(base + '/admin/users?q=nils.berg');
+    check(await page.eval(() => document.querySelector('a.row-link').closest('tr').innerText.includes('SOC Analyst')), 'The new user does not have the chosen role');
   `)
 })
 
