@@ -159,6 +159,15 @@ describe('the person page', () => {
     expect(attribute(sheet.find(e => attribute(e, 'data-stale-url') !== undefined)!, 'data-stale-url')).toBe(`/admin/users/${maya}?sheet=change-role&role=responder&stale=1`)
   })
 
+  test('a person or a page that does not exist gets a page that says so in words for a page, not for an API endpoint', async () => {
+    for (const url of ['/admin/users/nobody', '/admin/no-such-page']) {
+      const r = await app.inject({ url, headers: { ...headersFor(admin), accept: 'text/html' } }), text = page(r.body).text
+      expect(r.statusCode).toBe(404)
+      expect(text).toContain('Page not found'); expect(text).toContain('This page does not exist, or what it showed was removed. Check the address, or go back and choose from a list.')
+      expect(text).not.toContain('endpoint')
+    }
+  })
+
   test('the denied toggle is a link that names its state, without a pressed state', async () => {
     for (const [query, label] of [['', 'Show denied instances'], ['?denied=1', 'Hide denied instances']] as const) {
       const link = (await personPage(query)).all.find(e => e.tagName === 'a' && words(e) === label)!
@@ -337,7 +346,7 @@ describe('a host with only a sudo account that the person is not given', () => {
       INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('secret-sudo-host', 'root', 'root-key', 1)`)
     blocks[block]()
     const c = await check({ target: 'ssh-axi:secret-sudo-host', call: 'sudo-command' })
-    expect(c.sentence).toBe('Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The endpoint does not exist. Use a supported API endpoint and tool name.')
+    expect(c.sentence).toBe('Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. This SSH host, or sudo on it, is not available to you. Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.')
     expect((await personPage('?denied=1')).table('effective-access-title')!.find(r => r[1] === 'secret-sudo-host')!.slice(2, 3)).toEqual(['No access'])
     expect((await account()).body).not.toContain('secret-sudo-host')
   })

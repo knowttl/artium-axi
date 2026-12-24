@@ -168,7 +168,7 @@ export function createServerShell(options: ShellOptions): ServerShell {
     if (browserIsBrowser?.(req) && browserRenderError) return browserRenderError(failure, req, reply)
     reply.code(errors[failure.code].status).send(errorResponse(failure, req.id))
   })
-  app.setNotFoundHandler(() => { throw new ArtiumError('NOT_FOUND') })
+  app.setNotFoundHandler(() => { throw new ArtiumError('NOT_FOUND', 'The endpoint does not exist.', 'Use a supported API endpoint and tool name.') })
   function registerUpgradePrefix(prefix: string) {
     if (!upgradePrefixes.includes(prefix)) upgradePrefixes.push(prefix)
     if (upgradeListenerInstalled) return; upgradeListenerInstalled = true

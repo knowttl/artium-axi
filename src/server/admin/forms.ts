@@ -61,6 +61,7 @@ export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): stri
     'CLI approval': ['Approve only a code your own terminal shows after you ran artium-axi login --sso or requested identity confirmation. Check the requesting IP and time. Choose “This wasn\'t me” for an unexpected request; codes expire after 10 minutes.'],
     'Needs review': ['Generated roles hold exactly the access some people had through several roles or per-person grants before the move. Move their people to a role you want to keep. The preview lists what each person gains and loses before you confirm.'],
     'Restore review': ['After a backup is restored, only administrators are let in until every line here is resolved. Apply the offered reduction, which only takes access away, or accept the line by typing its name.'],
+    'Page not found': ['A link can point to a person, role, tool or instance that was removed since. Open the matching list from the navigation and choose it there.'],
     'Request failed': ['Follow the recovery step shown above. If another administrator changed the record, reload its page and review the latest values before submitting again.'],
   }
   return Object.hasOwn(help, title) ? help[title]! : ['Use the navigation to return to your account or an administration screen.']
