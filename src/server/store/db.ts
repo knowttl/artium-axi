@@ -183,15 +183,15 @@ function requireFinishedMove(db: Database.Database): void {
  * because removing it would take that role away, and turning the role into one set by hand would keep it past the identity provider.
  */
 function removeLeftoverDuplicateRules(db: Database.Database): void {
-  const duplicates = stmt(db, `SELECT id, roleId, EXISTS (SELECT 1 FROM users u WHERE u.role_rule_id = ranked.id) AS named FROM (SELECT id, role_id AS roleId,
-    row_number() OVER (PARTITION BY provider_id, claim, value ORDER BY position IS NULL, position, rowid) AS rank FROM role_rules) ranked WHERE rank > 1 ORDER BY id`).all() as { id: string; roleId: string; named: number }[]
+  const duplicates = stmt(db, `SELECT id, roleId, survivor, EXISTS (SELECT 1 FROM users u WHERE u.role_rule_id = ranked.id) AS named FROM (SELECT id, role_id AS roleId,
+    row_number() OVER w AS rank, first_value(id) OVER w AS survivor FROM role_rules WINDOW w AS (PARTITION BY provider_id, claim, value ORDER BY position IS NULL, position, rowid)) ranked WHERE rank > 1 ORDER BY id`).all() as { id: string; roleId: string; survivor: string; named: number }[]
   const named = duplicates.filter(d => d.named)
   if (named.length) throw new ArtiumError('STORE_SCHEMA_INVALID', `SSO rule${named.length === 1 ? '' : 's'} ${named.map(d => d.id).join(', ')} repeat${named.length === 1 ? 's' : ''} an earlier rule for the same claim value, and people still have the role ${named.length === 1 ? 'it' : 'they'} set.`,
     'Start release 0.0.70 with this store, delete or change those rules in Sign-in settings, then start this image again.')
   const now = Date.now()
   for (const d of duplicates) {
     stmt(db, 'DELETE FROM role_rules WHERE id = ?').run(d.id)
-    stmt(db, "INSERT INTO audit (occurred_at, event, action, target_id, outcome, request_id, arguments) VALUES (?, 'admin-change', 'delete-role-rule', ?, 'success', ?, ?)").run(now, d.id, randomUUID(), JSON.stringify({ settings: [{ path: ['duplicateOf'], before: d.roleId, after: null }] }))
+    stmt(db, "INSERT INTO audit (occurred_at, event, action, target_id, outcome, request_id, arguments) VALUES (?, 'admin-change', 'delete-role-rule', ?, 'success', ?, ?)").run(now, d.id, randomUUID(), JSON.stringify({ settings: [{ path: ['duplicateOf'], before: d.survivor, after: null }, { path: ['roleId'], before: d.roleId, after: null }] }))
   }
 }
 function applyAccessFinal(db: Database.Database): void {

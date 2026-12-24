@@ -110,7 +110,7 @@ describe('SSO rules for the same claim value', () => {
     migrate(db)
     expect(db.prepare("SELECT id, role_id FROM role_rules WHERE provider_id = 'p1' AND value = 'a'").all()).toEqual([{ id: 'z-first', role_id: 'reader' }])
     expect(db.prepare("SELECT event, action, target_id, outcome, arguments FROM audit WHERE action = 'delete-role-rule'").all())
-      .toEqual([{ event: 'admin-change', action: 'delete-role-rule', target_id: 'later-a', outcome: 'success', arguments: JSON.stringify({ settings: [{ path: ['duplicateOf'], before: 'writer', after: null }] }) }])
+      .toEqual([{ event: 'admin-change', action: 'delete-role-rule', target_id: 'later-a', outcome: 'success', arguments: JSON.stringify({ settings: [{ path: ['duplicateOf'], before: 'z-first', after: null }, { path: ['roleId'], before: 'writer', after: null }] }) }])
     expect(readPersonRole(db, 'sso')).toEqual({ roleId: 'reader', ruleId: 'z-first' })
     expect(() => db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('again', 'p1', 'groups', 'a', 'writer')")).toThrow(/UNIQUE/)
     db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('other-provider', 'p2', 'groups', 'a', 'writer')")
