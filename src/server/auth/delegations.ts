@@ -164,16 +164,11 @@ export function commandEffects(adapter: Adapter<unknown>, commands: readonly str
 const allCommandsCache = new WeakMap<Adapter<unknown>, string[]>()
 export const allCommands = (adapter: Adapter<unknown>) => { let c = allCommandsCache.get(adapter); if (!c) allCommandsCache.set(adapter, c = delegatedCommands('', false, adapter, () => {})); return c }
 
-interface UserToolGrantCache { allInstances: boolean; instances: Set<string>; rawApiAny: boolean; rawApiAll: boolean; rawApiInstances: Set<string>; writesAny: boolean; writesAll: boolean; writesInstances: Set<string> }
-function loadUserToolGrants(db: Database.Database, userId: string): Map<string, UserToolGrantCache> {
-  return new Map([...roleInstanceGrants(db, userId)].map(([tool, g]) => [tool, { allInstances: tool === 'ssh-axi', instances: g.instances, rawApiAny: g.rawApi.size > 0, rawApiAll: false, rawApiInstances: g.rawApi, writesAny: g.writes.size > 0, writesAll: false, writesInstances: g.writes }]))
-}
-
 export function delegatedDiscovery(db: Database.Database, userId: string, delegation: { scopeJson: string; readOnly: boolean }, adapters: readonly Adapter<unknown>[], resolver?: IdentityResolver, instanceId?: string) {
   const scope = parseDelegationScope(delegation.scopeJson), scopedTools = new Set(scope.tools.map(i => i.tool))
   const userRow = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined; if (!userRow || userRow.disabled) return []
   const toolRows = new Map((stmt(db, 'SELECT name, enabled FROM tools').all() as { name: ToolName; enabled: number }[]).map(r => [r.name, r]))
-  const grantsByTool = loadUserToolGrants(db, userId)
+  const grantsByTool = roleInstanceGrants(db, userId)
   return adapters.flatMap(adapter => {
     const row = scopedTools.has(adapter.name) ? toolRows.get(adapter.name) : undefined, grants = grantsByTool.get(adapter.name); if (!row?.enabled || !grants) return []
     const applied = toolSettings(db, adapter.name), parsedRoutes = parseRawApiRoutes(applied.rawApiRoutes), nativeWriteRoutes = adapter.name === 'kubernetes-axi' ? parsedRoutes.write : []
@@ -181,9 +176,8 @@ export function delegatedDiscovery(db: Database.Database, userId: string, delega
     const settingsFor = (command: string) => applied.vendorDecides ? toolSettings(db, adapter.name, [command]).native : applied.native, namedWrites = !delegation.readOnly && toolAllowsWrites(adapter.name, applied.native)
     const apiInstances = new Map<string, { writes: ReadonlySet<string | undefined>; visible?: ReadonlySet<string | undefined> }>(), visibleInstances = new Set<string | undefined>()
     const passthroughWriteInstances = new Set<string | undefined>(), managedWriteInstances = new Set<string | undefined>()
-    const hasInst = (id: string) => grants.allInstances || grants.instances.has(id), hasRawApi = (id?: string) => id === undefined ? grants.rawApiAny : grants.rawApiAll || grants.rawApiInstances.has(id)
-    const hasRoleWrite = (id?: string) => id === undefined ? grants.writesAny : grants.writesAll || grants.writesInstances.has(id)
-    const baseUsable = adapter.name === 'ssh-axi' || !resolver ? undefined : resolver.usableInstances(userId, adapter.name, delegation).filter(i => hasInst(i.id))
+    const hasRawApi = (id?: string) => id === undefined ? grants.rawApi.size > 0 : grants.rawApi.has(id), hasRoleWrite = (id?: string) => id === undefined ? grants.writes.size > 0 : grants.writes.has(id)
+    const baseUsable = adapter.name === 'ssh-axi' || !resolver ? undefined : resolver.usableInstances(userId, adapter.name, delegation).filter(i => grants.instances.has(i.id))
     const candidates = (cmd: string) => { if (!baseUsable) return [undefined]; const ids = delegatedInstanceIds(delegation, adapter.name, cmd); return ids ? baseUsable.filter(i => ids.has(i.id)) : baseUsable }
     const checkOp = (cls: { command: string; effect: 'read' | 'write'; help?: boolean }, id?: string) => { checkDelegation(delegation.scopeJson, delegation.readOnly, adapter, cls.command, cls.effect, cls.help, id); checkDelegatedNativeSettings(db, adapter, settingsFor(cls.command), cls) }
     const commands = delegatedCommands(delegation.scopeJson, delegation.readOnly, adapter, (cls, invocation, route) => {

@@ -51,11 +51,15 @@ const send = (method: string, path: string, body: unknown, proof: Record<string,
   return fetch(`${url}${path}`, { method, headers: body === undefined ? noCt : proof,
     body: body === undefined ? undefined : JSON.stringify(body) })
 }
-/** An access change goes through its preview first and saves with the preview's fingerprint, as the admin screens do. A refused preview is the answer. */
+/** An access change goes through its preview first and saves with the preview's fingerprint, as the admin screens do. After a refused preview the save is sent too, must refuse for the same reason and is the answer. */
 async function viaPreview(method: string, path: string, body: unknown, proof: Record<string, string>) {
   if (!isAccessChangeRoute(method, path)) return send(method, path, body, proof)
   const preview = await send('POST', `${path}/preview/${method.toLowerCase()}`, body ?? {}, proof)
-  if (!preview.ok) return preview
+  if (!preview.ok) {
+    const { error } = await preview.json() as { error: { code: string } }, saved = await send(method, path, { ...(body as object | undefined), accessFingerprint: 'A'.repeat(43) }, proof)
+    expect(await saved.clone().json()).toMatchObject({ error: { code: error.code } })
+    return saved
+  }
   const { fingerprint } = await preview.json() as { fingerprint: string }
   return send(method, path, { ...(body as object | undefined), accessFingerprint: fingerprint }, proof)
 }

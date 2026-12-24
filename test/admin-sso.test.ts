@@ -211,6 +211,30 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   expect(captured.join('\n')).not.toContain(canarySecret)
 })
 
+test.each(['create', 'update'])('sso providers %s refuses an issuer that holds a login before any request and never repeats it', async command => {
+  const name = command === 'create' ? ['--name', 'Acme OIDC', '--kind', 'oidc'] : ['Acme OIDC']
+  if (command === 'update') await runAdmin(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test'])
+  requestCount = 0
+  for (const issuer of ['https://CANARY-user:CANARY-password@idp.example.test', 'https://idp.example.test/?key=CANARY-query', 'https://idp.example.test/#CANARY-fragment']) for (const mode of [['--dry-run'], []]) {
+    const refused = await runAdmin(['sso', 'providers', command, ...name, '--issuer', issuer, ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--issuer') })
+    expect(`${refused.message} ${refused.next}`).not.toContain('CANARY')
+  }
+  expect(requestCount).toBe(0)
+})
+
+test('an invitation takes one role, and its help says a claim gives none', async () => {
+  await runAdmin(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test'])
+  const create = ['sso', 'invitations', 'create', '--provider', 'Acme OIDC', '--username', 'new-sso-user', '--display-name', 'New SSO User', '--role', 'soc-analyst']
+  requestCount = 0
+  for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43), '--print-claim-url']]) for (const second of ['soc-analyst', 'another-role']) {
+    await expect(runAdmin([...create, '--role', second, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--role') })
+  }
+  expect(requestCount).toBe(0)
+  expect((await runAdmin(['sso', 'invitations', '--help'])).stdout).toContain('needs a role from an administrator')
+  expect((await runAdmin(['sso', 'rules', '--help'])).stdout).toContain('gives nothing yet')
+})
+
 describe('invitation claim URL destinations without a terminal', () => {
   const commands = [
     ['create', ['sso', 'invitations', 'create', '--provider', 'Synthetic IdP', '--username', 'alice', '--display-name', 'Alice']],

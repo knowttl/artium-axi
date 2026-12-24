@@ -49,10 +49,12 @@ beforeEach(() => { resetStore() })
 afterEach(() => { vi.restoreAllMocks() })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-/** Sends a role-rule save through its preview, as every access change needs the fingerprint its preview returned. */
+/** Sends a role-rule save through its preview, as every access change needs the fingerprint its preview returned. After a refused preview the save is sent too, must refuse for the same reason and is the answer. */
 const ruleSave = async (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload: Record<string, unknown>, extra: Record<string, string> = {}) => {
   const preview = await app.inject({ method: 'POST', url: `${url}/preview/${method.toLowerCase()}`, headers: { ...headers, ...extra }, payload })
-  return app.inject({ method, url, headers: { ...headers, ...extra }, payload: { ...payload, accessFingerprint: preview.json().fingerprint } })
+  const refused = preview.statusCode !== 200, saved = await app.inject({ method, url, headers: { ...headers, ...extra }, payload: { ...payload, accessFingerprint: refused ? 'A'.repeat(43) : preview.json().fingerprint } })
+  if (refused) expect(saved.json()).toMatchObject({ error: { code: preview.json().error.code } })
+  return saved
 }
 const browserHeaders = () => ({ cookie: `${browserCookie}=${createBrowserSession(db, 'synthetic-development-user', 'CANARY-csrf').id}` })
 const createProvider = async (payload: Record<string, unknown> = { name: 'Synthetic provider', tenantId }) => {
@@ -143,12 +145,35 @@ test('SSO pages and the invitation sheet say role mapping is not yet supported',
   }
 })
 
+test('no SSO page promises a role at sign-in or claim, and the role to save is one optional choice', async () => {
+  const provider = await createProvider({ name: 'OIDC', kind: 'oidc', issuer: 'https://identity.example' }), page = `/admin/settings/sign-in/${provider.id}`
+  const rule = (await ruleSave('POST', '/v1/admin/sso/role-rules', { providerId: provider.id, claim: 'groups', value: 'Synthetic.Readers', roleId: 'synthetic-role' })).json()
+  const text = async (url: string) => {
+    const res = await app.inject({ url, headers: browserHeaders() })
+    expect(res.statusCode, url).toBe(200)
+    expect(res.body, url).not.toMatch(/next sign-in|each sign-in|synchroni[sz]e|rule-origin|Direct grants|\bon claim\b|when claimed|through SSO role rules/i)
+    return res.body
+  }
+  for (const url of [`${page}?tab=rules`, `${page}?tab=rules&rule=new`, `${page}?tab=rules&rule=${rule.id}`]) expect(await text(url), url).toContain('Rules are saved for later and give nothing yet.')
+  expect(await text(`${page}?tab=rules&rule=${rule.id}`)).toContain('immediately removes the role from anyone whose role this rule set earlier')
+  expect(await text(`${page}/matches/${rule.id}`)).toContain('The rule is saved for later and gives nobody a role yet.')
+  expect(await text(`${page}?tab=setup`)).toContain('A person who claims one needs a role from an administrator.')
+  await text('/admin')
+
+  for (const url of ['/admin/invitations?sheet=new-invitation', '/admin/users?sheet=add-user']) {
+    const choices = [...(await text(url)).matchAll(/<input type="(\w+)" name="roleIds" value="([^"]*)"( checked)?/g)].map(([, type, value, checked]) => ({ type, value, checked: checked !== undefined }))
+    expect(choices, url).toEqual([{ type: 'radio', value: '', checked: true }, { type: 'radio', value: 'synthetic-role', checked: false }])
+  }
+  expect(await text('/admin/invitations?sheet=new-invitation')).toContain('The person then needs a role from an administrator.')
+})
+
 test('role rules CRUD and deletion are revision-checked and audited', async () => {
   const provider = await createProvider({ name: 'OIDC', kind: 'oidc', issuer: 'https://identity.example' })
   const created = await ruleSave('POST', '/v1/admin/sso/role-rules', { providerId: provider.id, claim: 'groups', value: 'Synthetic.Readers', roleId: 'synthetic-role' })
   expect([200, 201]).toContain(created.statusCode)
   const rule = created.json()
-  expect((await app.inject({ method: 'POST', url: `/v1/admin/sso/role-rules/${rule.id}/preview/delete`, headers: { ...headers, 'x-artium-confirm-name': 'Synthetic.Readers' }, payload: { expectedRevision: 99 } })).statusCode).toBe(409)
+  expect((await ruleSave('DELETE', `/v1/admin/sso/role-rules/${rule.id}`, { expectedRevision: 99 }, { 'x-artium-confirm-name': 'Synthetic.Readers' })).json()).toMatchObject({ error: { code: 'REVISION_CONFLICT' } })
+  expect(db.prepare('SELECT revision FROM role_rules WHERE id = ?').get(rule.id)).toEqual({ revision: rule.revision })
   expect((await ruleSave('DELETE', `/v1/admin/sso/role-rules/${rule.id}`, { expectedRevision: rule.revision }, { 'x-artium-confirm-name': 'Synthetic.Readers' })).statusCode).toBe(200)
   expect(db.prepare('SELECT id FROM role_rules WHERE id = ?').get(rule.id)).toBeUndefined()
 })

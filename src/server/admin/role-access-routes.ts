@@ -10,7 +10,7 @@ import { parseBody, requireExpectedRevision, stmt } from './forms.js'
 const readRole = (db: Database.Database, id: string) => { const r = stmt(db, 'SELECT name, revision FROM roles WHERE id = ?').get(id) as { name: string; revision: number } | undefined; if (!r) throw new ArtiumError('NOT_FOUND'); return r }
 const bumpUser = (db: Database.Database, id: string, actor: string, now: number) => stmt(db, 'UPDATE users SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
 const bumpRole = (db: Database.Database, id: string, actor: string, now: number) => stmt(db, 'UPDATE roles SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, id)
-const ssoSet = () => new ArtiumError('INVALID_INPUT', 'An SSO rule sets this person\'s role.', 'Change the person\'s role through the SSO rule that sets it.')
+const ssoSet = () => new ArtiumError('INVALID_INPUT', 'An SSO rule set this person\'s role.', 'Change or remove that rule in Sign-in & SSO, which removes the role. Then assign another role.')
 
 /**
  * Deleting a role (proposal section 6.1). Only active people, SSO rules and invitations that are pending or expired but not revoked block it.
@@ -21,7 +21,7 @@ export function deleteRoleInRoleModel(db: Database.Database, id: string, expecte
   const role = readRole(db, id); requireExpectedRevision(role.revision, expectedRevision)
   if (stmt(db, 'SELECT 1 FROM users WHERE role_id = ? AND archived_at IS NULL LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role still has people.', 'Move its people to another role before deleting it.')
   if (stmt(db, 'SELECT 1 FROM role_rules WHERE role_id = ? LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'This role is used by an SSO rule.', 'Remove or retarget its rules in Sign-in settings before deleting the role.')
-  if (stmt(db, 'SELECT 1 FROM invitations WHERE role_id = ? AND claimed_at IS NULL AND revoked_at IS NULL LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'An invitation that can still be claimed or resent gives this role.', 'Revoke the invitation before deleting the role.')
+  if (stmt(db, 'SELECT 1 FROM invitations WHERE role_id = ? AND claimed_at IS NULL AND revoked_at IS NULL LIMIT 1').get(id)) throw new ArtiumError('INVALID_INPUT', 'An invitation that can still be claimed or resent names this role.', 'Revoke the invitation before deleting the role.')
   const archived = clearPersonRoles(db, { roleId: id }, actor, now)
   changes.push({ path: ['name'], before: role.name, after: null }, ...(archived.length ? [{ path: ['archivedPeople'], added: [], removed: archived }] : []))
   stmt(db, 'UPDATE invitations SET role_names = COALESCE(role_names, json_array(?)), role_id = NULL WHERE role_id = ?').run(role.name, id)

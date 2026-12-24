@@ -29,15 +29,14 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
 
   app.get(adminInvitationRoutes.list.path, async (req, reply) => { authorize(req); reply.header('Cache-Control', 'no-store'); return listInvitations(parseBody(adminInvitationRoutes.list.input, req.query)) })
   const access = accessRouteContext(shell, db, audit, authorize)
-  // An invitation gives nothing until it is claimed, so its effect names nobody. It is in the contract because a claim can give its role.
+  // An invitation gives nothing until it is claimed, so its effect names nobody. It is in the contract because it saves a role for later.
   onAccessChange(access, adminInvitationRoutes.create, 'invitation-create', async (req, reply, save) => {
     const actor = authorize(req), input = parseBody(adminInvitationRoutes.create.input, req.body), id = randomUUID(), token = randomBytes(32).toString('base64url')
     const invitation = save.change({ people: 'nobody' }, { event: 'invite-create', targetId: id, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip }, () => {
       authorize(req); if (!stmt(db, 'SELECT 1 FROM sso_providers WHERE id = ?').get(input.providerId)) throw new ArtiumError('NOT_FOUND')
       if (input.userId) localUser(input.userId); for (const rid of input.roleIds) if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(rid)) throw new ArtiumError('NOT_FOUND')
       const now = Date.now(); stmt(db, 'INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, hashToken(token), input.providerId, input.expectedUsername, input.displayName, input.userId ?? null, now, actor, now + input.expiresInDays * 86_400_000)
-      if (input.roleIds.length > 1) throw new ArtiumError('INVALID_INPUT', 'An invitation gives one role.', 'Choose one role for this invitation.')
-      else stmt(db, 'UPDATE invitations SET role_id = ? WHERE id = ?').run(input.roleIds[0] ?? null, id)
+      stmt(db, 'UPDATE invitations SET role_id = ? WHERE id = ?').run(input.roleIds[0] ?? null, id)
       return read(id, now)
     })
     return reply.header('Cache-Control', 'no-store').code(201).send({ invitation, claimPath: `/auth/sso/${encodeURIComponent(input.providerId)}/start?invitation=${token}` })
@@ -71,7 +70,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
       csrf: reply.generateCsrf(), path: adminInvitationRoutes.list.path, banner,
       invitations: invitations.map(inv => ({ id: inv.id, name: inv.displayName, initials: initials(inv.displayName), detail: inv.claimedAt !== null ? 'Account claimed' : inv.userId ? 'Links a local account' : 'New account', username: inv.expectedUsername, provider: providerNames.get(inv.providerId)!, roles: inv.roleIds.map(id => roleNames.get(id)!), status: describe('invitation', inv.status), expiresAt: new Date(inv.expiresAt).toISOString(), actions: inv.status === 'pending' || inv.status === 'expired' ? { resend: { open: open === 'resend-' + inv.id, closeHref: page, href: withSheet('resend-' + inv.id) }, revision: inv.revision } : null })),
       pager: { summary: `Showing ${plural(invitations.length, 'invitation')}`, first: query.cursor ? '/admin/invitations' : null, next: nextCursor ? `/admin/invitations?cursor=${encodeURIComponent(nextCursor)}` : null },
-      create: providers.length ? { open: open === 'new-invitation', closeHref: page, providers: providers.map(({ id, name, enabled: e }) => ({ id, name, enabled: Boolean(e) })), title: user ? 'Link a local user to SSO' : 'New invitation', description: user ? `Linking ${user.username} keeps their account and history. Nothing changes until they claim the link.` : 'No account or tool access exists until the link is claimed.', roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })), userId: userId ?? null, displayName: user?.displayName ?? '' } : null,
+      create: providers.length ? { open: open === 'new-invitation', closeHref: page, providers: providers.map(({ id, name, enabled: e }) => ({ id, name, enabled: Boolean(e) })), title: user ? 'Link a local user to SSO' : 'New invitation', description: user ? `Linking ${user.username} keeps their account and history. Nothing changes until they claim the link.` : 'No account exists until the link is claimed. The person then needs a role from an administrator.', roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })), userId: userId ?? null, displayName: user?.displayName ?? '' } : null,
     }, current, 'One-time links that let a person sign in with SSO (Entra ID or OpenID Connect) for the first time. Nothing is emailed; you send each link yourself.',
     [{ label: 'New invitation', icon: 'plus', variant: 'primary', ...(providers.length ? { href: withSheet('new-invitation'), sheet: 'sheet-new-invitation' } : { href: '/admin/settings/sign-in', disabled: true }) }])
   })

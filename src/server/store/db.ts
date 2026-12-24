@@ -370,7 +370,7 @@ export function openStore(file: string, provider: KeyProvider = new EnvironmentK
   const db = new Database(file)
   try {
     chmodSync(file, 0o600)
-    for (const p of ['busy_timeout=5000', 'foreign_keys=OFF', 'journal_mode=WAL', 'synchronous=NORMAL', 'cache_size=-64000', 'temp_store=MEMORY', 'mmap_size=268435456']) db.pragma(p)
+    for (const p of ['busy_timeout=5000', 'foreign_keys=OFF', 'cache_size=-64000', 'temp_store=MEMORY', 'mmap_size=268435456']) db.pragma(p)
     db.transaction(() => {
       const existingStore = stmt(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' LIMIT 1").get(); migrate(db)
       const metadata = stmt(db, 'SELECT master_key_id FROM store_metadata WHERE id = 1').get() as { master_key_id: string } | undefined
@@ -389,6 +389,8 @@ export function openStore(file: string, provider: KeyProvider = new EnvironmentK
       const insertTool = stmt(db, "INSERT INTO tools (name, enabled, pinned_version, restrict_commands) VALUES (?, 0, '', 0) ON CONFLICT(name) DO NOTHING")
       for (const tool of toolSchema.options) insertTool.run(tool)
     }).immediate()
-    nativeSettingsMigrated.add(db); db.pragma('foreign_keys = ON'); return db
+    // WAL mode is written into the file header, so it waits until nothing above has refused the store.
+    for (const p of ['journal_mode=WAL', 'synchronous=NORMAL', 'foreign_keys=ON']) db.pragma(p)
+    nativeSettingsMigrated.add(db); return db
   } catch (error) { db.close(); throw error }
 }

@@ -1,14 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { adminInstanceRoutes, adminToolRoutes, githubDeviceRoutes, instanceNameSchema, toolSchema } from '../../shared/api.js'
-import { credentialFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
-import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput } from './fields.js'
+import { assembleCredentialInput, checkAddress, checkOfflineCredentialInput, credentialInputFlags, hideHeaderValues, previewCredentialInput } from './fields.js'
 import { computeChanges, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 import { type AccessRun, confirmed, savingRun } from './access-change.js'
 
@@ -158,7 +157,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    parseOfflineNonSecretInput(parsed, credentialFields[tool])
+    checkOfflineCredentialInput(tool, parsed)
     const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
@@ -166,7 +165,7 @@ export async function adminInstancesCommand(
     // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
     if (access.previewing) {
       const planned = previewCredentialInput(schema, parsed, { mode: 'create' })
-      access.showChanges(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers))
+      access.showChanges(hideHeaderValues(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers)))
     }
     const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
@@ -269,7 +268,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    parseOfflineNonSecretInput(parsed, credentialFields[tool])
+    checkOfflineCredentialInput(tool, parsed)
     const replace = parsed.booleans.has('--replace')
     const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()
@@ -287,7 +286,7 @@ export async function adminInstancesCommand(
     if (access.previewing) {
       const planned = previewCredentialInput(schema, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
       const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
-      access.showChanges(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers))
+      access.showChanges(hideHeaderValues(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers)))
     }
     const payloadValue = assembled ? { ...mergedNonSecrets, ...assembled.secretFields } : {}
 
@@ -376,6 +375,7 @@ export async function adminInstancesCommand(
     if (!origin) {
       throw new ArtiumError('INVALID_INPUT', 'Missing required --origin <https-origin>.', `Usage: artium-axi admin instances awx-origin ${name} --origin <https-origin>`)
     }
+    checkAddress('--origin', origin)
     const { client, headers } = authed()
     const [adminTool, existing] = await Promise.all([
       readTool(client, headers, 'awx-axi'),
@@ -435,6 +435,7 @@ export async function adminInstancesCommand(
     }
     const name = parsed.positionals[0] ? parseInstanceName(parsed.positionals[0]) : undefined
     const origin = parsed.strings.get('--origin') ?? 'https://github.com'
+    checkAddress('--origin', origin)
     const { client, headers } = authed()
     const [adminTool, existing] = await Promise.all([
       readTool(client, headers, 'gh-axi'),

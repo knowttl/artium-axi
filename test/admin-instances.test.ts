@@ -267,3 +267,70 @@ test('a delete dry run needs no --confirm and saves nothing, and its next step n
   expect(JSON.parse((await runAdmin(del.next.split(' ').slice(2))).stdout)).toMatchObject({ status: 'deleted' })
   expect(count()).toBe(0)
 })
+
+const canaryLogin = 'https://CANARY-user:CANARY-password@api.example.test'
+const refusedInput: [string, string, string, unknown][] = [
+  ['a login in a REST base URL', 'rest-axi', 'baseUrl', canaryLogin],
+  ['a login in a base URL that does not parse', 'rest-axi', 'baseUrl', 'https://CANARY-user:CANARY/password@api.example.test'],
+  ['a query in a REST base URL', 'rest-axi', 'baseUrl', 'https://api.example.test/?key=CANARY-query'],
+  ['an authentication header', 'rest-axi', 'defaultHeaders', { Authorization: 'Bearer CANARY-bearer' }],
+  ['a session header', 'rest-axi', 'defaultHeaders', { 'X-Env': 'lab', cookie: 'session=CANARY-session' }],
+  ['a header typed as its own name', 'rest-axi', 'defaultHeaders', { 'X-Key: CANARY-header': 'lab' }],
+  ['a login in a documentation URL', 'rest-axi', 'docsUrls', ['https://docs.example.test', canaryLogin]],
+  ['a login in an OpenAPI URL', 'rest-axi', 'openApiUrl', `${canaryLogin}/openapi.json`],
+  ['a login in an origin', 'gitea-axi', 'origin', canaryLogin],
+  ['a login without a scheme in a host', 'beyondtrust-axi', 'host', 'CANARY-user:CANARY-password@tenant.example.test'],
+  ['a login in an LDAP URL', 'ldap-axi', 'url', 'ldaps://CANARY-user:CANARY-password@directory.example.test'],
+]
+const inputForms: [string, (field: string, value: unknown) => string[]][] = [
+  ['--field', (field, value) => ['--field', `${field}=${typeof value === 'string' ? value : JSON.stringify(value)}`]],
+  ['--field=', (field, value) => [`--field=${field}=${typeof value === 'string' ? value : JSON.stringify(value)}`]],
+  ['--config-json', (field, value) => ['--config-json', JSON.stringify({ [field]: value })]],
+]
+test.each(refusedInput.flatMap(([what, ...rest]) => inputForms.map(([form, flags]) => [what, form, ...rest, flags] as const)))('%s in %s is refused before any request and never repeated', async (_what, _form, tool, field, value, flags) => {
+  const saves = [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)], []]
+  for (const command of [['create', tool, 'lab'], ['credential', tool, 'lab'], ['credential', tool, 'lab', '--replace']]) for (const save of saves) {
+    let output = '', refusal: ArtiumError | undefined
+    try { await adminCommand(['instances', ...command, ...flags(field, value), ...save], (_stream, text) => { output += text }, undefined, adminEnv) } catch (error) { refusal = error as ArtiumError }
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) })
+    expect(output + refusal!.message + refusal!.next).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})
+
+test.each([
+  ['--field', (headers: object) => ['--field', 'baseUrl=https://api.example.test', '--field', `defaultHeaders=${JSON.stringify(headers)}`], ['--field', 'baseUrl=https://api.example.test', '--field', `'defaultHeaders={"X-Env":<value>,"X-Team":<value>}'`]],
+  ['--config-json', (headers: object) => ['--config-json', JSON.stringify({ baseUrl: 'https://api.example.test', defaultHeaders: headers })], ['--config-json', `'{"baseUrl":"https://api.example.test","defaultHeaders":{"X-Env":<value>,"X-Team":<value>}}'`]],
+])('the dry runs of a REST instance name its default headers from %s without their values', async (_form, flags, shown) => {
+  const auth = join(directory, 'auth.json'); writeFileSync(auth, '{"type":"none"}', { mode: 0o600 })
+  const headers = { 'X-Env': 'CANARY-env', 'X-Team': 'CANARY-team' }, create = ['instances', 'create', 'rest-axi', 'lab', ...flags(headers), '--secret-file', `auth=${auth}`]
+  const dryRun = async (args: string[]) => (await runAdmin([...args, '--dry-run', '--json'])).stdout
+  const created = await dryRun(create), plan = JSON.parse(created) as { changes: object[], next: string, accessFingerprint: string }
+  expect(created).not.toContain('CANARY'); expect(JSON.stringify(seenRequests)).not.toContain('CANARY')
+  expect(plan.changes).toContainEqual({ field: 'defaultHeaders', before: null, after: ['X-Env', 'X-Team'] })
+  expect(plan.next).toContain(['artium-axi admin instances create rest-axi lab', ...shown].join(' '))
+
+  await runAdmin([...create, '--access-fingerprint', plan.accessFingerprint])
+  const saved = () => (createCredentialStore(db, key).readCredential(createCredentialStore(db, key).findInstance('rest-axi', 'lab')!) as { defaultHeaders: object }).defaultHeaders
+  expect(saved()).toEqual(headers)
+
+  seenRequests.length = 0
+  const changed = await dryRun(['instances', 'credential', 'rest-axi', 'lab', ...flags({ 'X-Env': 'CANARY-other', 'X-Team': 'CANARY-team' })])
+  expect(changed).not.toContain('CANARY'); expect(JSON.stringify(seenRequests)).not.toContain('CANARY')
+  expect((JSON.parse(changed) as { changes: object[] }).changes).toContainEqual({ field: 'defaultHeaders', before: ['X-Env', 'X-Team'], after: ['X-Env', 'X-Team'] })
+  // The placeholder is not JSON, so the printed line cannot save it as a header value.
+  await expect(runAdmin(['instances', 'credential', 'rest-axi', 'lab', ...flags(headers).map(a => a.replaceAll(/"CANARY-[a-z]+"/g, '<value>')), '--access-fingerprint', plan.accessFingerprint])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  expect(saved()).toEqual(headers)
+})
+
+test.each([
+  ['awx-origin', ['instances', 'awx-origin', 'lab', '--origin']],
+  ['gh-connect', ['instances', 'gh-connect', 'lab', '--origin']],
+])('%s refuses an origin that holds a login before any request and never repeats it', async (_command, args) => {
+  for (const save of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)], []]) {
+    const refusal = await runAdmin([...args, canaryLogin, ...save]).catch((error: unknown) => error) as ArtiumError
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--origin') })
+    expect(`${refusal.message} ${refusal.next}`).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})

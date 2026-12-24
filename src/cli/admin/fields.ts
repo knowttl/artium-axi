@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs'
 import type { ToolSchemaField, ToolSchemaResponse, ToolSchemaSecretField } from '../../server/admin/parity-api.js'
+import { credentialFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { createRestInstanceConfigSchema } from '../../shared/rest-axi.js'
 import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources, shownSecretKey } from '../secrets.js'
-import type { FlagKind, ParsedCommandArgs, SecretMarker } from './plan.js'
+import type { FlagKind, ParsedCommandArgs, PlannedChange, SecretMarker } from './plan.js'
 
 export const credentialInputFlags: Readonly<Record<string, FlagKind>> = {
   '--field': 'repeatable',
@@ -96,7 +98,42 @@ export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: re
   return { rawFields, configObject }
 }
 
-function coerceFieldValue(field: ToolSchemaField | undefined, key: string, rawValue: string): unknown {
+const refuseValue = (name: string, reason: string) => new ArtiumError('INVALID_INPUT', `${name} was refused: ${reason} Nothing was sent.`, 'Correct the value. Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.')
+
+/** Refuses an address that could hold a login, without repeating it. No tool accepts one with these characters. */
+export function checkAddress(name: string, address: string): void {
+  if (/[@?#]/.test(address)) throw refuseValue(name, 'It must not contain a login, a query or a fragment.')
+}
+const addressFields = ['origin', 'tokenOrigin', 'url', 'host', 'org', 'tlsServerName']
+
+// The server decides whether http is allowed, so only what every server refuses is refused here.
+const restFields = createRestInstanceConfigSchema({ allowInsecureHttp: true }).shape
+const restFieldTypes = { baseUrl: 'string', defaultHeaders: 'object', docsUrls: 'array', openApiUrl: 'string' } as const
+const holdsLogin = (url: string) => { const { username, password } = new URL(url); return username !== '' || password !== '' }
+
+function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown): void {
+  if (addressFields.includes(key) && typeof value === 'string') return checkAddress(key, value)
+  if (tool !== 'rest-axi' || !Object.hasOwn(restFieldTypes, key)) return
+  const name = key as keyof typeof restFieldTypes, typed = typeof value === 'string' ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value) : value
+  if (typed === null) return
+  const checked = restFields[name].safeParse(typed)
+  if (!checked.success) throw refuseValue(key, checked.error.issues.map(i => i.message).join(' '))
+  if ((name === 'docsUrls' || name === 'openApiUrl') && [checked.data].flat().some(url => holdsLogin(url as string))) throw refuseValue(key, 'URL must not contain embedded credentials.')
+}
+
+/** Checks the non-secret flags of an instance credential before any request, because a dry run shows them and sends none of them for the server to check. */
+export function checkOfflineCredentialInput(tool: keyof typeof credentialFields, parsed: ParsedCommandArgs): void {
+  const { rawFields, configObject } = parseOfflineNonSecretInput(parsed, credentialFields[tool])
+  for (const [key, value] of [...rawFields, ...Object.entries(configObject)]) checkValue(tool, key, value)
+}
+
+/** A change to default headers as a dry run shows it: their names, not their values. */
+export const hideHeaderValues = (changes: readonly PlannedChange[]): PlannedChange[] => {
+  const names = (headers: unknown) => headers !== null && typeof headers === 'object' ? Object.keys(headers) : headers
+  return changes.map(c => c.field === 'defaultHeaders' ? { ...c, before: names(c.before), after: names(c.after) } : c)
+}
+
+function coerceFieldValue(field: Pick<ToolSchemaField, 'type' | 'clearable'> | undefined, key: string, rawValue: string): unknown {
   if (rawValue === 'null' && field?.clearable) return null
   if (!field || field.type === 'string') return rawValue
   if (field.type === 'boolean') {

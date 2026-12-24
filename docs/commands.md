@@ -514,6 +514,8 @@ Run the command with `--dry-run` first.
 It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people, targets and account changes in `groups`, the commands or Raw API routes it opens and closes, who can use them and on which instances or SSH hosts in `operations`, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
 A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
 The dry runs of `instances create` and `credential` and `users create` also print `changes`, the non-secret fields they would save, checked against the tool's schema, and a marker for each secret from the flags alone.
+An instance field with an address that holds a login, or a REST default header that carries authentication, is refused before anything is printed or sent.
+Default headers are shown by name only, so type their values again in the `next` command.
 A secret a flag names, or a required one `--prompt-secrets` would ask for, is `[provided]`, a kept one `[unchanged]` and a missing required one `[required]`.
 A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if in JSON]`, because the dry run does not read the JSON.
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.

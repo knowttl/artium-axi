@@ -125,7 +125,7 @@ export async function submitForm(req: SubmitRequest) {
       if (invalid) break
       if (type === 'boolean') body[name] = checked ?? (value === 'true')
       else if (type === 'number') body[name] = Number(value)
-      else if (type === 'array') body[name] = fields.getAll(name)
+      else if (type === 'array') body[name] = fields.getAll(name).filter(v => v !== '')
       else if (type === 'lines') body[name] = value.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
       else if (type === 'json') { try { body[name] = JSON.parse(value) } catch { invalid = `Enter valid JSON in ${name}.` } }
     }

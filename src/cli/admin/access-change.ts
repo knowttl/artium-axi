@@ -38,11 +38,20 @@ const shellWord = (word: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word
 const commandLine = (args: readonly string[]) => ['artium-axi', 'admin', ...args].map(shellWord).join(' ')
 
 const inlineInput = new Map([['--config-json', '<json>'], ['--field', '<key>=<value>']])
+const mapInlineInput = (args: readonly string[], show: (flag: string, value: string) => string) => args.map((arg, i) => {
+  const before = args[i - 1] ?? '', flag = arg.slice(0, Math.max(arg.indexOf('='), 0))
+  return inlineInput.has(before) ? show(before, arg) : inlineInput.has(flag) ? `${flag}=${show(flag, arg.slice(flag.length + 1))}` : arg
+})
 /** The command line of a refusal's next step. Inline input may not be checked yet and may hold a mistyped secret, so a refusal shows where it goes and never repeats it. */
-const againLine = (args: readonly string[]) => commandLine(args.map((arg, i) => {
-  const flag = arg.slice(0, Math.max(arg.indexOf('='), 0)), attached = inlineInput.get(flag)
-  return inlineInput.get(args[i - 1] ?? '') ?? (attached ? `${flag}=${attached}` : arg)
-}))
+const againLine = (args: readonly string[]) => commandLine(mapInlineInput(args, flag => inlineInput.get(flag)!))
+
+const headerField = 'defaultHeaders', shownHeaders = (headers: object | null) => headers && `{${Object.keys(headers).map(name => `${JSON.stringify(name)}:<value>`).join(',')}}`
+/** The checked inline input of a dry run's next step, with the names of the default headers and not their values. The placeholder is not JSON, so a save refuses a line that still has it. */
+function shownInput(flag: string, value: string): string {
+  if (flag === '--field') return value.startsWith(`${headerField}=`) ? `${headerField}=${shownHeaders(JSON.parse(value.slice(headerField.length + 1)) as object | null)}` : value
+  const config = JSON.parse(value) as Record<string, unknown>
+  return Object.hasOwn(config, headerField) ? `{${Object.entries(config).map(([k, v]) => `${JSON.stringify(k)}:${k === headerField ? shownHeaders(v as object | null) : JSON.stringify(v)}`).join(',')}}` : value
+}
 
 const browserIntake = (args: readonly string[]) => args.includes('--browser-secret-intake')
 const savesElsewhere = (command: string, args: readonly string[]) => (browserIntake(args) && !args.includes('--dry-run')) || (command === 'instances gh-connect' && args.some(a => a === '--cancel' || a.startsWith('--cancel=')))
@@ -94,8 +103,9 @@ export class AccessChangeClient extends Client {
 }
 
 export function emitAccessPreview(guard: AdminOutputGuard, mode: Extract<AccessChangeMode, { preview: true }>, { effect }: AccessPreviewed, json: boolean): void {
+  const shown = mapInlineInput(mode.args, shownInput)
   emitStructured(guard, {
     status: 'dry-run', command: mode.command, ...mode.changes && { changes: mode.changes }, peopleAffected: effect.peopleAffected, groups: effect.groups, operations: effect.operations, laterInstances: effect.laterInstances,
-    accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? mode.args : [...mode.args, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
+    accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? shown : [...shown, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
   }, json)
 }
