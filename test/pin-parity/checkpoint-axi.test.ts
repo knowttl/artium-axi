@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import cpInv from '../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
 import { checkpointProfile, createCheckpointAdapter } from '../../src/server/adapters/checkpoint.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Vendor } from './harness.js'
 
-const ids = Array.from({ length: 21 }, (_, i) => `synthetic-email-${i + 1}`)
+const ids = (count: number) => Array.from({ length: count }, (_, i) => `synthetic-${i + 1}`).join(',')
 const envelope = (responseData: unknown) => JSON.stringify({ responseEnvelope: { responseCode: 0 }, responseData })
 const email = (entityId: string) => ({ entityInfo: { entityId, saasEntityType: 'office365_emails_email' },
   entityPayload: { subject: 'Synthetic email', isQuarantined: false, isRestored: false },
@@ -26,7 +25,8 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (p.endsWith('/task/synthetic-task')) { res.end(envelope([{ id: 'synthetic-task', status: 'completed', actions: [{ action_status: 'completed' }], progress: 1, total: 1 }])); return }
   if (p.endsWith('/action/entity') || p.endsWith('/action/event')) {
     if (body.includes('synthetic-unavailable')) { res.statusCode = 503; res.end('{}'); return }
-    res.end(envelope([{ entityId: 'synthetic-email', taskId: 'synthetic-task', ...(p.endsWith('/event') ? { eventId: 'synthetic-event' } : {}) }])); return
+    const { entityIds, eventIds } = (JSON.parse(body) as { requestData: { entityIds?: string[], eventIds?: string[] } }).requestData
+    res.end(envelope(eventIds?.map(eventId => ({ entityId: 'synthetic-email', taskId: 'synthetic-task', eventId })) ?? entityIds!.map(entityId => ({ entityId, taskId: 'synthetic-task' })))); return
   }
   if (p.includes('/exceptions/')) { res.end(envelope([])); return }
   res.statusCode = 404; res.end('{}')
@@ -40,6 +40,12 @@ const quarantine = (target: string) => ['email', 'quarantine', '--ids', target]
 const confirmed = (args: string[]) => (stdout: string[]) => [...args, '--execute', '--confirm', previewField(stdout, 'confirm')]
 const dismiss = ['event', 'action', '--ids', 'synthetic-event', '--name', 'dismiss']
 const out = '/proc/self/cwd/artifact.eml'
+// Every write command that takes several targets, at the limit of twenty and one over it. A preview that is refused gives no confirmation, so the refused execute supplies it.
+const targetLimits = Object.entries({ 'email.quarantine': ['email', 'quarantine'], 'email.restore': ['email', 'restore'], 'event.action.dismiss': ['event', 'action', '--name', 'dismiss'],
+  'exception.click-time.remove-items': ['exception', 'remove-items', 'click-time'] }).flatMap(([operation, command]) => [20, 21].map((count): ParityCase => {
+  const args = [...command, '--ids', ids(count)]
+  return { name: `${operation} with ${count} targets`, access: listed([operation]), steps: [{ args }, { args: [...args, '--execute', '--confirm', `${operation} ${ids(count)}`] }] }
+}))
 
 const cases: ParityCase[] = [
   { name: 'reads with writes off', access: { settings: {} }, steps: [{ args: ['email', 'search', '--limit', '1'] }, { args: ['email', 'show', 'synthetic-email'] },
@@ -62,35 +68,18 @@ const cases: ParityCase[] = [
   { name: 'managed download with the operation selected', access: downloading(['email.download']), steps: [{ args: ['email', 'download', 'synthetic-email', '--out', out], artifact: { operation: 'email.download', selector: 'synthetic-email' } }] },
   { name: 'managed download without the operation selected', access: downloading(['email.quarantine']), steps: [{ args: ['email', 'download', 'synthetic-email', '--out', out], artifact: { operation: 'email.download', selector: 'synthetic-email' } }] },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['email', 'quarantine', '--help'] }, { args: ['event', 'action', '--help'] }, { args: ['exception', 'remove-items', '--help'] }] },
-  { name: 'write with twenty-one targets', access: listed(['email.quarantine']), steps: [{ args: quarantine(ids.join(',')) }] },
+  ...targetLimits,
 ]
 
-// Artium drops native hints that name local settings, so an emptied hint falls back to the managed discovery help.
-const managedHelp = `help[1]: ${JSON.stringify(`artium-axi ${cpInv.discovery.help}`)}`
 const stdout = (step: number, ...replacements: [string, string][]) => (recorded: Observation[]) => recorded.map((o, i) =>
   i !== step || o.outcome !== 'ran' ? o : { ...o, stdout: replacements.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
-const hint = stdout(0, ['help: []', managedHelp])
-const token = { method: 'POST', path: '/auth/external', body: '{"clientId":"synthetic-client","accessKey":"CANARY-checkpoint-secret"}' }
-const preview21 = ['outcome: preview', 'preview:', '  operation: email.quarantine', '  effect: disruptive', `  targets[21]: ${ids.join(',')}`, '  noop: false',
-  '  currentState[21]{id,noop,isQuarantined,isRestored}:', ...ids.map(i => `    ${i},false,false,false`), `  confirm: ${JSON.stringify(`email.quarantine ${ids.join(',')}`)}`, ''].join('\n')
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the dropped twenty-target limit. */
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
-  'write with writes off in the settings': hint,
-  'write with writes removed from the settings': hint,
-  'write with writes removed from the settings and none in the credential': hint,
-  'write on a read-only credential is refused': hint,
-  // Command help gains the published read or write label and drops the twenty-target wording.
-  'agent-visible help': recorded => [recorded[0]!,
-    stdout(1, ['\ndescription:', '\neffect: write\ndescription:'], ['  ids: Required comma-separated unique entity IDs; maximum 20', '  ids: "Required comma-separated unique entity IDs; at most 64 KiB in total, no vendor count limit"'])(recorded)[1]!,
-    stdout(2, ['\ndescription:', '\neffect: write\ndescription:'], ['  ids: Required comma-separated unique event IDs; maximum 20', '  ids: "Required comma-separated unique event IDs; at most 64 KiB in total, no vendor count limit"'])(recorded)[2]!,
-    stdout(3, ['description: Preview or remove 1-20 click-time items', 'effect: write\ndescription: Preview or remove click-time items'],
-      ['  ids: Required 1-20 unique comma-separated click-time item IDs', '  ids: Required unique comma-separated click-time item IDs; at most 64 KiB in total'])(recorded)[3]!],
+  // Command help gains the published read or write label.
+  'agent-visible help': recorded => [recorded[0]!, ...[1, 2, 3].map(step => stdout(step, ['\ndescription:', '\neffect: write\ndescription:'])(recorded)[step]!)],
   // The unknown outcome also names the vendor's HTTP status. The code, the help and the requests are unchanged. This is reported to the tool.
   'vendor 503 on a sent write': stdout(1, ['  message: Action outcome is unknown; never replay automatically\n', '  message: Action outcome is unknown; never replay automatically\n  vendorStatus: 503\n']),
-  // The earlier version refused more than twenty targets locally. The operation, its grant and its confirmation are unchanged.
-  'write with twenty-one targets': recorded => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/app/hec-api/v1.0/search/entity/${i}`, body: '' }))],
-    handed: (recorded[0] as Extract<Observation, { outcome: 'ran' }>).handed }],
 }
 
 // 0.2 allows writes when the writes block is absent, so Artium now passes writes off whenever neither the credential nor the settings have them.

@@ -1464,7 +1464,406 @@
         ]
       }
     ],
-    "write with twenty-one targets": [
+    "email.quarantine with 20 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.quarantine\n  effect: disruptive\n  targets[20]: synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\n  noop: false\n  currentState[20]{id,noop,isQuarantined,isRestored}:\n    synthetic-1,false,false,false\n    synthetic-2,false,false,false\n    synthetic-3,false,false,false\n    synthetic-4,false,false,false\n    synthetic-5,false,false,false\n    synthetic-6,false,false,false\n    synthetic-7,false,false,false\n    synthetic-8,false,false,false\n    synthetic-9,false,false,false\n    synthetic-10,false,false,false\n    synthetic-11,false,false,false\n    synthetic-12,false,false,false\n    synthetic-13,false,false,false\n    synthetic-14,false,false,false\n    synthetic-15,false,false,false\n    synthetic-16,false,false,false\n    synthetic-17,false,false,false\n    synthetic-18,false,false,false\n    synthetic-19,false,false,false\n    synthetic-20,false,false,false\n  confirm: \"email.quarantine synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-20",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.quarantine"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[20]{entityId,taskId,outcome}:\n  synthetic-1,synthetic-task,accepted\n  synthetic-2,synthetic-task,accepted\n  synthetic-3,synthetic-task,accepted\n  synthetic-4,synthetic-task,accepted\n  synthetic-5,synthetic-task,accepted\n  synthetic-6,synthetic-task,accepted\n  synthetic-7,synthetic-task,accepted\n  synthetic-8,synthetic-task,accepted\n  synthetic-9,synthetic-task,accepted\n  synthetic-10,synthetic-task,accepted\n  synthetic-11,synthetic-task,accepted\n  synthetic-12,synthetic-task,accepted\n  synthetic-13,synthetic-task,accepted\n  synthetic-14,synthetic-task,accepted\n  synthetic-15,synthetic-task,accepted\n  synthetic-16,synthetic-task,accepted\n  synthetic-17,synthetic-task,accepted\n  synthetic-18,synthetic-task,accepted\n  synthetic-19,synthetic-task,accepted\n  synthetic-20,synthetic-task,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-20",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-20",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/entity",
+            "body": "{\"requestData\":{\"entityIds\":[\"synthetic-1\",\"synthetic-2\",\"synthetic-3\",\"synthetic-4\",\"synthetic-5\",\"synthetic-6\",\"synthetic-7\",\"synthetic-8\",\"synthetic-9\",\"synthetic-10\",\"synthetic-11\",\"synthetic-12\",\"synthetic-13\",\"synthetic-14\",\"synthetic-15\",\"synthetic-16\",\"synthetic-17\",\"synthetic-18\",\"synthetic-19\",\"synthetic-20\"],\"entityActionName\":[\"quarantine\"],\"entityActionParam\":[\"\"]}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.quarantine"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "email.quarantine with 21 targets": [
       {
         "outcome": "ran",
         "exitCode": 2,
@@ -1493,6 +1892,1183 @@
                       "allowWrites": true,
                       "operations": [
                         "email.quarantine"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"--ids must name 1-20 unique comma-separated entity IDs\"\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.quarantine"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "email.restore with 20 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.restore\n  effect: disruptive\n  targets[20]: synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\n  noop: false\n  currentState[20]{id,noop,isQuarantined,isRestored}:\n    synthetic-1,false,false,false\n    synthetic-2,false,false,false\n    synthetic-3,false,false,false\n    synthetic-4,false,false,false\n    synthetic-5,false,false,false\n    synthetic-6,false,false,false\n    synthetic-7,false,false,false\n    synthetic-8,false,false,false\n    synthetic-9,false,false,false\n    synthetic-10,false,false,false\n    synthetic-11,false,false,false\n    synthetic-12,false,false,false\n    synthetic-13,false,false,false\n    synthetic-14,false,false,false\n    synthetic-15,false,false,false\n    synthetic-16,false,false,false\n    synthetic-17,false,false,false\n    synthetic-18,false,false,false\n    synthetic-19,false,false,false\n    synthetic-20,false,false,false\n  confirm: \"email.restore synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-20",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.restore"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[20]{entityId,taskId,outcome}:\n  synthetic-1,synthetic-task,accepted\n  synthetic-2,synthetic-task,accepted\n  synthetic-3,synthetic-task,accepted\n  synthetic-4,synthetic-task,accepted\n  synthetic-5,synthetic-task,accepted\n  synthetic-6,synthetic-task,accepted\n  synthetic-7,synthetic-task,accepted\n  synthetic-8,synthetic-task,accepted\n  synthetic-9,synthetic-task,accepted\n  synthetic-10,synthetic-task,accepted\n  synthetic-11,synthetic-task,accepted\n  synthetic-12,synthetic-task,accepted\n  synthetic-13,synthetic-task,accepted\n  synthetic-14,synthetic-task,accepted\n  synthetic-15,synthetic-task,accepted\n  synthetic-16,synthetic-task,accepted\n  synthetic-17,synthetic-task,accepted\n  synthetic-18,synthetic-task,accepted\n  synthetic-19,synthetic-task,accepted\n  synthetic-20,synthetic-task,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-20",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-20",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/entity",
+            "body": "{\"requestData\":{\"entityIds\":[\"synthetic-1\",\"synthetic-2\",\"synthetic-3\",\"synthetic-4\",\"synthetic-5\",\"synthetic-6\",\"synthetic-7\",\"synthetic-8\",\"synthetic-9\",\"synthetic-10\",\"synthetic-11\",\"synthetic-12\",\"synthetic-13\",\"synthetic-14\",\"synthetic-15\",\"synthetic-16\",\"synthetic-17\",\"synthetic-18\",\"synthetic-19\",\"synthetic-20\"],\"entityActionName\":[\"restore\"],\"entityActionParam\":[\"\"]}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.restore"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "email.restore with 21 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"--ids must name 1-20 unique comma-separated entity IDs\"\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.restore"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"--ids must name 1-20 unique comma-separated entity IDs\"\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "email.restore"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "event.action.dismiss with 20 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: event.action.dismiss\n  effect: disruptive\n  targets[20]: synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\n  noop: false\n  currentState[20]{id,state,action}:\n    synthetic-1,open,dismiss\n    synthetic-2,open,dismiss\n    synthetic-3,open,dismiss\n    synthetic-4,open,dismiss\n    synthetic-5,open,dismiss\n    synthetic-6,open,dismiss\n    synthetic-7,open,dismiss\n    synthetic-8,open,dismiss\n    synthetic-9,open,dismiss\n    synthetic-10,open,dismiss\n    synthetic-11,open,dismiss\n    synthetic-12,open,dismiss\n    synthetic-13,open,dismiss\n    synthetic-14,open,dismiss\n    synthetic-15,open,dismiss\n    synthetic-16,open,dismiss\n    synthetic-17,open,dismiss\n    synthetic-18,open,dismiss\n    synthetic-19,open,dismiss\n    synthetic-20,open,dismiss\n  confirm: \"event.action.dismiss synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-20",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "event.action.dismiss"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[20]{entityId,taskId,eventId,outcome}:\n  synthetic-email,synthetic-task,synthetic-1,accepted\n  synthetic-email,synthetic-task,synthetic-2,accepted\n  synthetic-email,synthetic-task,synthetic-3,accepted\n  synthetic-email,synthetic-task,synthetic-4,accepted\n  synthetic-email,synthetic-task,synthetic-5,accepted\n  synthetic-email,synthetic-task,synthetic-6,accepted\n  synthetic-email,synthetic-task,synthetic-7,accepted\n  synthetic-email,synthetic-task,synthetic-8,accepted\n  synthetic-email,synthetic-task,synthetic-9,accepted\n  synthetic-email,synthetic-task,synthetic-10,accepted\n  synthetic-email,synthetic-task,synthetic-11,accepted\n  synthetic-email,synthetic-task,synthetic-12,accepted\n  synthetic-email,synthetic-task,synthetic-13,accepted\n  synthetic-email,synthetic-task,synthetic-14,accepted\n  synthetic-email,synthetic-task,synthetic-15,accepted\n  synthetic-email,synthetic-task,synthetic-16,accepted\n  synthetic-email,synthetic-task,synthetic-17,accepted\n  synthetic-email,synthetic-task,synthetic-18,accepted\n  synthetic-email,synthetic-task,synthetic-19,accepted\n  synthetic-email,synthetic-task,synthetic-20,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-20",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-19",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-20",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/event",
+            "body": "{\"requestData\":{\"eventIds\":[\"synthetic-1\",\"synthetic-2\",\"synthetic-3\",\"synthetic-4\",\"synthetic-5\",\"synthetic-6\",\"synthetic-7\",\"synthetic-8\",\"synthetic-9\",\"synthetic-10\",\"synthetic-11\",\"synthetic-12\",\"synthetic-13\",\"synthetic-14\",\"synthetic-15\",\"synthetic-16\",\"synthetic-17\",\"synthetic-18\",\"synthetic-19\",\"synthetic-20\"],\"eventActionName\":[\"dismiss\"],\"eventActionParam\":[\"\"]}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "event.action.dismiss"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "event.action.dismiss with 21 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Supply --name <action> and --ids with 1-20 unique comma-separated event IDs\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "event.action.dismiss"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Supply --name <action> and --ids with 1-20 unique comma-separated event IDs\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "event.action.dismiss"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "exception.click-time.remove-items with 20 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: exception.click-time.remove-items\n  effect: disruptive\n  targets[20]: synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\n  noop: false\n  currentState:\n    targetState: unverified\n    responseSchema: unverified\n    reason: Existence and no-op detection require live response identity commissioning\n    requested:\n      listItemIds[20]: synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\n  confirm: \"exception.click-time.remove-items synthetic-1,synthetic-2,synthetic-3,synthetic-4,synthetic-5,synthetic-6,synthetic-7,synthetic-8,synthetic-9,synthetic-10,synthetic-11,synthetic-12,synthetic-13,synthetic-14,synthetic-15,synthetic-16,synthetic-17,synthetic-18,synthetic-19,synthetic-20\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "exception.click-time.remove-items"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\nresponse:\n  responseEnvelope:\n    responseCode: 0\n  responseData: []\nresponseSchema: unverified\nhelp[1]: Run artium-axi checkpoint-axi exception list click-time --items to inspect unverified JSON and reconcile; never replay automatically\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/sectools/click_time_protection/exceptions/items",
+            "body": "{\"requestData\":{\"listItemIds\":[\"synthetic-1\",\"synthetic-2\",\"synthetic-3\",\"synthetic-4\",\"synthetic-5\",\"synthetic-6\",\"synthetic-7\",\"synthetic-8\",\"synthetic-9\",\"synthetic-10\",\"synthetic-11\",\"synthetic-12\",\"synthetic-13\",\"synthetic-14\",\"synthetic-15\",\"synthetic-16\",\"synthetic-17\",\"synthetic-18\",\"synthetic-19\",\"synthetic-20\"]}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "exception.click-time.remove-items"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "exception.click-time.remove-items with 21 targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Supply --ids with 1-20 unique comma-separated item IDs\nhelp[1]: Run artium-axi checkpoint-axi exception create --help; live response identities remain unverified until commissioning through Artium\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "exception.click-time.remove-items"
+                      ]
+                    },
+                    "downloads": {
+                      "allow": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: Supply --ids with 1-20 unique comma-separated item IDs\nhelp[1]: Run artium-axi checkpoint-axi exception create --help; live response identities remain unverified until commissioning through Artium\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "CHECKPOINT_AXI_HOSTED": "1",
+              "CHECKPOINT_AXI_READ_ONLY": "false",
+              "CHECKPOINT_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "checkpoint-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "region": "us",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "exception.click-time.remove-items"
                       ]
                     },
                     "downloads": {
