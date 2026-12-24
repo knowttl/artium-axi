@@ -404,7 +404,7 @@ Doctor authenticates without opening a remote command channel.
 Hosts must be enabled, and the person's role must give the specific host, with an optional sudo permission.
 Host listing and ordinary connections require an ordinary account binding.
 A sudo-only host with sudo permission and a sudo account can be reached with sudo even though it is absent from host listings.
-Unknown and unauthorized host handles both return `NOT_FOUND`.
+Unknown and unauthorized host handles, and a host without the requested sudo permission, all return the same `NOT_FOUND` text, so the answer never shows whether a hidden host exists.
 Private keys, optional passphrases and passwords remain in the dedicated encrypted SSH credential store and become SecretRefs in a private profile under the [credential custody contract](credential-standard.md#9-hosted-contract-artium-axi).
 Generic tenant credentials cannot configure or override SSH bindings.
 Ordinary accounts and credentials never fall back to sudo bindings.

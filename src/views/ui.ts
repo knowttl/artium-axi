@@ -119,9 +119,15 @@ export function chk(name: string, title: string, o?: { desc?: string, value?: st
 
 export const asSwitch = (h: RawHtml) => new SwitchHtml(h.value)
 
-export function moreMenu(ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }): RawHtml {
-  return html`<details class="more-menu"><summary${attrs({ id: o?.id })} class="btn ${o?.sm ? 'btn-ghost btn-icon btn-sm' : 'btn-secondary btn-icon'}" aria-label="${ariaLabel}">${icon('more')}</summary><div class="popover">${items}</div></details>`
+/**
+ * The shared admin menu. See the menu pattern in docs/design-system.md.
+ */
+export function menu(o: { button: HtmlPart, buttonClass: string, buttonAttrs?: Record<string, string | undefined>, panelClass?: string, children: HtmlPart }): RawHtml {
+  return html`<details class="menu"><summary class="${o.buttonClass}"${attrs(o.buttonAttrs)}>${o.button}</summary><div class="menu-panel ${o.panelClass ?? 'menu-items'}">${o.children}</div></details>`
 }
+
+export const moreMenu = (ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }) =>
+  menu({ button: icon('more'), buttonClass: `btn btn-icon ${o?.sm ? 'btn-ghost btn-sm' : 'btn-secondary'}`, buttonAttrs: { id: o?.id, 'aria-label': ariaLabel }, children: items })
 
 export function fieldWrap(o: { label: string, inputId: string, description?: string, descriptionId?: string, hideLabel?: boolean, children: HtmlPart }): RawHtml {
   const descId = o.description ? (o.descriptionId ?? `${o.inputId}-hint`) : undefined
@@ -309,7 +315,7 @@ export function sheet(o: SheetOptions): RawHtml {
     children: actionForm({
       action: o.action, method: o.method ?? 'POST', csrf: o.csrf, confirmation: o.confirmation, trackChanges: o.trackChanges,
       successUrl: o.successUrl, successMessage: o.successMessage, claimLink: o.claimLink, saveTool: o.saveTool,
-      children: html`<div class="sheet-body">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
+      children: html`<div class="sheet-body stack gap-3">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
     }),
   })
 }

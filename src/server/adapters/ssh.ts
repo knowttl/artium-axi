@@ -10,6 +10,7 @@ import { CredentialProfile } from './credential-profile.js'
 import { verifySourceHashes } from './factory.js'
 import { writePolicy } from './write-policy.js'
 import type { SshHosts } from '../store/ssh-hosts.js'
+import { sshHostUnavailableError } from '../policy/policy.js'
 import type { Adapter } from './types.js'
 import type { RunnerInput } from '../runner/input.js'
 
@@ -43,7 +44,7 @@ export function createSshAdapter(hosts: SshHosts, writeLog: string, executable: 
     async prepareForCaller(args, userId, input) {
       const call = invocation(args, executable, input); verifySshArtifact(executable)
       const beforeSpawn = call.offline ? undefined : hosts.dispatchGuard(userId, call.host), visible = call.offline ? [] : hosts.list(userId), selected = call.host ? visible.filter(h => h.id === call.host) : visible
-      if (call.host && !call.offline && !selected.length) throw new ArtiumError('NOT_FOUND')
+      if (call.host && !call.offline && !selected.length) throw sshHostUnavailableError()
       const creds = call.command === 'doctor' && !call.offline ? sshProfile.prepare('ssh-axi', hosts.profile(userId, call.host!), writeLog, true) : { environment: {}, files: [], secrets: [] }
       return { executable: process.execPath, args: [executable, ...args], ...creds, beforeSpawn, invocation: { command: call.command, help: call.help }, trustedIpc: { revision: 1, hosts: selected }, effect: 'read', limits: { timeoutMs: inventory.requirements.timeoutMs, terminationGraceMs: 200 } }
     } }
