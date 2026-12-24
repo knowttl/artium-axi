@@ -30,9 +30,9 @@ export type AccessPeople = 'everyone' | 'nobody' | { readonly ids: readonly stri
 /** `tools` narrows the targets that are compared, for changes that cannot affect other tools. */
 /**
  * `decisions` asks the run how it answers each command the tool offers, so the effect lists the commands a save opens or closes where no level changes.
- * It returns undefined when the tool cannot be asked, and the effect then says so.
+ * It returns undefined when the tool cannot be asked, and the effect then says so. `changedOnly` names only the commands whose answer can change, for a switch that changes a few.
  */
-export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[]; readonly decisions?: (db: Database.Database, tool: ToolName) => CommandDecision[] | undefined }
+export interface AccessReach { readonly people: AccessPeople; readonly tools?: readonly ToolName[]; readonly decisions?: (db: Database.Database, tool: ToolName) => CommandDecision[] | undefined; readonly changedOnly?: boolean }
 export interface AccessChange extends AccessReach { readonly kind: AccessChangeKind }
 
 export type TargetAnswer = Omit<InstanceAccess, 'target' | 'tool' | 'credentialId'> | Omit<SshHostAccess, 'target' | 'hostId'>
@@ -143,7 +143,9 @@ function holdersOf(db: Database.Database, tool: ToolName, level: 'read' | 'write
 }
 function operationEffects(db: Database.Database, reach: AccessReach, before: ReadonlyMap<ToolName, CommandDecision[] | undefined>): OperationEffect[] {
   return [...before].flatMap(([tool, b]) => {
-    const preview = comparePreview(b, reach.decisions!(db, tool)), { opens, closes, depends } = preview.lists, settingChanges = preview.settingChanges
+    const preview = comparePreview(b, reach.decisions!(db, tool)), { opens, closes } = preview.lists, settingChanges = preview.settingChanges
+    // "Show secrets" changes the settings of a few commands only, so it names only the commands whose answer it can change, not every command that depends on the request.
+    const depends = reach.changedOnly ? preview.lists.depends.filter(e => e.changed) : preview.lists.depends
     if (preview.unavailable) return [{ tool, opened: [], closed: [], depends: [], settingChanges: [], notes: {}, unavailable: preview.unavailable, holders: [] }]
     if (!preview.changes) return []
     const changed = [...opens, ...closes, ...depends, ...settingChanges], levels = (['read', 'write'] as const).filter(l => changed.some(e => e.effect === l))

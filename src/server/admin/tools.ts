@@ -231,8 +231,8 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.showSecrets.input, req.body), current = readTool(tool)
     if (!showSecretsMatters(adapterMap.get(tool), tool)) throw new ArtiumError('INVALID_INPUT', `"Show secrets" changes nothing for ${tool}.`, settingsKeptTools[tool] ?? 'None of its commands returns or shows a secret that the switch could open.')
     const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.showSecrets === input.show) return save.change({ ...toolReach(tool), decisions }, [], saved)
-    return save.adminChange({ ...toolReach(tool), decisions }, `set-tool-show-secrets-${input.show ? 'on' : 'off'}`, tool, (actor, now) => {
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.showSecrets === input.show) return save.change({ ...toolReach(tool), decisions, changedOnly: true }, [], saved)
+    return save.adminChange({ ...toolReach(tool), decisions, changedOnly: true }, `set-tool-show-secrets-${input.show ? 'on' : 'off'}`, tool, (actor, now) => {
       saved(); const settings = JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, unknown>
       stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify({ ...settings, showSecrets: input.show }), now, actor, tool); return readTool(tool)
     }, { tool })

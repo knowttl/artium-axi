@@ -74,7 +74,7 @@ test('every command classed as own or set only is a protected command, and every
   expect(returns).toEqual(['awx-axi credential copy', 'awx-axi notification-template copy', 'awx-axi user token-create', 'kubernetes-axi certificate approve', 'kubernetes-axi create token', 'kubernetes-axi native -- certificate approve',
     'proxmox-axi create /access/users/{userid}/token/{tokenid}', 'shodan-axi alert import', 'shodan-axi notifier create', 'shodan-axi notifier update',
     'technitium-axi admin cluster primary join', 'technitium-axi admin cluster primary transfer-config', 'technitium-axi admin cluster primary update-secondary', 'technitium-axi admin ldap test', 'technitium-axi admin session create-token',
-    'technitium-axi app config get', 'technitium-axi app config set', 'technitium-axi settings backup', 'technitium-axi settings get', 'technitium-axi settings set', 'technitium-axi user create-token', 'technitium-axi zone export', 'technitium-axi zone record get',
+    'technitium-axi app config get', 'technitium-axi app config set', 'technitium-axi settings backup', 'technitium-axi settings get', 'technitium-axi settings set', 'technitium-axi zone export', 'technitium-axi zone record get',
     'unifi-axi hotspot voucher create', 'vectra-axi notification destination create', 'vectra-axi notification destination edit'])
   expect(secretEffect('technitium-axi', 'zone list')).toBeUndefined()
   expect(secretEffect('technitium-axi', 'settings restore')).toBe('own')

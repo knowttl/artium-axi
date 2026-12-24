@@ -67,9 +67,11 @@ export const withCallSettings = <T>(tool: ToolName, settings: AppliedToolSetting
  * health checks, connection tests and credential validation.
  */
 export const withStoredSettings = <T>(db: Database.Database, tool: ToolName, fn: () => T): T => withCallSettings(tool, storedToolSettings(db, tool), fn)
-/** The current call's settings, or today's stored settings outside a call. For the administrator's credential reads, which never reach a tool process. */
+/** The current call's settings without `showSecrets`, or today's stored settings outside a call, merged into the credential an adapter reads. */
 export function processToolSettings(db: Database.Database, tool: ToolName): ToolSettings {
-  const call = callSettings.getStore(); return call?.tool === tool ? call.native : storedToolSettings(db, tool).native
+  // The credential is checked against Artium's own schema, which has no showSecrets, so the adapter takes that choice from the call settings instead.
+  const call = callSettings.getStore(); if (call?.tool !== tool) return storedToolSettings(db, tool).native
+  const { showSecrets: _, ...native } = call.native; return brand(native)
 }
 /**
  * The settings an adapter hands to the tool process. A tool with "Restrict commands" off and in effect has no stored fallback:

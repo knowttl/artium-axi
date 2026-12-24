@@ -161,6 +161,7 @@ export const ownCredentialCommands: Partial<Record<ToolName, Readonly<Record<str
     'user 2fa disable': 'Removes the second factor of the account Artium signs in with.',
     'user change-password': 'Changes the password of the account Artium signs in with.',
     'user session get': 'Returns a session of the account Artium signs in with.',
+    'user create-token': 'Issues an API token for the account Artium signs in with.',
     'user create-single-use-token': 'Issues a token for the account Artium signs in with.',
     'admin user set': 'Can change the password of the account Artium signs in with.',
     'admin cluster init-join': 'Uses the primary\'s administrator password and TOTP code.',

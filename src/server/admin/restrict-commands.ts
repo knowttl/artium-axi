@@ -117,7 +117,8 @@ const secretValuesEntry = (settings: ToolSettings): CommandDecision => {
 }
 
 export type PreviewList = 'opens' | 'closes' | 'unchanged' | 'refused' | 'depends'
-export interface PreviewEntry { command: string; effect: 'read' | 'write'; note?: string }
+/** `changed` marks a command whose answer depends on the request and whose settings differ before and after, so some request can get another answer. */
+export interface PreviewEntry { command: string; effect: 'read' | 'write'; note?: string; changed?: true }
 export interface RestrictPreview {
   /** Set when the preview cannot be worked out for the tool, and then every list is empty. */
   unavailable?: string
@@ -152,7 +153,7 @@ export function comparePreview(before: readonly CommandDecision[] | undefined, a
   for (const a of after) {
     const b = was.get(a.command)!, note = noteOf(b, a)
     const entry = (why?: string): PreviewEntry => { const text = [why, note].filter(Boolean).join(' '); return { command: a.command, effect: a.effect, ...(text ? { note: text } : {}) } }
-    if (a.answer === 'depends' || b.answer === 'depends') { lists.depends.push(entry(dependsNote(b, a))); changes ||= a.settings !== b.settings }
+    if (a.answer === 'depends' || b.answer === 'depends') { const changed = a.settings !== b.settings; lists.depends.push({ ...entry(dependsNote(b, a)), ...changed ? { changed: true as const } : {} }); changes ||= changed }
     else if (b.answer === a.answer) { const e = entry(); lists[a.answer === 'allowed' ? 'unchanged' : 'refused'].push(e); if (b.note?.value !== a.note?.value) { settingChanges.push(e); changes = true } }
     else { lists[a.answer === 'allowed' ? 'opens' : 'closes'].push(entry()); changes = true }
   }
@@ -170,7 +171,7 @@ export const showSecretsPreview = (adapter: Adapter<unknown> | undefined, tool: 
   comparePreview(ask(adapter, tool, stored, unrestricted, false), ask(adapter, tool, stored, unrestricted, true))
 
 // Shodan opens a kind of operation only where its settings object, with its budgets and grants, exists, so the switch can matter for it only once those objects are there.
-const shodanPolicyObjects = (tool: ToolName): Record<string, unknown> => tool === 'shodan-axi' ? Object.fromEntries(Object.keys(userGrantPolicies['shodan-axi']!).map(p => [p, {}])) : {}
+export const shodanPolicyObjects = (tool: ToolName): Record<string, unknown> => tool === 'shodan-axi' ? Object.fromEntries(Object.keys(userGrantPolicies['shodan-axi']!).map(p => [p, {}])) : {}
 const matters = new WeakMap<Adapter<unknown>, boolean>(), secretsMatter = new WeakMap<Adapter<unknown>, boolean>()
 /** Whether "Restrict commands" can change anything for the tool, starting from no stored limits and the settings objects it needs. */
 export function restrictMatters(adapter: Adapter<unknown> | undefined, tool: ToolName): boolean {
