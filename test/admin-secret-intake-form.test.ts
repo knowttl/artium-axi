@@ -190,6 +190,9 @@ test('every supported target is written through its existing admin route', async
   expect(stored().clientSecret).toBe('CANARY-saved-secret')
   await complete({ target: { kind: 'tool-instance-replace', tool: 'falcon-axi', name: 'prod' }, nonSecretFields: { clientId: 'replaced-client', region: 'us-2' }, ...current() }, { clientSecret: 'CANARY-replaced-secret' })
   expect(stored()).toMatchObject({ clientId: 'replaced-client', clientSecret: 'CANARY-replaced-secret' })
+  const { revision: expectedToolRevision } = server.db.prepare("SELECT revision FROM tools WHERE name = 'proxmox-axi'").get() as { revision: number }, pin = { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }
+  await complete({ target: { kind: 'tool-instance-create', tool: 'proxmox-axi', name: 'lab' }, nonSecretFields: { auth: 'api-token', origin: pin.origin, tokenId: 'reader@pve!artium', certificatePin: pin }, expectedToolRevision }, { token: 'CANARY-proxmox-token' })
+  expect(server.store.readCredential(server.store.listInstances('proxmox-axi')[0]!)).toMatchObject({ certificatePin: pin, token: 'CANARY-proxmox-token' })
 
   const created = await server.app.inject({ method: 'POST', url: '/v1/admin/sso/providers', headers, payload: { name: 'Intake OIDC', kind: 'oidc', issuer: 'https://identity.example' } })
   const provider = created.json() as { id: string, revision: number }

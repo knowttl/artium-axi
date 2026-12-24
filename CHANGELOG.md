@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.0](https://github.com/knowttl/artium-axi/compare/v0.0.73...v0.1.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **access:** remove the old access model ([#788](https://github.com/knowttl/artium-axi/issues/788))
+
+### Features
+
+* **access:** remove the old access model ([#788](https://github.com/knowttl/artium-axi/issues/788)) ([65421c0](https://github.com/knowttl/artium-axi/commit/65421c0eee7c651d37a9febdbceb2f73bbb558bf))
+
+
+### Bug Fixes
+
+* **cli:** check credential settings before a dry run shows them ([#794](https://github.com/knowttl/artium-axi/issues/794)) ([83897a4](https://github.com/knowttl/artium-axi/commit/83897a4b0fd21d48c21f0288bb2a8cb2aa85d278))
+
 ## [0.0.73](https://github.com/knowttl/artium-axi/compare/v0.0.72...v0.0.73) (2026-12-24)
 
 

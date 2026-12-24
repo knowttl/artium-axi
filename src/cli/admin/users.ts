@@ -94,15 +94,12 @@ export async function resolveUser(client: Client, ticket: string, selector: stri
 
 const temporaryPasswordSpec = [
   { name: 'temporaryPassword', label: 'Temporary password', required: true },
-  { name: 'password', label: 'Temporary password', required: false },
+  { name: 'password', label: 'Temporary password', required: false, aliasOf: 'temporaryPassword' },
 ]
-
-const twoTemporaryPasswords = () => new ArtiumError('INVALID_INPUT', 'Supply only one of temporaryPassword or password.', 'Provide a single temporary password secret.')
 
 /** The temporary password marker of a dry run, from the flags alone. */
 function temporaryPasswordMarker(parsed: ReturnType<typeof parseCommandArgs>): SecretMarker {
   const sources = secretSources(temporaryPasswordSpec, secretInputOptions(parsed))
-  if (sources.named.size > 1) throw twoTemporaryPasswords()
   return sources.named.size || sources.prompts ? '[provided]' : sources.json ? '[if in JSON]' : '[required]'
 }
 
@@ -112,11 +109,7 @@ async function readTemporaryPassword(
 ): Promise<string | undefined> {
   const result = await readSecrets(temporaryPasswordSpec, secretInputOptions(parsed))
   guard.addSecrets(result.rawSecrets)
-  const password = (result.values.temporaryPassword ?? result.values.password) as string | undefined
-  if (result.values.temporaryPassword !== undefined && result.values.password !== undefined) {
-    throw twoTemporaryPasswords()
-  }
-  return password
+  return (result.values.temporaryPassword ?? result.values.password) as string | undefined
 }
 
 export async function adminUsersCommand(
@@ -222,6 +215,7 @@ export async function adminUsersCommand(
       throw new ArtiumError('INVALID_INPUT', '--username and --display-name are required.', 'Use artium-axi admin users create --username <username> --display-name <name> --secret-file temporaryPassword=<path> --dry-run.')
     }
     const browser = usesBrowserIntake(parsed)
+    const marker = access.previewing ? temporaryPasswordMarker(parsed) : undefined
     const password = access.previewing ? undefined : await readTemporaryPassword(parsed, guard)
     if (!access.previewing && !browser && !password) {
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
@@ -230,7 +224,7 @@ export async function adminUsersCommand(
     const roleSelector = parsed.strings.get('--role')
     const roleIds = roleSelector ? [resolveRoleId(await fetchAllRoles(client, ticket), roleSelector)] : []
     const administrator = parsed.booleans.has('--administrator')
-    if (access.previewing) access.showChanges(computeChanges({}, { username, displayName, administrator, roleIds }, { temporaryPassword: temporaryPasswordMarker(parsed) }))
+    if (marker) access.showChanges(computeChanges({}, { username, displayName, administrator, roleIds }, { temporaryPassword: marker }))
     const created = adminUserRoutes.create.response.parse(
       browser && !access.previewing
         ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-create' }, nonSecretFields: { username, displayName, administrator, roleIds } })
@@ -332,17 +326,18 @@ export async function adminUsersCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users reset-password <user> [--secret-file temporaryPassword=<path>] [--browser-secret-intake] [--dry-run] [--json]\n'); return }
     const dryRun = parsed.booleans.has('--dry-run')
     const browser = usesBrowserIntake(parsed)
+    const marker = dryRun ? temporaryPasswordMarker(parsed) : undefined
     const password = dryRun ? undefined : await readTemporaryPassword(parsed, guard)
     if (!dryRun && !browser && !password) {
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
     }
     const { client, ticket, headers } = authed()
     const current = await resolveUser(client, ticket, parsed.positionals[0]!)
-    if (dryRun) {
+    if (marker) {
       emitDryRun(guard, {
         action: 'reset-user-password',
         target: current.username,
-        changes: computeChanges({}, { mustChange: true }, { temporaryPassword: temporaryPasswordMarker(parsed) }),
+        changes: computeChanges({}, { mustChange: true }, { temporaryPassword: marker }),
         next: `artium-axi admin users reset-password ${current.username} ${browser ? '--browser-secret-intake' : '--secret-file temporaryPassword=<path>'}`,
         json: parsed.json,
       })

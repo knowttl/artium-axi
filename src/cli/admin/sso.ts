@@ -7,8 +7,8 @@ import { oidcIssuerSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
-import type { AdminOutputGuard } from '../secrets.js'
-import { assembleCredentialInput, checkKnownFields, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput } from './fields.js'
+import { type AdminOutputGuard, refusePlaceholder } from '../secrets.js'
+import { assembleCredentialInput, checkKnownFields, checkSingleValue, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput, refuseValue } from './fields.js'
 import {
   computeChanges,
   emitDryRun,
@@ -226,9 +226,10 @@ function validateClaimUrlPreflight(
   if (claimUrlFile !== undefined && claimUrlFd !== undefined) {
     throw new ArtiumError('INVALID_INPUT', '--claim-url-file and --claim-url-fd cannot be combined.', 'Choose one claim URL destination.')
   }
+  refusePlaceholder('--claim-url-file', claimUrlFile)
   const noDestination = !stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl
   if (access.previewing) {
-    if (noDestination) access.saveNeeds('--claim-url-file', '<path>')
+    if (noDestination) access.saveNeeds('--claim-url-file')
     return { claimUrlFile, claimUrlFd, printClaimUrl }
   }
   if (noDestination) {
@@ -516,6 +517,10 @@ async function handleProviders(
     const schemaRes = await client.authenticated('/v1/admin/sso/providers/schema', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as SsoProvidersSchemaResponse
     const kindSchema = schemaRes.providers[provider.kind]
     checkKnownFields(input, kindSchema.fields.map(field => field.name))
+    for (const [key, value] of Object.entries(input.configObject)) {
+      if (value === null) throw refuseValue(key, 'It must not be null.')
+      checkSingleValue(key, value)
+    }
     const credentialMode = { mode: 'patch', configured: currentCred.configured } as const
     const tenant = provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}
 
