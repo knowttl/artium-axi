@@ -83,12 +83,16 @@ const cases: ParityCase[] = [
 const stdout = (step: number, ...replacements: [string, string][]) => (recorded: Observation[]) => recorded.map((o, i) =>
   i !== step || o.outcome !== 'ran' ? o : { ...o, stdout: replacements.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes what a role may do. */
+const readOnlyPreview = () => earlierRecording('checkpoint-axi')!.recording.cases['write on a read-only credential is refused']!.map(writesOff)[0]!
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // Command help gains the published read or write label.
   'agent-visible help': recorded => [recorded[0]!, ...[1, 2, 3].map(step => stdout(step, ['\ndescription:', '\neffect: write\ndescription:'])(recorded)[step]!)],
   // The unknown outcome also names the vendor's HTTP status. The code, the help and the requests are unchanged. This is reported to the tool.
   'vendor 503 on a sent write': stdout(1, ['  message: Action outcome is unknown; never replay automatically\n', '  message: Action outcome is unknown; never replay automatically\n  vendorStatus: 503\n']),
+  // The recording is from the old access model, where a role without writes still changed the email. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
   // This write reads nothing before it signs in. The earlier version called the outcome unknown, although the write was never sent.
   'sign-in refused on an executed write': stdout(0, ['  code: OUTCOME_UNKNOWN\n  message: Action outcome is unknown; never replay automatically\n', '  code: AUTH_FAILED\n  message: "Nothing was sent: Regional API authentication failed"\n  outcome: NOT_SENT\n'],
     ['Inspect the write journal and read back every target before deciding what to do next', 'Check the selected region and credentials; run checkpoint-axi doctor']),

@@ -44,8 +44,8 @@ const audit = new Audit(db, Date.now, () => {})
 db.exec(`INSERT INTO users (id, username, display_name, password_hash) VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'CANARY-hash');
   UPDATE tools SET enabled = 1 WHERE name = 'mg-axi';
   INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
-  INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role');
-  INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'mg-axi');`)
+  UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-user';
+  INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', 'mg-axi', 'write');`)
 const token = issueTestAccessToken(db, 'synthetic-user')
 const resolver = new SharedIdentityResolver(new FakeCredentialStore([{ reference, value: {} }]).seed(db), db)
 const selectWrites = () => db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'mg-axi'")
@@ -183,11 +183,11 @@ try {
   const before = credentialReads
   await assert.rejects(run(['entra', 'user', 'list', '--profile=other']), error => error.code === 'FLAG_BLOCKED')
   assert.equal(credentialReads, before)
-  db.exec('DELETE FROM role_tools')
+  db.exec("UPDATE users SET role_id = NULL WHERE id = 'synthetic-user'")
   await assert.rejects(run(hunting, input), error => error.code === 'TOOL_NOT_GRANTED')
   await assert.rejects(run(['entra', 'user', 'list']), error => error.code === 'TOOL_NOT_GRANTED')
   assert.equal(credentialReads, before)
-  db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'mg-axi')")
+  db.exec("UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-user'")
   const preview = await run(write)
   assert.equal(preview.exitCode, 0, preview.stdout + preview.stderr)
   assert.match(preview.stdout, /status: preview/)

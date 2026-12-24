@@ -20,10 +20,9 @@ import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.j
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
-import { replaceRoleAccess, setPersonRole, type AccessModel } from '../src/server/store/role-access.js'
+import { replaceRoleAccess, setPersonRole } from '../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
-import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
@@ -43,7 +42,7 @@ let store: ReturnType<typeof createCredentialStore>
 
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-tool-template-'))
-  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db)
+  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db, { withRole: false })
   store = createCredentialStore(db, key); const sshHosts = new SshHosts(db, key)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'ssh-axi');
     INSERT INTO roles (id, name, description) VALUES ('analyst', 'Analyst', 'Investigates detections.'), ('responder', 'Responder', 'Contains incidents.');
@@ -56,7 +55,7 @@ beforeAll(async () => {
   const create = (name: string) => store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, admin, 1000).id
   ids = { lab: create('lab'), production: create('production'), restricted: create('restricted') }
   db.exec('UPDATE credentials SET read_only = 0')
-  restrictEveryTool(db); keepShadowRebuildCurrent(db)
+  restrictEveryTool(db)
   // Hybrid Analysis is the tool the forms post to. The others are installed so the Restrict commands preview can ask them what each command needs.
   const source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
@@ -69,11 +68,10 @@ beforeEach(() => {
   reset()
   replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'write', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'read' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
   replaceRoleAccess(db, 'responder', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
-  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial')
+  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null })
 })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const setModel = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 const headers = () => ({ host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${createBrowserSession(db, admin, 'CANARY-csrf').id}; _csrf=CANARY-csrf` })
 const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
 const attribute = (element: Element, name: string) => element.attrs.find(a => a.name === name)?.value
@@ -131,15 +129,6 @@ describe('an ordinary tool', () => {
     const rows = (await toolPage('/admin/tools/hybrid-axi')).table('Hybrid Analysis instances')!
     expect(rows[0]).toEqual(['Instance', 'Status', 'Lock', 'Roles with access', 'Actions'])
     expect(rows.slice(1).map(r => [r[0]!.split(' ')[0], r[2], r[3]])).toEqual([['lab', 'Not locked', '2'], ['production', 'Not locked', '2'], ['restricted', 'Not locked', '0']])
-  })
-
-  test('in a paused trial the roles column counts by the old model, which decides, with what the roles give beside it', async () => {
-    db.exec("DELETE FROM role_tools; INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 1)")
-    const counts = async () => (await toolPage('/admin/tools/hybrid-axi')).table('Hybrid Analysis instances')!.slice(1).map(r => [r[0]!.split(' ')[0], r[3]])
-    setModel('trial-paused')
-    expect(await counts()).toEqual([['lab', '1 Roles give 2'], ['production', '1 Roles give 2'], ['restricted', '1 Roles give 0']])
-    setModel('shadow')
-    expect(await counts()).toEqual([['lab', '1'], ['production', '1'], ['restricted', '1']])
   })
 
   test('Disable, Enable and Delete in the More menu ask their question once, in the title, and the consequence only says what happens', async () => {
@@ -230,17 +219,16 @@ describe('an ordinary tool', () => {
     const p = await toolPage('/admin/tools/hybrid-axi?sheet=add-instance')
     const list = p.all.find(e => attribute(e, 'data-new-instance-roles') !== undefined)!
     expect(nodes(list).filter(e => e.tagName === 'li').map(words)).toEqual(['Analyst Read/write (starts locked read only)'])
-    setModel('shadow')
-    const shadow = (await toolPage('/admin/tools/hybrid-axi?sheet=add-instance')).all.find(e => attribute(e, 'data-new-instance-roles') !== undefined)!
-    expect(nodes(shadow).filter(e => e.tagName === 'li').map(words)).toEqual(['Synthetic Role All instances'])
   })
 })
 
 describe('Restrict commands', () => {
-  // The Hybrid Analysis commands its write operations gate, from its inventory.
-  const hybridWrites = ['hunting matches', 'hunting yara create', 'hunting yara delete', 'hunting yara update', 'quick-scan submit', 'submit dropped-file', 'submit file', 'submit url']
+  // The Hybrid Analysis commands its write operations gate, from its inventory. A transfer runs `hash file` and `report file`.
+  const hybridWrites = ['hash file', 'hunting matches', 'hunting yara create', 'hunting yara delete', 'hunting yara update', 'quick-scan submit', 'report file', 'submit dropped-file', 'submit file', 'submit url']
   const sorted = (o: { opened: string[], closed: string[] }) => ({ ...o, opened: [...o.opened].sort(), closed: [...o.closed].sort() })
-  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }]
+  const mayaPerson = { id: maya, username: 'maya.okafor', displayName: 'Maya Okafor' }, reached = { count: 1, people: [mayaPerson] }, nobody = { count: 0, people: [] }
+  const reaching = (role: string, ...names: string[]) => ({ roleId: expect.any(String) as string, role, reaches: names.map(name => ({ id: expect.any(String) as string, name })) })
+  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], targets: [reaching('Analyst', 'production'), reaching('Responder', 'lab', 'production')], later: [{ roleId: 'analyst', role: 'Analyst' }], ...reached }] }]
   const restricted = () => db.prepare("SELECT restrict_commands AS restrict, native_settings AS settings FROM tools WHERE name = 'hybrid-axi'").get() as { restrict: number, settings: string }
   const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form('/v1/admin/tools/hybrid-axi/restrict-commands', 'Restrict commands')
   const writeForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')
@@ -311,8 +299,8 @@ describe('Restrict commands', () => {
     expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
   })
 
-  test('Shodan has no write settings but its grants change, so it gets the switch, and its notifier grants that set secrets stay refused', async () => {
-    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { grants: {}, maxRequests: 10 } }))
+  test('Shodan has no write settings but its allowed operations change, so it gets the switch, and its notifier operations that set secrets stay refused', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { maxRequests: 10 } }))
     const p = await toolPage('/admin/tools/shodan-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
     expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/shodan-axi/restrict-commands')).toBe(true)
     const refused = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands still refused'))!).filter(e => e.tagName === 'code').map(words)
@@ -331,30 +319,38 @@ describe('Restrict commands', () => {
   })
 
   test('the holders leave out disabled people, a disabled tool, a disabled or locked instance for writes, and a locked or disabled SSH host', async () => {
+    let shown = ''
     const preview = async (tool: string) => {
       const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
       const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
-      expect(r.statusCode, r.body).toBe(200); return (r.json() as AccessEffectShape).operations![0]!.holders
+      expect(r.statusCode, r.body).toBe(200); shown = confirmationEffectHtml(r.json() as AccessEffectShape, {}); return (r.json() as AccessEffectShape).operations![0]!.holders
     }
     replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
     db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'responder'").run(); db.prepare("DELETE FROM role_tool_access WHERE role_id = 'responder'").run()
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'production')], later: [], ...reached }])
     db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(maya)
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 0 }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'production')], later: [], ...nobody }])
     db.prepare('UPDATE users SET disabled = 0 WHERE id = ?').run(maya)
     for (const lock of ['read_only = 1', 'enabled = 0']) {
       db.prepare(`UPDATE credentials SET ${lock} WHERE id = ?`).run(ids.production)
-      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
       db.prepare('UPDATE credentials SET read_only = 0, enabled = 1 WHERE id = ?').run(ids.production)
     }
-    expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    const ssh = (...names: string[]) => [{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', ...names)], later: [], ...reached }]
+    expect(await preview('ssh-axi')).toEqual(ssh('build-host'))
+    db.exec("INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'root', 'root-key', 1)")
+    expect(await preview('ssh-axi')).toEqual(ssh('build-host with and without sudo'))
+    expect(shown).toContain('<summary>On 1 host</summary>'); expect(shown).toContain('<li>Analyst: build-host with and without sudo</li>')
+    db.exec("UPDATE role_ssh_hosts SET sudo = 0 WHERE role_id = 'analyst'"); expect(await preview('ssh-axi')).toEqual(ssh('build-host'))
+    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0"); expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
+    db.exec("UPDATE role_ssh_hosts SET sudo = 1 WHERE role_id = 'analyst'"); expect(await preview('ssh-axi')).toEqual(ssh('build-host with sudo'))
     for (const lock of ['read_only = 1', 'enabled = 0']) {
       db.prepare(`UPDATE ssh_hosts SET ${lock} WHERE id = 'build-host'`).run()
-      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
       db.prepare("UPDATE ssh_hosts SET read_only = 0, enabled = 1 WHERE id = 'build-host'").run()
     }
     db.prepare("UPDATE tools SET enabled = 0 WHERE name = 'hybrid-axi'").run()
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], people: 0 }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
   })
 
   test('a preview made before a role gains Read/write on the tool is refused, because the holders are part of what was previewed', async () => {
@@ -363,14 +359,15 @@ describe('Restrict commands', () => {
     const twin = await app.inject({ method: 'POST', url: attribute(toggle, 'data-access-preview')!, headers: on.headers, payload: body })
     expect(twin.statusCode, twin.body).toBe(200)
     db.exec("INSERT INTO roles (id, name, description) VALUES ('auditor', 'Auditor', 'Reviews.')")
-    replaceRoleAccess(db, 'auditor', { tools: { 'hybrid-axi': { laterLevel: 'write', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
+    replaceRoleAccess(db, 'auditor', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
     const stale = await app.inject({ method: 'PATCH', url: attribute(toggle, 'action')!, headers: on.headers, payload: { ...body, accessFingerprint: twin.json().fingerprint, _confirm: attribute(toggle, 'data-confirm-token') } })
     expect(stale.statusCode, stale.body).toBe(409)
     expect(restricted().restrict).toBe(1)
   })
 
   test('the preview names Read only holders where an opened command reads, a Microsoft Graph write bound to a pack opens with the pack, and an SSH role reaches through its hosts', async () => {
-    replaceRoleAccess(db, 'responder', { tools: { 'mg-axi': { laterLevel: 'read', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
+    const tenant = store.createInstance('mg-axi', { name: 'tenant', description: '' }, { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' }, admin, 1000).id
+    replaceRoleAccess(db, 'responder', { tools: { 'mg-axi': { laterLevel: 'none', rawApi: false, instances: { [tenant]: 'read' } } }, sshHosts: {} }, null, 1000)
     db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'mg-axi'").run()
     const preview = async (tool: string) => {
       const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
@@ -380,9 +377,9 @@ describe('Restrict commands', () => {
     const mg = await preview('mg-axi')
     expect(mg.opened).toEqual(expect.arrayContaining(['mail message list', 'mail message trash']))
     expect(mg.notes['mail message trash']).toBe('Needs the mail pack: off before, on after.')
-    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], people: 0 }, { level: 'write', roles: [], people: 0 }])
+    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], targets: [reaching('Responder', 'tenant')], later: [], ...nobody }, { level: 'write', roles: [], targets: [], later: [], ...nobody }])
     expect(confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0, operations: [mg] } as AccessEffectShape, {})).toContain('Reads: Read only or Read/write is held by the role Responder, 0 people.')
-    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'build-host')], later: [], ...reached }])
   })
 
   test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Technitium write lists', async () => {
@@ -432,24 +429,13 @@ describe('Restrict commands', () => {
   })
 
   test('Shodan with a writes settings object and Restrict commands off is not called read only on the Tools list, the header or in the API', async () => {
-    db.prepare("UPDATE tools SET restrict_commands = 0, enabled = 1, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { grants: {}, maxRequests: 10 } }))
+    db.prepare("UPDATE tools SET restrict_commands = 0, enabled = 1, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { maxRequests: 10 } }))
     const api = await app.inject({ url: '/v1/admin/tools/shodan-axi', headers: headers() })
     expect(api.json()).toMatchObject({ readOnly: false, commandsUnrestricted: true })
     expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('shodan-axi'))![4]).toBe('Restrict commands off')
     expect(words((await toolPage('/admin/tools/shodan-axi')).all.find(e => e.tagName === 'main')!)).not.toContain('Always read-only')
     db.prepare("UPDATE tools SET restrict_commands = 1 WHERE name = 'shodan-axi'").run()
     expect((await app.inject({ url: '/v1/admin/tools/shodan-axi', headers: headers() })).json().readOnly).toBe(true)
-  })
-
-  test('in shadow and in a paused trial the switch says it has no effect yet and why, and the limits stay shown', async () => {
-    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'hybrid-axi'").run()
-    for (const [model, why] of [['shadow', 'until the access trial starts'], ['trial-paused', 'while the access trial is paused']] as const) {
-      setModel(model)
-      const p = await toolPage('/admin/tools/hybrid-axi?tab=limits'), waiting = p.all.find(e => attribute(e, 'data-restrict-waiting') !== undefined)
-      expect(words(waiting!)).toContain(why)
-      expect(writeForm(p)).toBeDefined()
-      expect(headerBadges(p.all)).not.toContain('Restrict commands off')
-    }
   })
 
   test('Kubernetes keeps its limits and says why, with no switch to turn them off', async () => {
@@ -522,47 +508,29 @@ describe('SSH, on the same template', () => {
     expect(tools.find(r => r[0]!.includes('ssh-axi'))![4]).toBe('Changes allowed')
   })
 
-  test('in shadow the SSH Access tab lists the roles that give SSH without an Instances button, since hosts are given per person', async () => {
-    db.exec("INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'ssh-axi', 1), ('analyst', 'hybrid-axi', 1)"); setModel('shadow')
-    const instanceButtons = async (tool: string) => { const p = await toolPage(`/admin/tools/${tool}?tab=access`); return [p.all.filter(e => e.tagName === 'a' && words(e) === 'Instances').length, p.all.filter(e => attribute(e, 'id')?.startsWith('sheet-instances-')).length] }
-    expect(await instanceButtons('ssh-axi')).toEqual([0, 0])
-    expect((await instanceButtons('hybrid-axi')).every(n => n > 0)).toBe(true)
-    expect(words((await toolPage('/admin/tools/ssh-axi?tab=access')).all.find(e => e.tagName === 'li' && words(e).startsWith('Analyst'))!)).toMatch(/^Analyst \d+ (person|people)$/)
-  })
-
-  test('in a paused trial an SSH host counts the roles given it, which on an ordinary host is who Check a call allows', async () => {
+  test('an SSH host counts the roles given it, which on an ordinary host is who Check a call allows', async () => {
     // The count is the roles given the host, before the host's own state. Both hosts here are on, unlocked and have an ordinary account, so Check a call agrees with it.
     db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, trust_verification, enabled, read_only) VALUES ('spare-host', '192.0.2.11', 22, '["${hostKey}"]', '["192.0.2.11"]', 'synthetic-ticket', 1, 0);
-      INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('spare-host', 'synthetic', 'ssh-key', 0);
-      DELETE FROM role_tools; DELETE FROM user_roles; DELETE FROM ssh_grants;
-      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'ssh-axi', 1), ('responder', 'ssh-axi', 1);
-      INSERT INTO user_roles (user_id, role_id, origin) VALUES ('${maya}', 'analyst', 'direct');
-      INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 0)`)
-    setModel('trial-paused')
+      INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('spare-host', 'synthetic', 'ssh-key', 0)`)
     const counts = (await toolPage('/admin/tools/ssh-axi')).table('SSH hosts')!.slice(1).map(r => [r[0]!.split(' ')[0], r[3]])
-    expect(counts).toEqual([['build-host', '1 Roles give 1'], ['spare-host', '0 Roles give 0']])
+    expect(counts).toEqual([['build-host', '1'], ['spare-host', '0']])
     const page = await toolPage(`/admin/users/${maya}`), csrf = attribute(page.all.find(e => e.tagName === 'input' && attribute(e, 'name') === '_csrf')!, 'value')
     const answer = async (host: string) => { const r = await app.inject({ method: 'POST', url: '/v1/admin/access-check', headers: page.headers, payload: { _csrf: csrf, userId: maya, tool: 'ssh-axi', target: host, call: { kind: 'command' } } }); expect(r.statusCode, r.body).toBe(200); return r.json().result.answer as string }
     expect([await answer('build-host'), await answer('spare-host')]).toEqual(['allowed', 'denied'])
   })
 
-  test('the Tools list counts the roles that reach each tool by the model that decides, and an old role row with no instance reaches nothing', async () => {
-    db.exec(`DELETE FROM role_tools; DELETE FROM user_roles; DELETE FROM ssh_grants;
-      INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 1), ('responder', 'hybrid-axi', 0), ('analyst', 'ssh-axi', 1), ('responder', 'ssh-axi', 1);
-      INSERT INTO user_roles (user_id, role_id, origin) VALUES ('${maya}', 'analyst', 'direct');
-      INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 0)`)
+  test('the Tools list counts the roles that give each tool an instance or host', async () => {
     const roles = async () => { const rows = (await toolPage('/admin/tools')).table('Tools')!; const col = rows[0]!.indexOf('Roles'); return ['hybrid-axi', 'ssh-axi'].map(t => rows.find(r => r[0]!.includes(t))![col]) }
     expect(await roles()).toEqual(['2', '1'])
-    setModel('shadow')
+    replaceRoleAccess(db, 'responder', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
     expect(await roles()).toEqual(['1', '1'])
   })
 
-  test('Revoke session, Sign out everywhere and the shadow role save say only what happens under their question', async () => {
-    createBrowserSession(db, maya, 'CANARY-csrf-maya'); setModel('shadow')
+  test('Revoke session and Sign out everywhere say only what happens under their question', async () => {
+    createBrowserSession(db, maya, 'CANARY-csrf-maya')
     const consequence = async (path: string, action: (a: string) => boolean) => (await toolPage(path)).all.filter(e => e.tagName === 'form' && action(attribute(e, 'action') ?? '')).map(f => attribute(f, 'data-confirm'))
     const revoke = await consequence(`/admin/users/${maya}`, a => a.endsWith('/revoke'))
-    const save = await consequence('/admin/roles/analyst', a => a === '/v1/admin/roles/analyst/tools')
-    expect([revoke, save]).toEqual([['The one active session ends now.', 'The one active session ends now.', 'The browser session ends now.'], ['They apply to every member on their next call.']])
+    expect(revoke).toEqual(['The one active session ends now.', 'The one active session ends now.', 'The browser session ends now.'])
   })
 
   test('the old SSH hosts address opens the SSH tool page', async () => {
@@ -590,7 +558,7 @@ describe('the filter row', () => {
     expect([people.method, people.gated, people.order, people.clear]).toEqual(['get', false, ['search:q', 'select:source', 'select:status', 'select:role', 'count'], undefined])
     expect(people.selects).toEqual([['select', 'Any sign-in'], ['select', 'Any status'], ['select', 'Any role']])
     const roles = await filterRowOf('/admin/roles')
-    expect([roles.method, roles.gated, roles.order, roles.count]).toEqual(['get', false, ['search:q', 'count'], '3 roles'])
+    expect([roles.method, roles.gated, roles.order, roles.count]).toEqual(['get', false, ['search:q', 'count'], '2 roles'])
     const tools = await filterRowOf('/admin/tools')
     expect([tools.gated, tools.order, tools.selects[0]![1]]).toEqual([false, ['search:q', 'select:show', 'count'], expect.stringMatching(/^All tools \d+$/)])
     expect(tools.p.all.filter(e => e.tagName === 'a' && attribute(e, 'href')?.startsWith('/admin/tools?show='))).toEqual([])
@@ -608,7 +576,7 @@ describe('the filter row', () => {
 
   test('each list filters from its address, says how many are shown and offers Clear back to the whole list', async () => {
     const roles = await filterRowOf('/admin/roles?q=resp')
-    expect([roles.count, attribute(roles.clear!, 'href')]).toEqual(['1 of 3 roles', '/admin/roles'])
+    expect([roles.count, attribute(roles.clear!, 'href')]).toEqual(['1 of 2 roles', '/admin/roles'])
     expect(roles.p.table('Roles and tool grants')!.slice(1).map(r => r[0])).toEqual(['Responder'])
     expect((await filterRowOf('/admin/roles?q=nothing-matches')).p.all.some(e => e.tagName === 'h2' && words(e) === 'No roles match')).toBe(true)
     const people = await filterRowOf('/admin/users?q=maya')
