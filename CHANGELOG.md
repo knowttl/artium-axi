@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/knowttl/artium-axi/compare/v0.1.1...v0.1.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **admin:** keep menus visible and show the current role and recent changes ([#801](https://github.com/knowttl/artium-axi/issues/801)) ([c1fd61e](https://github.com/knowttl/artium-axi/commit/c1fd61e4cf36ad88c951297c2a5d1b453144f30f))
+* **admin:** say only what happens in confirmations and when write settings apply ([#799](https://github.com/knowttl/artium-axi/issues/799)) ([cb4ce79](https://github.com/knowttl/artium-axi/commit/cb4ce79e8630812754cb23c28a7fc3c8ac85a5fd))
+
 ## [0.1.1](https://github.com/knowttl/artium-axi/compare/v0.1.0...v0.1.1) (2026-12-24)
 
 
