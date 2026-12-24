@@ -280,11 +280,17 @@ const refusedInput: [string, string, string, unknown][] = [
   ['a login in an OpenAPI URL', 'rest-axi', 'openApiUrl', `${canaryLogin}/openapi.json`],
   ['a login in an origin', 'gitea-axi', 'origin', canaryLogin],
   ['a login without a scheme in a host', 'beyondtrust-axi', 'host', 'CANARY-user:CANARY-password@tenant.example.test'],
-  ['an unknown field in a certificate setting', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', privateKey: 'CANARY-key' }],
-  ['an unknown field in a certificate pin', 'proxmox-axi', 'certificatePin', { 'CANARY-name': 'CANARY-value' }],
-  ['an unknown field in a Check Point download setting', 'checkpoint-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
-  ['an unknown field in a BeyondTrust download setting', 'beyondtrust-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
-  ['a GitHub permission that is not a level', 'gh-axi', 'permissions', { contents: 'read', token: 'CANARY-token' }],
+  ['a permission with an unknown level', 'gh-axi', 'permissions', { contents: 'read', token: 'CANARY-permission' }],
+  ['a permission with an invalid name', 'gh-axi', 'permissions', { 'CANARY-permission': 'read' }],
+  ['permissions that are text', 'gh-axi', 'permissions', 'CANARY-permission'],
+  ['a repository with an invalid name', 'gh-axi', 'repositories', ['notes', 'CANARY repository']],
+  ['an extra Check Point download member', 'checkpoint-axi', 'downloads', { allow: true, token: 'CANARY-download' }],
+  ['an extra BeyondTrust download member', 'beyondtrust-axi', 'downloads', { allow: true, 'CANARY-download': true }],
+  ['an extra UniFi certificate member', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', token: 'CANARY-certificate' }],
+  ['a UniFi connection address that is no address', 'unifi-axi', 'tls', { connectAddress: 'CANARY-address' }],
+  ['an extra Proxmox certificate member', 'proxmox-axi', 'certificatePin', { sha256: 'a'.repeat(64), token: 'CANARY-certificate' }],
+  ['a sensitive Graph area', 'mg-axi', 'sensitiveAreas', ['CANARY-area']],
+  ['a REST pattern that is not text', 'rest-axi', 'allowPatterns', [{ token: 'CANARY-pattern' }]],
   ['text for a certificate setting', 'unifi-axi', 'tls', 'CANARY-key'],
   ['a login in an LDAP URL', 'ldap-axi', 'url', 'ldaps://CANARY-user:CANARY-password@directory.example.test'],
 ]
@@ -327,6 +333,48 @@ test.each<[string, Record<string, unknown>]>([
     expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) }); expect(output + refusal!.message + refusal!.next).not.toContain('CANARY')
   }
   expect(seenRequests).toEqual([])
+})
+
+test.each<[string, string, unknown]>([
+  ['falcon-axi', 'clientId', { token: 'CANARY-object' }], ['gh-axi', 'appId', ['CANARY-list']], ['rest-axi', 'timeoutMs', { token: 'CANARY-object' }],
+])('an object or a list for the %s field %s, which takes one value, is refused before any request and never repeated', async (tool, field, value) => {
+  for (const command of ['create', 'credential']) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
+    const refusal = await runAdmin(['instances', command, tool, 'lab', '--config-json', JSON.stringify({ [field]: value }), ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) }); expect(`${refusal.message} ${refusal.next}`).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})
+
+test.each<[string, string, string[]]>([
+  ['gh-axi', 'permissions', ['--config-json', '{"permissions":null}']], ['falcon-axi', 'memberCid', ['--config-json', '{"memberCid":null}']], ['unifi-axi', 'tls', ['--config-json', '{"tls":null}']],
+  ['rest-axi', 'openApiUrl', ['--config-json', '{"openApiUrl":null}']], ['rest-axi', 'timeoutMs', ['--field', 'timeoutMs=null']],
+])('a null for the %s field %s is refused where no saved value can be cleared, before any request', async (tool, field, flags) => {
+  for (const command of [['create', tool, 'lab'], ['credential', tool, 'lab', '--replace']]) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
+    await expect(runAdmin(['instances', ...command, ...flags, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringMatching(new RegExp(`^${field} was refused: It must not be null`)) })
+  }
+  expect(seenRequests).toEqual([])
+})
+
+test.each([
+  ['checkpoint-axi', 'downloads', '{"allow":"CANARY-first","allow":true}', { allow: true }], ['unifi-axi', 'tls', '{"connectAddress":"CANARY-first","connectAddress":"192.0.2.10"}', { connectAddress: '192.0.2.10' }],
+])('the dry run of a %s field %s that gives a name twice shows only the value it checked', async (tool, field, text, value) => {
+  const { stdout } = await runAdmin(['instances', 'create', tool, 'lab', '--field', `${field}=${text}`, '--dry-run', '--json'])
+  const plan = JSON.parse(stdout) as { changes: object[], next: string }
+  expect(stdout).not.toContain('CANARY'); expect(plan.changes).toContainEqual({ field, before: null, after: value }); expect(plan.next).toContain(`'${field}=${JSON.stringify(value)}'`)
+})
+
+// The server trims text, completes a partial certificate setting and clears one set to null, so a dry run takes them too.
+test.each<[string, Record<string, unknown>]>([
+  ['gh-axi', { permissions: { contents: 'read', pull_requests: ' write ' }, repositories: ['notes ', 'app.site'] }], ['mg-axi', { sensitiveAreas: [] }], ['checkpoint-axi', { downloads: { allow: false } }], ['beyondtrust-axi', { downloads: { allow: true } }],
+  ['unifi-axi', { tls: { connectAddress: '2001:db8::1' } }], ['proxmox-axi', { certificatePin: { sha256: 'a'.repeat(64), replaceHostname: true } }], ['rest-axi', { allowPatterns: ['^GET /'], timeoutMs: 500 }],
+])('a dry run shows the valid structured fields of %s', async (tool, fields) => {
+  const { changes } = JSON.parse((await runAdmin(['instances', 'create', tool, 'lab', '--config-json', JSON.stringify(fields), '--dry-run', '--json'])).stdout) as { changes: { field: string, after: unknown }[] }
+  for (const [field, after] of Object.entries(fields)) expect(changes).toContainEqual({ field, before: null, after })
+})
+
+test('a dry run of a credential save clears a certificate setting with null', async () => {
+  createCredentialStore(db, key).createInstance('unifi-axi', { name: 'lab', description: '' }, { origin: 'https://unifi.example.test', apiKey: 'CANARY-key' }, 'synthetic-development-user', Date.now())
+  for (const tls of [null, { connectAddress: null }]) expect(JSON.parse((await runAdmin(['instances', 'credential', 'unifi-axi', 'lab', '--config-json', JSON.stringify({ tls }), '--dry-run', '--json'])).stdout)).toMatchObject({ status: 'dry-run' })
 })
 
 test.each([

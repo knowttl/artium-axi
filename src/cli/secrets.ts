@@ -12,6 +12,8 @@ export interface SecretFieldSpec {
   required?: boolean
   type?: 'string' | 'object'
   pem?: boolean
+  /** Another name for the same secret, so only one of the two can be supplied. */
+  aliasOf?: string
 }
 
 export interface SecretInputOptions {
@@ -377,6 +379,11 @@ function splitFieldAssignment(text: string, flag: string): [string, string] {
   return [text.slice(0, sep), text.slice(sep + 1)]
 }
 
+function refuseAliases(spec: readonly SecretFieldSpec[], supplied: ReadonlySet<string>): void {
+  const twice = spec.find(field => field.aliasOf !== undefined && supplied.has(field.name) && supplied.has(field.aliasOf))
+  if (twice) throw new ArtiumError('INVALID_INPUT', `Supply only one of ${twice.aliasOf} or ${twice.name}.`, 'Both name the same secret. Supply it once.')
+}
+
 /**
  * What the secret flags supply, checked without reading any source: the fields they name, and whether a JSON source or prompts can add fields they leave unnamed.
  * Prompts ask only for required fields.
@@ -394,6 +401,7 @@ export function secretSources(spec: readonly SecretFieldSpec[], options: SecretI
   for (const entry of options.secretFiles ?? []) name(splitFieldAssignment(entry, '--secret-file')[0])
   for (const entry of options.secretFds ?? []) name(splitFieldAssignment(entry, '--secret-fd')[0])
   if (options.secretStdin !== undefined) name(options.secretStdin)
+  refuseAliases(spec, options.promptSecrets ? new Set([...named, ...spec.filter(item => item.required !== false).map(item => item.name)]) : named)
   return { named, json: options.secretsJsonFile !== undefined || options.secretsJsonStdin === true, prompts: options.promptSecrets === true }
 }
 
@@ -479,6 +487,7 @@ export async function readSecrets(spec: readonly SecretFieldSpec[], options: Sec
     }
   }
 
+  refuseAliases(spec, new Set(Object.keys(values)))
   return { values, rawSecrets }
 }
 

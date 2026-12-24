@@ -515,12 +515,15 @@ It sends the request to the route's preview twin, saves nothing, and prints `peo
 A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
 The dry runs of `instances create` and `credential` and `users create` also print `changes`, the non-secret fields they would save, checked against the tool's schema, and a marker for each secret from the flags alone.
 An instance field with an address that holds a login, or a REST default header that carries authentication, is refused before anything is printed or sent.
+An object or list field that does not match the tool's credential schema, such as GitHub App `permissions` with an unknown level, is refused the same way, and the message never repeats the value.
+So is a `null` on `instances create` or `instances credential --replace`, because neither has a saved value to clear.
 Default headers are shown by name only, so type their values again in the `next` command.
 A secret a flag names, or a required one `--prompt-secrets` would ask for, is `[provided]`, a kept one `[unchanged]` and a missing required one `[required]`.
 A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if in JSON]`, because the dry run does not read the JSON.
 The dry runs of `users reset-password`, `ssh credentials save` and `sso providers credential` read no secret either and use the same markers.
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
 A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
+The dry run of `sso invitations create` or `resend` without a claim URL destination adds `--claim-url-file '<path>'` to its `next` command, which is refused until you replace `<path>`.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
 If who the change affects, or where, has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` and commands run with `--browser-secret-intake` need no fingerprint, because the browser page shows the preview before it saves.

@@ -2,6 +2,7 @@ import { isAccessChangeRoute, previewPath } from '../../shared/access-change-rou
 import { ArtiumError } from '../../shared/errors.js'
 import { Client } from '../http.js'
 import type { AdminOutputGuard } from '../secrets.js'
+import { jsonFields } from './fields.js'
 import { emitStructured, type PlannedChange } from './plan.js'
 
 // The admin commands that save through a route in accessChangeRoutes. A save there needs the fingerprint of its preview (proposal section 6.3).
@@ -18,11 +19,16 @@ export interface AccessCommand { args: string[]; mode?: AccessChangeMode; help?:
 
 /**
  * How a handler runs: a dry run changes nothing, so it needs no confirmation and must not read, prompt for or send a secret.
- * A delete's dry run passes its confirmation name, and one that leaves out a flag the save needs passes it, so the printed next step can save. A dry run with credential input shows the fields and secret markers it would send.
+ * A delete's dry run passes its confirmation name, and one that leaves out a path flag the save needs passes the flag, so the printed next step names it with a placeholder. A dry run with credential input shows the fields and secret markers it would send.
  */
-export interface AccessRun { readonly previewing: boolean; confirmWith(name: string): void; showChanges(changes: readonly PlannedChange[]): void; saveNeeds(...args: string[]): void }
+export interface AccessRun { readonly previewing: boolean; confirmWith(name: string): void; showChanges(changes: readonly PlannedChange[]): void; saveNeeds(flag: string): void }
+const pathPlaceholder = '<path>'
+/** Refuses the placeholder of a printed next step, which would otherwise be a valid file name. */
+export function refusePlaceholder(flag: string, value: string | undefined): void {
+  if (value === pathPlaceholder) throw new ArtiumError('INVALID_INPUT', `${flag} still has the placeholder ${pathPlaceholder}. Nothing was sent.`, `Replace ${pathPlaceholder} with a file path.`)
+}
 export const savingRun: AccessRun = { previewing: false, confirmWith: () => {}, showChanges: () => {}, saveNeeds: () => {} }
-export const accessRun = (mode: AccessChangeMode | undefined): AccessRun => mode?.preview ? { previewing: true, confirmWith: name => { mode.confirm = name }, showChanges: changes => { mode.changes = changes }, saveNeeds: (...args) => { mode.args = [...mode.args, ...args] } } : savingRun
+export const accessRun = (mode: AccessChangeMode | undefined): AccessRun => mode?.preview ? { previewing: true, confirmWith: name => { mode.confirm = name }, showChanges: changes => { mode.changes = changes }, saveNeeds: flag => { mode.args = [...mode.args, flag, pathPlaceholder] } } : savingRun
 /** The headers of a delete. A save sends its typed confirmation. A dry run needs none and passes the target's name to its next step. */
 export function confirmed(headers: Record<string, string>, access: AccessRun, name: string, confirm: string | undefined): Record<string, string> {
   if (access.previewing) { access.confirmWith(name); return headers }
@@ -48,7 +54,12 @@ const againLine = (args: readonly string[]) => commandLine(mapInlineInput(args, 
 const headerField = 'defaultHeaders', shownHeaders = (headers: object | null) => headers && `{${Object.keys(headers).map(name => `${JSON.stringify(name)}:<value>`).join(',')}}`
 /** The checked inline input of a dry run's next step, with the names of the default headers and not their values. JSON is printed as parsed, because the text can give a key twice and only the last value is checked. The placeholder is not JSON, so a save refuses a line that still has it. */
 function shownInput(flag: string, value: string): string {
-  if (flag === '--field') return value.startsWith(`${headerField}=`) ? `${headerField}=${shownHeaders(JSON.parse(value.slice(headerField.length + 1)) as object | null)}` : value
+  if (flag === '--field') {
+    const key = value.slice(0, value.indexOf('=')), text = value.slice(key.length + 1)
+    if (key === headerField) return `${key}=${shownHeaders(JSON.parse(text) as object | null)}`
+    // A list can also be typed as text with commas, which is not JSON.
+    try { return jsonFields.has(key) ? `${key}=${JSON.stringify(JSON.parse(text))}` : value } catch { return value }
+  }
   return `{${Object.entries(JSON.parse(value) as Record<string, unknown>).map(([k, v]) => `${JSON.stringify(k)}:${k === headerField ? shownHeaders(v as object | null) : JSON.stringify(v)}`).join(',')}}`
 }
 

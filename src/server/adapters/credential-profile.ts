@@ -4,6 +4,7 @@ import { Ajv, type ValidateFunction } from 'ajv'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import addFormats, { type FormatName } from 'ajv-formats'
 import { z } from 'zod'
+import { structuredCredentialFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolCredentialSchemaPaths } from '../config.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -86,7 +87,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.properties.scope.description = 'Download scope supplied by your tenant administrator or Check Point support. Use printable ASCII with no spaces (characters ! through ~); comma-separated values are sent verbatim. Email downloads require this value as the scopes header. Attachment downloads use it as the scope query when set, and omit that query when unset. Artium uses this stored value for hosted transfers; there is no per-download scope override. Tenant scope authorization and the relationship between these selectors remain unverified; do not guess a value.'
   } },
   'mg-axi': { patch: s => {
-    delete s.properties.rawWrites; delete s.properties.rawBatch; s.properties.sensitiveAreas = { type: 'array', maxItems: 0, default: [] }; s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.properties.operations.minItems = 1
+    delete s.properties.rawWrites; delete s.properties.rawBatch; s.properties.sensitiveAreas = { ...structuredCredentialFields['mg-axi'].sensitiveAreas, default: [] }; s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.properties.operations.minItems = 1
     s.properties.enabledPacks = { ...s.properties.enabledPacks, items: { enum: ['entra', 'security', 'mail'] }, minItems: 1, maxItems: 3, contains: { const: 'entra' } }
     s.allOf = [...s.allOf ?? [], { if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } }, then: applicationMode }]
   } },

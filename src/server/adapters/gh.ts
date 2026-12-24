@@ -2,6 +2,7 @@ import inventory from '../../../tools/inventories/gh-axi.json' with { type: 'jso
 import { createHash } from 'node:crypto'
 import { ArtiumError } from '../../shared/errors.js'
 import { ghWriteOperations } from '../../shared/api.js'
+import { structuredCredentialFields } from '../../shared/credential-fields.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { SecretSource } from '../store/secret-source.js'
@@ -23,8 +24,8 @@ export const ghProfile = new CredentialProfile({ type: 'object', additionalPrope
   accessToken: { type: 'string', 'x-secret': true, description: 'Managed by Connect with GitHub.' }, accessTokenExpiresAt: { type: 'integer', minimum: 1 }, login: { type: 'string', pattern: '^[A-Za-z0-9_-]+$', maxLength: 100 },
   token: { type: 'string', 'x-secret': true, title: 'Personal access token', description: 'Classic or fine-grained PAT. Shared by everyone granted this tool. Classic repo scope permits writes outside Artium.' },
   appId: { type: 'string', pattern: '^[1-9][0-9]*$', title: 'GitHub App ID' }, installationId: { type: 'string', pattern: '^[1-9][0-9]*$', title: 'Installation ID' }, privateKey: { type: 'string', 'x-secret': true, title: 'App private key', description: 'PEM RSA private key, stored encrypted.' },
-  repositories: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: { type: 'string', pattern: '^[A-Za-z0-9_.-]+$' }, description: 'Optional repository names within the installation. Omit to retain the installation selection. Never widens access.' },
-  permissions: { type: 'object', minProperties: 1, propertyNames: { pattern: '^[a-z][a-z_]*$' }, additionalProperties: { enum: ['read', 'write'] }, description: 'Optional GitHub permission map to narrow the installation grant, for example {"contents":"read"}.' },
+  repositories: { ...structuredCredentialFields['gh-axi'].repositories, description: 'Optional repository names within the installation. Omit to retain the installation selection. Never widens access.' },
+  permissions: { ...structuredCredentialFields['gh-axi'].permissions, description: 'Optional GitHub permission map to narrow the installation grant, for example {"contents":"read"}.' },
 }, oneOf: [
   { properties: { auth: { const: 'token' } }, required: ['token'], not: { anyOf: ['appId', 'installationId', 'privateKey', 'repositories', 'permissions', 'accessToken', 'accessTokenExpiresAt', 'login'].map(n => ({ required: [n] })) } },
   { properties: { auth: { const: 'github-app' } }, required: ['appId', 'installationId', 'privateKey'], not: { anyOf: ['token', 'accessToken', 'accessTokenExpiresAt', 'login'].map(n => ({ required: [n] })) } },
