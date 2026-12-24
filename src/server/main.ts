@@ -48,7 +48,6 @@ async function main() {
       db, audit, runner, credentialStore: store, sshHosts, keyVaults,
       sshExecution: { provider, writeLog: toolLog('ssh-axi') }, providerCredentials: new ProviderCredentials(db, provider), resolver: new SharedIdentityResolver(store, db),
       adapters: await createServerAdapters({ db, store, sshHosts, source, environment: process.env, azureTokens, toolLog, vectraWriteLog: writeLog, kubernetesRequests }),
-      accessBackup: { databaseFile: database, keyProvider: provider },
     })
     const safe = async (target: string, fn: () => unknown) => { try { await fn() } catch { log('error', 'retention', { code: 'AUDIT_UNAVAILABLE', target }) } }
     const maintain = async () => {

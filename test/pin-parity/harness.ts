@@ -21,6 +21,7 @@ import { loadTrustedCa } from '../../src/server/trusted-ca.js'
 import type { TransferScope } from '../../src/shared/api.js'
 import { createTestCertificates } from '../fake-service/certificates.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 // Runs a pinned tool's real executable through Artium's run path against a loopback vendor fake.
 // To record the earlier version, run the parity test in a checkout of the earlier pin with ARTIUM_PARITY_RECORD_PACKAGE set to its installed package directory.
@@ -93,6 +94,8 @@ export async function parityHarness(options: {
   const origin = `https://localhost:${(server.address() as AddressInfo).port}`
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   const db = openStore(join(directory, 'artium.db'), provider), store = createCredentialStore(db, provider)
+  // The recording was made with the stored Safety limits applying.
+  restrictEveryTool(db)
   await seedToolUser(db)
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(options.tool)
   store.replaceCredential(options.tool, options.credential, 0, 'synthetic-development-user', Date.now())
@@ -133,7 +136,7 @@ export async function parityHarness(options: {
       storedCredential = credential
     }
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(access.settings), options.tool)
-    db.prepare('UPDATE role_tools SET writes = ? WHERE tool = ?').run(access.roleWrites === false ? 0 : 1, options.tool)
+    db.prepare('UPDATE role_instance_levels SET level = ? WHERE tool = ?').run(access.roleWrites === false ? 'read' : 'write', options.tool)
     db.prepare('UPDATE credentials SET read_only = ? WHERE tool = ?').run(access.readOnlyCredential ? 1 : 0, options.tool)
     const raw = access.rawApi ?? 'off'
     db.prepare('UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(raw, raw === 'off' ? null : JSON.stringify(access.rawRoutes ?? { get: [], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] }), options.tool)

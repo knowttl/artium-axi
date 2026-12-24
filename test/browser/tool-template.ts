@@ -297,7 +297,7 @@ test('every list has the same filter row at desktop width, and a filter set by G
     await page.press('Enter');
     await page.wait('main form.filter-row [data-filter-clear]');
     const searched = await page.eval(() => [location.search, document.querySelector('main form.filter-row .count-note').textContent.trim()]);
-    check(JSON.stringify(searched) === q(['?q=read', '1 of 3 roles']), 'Searching roles did not narrow the list by its address: ' + JSON.stringify(searched));
+    check(JSON.stringify(searched) === q(['?q=read', '1 of 2 roles']), 'Searching roles did not narrow the list by its address: ' + JSON.stringify(searched));
     check(JSON.stringify((await rows('Roles and tool grants')).map(r => r[0].split(' ')[0])) === q(['Readers']), 'Wrong roles: ' + JSON.stringify(await rows('Roles and tool grants')));
     await page.open(base + '/admin/tools');
     await filtersReady();
