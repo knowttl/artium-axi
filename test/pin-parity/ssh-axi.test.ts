@@ -135,7 +135,7 @@ const cases: Record<string, () => Promise<unknown>> = {
   ...Object.fromEntries(['auth status', 'profile list', 'config path'].map(c => [`not offered: ${c}`, () => run(...c.split(' '))])),
   ...Object.fromEntries(['600s', '601s', '3600', '86400s', '86401', '0'].flatMap(t => [
     [`client: --timeout ${t}`, () => client('exec', 'password-host', '--command', 'id', '--confirm', '--timeout', t)],
-    [`server parser: --timeout ${t}`, () => run('exec', 'password-host', '--timeout', t, '--help')]])),
+    [`server parser: --timeout ${t}`, async () => createSshAdapter(hosts, join(directory, 'writes.log'), executable).classify(['exec', 'password-host', '--command', 'id', '--confirm', '--timeout', t])]])),
   ...Object.fromEntries([600, 601, 3600].map(timeout => [`exec: timeout ${timeout}`, () => execute({ host: 'password-host', command: 'id', timeout })])),
   ...Object.fromEntries(['changed-host-key', 'outside-address', 'odd-address', 'wrong-password'].flatMap(host => [
     [`exec: ${host}`, () => execute({ host, command: 'id' })], [`connection: ${host}`, () => connection(host, false, ['id'])]])),

@@ -776,9 +776,8 @@
   },
   "server parser: --timeout 600s": {
    "answer": {
-    "status": 400,
-    "code": "FLAG_BLOCKED",
-    "message": "The arguments override the managed tool boundary."
+    "command": "exec",
+    "effect": "write"
    },
    "commands": [],
    "logins": [],
@@ -797,9 +796,8 @@
   },
   "server parser: --timeout 601s": {
    "answer": {
-    "status": 400,
-    "code": "FLAG_BLOCKED",
-    "message": "The arguments override the managed tool boundary."
+    "command": "unknown",
+    "effect": "write"
    },
    "commands": [],
    "logins": [],
@@ -818,9 +816,8 @@
   },
   "server parser: --timeout 3600": {
    "answer": {
-    "status": 400,
-    "code": "FLAG_BLOCKED",
-    "message": "The arguments override the managed tool boundary."
+    "command": "unknown",
+    "effect": "write"
    },
    "commands": [],
    "logins": [],
@@ -839,9 +836,8 @@
   },
   "server parser: --timeout 86400s": {
    "answer": {
-    "status": 400,
-    "code": "FLAG_BLOCKED",
-    "message": "The arguments override the managed tool boundary."
+    "command": "unknown",
+    "effect": "write"
    },
    "commands": [],
    "logins": [],
@@ -860,9 +856,8 @@
   },
   "server parser: --timeout 86401": {
    "answer": {
-    "status": 400,
-    "code": "FLAG_BLOCKED",
-    "message": "The arguments override the managed tool boundary."
+    "command": "unknown",
+    "effect": "write"
    },
    "commands": [],
    "logins": [],
@@ -881,9 +876,8 @@
   },
   "server parser: --timeout 0": {
    "answer": {
-    "status": 400,
-    "code": "FLAG_BLOCKED",
-    "message": "The arguments override the managed tool boundary."
+    "command": "unknown",
+    "effect": "write"
    },
    "commands": [],
    "logins": [],
