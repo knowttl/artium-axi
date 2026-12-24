@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import inventory from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import { createTechnitiumAdapter, technitiumWritePolicy } from './technitium.js'
 import type { RunnerInput } from '../runner/input.js'
+import { testSettings } from '../../../test/fixtures/tool-settings.js'
 
 const reference = { id: 'synthetic-credential', tool: 'technitium-axi' as const, revision: 1 }
 const input = (parameters: Record<string, unknown> = {}, extra = {}): RunnerInput => ({ files: [{ name: 'input.json',
@@ -35,7 +36,7 @@ test.each(inventory.writeContracts)('requires both host and native grants before
 
 test('read-only DNS resolution does not require import grants', () => {
   const adapter = createTechnitiumAdapter(source(), '/private/writes.log')
-  expect(() => adapter.authorizeOperation!('dns-client resolve', {}, ['dns-client', 'resolve', '--input-file', 'input.json'],
+  expect(() => adapter.authorizeOperation!('dns-client resolve', testSettings({}), ['dns-client', 'resolve', '--input-file', 'input.json'],
     input({ domain: 'synthetic.test' }))).not.toThrow()
 })
 

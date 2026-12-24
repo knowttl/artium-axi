@@ -19,6 +19,7 @@ import { createMgAdapter, mgManifest, mgWritePolicy } from '../src/server/adapte
 import { mgReadCommands, vectraReadCommands } from '../src/server/adapters/reviewed-reads.js'
 import { createTenableAdapter, tenableWritePolicy } from '../src/server/adapters/tenable.js'
 import { createVectraAdapter, vectraManifest, vectraWritePolicy } from '../src/server/adapters/vectra.js'
+import { testSettings } from './fixtures/tool-settings.js'
 
 const source = { getCredential: async () => ({}) }
 const writeLog = '/tmp/synthetic-write-authorization/writes.log'
@@ -52,16 +53,16 @@ const passthroughWrites: Record<string, readonly string[]> = {
 }
 const namedCommands = commands.filter(({ tool, command }) => !passthroughWrites[tool]?.includes(command))
 const accepts = (tool: string, command: string, operation: string) => {
-  try { tools.find(item => item.tool === tool)!.adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [operation] } }) }
+  try { tools.find(item => item.tool === tool)!.adapter.authorizeOperation!(command, testSettings({ writes: { allowWrites: true, operations: [operation] } })) }
   catch { return false }
   return true
 }
 
 test.each(namedCommands)('$tool $command is refused when writes are off or its operation is not selected', ({ adapter, policy, command, extra }) => {
   const selectable = [...policy.read({}).supportedOperations ?? [], ...extra]
-  expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: false, operations: selectable } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-  expect(() => adapter.authorizeOperation!(command, {})).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-  expect(() => adapter.authorizeOperation!(command, { writes: { allowWrites: true, operations: [] } })).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+  expect(() => adapter.authorizeOperation!(command, testSettings({ writes: { allowWrites: false, operations: selectable } }))).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+  expect(() => adapter.authorizeOperation!(command, testSettings({}))).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
+  expect(() => adapter.authorizeOperation!(command, testSettings({ writes: { allowWrites: true, operations: [] } }))).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
 test.each([
@@ -103,7 +104,7 @@ test.each([
     refused: { hostWrites: { allowWrites: true, operations: ['OP-DELETE-db1a319dfa'] } } },
   { adapter: kubernetes, command: 'create token', accepted: { allowWrites: true, acquireCredential: true }, refused: { allowWrites: true } },
 ])('$adapter.name $command is authorized only by the administrator allow-list selection', ({ adapter, command, accepted, refused, args }) => {
-  const authorize = (settings: Record<string, unknown>) => () => adapter.authorizeOperation!(command, settings, args)
+  const authorize = (settings: Record<string, unknown>) => () => adapter.authorizeOperation!(command, testSettings(settings), args)
   expect(authorize(refused)).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
   expect(authorize(accepted)).not.toThrow()
 })

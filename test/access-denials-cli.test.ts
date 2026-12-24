@@ -16,6 +16,7 @@ import { replaceRoleAccess, setPersonRole, type InstanceLevel } from '../src/ser
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 // Proposal section 2.2, "Denied messages say what decided": a blocked change names what blocked it and the right next step.
 // The expected words come from that table. Each call goes through the real CLI client to a real server in the trial, where the role model decides.
@@ -28,7 +29,7 @@ let ids: Record<'lab' | 'production' | 'restricted', string>
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-denials-cli-'))
   const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 5).toString('base64') })
-  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db)
+  db = openStore(join(directory, 'artium.db'), key); await seedToolUser(db); restrictEveryTool(db)
   const store = createCredentialStore(db, key)
   db.exec("UPDATE tools SET enabled = 1 WHERE name = 'hybrid-axi'; INSERT INTO roles (id, name) VALUES ('analyst', 'Analyst')")
   for (const name of ['lab', 'production', 'restricted'] as const) store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, user, 1000)
