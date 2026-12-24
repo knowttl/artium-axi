@@ -26,40 +26,56 @@
       "sha256": "f5acdba029fb47c2ba908d47427a179731675d4fe283362a5e0d6bce729b6b41"
     },
     {
-      "path": "dist/cli.js",
-      "sha256": "db1e3370341b82155639f7af636ff383ada55a6cc7175288618195aabb307e04"
+      "path": "dist/archive-contract.js",
+      "sha256": "645bf63fff5bcfcd8f26a227e15fa3a82cfcee9c8946074bf136eeaf9f306626"
     },
     {
       "path": "dist/catalogue.js",
       "sha256": "7959b8880038c79b2ceb8bc8d7d14a9bc9dc434ec90334defe3f419d1de92a9b"
     },
     {
-      "path": "dist/read-contracts.js",
-      "sha256": "914c0e8dbb7319a9f814b1eb3d12f13b44fbab76dfe1f44bd0a12f4a328fd5ae"
+      "path": "dist/cli.js",
+      "sha256": "db1e3370341b82155639f7af636ff383ada55a6cc7175288618195aabb307e04"
     },
     {
-      "path": "dist/archive-contract.js",
-      "sha256": "645bf63fff5bcfcd8f26a227e15fa3a82cfcee9c8946074bf136eeaf9f306626"
+      "path": "dist/cluster.js",
+      "sha256": "771a91e12ebb3a2a95023c88d0b6f5428d084245cf10a2c92515213c919fa21b"
     },
     {
-      "path": "dist/reads.js",
-      "sha256": "e90df89dd2e9546030de7d1ffea4eecc7e83b2e559b9896d26702e54aee7e57b"
+      "path": "dist/configuration.js",
+      "sha256": "9baa7ade411cb92b644f4c74903af62068cc45b7fd0525271b747a798653af0c"
     },
     {
-      "path": "dist/vendor.js",
-      "sha256": "ef447960e1e5918d816b6f31318854ffdf862b0e35f13f823e145fe9c1a545ff"
+      "path": "dist/credential-validator.js",
+      "sha256": "764632372892d1b5e01613d2b2dc2a9b1d5a68eca23c95c31454d9097846cdb5"
     },
     {
       "path": "dist/credentials.js",
       "sha256": "09510f720cee4b43b99a708674e7bd58fa894dc43db6c971a0042e4b71d53518"
     },
     {
+      "path": "dist/errors.js",
+      "sha256": "c3aa8ddd51dcf129b42dc4dbd09385b4279b45b9647060babc770a002843424b"
+    },
+    {
       "path": "dist/private-file.js",
       "sha256": "135cd6065f4c1dae093bd68cb892bc0b3417a0c34bb3a488bf164e96bd235a22"
     },
     {
-      "path": "dist/errors.js",
-      "sha256": "c3aa8ddd51dcf129b42dc4dbd09385b4279b45b9647060babc770a002843424b"
+      "path": "dist/read-contracts.js",
+      "sha256": "914c0e8dbb7319a9f814b1eb3d12f13b44fbab76dfe1f44bd0a12f4a328fd5ae"
+    },
+    {
+      "path": "dist/reads.js",
+      "sha256": "e90df89dd2e9546030de7d1ffea4eecc7e83b2e559b9896d26702e54aee7e57b"
+    },
+    {
+      "path": "dist/routing.js",
+      "sha256": "124cf913a1ca173680836bf438f08bd9612b3dd98f295b98f28cb27d06aa1a9b"
+    },
+    {
+      "path": "dist/vendor.js",
+      "sha256": "ef447960e1e5918d816b6f31318854ffdf862b0e35f13f823e145fe9c1a545ff"
     },
     {
       "path": "dist/write-contracts.js",
@@ -68,18 +84,6 @@
     {
       "path": "dist/writes.js",
       "sha256": "2779df5435c9f7f6e683b4cd3d56dfd85c896e9662f5ac1b8f100f7a08694e92"
-    },
-    {
-      "path": "dist/configuration.js",
-      "sha256": "9baa7ade411cb92b644f4c74903af62068cc45b7fd0525271b747a798653af0c"
-    },
-    {
-      "path": "dist/cluster.js",
-      "sha256": "771a91e12ebb3a2a95023c88d0b6f5428d084245cf10a2c92515213c919fa21b"
-    },
-    {
-      "path": "dist/routing.js",
-      "sha256": "124cf913a1ca173680836bf438f08bd9612b3dd98f295b98f28cb27d06aa1a9b"
     }
   ],
   "credentialSchema": {

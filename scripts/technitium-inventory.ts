@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
 interface Command { command: string, effect: string, operation?: string, flags: string[], arguments: { flag: string }[] }
 const root = new URL('../tools/', import.meta.url)
@@ -25,9 +25,7 @@ const commands = [{ command: '', flags: { help: 'boolean', version: 'boolean', j
       flags: Object.fromEntries(entry.flags.filter(flag => !unsafeOverrides.includes(flag.slice(2)))
         .map(flag => [flag.slice(2), [...values, ...entry.arguments.map(parameter => parameter.flag)].includes(flag) ? 'value' : 'boolean'])) }))]
 const sources = ['package.json', 'README.md', 'command-inventory.json', 'axi-credential.schema.json', 'bin/technitium-axi.js',
-  'dist/cli.js', 'dist/catalogue.js', 'dist/read-contracts.js', 'dist/archive-contract.js', 'dist/reads.js', 'dist/vendor.js',
-  'dist/credentials.js', 'dist/private-file.js', 'dist/errors.js', 'dist/write-contracts.js', 'dist/writes.js', 'dist/configuration.js',
-  'dist/cluster.js', 'dist/routing.js'].map(path => ({ path,
+  ...readdirSync(source('dist/'), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort().map(path => `dist/${path}`)].map(path => ({ path,
   sha256: createHash('sha256').update(readFileSync(source(path))).digest('hex') }))
 const output = JSON.stringify({ generatedBy: 'scripts/technitium-inventory.ts', tool: 'technitium-axi', package: pkg.name,
   ...pins[pkg.name], sources, credentialSchema, writeOperations, writeContracts: writeContracts.filter(contract => contract.id !== 'OP-002')

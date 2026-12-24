@@ -3,23 +3,49 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { createTechnitiumAdapter, technitiumProfile } from '../../src/server/adapters/technitium.js'
-import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Vendor } from './harness.js'
-import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, newlyShown, recordHiddenFields } from './hidden-fields.js'
+import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Vendor, type VendorRequest } from './harness.js'
+import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 const hiddenChunks = hiddenFieldChunks('C', 600)
 const ok = (response: unknown) => JSON.stringify({ status: 'ok', response })
 const settingsBody = { version: '13.6', dnsServerDomain: 'dns.example.test', proxy: { type: 'Http', address: '192.0.2.1', port: 8080, username: 'synthetic', password: 'CANARY-vendor-proxy' },
   tsigKeys: [{ keyName: 'synthetic-key', sharedSecret: 'CANARY-vendor-tsig', algorithmName: 'hmac-sha256' }] }
+// The value every hidden-field answer shows, and each generated value as labelled text in documented fields, the only ones that print.
+const control = (i: number) => `shown-control-${i}`
+const labelled = (i: number) => [control(i), ...hiddenChunks[i]!.canaries.map(c => `${c.key}=${c.value}`)]
 // While set, each settings read answers the next generated chunk.
 const hiddenSettings = { next: -1 }
+const scope = { name: 'synthetic', startingAddress: '192.0.2.10', endingAddress: '192.0.2.100', subnetMask: '255.255.255.0', leaseTimeDays: 1, useThisDnsServer: true, dnsServers: [],
+  reservedLeases: [{ hostName: null, hardwareAddress: '00:11:22:AA:BB:CC', address: '192.0.2.20', comments: null }, { hostName: null, hardwareAddress: '001122aabbcd', address: '192.0.2.21', comments: null }] }
 const vendor: Vendor = ({ path, body }, res) => {
   const p = new URL(path, 'https://vendor.invalid').pathname, form = new URLSearchParams(body)
-  const hidden = /^hidden-(\d+)\.test$/.exec(form.get('domain') ?? form.get('zone') ?? ''), chunk = hidden && hiddenChunks[Number(hidden[1])]
-  if (chunk && p === '/api/allowed/add') { res.end(JSON.stringify({ status: 'error', errorMessage: JSON.stringify(chunk.body), ...chunk.body })); return }
-  if (chunk) { res.end(ok({ ...chunk.body, zone: { name: form.get('zone') ?? form.get('domain'), type: 'Primary' }, records: [{ name: 'synthetic', type: 'TXT', ttl: 60, rData: chunk.body }] })); return }
+  const hidden = /^(hidden|refused-40[13])-(\d+)\.test$/.exec(form.get('domain') ?? form.get('zone') ?? ''), index = Number(hidden?.[2]), chunk = hidden && hiddenChunks[index]
+  if (chunk && p === '/api/allowed/add') {
+    if (hidden[1] !== 'hidden') res.statusCode = Number(hidden[1]!.slice(-3))
+    res.end(JSON.stringify({ status: 'error', errorMessage: `${control(index)} ${JSON.stringify(chunk.body)}`, ...chunk.body })); return
+  }
+  // The tool refuses a record whose documented number field "labels" holds text.
+  if (chunk) { const { labels: _, ...rData } = chunk.body; res.end(ok({ ...chunk.body, zone: { name: form.get('zone') ?? form.get('domain'), type: 'Primary' }, records: [{ name: 'synthetic', type: 'TXT', ttl: 60, rData }, ...labelled(index).map(text => ({ name: 'synthetic', type: 'TXT', ttl: 60, rData: { text } }))] })); return }
   if (p === '/api/user/profile/get') { res.end(ok({ displayName: 'Synthetic', username: 'synthetic', sessions: [{ username: 'synthetic', tokenName: 'synthetic', isCurrentSession: true }] })); return }
-  if (p === '/api/zones/list') { res.end(ok({ pageNumber: 1, totalPages: 1, totalZones: 1, zones: [{ name: 'synthetic.test', type: 'Primary', internal: false, disabled: false }] })); return }
-  if (p === '/api/settings/get') { res.end(ok(hiddenSettings.next < 0 ? settingsBody : { ...settingsBody, ...hiddenChunks[hiddenSettings.next++]!.body })); return }
+  if (p === '/api/zones/list') {
+    const page = Number(form.get('pageNumber')), pages = form.get('filterName') === 'paged' ? 2 : 1
+    res.end(ok({ pageNumber: page, totalPages: pages, totalZones: pages, zones: [{ name: page === 1 ? 'synthetic.test' : 'second.test', type: 'Primary', internal: false, disabled: false }] })); return
+  }
+  if (p === '/api/logs/query') { res.end(ok({ pageNumber: 1, totalPages: 1, totalEntries: 1, entries: [{ rowNumber: 1, timestamp: '2026-01-01T00:00:00Z', clientIpAddress: '192.0.2.5', protocol: 'Udp', rcode: 'NoError', qname: 'synthetic.test' }] })); return }
+  if (p === '/api/settings/get') {
+    if (hiddenSettings.next < 0) { res.end(ok(settingsBody)); return }
+    const i = hiddenSettings.next++
+    res.end(ok({ ...settingsBody, ...hiddenChunks[i]!.body, forwarders: labelled(i) })); return
+  }
+  // The caller may not read the cluster state, and its session lacks Administration Modify.
+  if (p === '/api/admin/cluster/state') { res.end(JSON.stringify({ status: 'error', errorMessage: 'Access was denied.' })); return }
+  if (p === '/api/user/session/get') { res.end(JSON.stringify({ status: 'ok', username: 'synthetic', info: { permissions: { Administration: { canView: true, canModify: false, canDelete: false } }, clusterInitialized: true,
+    clusterNodes: [{ type: 'Primary', state: 'Connected', url: 'https://primary.example.test/' }, { type: 'Secondary', state: 'Self', url: 'https://dns.example.test/' }] } })); return }
+  if (/^\/api\/admin\/(cluster\/primary\/(delete|setOptions)|sso\/users\/create)$/.test(p)) { res.end(ok({})); return }
+  if (p === '/api/dhcp/scopes/get') { res.end(ok(form.get('name') === 'odd' ? { ...scope, name: 'odd', reservedLeases: [{ ...scope.reservedLeases[0], hardwareAddress: 'synthetic' }] } : scope)); return }
+  if (p.startsWith('/api/dhcp/scopes/')) { res.end(ok({})); return }
+  if (p === '/api/zones/records/get' && form.get('zone') === 'forwarder.test') { res.end(ok({ zone: { name: 'forwarder.test', type: 'Forwarder' }, records: [{ name: 'forwarder.test', type: 'FWD', ttl: 0,
+    rData: { protocol: 'Udp', forwarder: '192.0.2.53', priority: 0, dnssecValidation: false, proxyType: 'Http', proxyAddress: '192.0.2.1', proxyPort: 8080, proxyUsername: 'synthetic', proxyPassword: 'CANARY-vendor-fwdproxy' } }] })); return }
   if (p === '/api/zones/records/get') { res.end(ok({ zone: { name: 'synthetic.test', type: 'Primary' }, records: [{ name: 'synthetic.test', type: 'TXT', ttl: 60, rData: { text: 'synthetic' } }] })); return }
   if (p === '/api/allowed/add' && form.get('domain') === 'unavailable.test') { res.statusCode = 503; res.end('Synthetic outage'); return }
   if (p === '/api/allowed/add') { res.end(ok({})); return }
@@ -34,6 +60,11 @@ const confirmed = (domain: string) => ({ args: (stdout: string[]) => ['allowed',
 // Well formed, so Artium passes it on and the tool's own gates decide.
 const unmatched = `00000000-0000-4000-8000-000000000000.${'0'.repeat(64)}`
 const unconfirmed = (domain: string) => ({ args: ['allowed', 'add', '--input-file', 'input.json', '--execute', '--confirm', unmatched], files: inputFile(domain) })
+// Any write, previewed and then confirmed. Without a preview, a well formed confirmation lets the tool's own gates decide.
+const write = (command: string, input: { parameters: Record<string, unknown>, baseline?: Record<string, unknown> }) => {
+  const args = [...command.split(' '), '--input-file', 'input.json'], files = { 'input.json': JSON.stringify(input) }
+  return [{ args, files }, { args: (stdout: string[]) => { const digest = previewField(stdout, 'digest'); return [...args, '--execute', '--confirm', digest === '<no preview>' ? unmatched : digest] }, files }]
+}
 const recordGet = (zone: string) => ({ args: ['zone', 'record', 'get', '--zone', zone, '--domain', zone] })
 
 const cases: ParityCase[] = [
@@ -47,6 +78,21 @@ const cases: ParityCase[] = [
   { name: 'write for a role without writes', access: { ...granted([operation]), roleWrites: false }, steps: [add('synthetic.test'), confirmed('synthetic.test')] },
   { name: 'vendor 503 on a sent write', access: granted([operation]), steps: [add('unavailable.test'), confirmed('unavailable.test')] },
   { name: 'flags 0.2 removed from reads', access: { settings: {} }, steps: [{ args: ['user', 'profile', 'get', '--max-pages', '2'] }, { args: ['settings', 'backup', '--full'] }, { args: ['zone', 'export', '--fields', 'name'] }] },
+  { name: 'cluster writes when the cluster state is denied', access: granted(['OP-120', 'OP-126']), steps: [...write('admin cluster primary delete', { parameters: {} }),
+    ...write('admin cluster primary set-options', { parameters: { heartbeatRefreshIntervalSeconds: 30 } })] },
+  { name: 'SSO user create without Administration Modify', access: granted(['OP-116']), steps: write('admin sso user create', { parameters: { user: 'synthetic-user', displayName: 'Synthetic', ssoIdentifier: 'synthetic-id' } }) },
+  { name: 'page sizes', access: { settings: {} }, steps: [['zone', 'list', '--zones-per-page', '100'], ['zone', 'list', '--zones-per-page', '101'], ['zone', 'list', '--zones-per-page', '10000', '--full'], ['zone', 'list', '--zones-per-page', '10001', '--full'],
+    ...['100', '101'].map(n => ['log', 'query', '--name', 'synthetic', '--class-path', 'Synthetic.App', '--entries-per-page', n])].map(args => ({ args })) },
+  { name: 'several pages', access: { settings: {} }, steps: [{ args: ['zone', 'list', '--filter-name', 'paged', '--full'] }] },
+  { name: 'several pages with a single-use token', access: { settings: {}, credential: { tokenKind: 'single-use' } }, steps: [{ args: ['zone', 'list', '--filter-name', 'paged', '--full'] }] },
+  { name: 'DHCP scope checks', access: granted(['OP-092']), steps: [write('dhcp scope set', { parameters: { name: 'synthetic', leaseTimeDays: 1000 }, baseline: { leaseTimeDays: 1 } }),
+    write('dhcp scope set', { parameters: { name: 'new', startingAddress: '192.0.2.50', endingAddress: '192.0.2.40', subnetMask: '255.255.255.0' } }),
+    write('dhcp scope set', { parameters: { name: 'synthetic', endingAddress: '198.51.100.1' }, baseline: { endingAddress: '192.0.2.100' } }),
+    write('dhcp scope set', { parameters: { name: 'synthetic', dnsServers: ['192.0.2.53'] }, baseline: { dnsServers: [] } })].flat() },
+  { name: 'DHCP reservations of a hardware address in use', access: granted(['OP-093']), steps: ['00-11-22-AA-BB-CC', '00:11:22:aa:bb:cd'].flatMap(hardwareAddress =>
+    write('dhcp scope add-reserved-lease', { parameters: { name: 'synthetic', hardwareAddress, ipAddress: '192.0.2.30' } })) },
+  { name: 'DHCP reservation in a scope with an unreadable one', access: granted(['OP-093']), steps: write('dhcp scope add-reserved-lease', { parameters: { name: 'odd', hardwareAddress: '00-11-22-AA-BB-CC', ipAddress: '192.0.2.30' } }) },
+  { name: 'forwarder record with a proxy password', access: { settings: {} }, steps: [recordGet('forwarder.test')] },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['allowed', 'add', '--help'] }, { args: ['settings', 'get', '--help'] }] },
 ]
 
@@ -60,12 +106,63 @@ const secretsNamed: [string, string][] = [['tsigKeys[1]{keyName,algorithmName}:\
   ['  bytes: 383\n', '  bytes: 596\n']]
 const secretsNamedResult: [string, string][] = secretsNamed.slice(0, 2).concat([['      complete: true\n', '      complete: true\nsecrets:\n  hidden: true\n  help: "Set showSecrets: true in the profile, or TECHNITIUM_AXI_SHOW_SECRETS=true for an environment profile, to show vendor secrets."\n']])
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to Technitium, except the removed flags. */
+const changed = (o: Observation, change: Partial<Extract<Observation, { outcome: 'ran' }>>): Observation => o.outcome !== 'ran' ? o : { ...o, ...change }
+const rewritten = (o: Observation, stdout: [string, string][], result: [string, string][]) => o.outcome !== 'ran' ? o
+  : changed(o, { stdout: stdout.reduce((t, [from, to]) => text(from, to, t), o.stdout), results: o.results!.map(r => result.reduce((t, [from, to]) => text(from, to, t), r)) })
+const failed = (o: Observation, exitCode: number, code: string, message: string, help: string, requests: VendorRequest[] = []) => changed(o, { exitCode, stdout: `error:\n  code: ${code}\n  message: ${message}\nhelp[1]: ${help}\n`, requests, results: undefined })
+const post = (path: string, body: string): VendorRequest => ({ method: 'POST', path, body })
+/** `details` holds the route, routing and cluster lines in print order. */
+const permittedPreview = (id: string, target: string, details: string) => `preview:\n  digest: <uuid>.<hex>\n  operation: ${id}\n  origin: "https://dns.example.test"\n  identity: artium\n  node: null\n  target: ${target}\n  permitted: true\n  upload: null\n${details}  replaces: []\n`
+const written200 = (id: string, extra = '') => ({ exitCode: 0, stdout: `status: ok\noperation: ${id}\nauditId: <uuid>\n${extra}result:\n  id: <uuid>\n  operation: ${id}\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/${id}/<uuid>\n`, results: ['{"status":"ok","response":{}}'] })
+const stateRead = post('/api/admin/cluster/state', '')
+const unreadCluster = (effects: string, indent: string) => ['cluster:', '  scope: selected node', `  effects: ${effects}`, '  completion: selected-node state only', '  topology: unknown',
+  '  warning: "The caller may not read the cluster state, so the preview cannot name affected members and the result is not verified"'].map(line => `${indent}${line}\n`).join('')
+
+/** Each place where the re-pinned output may differ from the recorded output. The cases under "waiting for the owner's decision" send writes 0.1 refused. Every other changed allow or refuse is a new refusal. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   'reads with writes off': recorded => recorded.map((o, i) => i !== 2 || o.outcome !== 'ran' ? o : { ...o,
     stdout: secretsNamed.reduce((t, [from, to]) => text(from, to, t), o.stdout), results: o.results!.map(r => secretsNamedResult.reduce((t, [from, to]) => text(from, to, t), r)) }),
   // 0.2 dropped --max-pages, --fields and --full where they had no effect, so Artium refuses them as unknown flags before anything is sent.
   'flags 0.2 removed from reads': recorded => recorded.map(() => ({ outcome: 'refused', code: 'INVALID_INPUT', requests: [] })),
+  // Waiting for the owner's decision: 0.1 refused these cluster writes itself when the token may not read the cluster state. 0.2 previews and sends them.
+  'cluster writes when the cluster state is denied': recorded => recorded.map((o, i) => {
+    expect(o).toMatchObject({ exitCode: 1, requests: [stateRead], stdout: expect.stringContaining('Access was denied.') })
+    const [id, effects, sent] = i < 2 ? ['OP-120', 'Delete selected primary cluster configuration; remote nodes are not reset', post('/api/admin/cluster/primary/delete', '')] as const
+      : ['OP-126', 'Change cluster timers; omitted timers remain unchanged', post('/api/admin/cluster/primary/setOptions', 'heartbeatRefreshIntervalSeconds=30')] as const
+    return changed(o, i % 2 ? { ...written200(id, `${unreadCluster(effects, '')}verified: false\n`), requests: [stateRead, sent] }
+      : { exitCode: 0, stdout: permittedPreview(id, 'null', `  routing:\n    target: selected or named node via vendor proxy\n    cluster: unsupported\n${unreadCluster(effects, '  ')}`) })
+  }),
+  // Waiting for the owner's decision: 0.1 refused this write itself when the session reports no Administration Modify. 0.2 sends it.
+  'SSO user create without Administration Modify': recorded => recorded.map((o, i) => {
+    expect(o).toMatchObject({ exitCode: 1, stdout: expect.stringContaining('code: PERMISSION_DENIED') })
+    return changed(o, i ? { ...written200('OP-116'), requests: [...o.requests, post('/api/admin/sso/users/create', 'user=synthetic-user&displayName=Synthetic&ssoIdentifier=synthetic-id')] }
+      : { exitCode: 0, stdout: permittedPreview('OP-116', 'synthetic-user', '  route:\n    requested: "https://dns.example.test"\n    effective: "https://primary.example.test/"\n    caller: synthetic\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n') })
+  }),
+  // 0.2 refuses a page larger than the rows it prints, before anything is sent.
+  'page sizes': recorded => recorded.map((o, i) => i % 2 === 0 ? o : failed(o, 2, 'USAGE', `"--${i < 4 ? 'zones' : 'entries'}-per-page requires an integer from 1 to ${i === 3 ? 10000 : 100}"`, 'Run the selected command with --help')),
+  // 0.2 no longer spends a single-use token on further pages.
+  'several pages with a single-use token': ([o]) => {
+    const fewer: [string, string][] = [['zones[2]', 'zones[1]'], ['    second.test,Primary,false,false\n', ''], ['complete: true\n  pages: 2\n  requests: 2\n  bytesRead: 317', 'complete: false\n  pages: 1\n  requests: 1\n  bytesRead: 160'],
+      ['returned: 2\n      available: 2\n      complete: true\n', 'returned: 1\n      available: 1\n      complete: true\n  nextPage: 2\n']]
+    return [changed(rewritten(o!, [...fewer, ['  bytes: 336\n', '  bytes: 315\n']], fewer), { requests: o!.requests.slice(0, 1) })]
+  },
+  // 0.2 checks DHCP scope values itself, in the preview where the input alone shows the problem and otherwise after it reads the scope.
+  'DHCP scope checks': recorded => recorded.map((o, i) => {
+    const help = 'Correct the DHCP scope input and preview again'
+    if (i < 4) return failed(o, 2, 'USAGE', i < 2 ? 'leaseTimeDays must be between 0 and 999' : 'endingAddress must be greater than startingAddress', help)
+    if (i % 2 === 0) return o
+    expect(o.requests.map(q => q.path)).toEqual(['/api/dhcp/scopes/get', '/api/dhcp/scopes/set', '/api/dhcp/scopes/get'])
+    return i === 5 ? failed(o, 2, 'USAGE', 'startingAddress and endingAddress must be in the same subnet', help, o.requests.slice(0, 1))
+      : failed(o, 2, 'USAGE', 'dnsServers is ignored in the current mode. Set useThisDnsServer to false and include its current value in the baseline', 'Use --input-file with the typed input contract shown in inventory', o.requests.slice(0, 1))
+  }),
+  // 0.2 refuses to add a reservation when it cannot read an existing one.
+  'DHCP reservation in a scope with an unreadable one': recorded => recorded.map((o, i) => i === 0 ? o
+    : failed(o, 1, 'UPSTREAM_INVALID', 'Scope reservation has an invalid hardware or IP address', 'Read the selected scope and check the server API version', o.requests.slice(0, 1))),
+  // zone record get names the forwarder's proxy password it hides, as settings get does.
+  'forwarder record with a proxy password': ([o]) => {
+    const named: [string, string][] = [['        priority: 0\n', '        priority: 0\n        proxyPassword: "[REDACTED]"\n'], ['      complete: true\n', '      complete: true\nsecrets:\n  hidden: true\n  help: "Set showSecrets: true in the profile, or TECHNITIUM_AXI_SHOW_SECRETS=true for an environment profile, to show vendor secrets."\n']]
+    return [rewritten(o!, [...named, ['  bytes: 527\n', '  bytes: 723\n']], named)]
+  },
   'agent-visible help': replaced(2, ['flags[8]: "--json","--help","--fields","--full","--max-bytes","--max-requests","--max-pages","--max-elapsed-ms"', 'flags[7]: "--json","--help","--fields","--full","--max-bytes","--max-requests","--max-elapsed-ms"']),
 }
 
@@ -89,23 +186,42 @@ test('re-pinned technitium-axi gives every case the access, requests and visible
   expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(writesOff))])))
 }, 300_000)
 
-test('re-pinned technitium-axi prints no returned value the earlier version hid', async () => {
-  const hiddenZone = (i: number) => `hidden-${i}.test`
-  const surfaces: Record<string, ParityCase> = {
-    'named read': { name: 'hidden named read', access: { settings: {} }, steps: hiddenChunks.map((_, i) => recordGet(hiddenZone(i))) },
-    'settings read': { name: 'hidden settings read', access: { settings: {} }, steps: hiddenChunks.map(() => ({ args: ['settings', 'get'] })) },
-    'write error': { name: 'hidden write error', access: granted([operation]), steps: hiddenChunks.flatMap((_, i) => [add(hiddenZone(i)), confirmed(hiddenZone(i))]) },
-  }
+const written = async (prefix: string) => {
+  const observed = await harness.observe([{ name: prefix, access: granted([operation]), steps: hiddenChunks.flatMap((_, i) => [add(`${prefix}-${i}.test`), confirmed(`${prefix}-${i}.test`)]) }])
+  return observed[prefix]!.filter((_, i) => i % 2)
+}
+const readSurfaces = async (): Promise<Record<string, Observation[]>> => {
+  const read = (name: string, args: (i: number) => string[]): ParityCase => ({ name, access: { settings: {} }, steps: hiddenChunks.map((_, i) => ({ args: [...args(i), '--full'] })) })
   hiddenSettings.next = 0
-  const observed = await harness.observe(Object.values(surfaces))
+  const observed = await harness.observe([read('named read', i => recordGet(`hidden-${i}.test`).args), read('settings read', () => ['settings', 'get'])])
   hiddenSettings.next = -1
-  const bySurface = Object.fromEntries(Object.entries(surfaces).map(([surface, c]) => [surface, surface === 'write error' ? observed[c.name]!.filter((_, i) => i % 2) : observed[c.name]!]))
-  const counts = hiddenFieldCounts(bySurface, hiddenChunks), runs = hiddenFieldRuns(bySurface), earlier = earlierRecording('technitium-axi')
-  if (!earlier) { recordHiddenFields('technitium-axi', { version: JSON.parse(readFileSync(join(process.env.ARTIUM_PARITY_RECORD_PACKAGE!, 'package.json'), 'utf8')).version as string, runs, counts }); return }
-  const before = earlierHiddenFields('technitium-axi')
-  expect(before.version).toBe(earlier.recording.version)
-  expect(runs).toEqual(before.runs)
+  return { ...observed, 'write error': await written('hidden') }
+}
+const refusedSurfaces = async (): Promise<Record<string, Observation[]>> => ({ 'write refused with 401': await written('refused-401'), 'write refused with 403': await written('refused-403') })
+const refusals = { 'write refused with 401': 'AUTH_REQUIRED', 'write refused with 403': 'PERMISSION_DENIED' }
+const compareHidden = (observed: Record<string, Observation[]>) => {
+  const counts = hiddenFieldCounts(observed, hiddenChunks), runs = hiddenFieldRuns(observed), before = earlierHiddenFields('technitium-axi')
+  expect(before.version).toBe(earlierRecording('technitium-axi')!.recording.version)
+  expect(runs).toEqual(Object.fromEntries(Object.keys(observed).map(surface => [surface, before.runs[surface]])))
   expect(newlyShown(before.counts, counts, hiddenChunks)).toEqual([])
+}
+
+test('re-pinned technitium-axi prints no returned value the earlier version hid', async () => {
+  const observed = await readSurfaces()
+  expect(missingControls(observed, (_, i) => control(i))).toEqual([])
+  if (earlierRecording('technitium-axi')) { compareHidden(observed); return }
+  const refused = await refusedSurfaces(), all = { ...observed, ...refused }
+  expect(missingControls(refused, () => 'code: OUTCOME_UNKNOWN')).toEqual([])
+  recordHiddenFields('technitium-axi', { version: JSON.parse(readFileSync(join(process.env.ARTIUM_PARITY_RECORD_PACKAGE!, 'package.json'), 'utf8')).version as string, runs: hiddenFieldRuns(all), counts: hiddenFieldCounts(all, hiddenChunks) })
+}, 300_000)
+
+test('re-pinned technitium-axi hides the vendor text of a write refused with 401 or 403 and changes only the refusal code', async () => {
+  if (!earlierRecording('technitium-axi')) return
+  const refused = await refusedSurfaces()
+  // The refusal prints no vendor text, so its code is the control value here.
+  expect(missingControls(refused, surface => `code: ${refusals[surface as keyof typeof refusals]}`)).toEqual([])
+  expect(missingControls(refused, (_, i) => control(i))).toHaveLength(2 * hiddenChunks.length)
+  compareHidden(refused)
 }, 300_000)
 
 test('re-pinned technitium-axi keeps the credential form and saved-value checks of the recorded earlier version', () => {
