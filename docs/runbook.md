@@ -1055,6 +1055,7 @@ Pass it to the restore with `--access-export /backups/access-export.json`.
 The review then lists every enabled tool, enabled target, unlocked target, enabled person, unclaimed and unrevoked invitation, and access the backup has beyond the export.
 It also has one line for each enabled tool whose limits differ from the export in either direction: its native settings, **Restrict commands**, and its Raw API mode and routes.
 An accepted line comes back when the tool's limits change again while the review is open.
+A tool that is off gets no limits line, so check its limits before you turn it on later.
 An export written by release 0.0.73 or earlier does not record these limits, so its review has one line for every enabled tool.
 Check each of those tools' **Safety limits** and **Advanced** tabs before you accept its line, because that export cannot show whether the replaced store allowed less.
 An export with recorded limits cannot be read by release 0.0.73 or earlier, so a restore with such an image runs without an export.

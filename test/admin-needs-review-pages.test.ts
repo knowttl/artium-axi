@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import argon2 from 'argon2'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { accessAdapters } from './fixtures/access-records.js'
+import { accessAdapters, accessRecords } from './fixtures/access-records.js'
 import { storeKey, accessStore, type AccessStore } from './fixtures/access-store.js'
 import { buildAccessExport, openRestoreReview } from '../src/server/access-migration/restore-review.js'
 import type { Adapter } from '../src/server/adapters/types.js'
@@ -182,6 +182,23 @@ describe('the restore review', () => {
     expect(await shown('Azure has other limits')).toContain('description: plain before, <b>CANARY</b> now')
     openRestoreReview(t.db, { ...exported, tools: exported.tools.map(({ name, enabled }) => ({ name, enabled })) })
     expect(await shown('GitHub')).toEqual(['The export does not record the limits of GitHub', 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.'])
+  })
+
+  test('a setting named like an object method shows its own name and values', async () => {
+    const t = await migrationApp(), save = (native: unknown) => t.db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'az-axi'").run(JSON.stringify(native))
+    save({}); const exported = buildAccessExport(t.db, {})
+    save({ constructor: 'one', toString: true, writes: { valueOf: 'two' } }); openRestoreReview(t.db, exported)
+    const [row] = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr' && words(e).includes('Azure has other limits'))
+    expect(nodes(row!).filter(e => attr(e, 'class') === 'supporting').map(words).slice(1)).toEqual(['constructor: not set before, one now', 'toString: not set before, on now', 'writes / valueOf: not set before, two now'])
+  })
+
+  test('raw API access without named routes says that the tool decides the paths, and the page says what its lines are', async () => {
+    const t = await migrationApp(), records = accessRecords(t.db); records.role('raw'); records.rawApi('ha-axi', 'read-writes')
+    const exported = buildAccessExport(t.db, {})
+    records.give('raw', 'ha-axi', { [t.s.more['ha-axi'].x]: 'write' }, { rawApi: true }); records.hold('p4', 'raw'); openRestoreReview(t.db, exported)
+    const { within, main } = await t.view('/admin/access-restore'), titles = within.filter(e => e.tagName === 'strong').map(words)
+    expect(titles).toEqual(expect.arrayContaining(['p4 has raw API reads on the paths the tool allows on Home Assistant hax', 'p4 has raw API changes on the paths the tool allows on Home Assistant hax']))
+    expect(words(main)).toContain('or a tool whose limits differ from it or are not recorded in it.')
   })
 
   test('a new administrator is offered the demotion, and reducing the last line closes the review', async () => {

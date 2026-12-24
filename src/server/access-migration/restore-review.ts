@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { z } from 'zod'
-import { rawApiRoutesSchema, toolSchema } from '../../shared/api.js'
+import { rawApiModeSchema, rawApiRoutesSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { revokeUserSessions } from '../auth/tokens.js'
 import { parseRawApiRoutes } from '../policy/policy.js'
@@ -15,16 +15,20 @@ import { allowedAccessKeys } from './access-calls.js'
 // Without one, every open invitation is revoked at restore, and administrators confirm the people on each role, role by role.
 
 const personStates = ['enabled', 'disabled', 'archived'] as const, invitationStates = ['pending', 'expired', 'claimed', 'revoked'] as const
-const toolLimitsSchema = z.strictObject({ nativeSettings: z.record(z.string(), z.unknown()), restrictCommands: z.boolean(), rawApiMode: z.string(), rawApiRoutes: rawApiRoutesSchema })
+// Not a z.record, which leaves out a `__proto__` key, so the comparison would not see it.
+const storedSettingsSchema = z.custom<Record<string, unknown>>(v => !!v && typeof v === 'object' && !Array.isArray(v))
+const toolLimitsSchema = z.strictObject({ nativeSettings: storedSettingsSchema, restrictCommands: z.boolean(), rawApiMode: rawApiModeSchema, rawApiRoutes: rawApiRoutesSchema })
 type ToolLimits = z.infer<typeof toolLimitsSchema>
+/** A list that names each entry once. Of two entries for one tool or person, the review would compare only the last. */
+const uniqueList = <T extends z.ZodType>(entry: T, name: (e: z.infer<T>) => string) => z.array(entry).refine(list => new Set(list.map(name)).size === list.length)
 export const accessExportSchema = z.strictObject({
   // Exports from earlier releases name the access model their store was in. This release writes `final` only.
   format: z.literal('artium-access-export'), version: z.literal(1), exportedAt: z.string(), accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']),
-  people: z.array(z.strictObject({ id: z.string(), username: z.string(), state: z.enum(personStates), administrator: z.boolean() })),
-  invitations: z.array(z.strictObject({ id: z.string(), state: z.enum(invitationStates) })),
-  targets: z.array(z.strictObject({ tool: toolSchema, id: z.string(), name: z.string(), enabled: z.boolean(), locked: z.boolean() })),
+  people: uniqueList(z.strictObject({ id: z.string(), username: z.string(), state: z.enum(personStates), administrator: z.boolean() }), p => p.id),
+  invitations: uniqueList(z.strictObject({ id: z.string(), state: z.enum(invitationStates) }), i => i.id),
+  targets: uniqueList(z.strictObject({ tool: toolSchema, id: z.string(), name: z.string(), enabled: z.boolean(), locked: z.boolean() }), t => `${t.tool}\0${t.id}`),
   /** The exports of releases up to 0.0.73 have no `limits`. */
-  tools: z.array(z.strictObject({ name: toolSchema, enabled: z.boolean(), limits: toolLimitsSchema.optional() })),
+  tools: uniqueList(z.strictObject({ name: toolSchema, enabled: z.boolean(), limits: toolLimitsSchema.optional() }), t => t.name),
   /** Every call a person can make, as `person\0tool\0target\0call\0detail`. */
   access: z.array(z.string()),
 })
@@ -87,18 +91,23 @@ const line = (kind: RestoreLineKind, reduction: RestoreReduction, key: string, c
   ({ key: `${kind}:${key}`, kind, reduction, confirmName, subject, tool: rest.tool ?? null, target: rest.target ?? null, call: rest.call ?? null, detail: rest.detail ?? null, ...(rest.members ? { members: rest.members } : {}), ...(rest.changes ? { changes: rest.changes } : {}) })
 const open = (state: string) => state === 'pending' || state === 'expired'
 
-function limitChanges(before: ToolLimits, now: ToolLimits): SettingChange[] {
-  const flat = ({ nativeSettings, ...limits }: ToolLimits): Record<string, unknown> => ({ ...nativeSettings, ...limits }), was = flat(before), is = flat(now)
-  return [...new Set([...Object.keys(was), ...Object.keys(is)])].sort().filter(k => canonicalSettings(was[k]) !== canonicalSettings(is[k])).map(setting => ({ setting, before: was[setting], now: is[setting] }))
+/** The settings that differ between two objects. It reads own keys only, so a setting named like an object method has its own value. */
+export function settingChanges(was: Record<string, unknown>, is: Record<string, unknown>): SettingChange[] {
+  const own = (o: Record<string, unknown>, k: string) => Object.hasOwn(o, k) ? o[k] : undefined
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])].map(setting => ({ setting, before: own(was, setting), now: own(is, setting) })).filter(c => canonicalSettings(c.before) !== canonicalSettings(c.now))
+}
+/** The differences by name, to explain a line. Whether there is one is decided by the whole limits, not here. */
+function limitChanges({ nativeSettings: was, ...before }: ToolLimits, { nativeSettings: is, ...now }: ToolLimits): SettingChange[] {
+  return [...settingChanges(was, is), ...settingChanges(before, now)].sort((a, b) => a.setting < b.setting ? -1 : 1)
 }
 function exportLines(db: Database.Database, environment: NodeJS.ProcessEnv, exported: AccessExport): RestoreLine[] {
   const now = buildAccessExport(db, environment), lines: RestoreLine[] = []
   const tools = new Map(exported.tools.map(t => [t.name, t])), targets = new Map(exported.targets.map(t => [`${t.tool}\0${t.id}`, t])), people = new Map(exported.people.map(p => [p.id, p])), invitations = new Map(exported.invitations.map(i => [i.id, i]))
   for (const t of now.tools) if (t.enabled && !tools.get(t.name)?.enabled) lines.push(line('tool-on', 'turn-off-tool', t.name, t.name, t.name, { tool: t.name }))
   for (const t of now.tools) {
-    const before = tools.get(t.name)?.limits, changes = before && limitChanges(before, t.limits!)
+    const before = tools.get(t.name)?.limits, limits = canonicalSettings(t.limits)!
     // The digest makes accepting the line hold only for the limits it was accepted with.
-    if (t.enabled && (!changes || changes.length)) lines.push(line('tool-limits', 'turn-off-tool', `${t.name}\0${createHash('sha256').update(canonicalSettings(t.limits)!).digest('base64url')}`, t.name, t.name, { tool: t.name, changes }))
+    if (t.enabled && canonicalSettings(before) !== limits) lines.push(line('tool-limits', 'turn-off-tool', `${t.name}\0${createHash('sha256').update(limits).digest('base64url')}`, t.name, t.name, { tool: t.name, changes: before && limitChanges(before, t.limits!) }))
   }
   for (const t of now.targets) {
     const before = targets.get(`${t.tool}\0${t.id}`)

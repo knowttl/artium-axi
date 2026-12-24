@@ -8,13 +8,12 @@ import { toolProducts } from '../admin/design/status.js'
 import { stmt } from '../admin/forms.js'
 import { renderPage } from '../admin/render-page.js'
 import { rawApiCapabilities } from '../policy/policy.js'
-import { canonicalSettings } from '../policy/tool-settings.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/db.js'
 import { setPersonRole, type InstanceTool } from '../store/role-access.js'
 import type { AccessCall } from './access-calls.js'
 import { readGeneratedRoles } from './needs-review.js'
-import { restoreReview, type RestoreLine, type SettingChange } from './restore-review.js'
+import { restoreReview, settingChanges, type RestoreLine, type SettingChange } from './restore-review.js'
 import { effectLines } from '../../views/role-access-changes.js'
 
 // The Needs review and restore review screens of proposal sections 7.1 and 7.3, rendered from the same previews and restore review the admin API answers with.
@@ -33,7 +32,7 @@ const callWords: Record<AccessCall, (detail: string) => string> = {
 }
 
 // The names the Safety limits page gives a setting. Another setting keeps the name it has in Advanced.
-const settingLabels: Record<string, string | undefined> = {
+const settingLabels: Readonly<Record<string, string>> = {
   restrictCommands: 'Restrict commands', allowWrites: 'Allow writes', 'writes.allowWrites': 'Allow writes', 'writes.allowDeletes': 'Allow deletes', allowDeletes: 'Allow destructive deletes', allowSecurityAdministration: 'Allow security administration',
   rawApiMode: 'Raw API mode', 'rawApiRoutes.get': 'Raw API GET routes', 'rawApiRoutes.write': 'Raw API write routes',
 }
@@ -42,9 +41,9 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const emptyList = (tool: ToolName, setting: string) => setting === 'rawApiRoutes.get' || (setting === 'rawApiRoutes.write' && rawApiCapabilities[tool as InstanceTool]?.openWrites) ? 'any path' : 'none'
 /** One setting's difference in words, down to each part that differs. Two lists show what was added and removed, because a full operations list is too long to compare by eye. */
 function changeWords(tool: ToolName, path: readonly string[], before: unknown, now: unknown): string[] {
-  const setting = path.join('.'), name = settingLabels[setting] ?? path.join(' / ')
+  const setting = path.join('.'), name = Object.hasOwn(settingLabels, setting) ? settingLabels[setting] : path.join(' / ')
   if ((isObject(before) || before === undefined) && (isObject(now) || now === undefined)) {
-    const was = before ?? {}, is = now ?? {}, parts = [...new Set([...Object.keys(was), ...Object.keys(is)])].flatMap(key => canonicalSettings(was[key]) === canonicalSettings(is[key]) ? [] : changeWords(tool, [...path, key], was[key], is[key]))
+    const parts = settingChanges(before ?? {}, now ?? {}).flatMap(c => changeWords(tool, [...path, c.setting], c.before, c.now))
     if (parts.length) return parts
   }
   if (Array.isArray(before) && Array.isArray(now) && before.length && now.length) {
@@ -61,7 +60,7 @@ const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) =>
   const where = l.tool ? `${product(l.tool)}${l.target ? ` ${targetName(l.tool, l.target)}` : ''}` : ''
   switch (l.kind) {
     case 'tool-on': return { title: `${where} is on`, detail: 'The tool was off in the replaced store.', reduction: 'Turn off the tool', accept: 'accept' }
-    case 'tool-limits': return { title: l.changes ? `${where} has other limits` : `The export does not record the limits of ${where}`, detail: l.changes ? 'These settings differ from the replaced store.' : 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.', changes: limitWords(l.tool!, l.changes ?? []), reduction: 'Turn off the tool', accept: 'accept' }
+    case 'tool-limits': return { title: l.changes ? `${where} has other limits` : `The export does not record the limits of ${where}`, detail: l.changes ? l.changes.length ? 'These settings differ from the replaced store.' : 'Its limits differ from the replaced store. Check its Safety limits and Advanced tabs before you accept it.' : 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.', changes: limitWords(l.tool!, l.changes ?? []), reduction: 'Turn off the tool', accept: 'accept' }
     case 'target-on': return { title: `${l.subject} is on`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was off in the replaced store.`, reduction: `Turn off ${l.subject}`, accept: 'accept' }
     case 'target-unlocked': return { title: `${l.subject} is unlocked`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was locked read only in the replaced store.`, reduction: `Lock ${l.subject} read only`, accept: 'accept' }
     case 'person-enabled': return { title: `${l.subject} is enabled`, detail: 'This person was disabled or archived in the replaced store.', reduction: `Disable ${l.subject}`, accept: 'accept' }

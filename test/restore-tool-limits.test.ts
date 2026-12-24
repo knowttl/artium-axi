@@ -38,8 +38,12 @@ function values(schema: Schema, at: string): [unknown, unknown] {
   throw new Error(`The test does not know the type of the setting ${at}.`)
 }
 /** Every leaf of a settings schema as its path and two values. */
-const leaves = (schema: Schema, path: string[] = []): { path: string[]; values: [unknown, unknown] }[] =>
-  schema.type === 'object' && schema.properties ? Object.entries(schema.properties).flatMap(([key, child]) => leaves(child, [...path, key])) : [{ path, values: values(schema, path.join('.')) }]
+function leaves(schema: Schema, path: string[] = []): { path: string[]; values: [unknown, unknown] }[] {
+  if (schema.type !== 'object' || !schema.properties) return [{ path, values: values(schema, path.join('.')) }]
+  // Free properties beside fixed ones, or an object with none, would leave a part of the settings untested. Only a tool itself may have no settings.
+  if (schema.additionalProperties !== false || (path.length && !Object.keys(schema.properties).length)) throw new Error(`The test does not know the properties of ${path.join('.')}.`)
+  return Object.entries(schema.properties).flatMap(([key, child]) => leaves(child, [...path, key]))
+}
 const leavesOf = (schema: z.ZodType) => leaves(z.toJSONSchema(schema) as Schema)
 type Tree = { [key: string]: unknown }
 /** The settings with the leaf at the path set to the value, or left out when the value is undefined. */
@@ -56,7 +60,7 @@ describe('a setting that differs from the export', () => {
   test('the walk finds a setting added to a schema and fails on a type it does not know', () => {
     const schema = nativeSettingsSchemas['falcon-axi']
     expect(leavesOf(schema.extend({ added: z.strictObject({ inside: z.boolean() }) })).map(l => l.path.join('.'))).toEqual([...leavesOf(schema).map(l => l.path.join('.')), 'added.inside'])
-    for (const unknown of [z.union([z.string(), z.number()]), z.number(), z.null(), z.array(z.union([z.string(), z.number()]))]) expect(() => leavesOf(schema.extend({ added: unknown }))).toThrow('added')
+    for (const unknown of [z.union([z.string(), z.number()]), z.number(), z.null(), z.array(z.union([z.string(), z.number()])), z.strictObject({}), z.looseObject({}), z.looseObject({ inside: z.boolean() }), z.object({ inside: z.boolean() }).catchall(z.boolean())]) expect(() => leavesOf(schema.extend({ added: unknown }))).toThrow('added')
   })
 
   test.each([[true, false], [false, true]])('"Restrict commands" going from %s to %s has a line on every tool', (before, now) => {
