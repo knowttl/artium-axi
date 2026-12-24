@@ -47,7 +47,7 @@ export interface EffectTarget { tool: string, targetName: string, before: Answer
 export interface LaterEffect { tool: string, before: Level, after: Level }
 export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
-export interface OperationEffectShape { tool: string, opened: string[], closed: string[], holders: { level: 'read' | 'write', roles: string[], people: number } }
+export interface OperationEffectShape { tool: string, opened: string[], closed: string[], holders: { level: 'read' | 'write', roles: string[], people: number }[] }
 export interface AccessEffectShape { accessModel: 'shadow' | 'trial' | 'trial-paused' | 'final', peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], operations?: OperationEffectShape[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
@@ -130,14 +130,14 @@ function mergedGroups(groups: readonly EffectGroup[], toolNames: Record<string, 
 
 /** What an access change does, as the shared confirmation shows it: the people affected and what changes for them, then the levels for instances added later. */
 const operationNames = (verb: string, names: readonly string[]) => names.length ? `<details${names.length <= 10 ? ' open' : ''}><summary>${names.length === 1 ? `1 operation becomes ${verb}` : `${names.length} operations become ${verb}`}</summary><ul class="effect-people">${names.map(n => `<li><code>${esc(n)}</code></li>`).join('')}</ul></details>` : ''
-const holdersText = ({ level, roles, people }: OperationEffectShape['holders']) => {
-  const held = level === 'read' ? 'Read only or Read/write' : 'Read/write'
-  return roles.length ? `${held} is held by ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(esc).join(', ')}, ${people === 1 ? '1 person' : `${people} people`}.`
-    : `No role holds ${held} on this tool yet, so the change reaches people once a role gets it.`
+const holdersText = ({ level, roles, people }: OperationEffectShape['holders'][number]) => {
+  const held = level === 'read' ? 'Read only or Read/write' : 'Read/write', what = level === 'read' ? 'Reads' : 'Writes'
+  return roles.length ? `${what}: ${held} is held by ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(esc).join(', ')}, ${people === 1 ? '1 person' : `${people} people`}.`
+    : `${what}: no role holds ${held} on this tool yet, so the change reaches people once a role gets it.`
 }
 /** The operations a save opens or closes on a tool, which no instance level shows. */
 export function operationEffectsHtml(operations: readonly OperationEffectShape[], toolNames: Record<string, string>): string {
-  return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>Operations on ${esc(toolNames[o.tool] ?? o.tool)}</h3>${operationNames('allowed', o.opened)}${operationNames('refused', o.closed)}<p class="supporting">${holdersText(o.holders)}</p></section>`).join('')
+  return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>Operations on ${esc(toolNames[o.tool] ?? o.tool)}</h3>${operationNames('allowed', o.opened)}${operationNames('refused', o.closed)}${o.holders.map(h => `<p class="supporting" data-holders="${h.level}">${holdersText(h)}</p>`).join('')}</section>`).join('')
 }
 export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
   const later = laterInstanceLines(effect.laterInstances, toolNames), { groups, lines } = mergedGroups(effect.groups, toolNames), operations = effect.operations ?? []

@@ -245,7 +245,7 @@ describe('Restrict commands', () => {
     expect(off.statusCode, off.body).toBe(200)
     // Analyst gives Read/write on production, which the stored limits held to read only.
     expect(previewed!.peopleAffected).toBe(1)
-    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], holders: { level: 'write', roles: ['Analyst', 'Responder'], people: 1 } }])
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }])
     expect(restricted()).toEqual({ restrict: 0, settings: stored })
     expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-restrict-commands-%'").all()).toEqual([{ action: 'set-tool-restrict-commands-off', tool: 'hybrid-axi' }])
 
@@ -260,7 +260,7 @@ describe('Restrict commands', () => {
     const back = switchForm(after)!
     expect(attribute(back, 'data-confirm-title')).toBe('Turn on Restrict commands for Hybrid Analysis?')
     expect((await post(back, after.headers)).statusCode).toBe(200)
-    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [], closed: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), holders: { level: 'write', roles: ['Analyst', 'Responder'], people: 1 } }])
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: [], closed: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }])
     expect(restricted()).toEqual({ restrict: 1, settings: stored })
     expect(writeForm(await toolPage('/admin/tools/hybrid-axi?tab=limits'))).toBeDefined()
     expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all)).not.toContain('Restrict commands off')
@@ -269,7 +269,7 @@ describe('Restrict commands', () => {
   test('with writes partly open, the preview names only the operations that open, says who holds Read/write, and never says nobody changes', async () => {
     const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), opened = toolWriteCatalogues['hybrid-axi']!.filter(o => o !== 'submitUrl').sort()
     expect((await post(switchForm(on)!, on.headers)).statusCode).toBe(200)
-    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened, closed: [], holders: { level: 'write', roles: ['Analyst', 'Responder'], people: 1 } }])
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened, closed: [], holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }])
     const shown = confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0 }, { 'hybrid-axi': 'Hybrid Analysis' })
     expect(shown).not.toContain(nobodyAffectedText)
     expect(shown).toContain(`${opened.length} operations become allowed`)
@@ -310,8 +310,35 @@ describe('Restrict commands', () => {
     db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change, role_id, disabled, archived_at) VALUES ('synthetic-archived', 'archived.person', 'Archived Person', 'CANARY-hash', 0, 'responder', 1, 1)").run()
     const on = await toolPage('/admin/tools/hybrid-axi?tab=limits')
     expect((await post(switchForm(on)!, on.headers)).statusCode).toBe(200)
-    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], holders: { level: 'write', roles: ['Analyst', 'Responder'], people: 1 } }])
+    expect(previewed!.operations).toEqual([{ tool: 'hybrid-axi', opened: ['writes.allowWrites', ...toolWriteCatalogues['hybrid-axi']!].sort(), closed: [], holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }])
     expect(confirmationEffectHtml({ ...previewed!, operations: [{ ...previewed!.operations![0]!, opened: ['submitUrl'] }] }, {})).toContain('1 operation becomes allowed')
+  })
+
+  test('the holders leave out disabled people, a disabled tool, a disabled or locked instance for writes, and a locked or disabled SSH host', async () => {
+    const preview = async (tool: string) => {
+      const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
+      const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
+      expect(r.statusCode, r.body).toBe(200); return (r.json() as AccessEffectShape).operations![0]!.holders
+    }
+    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
+    db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'responder'").run(); db.prepare("DELETE FROM role_tool_access WHERE role_id = 'responder'").run()
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(maya)
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 0 }])
+    db.prepare('UPDATE users SET disabled = 0 WHERE id = ?').run(maya)
+    for (const lock of ['read_only = 1', 'enabled = 0']) {
+      db.prepare(`UPDATE credentials SET ${lock} WHERE id = ?`).run(ids.production)
+      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      db.prepare('UPDATE credentials SET read_only = 0, enabled = 1 WHERE id = ?').run(ids.production)
+    }
+    expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    for (const lock of ['read_only = 1', 'enabled = 0']) {
+      db.prepare(`UPDATE ssh_hosts SET ${lock} WHERE id = 'build-host'`).run()
+      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      db.prepare("UPDATE ssh_hosts SET read_only = 0, enabled = 1 WHERE id = 'build-host'").run()
+    }
+    db.prepare("UPDATE tools SET enabled = 0 WHERE name = 'hybrid-axi'").run()
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], people: 0 }])
   })
 
   test('a preview made before a role gains Read/write on the tool is refused, because the holders are part of what was previewed', async () => {
@@ -328,6 +355,7 @@ describe('Restrict commands', () => {
 
   test('the preview names Read only holders where an opened permission gives reads, and an SSH role through its hosts', async () => {
     replaceRoleAccess(db, 'responder', { tools: { 'mg-axi': { laterLevel: 'read', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
+    db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'mg-axi'").run()
     const preview = async (tool: string) => {
       const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
       const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
@@ -335,9 +363,9 @@ describe('Restrict commands', () => {
     }
     const mg = await preview('mg-axi')
     expect(mg.opened).toEqual(expect.arrayContaining(['enabledPacks mail', 'enabledPacks security']))
-    expect(mg.holders).toEqual({ level: 'read', roles: ['Responder'], people: 0 })
-    expect(confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0, operations: [mg] } as AccessEffectShape, {})).toContain('Read only or Read/write is held by the role Responder, 0 people.')
-    expect((await preview('ssh-axi')).holders).toEqual({ level: 'write', roles: ['Analyst'], people: 1 })
+    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], people: 0 }, { level: 'write', roles: [], people: 0 }])
+    expect(confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0, operations: [mg] } as AccessEffectShape, {})).toContain('Reads: Read only or Read/write is held by the role Responder, 0 people.')
+    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
   })
 
   test('a tool the switch changes nothing for, such as REST or LDAP, has no switch, no Restrict commands off badge and its usual write panel, and the route refuses it', async () => {

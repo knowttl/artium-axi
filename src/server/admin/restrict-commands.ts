@@ -13,7 +13,7 @@ import { toolWriteCatalogues } from '../policy/policy.js'
  * Write operations, the list most tools use, are named by the operation alone. Numbers such as budgets are not permissions and are left out, and so are per-person grants.
  * A list or switch beside an `allowWrites` or `enabled` that is not on gives nothing, at the top level only for AWX, whose other switches need its write switch.
  * Proxmox and Technitium allow an operation only where both write lists do.
- * Operations every setting allows, such as Falcon's open writes and Microsoft Graph's Entra pack, are left out, because no setting opens them.
+ * Operations every setting allows, such as Falcon's open writes and Microsoft Graph's Entra pack, are left out, because no setting opens them, and so is AWX's legacy configuration switch.
  */
 export function permissionNames(tool: ToolName, settings: Record<string, unknown>): string[] {
   const names = (value: unknown, path: string, switchedOff: boolean): string[] => value === true ? (switchedOff ? [] : [path])
@@ -22,9 +22,12 @@ export function permissionNames(tool: ToolName, settings: Record<string, unknown
       const o = value as Record<string, unknown>, off = switchedOff || ((path !== '' || tool === 'awx-axi') && k !== 'allowWrites' && Object.hasOwn(o, 'allowWrites') && o.allowWrites !== true) || (k !== 'enabled' && Object.hasOwn(o, 'enabled') && o.enabled !== true)
       return names(v, path ? `${path}.${k}` : k, off)
     }) : []
-  return [...new Set(names(tool === 'awx-axi' ? { allowWrites: false, ...settings } : bothWriteLists(tool, settings), '', false).filter(n => !alwaysOpen[tool]?.includes(n)))].sort()
+  return [...new Set(names(tool === 'awx-axi' ? { allowWrites: false, ...settings } : bothWriteLists(tool, settings), '', false).filter(n => !notNamed[tool]?.includes(n)).map(n => labels[tool]?.[n] ?? n))].sort()
 }
-const alwaysOpen: Partial<Record<ToolName, readonly string[]>> = { 'falcon-axi': falconOpenOperations, 'mg-axi': ['enabledPacks entra'] }
+/** Operations every setting allows, and AWX's legacy configuration switch, which no current release reads. */
+const notNamed: Partial<Record<ToolName, readonly string[]>> = { 'falcon-axi': falconOpenOperations, 'mg-axi': ['enabledPacks entra'], 'awx-axi': ['allowConfigurationWrites'] }
+/** Names that say nothing alone. SSH runs commands whatever its write switch says, which gates only closing a delegated connection. */
+const labels: Partial<Record<ToolName, Readonly<Record<string, string>>>> = { 'ssh-axi': { allowWrites: 'allowWrites (closing a delegated connection)' } }
 /** For Proxmox and Technitium, the settings with the write operations both lists allow, named once, in place of the two lists. */
 function bothWriteLists(tool: ToolName, settings: Record<string, unknown>): Record<string, unknown> {
   if (tool !== 'proxmox-axi' && tool !== 'technitium-axi') return settings

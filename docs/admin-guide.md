@@ -328,9 +328,10 @@ The **Safety limits** tab on a tool page starts with the **Restrict commands** s
 With the switch off, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
 The tab then shows only the settings that still apply, under **Limits that still apply**, editable as before: the write settings when the tool has commands that handle credentials or operations kept as stored, which it names, and the Raw API settings.
 The limits that no longer decide anything are hidden but kept.
-The Tools list and the tool header then say **Restrict commands off** in place of the write state.
+The Tools list, the Overview page and the tool header then say **Restrict commands off** in place of the write state, for a tool the switch changes something for.
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
-The confirmation previews whose access changes, the writes that become allowed or refused for Read/write holders, and the roles that hold Read/write.
+The confirmation previews whose access changes and the operations that become allowed or refused.
+For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
 In shadow and in a paused trial the switch has no effect yet, and the tab says why.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
 Use the limits on the tab to change writes without replacing other native settings.

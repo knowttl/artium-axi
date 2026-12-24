@@ -51,4 +51,9 @@ describe('what Restrict commands changes', () => {
     expect(permissionNames('mg-axi', unrestrictedSettings('mg-axi', {}))).not.toContain('enabledPacks entra')
     expect(limitsThatStillApply('shodan-axi', { scans: { grants: { 'synthetic-person': ['OP-009'] }, maxScanCredits: 10, maxRequests: 10 } }).keptOperations.filter(o => o.includes('grants'))).toEqual([])
   })
+
+  test('AWX\'s legacy configuration switch is never named, and the SSH write switch says what it allows', () => {
+    expect(permissionNames('awx-axi', { allowWrites: true, allowConfigurationWrites: true })).toEqual(['allowWrites'])
+    expect(permissionNames('ssh-axi', { allowWrites: true })).toEqual(['allowWrites (closing a delegated connection)'])
+  })
 })

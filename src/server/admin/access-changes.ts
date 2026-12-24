@@ -48,8 +48,11 @@ export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string;
  * What a change does to access. `laterInstances` is the per-role "instances added later" level that changed.
  * The fingerprint covers everything except people's and roles' display names. It names a target by tool and name, and a person the change creates by username, because each gets a new id in the save.
  */
-/** Operations a save opens or closes on a tool without any instance changing level, and the roles that hold the level they need: Read/write, or Read only for a permission that opens reads. */
-export interface OperationEffect { tool: ToolName; opened: string[]; closed: string[]; holders: { level: 'read' | 'write'; roles: string[]; people: number } }
+/**
+ * Operations a save opens or closes on a tool without any instance changing level, and who holds the level they need:
+ * Read only or Read/write for a permission that opens reads, and Read/write for the rest, one entry for each level that changes.
+ */
+export interface OperationEffect { tool: ToolName; opened: string[]; closed: string[]; holders: { level: 'read' | 'write'; roles: string[]; people: number }[] }
 export interface AccessEffect { kind: AccessChangeKind; accessModel: AccessModel; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; operations: OperationEffect[]; fingerprint: string }
 
 interface PersonState { role: string | null; targets: Map<string, RoleTarget>; later: Map<ToolName, AccessLevel> }
@@ -122,20 +125,24 @@ const accessInputs = (db: Database.Database) => canonical([
   stmt(db, 'SELECT id, enabled, read_only FROM credentials ORDER BY id').all(), stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all(),
 ])
 const allTools = (db: Database.Database) => (stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: ToolName }[]).map(t => t.name)
-// An SSH role reaches its hosts through role_ssh_hosts, which has no level.
-function holdersOf(db: Database.Database, tool: ToolName, level: 'read' | 'write'): OperationEffect['holders'] {
-  const levels = level === 'write' ? "('write')" : "('read', 'write')"
-  const roles = `SELECT role_id FROM role_instance_levels WHERE tool = @tool AND level IN ${levels} UNION SELECT role_id FROM role_tool_access WHERE tool = @tool AND later_level IN ${levels}${tool === 'ssh-axi' ? ' UNION SELECT role_id FROM role_ssh_hosts' : ''}`
+// The people who reach the tool at a level through a role: active people, an enabled tool, and an enabled instance or SSH host, unlocked for a write.
+// A role's level for instances added later counts too. An SSH role reaches its hosts through role_ssh_hosts, which has no level.
+function holdersOf(db: Database.Database, tool: ToolName, level: 'read' | 'write'): OperationEffect['holders'][number] {
+  const levels = level === 'write' ? "('write')" : "('read', 'write')", unlocked = level === 'write' ? ' AND c.read_only = 0' : '', hostUnlocked = level === 'write' ? ' AND h.read_only = 0' : ''
+  const roles = `SELECT l.role_id FROM role_instance_levels l JOIN credentials c ON c.id = l.credential_id WHERE l.tool = @tool AND l.level IN ${levels} AND c.enabled = 1${unlocked}
+    UNION SELECT role_id FROM role_tool_access WHERE tool = @tool AND later_level IN ${levels}${tool === 'ssh-axi' ? ` UNION SELECT r.role_id FROM role_ssh_hosts r JOIN ssh_hosts h ON h.id = r.host_id WHERE h.enabled = 1${hostUnlocked}` : ''}`
+  if (!stmt(db, 'SELECT 1 FROM tools WHERE name = ? AND enabled = 1').get(tool)) return { level, roles: [], people: 0 }
   return {
     level,
     roles: (stmt(db, `SELECT name FROM roles WHERE id IN (${roles}) ORDER BY name`).all({ tool }) as { name: string }[]).map(r => r.name),
-    people: (stmt(db, `SELECT count(*) AS n FROM users WHERE archived_at IS NULL AND role_id IN (${roles})`).get({ tool }) as { n: number }).n,
+    people: (stmt(db, `SELECT count(*) AS n FROM users WHERE archived_at IS NULL AND disabled = 0 AND role_id IN (${roles})`).get({ tool }) as { n: number }).n,
   }
 }
 function operationEffects(db: Database.Database, reach: AccessReach, before: ReadonlyMap<ToolName, string[]>): OperationEffect[] {
   return [...before].flatMap(([tool, b]) => {
-    const a = reach.permissions!(db, tool), opened = a.filter(o => !b.includes(o)), closed = b.filter(o => !a.includes(o))
-    return opened.length || closed.length ? [{ tool, opened, closed, holders: holdersOf(db, tool, [...opened, ...closed].some(o => reach.readPermission?.(o)) ? 'read' : 'write') }] : []
+    const a = reach.permissions!(db, tool), opened = a.filter(o => !b.includes(o)), closed = b.filter(o => !a.includes(o)), changed = [...opened, ...closed], reads = changed.some(o => reach.readPermission?.(o))
+    const levels: ('read' | 'write')[] = [...reads ? ['read' as const] : [], ...changed.some(o => !reach.readPermission?.(o)) ? ['write' as const] : []]
+    return changed.length ? [{ tool, opened, closed, holders: levels.map(l => holdersOf(db, tool, l)) }] : []
   })
 }
 interface Measured<T> { value: T; effect: AccessEffect; needsFingerprint: boolean }
